@@ -6,20 +6,33 @@
 
 #![cfg(test)]
 
+use std::collections::BTreeSet;
+
 use proptest::prelude::*;
 
 use super::{
-    Captured, Entry, GUARDED, HORIZON_DAYS, INTRODUCED, LEDGER, LIST, MENDED_AFTER, PROOF,
+    Captured, Entry, GUARDED, HORIZON_DAYS, INTRODUCED, LEDGER, LIST, Listed, MENDED_AFTER, PROOF,
     SECURITY_PLACES, Standing, grown, guarded, is_normal, normalised, proven as held, read,
     signature, standing, unguarded, unlined,
 };
 use crate::lists::debt::Debt;
 use crate::lists::identity::TestIdentity;
-use crate::{Change, Day, History, Step, Tree, check_history};
+use crate::{Change, Day, Finding, History, LastTree, Step, Tree, check_history};
+
+/// What C-QUARANTINE-2 finds in `tree` judged as its own base, on
+/// 2026-12-23: its flaky rows alone, every landed row the base's.
+fn unguarded_in(tree: &Tree) -> Vec<Finding> {
+    unguarded(&LastTree {
+        tree,
+        base: tree,
+        based: &BTreeSet::new(),
+        today: day("2026-12-23"),
+    })
+}
 
 /// The quarantine's header.
-const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t\
-                      [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t\
+                      [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
 /// The ledger's header.
 const LEDGER_HEADER: &str = "# kind: data\n# columns:\ttest\tsignature\tentered\twhy\n";
@@ -40,7 +53,7 @@ fn day(text: &str) -> Day {
 /// standing until `until`.
 fn row(signature: &str, failed: u32, runs: u32, entered: &str, until: &str) -> String {
     format!(
-        "atomos-files/test/window/browser::tests::a_window_opens\t{signature}\tfailed: {failed}\t\
+        "atomos-files/test/window/browser::tests::a_window_opens\t{signature}\tkind: flaky\tfailed: {failed}\t\
          runs: {runs}\tcondition: stage 2 coverage\tcaptured: 0123456789abcdef0123456789abcdef01234567 gate-1.log gate-2.log\towner: \
          00-windowflakes\tentered: {entered}\tuntil: {until}\trow: M0.180\tgranted: Q-643\twhy\n"
     )
@@ -74,11 +87,16 @@ fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
         earlier: &[base],
         today: day(today),
     };
-    held(now, day(today))
-        .into_iter()
-        .chain(grown(&change))
-        .map(|finding| finding.to_string())
-        .collect()
+    held(&LastTree {
+        tree: now,
+        base,
+        based: &BTreeSet::new(),
+        today: day(today),
+    })
+    .into_iter()
+    .chain(grown(&change))
+    .map(|finding| finding.to_string())
+    .collect()
 }
 
 /// What C-QUARANTINE-1 finds in one entry of `failed` failures in `runs`
@@ -132,15 +150,18 @@ fn a_row_reads_into_its_entry() {
     );
     assert_eq!(
         read(&text),
-        Ok(vec![Entry {
-            line: 4,
-            ..entry(day("2026-12-23"), day("2026-12-30"))
-        }])
+        Ok(Listed {
+            flaky: vec![Entry {
+                line: 4,
+                ..entry(day("2026-12-23"), day("2026-12-30"))
+            }],
+            landed: Vec::new(),
+        })
     );
     let without_grant = text.replace("\tgranted: Q-643", "");
     let ungranted = read(&without_grant).expect("read");
-    assert_eq!(ungranted[0].debt.granted, None);
-    assert_eq!(read(HEADER), Ok(Vec::new()));
+    assert_eq!(ungranted.flaky[0].debt.granted, None);
+    assert_eq!(read(HEADER), Ok(Listed::default()));
 }
 
 /// Partition over the ways a list is no quarantine: no declaration, a
@@ -193,12 +214,9 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
         })
         .collect();
     for field in [
-        "has no `captured:` column",
-        "has no `condition:` column",
         "has no `entered:` column",
-        "has no `failed:` column",
+        "has no `kind:` column: write `kind: <flaky or landed>`",
         "has no `owner:` column",
-        "has no `runs:` column",
         "has no last day: write `until: <YYYY-MM-DD>` before its why",
         "names no roadmap row that ends it",
         "names the test `atomos-a/lib-x/t`",
@@ -208,6 +226,26 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
             "{field}: {said:?}"
         );
     }
+    // A flaky row lacks its proof's every column, each said; a kind the
+    // list does not know is said as such.
+    let flaky = wrong(&format!("{HEADER}atomos-a/lib-x/t\ts\tkind: flaky\twhy\n"));
+    for field in [
+        "has no `captured:` column",
+        "has no `condition:` column",
+        "has no `failed:` column",
+        "has no `runs:` column",
+    ] {
+        assert!(
+            flaky.iter().any(|(_, why)| why.starts_with(field)),
+            "{field}: {flaky:?}"
+        );
+    }
+    assert!(
+        wrong(&format!("{HEADER}atomos-a/lib-x/t\ts\tkind: chance\twhy\n"))
+            .iter()
+            .any(|(_, why)| why
+                == "`kind: chance` is no kind of the list's: write `kind: flaky` or `kind: landed`"),
+    );
     let until = row(CAUSE, 3, 41, "2026-12-23", "2026-13-01").replace("runs: 41", "runs: -1");
     let said = wrong(&format!("{HEADER}{until}"));
     assert_eq!(
@@ -414,7 +452,7 @@ fn a_proof_names_its_commit_and_two_runs() {
             .collect()
     };
     let good = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30");
-    let entries = read(&format!("{HEADER}{good}")).expect("read");
+    let entries = read(&format!("{HEADER}{good}")).expect("read").flaky;
     assert_eq!(
         entries[0].captured,
         Captured {
@@ -609,7 +647,7 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
         LIST,
         format!(
             "{HEADER}atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens\tsrc/rules.rs:9: x\t\
-             failed: 1\truns: 2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
+             kind: flaky\tfailed: 1\truns: 2\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\t\
              until: 2026-12-30\trow: M0.180\twhy\n"
         ),
     );
@@ -629,7 +667,7 @@ fn entered_with(rules: Option<String>) -> Vec<String> {
          | --- | --- | --- | --- | --- | --- | --- |\n\
          | REQ-NET-9 | A page below the book. | Case | in force | functional | major | test |\n",
     );
-    unguarded(&tree, day("2026-12-23"))
+    unguarded_in(&tree)
         .iter()
         .map(ToString::to_string)
         .collect()
@@ -821,10 +859,10 @@ fn a_binary_s_tests_are_found_in_its_root() {
     tree.insert(
         LIST,
         format!(
-            "{HEADER}atomos-init/bin/atomos-init/a_unit_starts\tsrc/main.rs:1: x\tfailed: 1\truns: 2\t\
+            "{HEADER}atomos-init/bin/atomos-init/a_unit_starts\tsrc/main.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\t\
              condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n\
-             atomos-init/bin/mount-all/its::a_mount_holds\tsrc/bin/x.rs:1: x\tfailed: 1\truns: 2\t\
+             atomos-init/bin/mount-all/its::a_mount_holds\tsrc/bin/x.rs:1: x\tkind: flaky\tfailed: 1\truns: 2\t\
              condition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
              row: M0.180\twhy\n"
         ),
@@ -843,7 +881,7 @@ fn a_binary_s_tests_are_found_in_its_root() {
          | --- | --- | --- | --- | --- | --- | --- |\n\
          | REQ-NET-1 | A unit starts. | Case | in force | reliability.faultlessness | major | test |\n",
     );
-    assert_eq!(unguarded(&tree, day("2026-12-23")), []);
+    assert_eq!(unguarded_in(&tree), []);
 }
 
 /// State transition over a change's commits (decision 0259 §9: the ledger
@@ -867,6 +905,7 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
         start: Some(step("the base", base.clone())),
         steps,
         today: day("2026-12-23"),
+        based: BTreeSet::new(),
     };
     let found = check_history(
         &[PROOF],
@@ -901,8 +940,1012 @@ fn a_commit_that_breaks_the_ledger_is_no_way_past_it_for_the_next_that_mends_it_
         start: Some(step("the base", empty)),
         steps: vec![step(INTRODUCED, base)],
         today: day("2026-12-23"),
+        based: BTreeSet::new(),
     };
     let judged = check_history(&[PROOF], &introduced);
     assert_eq!(judged.findings, []);
     assert_eq!(judged.introduced.len(), 1, "{judged:?}");
+}
+
+/// A landed row of the list for `a_window_opens` of the signature
+/// `signature`, first seen on [`COMMIT`] in the run `seen`, entered on
+/// `entered`, standing until `until` and citing `grant`.
+fn landed_row(signature: &str, seen: &str, entered: &str, until: &str, grant: &str) -> String {
+    format!(
+        "atomos-files/test/window/browser::tests::a_window_opens\t{signature}\tkind: landed\t\
+         captured: {COMMIT} {seen}\towner: 00-windowmend\tentered: {entered}\tuntil: {until}\t\
+         row: M0.180\tgranted: {grant}\tthe effect stage's window test, red since the landing\n"
+    )
+}
+
+/// The workspace's manifest of the version `version`.
+fn manifest(version: &str) -> String {
+    format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{version}\"\n")
+}
+
+/// What C-QUARANTINE-1 finds in a list of the rows `rows` -- each entered
+/// on 2026-12-23, the ledger holding each -- in a workspace whose
+/// manifest is `manifest`, where there is one, on 2026-12-23.
+fn landed_judged(rows: &[String], manifest: Option<&str>) -> Vec<String> {
+    let ledger: Vec<String> = rows
+        .iter()
+        .map(|row| {
+            let signature = row.split('\t').nth(1).unwrap_or_default();
+            entered(signature, "2026-12-23")
+        })
+        .collect();
+    let mut now = tree(rows, &ledger);
+    if let Some(manifest) = manifest {
+        now.insert(super::MANIFEST, manifest);
+    }
+    proven(&Tree::new(), &now, "2026-12-23")
+}
+
+/// Verifies: REQ-CI-6152. Technique: example -- a landed row of the
+/// list's grammar beside a flaky one. Oracle: decision 0438's columns
+/// (test, signature, first seen, owner, opened, term, evidence), written
+/// out by hand: the row reads into its red, and the rows of both kinds
+/// are said in the order of their lines.
+#[test]
+fn a_landed_row_reads_into_its_red_beside_the_flaky() {
+    let text = format!(
+        "{HEADER}{}{}",
+        landed_row(CAUSE, "effect-7.log", "2026-12-29", "2027-01-05", "Q-723"),
+        row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+    );
+    let listed = read(&text).expect("read");
+    assert_eq!(
+        listed.landed,
+        [super::Landed {
+            line: 3,
+            test: TestIdentity::of("atomos-files/test/window/browser::tests::a_window_opens")
+                .expect("a test"),
+            signature: CAUSE.to_owned(),
+            seen: super::Seen {
+                commit: COMMIT.to_owned(),
+                run: "effect-7.log".to_owned(),
+            },
+            class: None,
+            verifies: None,
+            owner: "00-windowmend".to_owned(),
+            entered: day("2026-12-29"),
+            debt: Debt {
+                until: day("2027-01-05"),
+                row: "M0.180".to_owned(),
+                granted: Some("Q-723".to_owned()),
+            },
+            why: "the effect stage's window test, red since the landing".to_owned(),
+        }]
+    );
+    assert_eq!(listed.flaky.len(), 1);
+    assert_eq!(
+        listed
+            .rows()
+            .iter()
+            .map(|(line, _, _, entered)| (*line, entered.to_string()))
+            .collect::<Vec<_>>(),
+        [(3, "2026-12-29".to_owned()), (4, "2026-12-23".to_owned())]
+    );
+}
+
+/// Verifies: REQ-CI-6152. Technique: equivalence partitioning over a
+/// landed row's proof -- a commit and a run; a commit and two runs; a
+/// commit short of its digits; no `captured:`; a flaky test's count beside
+/// it. Oracle: decision 0438: a landed red is proven by the run it failed
+/// in on the tree it was first seen on, never by a flaky test's count.
+#[test]
+fn a_landed_row_is_proven_by_the_run_it_failed_in() {
+    let wrong = |row: &str| -> Vec<String> {
+        read(&format!("{HEADER}{row}"))
+            .err()
+            .unwrap_or_default()
+            .into_iter()
+            .map(|(_, why)| why)
+            .collect()
+    };
+    let good = landed_row(CAUSE, "effect-7.log", "2026-12-23", "2026-12-30", "Q-723");
+    assert_eq!(wrong(&good), Vec::<String>::new());
+    for seen in [
+        format!("{COMMIT} effect-7.log effect-8.log"),
+        "0123456789abcdef effect-7.log".to_owned(),
+        COMMIT.to_owned(),
+    ] {
+        let said = wrong(&good.replace(
+            &format!("captured: {COMMIT} effect-7.log"),
+            &format!("captured: {seen}"),
+        ));
+        assert_eq!(
+            said,
+            [format!(
+                "`captured: {seen}` is not a commit and a run: write `captured: <the commit it \
+                 was first seen on, 40 hexadecimal digits> <the run it failed in there>, one \
+                 space between`"
+            )],
+            "{seen}"
+        );
+    }
+    let unseen = wrong(&good.replace(&format!("captured: {COMMIT} effect-7.log\t"), ""));
+    assert_eq!(
+        unseen,
+        [
+            "has no `captured:` column: write `captured: <the commit it was first seen on, 40 \
+          hexadecimal digits> <the run it failed in there>, one space between` in its place, a \
+          tab before it"
+        ]
+    );
+    let counted = wrong(&good.replace(
+        "kind: landed\t",
+        "kind: landed\tfailed: 3\truns: 3\tcondition: c\t",
+    ));
+    assert_eq!(counted.len(), 3, "{counted:?}");
+    for key in ["condition", "failed", "runs"] {
+        assert!(
+            counted.contains(&format!(
+                "`{key}:` proves a flaky test, and a landed red is proven by the run it failed \
+                 in: take it out, and write `captured: <the commit it was first seen on, 40 \
+                 hexadecimal digits> <the run it failed in there>, one space between`"
+            )),
+            "{key}: {counted:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-6152. Technique: decision table over the workspace's
+/// version -- before 1.0, 1.0 itself, a pre-release of 1.0, later; no
+/// manifest, one that names no version, one whose version is none, one
+/// that does not read -- with a landed row and with a flaky row alone.
+/// Oracle: decision 0438: from 1.0 no red lands, and a landed row stands
+/// only where the tree is known to be before 1.0; a flaky row stands
+/// whatever the version.
+#[test]
+fn a_landed_row_stands_only_in_a_tree_before_one() {
+    let landed = landed_row(CAUSE, "effect-7.log", "2026-12-23", "2026-12-30", "Q-723");
+    assert_eq!(
+        landed_judged(std::slice::from_ref(&landed), Some(&manifest("0.1.0"))),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        landed_judged(std::slice::from_ref(&landed), Some(&manifest("0.99.7"))),
+        Vec::<String>::new()
+    );
+    for version in ["1.0.0", "1.0.0-nightly.20270101", "2.3.1"] {
+        let found = landed_judged(std::slice::from_ref(&landed), Some(&manifest(version)));
+        assert_eq!(
+            found,
+            [
+                "ci/quarantine.tsv:3:0: the workspace's version is of 1.0 or later (Cargo.toml): \
+              from 1.0 no red lands and every change is gated in full (decision 0438) -- mend \
+              each landed red, or take out the change that brought it, before the version says \
+              1.0 (C-QUARANTINE-1, \u{a7}10)"
+            ],
+            "{version}"
+        );
+    }
+    for (manifest, why) in [
+        (
+            None,
+            "Cargo.toml is not there to say the workspace's version",
+        ),
+        (
+            Some("[workspace]\nmembers = []\n".to_owned()),
+            "Cargo.toml names no version of [workspace.package]",
+        ),
+        (
+            Some(manifest("one")),
+            "Cargo.toml's version `one` is no version",
+        ),
+        (
+            Some("[workspace\n".to_owned()),
+            "Cargo.toml does not read: line 1",
+        ),
+    ] {
+        let found = landed_judged(std::slice::from_ref(&landed), manifest.as_deref());
+        assert!(
+            found.len() == 1
+                && found[0].starts_with(&format!("ci/quarantine.tsv:3:0: {why}"))
+                && found[0].contains("and a landed row stands only in a tree before 1.0"),
+            "{manifest:?}: {found:?}"
+        );
+    }
+    let flaky = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30");
+    assert_eq!(
+        landed_judged(&[flaky], Some(&manifest("1.0.0"))),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-6152. Technique: decision table over a row's kind and
+/// the standing grant it cites -- its own kind's, the other kind's, none.
+/// Oracle: decision 0438 and Q-723: each standing grant is given for the
+/// rows of its kind alone.
+#[test]
+fn a_row_cites_no_standing_grant_but_its_own_kind_s() {
+    for grant in ["Q-723", "Q-1"] {
+        assert_eq!(
+            landed_judged(
+                &[landed_row(
+                    CAUSE,
+                    "e.log",
+                    "2026-12-23",
+                    "2026-12-30",
+                    grant
+                )],
+                Some(&manifest("0.1.0"))
+            ),
+            Vec::<String>::new(),
+            "{grant}"
+        );
+    }
+    let without = landed_row(CAUSE, "e.log", "2026-12-23", "2026-12-30", "Q-723")
+        .replace("\tgranted: Q-723", "");
+    assert_eq!(
+        landed_judged(&[without], Some(&manifest("0.1.0"))),
+        Vec::<String>::new()
+    );
+    let landed = landed_judged(
+        &[landed_row(
+            CAUSE,
+            "e.log",
+            "2026-12-23",
+            "2026-12-30",
+            "Q-643",
+        )],
+        Some(&manifest("0.1.0")),
+    );
+    assert!(
+        landed.len() == 1
+            && landed[0].contains(
+                "is a landed row and cites Q-643, the standing grant of another kind: cite \
+                 granted: Q-723, its own kind's"
+            ),
+        "{landed:?}"
+    );
+    let flaky = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30").replace("Q-643", "Q-723");
+    let found = landed_judged(&[flaky], None);
+    assert!(
+        found.len() == 1
+            && found[0].contains(
+                "is a flaky row and cites Q-723, the standing grant of another kind: cite \
+                 granted: Q-643, its own kind's"
+            ),
+        "{found:?}"
+    );
+    assert!(super::is_standing("Q-643") && super::is_standing("Q-723"));
+    assert!(!super::is_standing("Q-1"));
+    assert_eq!(super::Red::named("chance"), None);
+}
+
+/// Verifies: REQ-CI-6152. Technique: boundary values of a landed row's
+/// term -- seven days, a day short, a day more -- and partition over what
+/// every row owes: an owner that is no lane, a signature not in its normal
+/// form, an entry after today. Oracle: the owner's rule of 2026-12-29: a
+/// term of seven days, never extended.
+#[test]
+fn a_landed_row_owes_what_every_row_owes() {
+    let judged = |row: String| landed_judged(&[row], Some(&manifest("0.1.0")));
+    assert_eq!(
+        judged(landed_row(
+            CAUSE,
+            "e.log",
+            "2026-12-23",
+            "2026-12-30",
+            "Q-723"
+        )),
+        Vec::<String>::new()
+    );
+    for until in ["2026-12-29", "2026-12-31"] {
+        let found = judged(landed_row(CAUSE, "e.log", "2026-12-23", until, "Q-723"));
+        assert!(
+            found.len() == 1
+                && found[0].contains(&format!(
+                    "stands until {until}, where it entered on 2026-12-23: its last day is 7 \
+                     days after it entered, never extended"
+                )),
+            "{until}: {found:?}"
+        );
+    }
+    let owner = judged(
+        landed_row(CAUSE, "e.log", "2026-12-23", "2026-12-30", "Q-723")
+            .replace("00-windowmend", "QA"),
+    );
+    assert!(
+        owner.len() == 1 && owner[0].contains("is owned by `QA`, which is no lane"),
+        "{owner:?}"
+    );
+    let raw = judged(landed_row(
+        "src/window.rs:61: 3 windows",
+        "e.log",
+        "2026-12-23",
+        "2026-12-30",
+        "Q-723",
+    ));
+    assert!(
+        raw.iter()
+            .any(|why| why.contains("is not in its normal form")),
+        "{raw:?}"
+    );
+    let early = judged(landed_row(
+        CAUSE,
+        "e.log",
+        "2026-12-24",
+        "2026-12-31",
+        "Q-723",
+    ));
+    assert!(
+        early
+            .iter()
+            .any(|why| why.contains("entered on 2026-12-24, after today")),
+        "{early:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6152. Technique: state transition -- a cause the
+/// ledger before holds, as a flaky test or as a landed red, entered again
+/// as a landed red, and a landed row's ledger row missing. Oracle: decision
+/// 0438: a term is never extended, so a row that ends is never entered
+/// again for its cause.
+#[test]
+fn a_landed_cause_enters_once_and_its_term_is_never_extended() {
+    let mut before = Tree::new();
+    before.insert(
+        LEDGER,
+        format!("{LEDGER_HEADER}{}", entered(CAUSE, "2026-12-16")),
+    );
+    let mut now = tree(
+        &[landed_row(
+            CAUSE,
+            "e.log",
+            "2026-12-23",
+            "2026-12-30",
+            "Q-723",
+        )],
+        &[entered(CAUSE, "2026-12-16"), entered(CAUSE, "2026-12-23")],
+    );
+    now.insert(super::MANIFEST, manifest("0.1.0"));
+    let again = proven(&before, &now, "2026-12-23");
+    assert!(
+        again.iter().any(|why| why.contains(
+            "entered the list before, as the ledger before says: a landed test enters once, and \
+             no term is extended by a new signature or a new day"
+        )),
+        "{again:?}"
+    );
+    let mut unledgered = tree(
+        &[landed_row(
+            CAUSE,
+            "e.log",
+            "2026-12-23",
+            "2026-12-30",
+            "Q-723",
+        )],
+        &[],
+    );
+    unledgered.insert(super::MANIFEST, manifest("0.1.0"));
+    let found = proven(&Tree::new(), &unledgered, "2026-12-23");
+    assert!(
+        found.len() == 1 && found[0].contains("is in no row of the ledger"),
+        "{found:?}"
+    );
+    let mut alone = Tree::new();
+    alone.insert(
+        LIST,
+        format!(
+            "{HEADER}{}",
+            landed_row(CAUSE, "e.log", "2026-12-23", "2026-12-30", "Q-723")
+        ),
+    );
+    alone.insert(super::MANIFEST, manifest("0.1.0"));
+    let found = proven(&Tree::new(), &alone, "2026-12-23");
+    assert!(
+        found.len() == 1
+            && found[0].contains(
+                "ci/quarantine-entries.tsv is not there: every test that enters the list is a row \
+                 of its ledger"
+            ),
+        "{found:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6152. Technique: boundary values of a version's first
+/// number and partition over what is no version. Oracle: decision 0438 --
+/// 1.0 and every version after it, pre-releases of 1.0 among them, end
+/// the landing rule; the workspace's one reader of a version.
+#[test]
+fn the_first_release_is_reached_at_one() {
+    for (version, reached) in [
+        ("0.1.0", Some(false)),
+        ("0.99.99", Some(false)),
+        ("0.1.0-nightly.20261229", Some(false)),
+        ("1.0.0", Some(true)),
+        ("1.0.0-nightly.20270101", Some(true)),
+        ("1", Some(true)),
+        ("12.4.0", Some(true)),
+        ("", None),
+        ("one", None),
+    ] {
+        assert_eq!(
+            super::reached_first_release(version),
+            reached,
+            "{version:?}"
+        );
+    }
+    assert_eq!(super::FIRST_RELEASE, 1);
+}
+
+/// The firewall's test the security tests name, of a guarded part.
+const FIREWALL: &str = "atomos-ingress/lib/atomos_ingress/rules::tests::a_port_opens";
+
+/// The window test, of no guarded part.
+const WINDOW: &str = "atomos-files/test/window/browser::tests::a_window_opens";
+
+/// A tree of the specification's two network requirements -- REQ-NET-1
+/// outside security, REQ-NET-2 of it -- and the firewall's test, its
+/// documentation `doc`.
+fn firewall_tree(doc: &str) -> Tree {
+    let mut tree = Tree::new();
+    tree.insert(
+        "docs/specification/network.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n",
+    );
+    tree.insert(
+        "crates/atomos-ingress/src/rules.rs",
+        format!("#[cfg(test)]\nmod tests {{\n{doc}#[test]\nfn a_port_opens() {{}}\n}}\n"),
+    );
+    tree
+}
+
+/// A landed row of `test`, first seen on [`COMMIT`], sorted by `class`
+/// where it is sorted -- `class: <class>` -- entered on 2026-12-23.
+fn sorted_row(test: &str, class: Option<&str>) -> String {
+    let class = class.map_or_else(String::new, |class| format!("\tclass: {class}"));
+    format!(
+        "{test}\tsrc/rules.rs:9: x\tkind: landed{class}\tcaptured: {COMMIT} e.log\towner: o\t\
+         entered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+    )
+}
+
+/// The landed row `row`, read.
+fn landed_of(row: &str) -> super::Landed {
+    read(&format!("{HEADER}{row}"))
+        .expect("read")
+        .landed
+        .pop()
+        .expect("a landed row")
+}
+
+/// Verifies: REQ-CI-6152. Technique: equivalence partitioning over a
+/// landed row's `class:` -- each sort with its reason, none, a word the
+/// list does not know (among them the withdrawn `data-or-start`), a sort
+/// without its reason, and a sorting on a flaky row. Oracle: the
+/// coordinator's ruling of 2026-12-29 10:30 on decision 0438: the sorter
+/// writes `class: security` or `class: other` with one line of reason, and
+/// a flaky row is never one of security.
+#[test]
+fn a_landed_row_is_sorted_by_its_class_and_one_line_of_reason() {
+    for (word, sort) in [
+        ("security", super::Sort::Security),
+        ("other", super::Sort::Other),
+    ] {
+        let landed = landed_of(&sorted_row(
+            WINDOW,
+            Some(&format!("{word}, it waits on a clock")),
+        ));
+        assert_eq!(
+            landed.class,
+            Some(super::Sorted {
+                sort,
+                why: "it waits on a clock".to_owned()
+            })
+        );
+    }
+    assert_eq!(landed_of(&sorted_row(WINDOW, None)).class, None);
+    for wrong in [
+        "chance, it waits",
+        "data-or-start, it starts no machine",
+        "other",
+        "other,it waits",
+        "Other, it waits",
+    ] {
+        let read = read(&format!("{HEADER}{}", sorted_row(WINDOW, Some(wrong))));
+        assert_eq!(
+            read,
+            Err(vec![(
+                3,
+                format!(
+                    "`class: {wrong}` is not a sort and why: write `class: security, <why>` or \
+                     `class: other, <why>`, one line of reason after the comma"
+                )
+            )]),
+            "{wrong}"
+        );
+    }
+    let flaky = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+        .replace("kind: flaky\t", "kind: flaky\tclass: other, it waits\t");
+    assert_eq!(
+        read(&format!("{HEADER}{flaky}")),
+        Err(vec![(
+            3,
+            "`class:` sorts a landed red, and a flaky row is never one of security \
+             (C-QUARANTINE-2): take it out"
+                .to_owned()
+        )])
+    );
+}
+
+/// Verifies: REQ-CI-6153. Technique: decision table over a landed red's
+/// trace -- to a requirement of security, outside it, not found -- and its
+/// class -- security, other, none. Oracle: the coordinator's ruling of
+/// 2026-12-29 10:30 on decision 0438: a trace to a security requirement
+/// always counts as security, whatever is written; else the class says
+/// it; a row without a class counts as security; only security holds
+/// images -- and that of 2026-12-30: a trace not found counts as security
+/// whatever the class.
+#[test]
+fn a_landed_red_is_of_security_by_its_trace_then_its_class() {
+    let of = |tree: &Tree, test: &str, class: Option<&str>| {
+        super::of_security(tree, tree, &landed_of(&sorted_row(test, class)))
+    };
+    let traced = firewall_tree("/// Verifies: REQ-NET-2\n");
+    assert!(
+        of(&traced, FIREWALL, Some("other, a slow port")).is_some_and(|said| said.contains(
+            "is a test of security: it verifies REQ-NET-2, whose quality characteristic is security"
+        ))
+    );
+    let outside = firewall_tree("/// Verifies: REQ-NET-1\n");
+    assert_eq!(of(&outside, FIREWALL, Some("other, a slow port")), None);
+    assert_eq!(
+        of(&outside, FIREWALL, Some("security, a port left open")),
+        Some(format!(
+            "{FIREWALL} is sorted `class: security`: a port left open"
+        ))
+    );
+    assert_eq!(
+        of(&outside, FIREWALL, None),
+        Some(format!(
+            "{FIREWALL} is sorted by no `class:`, and a landed red not sorted counts as one of \
+             security"
+        ))
+    );
+    // Its function found nowhere: of security whatever its class says.
+    assert!(of(&outside, WINDOW, Some("other, a slow window")).is_some());
+    assert!(of(&outside, WINDOW, None).is_some());
+}
+
+/// What C-QUARANTINE-2 finds in `tree`, the change's last, against the
+/// base `base`, the driver having found the landed rows `based` the base's
+/// red, each its test and the commit it was first seen on.
+fn guarded_against(tree: &Tree, base: &Tree, based: &[(&str, &str)]) -> Vec<String> {
+    unguarded(&LastTree {
+        tree,
+        base,
+        based: &based
+            .iter()
+            .map(|(test, commit)| ((*test).to_owned(), (*commit).to_owned()))
+            .collect(),
+        today: day("2026-12-23"),
+    })
+    .iter()
+    .map(ToString::to_string)
+    .collect()
+}
+
+/// Verifies: REQ-CI-6175. Technique: decision table over a landed red of
+/// security -- the base's list holding it or not, the driver finding it
+/// the base's red or not, or finding another row of its commit so -- and
+/// one traced and sorted outside security. Oracle: the owner's rule of
+/// 2026-12-29 02:15, point 4 -- a security property the change itself
+/// breaks never lands, a security red develop has stops no other change --
+/// as the coordinator ruled it: a landed row of security stands only where
+/// the base's list holds it already or the driver found that row the
+/// base's red, by its commit in the base's history and the evidence of the
+/// run it names (the ruling of 2026-12-30: a row's word alone shows
+/// nothing).
+#[test]
+fn a_landed_red_of_security_lands_only_as_the_base_s() {
+    let mut tree = firewall_tree("/// Verifies: REQ-NET-1\n");
+    tree.insert(LIST, format!("{HEADER}{}", sorted_row(FIREWALL, None)));
+    let mut empty = firewall_tree("/// Verifies: REQ-NET-1\n");
+    empty.insert(LIST, HEADER);
+    let found = guarded_against(&tree, &empty, &[]);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "ci/quarantine.tsv:3:0: {FIREWALL} is sorted by no `class:`, and a landed red not \
+             sorted counts as one of security -- and the change brings it: the base's list does \
+             not hold it, and nothing shows it the base's red -- {COMMIT}, where it was first \
+             seen, is not in the base's history, or `e.log`, the run it failed in there, could \
+             not be read where this check runs"
+        )),
+        "{found:?}"
+    );
+    assert!(
+        found[0].ends_with("(C-QUARANTINE-2, \u{a7}10)"),
+        "{found:?}"
+    );
+    assert_eq!(guarded_against(&tree, &tree, &[]), Vec::<String>::new());
+    assert_eq!(
+        guarded_against(&tree, &empty, &[(FIREWALL, COMMIT)]),
+        Vec::<String>::new()
+    );
+    // Another row of the same commit found the base's shows nothing of
+    // this one.
+    assert_eq!(guarded_against(&tree, &empty, &[(WINDOW, COMMIT)]).len(), 1);
+    let mut other = tree.clone();
+    other.insert(
+        LIST,
+        format!(
+            "{HEADER}{}",
+            sorted_row(FIREWALL, Some("other, a slow port"))
+        ),
+    );
+    assert_eq!(guarded_against(&other, &empty, &[]), Vec::<String>::new());
+    let mut unsorted = tree.clone();
+    unsorted.insert(LIST, format!("{HEADER}{}", sorted_row(WINDOW, None)));
+    assert_eq!(guarded_against(&unsorted, &empty, &[]).len(), 1);
+}
+
+/// Verifies: REQ-CI-6175, REQ-CI-6153. Technique: decision table over a
+/// landed red sorted `class: other` whose trace cannot be read -- its
+/// function found nowhere, a line not read whole, a requirement the
+/// specification does not hold -- beside one traced outside security. Oracle: the coordinator's ruling of 2026-12-30 on the
+/// review of landuntilone: a trace that cannot be read counts as security
+/// whatever class the row names, as it refuses a flaky row, so such a red
+/// holds every release and lands only as the base's.
+#[test]
+fn a_landed_red_whose_trace_cannot_be_read_is_of_security_whatever_its_class() {
+    let of = |tree: &Tree, test: &str| {
+        super::of_security(
+            tree,
+            tree,
+            &landed_of(&sorted_row(test, Some("other, a slow port"))),
+        )
+    };
+    for (tree, test) in [
+        (firewall_tree("/// Verifies: REQ-NET-1\n"), WINDOW),
+        (
+            firewall_tree("/// Verifies: REQ-NET-1,\n/// REQ-NET-2\n"),
+            FIREWALL,
+        ),
+        (firewall_tree("/// Verifies: REQ-NET-9\n"), FIREWALL),
+    ] {
+        let said = of(&tree, test).expect("of security");
+        assert!(
+            said.starts_with(&format!(
+                "{test} counts as a test of security whatever its class says, since its trace \
+                 cannot be read, as a flaky test's counts: "
+            )),
+            "{said}"
+        );
+        let mut empty = tree.clone();
+        empty.insert(LIST, HEADER);
+        let mut listed = tree;
+        listed.insert(
+            LIST,
+            format!("{HEADER}{}", sorted_row(test, Some("other, a slow port"))),
+        );
+        assert_eq!(guarded_against(&listed, &empty, &[]).len(), 1, "{test}");
+    }
+    assert_eq!(
+        of(&firewall_tree("/// Verifies: REQ-NET-1\n"), FIREWALL),
+        None
+    );
+}
+
+/// A landed row of `test` sorted `class: other`, naming the requirement
+/// `id` its test verifies where it names one.
+fn classed_row(test: &str, id: Option<&str>) -> String {
+    let row = sorted_row(test, Some("other, a slow port"));
+    match id {
+        Some(id) => row.replace("\tcaptured: ", &format!("\tverifies: {id}\tcaptured: ")),
+        None => row,
+    }
+}
+
+/// Verifies: REQ-CI-6175, REQ-CI-6153. Technique: decision table over a
+/// landed red of a test of no trace by its kind, sorted `class: other` --
+/// its row naming no requirement, one the base's specification lacks
+/// though the change's holds it, one of the base's of security, one of
+/// the base's outside it. Oracle: the coordinator's ruling of 2026-12-30
+/// on decision 0438: a QEMU test carries no `Verifies:` line by design; its
+/// row may name the requirement, which must be the base's and whose class
+/// holds; without it the red counts as security for the release and the
+/// landing -- whoever classes a red clears it in one line, nobody by
+/// silence.
+#[test]
+fn a_red_of_no_trace_by_its_kind_is_classed_by_the_base_s_requirement_its_row_names() {
+    let untraced = firewall_tree("");
+    let mut grown = untraced.clone();
+    grown.insert(
+        "docs/specification/network.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-NET-2 | A port shuts. | Case | in force | security | critical | test |\n\
+         | REQ-NET-3 | A port waits. | Case | in force | reliability.faultlessness | major | test |\n",
+    );
+    let of = |base: &Tree, tree: &Tree, id: Option<&str>| {
+        super::of_security(base, tree, &landed_of(&classed_row(FIREWALL, id)))
+    };
+    let unnamed = of(&untraced, &untraced, None).expect("of security");
+    assert!(
+        unnamed.starts_with(&format!(
+            "{FIREWALL} has no trace by its kind (its documentation says no `Verifies:` trace) \
+             and its row names no requirement it verifies, and a red nobody classed counts as \
+             one of security"
+        )),
+        "{unnamed}"
+    );
+    let missing = of(&untraced, &grown, Some("REQ-NET-3")).expect("of security");
+    assert!(
+        missing.starts_with(&format!(
+            "{FIREWALL} is classed by `verifies: REQ-NET-3`, which the base's specification \
+             does not hold"
+        )),
+        "{missing}"
+    );
+    assert_eq!(
+        of(&untraced, &untraced, Some("REQ-NET-2")),
+        Some(format!(
+            "{FIREWALL} is classed by `verifies: REQ-NET-2`, a requirement of security"
+        ))
+    );
+    assert_eq!(of(&untraced, &untraced, Some("REQ-NET-1")), None);
+    assert_eq!(of(&grown, &grown, Some("REQ-NET-3")), None);
+    // The landing: the rule refuses the unnamed and the missing, and lets
+    // the one classed by a requirement of the base's outside security pass.
+    let listed = |tree: &Tree, id: Option<&str>| {
+        let mut listed = tree.clone();
+        listed.insert(LIST, format!("{HEADER}{}", classed_row(FIREWALL, id)));
+        listed
+    };
+    let mut base = untraced.clone();
+    base.insert(LIST, HEADER);
+    assert_eq!(
+        guarded_against(&listed(&untraced, None), &base, &[]).len(),
+        1
+    );
+    assert_eq!(
+        guarded_against(&listed(&grown, Some("REQ-NET-3")), &base, &[]).len(),
+        1
+    );
+    assert_eq!(
+        guarded_against(&listed(&untraced, Some("REQ-NET-1")), &base, &[]),
+        Vec::<String>::new()
+    );
+}
+
+/// Verifies: REQ-CI-6175, REQ-CI-455. Technique: decision table over a
+/// test the change traces out of security -- its trace moved to a
+/// requirement outside it, or its requirement made another class's in the
+/// specification -- of a landed row and of a flaky row, beside a test new
+/// in the change. Oracle: the coordinator's ruling of 2026-12-30 on the
+/// review of landuntilone: the class is read in the base's tree and in the
+/// change's, the stricter winning; a test new in the change is read in the
+/// change alone.
+#[test]
+fn a_change_that_traces_its_test_out_of_security_finds_it_security_still() {
+    let base = firewall_tree("/// Verifies: REQ-NET-2\n");
+    let retraced = firewall_tree("/// Verifies: REQ-NET-1\n");
+    let mut reclassed = base.clone();
+    reclassed.insert(
+        "docs/specification/network.md",
+        "| ID | Requirement | Source | Status | Quality | Level | Verified by |\n\
+         | --- | --- | --- | --- | --- | --- | --- |\n\
+         | REQ-NET-1 | A port opens. | Case | in force | reliability.faultlessness | major | test |\n\
+         | REQ-NET-2 | A port shuts. | Case | in force | reliability.faultlessness | critical | test |\n",
+    );
+    let landed = landed_of(&classed_row(FIREWALL, None));
+    for change in [&retraced, &reclassed] {
+        assert_eq!(
+            super::of_security(&base, change, &landed),
+            Some(format!(
+                "{FIREWALL} is a test of security: it verifies REQ-NET-2, whose quality \
+                 characteristic is security"
+            ))
+        );
+        assert_eq!(super::of_security(change, change, &landed), None);
+    }
+    // A test new in the change: read in the change alone.
+    assert_eq!(super::of_security(&Tree::new(), &retraced, &landed), None);
+    // The rule: a landed row and a flaky row of the test re-traced.
+    let mut listed = retraced.clone();
+    listed.insert(LIST, format!("{HEADER}{}", classed_row(FIREWALL, None)));
+    let mut before = base.clone();
+    before.insert(LIST, HEADER);
+    assert_eq!(guarded_against(&listed, &before, &[]).len(), 1);
+    let mut empty = retraced.clone();
+    empty.insert(LIST, HEADER);
+    assert_eq!(guarded_against(&listed, &empty, &[]), Vec::<String>::new());
+    let flaky = format!(
+        "{FIREWALL}\tsrc/rules.rs:9: x\tkind: flaky\tfailed: 1\truns: 2\tcondition: c\t\
+         captured: {COMMIT} a b\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\t\
+         row: M0.180\twhy\n"
+    );
+    listed.insert(LIST, format!("{HEADER}{flaky}"));
+    assert_eq!(guarded_against(&listed, &before, &[]).len(), 1);
+    assert_eq!(guarded_against(&listed, &empty, &[]), Vec::<String>::new());
+}
+
+/// Verifies: REQ-CI-6152. Technique: equivalence partitioning over a
+/// row's `verifies:` -- one id on a landed row, two, none after the key,
+/// and one on a flaky row. Oracle: the coordinator's ruling of 2026-12-30
+/// on decision 0438: a landed row may name the one requirement its test
+/// verifies; a flaky row is never sorted.
+#[test]
+fn a_landed_row_names_one_requirement_and_a_flaky_row_none() {
+    let named = |id: &str| read(&format!("{HEADER}{}", classed_row(WINDOW, Some(id))));
+    assert_eq!(
+        landed_of(&classed_row(WINDOW, Some("REQ-NET-1"))).verifies,
+        Some("REQ-NET-1".to_owned())
+    );
+    assert_eq!(landed_of(&classed_row(WINDOW, None)).verifies, None);
+    for wrong in ["REQ-NET-1, REQ-NET-2", "REQ-NET-1 REQ-NET-2"] {
+        assert_eq!(
+            named(wrong),
+            Err(vec![(
+                3,
+                format!(
+                    "`verifies: {wrong}` is not one requirement: write `verifies: <id>`, the one \
+                     requirement the test verifies as the base's specification names it, \
+                     `REQ-NET-1`"
+                )
+            )]),
+            "{wrong}"
+        );
+    }
+    let flaky = row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+        .replace("kind: flaky\t", "kind: flaky\tverifies: REQ-NET-1\t");
+    assert_eq!(
+        read(&format!("{HEADER}{flaky}")),
+        Err(vec![(
+            3,
+            "`verifies:` sorts a landed red, and a flaky row is never one of security \
+             (C-QUARANTINE-2): take it out"
+                .to_owned()
+        )])
+    );
+}
+
+/// Verifies: REQ-CI-6175. Technique: example -- a landed red of the
+/// firewall, untraced, the base's own. Oracle: decision 0438: a landed row
+/// takes no test out of a gate's way, and a security red develop has is
+/// known by its row, which holds every release instead.
+#[test]
+fn the_security_rule_holds_no_landed_row_of_the_base_s() {
+    let mut tree = firewall_tree("");
+    tree.insert(LIST, format!("{HEADER}{}", sorted_row(FIREWALL, None)));
+    assert_eq!(unguarded_in(&tree), []);
+}
+
+/// What C-QUARANTINE-1 finds of a step from `before` to `now` whose base
+/// holds the decision records `decisions`, each its path and its text, on
+/// 2026-12-29.
+fn redecided(before: &Tree, now: &Tree, decisions: &[(&str, &str)]) -> Vec<String> {
+    let mut base = before.clone();
+    for (path, text) in decisions {
+        base.insert(*path, *text);
+    }
+    let change = Change {
+        before,
+        parent: before,
+        tree: now,
+        grants: &base,
+        earlier: &[&base],
+        today: day("2026-12-29"),
+    };
+    grown(&change).iter().map(ToString::to_string).collect()
+}
+
+/// A landed row of the window test of the signature `signature`, entered
+/// on `entered`, its why `why`.
+fn again(signature: &str, entered_on: &str, why: &str) -> String {
+    let until = day(entered_on).plus(HORIZON_DAYS).to_string();
+    landed_row(signature, "effect-9.log", entered_on, &until, "Q-723")
+        .replace("the effect stage's window test, red since the landing", why)
+}
+
+/// Verifies: REQ-CI-6152. Technique: decision table over a landed test the
+/// ledger before holds -- under a new signature on a new day, its row
+/// naming a decision that names the test, a decision that names another
+/// test, a decision the base has not, no decision, and kept on the same day
+/// as the list before held it or not. Oracle: the coordinator's ruling of
+/// 2026-12-29 10:30 on decision 0438: a landed test enters once; a second
+/// entry under another signature needs a decision of its own, named in the
+/// row; a term is never extended by a new signature.
+#[test]
+fn a_landed_test_enters_once_but_by_a_decision_of_its_own_its_row_names() {
+    const NEW: &str = "src/window.rs:70: assertion failed: a title";
+    const NAMED: &str = "a title it never shows, again by decision 0438";
+    let before = tree(&[], &[entered(CAUSE, "2026-12-20")]);
+    let now = |why: &str| {
+        tree(
+            &[again(NEW, "2026-12-29", why)],
+            &[entered(CAUSE, "2026-12-20"), entered(NEW, "2026-12-29")],
+        )
+    };
+    let record = format!("# 0438 -- `{WINDOW}` enters again\n\nIts title is a new cause.\n");
+    let decided = [("docs/decisions/0438-landing-until-1-0.md", record.as_str())];
+    let found = redecided(&before, &now("a title it never shows"), &decided);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert!(
+        found[0].starts_with(&format!(
+            "ci/quarantine.tsv:3:0: {WINDOW} entered the list before, as the ledger before says: \
+             a landed test enters once, and no term is extended by a new signature or a new day"
+        )),
+        "{found:?}"
+    );
+    assert_eq!(
+        redecided(&before, &now(NAMED), &decided),
+        Vec::<String>::new()
+    );
+    let elsewhere = record.replace(WINDOW, FIREWALL);
+    let other = [(
+        "docs/decisions/0438-landing-until-1-0.md",
+        elsewhere.as_str(),
+    )];
+    assert_eq!(redecided(&before, &now(NAMED), &other).len(), 1);
+    assert_eq!(redecided(&before, &now(NAMED), &[]).len(), 1);
+    let unrecorded = [("docs/decisions/0438-landing-until-1-0.txt", record.as_str())];
+    assert_eq!(redecided(&before, &now(NAMED), &unrecorded).len(), 1);
+    assert_eq!(
+        redecided(&before, &now("again by decision 05x0"), &decided).len(),
+        1
+    );
+    // Kept as the list before held it, entered the same day: its signature
+    // mended in place extends no term.
+    let held = tree(
+        &[again(CAUSE, "2026-12-29", "red")],
+        &[entered(CAUSE, "2026-12-29")],
+    );
+    let renamed = tree(
+        &[again(NEW, "2026-12-29", "red")],
+        &[entered(CAUSE, "2026-12-29"), entered(NEW, "2026-12-29")],
+    );
+    assert_eq!(redecided(&held, &renamed, &[]), Vec::<String>::new());
+    let later = tree(
+        &[again(NEW, "2026-12-29", "red")],
+        &[entered(CAUSE, "2026-12-28"), entered(NEW, "2026-12-29")],
+    );
+    let held_earlier = tree(
+        &[again(CAUSE, "2026-12-28", "red")],
+        &[entered(CAUSE, "2026-12-28")],
+    );
+    assert_eq!(redecided(&held_earlier, &later, &[]).len(), 1);
+}
+
+/// Verifies: REQ-CI-6175. Technique: example -- a list of a flaky row and
+/// three landed rows, two of one commit, and a tree without a list.
+/// Oracle: the rows the lint driver asks Git and the runs' evidence of are
+/// exactly the landed rows, each by its test, its commit and its run, no
+/// flaky row's proof among them.
+#[test]
+fn the_rows_cited_are_the_landed_rows_with_where_each_was_seen() {
+    const OTHER: &str = "fedcba9876543210fedcba9876543210fedcba98";
+    let list = format!(
+        "{HEADER}{}{}{}{}",
+        row(CAUSE, 3, 41, "2026-12-23", "2026-12-30")
+            .replace(COMMIT, "1111111111111111111111111111111111111111"),
+        sorted_row(WINDOW, None),
+        sorted_row(FIREWALL, None),
+        sorted_row("atomos-files/test/window/a_file_opens", None).replace(COMMIT, OTHER),
+    );
+    let mut tree = Tree::new();
+    tree.insert(LIST, list);
+    let cited: Vec<(String, String, String)> = super::cited(&tree)
+        .into_iter()
+        .map(|(test, seen)| (test.to_string(), seen.commit, seen.run))
+        .collect();
+    let seen = |test: &str, commit: &str| (test.to_owned(), commit.to_owned(), "e.log".to_owned());
+    assert_eq!(
+        cited,
+        [
+            seen(WINDOW, COMMIT),
+            seen(FIREWALL, COMMIT),
+            seen("atomos-files/test/window/a_file_opens", OTHER),
+        ]
+    );
+    assert_eq!(super::cited(&Tree::new()), []);
 }
