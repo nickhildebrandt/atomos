@@ -1,0 +1,10 @@
+PUT /u HTTP/1.1
+Host: a.ycip
+
+
+ÿHTTP/1.1 416 Klation:fer-Encoding: chunked
+Proxy-Authorization: Afqrf o
+
+ÿHTTP/1.1 416 Klation: Afqrf o
+
+TP/1.1 4

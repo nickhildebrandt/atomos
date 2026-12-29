@@ -1,0 +1,8 @@
+PUT /u HTTP/1.1
+Host: a.test
+Expebt: 1ontinue
+Transfer-Encodhng: chu: x-hop
+X-Hop: orization: BaxEEEEEEEEEEEEEEE1.1 304 Not Modified
+Transfer-En&&&&&&&&dHost: ing: chu
+Proxy-Authenticate: Basic
+
