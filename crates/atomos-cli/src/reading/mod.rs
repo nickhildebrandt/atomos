@@ -33,23 +33,52 @@ use atomos_config::inputs;
 use atomos_config::warnings::{Said, Warning};
 use atomos_output::{Output, Route, Summary};
 
-/// The four steps of reading a configuration, put on a route before they run.
+/// The four steps of reading a configuration, put on a route before they
+/// run -- or none, where the reading is part of a step of the caller's,
+/// which says it ([`Reading::WITHIN`]).
 pub(crate) struct Reading {
-    read: usize,
-    check: usize,
-    inputs: usize,
-    secrets: usize,
+    read: Option<usize>,
+    check: Option<usize>,
+    inputs: Option<usize>,
+    secrets: Option<usize>,
 }
 
 impl Reading {
+    /// No steps of its own: the reading is part of the step the caller
+    /// runs it in -- `atomos diff`'s, which reads each machine of two
+    /// projects on one route, a step a machine and a side.
+    pub(crate) const WITHIN: Self = Self {
+        read: None,
+        check: None,
+        inputs: None,
+        secrets: None,
+    };
+
     /// The steps, at the end of the route as it is.
     pub(crate) fn on(route: &Route) -> Self {
         Self {
-            read: route.add("Read configuration and resolve variables"),
-            check: route.add("Check schema and coherence"),
-            inputs: route.add("Check build inputs on this machine"),
-            secrets: route.add("Check secret references against the vault"),
+            read: Some(route.add("Read configuration and resolve variables")),
+            check: Some(route.add("Check schema and coherence")),
+            inputs: Some(route.add("Check build inputs on this machine")),
+            secrets: Some(route.add("Check secret references against the vault")),
         }
+    }
+}
+
+/// `work` run as the step `step` of `route`, or -- where it is part of a
+/// step of the caller's, `step` none -- as it is.
+///
+/// # Errors
+///
+/// What `work` returns.
+pub(crate) fn ran<T, E>(
+    route: &Route,
+    step: Option<usize>,
+    work: impl FnOnce() -> Result<T, E>,
+) -> Result<T, E> {
+    match step {
+        Some(step) => route.run(step, work),
+        None => work(),
     }
 }
 
@@ -281,6 +310,14 @@ impl Located {
             },
             project: Some(project),
         }
+    }
+
+    /// The project's name, where the places are every machine of it: what
+    /// tells one project from another.
+    pub(crate) fn name(&self) -> Option<&str> {
+        self.project
+            .as_ref()
+            .map(|project| project.project.name.value.as_str())
     }
 
     /// A file that is no project's machine: an image, or atomos's own.
@@ -1215,7 +1252,7 @@ pub(crate) fn checked(
     // A machine's file with no project beside it is atomos's own -- the
     // prober's -- read as the one machine of a project that declares nothing
     // else, called as its file is named: it knows its own variables alone.
-    let read = route.run(reading.read, || match place {
+    let read = ran(route, reading.read, || match place {
         Place::File(_) => {
             let source = hand_written(path)?;
             let variables = resolved(path, &display, &source, None)?;
@@ -1232,7 +1269,7 @@ pub(crate) fn checked(
     // the only one that looks at the machine, and it is why `validate` answers
     // "would this build run through here and now" rather than "is this text
     // well formed".
-    let (config, referred, variables) = route.run(reading.check, || {
+    let (config, referred, variables) = ran(route, reading.check, || {
         let (config, referred, variables) = match &read {
             Gathered::Machine(project, name) => {
                 let machine = project.machine(name)?;
@@ -1258,10 +1295,10 @@ pub(crate) fn checked(
         };
         Ok::<_, anyhow::Error>((sound(&display, config)?, referred, variables))
     })?;
-    route.run(reading.inputs, || {
+    ran(route, reading.inputs, || {
         inputs::check(&config, path, place.project())
     })?;
-    let (secrets, unused) = route.run(reading.secrets, || {
+    let (secrets, unused) = ran(route, reading.secrets, || {
         let project = match &read {
             Gathered::Machine(resolution, _) => Some(resolution.project()),
             Gathered::Alone(..) => None,
@@ -1393,11 +1430,11 @@ fn secrets(
                 },
             );
         anyhow::bail!(
-            "{file}:{}: {field}: the vault holds no entry called {:?}\n  \
+            "{}: {field}: the vault holds no entry called {:?}\n  \
              expected: one of the {} entr(ies) in {}\n  \
              found:    nothing of that name\n  \
              {remedy}",
-            reference.at,
+            atomos_config::diagnostic::At::of(&file, Some(reference.at)),
             reference.entry,
             held.len(),
             vault.display(),
