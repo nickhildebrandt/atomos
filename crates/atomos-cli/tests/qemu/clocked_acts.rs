@@ -18,8 +18,9 @@
 //! before it said so fails the start with the result `protocol`; decision
 //! 0078 and Q-383: a version whose check failed is never marked good.
 
+use atomos_qemu::machine;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::trial::{
@@ -186,6 +187,12 @@ fn paths_of(value: &str) -> Vec<&str> {
     reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
 )]
 fn the_minimum_s_check_started_again_and_again_under_load_never_starts_without_its_act() {
+    // The saved machine on trial, started once (`started_offline`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        super::memory_on_trial(),
+        machine::Display::OF_A_MACHINE,
+    ));
     // Requirement: the brief readinessbyact, its claim -- the study's
     // probe (rootsignalwall-report.md §2 (e)) turned into a test of the
     // unit as the image ships it: started again and again under load,
@@ -273,6 +280,12 @@ const PROTOCOL: &str = "Failed with result 'protocol'";
 /// `service_sigchld_event`, decision 0078 and Q-383.
 #[test]
 fn a_check_that_ends_after_its_act_and_before_its_word_fails_and_its_version_is_not_marked_good() {
+    // The saved machine on trial, started once (`started_offline`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        super::memory_on_trial(),
+        machine::Display::OF_A_MACHINE,
+    ));
     // Requirement: the brief readinessbyact -- a planted early end: the
     // check's program ended after its act, its pass left, and before
     // `READY=1`, as systemd's early count ends it for systemd, ends in

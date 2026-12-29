@@ -7,10 +7,10 @@
 //! failing the act at the bound, naming the claim that did not hold again;
 //! the worlds beside each other, as many at once as the host holds.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::atomos_test::{
-    FIREWALL_ANSWERS, atomos_test_told, broken_because, held_when_first_told,
+    FIREWALL_ANSWERS, atomos_test_told, broken_because, held_when_first_told, prober,
 };
 use crate::acceptance::vm::changed_in_its_project;
 
@@ -26,6 +26,24 @@ const TESTS: [(&str, usize); 3] = [
     ("the-second-sees-its-own-line-alone", 2),
 ];
 
+/// The machines `atomos test` boots for [`STEPPED`]: the machine, its
+/// project's Management Plane (`plane: stepped`), so held to the plane's
+/// floor, and the prober beside it.
+fn the_plane_and_its_prober() -> Machines {
+    super::the_plane().and(prober())
+}
+
+/// The machines `atomos test` boots for [`STEPPED`] at once at the most
+/// where `worlds` tests of steps take a world each: the plane and its
+/// prober ([`the_plane_and_its_prober`]) of each world, all beside each
+/// other where the host holds them (REQ-TEST-876); the main world's ended
+/// before the first of them starts.
+fn the_worlds_of(worlds: usize) -> Machines {
+    (1..worlds).fold(the_plane_and_its_prober(), |all, _| {
+        all.and(the_plane_and_its_prober())
+    })
+}
+
 #[test]
 fn a_test_s_steps_are_taken_in_a_world_of_its_own_each_act_settled_and_its_last_check_broken() {
     // Roadmap M3.152 -- requirement: a test of steps starts from the
@@ -38,6 +56,7 @@ fn a_test_s_steps_are_taken_in_a_world_of_its_own_each_act_settled_and_its_last_
     // prober's answer of the service's port after the restart and after
     // DHCP came back; the shell's `test` of the shared file's whole content
     // in each world; and the breaking run's line of the seed's test.
+    let _machines = qemu::declared(the_worlds_of(TESTS.len()));
     let at = workspace();
     let configuration = changed_in_its_project(&at, STEPPED, |fixture| fixture);
     let (said, passed) = atomos_test_told(
@@ -94,6 +113,7 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
     // a service of the machine's and never starts it again. Oracle: the
     // derivation's claim that the service runs, which can never hold again,
     // named in the failed step's reason; and the step after it, not asked.
+    let _machines = qemu::declared(the_plane_and_its_prober());
     let at = workspace();
     let configuration = changed_in_its_project(&at, STEPPED, |fixture| {
         let (head, _) = fixture.split_once("tests:\n").expect("the fixture's tests");

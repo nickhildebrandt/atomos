@@ -1016,6 +1016,8 @@ Commands:
   compliance                  Hold the compliance data set to the pinned
                               Grundschutz++ catalogue
   sysroot                     Say whether the sysroot is its pins
+  declaration                 List each acceptance test's declared machines
+                              against its runs
 
 Exit status:
    0  if what was asked was done and holds
@@ -1336,6 +1338,31 @@ own crate alone, and lays nothing: cargo xtask build sysroot lays it.
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask validate declaration <==
+Usage: cargo xtask validate declaration [OPTION]... FILE
+List each acceptance test's declared machines against its runs
+
+Runs each test of the test program FILE of the package --package, ignored ones
+too, as far as what it declares of its machines, and starts no machine; each
+declaration is then held to the most the test held or reserved at once in the
+memory histories --memory: below it, more than a quarter above it, or never
+measured, each listed.
+
+      --package=CRATE         the package of the test program
+      --memory=FILE           a memory history the tests' runs were measured
+                              in; given once for each
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  FILE                        the acceptance tests' program
 
 Exit status:
  0  if what was asked was done and holds

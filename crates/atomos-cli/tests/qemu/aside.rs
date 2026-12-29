@@ -4,9 +4,9 @@
 //! finding acts-r5-1, the study leasewayout): whatever their servers route,
 //! neither becomes its way out nor takes its way out's own network.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 
-use crate::acceptance::atomos_test::atomos_test_told;
+use crate::acceptance::atomos_test::{atomos_test_told, prober, the_plane};
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
 use crate::acceptance::vm::changed_in_its_project;
 use crate::common::administrator::acknowledging;
@@ -94,6 +94,9 @@ fn a_lease_on_a_network_that_is_no_way_out_never_makes_it_the_way_out() {
     // machine ask anew; a packet forwarded from `lan`, which the machine
     // serves, by the way out; and each network's profile brought up before
     // the way out's. Every other disturbance is the other tests'.
+    // The machine, its project's plane (`plane: skewed`), so held to the
+    // plane's floor, and the prober beside it.
+    let _machines = qemu::declared(the_plane().and(prober()));
     let at = workspace();
     let configuration = beside_its_way_out(&at);
     let mut arguments = vec!["--yes"];
