@@ -11,7 +11,8 @@
 
 use std::io::{Read, Write};
 use std::net::TcpStream;
-use std::sync::OnceLock;
+use std::sync::atomic::AtomicBool;
+use std::sync::{Arc, OnceLock};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::approved::Need;
@@ -149,6 +150,10 @@ impl Stream for Plain {
         self.0.set_deadline(Some(deadline));
     }
 
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.0.set_stop(stop);
+    }
+
     fn reusable(&mut self) -> bool {
         tcp::open(self.0.get_ref())
     }
@@ -181,6 +186,10 @@ impl Write for Secured {
 impl Stream for Secured {
     fn until(&mut self, deadline: Instant) {
         self.0.get_mut().until(deadline);
+    }
+
+    fn heeding(&mut self, stop: Option<Arc<AtomicBool>>) {
+        self.0.get_mut().heeding(stop);
     }
 
     fn reusable(&mut self) -> bool {
@@ -266,18 +275,23 @@ impl Connect for Network {
         // One deadline for the connection, a tunnel through a proxy and
         // TLS's handshake.
         let connecting = times.of(Step::Connect);
-        let stream = tcp::opened(&addresses, Some(connecting.at())).map_err(|error| {
-            if atomos_http_agent::passed(&error) {
-                Failure::Late(connecting.step())
-            } else {
-                Failure::Connection(unreached(error))
-            }
-        })?;
+        let stop = times.stop();
+        let stream =
+            tcp::opened(&addresses, Some(connecting.at()), stop.as_deref()).map_err(|error| {
+                if atomos_http_agent::passed(&error) {
+                    Failure::Late(connecting.step())
+                } else {
+                    Failure::Connection(unreached(error))
+                }
+            })?;
         stream.set_nodelay(true).map_err(Failure::Connection)?;
         if let Some(liveness) = self.liveness {
             tcp::watched(&stream, liveness).map_err(Failure::Connection)?;
         }
         let mut plain: Box<dyn Stream> = Box::new(Plain(Uninterrupted::unbounded(stream)));
+        // The tunnel and TLS's handshake heed the request's stop as every
+        // wait of the connection does.
+        plain.heeding(stop);
         if let (Some(proxy), true) = (proxy, secure) {
             tcp::tunnelled(plain.as_mut(), proxy, &address.authority(), &connecting)?;
         }

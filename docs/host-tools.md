@@ -2,10 +2,10 @@
 
 # The host's tools
 
-Everything a machine needs to develop and test atomos, from the one list [`ci/tools.tsv`](../ci/tools.tsv). On a Debian 13 machine, with Git, a C compiler and rustup:
+Everything a machine needs to develop and test atomos, from the one list [`ci/tools.tsv`](../ci/tools.tsv). On a Debian 13 machine, with Git, a C compiler, rustup and OpenSSL's headers, which the driver links:
 
 ```sh
-sudo apt install git build-essential rustup
+sudo apt install git build-essential rustup libssl-dev
 cargo xtask setup
 ```
 
@@ -25,11 +25,12 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | --- | --- | --- | --- |
 | `git` | Debian 13's | all | the tree, its index and its history are read through Git |
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
-| `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270) |
+| `curl` | Debian 13's | docs, docbuild, mechanism, flakes | Vale is fetched with it by ci/install-vale.sh; and the test daemon's oracle groups ask a page with it, beside the one HTTPS client (ci/oracles.tsv). The driver fetches through the one HTTPS client, never curl (decision 0200, amended 2026-12-29) |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
 | `coreutils` | Debian 13's | bench, mutation | df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | all | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
+| `ca-certificates` | Debian 13's | mechanism | the machine's trust store (/etc/ssl/certs/ca-certificates.crt), by which the one HTTPS client verifies a server (atomos-cryptography's trust): the mechanism stage's fetches of the sources of the lists of compromised passwords (decision 0270), and beside the stages the scheduled jobs' fetches of the toolchain snapshot and the upstream watch (decision 0200, amended 2026-12-29) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, measurements, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
 | `libadwaita-1-dev` | Debian 13's | workspace, effect, package, measurements, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
 | `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, measurements, bench | GtkSourceView, the Calculator's display (decision 0104) |
