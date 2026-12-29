@@ -6,8 +6,8 @@
 //! SATA disk on the chipset's next port.
 
 use super::{
-    BLOCK, Bus, DISPLAY_SLOT, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine, SATA_PORTS,
-    Sound, USB_PORTS,
+    BLOCK, Bus, DISPLAY_SLOT, Disk, Error, FIRST_SLOT, Format, Identity, LAST_SLOT, Machine,
+    SATA_PORTS, Sound, USB_PORTS,
 };
 
 /// A device of a machine that takes a slot, as an error names it.
@@ -120,26 +120,7 @@ impl Machine {
         }
         let mut taken = Taken([None; 32]);
         for (index, disk) in self.disks.iter().enumerate() {
-            if disk.bus == Bus::Nvme && disk.serial.is_none() {
-                return Err(Error::Unnumbered { disk: index });
-            }
-            let block = disk.block;
-            if !block.is_power_of_two() || !(BLOCK..=32 << 10).contains(&block) {
-                return Err(Error::Block { disk: index, block });
-            }
-            let physical = disk.physical;
-            if !physical.is_power_of_two() || physical > 32 << 10 {
-                return Err(Error::Physical {
-                    disk: index,
-                    physical,
-                });
-            }
-            if disk.bus == Bus::Sata && block != BLOCK {
-                return Err(Error::LargeSectors { disk: index, block });
-            }
-            if disk.format == Format::Directory && block != BLOCK {
-                return Err(Error::DirectorySectors { disk: index, block });
-            }
+            fitting(index, disk)?;
             match (disk.bus, disk.slot) {
                 (_, None) => {}
                 (Bus::Sata | Bus::Usb, Some(slot)) => {
@@ -211,6 +192,39 @@ impl Machine {
             usb,
         })
     }
+}
+
+/// Whether the disk at `index` can be given to QEMU at all, wherever it
+/// goes: an `NVMe` disk has a serial, and its sectors, logical and
+/// physical, are sizes QEMU takes.
+///
+/// # Errors
+///
+/// An `NVMe` disk without a serial; a logical block that is no power of
+/// two from 512 bytes to 32 KiB, or a physical one past 32 KiB; a SATA
+/// disk or a directory of other sectors than 512 bytes.
+fn fitting(index: usize, disk: &Disk) -> Result<(), Error> {
+    if disk.bus == Bus::Nvme && disk.serial.is_none() {
+        return Err(Error::Unnumbered { disk: index });
+    }
+    let block = disk.block;
+    if !block.is_power_of_two() || !(BLOCK..=32 << 10).contains(&block) {
+        return Err(Error::Block { disk: index, block });
+    }
+    let physical = disk.physical;
+    if !physical.is_power_of_two() || physical > 32 << 10 {
+        return Err(Error::Physical {
+            disk: index,
+            physical,
+        });
+    }
+    if disk.bus == Bus::Sata && block != BLOCK {
+        return Err(Error::LargeSectors { disk: index, block });
+    }
+    if disk.format == Format::Directory && block != BLOCK {
+        return Err(Error::DirectorySectors { disk: index, block });
+    }
+    Ok(())
 }
 
 /// The slots of the first bus, each with the device in it.
