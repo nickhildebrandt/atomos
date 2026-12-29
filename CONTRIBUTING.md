@@ -13775,6 +13775,7 @@ them side by side as the machine has room, and says one outcome:
 
 | | |
 | --- | --- |
+| `cargo xtask __selection measure ...`, `__selection backtest ...` | the per-test function map of a tree -- every test run alone in a coverage build, the functions it ran placed in the bodies of the tree's functions -- and the selection of tests by it backtested over lanes' changes against crate-level `affected`, the reds their gates recorded held against both (roadmap M0.614); no stage selects by it until the backtest shows the gain and no missed red |
 | `cargo xtask setup`, `cargo xtask doctor`, each with `--for` and a list of stages or none | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv` for the stages named (every stage where `--for` names none), installed; `doctor` only says, and fails naming in its last lines what fails it: a tool a setup can give, a need of an oracle group the list does not declare, and the drivers only where `--for` names no stage, since Git runs them where it merges in the checkout -- a fold, a merge, a pick, a rebase -- which no stage does (§2, §9) |
 | `cargo xtask validate fold --base BASE PIN` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
 | `cargo xtask validate` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
