@@ -3917,6 +3917,7 @@ dependencies = [
  "atomos-output",
  "atomos-syscall-process",
  "atomos-terminal-text",
+ "atomos-tsv",
  "jiff",
  "serde",
  "thiserror",
