@@ -240,15 +240,24 @@ fn a_service_narrowed_to_countries_is_dropped_from_outside_them_before_the_track
         early.contains("tcp dport 8443 fib daddr . iif type local ip saddr != @countries.at.ch"),
         "{early}"
     );
-    // Over IPv6, of which no country is known, nothing reaches it: the
-    // narrowing does not rest on IPv6 being off.
+    // Over IPv6, of which no country is known, nothing reaches it: a
+    // network the internet reaches into is IPv4's alone (F06), and the
+    // boundary drops IPv6 there before the early chain asks anything -- on
+    // this machine, which joins no network, all of it, its set of links
+    // empty.
+    let boundary = written
+        .split_once("chain boundary")
+        .expect("one")
+        .1
+        .split_once("\n\t}\n")
+        .expect("its end")
+        .0;
     assert!(
-        early.contains(
-            "\t\tiifname \"uplink\" meta nfproto ipv6 tcp dport 8080 counter name \
-             \"narrowed.page\" drop\n"
-        ),
-        "{early}"
+        boundary.contains("\t\ttype filter hook prerouting priority -500; policy accept;\n")
+            && boundary.ends_with("\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop"),
+        "{boundary}"
     );
+    assert!(early.contains("priority raw;"), "{early}");
 }
 
 #[test]
