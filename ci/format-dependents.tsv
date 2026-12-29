@@ -3,8 +3,8 @@
 # the roadmap row whose work moves the crate onto the format's owner. The
 # generated entry of the library in deny.toml lets the crate in as a wrapper
 # for as long as its row stands; C-FORMATS-1 fails a row whose crate depends
-# on the library no longer, and C-LISTS-1 a row past its day or whose row is
-# built.
+# on the library no longer, C-LISTS-1 a row whose row is built, and the
+# landing and the release a row past its day.
 #
 # Exceptions: each row is a breach of one owner per format.
 # kind: exceptions

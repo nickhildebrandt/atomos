@@ -482,6 +482,7 @@ pub(crate) const RULE: Rule = Rule {
     reach: crate::Reach::Tree,
     places: &[LIST, CRATES],
     set: Set::Lint,
+    reads: crate::Reads::Rust,
     check,
     breakers: &[
         Case {

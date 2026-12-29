@@ -36,6 +36,15 @@ loaded VM: 37.0 to 44.3 s and 65.2 to 81.7 s, still above 35 s, and 34.6
 to 35.9 s over a small change at a load of 0.4 to 0.8 a core; by the figure
 over every build VM's 1,277 whole runs since the bound last stepped, 228.3
 s, stage 1 is under its bound by 0.8 % ("The reading's cost").
+Since block stage1clock (2026-12-28), the lint set's rules that read no
+Rust, and the change's reading and judging, run beside the rules that do,
+at no further processor time: on an idle build VM `lint/rules` came from
+37 to 41 s to about 31 s of the clock over a small change, its processor
+time the base's within 0.3 s at the median of five pairs. Splitting the rules that read Rust over
+threads halves the job's clock, to about 21 s, but every thread lexes
+every file again, 4 to 12 s more of the processor a run. That split
+waits for one reading that every thread can share ("The rules on several
+threads").
 On line J (dc72c38ca), before
 those rules joined, stage 1 spent 55.6 to 86.9 s and the bound was 115 s
 ("On the driver's own jobs"). Before the stages became the driver's
@@ -748,6 +757,167 @@ by the load its runs were made under; the end's counts the run's own jobs
 too. With this block's mends a run spends 7 to 20 s
 less in `lint/rules` at a load like theirs; the rest of the way to 35 s and
 to 20 % of room is the shared walk of each file's tokens, roadmap M0.524.
+
+## The rules on several threads
+
+The block stage1clock (2026-12-28, roadmap M0.576) asked whether
+`lint/rules`, stage 1's longest job, could run on several cores and come
+down from about 40 s of the clock to about 20 s, without spending more of
+the processor than the job does since rulescost. Base: develop
+3b033c2131a, which holds rulescost's mends. All runs were on build VMs of
+64 processors under `nice -n 19`. The small change was the base's last 3
+commits (8 paths); the train's was its last 150.
+
+**Where the job's time is.** A scratch program, not kept, ran the lint
+set's 95 rules over the index with the job's own calls
+(`check_costed` over the touched paths). On atomos-build2, at a load of
+0.3 to 1 a core, two runs took 35.3 and 41.1 s, all on one thread. The
+test build's count of each rule's readings, each rule alone on a thread of
+its own over the whole tree, sorted the rules into three kinds:
+
+- 38 rules parse Rust;
+- 33 lex it and parse nothing;
+- 24 read no file's tokens or syntax tree: they read their files as text,
+  Rust's too (the lengths of files, licence headers, conflict markers,
+  the language), and lists, pages and manifests.
+
+By what each rule spent in the run on one thread, the three kinds took
+21.3 s, 12.9 s and 4.0 s. The first kind's time includes lexing every Rust
+file once (about 3.5 to 4 s) and parsing it once (about 5 s).
+
+**A thread's reading is its own.** proc-macro2's tokens and syn's syntax
+trees are not `Send`: whatever a thread reads, only that thread can use.
+A second thread whose rules read Rust lexes every file again, and builds
+the crates' test code again.
+
+- Rules dealt out to two to four threads by their cost: with every thread
+  parsing for itself, the job spent 41.8 to 68 s of the processor where
+  one thread spent 37 s, and held 10.9 to 19.5 GB where one held 5.9.
+- The rules that parse on one thread, all the others on further threads
+  (atomos-build21, the scratch program, four rounds, threads in turn):
+
+  | Threads | Clock | Processor | Against one thread |
+  |---:|---:|---:|---:|
+  | 1 | 37.2–57.3 s | 37.2–56.6 s | — |
+  | 2 | 21.3–32.5 s | 41.8–62.8 s | +4.3 to +11.5 s |
+  | 3 | 21.9–32.9 s | 47.0–70.6 s | +4.4 to +19.3 s |
+
+  The first thread, holding the parse and its rules, is the floor at about
+  21 s on a quiet VM, so a third thread is no faster and lexes everything a
+  third time.
+- The same with three threads in the real job, paired with the base's
+  driver on atomos-build8 (`cargo xtask ci lint`):
+  - At a load of 0.1 to 0.5 a core, over the small change, the job took
+    21.0 to 22.5 s where the base took 37.3 to 38.8 s, and spent 45.9 to
+    51.1 s of the processor where the base spent 37.7 to 39.1 s.
+  - Over the train's change it took 23.7 s against 61 s, and 69 s of the
+    processor against 60 s.
+  - It held 10.5 GB against 6.4 GB.
+
+So halving the clock this way costs 4 to 12 s of the processor a run.
+Stage 1 has 0.8 % of room under its bound of 230 s ("The reading's cost"),
+and the bound only steps down to 60 s (D-20261223-0802-3). That way is
+not taken.
+
+**What is taken.** No file is lexed or parsed twice:
+
+- Every rule says whether it reads Rust (`Rule::reads`).
+- The rules that do run on the first thread, in their order.
+- The 24 that read none are taken by whichever thread is free.
+- Beside the rules, on the job's own thread, the change is read from Git's
+  objects and judged by the rules over a change. That reading took 1.6 s
+  over a small change and 9 to 15 s over a train's ("The reading's cost"),
+  and it shares nothing with the rules.
+
+The job is allotted two cores. No file is read twice, and the
+conformance crate's tests fail any thread but the first that lexes or
+parses, so the processor time is the base's by construction; the paired
+runs below measure it. Each pair ran `cargo xtask ci lint` with the base's
+driver and then this block's, over the small change, the train's, and the
+whole tree (`--tier feature`); the load is the minute's average a core
+before each of the two runs.
+
+Quiet, on atomos-build15 at a load of 0.02 to 0.12 a core, five rounds:
+
+| Change | Round | Load (base, new) | Clock, base → new | Processor, base → new |
+|---|---:|---|---|---|
+| small | 1 | 0.05, 0.03 | 38.4 → 30.9 s | 38.7 → 37.2 s |
+| small | 2 | 0.02, 0.02 | 40.8 → 31.2 s | 41.2 → 37.5 s |
+| small | 3 | 0.02, 0.02 | 36.8 → 30.9 s | 37.1 → 37.1 s |
+| small | 4 | 0.02, 0.02 | 37.2 → 31.0 s | 37.5 → 37.2 s |
+| small | 5 | 0.03, 0.02 | 37.9 → 31.6 s | 38.2 → 38.1 s |
+| train | 1 | 0.02, 0.02 | 68 → 47.2 s | 67 → 64 s |
+| train | 2 | 0.02, 0.02 | 61 → 43.4 s | 59.7 → 59.9 s |
+| train | 3 | 0.02, 0.02 | 61 → 46.3 s | 59.7 → 63 s |
+| train | 4 | 0.02, 0.02 | 61 → 43.7 s | 60 → 60 s |
+| train | 5 | 0.02, 0.02 | 61 → 43.6 s | 59.8 → 60 s |
+| whole | 1 | 0.02, 0.02 | 65 → 57.7 s | 66 → 64 s |
+| whole | 2 | 0.02, 0.02 | 62 → 56.3 s | 63 → 62 s |
+| whole | 3 | 0.12, 0.05 | 62 → 56.2 s | 63 → 62 s |
+| whole | 4 | 0.02, 0.08 | 62 → 57.8 s | 63 → 64 s |
+| whole | 5 | 0.02, 0.02 | 62 → 56.8 s | 63 → 63 s |
+
+The median paired difference of the clock is −6.3 s over the small change,
+−17.4 s over the train's and −5.7 s over the whole tree; of the processor
+−0.3 s, +0.2 s and −1.0 s, every pair within −3.7 to +3.3 s. The peak
+resident set of the run's largest process, the job's, was 6.19 GiB
+against 6.17 GiB over the small change, 7.47 against 7.45 GiB over the
+train's and 8.12 against 8.10 GiB over the whole tree: the block adds
+about 0.02 GiB. Over the whole tree the base's peak is above the lint
+set's allotment of 7.25 GiB (`atomos_ci::plan::rules_need`, set from 7.05
+GiB), a matter of the base that this block neither makes nor mends. Over
+the small change the rules took 32.8 to 33.6 s together and 29.1 to 29.7 s
+of the clock on their two threads: the first thread is the job's floor.
+
+Loaded, on atomos-build20 at a load of 0.65 to 3.57 a core, five rounds
+taken earlier the same way:
+
+| Change | Round | Load (base, new) | Clock, base → new | Processor, base → new |
+|---|---:|---|---|---|
+| small | 1 | 2.60, 2.39 | 72 → 54.7 s | 72 → 63 s |
+| small | 2 | 1.50, 0.84 | 48.7 → 61 s | 48.8 → 71 s |
+| small | 3 | 0.87, 1.28 | 54.8 → 46.0 s | 54.8 → 54.6 s |
+| small | 4 | 2.29, 2.04 | 60 → 47.3 s | 60 → 55.5 s |
+| small | 5 | 0.70, 0.65 | 42.5 → 39.7 s | 43.0 → 47.5 s |
+| train | 1 | 2.41, 2.41 | 102 → 48.4 s | 99 → 68 s |
+| train | 2 | 1.95, 1.55 | 120 → 84 s | 116 → 115 s |
+| train | 3 | 1.37, 3.57 | 105 → 70 s | 102 → 92 s (not comparable: the base's run said the rules twice, 125.7 s with C-ORACLES-2 at 55.7 s, then 75.9 s, in 325 s of the run's wall time) |
+| train | 4 | 1.41, 1.77 | 109 → 83 s | 105 → 112 s |
+| train | 5 | 0.71, 1.81 | 114 → 77 s | 111 → 108 s |
+| whole | 1 | 0.86, 0.95 | 93 → 110 s | 93 → 118 s |
+| whole | 2 | 1.44, 1.66 | 117 → 93 s | 118 → 101 s |
+| whole | 3 | 1.95, 2.09 | 124 → 115 s | 123 → 125 s |
+| whole | 4 | 1.81, 1.58 | 104 → 75 s | 104 → 83 s |
+| whole | 5 | 1.38, 2.12 | 126 → 101 s | 125 → 110 s |
+
+There the pairs went both ways with the load: the processor's paired
+difference had a median of −0.2 s over the small change, −3 s over the
+train's and −15 s over the whole tree, but single pairs swung from −31 to
++25 s, and in two of them (small round 2, whole round 1) the block's run
+took more of the clock than the base's. A loaded VM measures the load
+first; the quiet rounds above are the measure of the policy.
+
+In stage 1 itself (`--tier commit`, base develop 3b033c2131a), every gate
+of the block, the load a core at its start:
+
+| Gate | Load | `lint/rules`: clock, processor | The rules: together, clock on two threads | Commit tier: clock, processor (bound 230 s) |
+|---|---:|---|---|---|
+| atomos-build2 | 0.81 | 33.1 s, 39.8 s | 34.7 s, 30.8 s | 33.2 s, 125.7 s |
+| atomos-build19 | 0.56 | 38.6 s, 45.7 s | 40.5 s, 36.1 s | 38.8 s, 143.8 s |
+| atomos-build19 | 1.99 | 52.5 s, 60 s | 54.2 s, 49.0 s | 52.7 s, 176.7 s |
+
+So the block brings `lint/rules` from 37 to 41 s to about 31 s of the
+clock on an idle VM, and to 33 to 39 s in stage 1 at a load below one a
+core: a step of the way, not the brief's 20 s.
+
+**What the clock of 20 s needs.** One reading of each file that every
+thread can read: the tokens in a form of atomos's own that is `Sync`,
+which is roadmap M0.524's flat reading of each file's tokens, made shared.
+With it, the 33 rules that only lex would be free to run on any thread.
+The clock would come to about the first thread's parse and its 38 rules,
+about 21 s on a quiet VM, at no further processor time. That is the brief
+onewalk, carried as roadmap M0.524 (the coordinator's ruling of
+2026-12-28).
 
 ## Limitations
 

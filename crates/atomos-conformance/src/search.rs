@@ -36,7 +36,7 @@ use atomos_xml::{Bounds, Element, Spaces};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id, its number in the desktop's rulebook.
 const ID: &str = "R23.4";
@@ -386,6 +386,7 @@ pub(crate) const RULE: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

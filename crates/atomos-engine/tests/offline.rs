@@ -78,6 +78,11 @@ const TESTS: &[common::Named] = &[
         from_the_cache,
     ),
     (
+        "a build in a run takes each of its actions in its turn, the cache's and the image's, \
+         and records what its tree held",
+        in_a_run,
+    ),
+    (
         "a fresh build runs every step again and fetches no download the cache holds",
         fresh_from_the_cache,
     ),
@@ -242,6 +247,10 @@ struct Building {
     /// The build's own fetcher, of a scheduler the test sets, or none: the
     /// build makes its own of the standard settings.
     fetcher: Option<atomos_oci::fetch::Fetcher>,
+    /// Whether the machine is built as one of a run's
+    /// ([`atomos_engine::actions`]), each action in its turn: a run of it
+    /// alone.
+    in_a_run: bool,
 }
 
 impl Building {
@@ -265,6 +274,7 @@ impl Building {
             room: ROOM,
             limit: LIMIT,
             fetcher: None,
+            in_a_run: false,
         }
     }
 }
@@ -289,8 +299,6 @@ struct Outcome {
     watched: Vec<(usize, Option<Ended>)>,
 }
 
-/// One whole build in `work`, on `cache` and with the sandbox's packages
-/// kept there, as `asked` says.
 /// What a build lays of the keyring module: `atomos-keyring`, run for a
 /// vault that opens at boot, as that module runs it -- and nothing else.
 struct Keyring;
@@ -324,6 +332,34 @@ fn builder() -> atomos_engine::manifest::Builder {
     }
 }
 
+/// A run of one machine, with every core it is given and all the memory
+/// there is, and nothing expected of its actions.
+fn a_run_of_one() -> (
+    atomos_engine::actions::Run,
+    atomos_engine::actions::Expectations,
+) {
+    let budget = atomos_engine::actions::Budget {
+        cores: 4,
+        memory_bytes: u64::MAX,
+    };
+    let run = atomos_engine::actions::Run::new(1, budget);
+    (run, atomos_engine::actions::Expectations::default())
+}
+
+/// Every program the configuration's modules run, as `program`: it needs
+/// nothing to start.
+fn every_program_as(
+    registry: &atomos_modulekit::registry::Registry,
+    config: &atomos_config::schema::Config,
+    program: &[u8],
+) -> deliver::Programs {
+    (registry.runs(config).into_iter())
+        .map(|run| (run.program.name.to_owned(), program.to_vec()))
+        .collect()
+}
+
+/// One whole build in `work`, on `cache` and with the sandbox's packages
+/// kept there, as `asked` says.
 fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
     let config = common::on(asked.project, asked.machine);
     let mut modules: Vec<Box<dyn Module>> = Vec::new();
@@ -382,23 +418,19 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         None => prepared,
     };
     let stages = prepared.stages(&config).names().to_vec();
-    let keys = prepared
-        .plan()
-        .steps
-        .iter()
-        .map(|planned| planned.key.to_string())
-        .collect();
+    let keys = (prepared.plan().steps.iter()).map(|planned| planned.key.to_string());
+    let keys = keys.collect();
     let watching = Watching::default();
     let written = work.join(format!("written-{}", asked.named));
     std::fs::create_dir_all(&written).expect("a directory for the files");
     let program = common::init();
-    // Every program the configuration's modules run, as this init: it
-    // needs nothing to start.
-    let programs: deliver::Programs = registry
-        .runs(&config)
-        .into_iter()
-        .map(|run| (run.program.name.to_owned(), program.clone()))
-        .collect();
+    let (run, expected) = a_run_of_one();
+    let seat = run.seat(0);
+    let beside = (asked.in_a_run).then_some(atomos_engine::run::Beside {
+        seat: &seat,
+        expected: &expected,
+    });
+    let programs = every_program_as(&registry, &config, &program);
     let built = build::build(
         (&config, &registry, &sources),
         &sandbox,
@@ -420,9 +452,13 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             policy: common::policy_key(),
             ends: None,
             accounting: &accounting,
+            beside,
         },
         &mut Files(written),
     );
+    if built.is_ok() {
+        seat.ended();
+    }
     Outcome {
         built,
         keys,
@@ -618,6 +654,40 @@ fn each_step_ran_and_its_programs_spent(outcome: &Outcome) {
 }
 
 // --- the tests ---------------------------------------------------------
+
+/// Verifies: REQ-BUILD-742. Technique: scenario. Oracle: differential.
+///
+/// A machine built as one of a run, alone in it: the steps that run, then
+/// again every step from the cache, each through its turn, as the image's
+/// three actions after them -- the same steps as a build alone, and its
+/// record says what the tree held when it was packed, the same both times.
+fn in_a_run(work: &Path) {
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let first = a_whole_build(
+        work,
+        &cache,
+        Building {
+            in_a_run: true,
+            ..Building::of(served.root(), lock.clone())
+        },
+    );
+    let first = finished(&first);
+    assert_eq!(first.report.ran, [LAYING, INSTALLING, "write marks"]);
+    let held = first.manifest.tree_bytes.expect("what the tree held");
+    assert!(held > 0);
+    let again = a_whole_build(
+        work,
+        &cache,
+        Building {
+            in_a_run: true,
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let again = finished(&again);
+    assert!(again.report.ran.is_empty(), "{:?}", again.report);
+    assert_eq!(again.manifest.tree_bytes, Some(held));
+}
 
 fn installs_and_says(work: &Path) {
     let served = Served::start(&fixtures());

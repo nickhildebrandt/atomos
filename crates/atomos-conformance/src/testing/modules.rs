@@ -41,7 +41,7 @@ use super::sources;
 use crate::syntax::{is_punct, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-2";
@@ -64,6 +64,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

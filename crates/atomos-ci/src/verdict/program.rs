@@ -37,7 +37,7 @@ use atomos_output::Output;
 use atomos_syscall_process::process::{Signal, note_signals, noted_signal};
 use serde::{Deserialize, Serialize};
 
-use super::{Judging, Verdict, honoured, judged, today};
+use super::{Judging, Verdict, honoured, judged};
 
 /// The task's name: `cargo xtask verdict`.
 pub const TASK: &str = "verdict";
@@ -215,7 +215,7 @@ pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
         log: &log,
         run: &asked.run,
         root: &asked.root,
-        today: today(),
+        today: crate::clock::today(),
         // A repetition ends on a signal this program noted, never on a
         // flag: nothing sets one here.
         stop: Arc::new(AtomicBool::new(false)),
@@ -540,7 +540,7 @@ echo 'test closes ... ok'
             git(root, &["checkout", "-q", "-"]);
             elsewhere
         };
-        let today = crate::verdict::today();
+        let today = crate::clock::today();
         let row = format!(
             "atomos-files/test/window/closes\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: {proof} a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
             atomos_conformance::quarantine::signature(

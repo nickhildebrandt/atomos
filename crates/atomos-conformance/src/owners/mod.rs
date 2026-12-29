@@ -78,7 +78,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 mod dependencies;
 mod harness;
@@ -808,12 +808,13 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
+            let covered = lifted::covered(tree, path, bytes, table, Kind::Method, &renames);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
         }
         if lifts_types {
-            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
+            findings
+                .extend(lifted::covered(tree, path, bytes, table, Kind::Type, &renames).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
@@ -1256,6 +1257,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {
@@ -2403,6 +2405,20 @@ mod tests {
             ),
             Vec::<String>::new()
         );
+        // A module imported under another name in the lift's own body,
+        // whose import no other item sees: the path through it is the
+        // module's. A guard of the one reader of imports, no hole it
+        // closed: the rule's own walk read every nested `use` too.
+        assert_eq!(
+            starting(
+                &[(
+                    LAUNCHER,
+                    "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    use std::process as spawned;\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = spawned::Command::new(\"sh\");\n}\nfn g() {\n    use clap as spawned;\n}\n"
+                )],
+                "names"
+            ),
+            [format!("{LAUNCHER}:5:13")]
+        );
         // The machine's program is a constant of atomos-qemu's, not one of
         // the file's own by the same name.
         assert_eq!(
@@ -2620,11 +2636,13 @@ mod tests {
     /// Verifies: the image's cache builders run in the build sandbox from
     /// the engine's stage that makes the image's caches alone: the one way
     /// through their door, `Cache::made`, is a row of the repository's
-    /// table, refused by Clippy in every file but that stage's and the two
-    /// tests that go through it, so a module's step that calls it fails the
-    /// `clippy` stage, as a call of the dpkg step or of a recipe outside its
-    /// module does. Technique: specification-based. Oracle: specification
-    /// (CONTRIBUTING §3, §15.18; roadmap M15.127).
+    /// table, refused by Clippy in every file but that stage's and those of
+    /// the tests that go through it -- the door's own, and the sandbox's
+    /// test program with its module of each builder's walls --, so a
+    /// module's step that calls it fails the `clippy` stage, as a call of
+    /// the dpkg step or of a recipe outside its module does. Technique:
+    /// specification-based. Oracle: specification (CONTRIBUTING §3, §15.18;
+    /// roadmap M15.127, M15.151).
     #[test]
     fn the_cache_builders_step_is_held_to_the_engine_s_stage() {
         let text =
@@ -2641,6 +2659,7 @@ mod tests {
             [
                 "crates/atomos-engine/src/image_caches/mod.rs",
                 "crates/atomos-engine/tests/sandbox.rs",
+                "crates/atomos-engine/tests/sandbox/walls.rs",
                 "crates/atomos-modulekit/src/sandbox.rs",
             ]
         );

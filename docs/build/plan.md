@@ -209,6 +209,76 @@ key and every key after it, so everything from there on is done again. That is
 not a shortcoming of the cache; it is what "this step ran against that image"
 means.
 
+## The machines of a project, at once
+
+`atomos build` and `atomos test` build every machine of a project at once,
+each on a thread of its own, and one run's list decides which step of which
+machine runs next ([decision 0275](../decisions/0275-resources-every-change-a-typed-declaration.md)
+point 6; roadmap M15.50 and M15.79; `atomos_engine::actions`). A machine's
+steps stay its own chain on its own tree, one at a time ([decision
+0022](../decisions/0022-the-order-is-worked-out.md)); what is shared is the
+choice between machines:
+
+- **Every plan first.** Each machine says every action it will take before
+  the first of them: its steps -- those before the first whose result is
+  not kept as taken from the cache, the rest as they will run -- and then
+  the image's own three, the tree made ready and judged (the verdict), the
+  packing, and the unified kernel image put together and signed. No step
+  of any machine starts before every machine has said its own, so
+  everything a plan is checked against is checked, on every machine, before
+  any program runs anywhere; a machine that fails before it gets there stops
+  the run.
+- **One node per key.** Two machines whose steps share a key share every
+  step before it and the tree it makes. The first to reach it runs it; every
+  other waits for it and takes the result from the cache, so no key is
+  built twice at once. A machine that takes the result of a step on whose
+  tree packages were installed afresh -- the cache held none of the archive
+  as it is now -- takes nothing more from the cache that the run did not
+  make, as the machine that ran it does (Q-082). A step whose result the
+  cache will not serve (a build that keeps nothing, a step past packages
+  whose archive's state is not known) is no other machine's: each runs its
+  own in its turn, and so are the image's actions. Where a result could not
+  be kept, a waiting machine runs the step itself, outside the list.
+- **A machine's tree is memory of the run.** The tree is held in memory
+  from the machine's first action to the end of its packing, and each of
+  its actions holds memory besides, one after another. So a machine opens
+  in the run only where its tree and the most any of its actions is
+  expected to hold fit beside the trees already open, and holds that until
+  its packing ends; a machine whose tree is larger than the memory opens
+  alone, and is never refused. A machine whose tree is open goes on; the
+  others wait. The tree's size is what the machine's build before recorded
+  (the record's `tree_bytes`), and where there is none, the rooms its steps
+  declare.
+- **The list** is the dependency engine's (`atomos_graph::Scheduler`,
+  roadmap M3.109): the action with the longest way to the end first, in the
+  time each took when it last ran (the record of the machine's build
+  before: its `durations` under the step's key, or under the image's phase
+  for the image's actions); a second where nothing says. Each action holds
+  one of the processors this process may run on. What a step is expected
+  to hold in memory is the most of what it used when it last ran (the
+  record's `memory_peak_bytes`) and its declared room, which is memory --
+  so a cold build, which has no record, still counts each step's room. A
+  step's time limit counts from its turn, not from when its machine began
+  to wait for it.
+- **The first failure stops every start.** What runs ends; no step is
+  taken from the list or from another machine any more; every machine's
+  next step is said not started, naming why, and the command says the
+  first failure of a machine's own, in the project's order.
+- **One lock list.** Each machine puts what it installs and downloads into
+  the project's lock list as its build ends -- the list read as it is then,
+  one machine at a time -- and takes no other machine's away; every machine
+  began from the list as it was when they all did. A machine built from
+  another state of the archive than the list names by then -- one built
+  beside it heard the archive after it had moved -- is refused, naming why:
+  built again, every machine is built from the state the list names.
+- **The same bytes.** What a step makes is its machine's alone and is kept
+  under its key, and each machine's tree is its chain's: however the steps
+  were timed, every machine's image is the bytes its steps make one after
+  another.
+
+Each machine says its route and its summary as it ends; a project asked
+with `--test` is tested machine by machine once every machine is built.
+
 ## What is refused before anything is built
 
 | Refused | Because |

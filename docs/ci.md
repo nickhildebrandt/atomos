@@ -175,7 +175,12 @@ hold the index to the repository's rules, each stage its own set of them
 `contract` stage that read only the tree, the manifests read from the index
 rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
-and `docs/style` runs Vale over the manual. Since CI-5a (M0.84) the
+and `docs/style` runs Vale over the manual. `lint/rules` runs its rules
+on two threads, a core each: the rules that read Rust on one, each file
+lexed and parsed once, and those that read their files as text, Rust's
+too, on whichever is free; beside them it reads and judges the
+change, and says what the rules took together and on the clock (roadmap
+M0.576). Every other set's job runs on one. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
 too, each read from the index: the owner's answer Q1 of decision 0200 moves
 every rule that only reads the tree into stage 1, where a violation is
@@ -197,7 +202,9 @@ itself; the replay stage's one job builds the fuzz targets and replays
 their corpora (below); and beside the contract stage's script,
 `contract/cryptography` holds atomos-cryptography to be the one crate that
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
-for both workspaces, and in the release tier alone `contract/toolchain`
+for both workspaces, and in the release tier alone `contract/expiry`
+holds every debt of the lists of `ci/` to its last day ("The calendar
+where work lands", below) and `contract/toolchain`
 holds the index's `rust-toolchain.toml` to the stable releases the
 toolchain snapshot names (§2), since CI-5c (M0.86) -- once the intake's
 rule makes the oldest release after the pin due, a week after the day it
@@ -1800,9 +1807,14 @@ and why:
   says the base it compared with in full as it starts, and `cargo xtask
   base [<root>]` says it beforehand -- each commit after it
   that changes a place they read, and the index, and judge each step
-  against the tree before it on the day of the run: a breach a commit adds,
+  against the tree before it: a breach a commit adds,
   a debt's day it moves later, a figure it raises fail but by the owner's
-  grant read in the base, though a later commit takes it back; a tree
+  grant read in the base, though a later commit takes it back; a debt's
+  day a commit writes is held to that commit's author's day in UTC and
+  the 92 days after it, which a rebase keeps -- the index's from the run's, and no commit's
+  day later than the run's -- so that a commit's verdict is the same on
+  every day it is judged, but for one whose author's day is ahead of the
+  run's (C-LISTS-1; decision 0412 point 6); a tree
   before a step that holds no list gives no verdict and fails, but for the
   list's named introduction, and so does one without the quarantine's
   ledger. A row of the register of technology choices a step adds or
@@ -1876,6 +1888,27 @@ and why:
   a lock that no longer fits its manifests is a finding, not rewritten
   under the run; `cargo machete` runs without `--with-metadata`, which
   could not be locked.
+- **The calendar where work lands.** Whether a debt of a list of `ci/`
+  is past its last day is judged where work lands and where a release is
+  made, never in a block's stages, whose verdict must not change because
+  a day came -- the toolchain's rule made general (decision 0412 point 6;
+  the coordinator's answer (a) to its PF6, 2026-12-27 20:45, which keeps
+  the owner's rule that a row past its day fails, D-20261224-0210 item 3,
+  there). `cargo xtask fold check` judges each pick's result against the
+  stack, by the coordinator's ruling of 2026-12-29 10:50: it refuses a
+  pick that brings a debt past its day the stack does not hold, whoever
+  wrote it, and -- where the stack holds some -- a pick that ends none of
+  them, so that a block that mends a part of them lands; a pick whose
+  change is the exact inverse of a landed commit, judged on the trees and
+  never on the message, lands whatever the calendar, as a revert goes
+  first (decision 0424 point 7); a row of `ci/quarantine.tsv` counts as every list's until
+  01-redcourse builds decision 0424 point 5. The release tier's job
+  `contract/expiry` (`atomos_ci::expiry`) fails on every debt past its
+  day. Both judge by one function, `atomos_conformance::lists::expired`.
+  The lint stage notes each debt in its last fourteen days and each past
+  them, so that a lane sees before it hands over what the landing will
+  refuse; and on the days many debts end at once no tree turns red: the
+  landings that end none of them wait until they are ended (REQ-CI-6170).
 - **What is on its way out is left out by name, for days, and said.**
   `ci/obsolete.tsv` (CONTRIBUTING §9; the owner, D-20261224-0210) names
   each test or test program a recorded decision has taken away, with the
@@ -1898,7 +1931,9 @@ and why:
   (`ATOMOS_CI_LEFT_OUT`; the flakes stage's rounds hand them to every
   program they start);
   the run's summary and `events.jsonl` (`"event":"left out"`) say each by
-  its number, its name and its row, for each of those jobs. The coverage
+  its number, its name and its row, for each of those jobs. A row past its
+  day is admitted all the same: the day is judged where work lands, as
+  every debt's (below, "The calendar where work lands"). The coverage
   stage runs each row's left-out tests in a pass of their own
   (`ATOMOS_CI_LEFT_OUT_ROWS`), whose verdict it tolerates, joins what the
   pass reached to the measurement and names those lines by their row: no
@@ -2491,8 +2526,10 @@ from every directory above the one it runs in.
 The program is temporary code: `ci/temporary-code.tsv` names its folder
 with its last day, 2027-01-16, fourteen days after the move, by when no
 branch begun before it is left to carry, and row M3.251, whose work removes
-it. The lists' rule C-LISTS-1 fails every gate from the day after, or once
-M3.251 is built while the row stands, as it does every list's debt. The lint stage's rule
+it. From the day after, every landing and every release is refused while
+the row stands, as for every list's debt ("The calendar where work
+lands"), and the lists' rule C-LISTS-1 fails every gate once M3.251 is
+built while the row stands. The lint stage's rule
 C-TEMPORARY-1 refuses a row whose path the tree no longer holds: its
 row goes with the code.
 
@@ -2532,7 +2569,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); beside them each condition `ci/watched-conditions.tsv` declares -- a roadmap row's work that waits for what a browser ships, read from chromestatus.com, Mozilla's Bugzilla and its product details -- a work item once a browser ships it; a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io, the upstreams' Git hosts, chromestatus.com, bugzilla.mozilla.org and product-details.mozilla.org; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2659,6 +2696,34 @@ it was last read, stale past two days, and fails the run (decision 0147). It
 fetches with `curl`, Git, `tar` and `sha256sum` through the driver's one
 module that starts programs, as the toolchain's snapshot does, until a
 fetch of the product's own reaches the driver (decision 0200).
+
+Beside the upstreams the watch keeps the conditions
+`ci/watched-conditions.tsv` declares (roadmap M24.85): work of a roadmap
+row that waits for what a browser ships -- the internal CA moves to ML-DSA
+once browsers verify its certificates (M4.31) -- each row a source that
+says it, read as every source is: a chromestatus.com entry of Chrome's
+feature, which Chrome ships once it is enabled by default and the first
+milestone the entry names has reached the stable channel by chromestatus's
+schedule; a chromestatus search, while no entry is known to be the
+feature, each entry it lists that no row judges an item to judge (record
+it as the row's entry, or as judged not to be it, `chromestatus judged
+<id> <name>`, under the name the search lists it by; an entry judged under
+one name and listed under another is judged again, as chromestatus edits
+its entries in place; the item closes once judged, or once no search lists
+it); and a bug of
+Mozilla's Bugzilla, asked for the fields the watch reads alone, which
+Firefox ships once it is resolved fixed in a release Mozilla's product
+details list. A browser that ships it is a routine item of the row, due a
+week after the release came out (the intake's rule for a project that
+ships only in its newest release); while none ships, nothing is said but
+the sources' reading and the entries to judge. The item is withdrawn where the browser takes it
+back, and closed where the list declares the browser's condition no more
+-- the row's work done, its block deletes its lines. A source that no
+longer says it, or says what the watch cannot judge -- an entry gone,
+deleted, answered under another id or enabled with no milestone, a bug
+resolved a duplicate or otherwise than fixed, or fixed in no release it
+names -- is said unread, with what to record instead, and fails the run:
+the watch says it and follows nothing by itself.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

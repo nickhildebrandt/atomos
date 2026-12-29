@@ -4,7 +4,9 @@
 # VM: every upstream the code of develop follows or is generated from, and
 # every crate its locks pin, read for newer releases, each a dated work
 # item kept in ~/.local/state/atomos-watch and each change said once in
-# the journal; a source it could not read is said, and fails the unit.
+# the journal, and the conditions ci/watched-conditions.tsv declares,
+# read from the browsers' registers (roadmap M24.85); a source it could
+# not read is said, and fails the unit.
 # Its user's unit, in a checkout of develop of its own
 # (~/atomos-develop/atomos), brought before each run to the newest develop
 # of ~/atomos.bundle, which QA refreshes whenever develop moves and the

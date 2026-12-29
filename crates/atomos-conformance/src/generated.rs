@@ -63,7 +63,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id.
 const ID: &str = "C-GENERATED-1";
@@ -117,6 +117,7 @@ pub(crate) const RULE: Rule = Rule {
     reach: Reach::Tree,
     places: PLACES,
     set: Set::Lint,
+    reads: Reads::Text,
     check,
     breakers: &[
         Case {

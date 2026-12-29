@@ -37,6 +37,7 @@
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
 
+use std::collections::BTreeMap;
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
@@ -78,6 +79,12 @@ pub struct Recorded {
     pub steps: Vec<Step>,
     /// Every package installed in the image.
     pub packages: Vec<Package>,
+    /// What each step that ran cost, by its module and its summary: its
+    /// time on the clock, from `durations` under its key, and the most
+    /// memory its programs held, where that was measured -- what a run that
+    /// builds several machines at once expects of the same step next time
+    /// ([`crate::actions`]).
+    pub expected: crate::actions::Expectations,
 }
 
 /// A record as the build writes it ([`crate::manifest::Manifest`]): every
@@ -98,16 +105,17 @@ struct Whole {
     #[serde(deserialize_with = "Option::deserialize")]
     archive: Option<Archive>,
     variables: Vec<Variable>,
-    steps: Vec<Step>,
+    steps: Vec<Stepped>,
+    #[serde(default)]
+    tree_bytes: Option<u64>,
     packages: Vec<Package>,
+    durations: Vec<Took>,
     #[serde(rename = "built")]
     _built: IgnoredAny,
     #[serde(rename = "version")]
     _version: IgnoredAny,
     #[serde(rename = "declaration")]
     _declaration: IgnoredAny,
-    #[serde(rename = "durations")]
-    _durations: IgnoredAny,
     #[serde(rename = "image")]
     _image: IgnoredAny,
     #[serde(rename = "outputs")]
@@ -136,8 +144,68 @@ struct Whole {
     _hardware_configuration: IgnoredAny,
 }
 
+/// A step as the record writes it: the step, whether its result came from
+/// the cache, and what its programs held of the memory where it ran.
+#[derive(Deserialize)]
+struct Stepped {
+    #[serde(flatten)]
+    step: Step,
+    from_cache: bool,
+    #[serde(default)]
+    cost: Option<Spent>,
+}
+
+/// Of a step's cost, what a run expects of it besides its time.
+#[derive(Deserialize)]
+struct Spent {
+    #[serde(default)]
+    memory_peak_bytes: Option<u64>,
+}
+
+/// Of a step's line in `durations`, what joins it with its step and how
+/// long it took.
+#[derive(Deserialize)]
+struct Took {
+    #[serde(default)]
+    key: Option<String>,
+    phase: String,
+    microseconds: u64,
+}
+
 impl From<Whole> for Recorded {
     fn from(whole: Whole) -> Self {
+        let took: BTreeMap<&str, u64> = (whole.durations.iter())
+            .filter_map(|took| Some((took.key.as_deref()?, took.microseconds)))
+            .collect();
+        let expected = (whole.steps.iter())
+            .filter(|stepped| !stepped.from_cache)
+            .filter_map(|stepped| {
+                let Step {
+                    module,
+                    summary,
+                    key,
+                } = &stepped.step;
+                let memory_bytes = (stepped.cost.as_ref())
+                    .and_then(|cost| cost.memory_peak_bytes)
+                    .unwrap_or(0);
+                let microseconds = *took.get(key.as_str())?;
+                Some((
+                    (module.clone(), summary.clone()),
+                    crate::actions::Expected {
+                        microseconds,
+                        memory_bytes,
+                    },
+                ))
+            })
+            .collect::<crate::actions::Expectations>()
+            // What the build did after its steps, by its phases: the image's
+            // actions; and what its tree held.
+            .with_phases(
+                (whole.durations.iter())
+                    .filter(|took| took.key.is_none())
+                    .map(|took| (took.phase.clone(), took.microseconds)),
+            )
+            .with_tree(whole.tree_bytes);
         Self {
             atomos: whole.atomos,
             commit: whole.commit,
@@ -145,8 +213,13 @@ impl From<Whole> for Recorded {
             configuration: whole.configuration,
             archive: whole.archive,
             variables: whole.variables,
-            steps: whole.steps,
+            steps: whole
+                .steps
+                .into_iter()
+                .map(|stepped| stepped.step)
+                .collect(),
             packages: whole.packages,
+            expected,
         }
     }
 }
@@ -839,6 +912,16 @@ mod tests {
                 key: Key::root().to_string(),
             }],
             packages: vec![package("vim", "1")],
+            // What [`written`]'s record says the step took when it ran.
+            expected: [(
+                ("packages".to_owned(), "Install packages: vim".to_owned()),
+                crate::actions::Expected {
+                    microseconds: 1_250_000,
+                    memory_bytes: 0,
+                },
+            )]
+            .into_iter()
+            .collect(),
         }
     }
 
@@ -1049,6 +1132,56 @@ mod tests {
         assert_eq!(Recorded::earlier("{}"), None, "no record at all");
     }
 
+    /// Verifies: REQ-BUILD-742. Technique: partition. Oracle: specification.
+    ///
+    /// A step that ran, its memory measured; one from the cache; one that ran
+    /// with no line of time under its key (docs/build/manifest.md: `durations`
+    /// holds each step's time under its key, `cost` what its programs held).
+    #[test]
+    fn what_each_step_that_ran_cost_is_what_the_next_build_expects_of_it() {
+        let text = written(|value| {
+            let step = value["steps"][0].clone();
+            value["steps"][0]["cost"]["memory_peak_bytes"] = 4096.into();
+            let mut cached = step.clone();
+            cached["summary"] = "Restored".into();
+            cached["key"] = "ab".into();
+            cached["from_cache"] = true.into();
+            let mut untimed = step;
+            untimed["summary"] = "Untimed".into();
+            untimed["key"] = "cd".into();
+            let steps = value["steps"].as_array_mut().expect("a list");
+            steps.extend([cached, untimed]);
+            let mut restoring = value["durations"][0].clone();
+            restoring["key"] = "ab".into();
+            restoring["microseconds"] = 5.into();
+            value["durations"]
+                .as_array_mut()
+                .expect("a list")
+                .push(restoring);
+        });
+        let earlier = Recorded::earlier(&text).expect("a record");
+        assert_eq!(earlier.steps.len(), 3);
+        let expected = |summary| earlier.expected.of("packages", summary);
+        assert_eq!(
+            expected("Install packages: vim"),
+            crate::actions::Expected {
+                microseconds: 1_250_000,
+                memory_bytes: 4096,
+            }
+        );
+        assert_eq!(
+            expected("Restored"),
+            crate::actions::UNKNOWN,
+            "from the cache"
+        );
+        assert_eq!(expected("Untimed"), crate::actions::UNKNOWN, "no time said");
+        assert_eq!(
+            earlier.expected.of("debian", "Install packages: vim"),
+            crate::actions::UNKNOWN,
+            "another module's"
+        );
+    }
+
     /// The record of [`recorded`]'s build as the build writes it, as JSON,
     /// after `change` changed it.
     fn written(change: impl FnOnce(&mut atomos_json::Value)) -> String {
@@ -1068,7 +1201,7 @@ mod tests {
                 cost: Some(crate::accounting::Cost::default()),
             }],
             // What the step took, which a build from the record does not
-            // read: held only to be there.
+            // take, and the next build expects of it.
             durations: vec![crate::manifest::Timing {
                 step: "Install packages: vim".to_owned(),
                 key: Some(key),

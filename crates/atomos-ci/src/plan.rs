@@ -21,6 +21,7 @@
 //! test holds to its golden file.
 
 use std::fmt::Write as _;
+use std::num::NonZeroUsize;
 
 use atomos_conformance::Set;
 
@@ -157,6 +158,9 @@ pub enum Work {
     /// The toolchain's pin against the current stable release, as the
     /// toolchain snapshot says it ([`crate::toolchain`]).
     Toolchain,
+    /// Every debt of the lists of `ci/` against the day of the run: none
+    /// past its last day ([`crate::expiry`]).
+    Expiry,
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
@@ -451,6 +455,7 @@ impl Job {
             Work::Toolchain => {
                 "the index's toolchain pin against the toolchain snapshot".to_owned()
             }
+            Work::Expiry => "every debt of the lists of ci/ against the day of the run".to_owned(),
             Work::Suites => {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
@@ -720,12 +725,32 @@ pub const OWN: Need = Need {
     own: &[],
 };
 
-/// What the job of the rules of `set` needs: one core, and the most its
-/// process held -- the largest resident set of three runs a set, over the
-/// whole tree and over a small change's and a train's of 3,012 paths
-/// (measurement 0220, "The reading's cost") -- to the quarter gibibyte
-/// above: a run of the rules keeps every file's tokens and syntax tree it
-/// read to its end, as each is read once for all its rules
+/// The threads the job of the rules of `set` runs them on, each a core
+/// of the machine's ([`rules_need`]): the lint set's two -- its rules that
+/// read Rust on the first, each file lexed and parsed once, and those that
+/// read their files as text, Rust's too, on whichever is free
+/// (`atomos_conformance::check_costed`) -- for a further thread that lexed
+/// the files again would cost the processor more than its rules
+/// (measurement 0220, "The rules on several threads"); every other set's
+/// one, whose rules end well within the lint set's. The change the lint
+/// set's rules over a change read is judged beside them, on the job's own
+/// thread, mostly Git's reading of its objects, which no core is allotted
+/// for.
+#[must_use]
+pub const fn rules_threads(set: Set) -> NonZeroUsize {
+    match set {
+        Set::Lint => NonZeroUsize::MIN.saturating_add(1),
+        Set::Unsafe | Set::Docs | Set::Deps => NonZeroUsize::MIN,
+    }
+}
+
+/// What the job of the rules of `set` needs: a core for each of its
+/// threads ([`rules_threads`]), and the most its process held -- the
+/// largest resident set of three runs a set, over the whole tree and over
+/// a small change's and a train's of 3,012 paths (measurement 0220, "The
+/// reading's cost") -- to the quarter gibibyte above: a run of the rules
+/// keeps every file's tokens and syntax tree it read to its end, as each
+/// is read once for all the rules of a thread
 /// (`atomos_conformance::check_costed`). The lint set held 7.05 GiB, the
 /// unsafe and docs sets 1.88 and 1.90 GiB, the deps set 0.45 GiB.
 #[must_use]
@@ -735,7 +760,11 @@ pub const fn rules_need(set: Set) -> Need {
         Set::Unsafe | Set::Docs => 2 * GIB,
         Set::Deps => GIB / 2,
     };
-    Need { memory, ..OWN }
+    Need {
+        cores: rules_threads(set).get(),
+        memory,
+        ..OWN
+    }
 }
 
 /// How the driver starts the flakes stage's job: in a transient scope of
@@ -914,8 +943,10 @@ fn jobs_of(
         // whose verdict the world's releases must not change (the
         // coordinator's ruling of 2026-12-23 22:09 on archreview-r41
         // R41-7). There the pin is a concrete stable release, held by the
-        // deps stage before any job starts a program. And the rows of
-        // ci/obsolete.tsv, which reads Git and the source alone.
+        // deps stage before any job starts a program. So are the lists'
+        // debts against the day, as the landing judges them (decision 0412
+        // point 6). And the rows of ci/obsolete.tsv, which reads Git and
+        // the source alone.
         Stage::Contract => {
             let mut jobs = vec![
                 legacy(arguments),
@@ -923,6 +954,7 @@ fn jobs_of(
             ];
             if tier == Tier::Release {
                 jobs.push(job("toolchain", Work::Toolchain, OWN));
+                jobs.push(job("expiry", Work::Expiry, OWN));
             }
             jobs.push(job("suites", Work::Suites, OWN));
             jobs.push(job("obsolete", Work::Obsolete, OWN));
@@ -1165,7 +1197,7 @@ mod tests {
     use super::{
         Asked, CLIPPY_FUZZ, CLIPPY_PRODUCT, COVERAGE, FLAKES, GIB, Job, Need, OWN, Set, TARGET,
         TESTS, Tests, Work, deps, gaps_written, gibibytes, jobs_of, listed, need_of, own, plan,
-        rules_need,
+        rules_need, rules_threads,
     };
     use crate::allotment::Allotment;
     use crate::inputs::Inputs;
@@ -1700,6 +1732,7 @@ mod tests {
                     | Work::Binding
                     | Work::Cryptography
                     | Work::Toolchain
+                    | Work::Expiry
                     | Work::Suites
                     | Work::Obsolete
             );
@@ -1730,7 +1763,11 @@ mod tests {
             let allotted = need.memory as f64;
             assert!(allotted >= held(most), "{set:?}");
             assert_eq!(gibibytes(need.memory), said, "{set:?}");
-            assert_eq!((need.cores, need.tests, need.build), (1, Tests::None, None));
+            // A core for each of the set's threads.
+            assert_eq!(
+                (need.cores, need.tests, need.build),
+                (rules_threads(set).get(), Tests::None, None)
+            );
         }
         assert!(rules_need(Set::Lint).memory > OWN.memory);
     }

@@ -46,7 +46,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The id of [`SUPPRESSIONS`] (decision 0279).
 const SUPPRESSIONS_ID: &str = "C-LINTS-1";
@@ -100,6 +100,7 @@ pub(crate) const SUPPRESSIONS: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check: suppressions,
     breakers: &[
         Case {
@@ -252,6 +253,7 @@ pub(crate) const EXPLICIT: Rule = Rule {
         context: &[],
     },
     places: PLACES,
+    reads: Reads::Rust,
     check: explicit,
     breakers: &[
         Case {

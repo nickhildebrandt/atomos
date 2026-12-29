@@ -30,7 +30,7 @@ use crate::manifests::toml_of;
 use crate::syntax::{is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::attribute;
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The paragraph.
 const ID: &str = "C-TESTCODE-3";
@@ -63,6 +63,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES, LIST],
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {

@@ -17,8 +17,9 @@
 //! each its last day and the roadmap row whose work builds it, and the
 //! owner's grant where one widened it. This crate's tests write the register
 //! into `ci/configuration-unbuilt.tsv`, a list of exceptions the lists' rules
-//! hold (CONTRIBUTING §10): a debt past its day, or whose roadmap row is
-//! built or closed unbuilt, fails C-LISTS-1; a part the base commit's list
+//! hold (CONTRIBUTING §10): a debt whose roadmap row is built or closed
+//! unbuilt fails C-LISTS-1, and one past its day the landing and the
+//! release refuse (decision 0412 point 6); a part the base commit's list
 //! has not, a later day or another roadmap row fails C-LISTS-2 but by the
 //! owner's grant -- so the register only shrinks, and a part built ends its
 //! debt. What is said is held to the register by construction: an [`Unbuilt`]
@@ -36,8 +37,9 @@ pub struct Part {
     /// The warning it is in the catalogue: its id is the part's subject in
     /// `ci/configuration-unbuilt.tsv`.
     pub entry: &'static Entry,
-    /// The debt's last day, `YYYY-MM-DD`: no more than 92 days ahead, and
-    /// moved later only by the owner's grant.
+    /// The debt's last day, `YYYY-MM-DD`: no more than three calendar
+    /// months after the day of the commit that writes it, and moved later only by the
+    /// owner's grant.
     pub until: &'static str,
     /// The roadmap row whose work builds the part, `M<milestone>.<item>`.
     pub row: &'static str,

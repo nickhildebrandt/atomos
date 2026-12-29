@@ -10,6 +10,7 @@ use std::rc::Rc;
 
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
+use crate::imports::Imports;
 use crate::{Finding, Tree};
 
 /// The deepest the groups of a file a rule reads nest: `(`, `[` and `{`.
@@ -47,6 +48,8 @@ pub(crate) fn lexed<'a>(
     bytes: &'a [u8],
     rule: &'static str,
 ) -> Result<(&'a str, TokenStream), Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     let unread = |why: String| Finding {
         path: path.to_owned(),
         line: 0,
@@ -100,7 +103,14 @@ thread_local! {
     /// What the run derived from each file's tokens, once a file and kind
     /// ([`from_tokens`]).
     static FROM_TOKENS: RefCell<Option<FromTokens>> = const { RefCell::new(None) };
+    /// The imports of each file the run parsed, laid once a file and
+    /// module ([`imports`]).
+    static IMPORTS: RefCell<Option<Laid>> = const { RefCell::new(None) };
 }
+
+/// The imports a run laid of each file ([`imports`]): by the file's path
+/// and the module it was read as.
+type Laid = HashMap<(String, Vec<String>), Rc<Imports>>;
 
 /// What a run derived from each file's tokens ([`from_tokens`]): by the
 /// kind derived and the file's path, with the bytes it was read from.
@@ -134,6 +144,75 @@ pub(crate) fn readings() -> std::collections::BTreeMap<(String, &'static str), u
     READINGS.with(|readings| std::mem::take(&mut *readings.borrow_mut()))
 }
 
+#[cfg(test)]
+thread_local! {
+    /// What the rule a run of the rules runs on this thread says it reads
+    /// ([`crate::Rule::reads`]), while it runs ([`Running`]).
+    static RUNNING: std::cell::Cell<Option<crate::Reads>> = const { std::cell::Cell::new(None) };
+}
+
+/// While it lives, the rule a run of the rules runs on this thread says
+/// it reads Rust or none ([`held_to_its_word`]); what was said before is
+/// said again when it drops, however the rule ended.
+#[cfg(test)]
+pub(crate) struct Running {
+    /// What was said before it.
+    before: Option<crate::Reads>,
+}
+
+#[cfg(test)]
+impl Running {
+    /// The rule now running says it reads `reads`.
+    pub(crate) fn rule(reads: crate::Reads) -> Self {
+        Self {
+            before: RUNNING.with(|running| running.replace(Some(reads))),
+        }
+    }
+}
+
+#[cfg(test)]
+impl Drop for Running {
+    fn drop(&mut self) {
+        RUNNING.with(|running| running.set(self.before));
+    }
+}
+
+/// Fails a reading of a file's tokens or syntax tree ([`lexed`],
+/// [`read`], [`from_tokens`]), read anew or kept from an earlier reading,
+/// where a rule that says it reads no Rust ([`crate::Reads::Text`]) asks
+/// it: the rule a run of the rules is running ([`Running`]), whatever id
+/// the reading is for -- a shared helper reads under an id of its own --
+/// or, outside a run, as a rule's own tests call it, the rule whose id
+/// `rule` is. The conformance crate's tests hold each rule to its word so
+/// in every test that reaches its reading, not over its cases alone; an id
+/// of no rule (a test's own) is held to nothing outside a run.
+#[cfg(test)]
+fn held_to_its_word(rule: &'static str) {
+    let running = RUNNING.with(std::cell::Cell::get);
+    let said = crate::RULES
+        .iter()
+        .find(|each| each.id == rule)
+        .map(|each| each.reads);
+    assert!(
+        running != Some(crate::Reads::Text) && said != Some(crate::Reads::Text),
+        "a file's tokens or syntax tree read for {rule} while a rule that says it reads no \
+         Rust asks it (the rule running: {running:?}; {rule}: {said:?})"
+    );
+}
+
+/// Another thread's `readings` counted as this thread's: a run on several
+/// threads ([`crate::check_costed`]) hands its threads' counts to the
+/// thread that started it, so that a test reads one run's readings whole.
+#[cfg(test)]
+pub(crate) fn count(readings: std::collections::BTreeMap<(String, &'static str), usize>) {
+    READINGS.with(|counted| {
+        let mut counted = counted.borrow_mut();
+        for (read, times) in readings {
+            *counted.entry(read).or_default() += times;
+        }
+    });
+}
+
 /// `run`, every file a rule of it lexes or parses read once, however many
 /// rules read it: the rules of one stage read the same files, and each
 /// read them all anew (a third of a second for the parse alone, the CI
@@ -154,14 +233,16 @@ pub(crate) fn memoised<T>(whole: &Tree, ending: Ending, run: impl FnOnce() -> T)
             let parsed = PARSED.with(|read| read.borrow_mut().take());
             let derived = DERIVED.with(|derived| derived.borrow_mut().take());
             let from_tokens = FROM_TOKENS.with(|kept| kept.borrow_mut().take());
+            let imports = IMPORTS.with(|kept| kept.borrow_mut().take());
             if self.0 == Ending::WithTheProcess {
-                std::mem::forget((lexed, parsed, derived, from_tokens));
+                std::mem::forget((lexed, parsed, derived, from_tokens, imports));
             }
         }
     }
     LEXED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     FROM_TOKENS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
+    IMPORTS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
     DERIVED.with(|derived| {
         *derived.borrow_mut() = Some(Derived {
             whole: std::ptr::from_ref(whole),
@@ -240,6 +321,8 @@ pub(crate) fn from_tokens<T: 'static>(
     rule: &'static str,
     derive: impl FnOnce(TokenStream) -> Result<T, String>,
 ) -> Result<Rc<T>, Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     let key = (TypeId::of::<T>(), path.to_owned());
     let kept = FROM_TOKENS.with(|kept| {
         kept.borrow()
@@ -280,6 +363,57 @@ pub(crate) fn from_tokens<T: 'static>(
         rule,
         message: format!("is no Rust the rule can read ({why})"),
     })
+}
+
+/// The imports of `file`, the file at `path` of `tree` read as a file of
+/// `module`, as `lay` lays them: once in a run of [`memoised`], where
+/// `tree` is the tree the run reads whole ([`derived`]) and `file` the
+/// syntax tree the run read at `path` ([`read`]) -- the one at its
+/// address, which the run keeps to its end -- so that each rule that
+/// resolves the file's paths as that module's reads the one laying; anew
+/// for any other tree or file, or outside a run.
+pub(crate) fn imports(
+    tree: &Tree,
+    (path, module): (&str, &[String]),
+    file: &syn::File,
+    lay: impl FnOnce() -> Imports,
+) -> Rc<Imports> {
+    let whole = DERIVED.with(|derived| {
+        derived
+            .borrow()
+            .as_ref()
+            .is_some_and(|derived| std::ptr::eq(derived.whole, tree))
+    });
+    let read = whole
+        && PARSED.with(|parsed| {
+            parsed
+                .borrow()
+                .as_ref()
+                .and_then(|parsed| parsed.get(path))
+                .is_some_and(
+                    |kept| matches!(&kept.read, Ok(read) if std::ptr::eq(Rc::as_ptr(read), file)),
+                )
+        });
+    let key = (path.to_owned(), module.to_vec());
+    let kept = IMPORTS.with(|kept| {
+        kept.borrow()
+            .as_ref()
+            .filter(|_| read)
+            .and_then(|kept| kept.get(&key))
+            .cloned()
+    });
+    if let Some(kept) = kept {
+        return kept;
+    }
+    let laid = Rc::new(lay());
+    if read {
+        IMPORTS.with(|kept| {
+            kept.borrow_mut()
+                .as_mut()
+                .map(|kept| kept.insert(key, Rc::clone(&laid)))
+        });
+    }
+    laid
 }
 
 /// What `read` gives for the file at `path` of `bytes`: kept in `memory`
@@ -367,6 +501,8 @@ pub(crate) fn parsed<'t>(
 /// past what a rule reads -- so a rule fails closed rather than pass what
 /// it could not read.
 pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
+    #[cfg(test)]
+    held_to_its_word(rule);
     remembered(&PARSED, path, bytes, || {
         syntax_tree(path, bytes).map(Rc::new)
     })
@@ -793,8 +929,8 @@ mod tests {
     use std::rc::Rc;
 
     use super::{
-        DEEPEST, Ending, LONGEST, derived, from_tokens, holds, is_production, is_rust, is_test,
-        lexed, memoised, read, required_features,
+        DEEPEST, Ending, LONGEST, Running, derived, from_tokens, holds, imports, is_production,
+        is_rust, is_test, lexed, memoised, read, required_features,
     };
     use crate::{Scope, Set, Tree, check, of, owners};
 
@@ -845,6 +981,52 @@ mod tests {
         ] {
             assert_eq!(holds(text, word), held, "{text:?} {word:?}");
         }
+    }
+
+    /// Verifies: REQ-CI-42 (the stage1clock block). Technique: partition
+    /// over the three readings -- tokens, tokens derived, a syntax tree --
+    /// the id they are for -- a rule's that says it reads Rust, one's that
+    /// says it reads none, an id of no rule -- and the rule running, where
+    /// one runs; outside a run and within one, where the file is kept.
+    /// Oracle: each rule's own word ([`crate::Rule::reads`]) -- the
+    /// conformance crate's tests fail a reading for a rule that says it
+    /// reads no Rust, or while one runs, and pass the others.
+    #[test]
+    fn a_rule_that_says_it_reads_no_rust_fails_where_it_reads_some() {
+        let said = |reads: crate::Reads| {
+            crate::RULES
+                .iter()
+                .find(|rule| rule.reads == reads)
+                .map_or("", |rule| rule.id)
+        };
+        let (rust, text) = (said(crate::Reads::Rust), said(crate::Reads::Text));
+        let file = b"fn f() {}\n";
+        let readings = |rule: &'static str| -> [bool; 3] {
+            [
+                std::panic::catch_unwind(|| lexed("a.rs", file, rule).is_ok()),
+                std::panic::catch_unwind(|| from_tokens("a.rs", file, rule, |_| Ok(())).is_ok()),
+                std::panic::catch_unwind(|| read("a.rs", file, rule).is_ok()),
+            ]
+            .map(|read| read.unwrap_or(false))
+        };
+        let running = |reads: crate::Reads, rule: &'static str| {
+            let _running = Running::rule(reads);
+            readings(rule)
+        };
+        assert_eq!(readings(rust), [true; 3]);
+        assert_eq!(readings("\u{a7}0"), [true; 3]);
+        assert_eq!(readings(text), [false; 3]);
+        assert_eq!(running(crate::Reads::Rust, "\u{a7}0"), [true; 3]);
+        assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
+        assert_eq!(running(crate::Reads::Text, rust), [false; 3]);
+        // Said again as before once the rule has run.
+        assert_eq!(readings("\u{a7}0"), [true; 3]);
+        // Kept from the reading a rule that reads Rust asked: held all the same.
+        memoised(&Tree::new(), Ending::Freed, || {
+            assert_eq!(readings(rust), [true; 3]);
+            assert_eq!(readings(text), [false; 3]);
+            assert_eq!(running(crate::Reads::Text, "\u{a7}0"), [false; 3]);
+        });
     }
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
@@ -949,6 +1131,60 @@ mod tests {
         let after = derived(&whole, count);
         assert!(!Rc::ptr_eq(&first, &after));
         assert_eq!(derivations.get(), 6);
+    }
+
+    /// Verifies: REQ-CI-6169. Technique: state transition (outside a run,
+    /// in one over its whole tree, over another tree or another reading of
+    /// the file in it, the file as another module, after it). Oracle:
+    /// invariant -- a file's imports are laid once in a run and module, for
+    /// the run's own reading of it in its whole tree, and anew otherwise.
+    #[test]
+    fn a_file_s_imports_are_laid_once_in_a_run() {
+        let path = "crates/a/src/lib.rs";
+        let bytes = "use a::b as c;\nfn f() { c::D }\n";
+        let mut whole = Tree::new();
+        whole.insert(path, bytes);
+        let part = whole.clone();
+        let layings = std::cell::Cell::new(0);
+        let module = ["m".to_owned()];
+        let laid_as = |tree: &Tree, file: &syn::File, module: &[String]| {
+            imports(tree, (path, module), file, || {
+                layings.set(layings.get() + 1);
+                crate::imports::Imports::of(file, module)
+            })
+        };
+        let laid = |tree: &Tree, file: &syn::File| laid_as(tree, file, &[]);
+        let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+        // Outside a run, each asking lays.
+        assert!(!Rc::ptr_eq(
+            &laid(&whole, file.as_ref()),
+            &laid(&whole, file.as_ref())
+        ));
+        assert_eq!(layings.get(), 2);
+        memoised(&whole, Ending::Freed, || {
+            let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+            let first = laid(&whole, file.as_ref());
+            assert!(Rc::ptr_eq(&first, &laid(&whole, file.as_ref())));
+            assert_eq!(layings.get(), 3);
+            // Another tree, or a reading of the file not the run's, is laid
+            // anew.
+            assert!(!Rc::ptr_eq(&first, &laid(&part, file.as_ref())));
+            let other = syn::parse_file(bytes).expect("Rust");
+            assert!(!Rc::ptr_eq(&first, &laid(&whole, &other)));
+            assert_eq!(layings.get(), 5);
+            // The file read as another module's is laid once as that one.
+            let moved = laid_as(&whole, file.as_ref(), &module);
+            assert!(Rc::ptr_eq(&moved, &laid_as(&whole, file.as_ref(), &module)));
+            assert!(!Rc::ptr_eq(&first, &moved));
+            assert_eq!(layings.get(), 6);
+        });
+        // After it, nothing is kept.
+        let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(
+            &laid(&whole, file.as_ref()),
+            &laid(&whole, file.as_ref())
+        ));
+        assert_eq!(layings.get(), 8);
     }
 
     /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition

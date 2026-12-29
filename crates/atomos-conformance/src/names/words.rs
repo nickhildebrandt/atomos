@@ -46,7 +46,7 @@ use super::Exceptions;
 use crate::gtk::is_invoked;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, unread};
-use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-NAMES-1";
@@ -143,6 +143,7 @@ pub(crate) const RULE: Rule = Rule {
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
+    reads: Reads::Rust,
     check,
     breakers: &[
         Case {
