@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The quarantine of flaky tests, `ci/quarantine.tsv`, as the driver reads
-//! it (`atomos-conformance`'s `quarantine`, decision 0259 §9): its header's
-//! declaration, each row's keyed columns read into an entry, and the normal
+//! The list of known reds, `ci/quarantine.tsv`, as the driver and the
+//! release read it (`atomos-conformance`'s `quarantine`, decision 0259 §9,
+//! decision 0438): its header's declaration, each row's keyed columns read
+//! by its kind, flaky or landed, into an entry, and the normal
 //! form of a failure's cause. Whoever changes the checkout writes the list;
 //! a failing test writes the panic's message. Whatever the input is, the
 //! entries are read or each line that does not read is named, by a line of
