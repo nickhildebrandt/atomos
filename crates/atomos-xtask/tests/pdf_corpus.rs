@@ -79,7 +79,7 @@ fn a_lay_s_notes_reach_the_job_s_errors_and_its_place_alone_is_answered() {
         &cargo,
         format!(
             "#!/bin/sh\n\
-             if [ \"$1\" = metadata ]; then\n\
+             if [ \"$1\" = metadata ] || [ \"$2\" = metadata ]; then\n\
              \x20   echo '{{\"packages\": [], \"workspace_members\": [], \"workspace_root\": \"/r\", \
              \"target_directory\": \"{}\"}}'\n\
              \x20   exit 0\n\

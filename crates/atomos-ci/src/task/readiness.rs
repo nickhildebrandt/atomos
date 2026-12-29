@@ -2,16 +2,18 @@
 
 //! Whether a run's jobs may start ([`ready`]): the host's tools and the
 //! oracle groups' programs there, and atomos's sysroot held to its pins
-//! before the first job that reads it (REQ-CI-6186).
+//! before the first job that reads it (REQ-CI-6186); and what the driver
+//! hands every job of a run before any other ([`environment_of`],
+//! [`handed_the_run`]).
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use atomos_output::Output;
 
-use super::Error;
-use crate::model::Stage;
+use super::{Error, found, kept_from_the_machine, placing};
+use crate::model::{Stage, kept_word};
 use crate::plan::Plan;
-use crate::{oracle_tools, tools};
+use crate::{inputs, oracle_tools, process, tools};
 
 /// Whether the jobs of `plan` may start in the workspace at `root`: every
 /// tool they need is there, from the list of the repository at `root`,
@@ -84,4 +86,47 @@ pub(super) enum Readiness {
     /// They may, the sysroot held to its pins before them where the run
     /// reads it.
     Ready(Option<crate::sysroot::Held>),
+}
+
+/// What the driver hands every job of a run of `plan` before any other:
+/// its tier, the tier its times are kept under, the machine's history
+/// `history`, whether a skip fails, what the machine keeps, and the run's
+/// own directory `directory`.
+pub(super) fn environment_of(
+    plan: &Plan,
+    history: &Path,
+    directory: &Path,
+) -> Vec<(String, String)> {
+    let mut environment = vec![
+        (inputs::TIER.to_owned(), plan.tier.word().to_owned()),
+        (inputs::KEPT.to_owned(), kept_word(plan.kept).to_owned()),
+        (
+            "ATOMOS_CI_HISTORY".to_owned(),
+            history.display().to_string(),
+        ),
+        (
+            inputs::STRICT.to_owned(),
+            if plan.strict { "1" } else { "0" }.to_owned(),
+        ),
+    ];
+    environment.extend(kept_from_the_machine());
+    environment.extend(placing(directory));
+    environment
+}
+
+/// The run's temporary directory, said once with its file system, and the
+/// driver's own program, which a stage asks to judge its times, handed to
+/// every job in `environment` ([`process::temporary`]): a stage told no
+/// driver refuses to run, as it does outside the driver. The driver's
+/// program.
+pub(super) fn handed_the_run(
+    environment: &mut Vec<(String, String)>,
+    output: &Output,
+) -> Result<PathBuf, Error> {
+    let (temporary, said) = process::temporary();
+    output.note(&said);
+    environment.push(("TMPDIR".to_owned(), temporary.display().to_string()));
+    let driver = found(std::env::current_exe())?;
+    environment.push((inputs::DRIVER.to_owned(), driver.display().to_string()));
+    Ok(driver)
 }
