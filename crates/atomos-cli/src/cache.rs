@@ -909,7 +909,7 @@ mod tests {
         let root = cache.path().to_owned();
         let entry = an_old_step(&root, "445566");
         let file = [crate::reading::Place::File(root.join("gw.atomos.yaml"))];
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let failed: anyhow::Result<()> =
             Commanding::holding(Some(&root), (&file, None), Some(&output), |command| {
                 drop(Caching::opened(

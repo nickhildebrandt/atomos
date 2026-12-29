@@ -64,7 +64,7 @@ fn show(arguments: &DocShowArguments, output: &Output) -> Result<(), Error> {
             bills: &bills,
         })
     })?;
-    atomos_output::answer(&document.canonical().context("writing the model")?);
+    output.answer(&document.canonical().context("writing the model")?);
     Ok(())
 }
 

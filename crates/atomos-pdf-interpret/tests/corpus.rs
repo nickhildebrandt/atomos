@@ -17,9 +17,12 @@
 //! A panic and an overrun are caught page by page and named; an abort ends
 //! the test's process, and the output the harness captured with it. So
 //! before each file is read its path is written to a file of its own
-//! ([`Underway`]), whose place the gate says at its start on the standard
-//! error: after an abort, that file names the file being interpreted. A run
-//! that read every file removes it.
+//! ([`Underway`]), `interpretation-gate-reading` in cargo's temporary
+//! directory for the tests (`CARGO_TARGET_TMPDIR`, `target/tmp` beneath the
+//! target directory): after an abort, that file names the file being
+//! interpreted. A run that read every file removes it. Its place is said
+//! here, not by the gate: a line the gate wrote past the harness's capture
+//! would stand in every job's log, a green run's too (CONTRIBUTING §6b).
 //!
 //! Behind the `network` feature: it fetches the files from their origins.
 
@@ -69,17 +72,12 @@ struct Underway {
 }
 
 impl Underway {
-    /// The file in `directory`, its place said on the standard error
-    /// itself, which the harness does not capture (CONTRIBUTING section
-    /// 6b).
-    fn said_in(directory: &Path) -> Self {
-        let path = directory.join("interpretation-gate-reading");
-        atomos_output::Output::new(false).note(&format!(
-            "interpretation gate: the corpus file being interpreted is named in {}; after an \
-             abort it names the file the interpreter was reading",
-            path.display()
-        ));
-        Self { path }
+    /// The file in `directory`, at the place the module's documentation
+    /// names.
+    fn beneath(directory: &Path) -> Self {
+        Self {
+            path: directory.join("interpretation-gate-reading"),
+        }
     }
 
     /// `path` named as the file being interpreted, before it is.
@@ -313,7 +311,7 @@ fn every_corpus_file_chosen_interprets_every_page_with_no_panic_and_in_time() {
     let mut totals = Totals::default();
     let mut panicked = Vec::new();
     let mut overran = Vec::new();
-    let underway = Underway::said_in(Path::new(env!("CARGO_TARGET_TMPDIR")));
+    let underway = Underway::beneath(Path::new(env!("CARGO_TARGET_TMPDIR")));
     for entry in &files {
         let bytes = store
             .read(entry)
