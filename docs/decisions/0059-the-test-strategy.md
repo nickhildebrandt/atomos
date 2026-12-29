@@ -43,7 +43,9 @@ on the build VMs; noted 2026-12-24);
 D-20261223-0803 (2026-12-23: mutation); D-20261223-0229 and
 D-20261223-0652-2 (2026-12-23: the release key); [0424](0424-how-a-change-lands.md) (2026-12-28: the
 tiers by what a change can affect; stage 2 run by the lane and by the
-landing queue)
+landing queue);
+[0438](0438-landing-until-1-0.md) (until 1.0, `develop` receives what
+passed the landing's part before it, the rest proven on `develop` after)
 
 ## Context
 
@@ -136,7 +138,9 @@ after *Roles*); the development machine still boots no virtual machine.
   regression test -- a fixed test, not fuzzing.
 
 No virtual machines, no fuzzing, no mutation. Commits on a feature branch
-may be unfinished; `develop` receives only what passed stage 2.
+may be unfinished; `develop` receives only what passed stage 2 (until
+1.0, what passed the part [decision 0438](0438-landing-until-1-0.md)
+proves before a landing; the rest on `develop` after it).
 
 **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
 point 2): stage 2 is the feature tier, run twice on the same definition

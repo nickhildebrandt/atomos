@@ -59,6 +59,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 use std::time::{Duration, SystemTime};
 
+use atomos_cargo_workspace::manifest;
 use atomos_output::Output;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
@@ -275,6 +276,9 @@ pub enum Error {
         /// The one checked out.
         head: String,
     },
+    /// The commit's manifest does not read.
+    #[error("the commit's Cargo.toml does not read")]
+    Manifest(#[source] atomos_cargo_workspace::Error),
     /// The commit holds no workspace version.
     #[error("the commit's Cargo.toml names no version of [workspace.package]")]
     Unversioned,
@@ -614,7 +618,10 @@ pub fn source_of(directory: &Path, commit: &str) -> Result<Source, Error> {
 /// commit's day (UTC).
 fn version_of(directory: &Path, commit: &str) -> Result<String, Error> {
     let manifest = repository::asked(directory, &["show", &format!("{commit}:Cargo.toml")], None)?;
-    let base = workspace_version(&String::from_utf8_lossy(&manifest)).ok_or(Error::Unversioned)?;
+    let base = manifest::read(&String::from_utf8_lossy(&manifest))
+        .map_err(Error::Manifest)?
+        .version
+        .ok_or(Error::Unversioned)?;
     let day = repository::asked(
         directory,
         &[
@@ -630,33 +637,6 @@ fn version_of(directory: &Path, commit: &str) -> Result<String, Error> {
         "{base}-nightly.{}",
         String::from_utf8_lossy(&day).trim()
     ))
-}
-
-/// The version `[workspace.package]` names in a manifest, as
-/// `ci/release-package.sh` reads it: the first `version = "<...>"` line of
-/// that table.
-#[must_use]
-pub fn workspace_version(manifest: &str) -> Option<String> {
-    let mut within = false;
-    for line in manifest.lines() {
-        let line = line.trim();
-        if line.starts_with('[') {
-            within = line == "[workspace.package]";
-            continue;
-        }
-        if within
-            && let Some(value) = line
-                .strip_prefix("version")
-                .map(str::trim_start)
-                .and_then(|rest| rest.strip_prefix('='))
-                .map(str::trim)
-                .and_then(|value| value.strip_prefix('"'))
-                .and_then(|value| value.strip_suffix('"'))
-        {
-            return Some(value.to_owned());
-        }
-    }
-    None
 }
 
 /// The commit's time, in seconds since the epoch: `SOURCE_DATE_EPOCH`.
@@ -868,10 +848,7 @@ mod tests {
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{
-        Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of,
-        workspace_version,
-    };
+    use super::{Environment, Error, Homes, KEPT, answered, cleared, host, is_commit, source_of};
     use crate::process::Program;
     use crate::release::evidence::{REFUSAL, REPORT};
     use crate::release::provenance::Source;
@@ -968,6 +945,23 @@ mod tests {
             )),
             "{said}"
         );
+        // A manifest the workspace's one reader refuses, and one that
+        // names no version of the workspace, name no release.
+        for (text, unread) in [
+            ("[workspace]\nmembers = \"a\"\n", true),
+            ("[package]\nname = \"a\"\nversion = \"9.9.9\"\n", false),
+        ] {
+            std::fs::write(root.join("Cargo.toml"), text).expect("written");
+            git(root, &["add", "--all"]);
+            git(root, &["commit", "--quiet", "--message", "unversioned"]);
+            let commit = git(root, &["rev-parse", "HEAD"]);
+            let refused = source_of(root, &commit).expect_err("no version");
+            if unread {
+                assert!(matches!(refused, Error::Manifest(_)), "{refused:?}");
+            } else {
+                assert!(matches!(refused, Error::Unversioned), "{refused:?}");
+            }
+        }
     }
 
     #[test]
@@ -1049,22 +1043,6 @@ mod tests {
         assert_eq!(names(builds), expected);
         assert!(!target.exists());
         assert!(checkout.is_dir());
-    }
-
-    #[test]
-    fn the_workspace_s_version_is_read_from_its_table_alone() {
-        // Partition: in the table, in another table first, absent.
-        let manifest = "[package]\nversion = \"9.9.9\"\n\n[workspace.package]\nedition = \"2024\"\nversion = \"0.1.0\"\n[other]\nversion = \"8\"\n";
-        assert_eq!(workspace_version(manifest).as_deref(), Some("0.1.0"));
-        assert_eq!(
-            workspace_version("[workspace.package]\n  version=\"1.2.3\"\n").as_deref(),
-            Some("1.2.3")
-        );
-        assert_eq!(workspace_version("[package]\nversion = \"9.9.9\"\n"), None);
-        assert_eq!(
-            workspace_version("[workspace.package]\nversion = 1\nversions = \"2\"\n"),
-            None
-        );
     }
 
     #[test]

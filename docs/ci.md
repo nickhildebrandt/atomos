@@ -723,7 +723,8 @@ a time kept in tenths and a job's start make twice a few tenths no
 slowness (decision 0358, amended 2026-12-25); again on the same tree,
 `slow-again`, ~~a failure~~ *(amended 2026-12-28, D-20261226-1633 and
 decision 0424 point 4: a slowness stops no landing by itself; a red by
-time alone lands with a `time` row only where develop's own record shows
+time alone lands with a row -- until 1.0 a landed row, decision 0438 --
+only where develop's own record shows
 the test slow too, 01-redcourse; until it lands, `slow-again` still fails
 the run, and the run's exit fails the landing's verdict with it)* --
 judged before three runs that agree move the
@@ -739,7 +740,42 @@ gate honours, and the landing through its verdict -- a run whose every
 failure its run classified exits 2 and lands; a red not on it fails, and a
 row past its last day holds the landings that change its test program's
 own crate (amended 2026-12-28, decision 0424 point 5, 01-redcourse; until
-it lands, a row past its last day fails every run, as before).
+it lands, a row past its last day fails every run, as before; a landed
+row past its last day fails every gate, decision 0438 point 5).
+
+**Until 1.0** ([decision 0438](decisions/0438-landing-until-1-0.md);
+CONTRIBUTING §9): a landing on `develop` is proven in two parts -- before
+it, on the exact tree, every commit's build, stage 1, contract, clippy,
+docbuild, affected and the QEMU start set; after it, on `develop`,
+coverage, the replay, the flakes stage, the rest of the QEMU stage and
+stage 3 -- and a long red lands as a row of the same list of the kind
+`landed`: its test, signature, the commit it was first seen on and the run
+it failed in, its owner and seven days. The driver keeps the reader's
+flaky rows alone (`quarantine::read`'s `Listed::flaky`), so a landed red
+fails every run it fails, and a lane names it among its foreign reds by
+its row. The end is held by the workspace's version (`Cargo.toml`'s
+`[workspace.package]`, read by `atomos-cargo-workspace`, ordered by
+`atomos-intake`'s one reader of a version): from 1.0, `1.0.0-nightly.*`
+among it, C-QUARANTINE-1 refuses every landed row and `release request`
+holds every release while a row of either kind stands. Before 1.0 a
+landed red of security holds every release -- traced to a requirement of
+security, or its trace not found or not read whole, whatever its sorter's
+`class:` says; of no trace by its kind, a QEMU test, its row naming by
+`verifies:` no requirement of the base's specification outside
+security; sorted `class: security`; or not sorted, its class read in the
+change and, where the base holds the test, in the base, the stricter
+winning; a red traced, or named, outside security and sorted `class:
+other` holds none -- and lands only
+as the base's: a landed row of security the change brings fails
+C-QUARANTINE-2 unless the driver finds it the base's red by its own
+evidence -- its commit of the base's history, and the run it names there,
+read where the check runs (`target/ci/<run>`, by its name alone, no file
+of it tracked by the repository), opened and closed on that commit's
+tree with a verdict naming the test failed. A
+row's word alone shows nothing. A landed test enters once; under
+another signature it enters again only by a decision of its own that its
+row names. From 1.0 on every landing runs every stage, held by machine
+(roadmap M0.616).
 
 **A red of the base told from a red of the change** (`verdict::base`,
 roadmap M0.435). A test `broken` or `flaky` by its repetitions is run again
@@ -2256,7 +2292,10 @@ list and statement it takes yet.
         v
   signing machine: release request <commit> <build> (the lane's account)
     the statement checked against the commit and the list;
-    held until the release set is a root
+    held until the release set is a root, while a message
+    ships untranslated, while a landed red of security
+    stands, and from 1.0 while any known red stands
+    (ci/quarantine.tsv, decision 0438)
         |  /var/lib/atomos-release-sign/request
         v
   signing machine: release sign                     (its own unit)

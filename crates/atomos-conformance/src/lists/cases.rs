@@ -117,6 +117,30 @@ const QUARANTINE_LATER: (&str, &str) = (
      a\tuntil: 2026-12-30\trow: M0.8\tgranted: Q-643\twhy\n",
 );
 
+/// The owner's questions with the standing grant of the reds landed until
+/// 1.0, Q-723, which names the list -- and `ci/a.tsv` too.
+const LANDED_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-723 | a red landed in `ci/quarantine.tsv` until 1.0, and \
+     `ci/a.tsv` |\n",
+);
+
+/// The list of known reds with one landed red, granted by Q-723, as the
+/// base has it.
+const LANDED: (&str, &str) = (
+    "ci/quarantine.tsv",
+    "# kind: exceptions\n# columns:\ttest\twhy\n\
+     a\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-723\twhy\n",
+);
+
+/// The list of known reds grown by a second landed red, granted by Q-723.
+const LANDED_GROWN: (&str, &str) = (
+    "ci/quarantine.tsv",
+    "# kind: exceptions\n# columns:\ttest\twhy\n\
+     a\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-723\twhy\n\
+     b\tuntil: 2026-12-29\trow: M0.8\tgranted: Q-723\twhy\n",
+);
+
 /// The owner's questions, one granting a row of the list of the tests of
 /// what is on its way out.
 const OBSOLETE_GRANTED: (&str, &str) = (
@@ -921,6 +945,26 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
+        name: "another list grown by the landed reds' grant its base cites",
+        says: "b.rs is a breach the list before had not",
+        base: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-723\twhy\n",
+            ),
+            LANDED_GRANTED,
+        ],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-723\twhy\n\
+                 b.rs\tgranted: Q-723\twhy\n",
+            ),
+            LANDED_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
         name: "the quarantine grown by its grant, settled without naming the list",
         says: "b is a breach the list before had not",
         base: &[QUARANTINE, QUARANTINE_UNNAMED],
@@ -1412,6 +1456,13 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         says: "",
         base: &[QUARANTINE, QUARANTINE_GRANTED],
         tree: &[QUARANTINE_GROWN, QUARANTINE_GRANTED],
+        today: TODAY,
+    },
+    Pair {
+        name: "the list grown by the landed reds' standing grant, which its base cites",
+        says: "",
+        base: &[LANDED, LANDED_GRANTED],
+        tree: &[LANDED_GROWN, LANDED_GRANTED],
         today: TODAY,
     },
     Pair {
