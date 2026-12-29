@@ -1183,16 +1183,17 @@ short of `<test program>/<test>/`. It holds
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
 - `journals/<n>-<name>.gz`, of a test that failed: every machine's journal
-  as it wrote it, gzip, in journald's export format (`journalctl
-  --output=export`, every field of every entry, every start of the machine
-  that reached its file systems one after the other) -- written by the
+  as it wrote it, gzip, in journald's export format (every field of every
+  entry as journald forwards it, `ForwardToSocket=`, every start of the
+  machine one after the other, each from the moment its hand-over listened
+  to its stop's end) -- written by the
   machine through a port of its own as it ran, into its own workspace
   ([the test daemon's](boot/testd.md#its-journal-as-it-is-written)), so
   that what a machine said before it hung, or before the test or the run
   was stopped, is there; the harness's machines' and those of every `atomos
   test` the test ran, one it kept in its run and copied beside its consoles
-  kept once. An entry a stop cut short keeps its whole fields, and the next
-  start's entries after it are read whole. A test that passed keeps none;
+  kept once. An entry a stop cut short keeps its whole fields, and the entries
+  after the next one that ends whole are read whole. A test that passed keeps none;
 - `output.log` and `ended`, of a test that failed: what it said -- its
   panic, and every table its claims were said in -- every secret withheld
   by the one redaction (the driver's `withhold`), and how it came out, its

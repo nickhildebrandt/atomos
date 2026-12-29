@@ -1392,12 +1392,17 @@ The acceptance tests (QEMU) create real pools:
   start creates the pool its host key is kept on;
 - **`a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start`**
   asks the pooled machine for a reboot (Ctrl-Alt-Del at its console) once
-  its first start says it creates its pool: nothing fails to start in the
-  shutdown nor after, and the start after imports the pool by the GUID its
-  ESP keeps, every claim holding;
+  its first start says it creates its pool: nothing fails to start, and
+  in the stop -- read from the journal by systemd's own message ids, never
+  by wording ([its stops](../boot/testd.md#its-stops)) -- no unit fails and
+  none queued before the stop is started in it; an import or a mount the
+  stop cut short (killed by its signal, or still mounting) is said apart and
+  is no finding, since the start after imports and mounts again. The start after imports the pool by the GUID its ESP
+  keeps, every claim holding;
 - **the gateway**'s first start is ended by the test's stand-in for atomos
   Setup, whose reboot may come while the pool is created: nothing fails to
-  start in either start (`a_configuration_becomes_a_machine_that_starts`);
+  start in either start, and its stop holds as the pooled machine's does
+  (`a_configuration_becomes_a_machine_that_starts`);
 - **`an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after`**
   boots twice: the first start derives the early key and makes every
   encrypted dataset, the second derives the same key and opens them, the

@@ -114,14 +114,34 @@ const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 /// calls `de.ts13.atomos.journal` (`atomos_qemu::machine::JOURNAL_PORT`).
 pub const JOURNAL_DEVICE: &str = "/dev/virtio-ports/de.ts13.atomos.journal";
 
-/// The unit that writes the journal on [`JOURNAL_DEVICE`].
-const JOURNAL_UNIT: &str = "/etc/systemd/system/atomos-test-journal.service";
+/// The drop-in by which journald hands every entry it takes to
+/// [`JOURNAL_LISTENED`], in its export format, as it takes it
+/// (`ForwardToSocket=`, journald.conf(5)).
+const JOURNAL_FORWARDED: &str = "/etc/systemd/journald.conf.d/50-atomos-test-journal.conf";
 
-/// The rule that starts [`JOURNAL_UNIT`] as the port appears, and only
-/// where it does: udev's word to systemd, `SYSTEMD_WANTS`, on the port's
-/// device -- no wait for it, and nothing started on a machine whose
+/// Where journald's entries are handed to: the socket of
+/// [`JOURNAL_SOCKET_UNIT`], root's alone.
+const JOURNAL_LISTENED: &str = "/run/atomos-test-journal.socket";
+
+/// The socket unit that listens at [`JOURNAL_LISTENED`] where the machine
+/// has the port: [`atomos_test_world::JOURNAL_HANDED`]'s file.
+const JOURNAL_SOCKET_UNIT: &str = "/etc/systemd/system/atomos-test-journal.socket";
+
+/// The unit an instance of which copies journald's connection onto
+/// [`JOURNAL_DEVICE`].
+const JOURNAL_COPIER: &str = "/etc/systemd/system/atomos-test-journal@.service";
+
+/// The rule that starts [`JOURNAL_SOCKET_UNIT`] as the port appears, and
+/// only where it does: udev's word to systemd, `SYSTEMD_WANTS`, on the
+/// port's device -- no wait for it, and nothing started on a machine whose
 /// harness gave it none.
 const JOURNAL_RULE: &str = "/etc/udev/rules.d/90-atomos-test-journal.rules";
+
+/// The test's slice ([`TEST_SLICE`]) and the slice above it, each laid
+/// without systemd's default dependencies: a slice's default dependencies
+/// stop it, and with it every unit in it, as a stop of the machine begins,
+/// and the hand-over of the journal runs until the stop's end.
+const SLICES: [&str; 2] = ["atomos.slice", TEST_SLICE];
 
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
@@ -434,10 +454,9 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 /// The assertion daemon, what it reads and its unit, by their paths on the
 /// root. The serial line it answers on carries no getty, as no image's
 /// console does (D-20261226-1715): nothing hangs the line up or flushes
-/// what it has not yet sent. And the unit that hands the journal to the
-/// harness on its port, with the rule that starts it ([`JOURNAL_UNIT`],
-/// [`JOURNAL_RULE`]).
-fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
+/// what it has not yet sent. And the hand-over of the journal to the
+/// harness on its port ([`journal_handed_over`]).
+fn daemon(program: &[u8], said: Testable<'_>) -> Vec<(String, u32, Content)> {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -481,7 +500,7 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
     );
     let file =
         |path: &str, mode, bytes: &[u8]| (path.to_owned(), mode, Content::File(bytes.to_vec()));
-    [
+    let mut out = vec![
         file(DAEMON, 0o755, program),
         file(CLAIMS, 0o644, said.claims.as_bytes()),
         file(NETWORKS, 0o644, said.networks.as_bytes()),
@@ -494,88 +513,150 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
             0o777,
             Content::Symlink(TESTD_UNIT.to_owned()),
         ),
-        file(JOURNAL_UNIT, 0o644, journal_unit().as_bytes()),
-        file(JOURNAL_RULE, 0o644, journal_rule().as_bytes()),
-    ]
+    ];
+    out.extend(journal_handed_over());
+    out
 }
 
-/// The one line of §12's baseline the journal's hand-over does without:
-/// `ProcSubset=pid` hides `/proc/sys/kernel/random/boot_id`, which
-/// `journalctl` reads for its own boot's id (`sd_id128_get_boot`) even
-/// where the entries are matched by `_BOOT_ID=%b`, and it ends at once,
-/// "Failed to get boot ID" -- the boot then holds a failed unit (QA,
-/// 2026-12-27, on ec4642173521). `ProtectProc=invisible` stays: it sees
-/// no other process. The unit is the test layer's alone; no shipped image
-/// carries it (the coordinator, 2026-12-27, taking this line back of
-/// coretech-r15 Q4).
-const LIFTED: &str = "ProcSubset";
+/// The hand-over of the journal to the harness on its port
+/// (docs/boot/testd.md, "Its journal, as it is written"), each file by its
+/// path on the root: journald hands every entry it takes, as it takes it
+/// and in its export format, which keeps every field, to a socket
+/// ([`JOURNAL_FORWARDED`]); the socket listens where the machine has the
+/// port, started by udev's rule as the port appears ([`JOURNAL_RULE`],
+/// [`journal_socket`]), and an instance of [`journal_copier`] copies
+/// journald's connection onto the port. journald writes to nothing it
+/// holds open on a file system and runs until the stop's last unit has
+/// ended, and so does the copier: the hand-over takes the stop of the
+/// machine whole, its unmounts included, as it takes a start in which the
+/// journal never reaches its file system. The test's slice and the one
+/// above it are laid without their default dependencies ([`SLICES`]).
+fn journal_handed_over() -> Vec<(String, u32, Content)> {
+    let file =
+        |path: &str, text: String| (path.to_owned(), 0o644, Content::File(text.into_bytes()));
+    let mut out = vec![
+        file(
+            JOURNAL_FORWARDED,
+            format!(
+                "# The test image's: every entry journald takes, handed to the test's\n\
+                 # harness as it is taken, where the harness gave the machine its port.\n\
+                 [Journal]\n\
+                 ForwardToSocket={JOURNAL_LISTENED}\n"
+            ),
+        ),
+        file(JOURNAL_SOCKET_UNIT, journal_socket()),
+        file(JOURNAL_COPIER, journal_copier()),
+        file(JOURNAL_RULE, journal_rule()),
+    ];
+    for slice in SLICES {
+        out.push(file(
+            &format!("/etc/systemd/system/{slice}"),
+            "# Written by atomos for a test: a slice of the test's, which the stop of\n\
+             # the machine leaves to its end, so that the journal's hand-over in it\n\
+             # runs until the stop's last unit has ended. Every unit in it that\n\
+             # keeps systemd's default dependencies is stopped by its own.\n\
+             [Unit]\n\
+             DefaultDependencies=no\n"
+                .to_owned(),
+        ));
+    }
+    out
+}
 
-/// [`JOURNAL_UNIT`]'s text: `journalctl` following the boot's journal from
-/// its first entry, in its export format, which keeps every field of every
-/// entry, onto the port -- the boot's entries matched by its id as systemd
-/// says it (`_BOOT_ID=%b`); begun once the port is there and the journal can
-/// be read by its group -- after systemd's temporary files have given the
-/// journal's directories to `systemd-journal` and journald has moved the
-/// journal to where it stays (before that, `journalctl` as anyone but root
-/// opens no file: "insufficient permissions") -- and run until the test's
-/// slice is stopped as the machine shuts down. It begins with the boot's
-/// first entry all the same; a machine that hangs before its file systems
-/// are mounted says so on its console alone. Ordered before the test
-/// daemon, so that it stops after it:
-/// what the daemon says as it stops is on the port too. Its standard output
-/// is the port, which systemd opens for it. As a user of its own in the
-/// journal's group, which reads the journal and nothing else of root's, its
-/// `/tmp` a file system of its own that no mount is waited for to give
-/// (`PrivateTmp=disconnected`, the baseline's, which a user of its own
-/// would otherwise have as the same or as one beneath `/tmp`, in systemd's
-/// versions): a unit of the test's, in its slice ([`TEST_SLICE`]), which a
-/// shipped image never carries. It carries §12's baseline
-/// ([`atomos_program_manifest::BASELINE`], the coordinator's ruling of
-/// 2026-12-27, coretech-r15 Q4) but one line, [`LIFTED`]: the one device
-/// it is granted is the port it writes to, which the service manager opens
-/// for it under the device policy the baseline closes.
-fn journal_unit() -> String {
-    use std::fmt::Write as _;
+/// The name of the device unit of the journal's port, as systemd escapes
+/// [`JOURNAL_DEVICE`].
+const JOURNAL_DEVICE_UNIT: &str = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
 
-    let device = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
-    let baseline = atomos_program_manifest::BASELINE
-        .iter()
-        .filter(|(directive, _)| *directive != LIFTED)
-        .fold(String::new(), |mut baseline, (directive, value)| {
-            let _ = writeln!(baseline, "{directive}={value}");
-            baseline
-        });
+/// [`JOURNAL_SOCKET_UNIT`]'s text: the socket journald hands its entries
+/// to, root's alone, bound to the port's device -- there only where the
+/// port is, so that journald, which forwards an entry only where it can
+/// connect and never waits for it, hands nothing out where nothing takes
+/// it. Without systemd's default dependencies: a stop of the machine leaves
+/// it listening. One connection at a time, journald's.
+fn journal_socket() -> String {
     format!(
         "[Unit]\n\
-         Description=Hand the journal to the test's harness as it is written\n\
+         Description=Take the journal journald hands the test's harness\n\
          Documentation=file:///usr/share/doc/atomos/testd.md\n\
          DefaultDependencies=no\n\
-         BindsTo={device}\n\
-         After={device} systemd-journald.service systemd-tmpfiles-setup.service \
-         systemd-journal-flush.service\n\
-         Before=atomos-testd.service\n\
+         BindsTo={JOURNAL_DEVICE_UNIT}\n\
+         After={JOURNAL_DEVICE_UNIT}\n\
+         \n\
+         [Socket]\n\
+         ListenStream={JOURNAL_LISTENED}\n\
+         SocketMode=0600\n\
+         Accept=yes\n\
+         MaxConnections=1\n"
+    )
+}
+
+/// [`JOURNAL_COPIER`]'s text: an instance for journald's connection, which
+/// is its standard input, copies it onto the port, its standard output,
+/// which the service manager opens for it -- byte for byte, by `cat`.
+/// Without systemd's default dependencies, in the test's slice
+/// ([`TEST_SLICE`]), which a shipped image never carries: a stop of the
+/// machine leaves it to the stop's end, as it leaves journald; and as root,
+/// named `@atomos-test-journal`, which systemd-shutdown spares as it ends
+/// every process left at the machine's last moment (systemd's "Storage
+/// Daemons for the Root File System", argv[0] beginning with `@`): it
+/// copies on while journald, which drains what it was given before it
+/// ends, writes, until journald closes the connection or the machine ends
+/// -- killed with the rest, it lost the stop's last entries. Out of the out-of-memory killer's reach, as the
+/// daemon is: journald waits for a connection it writes to. Without
+/// capabilities or a network, in a PID namespace of its own (§12b) --
+/// stopped, should anything stop it, by `SIGKILL`, the one signal that
+/// reaches it there --, under
+/// §12's baseline whole
+/// ([`atomos_program_manifest::BASELINE`], the coordinator's ruling of
+/// 2026-12-27, coretech-r15 Q4), its `/tmp` a file system of its own that
+/// no mount is waited for to give (`PrivateTmp=disconnected`, the
+/// baseline's): the one device it is granted is the port it writes to.
+fn journal_copier() -> String {
+    use std::fmt::Write as _;
+
+    let baseline = atomos_program_manifest::BASELINE.iter().fold(
+        String::new(),
+        |mut baseline, (directive, value)| {
+            let _ = writeln!(baseline, "{directive}={value}");
+            baseline
+        },
+    );
+    format!(
+        "[Unit]\n\
+         Description=Hand the journal to the test's harness as journald takes it\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         DefaultDependencies=no\n\
          \n\
          [Service]\n\
          Slice={TEST_SLICE}\n\
-         DynamicUser=yes\n\
-         SupplementaryGroups=systemd-journal\n\
+         # Root's, so that the machine's last moment leaves it to journald's\n\
+         # end: systemd-shutdown spares a process of root's whose name begins\n\
+         # with @. Without capabilities, in a PID namespace of its own, so\n\
+         # stopped by the one signal that reaches it there.\n\
+         PrivatePIDs=yes\n\
+         KillSignal=SIGKILL\n\
          {baseline}\
          DeviceAllow={JOURNAL_DEVICE} w\n\
          CapabilityBoundingSet=\n\
          PrivateNetwork=yes\n\
          RestrictAddressFamilies=AF_UNIX\n\
+         OOMScoreAdjust=-1000\n\
+         StandardInput=socket\n\
          StandardOutput=file:{JOURNAL_DEVICE}\n\
          StandardError=journal+console\n\
-         ExecStart=/usr/bin/journalctl _BOOT_ID=%b --follow --no-tail --output=export\n"
+         ExecStart=@/usr/bin/cat @atomos-test-journal\n"
     )
 }
 
 /// [`JOURNAL_RULE`]'s text.
-fn journal_rule() -> &'static str {
-    "# Written by atomos for a test: the journal to the harness, where it \
-     gives the machine its port.\n\
-     SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
-     TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.service\"\n"
+fn journal_rule() -> String {
+    format!(
+        "# Written by atomos for a test: the journal to the harness, where it \
+         gives the machine its port.\n\
+         SUBSYSTEM==\"virtio-ports\", ATTR{{name}}==\"de.ts13.atomos.journal\", \
+         TAG+=\"systemd\", ENV{{SYSTEMD_WANTS}}+=\"{}\"\n",
+        atomos_test_world::JOURNAL_HANDED
+    )
 }
 
 /// What a test image is told of the world, by each program that asks the
@@ -984,6 +1065,7 @@ fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
     };
 
     use crate::fitting::SETUP_CREDENTIAL;
+    let handed = atomos_test_world::JOURNAL_HANDED;
     // The TPM's way ends with the seal, sealed under the image's PCR public
     // key for the next start, which it starts; a passphrase's with the key
     // wrap, which needs neither.
@@ -1010,8 +1092,11 @@ fn setup_stand_in(way: atomos_config::schema::vault::Unlock) -> String {
         "[Unit]\n\
          Description=Stand in for atomos Setup: make the device's key and {kept} once\n\
          DefaultDependencies=no\n\
+         # The stop it asks for is judged from the journal the harness is\n\
+         # handed, so the hand-over listens before it begins.\n\
+         Wants={handed}\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
-         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
+         systemd-pcrmachine.service systemd-pcrfs-root.service {handed}\n\
          Before={KEYRING_UNIT} {EARLY_UNIT} sysinit.target\n\
          ConditionPathExists=!{ended}\n\
          {again}\
@@ -1107,22 +1192,20 @@ mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
 
     use super::{
-        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, LIFTED, entries,
-        journal_on_the_harness_line, journal_unit, vault_opened_late,
+        JOURNAL_DEVICE, JOURNAL_ON_THE_HARNESS_LINE, KEYRING_HELD_BACK, entries, journal_copier,
+        journal_on_the_harness_line, vault_opened_late,
     };
     use crate::fitting::{Fitting, TestFitting};
 
-    /// Requirement: the unit that hands the journal to the harness carries
-    /// §12's baseline, each directive once, but `ProcSubset`, which hides
-    /// the boot's id `journalctl` reads, while `ProtectProc` stays; and is
-    /// granted the one device it writes to (the coordinator's rulings of
-    /// 2026-12-27, coretech-r15 Q4 and its one line taken back). Technique:
-    /// one case a directive of the baseline. Oracle:
-    /// `atomos_program_manifest::BASELINE`, the baseline every unit atomos
-    /// writes carries.
+    /// Requirement: the unit that copies the journal onto the harness's port
+    /// carries §12's baseline whole, each directive once, and is granted the
+    /// one device it writes to (the coordinator's ruling of 2026-12-27,
+    /// coretech-r15 Q4). Technique: one case a directive of the baseline.
+    /// Oracle: `atomos_program_manifest::BASELINE`, the baseline every unit
+    /// atomos writes carries.
     #[test]
-    fn the_journal_s_hand_over_carries_the_baseline_but_its_one_lift_and_one_device() {
-        let unit = journal_unit();
+    fn the_journal_s_hand_over_carries_the_baseline_and_one_device() {
+        let unit = journal_copier();
         let said = |name: &str| -> Vec<&str> {
             unit.lines()
                 .filter(|line| {
@@ -1132,19 +1215,12 @@ mod tests {
                 .collect()
         };
         for (directive, value) in atomos_program_manifest::BASELINE {
-            let expected = if *directive == LIFTED {
-                Vec::new()
-            } else {
-                vec![format!("{directive}={value}")]
-            };
-            assert_eq!(said(directive), expected, "{unit}");
+            assert_eq!(said(directive), [format!("{directive}={value}")], "{unit}");
         }
-        assert_eq!(said("ProtectProc"), ["ProtectProc=invisible"]);
         assert_eq!(
             said("DeviceAllow"),
             [format!("DeviceAllow={JOURNAL_DEVICE} w")]
         );
-        assert!(!unit.contains("--boot"), "{unit}");
     }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.

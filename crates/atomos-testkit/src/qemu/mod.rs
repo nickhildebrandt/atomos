@@ -485,6 +485,18 @@ pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Ma
     journalled
 }
 
+/// The file `journalled`'s journal is handed out into: its
+/// [`JOURNAL_PORT`]'s end where that is a file, none where a test named the
+/// port to a socket of its own.
+fn journal_of(journalled: &machine::Machine) -> Option<PathBuf> {
+    journalled
+        .port(JOURNAL_PORT)
+        .and_then(|port| match &port.end {
+            End::File(file) => Some(file.clone()),
+            End::Socket(_) => None,
+        })
+}
+
 /// The claims a test knows fail where it boots the machine, each an id or
 /// the beginning of ids ending in `/` or `:`: the system credential
 /// `atomos.failing`, by which the daemon asks and says them, and does not
@@ -555,6 +567,12 @@ pub struct Machine {
     serial: PathBuf,
     /// The file its own serial line is kept in.
     own_line: PathBuf,
+    /// The file its journal is handed out into as it is written
+    /// ([`journalled`]), where its port's end is one.
+    journal: Option<PathBuf>,
+    /// Where its own part of that file begins: its length as the machine
+    /// started, since QEMU appends every machine of a workspace to it.
+    journal_from: usize,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
@@ -616,7 +634,15 @@ impl Machine {
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }
-        let prepared = prepared(&journalled(&crate::measured::shared(described), workspace));
+        let journalled = journalled(&crate::measured::shared(described), workspace);
+        let journal = journal_of(&journalled);
+        let journal_from = journal
+            .as_ref()
+            .and_then(|file| std::fs::metadata(file).ok())
+            .map_or(0, |written| {
+                usize::try_from(written.len()).unwrap_or(usize::MAX)
+            });
+        let prepared = prepared(&journalled);
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by
@@ -661,6 +687,8 @@ impl Machine {
             guest,
             serial: prepared.serial,
             own_line: prepared.own_line,
+            journal,
+            journal_from,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
             line,
             qmp: prepared.qmp,
@@ -1002,6 +1030,31 @@ impl Machine {
     #[must_use]
     pub fn said_on_its_own_line(&self) -> String {
         heard(&self.own_line)
+    }
+
+    /// The journal it handed out up to now, in journald's export format,
+    /// every start's entries in the order written (docs/boot/testd.md,
+    /// "Its journal, as it is written"): what [`crate::stops`] judges its
+    /// stops by. Empty where its port's end is no file or nothing was
+    /// written yet.
+    #[must_use]
+    pub fn journal(&self) -> Vec<u8> {
+        self.journal
+            .as_ref()
+            .and_then(|file| std::fs::read(file).ok())
+            .unwrap_or_default()
+    }
+
+    /// Its own part of [`Machine::journal`]: what it handed out itself, from
+    /// where the workspace's file ended as it started, every start's
+    /// entries since -- what its own console is held against
+    /// ([`crate::stops::every_stop_handed_over`],
+    /// [`crate::stops::last_start`]).
+    #[must_use]
+    pub fn own_journal(&self) -> Vec<u8> {
+        let mut journal = self.journal();
+        journal.drain(..self.journal_from.min(journal.len()));
+        journal
     }
 
     /// Wait until the machine has stopped itself, and return what it said.

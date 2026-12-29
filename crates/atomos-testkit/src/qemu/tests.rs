@@ -21,8 +21,8 @@ use super::workspaces::named_for;
 use super::{
     Firmware, Machine, PoweredOn, Served, asked, bench, beside, booted_from, card, connected,
     credential, deeper_than_an_address, described, emulated, enclosing, esp, failing, heard,
-    journalled, manufactured, manufacturing_took, plain, prepared, prepared_in, serial_number,
-    socket_opened, stopped, user_network, waited, whole_lines,
+    journal_of, journalled, manufactured, manufacturing_took, plain, prepared, prepared_in,
+    serial_number, socket_opened, stopped, user_network, waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -531,6 +531,38 @@ fn a_machine_whose_line_holds_a_refusal_fails_its_test_at_its_end() {
     drop(ended_before_its_line(workspace.path(), &said));
 }
 
+#[test]
+fn a_machine_s_journal_is_what_its_port_s_file_holds_up_to_now() {
+    // Requirement: a test reads its machine's journal as handed out up
+    // to now, and an empty one before anything was written. Technique:
+    // state transition (nothing written, then written). Oracle: the
+    // file's bytes.
+    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let machine = ended_before_its_line(workspace.path(), "");
+    assert_eq!(machine.journal(), b"");
+    std::fs::write(workspace.path().join("journal.export"), b"_PID=1\n\n").expect("written");
+    assert_eq!(machine.journal(), b"_PID=1\n\n");
+}
+
+#[test]
+fn a_machine_s_own_journal_begins_where_the_workspace_s_file_ended_as_it_started() {
+    // Requirement: a machine's own part of its workspace's journal is
+    // what QEMU appended after the machines before it, and nothing where
+    // nothing was appended yet. Technique: state transition (an earlier
+    // machine's entries alone, then this one's after them). Oracle: the
+    // file's bytes past the length it had as the machine started.
+    let workspace = tempfile::tempdir().expect("a directory of the test's own");
+    let journal = workspace.path().join("journal.export");
+    let before = b"_BOOT_ID=b1\n\n";
+    std::fs::write(&journal, before).expect("an earlier machine's");
+    let mut machine = ended_before_its_line(workspace.path(), "");
+    machine.journal_from = before.len();
+    assert_eq!(machine.own_journal(), b"");
+    std::fs::write(&journal, b"_BOOT_ID=b1\n\n_BOOT_ID=b2\n\n").expect("its own appended");
+    assert_eq!(machine.own_journal(), b"_BOOT_ID=b2\n\n");
+    assert_eq!(machine.journal().len(), 2 * before.len());
+}
+
 /// A machine whose QEMU ended before it opened its serial line, as
 /// [`Machine::start`] returns one, that said `said` first.
 pub(in crate::qemu) fn ended_before_its_line(workspace: &std::path::Path, said: &str) -> Machine {
@@ -549,6 +581,8 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
         guest,
         serial,
         own_line: workspace.join("own-line.serial.log"),
+        journal: Some(workspace.join("journal.export")),
+        journal_from: 0,
         secure_boot: (Verdict::Enabled, workspace.join("enrolled.vars.fd")),
         line: None,
         qmp: workspace.join("qmp.sock"),
@@ -1587,6 +1621,27 @@ fn a_machine_of_the_harness_has_a_screen_and_is_read_on_the_harness_s_line() {
         )
     );
     assert_eq!(screen.memory, machine.memory);
+}
+
+#[test]
+fn a_machine_s_journal_is_read_from_its_port_s_file_and_from_no_socket() {
+    // Requirement: a test reads its machine's journal where the harness
+    // gave it a file, and nothing where a test named the port to a socket
+    // of its own. Technique: equivalence classes of the port's end.
+    // Oracle: the port the machine is described with.
+    let at = std::path::Path::new("/run/test");
+    assert_eq!(
+        journal_of(&journalled(&described(at), at)),
+        Some(at.join("journal.export"))
+    );
+    let its_own = machine::Machine {
+        ports: vec![Port {
+            name: JOURNAL_PORT.to_owned(),
+            end: End::Socket(at.join("journal.sock")),
+        }],
+        ..described(at)
+    };
+    assert_eq!(journal_of(&journalled(&its_own, at)), None);
 }
 
 #[test]
@@ -2673,6 +2728,8 @@ mod quitting {
             guest: qemu,
             own_line: directory.path().join("own-line.serial.log"),
             serial,
+            journal: None,
+            journal_from: 0,
             // A machine started on firmware without Secure Boot.
             secure_boot: (Verdict::Disabled, directory.path().join("variables.fd")),
             line: None,

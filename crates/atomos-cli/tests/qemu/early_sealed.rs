@@ -112,7 +112,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             },
         )
     };
-    let held = |said: &str, which: &str| {
+    let held = |said: &str, machine: &Machine, which: &str| {
         let answered = reported(said);
         for claim in HELD {
             assert!(
@@ -139,7 +139,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
             "the early unit did not start at the {which} start:\n{}",
             tail(said)
         );
-        nothing_failed_to_start(said);
+        nothing_failed_to_start(said, machine);
     };
 
     let mut machine = start();
@@ -156,7 +156,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
         "the pool was not created:\n{}",
         tail(&started)
     );
-    held(first, "first");
+    held(first, &machine, "first");
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
@@ -170,7 +170,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     for made in [SEALED_BY_THE_STAND_IN.as_str(), "creating the pool"] {
         assert!(!again.contains(made), "{made}:\n{}", tail(&again));
     }
-    held(&again, "second");
+    held(&again, &machine, "second");
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
