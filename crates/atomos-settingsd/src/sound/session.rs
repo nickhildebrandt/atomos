@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The `PulseAudio` protocol spoken to the sound server, without a socket
 //! (decision 0241): the bytes to send ([`Session::outgoing`]), and what the
 //! bytes received say ([`Session::received`]). [`super::connection`] moves

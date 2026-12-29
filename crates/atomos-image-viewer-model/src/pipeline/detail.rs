@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Step 5: sharpening, an unsharp mask of the luminance.
 //!
 //! The square root of the luminance -- near enough the eye's lightness --

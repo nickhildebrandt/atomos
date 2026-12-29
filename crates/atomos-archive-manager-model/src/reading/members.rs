@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the reader said an archive holds, checked again by the engine
 //! before anything of it is believed (decision 0114 as amended
 //! 2026-12-20: "the parent re-validates every name, size and link").

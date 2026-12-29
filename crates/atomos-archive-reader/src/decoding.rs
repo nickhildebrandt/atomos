@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The streams around an archive, decoded by the one bounded decoder of
 //! atomos, `atomos-archive-decoder` -- each compression by its library,
 //! Debian's zlib, libbz2, liblzma and libzstd (decisions 0039 and 0114) --

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-livery-manager.c`; ported to Rust, the "Console" livery alone,
+//! with no liveries to choose among.
+//!
 //! The terminal's colours: GNOME Console's own palette of sixteen
 //! (`kgx-livery-manager.c`, the "Console" livery), its foreground and
 //! background in the light style and the dark, chosen as the desktop's

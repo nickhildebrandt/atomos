@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `atomos-shell`, the desktop shell: one component per process,
 //! `atomos-shell panel|overview|switcher`.
 

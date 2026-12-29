@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/fr-archive.c`; ported to Rust
+//! as the properties of a view model.
+//!
 //! The session's subclass.
 
 use std::cell::{Cell, RefCell};

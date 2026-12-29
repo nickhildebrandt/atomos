@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-document-statistics.c`,
+//! `src/line-reader-private.h`; ported to Rust, counted in one pass without Pango and two of
+//! upstream's miscounts mended.
+//!
 //! What the properties panel counts of a document: its characters, its
 //! lines, its white space, its words, and its characters that are not
-//! white space. Ported from GNOME Text Editor 51.0's
+//! white space. Ported from GNOME Text Editor's
 //! src/editor-document-statistics.c, which counted on a thread of its own
 //! with Pango's text attributes (`pango_get_log_attrs`) one line at a time.
 //!

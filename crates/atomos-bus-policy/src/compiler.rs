@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus`: `bus/system.conf.in`, `bus/session.conf.in`; the files each bus includes and
+//! their order read and rewritten, no line translated, the two main files themselves not read.
+//!
 //! The compiler: a bus's files, read where the bus reads them, into its
 //! [`Policy`] -- the one code path the image build, a module's plan and the
 //! launcher run, each over its own [`Sources`]: the image's tree, a text

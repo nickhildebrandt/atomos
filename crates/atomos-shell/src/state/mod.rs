@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/search.js`, `js/ui/overviewControls.js`,
+//! `js/ui/windowPreview.js`; ported to Rust as a `ViewModel` of what the compositor tells over
+//! its private protocol.
+//!
 //! The shell's `ViewModel` (the rulebook, R4.2): what the compositor told,
 //! the apps installed, their launcher entries, the search and what the
 //! providers give ([`crate::provided`]), as properties
@@ -435,7 +439,7 @@ impl State {
     /// The strip shown or hidden: shown for more than two workspaces, and
     /// hidden while a search shows its results in the windows' place, as
     /// gnome-shell's `ControlsManager` hides its thumbnails for the search
-    /// (`overviewControls.js:549`, main at 119761e5).
+    /// (`overviewControls.js:549`).
     fn strip_changed(&self) {
         let imp = self.imp();
         let shown =

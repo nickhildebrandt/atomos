@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`, `data/ui/stopwatch-face.ui`; ported to
+//! Rust as gtk-rs's subclass, the page one stopwatch's of several.
+//!
 //! The stopwatch page's subclass.
 
 #![expect(

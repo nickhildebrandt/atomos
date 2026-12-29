@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The algebra's own tree of an expression: what a person's expression is
 //! lowered into before it is printed for Giac, and what Giac's answer is
 //! read into before it is checked and written back in the Calculator's

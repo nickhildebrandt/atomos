@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/utils.rs`; ported to Rust, the caps read into the model's
+//! offers and its choice written back.
+//!
 //! A camera's modes as `GStreamer` writes them, and back: the device's caps
 //! read into the model's offers, and the model's choice written as the caps
 //! the camera's source is held to (upstream's `utils::caps`, which chose
