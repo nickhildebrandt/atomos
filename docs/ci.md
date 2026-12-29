@@ -33,6 +33,7 @@ cargo xtask claims counted <records> <ran>   # the claims a run's machine tests 
 cargo xtask fold rows docs/QUESTIONS.md        # a conflicted index merged row by row
 cargo xtask fold check --onto HEAD~1 <commit>  # the stack after a block's commit was picked
 cargo xtask fold check --base develop HEAD     # a pin's translations held to its base's
+cargo xtask fold check --base develop HEAD --twin HEAD=<commit>  # and its top judged as that commit's pick
 cargo xtask bless atomos-calculator translations   # a test's goldens written, and listed
 cargo xtask generate             # every file ci/generated.tsv names written again by its command
 cargo xtask generate --check wayland   # one generator's files compared, nothing written
@@ -2107,7 +2108,12 @@ outside the repository.
    the stack was folded onto> <the stack's top>` -- every translation the
    base holds kept, where the top's template still holds its message --
    before any of the train's generated files is made anew, catalogues and
-   their lists of what is untranslated among them.
+   their lists of what is untranslated among them. With `--twin
+   <commit>=<twin>` for each commit of the stack and the block's commit it
+   was picked as, each is judged again as that pick, its cells among it
+   (below): a stack folded once more, re-cut or moved, is judged so.
+   Without them no commit is judged, and the check says so as not asked;
+   QA's tool naming them waits outside the repository.
 5. Then `cargo xtask derive`, and what it wrote
    committed -- a derived file is kept as ours at every pick (below), and
    every tier fails one that is not as derived.
@@ -2268,6 +2274,44 @@ appended to one cell share words, and a merge that aligned them by their
 words kept of each only what the other did not match (escape ESC-10 in
 [the ledger](escapes.md#the-entries): seven rows of
 `ci/dependency-direction.tsv`; decision 0252, amended 2026-12-27).
+
+**No cell says what no side said.** The merge keeps every sentence of a
+cell whole, but a person's resolution, or a script of a lane's own, need
+not: train B's fold `6a73fabbc14` rebuilt thirteen rows of
+`ci/dependency-direction.tsv` word by word, every key right and the
+sentences nobody's, and every check above passed it -- they hold rows by
+their keys and lines by their counts; it was found by reading, over 222
+folds, days later (escape ESC-15). So `fold check`, at every pick, reads
+each file `.gitattributes` merges row by row that the four trees do not
+hold alike: each cell of the result no side's row of its key holds as it
+is is read as the merge reads it -- its units by the base's, ours's and
+theirs's cell, a sentence or an item of a list, the base's end a bound --
+and each unit stands whole as a unit of a cell of the base's, ours's or
+theirs's file, in any row, so a sentence a side moved stays its own. A
+finding names the file, the row's key, the cell, the unit and the unit of
+that key's rows a side holds that shares the most words with it, in
+order. `fold check --base <base> <pin>` judges a pin's commits so where a
+twin is named for each, `--twin <commit>=<twin>`: the twin's parent the
+base, the commit's parent ours, the twin theirs and the commit the result,
+the tables those the pin's own `.gitattributes` names, whatever tree asks.
+A commit with no twin named is said as not judged, and a pin with none
+judged says its check not asked; a twin on the pin's own line is refused.
+No twin is guessed -- a line of folds carries a block many times, and a
+twin by its subject may be a re-cut that carries the same damage. Nothing
+names the twins yet: QA's landing runs `fold check --base` without them,
+so its pin's commits are not judged, and its tool passing `--twin` for
+each commit folded again waits outside the repository, as the step of
+M3.342 did. `fold check` takes no reason for a finding: a sentence a
+person writes on purpose, where both sides changed one sentence and
+neither is right alone, is a change of its own, committed after the pick
+with a message that says why. Prose outside a table's rows is not judged
+yet, so a resolution that glues a paragraph's words passes: no check
+reads its sentences, and none was found glued among train B's folds; the
+rule of doubled lines holds only a line both added. Read as paragraphs,
+the last 20 folds of develop gave no false finding and B's re-cut line
+343, nearly all in a generated page or list items joined: the check
+carries over once Markdown's blocks are read and generated files left
+out.
 
 **What every commit holds anyway.** Stage 1's `lint` refuses a conflict's
 marker in any file -- a line that begins with seven of `<`, `|` or `>` --
