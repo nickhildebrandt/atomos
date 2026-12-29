@@ -1,0 +1,10 @@
+root:x:0:0:root:/root:/bin/bash
+example:x:999:999::/opt/example:/usr/sbin/nologin
+[Service]
+ExecStart=/var/lib/example/run
+d /var/lib/example 0750 example example -
+net.ipv4.ip_forward = 1
+options zfs zfs_arc_max=1
+ACTION=="add", RUN+="/usr/bin/x"
+PATH=/usr/bin:/srv/bin
+secret

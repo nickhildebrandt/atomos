@@ -274,7 +274,7 @@ const ENOUGH: usize = 256;
 /// mentions those words, a script looking for them, does not open one. A
 /// binary is asked about its beginning alone: a library that reads keys
 /// carries the same words as a constant, and that is not a key.
-fn holds_a_private_key(contents: &[u8]) -> bool {
+pub(crate) fn holds_a_private_key(contents: &[u8]) -> bool {
     let beginning = &contents[..contents.len().min(ENOUGH)];
     if beginning.contains(&0) {
         return String::from_utf8_lossy(beginning).contains(PRIVATE_KEY);
