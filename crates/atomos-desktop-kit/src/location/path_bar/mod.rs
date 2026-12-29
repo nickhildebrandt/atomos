@@ -10,6 +10,14 @@
 //! [`location`](PathBar::set_location) itself once it went there. What is
 //! searched is [`query`](PathBar::set_query), which the app binds to its
 //! `ViewModel`.
+//!
+//! A crumb has a context menu where the app gives the bar one
+//! ([`menu-model`](PathBar::set_menu_model)): on a secondary click, a long
+//! press, the Menu key and Shift+F10, as GNOME Files's path bar has its
+//! buttons'. The app hears which crumb's location the menu is for by
+//! [`setup-menu`](PathBar::connect_setup_menu), before it opens, and that
+//! it is for none once it has closed, as the kit's sidebar says its
+//! items'.
 
 mod imp;
 
@@ -125,6 +133,22 @@ impl PathBar {
             "navigate",
             false,
             glib::closure_local!(move |bar: &Self, location: String| handler(bar, &location)),
+        )
+    }
+
+    /// Calls `setup_menu` with the location of the crumb whose context
+    /// menu is about to open, and with none once it has closed and what it
+    /// did is done.
+    pub fn connect_setup_menu(
+        &self,
+        setup_menu: impl Fn(&Self, Option<&str>) + 'static,
+    ) -> glib::SignalHandlerId {
+        self.connect_closure(
+            "setup-menu",
+            false,
+            glib::closure_local!(move |bar: &Self, location: Option<String>| {
+                setup_menu(bar, location.as_deref());
+            }),
         )
     }
 }

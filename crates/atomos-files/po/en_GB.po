@@ -110,15 +110,6 @@ msgstr "_Copy"
 msgid "Rena_me"
 msgstr "Rena_me"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_ve to the Wastebasket"
-
-msgid "_Restore From Trash"
-msgstr "_Restore From Wastebasket"
-
-msgid "_Delete Permanently"
-msgstr "_Delete Permanently"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Star"
@@ -133,6 +124,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restore From Wastebasket"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_ve to the Wastebasket"
+
+msgid "_Delete Permanently"
+msgstr "_Delete Permanently"
 
 msgid "New _Folder"
 msgstr "New _Folder"
@@ -494,15 +494,6 @@ msgstr "There is no app installed for “%s” files"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Unable to access “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Cannot paste files into Starred"
-
-msgid "Cannot paste files into Recent"
-msgstr "Cannot paste files into Recent"
-
-msgid "Cannot paste files into Trash"
-msgstr "Cannot paste files into Wastebasket"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

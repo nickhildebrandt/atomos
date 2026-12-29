@@ -115,16 +115,6 @@ msgstr "_Kopiatu"
 msgid "Rena_me"
 msgstr "Aldatu _izena"
 
-msgid "Mo_ve to Trash"
-msgstr "_Bota zakarrontzira"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Berreskuratu _zakarrontzitik"
-
-msgid "_Delete Permanently"
-msgstr "Ezabat_u behin betiko"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Jarri izarra"
@@ -139,6 +129,16 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Berreskuratu _zakarrontzitik"
+
+msgid "Mo_ve to Trash"
+msgstr "_Bota zakarrontzira"
+
+msgid "_Delete Permanently"
+msgstr "Ezabat_u behin betiko"
 
 msgid "New _Folder"
 msgstr "_Karpeta berria"
@@ -489,15 +489,6 @@ msgstr "Ez dago aplikaziorik instalatuta “%s” fitxategientzako"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Ezin da “%s” atzitu"
-
-msgid "Cannot paste files into Starred"
-msgstr "Ezin dira fitxategiak itsatsi izardunetan"
-
-msgid "Cannot paste files into Recent"
-msgstr "Ezin dira fitxategiak itsatsi azken aldikoetan"
-
-msgid "Cannot paste files into Trash"
-msgstr "Ezin dira fitxategiak itsatsi zakarrontzian"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

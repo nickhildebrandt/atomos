@@ -106,15 +106,6 @@ msgstr "प्रतिलिपि बनाउनुहोस्"
 msgid "Rena_me"
 msgstr "सत्रको नाम फेर्ने"
 
-msgid "Mo_ve to Trash"
-msgstr "रद्दीटोकरीमा सार्नुहोस्"
-
-msgid "_Restore From Trash"
-msgstr "रद्दीटोकरीबाट पूर्वावस्थामा ल्याउनुहोस्"
-
-msgid "_Delete Permanently"
-msgstr "स्थायी रूपमा मेट्न"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "रद्दीटोकरीबाट पूर्वावस्थामा ल्याउनुहोस्"
+
+msgid "Mo_ve to Trash"
+msgstr "रद्दीटोकरीमा सार्नुहोस्"
+
+msgid "_Delete Permanently"
+msgstr "स्थायी रूपमा मेट्न"
 
 msgid "New _Folder"
 msgstr "नयाँ फोल्डर"
@@ -453,15 +453,6 @@ msgstr "\"%s\" फाइलका लागि कुनै अनुप्र�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "\"%s\" पहुँच गर्न असक्षम"
-
-msgid "Cannot paste files into Starred"
-msgstr "तारांकितमा फाइल टाँस्न सकिँदैन"
-
-msgid "Cannot paste files into Recent"
-msgstr "हालैमा फाइल टाँस्न सकिँदैन"
-
-msgid "Cannot paste files into Trash"
-msgstr "फाइलहरू रद्दीको टोकरीमा टाँस्न सकिँदैन"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"
