@@ -61,6 +61,9 @@ atomos-syscall-process = { workspace = true }
 # What an upstream wrote, kept in the watch's files and said as one quoted
 # value on a line -- the one form of another's text (§6b) -- and read back.
 atomos-terminal-text = { workspace = true }
+# The watched conditions' table, its columns declared once beside its
+# reader (roadmap M0.296), as the driver's tables are.
+atomos-tsv = { workspace = true }
 # The days a release came out and is due by.
 jiff = { workspace = true }
 # crates.io's index lines, read as JSON.
