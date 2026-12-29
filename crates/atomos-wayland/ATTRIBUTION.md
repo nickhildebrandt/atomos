@@ -74,8 +74,8 @@ the protocol's specification, with no line of Smithay's, and carries no
 notice of it -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter,
 presentation time, fractional scale, linux-dmabuf, text input, the input
-method, the virtual keyboard, pointer gestures, fifo, commit timing and the
-toplevel tag). Some keep the names Smithay's modules give the same things
+method, the virtual keyboard, pointer gestures, fifo, commit timing, the
+toplevel tag and tablet-v2). Some keep the names Smithay's modules give the same things
 (`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code was
@@ -144,7 +144,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/single_pixel_buffer/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
-- `smithay:src/wayland/tablet_manager/` -- the protocol is not served; which protocols come, and as what, is in `docs/desktop/ports/compositor.md`
+- `smithay:src/wayland/tablet_manager/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/text_input/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/viewporter/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
 - `smithay:src/wayland/virtual_keyboard/` -- atomos's own module of the protocol, from its specification, with no line of Smithay's (What is atomos's own)
@@ -177,7 +177,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `smithay:src/wayland/seat/keyboard.rs` -> `src/seat/keyboard.rs` -- no xkbcommon: the compositor reads keys; the keymap in one sealed memfd handed to every client
 - `smithay:src/wayland/seat/mod.rs` -> `src/seat/mod.rs` -- the protocol and the foci only: grabs, key repeat and focus policy are the compositor's; seats, keyboards and pointers bounded per client; the selections are offered by the seat's one move of the keyboard's focus
 - `smithay:src/wayland/seat/pointer.rs` -> `src/seat/pointer.rs` -- no grabs: they are the compositor's
-- `smithay:src/wayland/seat/touch.rs` -> `src/seat/touch.rs` -- no touch capability: a `wl_touch` asked for is `missing_capability`
+- `smithay:src/wayland/seat/touch.rs` -> `src/seat/touch.rs` -- the touch capability while a touch screen is plugged, each point held by the surface it went down on; no grabs: they are the compositor's
 - `smithay:src/wayland/selection/data_device/device.rs` -> `src/data_device.rs` -- `wl_data_device`'s requests; a drag granted by the compositor for a press on the client's own surface
 - `smithay:src/wayland/selection/data_device/mod.rs` -> `src/data_device.rs` -- the manager; the offers, the clipboard served through the module `selection`, and drag and drop with version 3's negotiation of actions are atomos's own
 - `smithay:src/wayland/selection/data_device/source.rs` -> `src/data_device.rs` -- a source's mime types bounded, through the module `selection`; every refusal the protocol names is made where Smithay logged it
@@ -233,6 +233,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/session_management.rs`
 - own -> `src/shell/mod.rs` -- atomos's private protocol, `atomos_desktop_shell_v1`
 - own -> `src/shell/outbox.rs` -- what one component of the shell has been told, what it has still to be told, and the pieces it is told in
+- own -> `src/tablet.rs` -- tablet-v2, from its specification: each tablet, tool and pad handed to every tablet seat, a tool's and a pad's focus, bounded per client
 - own -> `src/tearing_control.rs`
 - own -> `src/text_input.rs`
 - own -> `src/toplevel_tag.rs`

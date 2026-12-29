@@ -28,6 +28,11 @@
 //!
 //! And a page in a kiosk, pinched, is zoomed by Chromium: its visual
 //! viewport's scale grows, which the page shows as its colour.
+//!
+//! The harness's touch screen and pen (its `drawing` claim, roadmap
+//! M22.155) are read the same way: the kiosk's GTK 4 window hears the finger
+//! through `wl_touch` and the pen through tablet-v2, its pressure growing as
+//! the pen presses harder.
 
 #![expect(
     clippy::print_stdout,
@@ -175,13 +180,13 @@ fn the_harness_put_on(port: u16, root: &Path) {
     );
 }
 
-/// The harness's `gestures` claim run on the machine reached through
-/// `port` by root's `root` key, its program put there first: the record
-/// it said, said again, every gesture played -- or the kernel's and
-/// libinput's words where the touchpad was refused.
-fn the_harness_played(port: u16, root: &Path) -> Record {
+/// The harness's claim `claim` -- `gestures` or `drawing` -- run on the
+/// machine reached through `port` by root's `root` key, its program put
+/// there first: the record it said, said again, everything played -- or the
+/// kernel's and libinput's words where a device was refused.
+fn the_harness_played(port: u16, root: &Path, claim: &str) -> Record {
     the_harness_put_on(port, root);
-    let said = as_root(port, root, &format!("{PROGRAM} gestures"));
+    let said = as_root(port, root, &format!("{PROGRAM} {claim}"));
     let record: Record = said
         .lines()
         .find_map(|line| atomos_json::from_str(line).ok())
@@ -190,7 +195,7 @@ fn the_harness_played(port: u16, root: &Path) -> Record {
     assert_eq!(
         record.verdict,
         Verdict::Recorded,
-        "the gestures were not played -- the kernel's and libinput's words: {:?}",
+        "{claim} was not played -- the kernel's and libinput's words: {:?}",
         record.evidence
     );
     record
@@ -312,7 +317,7 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     );
     pointed_at_the_centre(machine);
     let _ = as_root(port, root, &first_heard(&calculator, ENTERED));
-    let _ = the_harness_played(port, root);
+    let _ = the_harness_played(port, root, "gestures");
     // Read once the hold's end is in the journal; a swipe's lines, which
     // the next assertion refuses, would follow it.
     let _ = as_root(port, root, &heard_times(&calculator, HOLD_ENDED, 1));
@@ -375,7 +380,7 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
     // the first gesture, which the window would otherwise miss.
     pointed_at_the_centre(&kiosk.machine);
     let _ = kiosk.as_root(&first_heard(&program, ENTERED));
-    let _ = the_harness_played(kiosk.port, &kiosk.root);
+    let _ = the_harness_played(kiosk.port, &kiosk.root, "gestures");
     let _ = kiosk.as_root(&heard_times(&program, SWIPE_ENDED, 2));
     let journal = kiosk.as_root(&format!(
         "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
@@ -407,6 +412,71 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
             .count(),
         2,
         "the two swipes did not each end, not cancelled: {gestures:?}"
+    );
+}
+
+/// What libwayland writes as a tablet's tool leaves its client's surface:
+/// the pen taken away, the last the claim `drawing` plays.
+const TOOL_LEFT: &str = "zwp_tablet_tool_v2#[0-9]*\\.proximity_out(";
+
+/// The harness's touch screen and pen, played on the kiosk `kiosk` of a
+/// GTK 4 window ([`a_kiosk_of_a_gtk_window`]) by the claim `drawing`
+/// (roadmap M22.155): the window hears the finger through `wl_touch`,
+/// put down, moved and lifted, and the pen through tablet-v2, brought near,
+/// its tip put down, moved pressing, lifted and taken away -- a GTK 4
+/// program binds a tablet seat, so the pen is no pointer to it.
+pub(crate) fn a_kiosk_s_program_is_touched_and_drawn_on(kiosk: &OneProgram) {
+    // Started again with libwayland's record of what it hears, as above,
+    // and waited for until it asked for the seat's tablets.
+    let _ = kiosk.as_root(&format!(
+        "systemctl set-environment WAYLAND_DEBUG=client && \
+         systemctl restart {KIOSK_PROGRAM}; started=$?; \
+         systemctl unset-environment WAYLAND_DEBUG; exit $started"
+    ));
+    let program = format!("_SYSTEMD_UNIT={KIOSK_PROGRAM}");
+    let _ = kiosk.as_root(&first_heard(&program, "get_tablet_seat"));
+    let _ = kiosk.as_root(&first_heard(&program, FIRST_CONFIGURED));
+    let _ = the_harness_played(kiosk.port, &kiosk.root, "drawing");
+    let _ = kiosk.as_root(&first_heard(&program, TOOL_LEFT));
+    let journal = kiosk.as_root(&format!(
+        "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
+    ));
+    let heard: Vec<&str> = journal
+        .lines()
+        .filter(|line| !line.contains(" -> "))
+        .filter(|line| line.contains("wl_touch#") || line.contains("zwp_tablet_"))
+        .collect();
+    println!(
+        "what the kiosk's compositor said:\n{}",
+        kiosk.as_root("journalctl --boot --output=cat --unit=atomos-kiosk.service | tail -n 60")
+    );
+    for (interface, event) in [
+        ("wl_touch", "down"),
+        ("wl_touch", "motion"),
+        ("wl_touch", "up"),
+        ("zwp_tablet_seat_v2", "tablet_added"),
+        ("zwp_tablet_seat_v2", "tool_added"),
+        ("zwp_tablet_tool_v2", "proximity_in"),
+        ("zwp_tablet_tool_v2", "down"),
+        ("zwp_tablet_tool_v2", "motion"),
+        ("zwp_tablet_tool_v2", "pressure"),
+        ("zwp_tablet_tool_v2", "up"),
+        ("zwp_tablet_tool_v2", "proximity_out"),
+    ] {
+        assert!(
+            !received(&journal, interface, event).is_empty(),
+            "the kiosk's program heard no {interface}.{event}: {heard:#?}"
+        );
+    }
+    // The tool's pressure grew as the pen pressed harder: libwayland writes
+    // the last argument of pressure as the number it is.
+    let pressures: Vec<u32> = received(&journal, "zwp_tablet_tool_v2", "pressure")
+        .iter()
+        .filter_map(|line| last_argument(line).parse().ok())
+        .collect();
+    assert!(
+        pressures.windows(2).any(|pair| pair[1] > pair[0]),
+        "the pen's pressure did not grow: {pressures:?}"
     );
 }
 
@@ -443,7 +513,7 @@ pub(crate) fn a_kiosk_of_the_page(page: &str) -> String {
 pub(crate) fn a_pinch_zooms_a_kiosk_s_page(kiosk: &OneProgram) {
     on_the_screen(&kiosk.machine, UNZOOMED, "the page, unzoomed", "");
     pointed_at_the_centre(&kiosk.machine);
-    let _ = the_harness_played(kiosk.port, &kiosk.root);
+    let _ = the_harness_played(kiosk.port, &kiosk.root, "gestures");
     on_the_screen(
         &kiosk.machine,
         ZOOMED,

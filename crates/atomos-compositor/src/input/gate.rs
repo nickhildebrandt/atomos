@@ -19,8 +19,14 @@
 //! from what was typed after, and logind says the wake only once its
 //! hooks ran, by when the first keys of a password may have been typed. A release is handed on all
 //! the same, but the release of a press the gate held back: so no key the
-//! new holder heard go down stays down, and none it never heard goes up.
-//! What it held back is counted and said, never which key.
+//! new holder heard go down stays down, and none it never heard goes up. A
+//! touch screen's point is held as a key is, and its cancel as every
+//! point's release; so are a tablet's tool's tip and buttons, and its
+//! going away as the release of all it held -- handed on, so that a tool
+//! whose coming was held back does not stay near. A change of the devices
+//! and a pad's switch of its mode are no person's press and are always
+//! handed on. What it held back is counted and said, never which
+//! key.
 
 use std::collections::HashSet;
 
@@ -77,6 +83,28 @@ impl Gate {
 
     /// Whether `event` is handed on.
     pub fn admits(&mut self, event: &Event) -> bool {
+        match event {
+            Event::Touchscreen { .. }
+            | Event::TabletGone { .. }
+            | Event::ToolSeen { .. }
+            | Event::PadMode { .. } => {
+                return true;
+            }
+            Event::TouchCancel { .. } => {
+                // Every point's release: those held back go with it.
+                self.withheld.retain(|held| !held.is_touch());
+                return true;
+            }
+            _ => {}
+        }
+        if let Some(tool) = Held::tool_gone(event) {
+            // A tool's going away, handed on whenever it was made: the
+            // release of all it held, those held back among them -- a
+            // tool near before the mark, whose later frames were handed
+            // on, does not stay near.
+            self.withheld.retain(|held| !held.of_tool(tool));
+            return true;
+        }
         let held = Held::of(event);
         if let Some((held, false)) = held {
             if self.withheld.remove(&held) {
@@ -121,7 +149,20 @@ const fn time_us(event: &Event) -> i64 {
         | Event::Scroll { time_us, .. }
         | Event::GestureBegin { time_us, .. }
         | Event::GestureUpdate { time_us, .. }
-        | Event::GestureEnd { time_us, .. } => time_us,
+        | Event::GestureEnd { time_us, .. }
+        | Event::TouchDown { time_us, .. }
+        | Event::TouchMotion { time_us, .. }
+        | Event::TouchUp { time_us, .. }
+        | Event::TouchFrame { time_us, .. }
+        | Event::TouchCancel { time_us }
+        | Event::Touchscreen { time_us, .. }
+        | Event::TabletGone { time_us, .. }
+        | Event::ToolSeen { time_us, .. }
+        | Event::Tool { time_us, .. }
+        | Event::ToolButton { time_us, .. }
+        | Event::PadButton { time_us, .. }
+        | Event::PadControl { time_us, .. }
+        | Event::PadMode { time_us, .. } => time_us,
     }
 }
 
@@ -238,6 +279,140 @@ mod tests {
         assert_eq!(
             gate.take_said().as_deref(),
             Some("3 input event(s) made before the session locked were not handed on")
+        );
+    }
+
+    /// Verifies: M22.155. Technique: state transition of a point across a
+    /// change. Oracle: the module's rule, a point held as a key is.
+    #[test]
+    fn a_touch_down_before_the_change_is_held_back_to_its_up_and_a_cancel_ends_the_holding() {
+        let mut gate = Gate::default();
+        gate.mark(100, Change::Locked);
+        let down = |time_us, point| Event::TouchDown {
+            time_us,
+            point,
+            x: 1.0,
+            y: 2.0,
+        };
+        assert!(!gate.admits(&down(90, 0)));
+        assert!(!gate.admits(&Event::TouchMotion {
+            time_us: 95,
+            point: 0,
+            x: 2.0,
+            y: 3.0,
+        }));
+        assert!(!gate.admits(&Event::TouchFrame { time_us: 96 }));
+        // Its up comes after the change: held back with its down.
+        assert!(!gate.admits(&Event::TouchUp {
+            time_us: 105,
+            point: 0,
+        }));
+        // Down before, cancelled after: the cancel goes on and ends the
+        // holding, so a point of the same number put down after it is
+        // handed on to its up.
+        assert!(!gate.admits(&down(97, 1)));
+        assert!(gate.admits(&Event::TouchCancel { time_us: 106 }));
+        assert!(gate.admits(&down(107, 1)));
+        assert!(gate.admits(&Event::TouchUp {
+            time_us: 108,
+            point: 1,
+        }));
+        // A change of the devices is always handed on, however old.
+        assert!(gate.admits(&Event::Touchscreen {
+            time_us: 1,
+            present: true,
+        }));
+        assert_eq!(
+            gate.take_said().as_deref(),
+            Some("5 input event(s) made before the session locked were not handed on")
+        );
+    }
+
+    /// Verifies: M22.155. Technique: state transition of a tool across a
+    /// change, and equivalence partitioning by kind of event. Oracle: the
+    /// module's rule, a tool's tip and buttons held as keys are, its going
+    /// away and a pad's mode handed on.
+    #[test]
+    fn a_tool_s_tip_and_buttons_before_the_change_are_held_back_and_its_going_goes_on() {
+        use crate::input::tablet::{ToolAxes, ToolFrame, ToolSeen};
+        let mut gate = Gate::default();
+        gate.mark(100, Change::Locked);
+        let frame = |time_us, proximity, tip| Event::Tool {
+            time_us,
+            tool: 1,
+            frame: ToolFrame {
+                proximity,
+                tip,
+                ..ToolFrame::default()
+            },
+        };
+        assert!(!gate.admits(&frame(90, Some(true), None)));
+        assert!(!gate.admits(&frame(91, None, Some(true))));
+        assert!(!gate.admits(&Event::ToolButton {
+            time_us: 92,
+            tool: 1,
+            button: 0x14b,
+            pressed: true,
+        }));
+        assert!(!gate.admits(&Event::PadButton {
+            time_us: 93,
+            pad: 2,
+            button: 0,
+            pressed: true,
+        }));
+        assert!(!gate.admits(&Event::PadControl {
+            time_us: 94,
+            pad: 2,
+            control: atomos_wayland::tablet::Control::Strip {
+                index: 0,
+                position: None,
+            },
+        }));
+        // A pad's mode is its state, no press: handed on however old.
+        assert!(gate.admits(&Event::PadMode {
+            time_us: 95,
+            pad: 2,
+            group: 0,
+            mode: 1,
+        }));
+        // Their releases after the change: held back with their presses.
+        assert!(!gate.admits(&frame(101, None, Some(false))));
+        assert!(!gate.admits(&Event::ToolButton {
+            time_us: 102,
+            tool: 1,
+            button: 0x14b,
+            pressed: false,
+        }));
+        // The tool's going away is handed on, though its coming was held
+        // back: its frames between were, and it does not stay near.
+        assert!(gate.admits(&frame(103, Some(false), None)));
+        assert!(!gate.admits(&Event::PadButton {
+            time_us: 104,
+            pad: 2,
+            button: 0,
+            pressed: false,
+        }));
+        // A frame between, after the change: handed on.
+        assert!(gate.admits(&frame(105, None, None)));
+        // A device's change goes on, however old.
+        assert!(gate.admits(&Event::TabletGone {
+            time_us: 1,
+            device: 3,
+        }));
+        assert!(gate.admits(&Event::ToolSeen {
+            time_us: 1,
+            tool: 4,
+            seen: ToolSeen {
+                tablet: 3,
+                kind: atomos_wayland_protocols::tablet::server::zwp_tablet_tool_v2::Type::Eraser,
+                serial: 7,
+                wacom_id: 0,
+                axes: ToolAxes::default(),
+            },
+        }));
+        assert_eq!(
+            gate.take_said().as_deref(),
+            Some("8 input event(s) made before the session locked were not handed on")
         );
     }
 

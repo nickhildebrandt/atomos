@@ -1352,6 +1352,13 @@ impl<S: Screen> Session<S> {
     /// asks of the session; lights the keyboards as the locks are, and
     /// schedules a frame where something changed.
     pub fn input(&mut self, event: Event, now_us: i64) {
+        if let Event::Touchscreen { .. } | Event::TabletGone { .. } | Event::ToolSeen { .. } = event
+        {
+            // No person's input: neither held back nor woken by.
+            let _none = self.input.handle(event, &mut self.desktop);
+            self.flush();
+            return;
+        }
         if let Some((at_us, locked)) = self.desktop.take_lock_change() {
             let change = if locked {
                 gate::Change::Locked
@@ -1475,6 +1482,14 @@ impl<S: Screen> Session<S> {
         let events = ask(seat.devices.as_mut())
             .and_then(|()| seat.devices.events(length(size.width), length(size.height)));
         self.said.append(&mut seat.devices.take_said());
+        // A tablet plugged is known before any of its events is read.
+        let plugged = seat.devices.take_plugged();
+        if !plugged.is_empty() {
+            for plugged in plugged {
+                self.desktop.tablet_plugged(plugged);
+            }
+            self.flush();
+        }
         for event in events? {
             self.input(event, now_us);
         }
@@ -1792,8 +1807,8 @@ impl<S: Screen> Session<S> {
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
     /// global gone, the switcher's list shown, a window asked to close
-    /// from the overview come back, or a client's ping reaching its bound
-    /// --, in microseconds.
+    /// from the overview come back, a client's ping reaching its bound, or
+    /// a held key's repeat --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         self.heads
@@ -1831,6 +1846,7 @@ impl<S: Screen> Session<S> {
                     .map(|asked| asked.saturating_add(STOP_BOUND_US)),
             )
             .chain(self.switching.as_ref().map(|switching| switching.until_us))
+            .chain(self.input.repeat_deadline())
             .min()
     }
 
@@ -1927,8 +1943,8 @@ impl<S: Screen> Session<S> {
     /// Does what is due at `now_us` but the pings' bound: commits the
     /// frames held for their blanks whose points have come, follows
     /// logind's answer where a switch it accepted was not said made in time
-    /// ([`SWITCH_WAIT_US`]), the desktop's own -- the switcher's list
-    /// shown --, then presents the frames whose time has come and
+    /// ([`SWITCH_WAIT_US`]), repeats a held key, the desktop's own -- the
+    /// switcher's list shown --, then presents the frames whose time has come and
     /// dispatches the frames the clocks ask for, head by head. A page flip is read in the middle of the loop's turn, before the
     /// clients may be, so it marks no client ([`Self::advance`] does, at
     /// the turn's end).
@@ -1944,6 +1960,7 @@ impl<S: Screen> Session<S> {
             self.switch_overdue(switching, now_us)?;
         }
         self.follow_darkness(now_us);
+        self.input.repeat(now_us, &mut self.desktop);
         self.desktop.advance(now_us);
         self.attributed.extend(self.desktop.take_attributed(now_us));
         // Content updates due apply where no frame does, drawn as commits are.

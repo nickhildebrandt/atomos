@@ -38,6 +38,8 @@ pub const RELATIVE_Y: u16 = 0x01;
 pub const ABSOLUTE_X: u16 = 0x00;
 /// `ABS_Y`.
 pub const ABSOLUTE_Y: u16 = 0x01;
+/// `ABS_PRESSURE`: how hard a pen presses.
+pub const ABSOLUTE_PRESSURE: u16 = 0x18;
 /// `ABS_MT_SLOT`: the touch the events after it are of.
 pub const MULTITOUCH_SLOT: u16 = 0x2f;
 /// `ABS_MT_POSITION_X`.
@@ -89,6 +91,10 @@ pub const KEY_RIGHT: u16 = 106;
 pub const KEY_LEFT_META: u16 = 125;
 /// `BTN_LEFT`.
 pub const BUTTON_LEFT: u16 = 0x110;
+/// `BTN_TOOL_PEN`: a pen near a tablet.
+pub const BUTTON_TOOL_PEN: u16 = 0x140;
+/// `BTN_STYLUS`: a pen's lower button.
+pub const BUTTON_STYLUS: u16 = 0x14b;
 /// `BTN_TOOL_FINGER`: one finger on a touchpad.
 pub const BUTTON_TOOL_FINGER: u16 = 0x145;
 /// `BTN_TOOL_DOUBLETAP`: two fingers on a touchpad.
@@ -103,6 +109,8 @@ pub const BUTTON_TOUCH: u16 = 0x14a;
 pub const SWITCH_LID: u16 = 0x00;
 /// `INPUT_PROP_POINTER`: a device that moves a pointer, not a screen.
 pub const PROPERTY_POINTER: u16 = 0x00;
+/// `INPUT_PROP_DIRECT`: a device on a screen, touched where it shows.
+pub const PROPERTY_DIRECT: u16 = 0x01;
 /// `INPUT_PROP_BUTTONPAD`: a touchpad whose surface is its button.
 pub const PROPERTY_BUTTONPAD: u16 = 0x02;
 /// `BUS_VIRTUAL`.

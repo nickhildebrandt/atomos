@@ -38,6 +38,11 @@ use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
 };
 use atomos_wayland_protocols::role::ShellRole;
+use atomos_wayland_protocols::tablet::client::{
+    zwp_tablet_manager_v2, zwp_tablet_pad_dial_v2, zwp_tablet_pad_group_v2, zwp_tablet_pad_ring_v2,
+    zwp_tablet_pad_strip_v2, zwp_tablet_pad_v2, zwp_tablet_seat_v2, zwp_tablet_tool_v2,
+    zwp_tablet_v2,
+};
 use atomos_wayland_protocols::text_input::client::{zwp_text_input_manager_v3, zwp_text_input_v3};
 use atomos_wayland_protocols::virtual_keyboard::client::{
     zwp_virtual_keyboard_manager_v1, zwp_virtual_keyboard_v1,
@@ -52,6 +57,7 @@ use atomos_wayland_protocols::xdg_toplevel_tag::client::xdg_toplevel_tag_manager
 use wayland_client::protocol::{
     wl_buffer, wl_callback, wl_compositor, wl_keyboard, wl_output, wl_pointer, wl_region,
     wl_registry, wl_seat, wl_shm, wl_shm_pool, wl_subcompositor, wl_subsurface, wl_surface,
+    wl_touch,
 };
 use wayland_client::{
     Connection, Dispatch, EventQueue, Proxy as _, QueueHandle, WEnum, delegate_noop,
@@ -700,8 +706,9 @@ impl<S: Screen> World<S> {
         });
     }
 
-    /// The seat bound, with its keyboard and pointer, once the keymap and
-    /// the repeat are told.
+    /// The seat bound at version 9, a client that repeats keys itself,
+    /// with its keyboard and pointer, once the keymap and the repeat are
+    /// told.
     pub(crate) fn seat(
         &mut self,
     ) -> (
@@ -709,7 +716,19 @@ impl<S: Screen> World<S> {
         wl_keyboard::WlKeyboard,
         wl_pointer::WlPointer,
     ) {
-        let seat: wl_seat::WlSeat = self.bind("wl_seat", 9);
+        self.seat_at(9)
+    }
+
+    /// The seat bound at `version`, as [`World::seat`] binds it.
+    pub(crate) fn seat_at(
+        &mut self,
+        version: u32,
+    ) -> (
+        wl_seat::WlSeat,
+        wl_keyboard::WlKeyboard,
+        wl_pointer::WlPointer,
+    ) {
+        let seat: wl_seat::WlSeat = self.bind("wl_seat", version);
         let handle = self.handle();
         let keyboard = seat.get_keyboard(&handle, ());
         let pointer = seat.get_pointer(&handle, ());
@@ -1386,6 +1405,12 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Told {
                 format!("keyboard leave {}", id(&surface))
             }
             wl_keyboard::Event::Key {
+                serial,
+                key,
+                state: WEnum::Value(wl_keyboard::KeyState::Repeated),
+                ..
+            } => format!("key {key} repeated {serial}"),
+            wl_keyboard::Event::Key {
                 serial, key, state, ..
             } => {
                 let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
@@ -1463,6 +1488,237 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Told {
             _ => return,
         };
         told.heard.push(line);
+    }
+}
+
+impl Dispatch<wl_touch::WlTouch, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _touch: &wl_touch::WlTouch,
+        event: wl_touch::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            wl_touch::Event::Down {
+                serial,
+                surface,
+                id: point,
+                x,
+                y,
+                ..
+            } => {
+                told.pressed = Some(serial);
+                format!("touch down {point} {} {x} {y}", id(&surface))
+            }
+            wl_touch::Event::Motion {
+                id: point, x, y, ..
+            } => {
+                format!("touch motion {point} {x} {y}")
+            }
+            wl_touch::Event::Up { id: point, .. } => format!("touch up {point}"),
+            wl_touch::Event::Frame => String::from("touch frame"),
+            wl_touch::Event::Cancel => String::from("touch cancel"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
+delegate_noop!(Told: zwp_tablet_manager_v2::ZwpTabletManagerV2);
+
+impl Dispatch<zwp_tablet_seat_v2::ZwpTabletSeatV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _seat: &zwp_tablet_seat_v2::ZwpTabletSeatV2,
+        event: zwp_tablet_seat_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        told.heard.push(String::from(match event {
+            zwp_tablet_seat_v2::Event::TabletAdded { .. } => "tablet added",
+            zwp_tablet_seat_v2::Event::ToolAdded { .. } => "tool added",
+            zwp_tablet_seat_v2::Event::PadAdded { .. } => "pad added",
+        }));
+    }
+
+    wayland_client::event_created_child!(Told, zwp_tablet_seat_v2::ZwpTabletSeatV2, [
+        zwp_tablet_seat_v2::EVENT_TABLET_ADDED_OPCODE => (zwp_tablet_v2::ZwpTabletV2, ()),
+        zwp_tablet_seat_v2::EVENT_TOOL_ADDED_OPCODE => (zwp_tablet_tool_v2::ZwpTabletToolV2, ()),
+        zwp_tablet_seat_v2::EVENT_PAD_ADDED_OPCODE => (zwp_tablet_pad_v2::ZwpTabletPadV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_v2::ZwpTabletV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _tablet: &zwp_tablet_v2::ZwpTabletV2,
+        event: zwp_tablet_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_tablet_v2::Event::Id { vid, pid } => format!("tablet id {vid:04x}:{pid:04x}"),
+            zwp_tablet_v2::Event::Done => String::from("tablet done"),
+            zwp_tablet_v2::Event::Removed => String::from("tablet removed"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
+impl Dispatch<zwp_tablet_tool_v2::ZwpTabletToolV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        tool: &zwp_tablet_tool_v2::ZwpTabletToolV2,
+        event: zwp_tablet_tool_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_tablet_tool_v2::Event::Done => String::from("tool done"),
+            zwp_tablet_tool_v2::Event::Removed => String::from("tool removed"),
+            zwp_tablet_tool_v2::Event::ProximityIn {
+                serial, surface, ..
+            } => {
+                // No image of the tool's own as it comes, as GTK sets
+                // none for a pen: the compositor takes it and shows its
+                // pointer.
+                tool.set_cursor(serial, None, 0, 0);
+                format!("tool in {}", id(&surface))
+            }
+            zwp_tablet_tool_v2::Event::ProximityOut => String::from("tool out"),
+            zwp_tablet_tool_v2::Event::Down { serial } => {
+                told.pressed = Some(serial);
+                String::from("tool down")
+            }
+            zwp_tablet_tool_v2::Event::Up => String::from("tool up"),
+            zwp_tablet_tool_v2::Event::Motion { x, y } => format!("tool motion {x} {y}"),
+            zwp_tablet_tool_v2::Event::Pressure { pressure } => format!("tool pressure {pressure}"),
+            zwp_tablet_tool_v2::Event::Tilt { tilt_x, tilt_y } => {
+                format!("tool tilt {tilt_x} {tilt_y}")
+            }
+            zwp_tablet_tool_v2::Event::Wheel { degrees, clicks } => {
+                format!("tool wheel {degrees} {clicks}")
+            }
+            zwp_tablet_tool_v2::Event::Button {
+                serial,
+                button,
+                state,
+            } => {
+                let pressed = state == WEnum::Value(zwp_tablet_tool_v2::ButtonState::Pressed);
+                if pressed {
+                    told.pressed = Some(serial);
+                }
+                format!("tool button {button} {pressed}")
+            }
+            zwp_tablet_tool_v2::Event::Frame { .. } => String::from("tool frame"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+}
+
+impl Dispatch<zwp_tablet_pad_v2::ZwpTabletPadV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _pad: &zwp_tablet_pad_v2::ZwpTabletPadV2,
+        event: zwp_tablet_pad_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_tablet_pad_v2::Event::Done => String::from("pad done"),
+            zwp_tablet_pad_v2::Event::Enter { surface, .. } => {
+                format!("pad enter {}", id(&surface))
+            }
+            zwp_tablet_pad_v2::Event::Leave { .. } => String::from("pad leave"),
+            zwp_tablet_pad_v2::Event::Button { button, state, .. } => format!(
+                "pad button {button} {}",
+                state == WEnum::Value(zwp_tablet_pad_v2::ButtonState::Pressed)
+            ),
+            zwp_tablet_pad_v2::Event::Removed => String::from("pad removed"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+
+    wayland_client::event_created_child!(Told, zwp_tablet_pad_v2::ZwpTabletPadV2, [
+        zwp_tablet_pad_v2::EVENT_GROUP_OPCODE => (zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _group: &zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2,
+        event: zwp_tablet_pad_group_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            zwp_tablet_pad_group_v2::Event::ModeSwitch { mode, .. } => format!("group mode {mode}"),
+            zwp_tablet_pad_group_v2::Event::Modes { modes } => format!("group modes {modes}"),
+            _ => return,
+        };
+        told.heard.push(line);
+    }
+
+    wayland_client::event_created_child!(Told, zwp_tablet_pad_group_v2::ZwpTabletPadGroupV2, [
+        zwp_tablet_pad_group_v2::EVENT_RING_OPCODE => (zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2, ()),
+        zwp_tablet_pad_group_v2::EVENT_STRIP_OPCODE => (zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2, ()),
+        zwp_tablet_pad_group_v2::EVENT_DIAL_OPCODE => (zwp_tablet_pad_dial_v2::ZwpTabletPadDialV2, ()),
+    ]);
+}
+
+impl Dispatch<zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _ring: &zwp_tablet_pad_ring_v2::ZwpTabletPadRingV2,
+        event: zwp_tablet_pad_ring_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let zwp_tablet_pad_ring_v2::Event::Angle { degrees } = event {
+            told.heard.push(format!("ring angle {degrees}"));
+        }
+    }
+}
+
+impl Dispatch<zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _strip: &zwp_tablet_pad_strip_v2::ZwpTabletPadStripV2,
+        event: zwp_tablet_pad_strip_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let zwp_tablet_pad_strip_v2::Event::Position { position } = event {
+            told.heard.push(format!("strip position {position}"));
+        }
+    }
+}
+
+impl Dispatch<zwp_tablet_pad_dial_v2::ZwpTabletPadDialV2, ()> for Told {
+    fn event(
+        told: &mut Self,
+        _dial: &zwp_tablet_pad_dial_v2::ZwpTabletPadDialV2,
+        event: zwp_tablet_pad_dial_v2::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let zwp_tablet_pad_dial_v2::Event::Delta { value120 } = event {
+            told.heard.push(format!("dial delta {value120}"));
+        }
     }
 }
 

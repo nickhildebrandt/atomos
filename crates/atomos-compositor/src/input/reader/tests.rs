@@ -25,9 +25,12 @@ use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::tablet::TabletInfo;
+use atomos_wayland_protocols::WireString;
 
 use super::super::keyboard::Leds;
 use super::super::queue::QUEUED_MOST;
+use super::super::tablet::{Plugged, ToolFrame};
 use super::super::{Devices, Error, Event};
 use super::{ANSWER_WAIT, Keeper, Opening, Reader, Source};
 use crate::logind::{self, DeviceNumber};
@@ -49,6 +52,8 @@ const TYPED: usize = 24;
 /// eventfd while anything waits.
 struct Kernel {
     waiting: Mutex<(VecDeque<Event>, usize)>,
+    /// The tablets plugged, described, not yet read.
+    plugged: Mutex<Vec<Plugged>>,
     drained: Condvar,
     readable: File,
     capacity: usize,
@@ -58,6 +63,7 @@ impl Kernel {
     fn new(capacity: usize) -> Arc<Self> {
         Arc::new(Self {
             waiting: Mutex::new((VecDeque::new(), 0)),
+            plugged: Mutex::new(Vec::new()),
             drained: Condvar::new(),
             readable: File::from(eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd")),
             capacity,
@@ -76,6 +82,12 @@ impl Kernel {
         (&self.readable)
             .write_all(&1_u64.to_ne_bytes())
             .expect("rung");
+    }
+
+    /// A tablet plugged, described, with `event` after it.
+    fn plug(&self, plugged: Plugged, event: Event) {
+        self.plugged.lock().expect("the plugged").push(plugged);
+        self.bring(event);
     }
 
     /// What its reader takes: everything that waits.
@@ -188,11 +200,17 @@ impl AsFd for Typed {
 }
 
 impl Source for Typed {
-    fn read(&mut self, events: &mut Vec<Event>, said: &mut Vec<Said>) -> Result<(), Error> {
+    fn read(
+        &mut self,
+        events: &mut Vec<Event>,
+        said: &mut Vec<Said>,
+        plugged: &mut Vec<Plugged>,
+    ) -> Result<(), Error> {
         assert!(
             !self.asked.panicking.load(Ordering::SeqCst),
             "the source failed in itself, as a test asked"
         );
+        plugged.append(&mut self.kernel.plugged.lock().expect("the plugged"));
         events.extend(self.kernel.take());
         if self.asked.failing.load(Ordering::SeqCst) {
             said.push((
@@ -500,6 +518,102 @@ fn the_lights_reach_the_source_and_a_position_is_counted_on_the_loop_s_output() 
             y: 200.0
         }]
     );
+    // A touch screen's points are counted on the same space; a lift has no
+    // place to count.
+    for event in [
+        Event::TouchDown {
+            time_us: 6,
+            point: 2,
+            x: 0.25,
+            y: 0.5,
+        },
+        Event::TouchMotion {
+            time_us: 7,
+            point: 2,
+            x: 1.0,
+            y: 1.0,
+        },
+        Event::TouchUp {
+            time_us: 8,
+            point: 2,
+        },
+    ] {
+        kernel.bring(event);
+    }
+    let mut read = Vec::new();
+    while read.len() < 3 {
+        read.extend(read_some(&mut reader));
+    }
+    assert_eq!(
+        read,
+        [
+            Event::TouchDown {
+                time_us: 6,
+                point: 2,
+                x: 320.0,
+                y: 400.0,
+            },
+            Event::TouchMotion {
+                time_us: 7,
+                point: 2,
+                x: 1280.0,
+                y: 800.0,
+            },
+            Event::TouchUp {
+                time_us: 8,
+                point: 2,
+            },
+        ]
+    );
+}
+
+/// Verifies: M22.155. Technique: state transition (a tablet plugged, its
+/// tool's frame). Oracle: the reader's rule, a tablet described beside the
+/// queue and before its events, and a tool's place counted on the loop's
+/// output as a touch's is.
+#[test]
+fn a_tablet_plugged_is_described_before_its_tool_s_frame_is_read() {
+    let (mut reader, kernel, _asked) = reading(Desk::default(), Start::default());
+    // A tablet plugged is described before its tool's frame, which is
+    // counted on the same space.
+    let tablet = Plugged::Tablet {
+        device: 1,
+        info: TabletInfo {
+            name: WireString::default(),
+            vendor: 0x056a,
+            product: 0x0357,
+            path: WireString::default(),
+            bus: None,
+        },
+    };
+    let frame = ToolFrame {
+        x: 0.5,
+        y: 0.5,
+        pressure: 9,
+        ..ToolFrame::default()
+    };
+    kernel.plug(
+        tablet.clone(),
+        Event::Tool {
+            time_us: 9,
+            tool: 1,
+            frame,
+        },
+    );
+    assert_eq!(
+        read_some(&mut reader),
+        [Event::Tool {
+            time_us: 9,
+            tool: 1,
+            frame: ToolFrame {
+                x: 640.0,
+                y: 400.0,
+                ..frame
+            },
+        }]
+    );
+    assert_eq!(reader.take_plugged(), [tablet]);
+    assert_eq!(reader.take_plugged(), []);
 }
 
 #[test]

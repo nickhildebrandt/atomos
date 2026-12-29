@@ -134,8 +134,14 @@ pub const MIME_TYPES: usize = 64;
 /// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
-/// Seats, keyboards, pointers and their swipe, pinch and hold objects one
-/// client may bind or make, together: each is told of every key, motion
+/// Tablet seats one client may make (`zwp_tablet_manager_v2`), each told
+/// of every tablet, tool and pad, whose objects it is handed: GTK makes one
+/// a seat. The objects a tablet seat is handed are bounded by the devices
+/// plugged, not by the client.
+pub const TABLET_SEATS: usize = 8;
+
+/// Seats, keyboards, pointers and their swipe, pinch and hold objects,
+/// and touches, one client may bind or make, together: each is told of every key, motion
 /// and gesture its client is, so the bound is one of the work a single
 /// event makes. GTK makes one of each.
 pub const SEAT_OBJECTS: usize = 64;
@@ -419,9 +425,9 @@ mod tests {
     use atomos_wayland_protocols::{
         atomos_clipboard_history, commit_timing, desktop_shell, ext_data_control, ext_idle_notify,
         ext_session_lock, fifo, fractional_scale, input_method, linux_dmabuf, pointer_gestures,
-        presentation_time, primary_selection, security_context, tearing_control, text_input,
-        viewporter, virtual_keyboard, wayland, xdg_activation, xdg_session_management, xdg_shell,
-        xdg_toplevel_tag,
+        presentation_time, primary_selection, security_context, tablet, tearing_control,
+        text_input, viewporter, virtual_keyboard, wayland, xdg_activation, xdg_session_management,
+        xdg_shell, xdg_toplevel_tag,
     };
     use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface};
 
@@ -434,7 +440,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 78] = [
+    const INTERFACES: [&Interface; 87] = [
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMING_MANAGER_V1_INTERFACE,
         &commit_timing::interfaces::WP_COMMIT_TIMER_V1_INTERFACE,
@@ -471,6 +477,15 @@ mod tests {
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_MANAGER_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_SEAT_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_TOOL_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_RING_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_STRIP_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_GROUP_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_V2_INTERFACE,
+        &tablet::interfaces::ZWP_TABLET_PAD_DIAL_V2_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_MANAGER_V1_INTERFACE,
         &tearing_control::interfaces::WP_TEARING_CONTROL_V1_INTERFACE,
         &text_input::interfaces::ZWP_TEXT_INPUT_V3_INTERFACE,

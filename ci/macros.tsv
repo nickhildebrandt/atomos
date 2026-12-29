@@ -85,12 +85,14 @@ crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations 
 crates/atomos-wayland/src/session_management.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-session-management's interfaces
 crates/atomos-wayland/src/shell/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for atomos_desktop_shell_v1
 crates/atomos-wayland/src/shm.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for wl_shm and its pools
+crates/atomos-wayland/src/tablet.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for tablet-v2's interfaces
 crates/atomos-wayland/src/tearing_control.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for tearing-control's interfaces
 crates/atomos-wayland/src/text_input.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for text-input-v3
 crates/atomos-wayland/src/toplevel_tag.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-toplevel-tag's interface
 crates/atomos-wayland/src/viewporter.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for viewporter's interfaces
 crates/atomos-wayland/src/virtual_keyboard.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for virtual-keyboard-v1
 crates/atomos-wayland/src/xdg/mod.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-shell
+crates/atomos-wayland/tests/common/client.rs	1	repetition: the test client's one Dispatch impl of a tablet-v2 interface whose events make objects (event_created_child), written for the tablet seat, the pad and the pad's group
 crates/atomos-wayland/tests/common/server.rs	1	repetition: each of the crate's delegations on the tests' server state
 crates/atomos-yaml/src/de.rs	1	repetition: the deserializer methods of each integer type
 crates/atomos-arguments/src/value.rs	2	repetition: the reading of a decimal number for each unsigned type, and a closed list's words and its enumeration's values declared once, side by side, for every choice a program reads

@@ -137,3 +137,8 @@ protocols:
     upstream: wayland-protocols
     path: staging/xdg-session-management/xdg-session-management-v1.xml
     sha256: fc12e79b701eada415795279fb51d189eef628c3a2014f1e9c31e4204b595e65
+  - module: tablet
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: stable/tablet/tablet-v2.xml
+    sha256: ac1128b26c779cf90b9ed71182ba5e34a7262826789adae206d825a4d45908b4

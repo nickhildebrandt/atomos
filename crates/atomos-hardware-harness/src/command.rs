@@ -75,6 +75,8 @@ pub enum Claim {
     /// A touchpad's gestures -- scrolling, a pinch, a hold, swipes of three
     /// and four fingers -- played through libinput.
     Gestures,
+    /// The screen touched and drawn on with a pen through libinput.
+    Drawing,
     /// The overview opens at the display rate.
     Overview,
     /// The window switcher's popup fades out at the display rate.
@@ -128,7 +130,7 @@ pub enum Claim {
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 29] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -138,6 +140,7 @@ impl Claim {
         Self::PointerLatency,
         Self::TouchpadLatency,
         Self::Gestures,
+        Self::Drawing,
         Self::Overview,
         Self::WindowSwitcher,
         Self::FilesResize,
@@ -172,6 +175,7 @@ impl Claim {
             Self::PointerLatency => "pointer-latency",
             Self::TouchpadLatency => "touchpad-latency",
             Self::Gestures => "gestures",
+            Self::Drawing => crate::claims::drawing::CLAIM,
             Self::Overview => "overview",
             Self::WindowSwitcher => "window-switcher",
             Self::FilesResize => "files-resize",
@@ -211,6 +215,7 @@ impl Claim {
             Self::CursorPlane => &["cursor-plane-pixels"],
             Self::PointerLatency | Self::TouchpadLatency => &["latency-p95"],
             Self::Gestures => &["gestures-played"],
+            Self::Drawing => &["frames-drawn"],
             Self::Overview
             | Self::WindowSwitcher
             | Self::FilesResize

@@ -368,6 +368,35 @@ pub trait Placing: Drive {
     fn hold(&mut self, pressed: bool) -> Result<(), Error>;
 }
 
+/// Which of the devices on the screen.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OnScreen {
+    /// The touch screen.
+    Touch,
+    /// The pen.
+    Pen,
+}
+
+/// What a claim that touches the screen and draws on it with a pen does
+/// to the machine.
+pub trait Drawing: Drive {
+    /// The touch screen and the pen made over a logical space `width` by
+    /// `height` and taken by the compositor: their event nodes.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`], [`Error::NoNode`], [`Error::Unread`] or
+    /// [`Error::Journal`].
+    fn attach_screen(&mut self, width: u32, height: u32) -> Result<(String, String), Error>;
+
+    /// A frame of `device`, `events`, sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Injector`] or [`Error::Detached`].
+    fn draw(&mut self, device: OnScreen, events: &[Event]) -> Result<(), Error>;
+}
+
 /// What a claim that times its steps by the display's blanks does: reads
 /// the trace recorded so far, in which the blanks are, and the monotonic
 /// clock they are stamped by (DRM's, the trace's `mono`), and waits for a
@@ -656,6 +685,8 @@ pub struct Hardware<'a, M: Maker, P: Pace, T: Told = Session<'a, P>> {
     attached: Option<(Device, M::Made)>,
     keyboard: Option<M::Made>,
     placing: Option<M::Made>,
+    /// The touch screen and the pen.
+    screen: Option<(M::Made, M::Made)>,
     /// The keyboard's keys held, in the order they were pressed.
     keys_held: Vec<u16>,
     /// Whether the placing pointer's button is held.
@@ -758,6 +789,7 @@ impl<'a, M: Maker, P: Pace, T: Told> Hardware<'a, M, P, T> {
             attached: None,
             keyboard: None,
             placing: None,
+            screen: None,
             keys_held: Vec::new(),
             button_held: false,
             watched: None,
@@ -831,6 +863,18 @@ impl<M: Maker, P: Pace, T: Told> Drive for Hardware<'_, M, P, T> {
             );
         }
         self.watched = None;
+        if let Some((touch, pen)) = self.screen.take() {
+            let_go = let_go
+                .and(
+                    touch
+                        .emit(&input::screen_touch_lifted())
+                        .map_err(Error::from),
+                )
+                .and(
+                    pen.emit(&input::pen(false, false, (0, 0), 0))
+                        .map_err(Error::from),
+                );
+        }
         let lifted = match self.attached.take() {
             Some((Device::Touchpad, made)) => made.emit(&input::touch_ended()).map_err(Error::from),
             _ => Ok(()),
@@ -922,6 +966,24 @@ impl<M: Maker, P: Pace, T: Told> Placing for Hardware<'_, M, P, T> {
         placing.emit(&input::key(BUTTON_LEFT, pressed))?;
         self.button_held = pressed;
         Ok(())
+    }
+}
+
+impl<M: Maker, P: Pace, T: Told> Drawing for Hardware<'_, M, P, T> {
+    fn attach_screen(&mut self, width: u32, height: u32) -> Result<(String, String), Error> {
+        let (touch, touch_node) = self.made(&input::touchscreen_description(width, height))?;
+        let (pen, pen_node) = self.made(&input::pen_description(width, height))?;
+        self.screen = Some((touch, pen));
+        Ok((touch_node, pen_node))
+    }
+
+    fn draw(&mut self, device: OnScreen, events: &[Event]) -> Result<(), Error> {
+        let (touch, pen) = self.screen.as_ref().ok_or(Error::Detached)?;
+        let made = match device {
+            OnScreen::Touch => touch,
+            OnScreen::Pen => pen,
+        };
+        Ok(made.emit(events)?)
     }
 }
 
@@ -1087,9 +1149,9 @@ mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{
-        ATTACHING, Blanks, Device, Drive, Error, Hardware, Heard, POINTER_STEP, Placing, Pointing,
-        Recording, Session, Source, Timing, Told, Touching, Typing, VBLANK_OFF_DELAY, Watching,
-        compositor_reads, event_node, motion, offset, says_taken,
+        ATTACHING, Blanks, Device, Drawing, Drive, Error, Hardware, Heard, OnScreen, POINTER_STEP,
+        Placing, Pointing, Recording, Session, Source, Timing, Told, Touching, Typing,
+        VBLANK_OFF_DELAY, Watching, compositor_reads, event_node, motion, offset, says_taken,
     };
     use crate::input::{self, Emitter, Maker};
     use crate::journal_reader::{self, JOURNALS, MACHINE_ID};
@@ -1335,6 +1397,41 @@ mod tests {
         hardware.detach().expect("detached");
         let sent = sent.borrow();
         assert_eq!(sent.as_slice(), [frame, input::touch_ended()]);
+    }
+
+    /// The touch screen and the pen attached, a frame of each sent to its
+    /// own device, the finger lifted and the pen taken away as they go;
+    /// asked of no screen, a frame is refused.
+    ///
+    /// Verifies: M22.155. Technique: state-transition. Oracle: the frames
+    /// asked.
+    #[test]
+    fn a_touch_screen_and_a_pen_send_their_own_frames_and_leave_lifted() {
+        let (_directory, machine) = machine();
+        let sent = Sent::default();
+        let (mut hardware, asked) = driven(&machine, &sent, true);
+        let touched = input::screen_touched(1, 10, 20);
+        assert!(matches!(
+            hardware.draw(OnScreen::Touch, &touched),
+            Err(Error::Detached)
+        ));
+        hardware.attach_screen(1_280, 800).expect("attached");
+        let mut both = asked_once("atomos hardware harness touch screen");
+        both.extend(asked_once("atomos hardware harness pen"));
+        assert_eq!(*asked.borrow(), both);
+        let drawn = input::pen(true, true, (10, 20), 100);
+        hardware.draw(OnScreen::Touch, &touched).expect("sent");
+        hardware.draw(OnScreen::Pen, &drawn).expect("sent");
+        hardware.detach().expect("detached");
+        assert_eq!(
+            sent.borrow().as_slice(),
+            [
+                touched,
+                drawn,
+                input::screen_touch_lifted(),
+                input::pen(false, false, (0, 0), 0)
+            ]
+        );
     }
 
     /// A key is pressed and let go on the keyboard alone, once the

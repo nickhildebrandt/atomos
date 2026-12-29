@@ -801,10 +801,17 @@ fn wayland_task(
         WaylandTask::Update => {
             let updated = wayland::update(root, download, std::time::SystemTime::now())?;
             for release in &updated {
-                output.note(&format!(
-                    "{} {} pinned, was {}",
-                    release.project, release.to, release.from
-                ));
+                output.note(&if release.from == release.to {
+                    format!(
+                        "{} {}: the protocols newly pinned from it taken",
+                        release.project, release.to
+                    )
+                } else {
+                    format!(
+                        "{} {} pinned, was {}",
+                        release.project, release.to, release.from
+                    )
+                });
             }
             if updated.is_empty() {
                 output.note("every release pinned is the newest");
@@ -1310,6 +1317,23 @@ mod tests {
                 .join("mod.rs")
                 .is_file()
         );
+        // A protocol whose XML is not there yet is taken from the release
+        // pinned, which stays.
+        let xml = root.join("protocols/wayland.xml");
+        std::fs::remove_file(&xml).expect("removed");
+        run(
+            &task(WaylandTask::Update),
+            places,
+            &output,
+            (
+                &registry,
+                &download,
+                &nothing,
+                &crate::pdf_lab::Lab::pinned(),
+            ),
+        )
+        .expect("taken");
+        assert!(xml.is_file());
         std::fs::remove_file(root.join("protocols/pins.yaml")).expect("removed");
         assert!(matches!(
             run(

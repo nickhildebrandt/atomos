@@ -62,6 +62,19 @@ use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_o
 use atomos_wayland_protocols::primary_selection::client::zwp_primary_selection_source_v1::{
     self, ZwpPrimarySelectionSourceV1,
 };
+use atomos_wayland_protocols::tablet::client::zwp_tablet_manager_v2::ZwpTabletManagerV2;
+use atomos_wayland_protocols::tablet::client::zwp_tablet_pad_dial_v2::{self, ZwpTabletPadDialV2};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_pad_group_v2::{
+    self, ZwpTabletPadGroupV2,
+};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_pad_ring_v2::{self, ZwpTabletPadRingV2};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_pad_strip_v2::{
+    self, ZwpTabletPadStripV2,
+};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_pad_v2::{self, ZwpTabletPadV2};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_seat_v2::{self, ZwpTabletSeatV2};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_tool_v2::{self, ZwpTabletToolV2};
+use atomos_wayland_protocols::tablet::client::zwp_tablet_v2::{self, ZwpTabletV2};
 use atomos_wayland_protocols::text_input::client::zwp_text_input_manager_v3::ZwpTextInputManagerV3;
 use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{self, ZwpTextInputV3};
 use atomos_wayland_protocols::viewporter::client::wp_viewport::WpViewport;
@@ -105,7 +118,7 @@ use wayland_client::protocol::wl_shm_pool::WlShmPool;
 use wayland_client::protocol::wl_subcompositor::WlSubcompositor;
 use wayland_client::protocol::wl_subsurface::WlSubsurface;
 use wayland_client::protocol::wl_surface::{self, WlSurface};
-use wayland_client::protocol::wl_touch::WlTouch;
+use wayland_client::protocol::wl_touch::{self, WlTouch};
 use wayland_client::{Connection, Dispatch, Proxy, QueueHandle, WEnum};
 
 /// A global the registry announced.
@@ -151,6 +164,8 @@ pub(crate) enum Event {
     Keyboard(ObjectId, wl_keyboard::Event),
     /// Any of `wl_pointer`'s.
     Pointer(ObjectId, wl_pointer::Event),
+    /// Any of `wl_touch`'s.
+    Touch(ObjectId, wl_touch::Event),
     /// Any of `zwp_text_input_v3`'s.
     TextInput(ObjectId, zwp_text_input_v3::Event),
     /// Any of `zwp_input_method_v2`'s.
@@ -207,6 +222,29 @@ pub(crate) enum Event {
     Session(ObjectId, xdg_session_v1::Event),
     /// `xdg_toplevel_session_v1.restored`.
     ToplevelSession(ObjectId, xdg_toplevel_session_v1::Event),
+    /// Any of tablet-v2's objects'.
+    Tablet(ObjectId, TabletEvent),
+}
+
+/// An event of one of tablet-v2's objects.
+#[derive(Debug)]
+pub(crate) enum TabletEvent {
+    /// Any of `zwp_tablet_seat_v2`'s.
+    Seat(zwp_tablet_seat_v2::Event),
+    /// Any of `zwp_tablet_v2`'s.
+    Tablet(zwp_tablet_v2::Event),
+    /// Any of `zwp_tablet_tool_v2`'s.
+    Tool(zwp_tablet_tool_v2::Event),
+    /// Any of `zwp_tablet_pad_v2`'s.
+    Pad(zwp_tablet_pad_v2::Event),
+    /// Any of `zwp_tablet_pad_group_v2`'s.
+    Group(zwp_tablet_pad_group_v2::Event),
+    /// Any of `zwp_tablet_pad_ring_v2`'s.
+    Ring(zwp_tablet_pad_ring_v2::Event),
+    /// Any of `zwp_tablet_pad_strip_v2`'s.
+    Strip(zwp_tablet_pad_strip_v2::Event),
+    /// Any of `zwp_tablet_pad_dial_v2`'s.
+    Dial(zwp_tablet_pad_dial_v2::Event),
 }
 
 /// The client's state: the globals it was told of and the events it heard.
@@ -358,7 +396,64 @@ wayland_client::delegate_noop!(Heard: WlSubsurface);
 wayland_client::delegate_noop!(Heard: WlRegion);
 wayland_client::delegate_noop!(Heard: WlShmPool);
 wayland_client::delegate_noop!(Heard: XdgPositioner);
-wayland_client::delegate_noop!(Heard: ignore WlTouch);
+impl Dispatch<WlTouch, ()> for Heard {
+    fn event(
+        state: &mut Self,
+        touch: &WlTouch,
+        event: wl_touch::Event,
+        _data: &(),
+        _connection: &Connection,
+        _queue: &QueueHandle<Self>,
+    ) {
+        state.events.push(Event::Touch(touch.id(), event));
+    }
+}
+// tablet-v2's manager is told nothing; each of its other objects is
+// heard, and the objects a tablet seat, a pad and a group hand out made.
+wayland_client::delegate_noop!(Heard: ZwpTabletManagerV2);
+
+/// `Dispatch` for one of tablet-v2's objects, its events heard as
+/// [`TabletEvent`]'s `$variant`, with the children its events make.
+macro_rules! tablet_heard {
+    ($object:ty, $module:ident, $variant:ident $(, [$($children:tt)*])?) => {
+        impl Dispatch<$object, ()> for Heard {
+            fn event(
+                state: &mut Self,
+                object: &$object,
+                event: $module::Event,
+                (): &(),
+                _connection: &Connection,
+                _queue: &QueueHandle<Self>,
+            ) {
+                state
+                    .events
+                    .push(Event::Tablet(object.id(), TabletEvent::$variant(event)));
+            }
+
+            $(wayland_client::event_created_child!(Heard, $object, [$($children)*]);)?
+        }
+    };
+}
+
+tablet_heard!(ZwpTabletSeatV2, zwp_tablet_seat_v2, Seat, [
+    zwp_tablet_seat_v2::EVENT_TABLET_ADDED_OPCODE => (ZwpTabletV2, ()),
+    zwp_tablet_seat_v2::EVENT_TOOL_ADDED_OPCODE => (ZwpTabletToolV2, ()),
+    zwp_tablet_seat_v2::EVENT_PAD_ADDED_OPCODE => (ZwpTabletPadV2, ()),
+]);
+tablet_heard!(ZwpTabletV2, zwp_tablet_v2, Tablet);
+tablet_heard!(ZwpTabletToolV2, zwp_tablet_tool_v2, Tool);
+tablet_heard!(ZwpTabletPadV2, zwp_tablet_pad_v2, Pad, [
+    zwp_tablet_pad_v2::EVENT_GROUP_OPCODE => (ZwpTabletPadGroupV2, ()),
+]);
+tablet_heard!(ZwpTabletPadGroupV2, zwp_tablet_pad_group_v2, Group, [
+    zwp_tablet_pad_group_v2::EVENT_RING_OPCODE => (ZwpTabletPadRingV2, ()),
+    zwp_tablet_pad_group_v2::EVENT_STRIP_OPCODE => (ZwpTabletPadStripV2, ()),
+    zwp_tablet_pad_group_v2::EVENT_DIAL_OPCODE => (ZwpTabletPadDialV2, ()),
+]);
+tablet_heard!(ZwpTabletPadRingV2, zwp_tablet_pad_ring_v2, Ring);
+tablet_heard!(ZwpTabletPadStripV2, zwp_tablet_pad_strip_v2, Strip);
+tablet_heard!(ZwpTabletPadDialV2, zwp_tablet_pad_dial_v2, Dial);
+
 // The pacing protocols' objects are told nothing.
 wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::fifo::client::wp_fifo_manager_v1::WpFifoManagerV1);
 wayland_client::delegate_noop!(Heard: atomos_wayland_protocols::fifo::client::wp_fifo_v1::WpFifoV1);

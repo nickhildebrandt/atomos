@@ -4,11 +4,12 @@
 // the Smithay contributors, under the MIT licence, whose notice is in this
 // crate's ATTRIBUTION.md; rewritten for atomos as decision 0112 records.
 
-//! `wl_seat`, `wl_keyboard`, `wl_pointer` and its gestures: the person at
-//! the screen as clients are told of them -- a seat with a keyboard and a
-//! pointer, the surface each one's focus is on, and every key, motion,
-//! button, scroll and touchpad gesture delivered to the client whose
-//! surface has that focus.
+//! `wl_seat`, `wl_keyboard`, `wl_pointer` and its gestures, and `wl_touch`:
+//! the person at the screen as clients are told of them -- a seat with a
+//! keyboard, a pointer and, where there is one, a touch screen, the surface
+//! each one's focus is on, and every key, motion, button, scroll, touchpad
+//! gesture and touch delivered to the client whose surface has that focus
+//! or was touched.
 //!
 //! This module is the protocol alone. Which surface has the focus, what a
 //! key means and which keys the compositor keeps for itself are the
@@ -30,8 +31,11 @@
 //! - **Every bound of [`crate::quota`] holds**: a client makes at most
 //!   [`quota::SEAT_OBJECTS`] seats, keyboards and pointers, each of which
 //!   every event is sent to.
-//! - **No touch.** The seat never had the capability, so `get_touch` is the
-//!   protocol's `missing_capability` error.
+//! - **A touch screen only while one is there** ([`SeatState::set_touch`]):
+//!   the capability comes and goes with it, as Mutter's seat updates its
+//!   capabilities; `get_touch` is the protocol's `missing_capability` error
+//!   only before the seat ever had one. A point goes to the surface it went
+//!   down on, to its up ([`SeatState::touch_down`]).
 //! - **A touchpad's gestures are the pointer's**
 //!   ([`PointerGesturesState`]): a swipe, a pinch or a hold goes to the
 //!   client the pointer's focus is on, and ends for it, cancelled, when the
@@ -72,12 +76,15 @@ pub use gestures::{
 };
 pub use keyboard::{KeyboardData, KeymapFile, Modifiers, Repeat};
 pub use pointer::{AxisFrame, AxisValue, CursorImage, PointerData};
+pub use touch::TouchData;
 
-/// The version of `wl_seat`, `wl_keyboard` and `wl_pointer` served: 9,
-/// which adds the direction a scroll's content moves in. Version 10 lets a
-/// compositor send key repeats itself, which it leaves to its clients here,
-/// as Mutter does.
-pub const SEAT_VERSION: u32 = 9;
+/// The version of `wl_seat`, `wl_keyboard`, `wl_pointer` and `wl_touch`
+/// served: 10, whose keyboard hears a held key's repeats from the
+/// compositor ([`SeatState::key_repeated`]), so that every client repeats
+/// at the seat's one rate and stops the moment the key is let go, however
+/// busy it is. Version 11's pointer warp is not served: no compositor of
+/// atomos moves the pointer for a client.
+pub const SEAT_VERSION: u32 = 10;
 
 /// What the compositor is told by the seat.
 pub trait SeatHandler {
@@ -93,6 +100,11 @@ struct KeyboardFocus {
     surface: Option<WlSurface>,
     /// The keys down, as the focused client was told of them.
     pressed: Vec<u32>,
+    /// Those of them pressed since the focus came where it is: only they
+    /// repeat. A key held as the focus moves repeats for nobody, as a
+    /// client that repeats itself stops at its keyboard's `leave` and
+    /// starts no repeat for the keys of an `enter`.
+    pressed_here: Vec<u32>,
     /// The keys down when the focus was given afresh
     /// ([`SeatState::set_keyboard_focus_afresh`]): no client hears them
     /// again, their releases neither.
@@ -118,12 +130,15 @@ pub(crate) struct Inner {
     seats: Vec<WlSeat>,
     keyboards: Vec<WlKeyboard>,
     pointers: Vec<WlPointer>,
+    touches: Vec<WlTouch>,
     keymap: Arc<KeymapFile>,
     repeat: Repeat,
     keyboard: KeyboardFocus,
     pointer: PointerFocus,
     /// The swipe, pinch and hold objects, and the gesture under way.
     gestures: gestures::Gestures,
+    /// The touch screen, and its points down.
+    touch: touch::Touch,
     /// The clipboard, the primary selection and a drag.
     pub(crate) selections: Selections,
 }
@@ -145,6 +160,7 @@ impl Drop for SeatState {
         inner.seats.clear();
         inner.keyboards.clear();
         inner.pointers.clear();
+        inner.touches.clear();
         inner.selections.clear();
     }
 }
@@ -176,11 +192,13 @@ impl SeatState {
             seats: Vec::new(),
             keyboards: Vec::new(),
             pointers: Vec::new(),
+            touches: Vec::new(),
             keymap: Arc::new(keymap),
             repeat,
             keyboard: KeyboardFocus::default(),
             pointer: PointerFocus::default(),
             gestures: gestures::Gestures::default(),
+            touch: touch::Touch::default(),
             selections: Selections::default(),
         }));
         let _global = display.create_global::<D, WlSeat, SeatData>(
@@ -259,11 +277,12 @@ fn of_client<'a, R: Resource>(
 }
 
 /// Whether `client` holds as many of the seat's objects as it may: seats,
-/// keyboards, pointers and their gesture objects together.
+/// keyboards, pointers and their gesture objects, and touches together.
 fn is_full(inner: &Inner, client: &ClientId) -> bool {
     of_client(&inner.seats, client).count()
         + of_client(&inner.keyboards, client).count()
         + of_client(&inner.pointers, client).count()
+        + of_client(&inner.touches, client).count()
         + inner.gestures.of_client(client)
         >= quota::SEAT_OBJECTS
 }
@@ -296,7 +315,7 @@ where
             );
             return;
         }
-        seat.capabilities(wl_seat::Capability::KEYBOARD | wl_seat::Capability::POINTER);
+        seat.capabilities(touch::capabilities(&inner));
         if seat.version() >= wl_seat::EVENT_NAME_SINCE {
             seat.name(inner.name.clone());
         }
@@ -309,7 +328,7 @@ where
     D: Dispatch<WlSeat, SeatData>
         + Dispatch<WlKeyboard, KeyboardData>
         + Dispatch<WlPointer, PointerData>
-        + Dispatch<WlTouch, ()>
+        + Dispatch<WlTouch, TouchData>
         + 'static,
 {
     fn request(
@@ -353,11 +372,25 @@ where
                 inner.pointers.push(pointer);
             }
             wl_seat::Request::GetTouch { id } => {
-                let _touch = data_init.init(id, ());
-                seat.post_error(
-                    wl_seat::Error::MissingCapability,
-                    "the seat has never had a touch screen",
+                let touch = data_init.init(
+                    id,
+                    TouchData {
+                        inner: Arc::clone(&data.inner),
+                    },
                 );
+                let mut inner = locked(&data.inner);
+                if !inner.touch.ever {
+                    seat.post_error(
+                        wl_seat::Error::MissingCapability,
+                        "the seat has never had a touch screen",
+                    );
+                    return;
+                }
+                if is_full(&inner, &client.id()) {
+                    exhausted(client, handle, "a client made more touches than it may");
+                    return;
+                }
+                inner.touches.push(touch);
             }
             // The destructor: the instance is forgotten below.
             wl_seat::Request::Release => {}
@@ -380,6 +413,6 @@ macro_rules! delegate_seat {
         $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_seat::WlSeat: $crate::seat::SeatData] => $crate::seat::SeatState);
         $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard: $crate::seat::KeyboardData] => $crate::seat::SeatState);
         $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer: $crate::seat::PointerData] => $crate::seat::SeatState);
-        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: ()] => $crate::seat::SeatState);
+        $crate::delegate_dispatch!($state: [atomos_wayland_protocols::wayland::server::wl_touch::WlTouch: $crate::seat::TouchData] => $crate::seat::SeatState);
     };
 }
