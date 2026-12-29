@@ -10,7 +10,28 @@ derived), [0058](0058-the-backup-role.md) · **Research:**
 atomos-coordination `research/continuity-model.md` · **Paragraphs:** §12,
 §14 · **Amended by:** [0127](0127-volumes-replicated-by-atomos.md);
 [0154](0154-one-taxonomy-of-findings.md); the owner, 2026-12-18 to 20 (Ceph
-struck)
+struck);
+[0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+(2026-12-28: the objectives order the healing after a loss; the recovery
+point measured and shown, never a ground for starting by itself)
+
+> **Amended 2026-12-28** by
+> [decision 0420](0420-losing-sites-the-majority-heals-a-cut-site-writes-what-it-owns-one-person-decides-the-rest.md)
+> (the owner, D-20261227-1930 and -2253). **The objectives order the
+> healing** after a site's loss: `recovery_time` shortest first, each
+> workload first at its `minimum_capacity`, along `uses`; what does not fit
+> stays down and is named. **`recovery_point` is measured, never a ground
+> for starting by itself:** the copies' age is warned of at half, as below,
+> and shown in the preview a person sees before a workload on a volume, or
+> on a key-value store that keeps its keys without copies of its own, is
+> started from an older copy, which atomos never does by itself after an
+> unplanned failure (D-20261227-2253); where atomos's PostgreSQL or S3
+> takes over by itself between sites, the replication lag it loses is
+> measured against it and shown. **The
+> feasibility statement** counts a person's time where a person acts,
+> measured in the site exercises (roadmap M4.53), "not yet measured" until
+> then, and prints what a cut-off writer wrote before its fence -- set
+> aside, not lost -- apart from what is lost.
 
 > **Amended 2026-12-20** by [decision 0127](0127-volumes-replicated-by-atomos.md)
 > (reconciliation R-44, R-51): **no synchronous replication across sites**
