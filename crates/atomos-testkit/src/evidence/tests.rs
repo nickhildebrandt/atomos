@@ -1615,7 +1615,7 @@ fn a_test_begun_is_recorded_where_its_program_and_run_place_it() {
 fn a_record_that_cannot_be_made_or_written_is_said() {
     // Technique: fault injection -- a record under a file, a timeline
     // on the full device (ENOSPC), a program's timeline that is a
-    // directory. Oracle: §6a, nothing silent: each an error naming
+    // directory, the claims' file that is one. Oracle: §6a, nothing silent: each an error naming
     // what could not be kept.
     let (directory, workspace, record) = places();
     let file = directory.path().join("a-file");
@@ -1657,6 +1657,19 @@ fn a_record_that_cannot_be_made_or_written_is_said() {
         atomos_error::said(&unread).contains("programs/1.json"),
         "{}",
         atomos_error::said(&unread)
+    );
+
+    // The claims' file a directory (EISDIR): the answers kept nowhere,
+    // said, naming the file.
+    let (_claimed, workspace, record) = places();
+    begin_in("evidence::claims", &workspace, &record, Bounds::KEPT).expect("begun");
+    let claims = record.join(crate::claims::CLAIMS);
+    std::fs::create_dir(&claims).expect("a directory in its place");
+    let unkept = end(true).expect_err("a directory keeps no claims");
+    assert!(
+        atomos_error::said(&unkept).contains(&claims.display().to_string()),
+        "{}",
+        atomos_error::said(&unkept)
     );
 
     // A second record on the thread of one: refused, the first kept
