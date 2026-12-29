@@ -245,6 +245,14 @@ pub struct Report {
     /// (`directory-made-for-a-link`).
     pub implied: Vec<Implied>,
 
+    /// How the image's base was laid, as the step that laid it noted it,
+    /// whether it ran or came from the cache
+    /// ([`atomos_modulekit::base::Laid`]): the build's record of its base,
+    /// which its accounts and groups are held to
+    /// ([`crate::derived::accounts`]). None where no step laid one; a later
+    /// step's note stands in an earlier one's place.
+    pub base: Option<atomos_modulekit::base::Laid>,
+
     /// What of the steps' cost could not be measured, and why
     /// ([`crate::accounting::Accounting::unmeasured`]): none where
     /// everything was.
@@ -262,6 +270,9 @@ impl Report {
             self.built.push(built);
         }
         self.implied.extend(image.take_implied());
+        if let Some(base) = image.take_base() {
+            self.base = Some(base);
+        }
     }
 }
 

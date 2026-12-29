@@ -11,7 +11,9 @@ whom the owner left them, and the evening items 5.6 (the owner) and 5.10
 amendment of 2026-12-23 below; and the coordinator's of 2026-12-24 on
 elfedges' review, the dlopen feature's entries, below); amended 2026-12-24
 (roadmap M15.108: the record's first query, `met`, and the image's
-accounts held to it, C-COMPOSITION-11, below); the vocabulary and the record
+accounts held to it, C-COMPOSITION-11, below); amended 2026-12-29
+(recipeaccounts: an image's fixed accounts read from the build's record of
+how its base was laid, below); the vocabulary and the record
 built (roadmap M15.60, with M3.108), the rest planned in M15.61-M15.72; in the owner's register D-20261222-0500-2 (the owner, 2026-12-22 05:00) ·
 **Paragraphs:** §5, §12, §13, §15.5 · **Amended by:** decision 0275
 (accepted 2026-12-22, its build row roadmap M3.136), point 5 --
@@ -22,13 +24,28 @@ consequence), [0275](0275-resources-every-change-a-typed-declaration.md) (`packa
 **Builds on:** 0159, 0077, 0091, 0154, 0162
 
 
-**Open (2026-12-25, foldtrain4):** C-COMPOSITION-11 holds an image's fixed
-accounts to [0026](0026-the-accounts-debian-makes.md)'s Debian tables, while
-[0300](0300-the-exit-from-debian.md)'s amendment of 0026 (M24.3) takes a
-recipe-laid image's from the line's sysusers.d(5) table. Ruled (the
-coordinator, 2026-12-25): one check whose source is read from the build's record
-of how its base was laid; open until the brief `recipeaccounts` lands, before
-or with the first pipeline step that lays a base from recipes.
+**Amended 2026-12-29** (recipeaccounts, roadmap M15.108; the coordinator's
+ruling of 2026-12-25 for foldtrain4): C-COMPOSITION-11 is one check, whose
+source of an image's fixed accounts and groups is the build's own record of how
+its base was laid (`atomos_modulekit::base::Laid`, noted by the step that lays
+it), never the image's content. A base laid from Debian's packages is held to
+[0026](0026-the-accounts-debian-makes.md)'s tables as before; one laid from the
+line's recipes to what its recipes' sysusers.d(5) files declare
+([0300](0300-the-exit-from-debian.md) amending 0026, M24.3), each name at the id
+its declaration gives and a member of the package of the recipe that declares
+it, its file the evidence: a name they do not declare is refused, one they declare and the image
+lacks is missing, and one with another id, or another name holding one of their
+ids, is refused naming the declaration. A package laid from Debian on either
+base keeps its package interface's names. The derivation `accounts` draws both
+sources, so that C-COMPOSITION-8 refuses a resource for a name the base fixes as
+for one a package makes. Atomos's own package is spelled
+`component:local:<name>@<version>`, a recipe's name and version in the line's
+own grammar, by the one test of each the recipe format reads them by
+(`atomos_objects::recipe_name`, `recipe_version`; the coordinator's ruling of
+2026-12-29 on the review of recipeaccounts), none of whose characters is a
+separator of the record's text; so the grammar's `accounts` row reaches
+atomos's own package as well as a package interface, which Debian's
+characters cannot always spell.
 ## Context
 
 What goes into an image is decided today by some fifty hand-written lists
@@ -151,7 +168,7 @@ Debian's or atomos's own; an interface is named by its namespace:
 | `contents` (the Contents index) | interface `path`, `soname`, `firmware`, `kmod` | has-member | Debian package |
 | `listed` (an owner's list) | package | contains | file |
 | | interface `path`, `soname`, `firmware`, `kmod`, `unit`, `dbus` | has-member | package |
-| `accounts` (decision 0026's tables) | interface `account`, `group` | has-member | interface `package` |
+| `accounts` (decision 0026's tables; a recipe base's sysusers.d(5) files) | interface `account`, `group` | has-member | interface `package`, atomos's own package |
 | `realised` (0275 point 5 (c)) | resource | contains | file, owned object |
 | | interface `path`, `unit`, `dbus`, `account`, `group` | has-member | resource |
 | `product` | build product | contains | file |
@@ -216,7 +233,9 @@ packages that create it. The derivation `accounts` draws
 and the package installed meets its package interface --, so several
 packages that create one name are several members of one interface. A
 module that needs such an account states a need on it; a resource for an
-account or group Debian makes is refused (C-COMPOSITION-8, class C).
+account or group Debian makes is refused (C-COMPOSITION-8, class C) -- and,
+since 2026-12-29, one a base laid from the line's recipes fixes, drawn by the
+same derivation from its sysusers.d(5) declarations (below, recipeaccounts).
 
 An interface with members is a group one of them meets; one without is a
 node the checks report.
@@ -248,7 +267,7 @@ is built) and its class:
 | C5 typed needs | `need-unprovided` | held | C-COMPOSITION-5 | P |
 | C6 decided invariants | `invariant-broken` | held | C-COMPOSITION-6 | S |
 | the grammar, its evidence, the groups | -- (by construction) | refused | C-COMPOSITION-7 | C |
-| one claimant for each object; a resource's own object; a claimed path's file; no resource for an account Debian makes | -- (by construction) | refused | C-COMPOSITION-8 | C |
+| one claimant for each object; a resource's own object; a claimed path's file; no resource for an account a base or a package makes (Debian's, or one a base laid from the recipes fixes, amended 2026-12-29) | -- (by construction) | refused | C-COMPOSITION-8 | C |
 | writers (over a package's file), provenance, attributes | -- (by construction) | refused | C-COMPOSITION-9 | C |
 | every node's own text | -- (by construction) | refused | C-COMPOSITION-10 | C |
 | the finished image's accounts and groups are what the composition meets (M15.108, amendment below) | -- (refused before packing, `atomos_engine::derived`) | refused | C-COMPOSITION-11 | P |

@@ -1888,7 +1888,17 @@ their names, the base's `/etc/passwd`, `/etc/group`, `/etc/shadow` and
 writes them into an empty tree, `SOURCE_DATE_EPOCH` the image's date
 (`atomos_accounts::sysusers`; an oracle test holds it), so that a boot
 with an empty `/etc` makes the same accounts again. An output's owner names an
-account of these declarations; any other name is refused. Every id is
+account of these declarations; any other name is refused. The lay notes in
+the image the build's record of the base it laid
+(`atomos_modulekit::base::Laid`), as the root step notes a base laid from
+Debian's packages: the recipes, and every account and group their
+declarations fix with its id and the recipe and file that declare it, as
+the one resolution that writes the databases names them. Once a build lays
+its base this way (M24.19), the run takes that record from the step, whether
+it ran or came from the cache, and the finished image's `/etc/passwd` and
+`/etc/group` are held to it before anything is packed ([the
+accounts](accounts.md), "What the build holds the image to"), never to
+base-passwd's table, which such an image does not have. Every id is
 fixed: an id sysusers would allocate (`-`), take from a path or draw from a
 range depends on what a tree holds, and is refused; so is what sysusers
 would do silently -- take another id where the written one is taken, make
