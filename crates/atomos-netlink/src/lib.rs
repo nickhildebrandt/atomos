@@ -42,9 +42,9 @@
 //! attribute it refused come with the errno ([`Explanation`]).
 //!
 //! **The messages are `netlink-packet-core`'s** (decision 0121), each
-//! family's payload its own crate's or, for a family no maintained crate
-//! has at the workspace's `netlink-packet-core` -- the controller,
-//! ethtool, nl80211, `nf_tables` (decision 0360) -- its reader's own type:
+//! family's payload the route family's crate's or its reader's own type --
+//! the controller, ethtool, nl80211, `nf_tables` (decision 0360), the
+//! sockets' diagnostics (decision 0312 §4, amended 2026-12-29):
 //! anything that is
 //! [`netlink_packet_core::NetlinkDeserializable`] is read here, and anything
 //! that is [`netlink_packet_core::NetlinkSerializable`] framed.
@@ -153,10 +153,6 @@ pub use netlink_packet_route::neighbour::{NeighbourAddress, NeighbourAttribute, 
 pub use netlink_packet_route::route::RouteMessage;
 // A routing rule's message, read by `route::rule`.
 pub use netlink_packet_route::rule::RuleMessage;
-// The sockets' diagnostics' internet and Unix messages, which
-// `diagnostics` reads and a caller frames its own requests in and reads
-// its answers through (decision 0312 §4).
-pub use netlink_packet_sock_diag::SockDiagMessage;
 
 /// The highest errno the kernel has (`MAX_ERRNO`, `include/linux/err.h`):
 /// the code of an error message, or of the end of a dump, is nought or an
