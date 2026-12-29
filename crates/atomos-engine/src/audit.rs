@@ -855,9 +855,8 @@ pub fn fit_to_ship(image: &Rootfs) -> Result<(), Carries> {
 /// The rule of a boot that waits for the network, alone: no target the
 /// boot's assessment waits for waits for `network-online.target`, directly
 /// or through any chain of the image's units -- of any writer's, with every
-/// drop-in over them (`units::waited`) -- but a unit whose wait a block of
-/// its own carries (`units::waited::CARRIED`). What [`fit_to_ship`] asks of
-/// the finished image.
+/// drop-in over them (`units::waited`). What [`fit_to_ship`] asks of the
+/// finished image.
 ///
 /// # Errors
 ///
