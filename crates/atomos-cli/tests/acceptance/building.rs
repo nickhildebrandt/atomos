@@ -708,12 +708,15 @@ pub(crate) fn its_raw_disk(at: &Path) -> PathBuf {
     disk
 }
 
-/// The raw disk at `image` copied to `copy` as sparse as it is -- its data
-/// stretches copied where they lie, its holes left holes -- with the first
-/// `from` in its data made `to`, of the same length: a disk of gibibytes
-/// read and written for the few hundred megabytes it holds. The build's
-/// record beside it copied too, as `atomos test` holds a disk image to what
-/// its record says it keeps: a claim's line changed changes no package.
+/// The raw disk or UKI at `image` copied to `copy` as sparse as it is -- its
+/// data stretches copied where they lie, its holes left holes -- with the
+/// first `from` in its data made `to`, of the same length: a disk of
+/// gibibytes read and written for the few hundred megabytes it holds. The
+/// build's record beside it copied too, as `atomos test` holds a disk image
+/// to what its record says it keeps: a claim's line changed changes no
+/// package. Of a UKI, the system its build wrote beside it is linked beside
+/// the copy, by the copy's name, as `atomos test` reads a UKI's system
+/// (`<name>.root.raw`, `<name>.root-verity.raw`, `<name>.loader.efi`).
 pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8])) {
     use std::os::unix::fs::FileExt as _;
 
@@ -754,6 +757,14 @@ pub(crate) fn tampered_copy(image: &Path, copy: &Path, (from, to): (&[u8], &[u8]
         copy.with_extension("manifest.json"),
     )
     .expect("the record beside the copy");
+    let read =
+        atomos_image::read::image(image).unwrap_or_else(|why| panic!("{}: {why}", image.display()));
+    if read.format == atomos_image::read::Format::Uki {
+        for ending in ["root.raw", "root-verity.raw", "loader.efi"] {
+            std::fs::hard_link(image.with_extension(ending), copy.with_extension(ending))
+                .unwrap_or_else(|why| panic!("the {ending} beside the copy: {why}"));
+        }
+    }
 }
 
 /// Whether the machine of the configuration at `source` is a member of its
