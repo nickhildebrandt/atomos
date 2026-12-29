@@ -38,7 +38,7 @@ fn sealed(bytes: &[u8]) -> Vec<u8> {
         else {
             break;
         };
-        let checksum = atomos_crc::CASTAGNOLI.checksum(&sealed[payload_at..end]);
+        let checksum = atomos_checksum::CASTAGNOLI.checksum(&sealed[payload_at..end]);
         sealed[at + 4..payload_at].copy_from_slice(&checksum.to_le_bytes());
         at = end;
     }

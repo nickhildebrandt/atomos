@@ -15,8 +15,8 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
-# Each record's CRC-32C, by the one CRC of atomos (decision 0234).
-atomos-crc = { workspace = true }
+# Each record's CRC-32C, by the one checksum leaf of atomos (decision 0234).
+atomos-checksum = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

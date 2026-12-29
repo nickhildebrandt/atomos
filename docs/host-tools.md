@@ -27,9 +27,9 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
 | `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270) |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
-| `coreutils` | Debian 13's | secrets, mechanism, bench, tests, contract | the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all, and the mechanism stage's of each source of the lists of compromised passwords (decision 0270): the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
+| `coreutils` | Debian 13's | bench | df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
-| `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
+| `libssl-dev` | Debian 13's | all | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, the driver's own among its dependents since it takes every SHA-256 there (decision 0200, amended 2026-12-29), and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, measurements, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
 | `libadwaita-1-dev` | Debian 13's | workspace, effect, package, measurements, bench | libadwaita, the GNOME widgets the atomos Desktop is built of (decision 0104) |
 | `libgtksourceview-5-dev` | Debian 13's | workspace, effect, package, measurements, bench | GtkSourceView, the Calculator's display (decision 0104) |

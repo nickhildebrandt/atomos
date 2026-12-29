@@ -273,7 +273,7 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # The CRC32 a GPT's header and entry array carry, taken anew over a
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
-atomos-crc = { path = "../crates/atomos-crc" }
+atomos-checksum = { path = "../crates/atomos-checksum" }
 # The ESP edited in place, its names and the disk it is read through, by the
 # one FAT implementation (`repair_esp`, D-20261223-0355); and any FAT volume
 # read and checked by it (`read_fat_volume`, `check_fat_volume`); and the

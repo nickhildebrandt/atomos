@@ -26,7 +26,6 @@ use atomos_syscall_process::locked::{self, Locked};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::deadline::{Bounds, Deadline, Timed, of_program};
-use crate::secrets::Undigested;
 
 /// How many of a program's last passing runs its place and its need are
 /// drawn from, as its deadline is ([`crate::deadline::WINDOW`]).
@@ -125,31 +124,22 @@ pub fn digested(arguments: &[String]) -> String {
 }
 
 /// The keys of `programs` -- each its file, its arguments and its package
-/// -- in their order ([`key_of`]): their arguments' digests taken by one
-/// `sha256sum` over them all, as the driver takes every digest
-/// ([`crate::secrets::sha256sum`]; it chooses no cryptography of its own,
-/// CONTRIBUTING §4), in a directory of its own that is removed after.
-///
-/// # Errors
-///
-/// The directory could not be made, or `sha256sum` could not say every
-/// digest.
-pub fn keys_of(programs: &[(&str, &[String], Option<&str>)]) -> Result<Vec<String>, Undigested> {
-    // `sha256sum` handed no file would digest its standard input.
-    if programs.is_empty() {
-        return Ok(Vec::new());
-    }
-    let texts: Vec<String> = programs
+/// -- in their order ([`key_of`]): their arguments' digests taken as the
+/// secrets stage takes a finding's ([`crate::secrets::digest_of`]), by
+/// atomos's one SHA-256 -- the driver chooses no cryptography of its own
+/// (CONTRIBUTING §4).
+#[must_use]
+pub fn keys_of(programs: &[(&str, &[String], Option<&str>)]) -> Vec<String> {
+    programs
         .iter()
-        .map(|(_, arguments, _)| digested(arguments))
-        .collect();
-    let scratch = tempfile::tempdir().map_err(Undigested::Written)?;
-    let digests = crate::secrets::sha256sum(&texts, &scratch.path().join("keys"))?;
-    Ok(programs
-        .iter()
-        .zip(digests)
-        .map(|((program, _, package), digest)| key_of(program, *package, &digest))
-        .collect())
+        .map(|(program, arguments, package)| {
+            key_of(
+                program,
+                *package,
+                &crate::secrets::digest_of(&digested(arguments)),
+            )
+        })
+        .collect()
 }
 
 /// What a history says of one program in a tier.
@@ -394,8 +384,7 @@ mod tests {
             ),
             (measured, &skipping, Some("atomos-ci")),
             (measured, &plain, Some("atomos-ci")),
-        ])
-        .expect("keyed");
+        ]);
         // The tests it skips are no part of it.
         assert_eq!(
             keys,
@@ -405,7 +394,7 @@ mod tests {
                 "atomos-ci measured atomos_ci 59b271ae1bbc",
             ]
         );
-        assert_eq!(keys_of(&[]).expect("none"), Vec::<String>::new());
+        assert_eq!(keys_of(&[]), Vec::<String>::new());
         // No `debug` in its path, or one at its root: no build directory.
         let empty = "e3b0c44298fc1c14";
         assert_eq!(key_of("/bin/sh", None, empty), "- - sh e3b0c44298fc");

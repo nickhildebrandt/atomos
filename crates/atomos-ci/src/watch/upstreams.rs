@@ -4,13 +4,13 @@
 //! ([`Upstreams`]), and the network's answer to it ([`Network`]) --
 //! crates.io's sparse index and its downloads fetched with `curl`, as the
 //! toolchain's snapshot fetches Rust's manifests, a repository kept as a
-//! bare clone of Git's own between runs, an archive unpacked by `tar` and
-//! every file's SHA-256 taken by `sha256sum`, the form `ci/adopted/` keeps
-//! them in. The driver starts each program through its one module that
-//! starts programs ([`crate::process`]) and links no network client and
-//! no digest of its own (decision 0200): until a fetch of the product's
-//! own reaches the driver (decision 0200's bridge, block cirust7), these
-//! are its fetches.
+//! bare clone of Git's own between runs, an archive unpacked by `tar`, and
+//! every file's SHA-256 atomos's one, taken in the driver
+//! ([`crate::digest`]) in the form `ci/adopted/` keeps them
+//! in. The driver starts each program through its one module that starts
+//! programs ([`crate::process`]) and links no network client of its own
+//! (decision 0200): until a fetch of the product's own reaches the driver
+//! (decision 0200's bridge, block cirust7), these are its fetches.
 
 use std::cell::{Cell, RefCell};
 use std::collections::{BTreeMap, BTreeSet};
@@ -43,7 +43,7 @@ const LOCAL: Duration = Duration::from_mins(5);
 /// A file of an upstream, as read at a release or a commit.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct File {
-    /// Its SHA-256, as `sha256sum` writes it.
+    /// Its SHA-256, in lower-case hexadecimal.
     pub digest: String,
     /// Its bytes.
     pub bytes: Vec<u8>,
@@ -281,27 +281,16 @@ impl Network {
         Self::digested(root, &paths, what)
     }
 
-    /// The files `paths` beneath `root`, each with its SHA-256.
+    /// The files `paths` beneath `root`, each with the SHA-256 of its bytes
+    /// ([`sha256_of`]).
     fn digested(root: &Path, paths: &[String], what: &str) -> Result<Files, Unread> {
-        if paths.is_empty() {
-            return Ok(Files::new());
-        }
-        let said = Program::new("sha256sum")
-            .arg("--")
-            .args(paths)
-            .current_dir(root)
-            .output(LOCAL)
-            .map_err(unread_by(what))?;
-        let output = succeeded(said, what)?;
-        let text = String::from_utf8_lossy(&output);
-        let digests = atomos_conformance::origin::sums::read(&text).map_err(unread_by(what))?;
         let mut files = Files::new();
-        for (path, kept) in digests {
-            let bytes = std::fs::read(root.join(&path)).map_err(unread_by(what))?;
+        for path in paths {
+            let bytes = std::fs::read(root.join(path)).map_err(unread_by(what))?;
             files.insert(
-                path,
+                path.clone(),
                 File {
-                    digest: kept.digest,
+                    digest: crate::digest::of_bytes(&bytes),
                     bytes,
                 },
             );
@@ -349,15 +338,8 @@ impl Upstreams for Network {
         if !Self::get(&url, &to)? {
             return Err(Unread::new(&url, "the server holds no such file"));
         }
-        let directory = to.parent().unwrap_or(self.scratch.path());
-        let named = to
-            .file_name()
-            .map(|name| name.to_string_lossy().into_owned());
-        let digest = Self::digested(directory, &named.into_iter().collect::<Vec<_>>(), &url)?
-            .into_values()
-            .next()
-            .map(|file| file.digest);
-        if digest.as_deref() != Some(checksum) {
+        let packed = std::fs::read(&to).map_err(unread_by(&url))?;
+        if crate::digest::of_bytes(&packed) != checksum {
             return Err(Unread::new(
                 &url,
                 format!("it is not the file of SHA-256 {checksum}"),
@@ -601,8 +583,8 @@ mod tests {
     //! The network as the watch reads it, against stand-ins of the test's
     //! own: crates.io's index and downloads served over HTTP on the
     //! loopback, and a Git repository by its `file://` URL -- the programs
-    //! the watch starts (`curl`, Git, `tar`, `sha256sum`) run for real, and
-    //! nothing leaves the machine.
+    //! the watch starts (`curl`, Git, `tar`) run for real, and nothing
+    //! leaves the machine.
 
     use std::collections::BTreeMap;
     use std::io::{BufRead as _, BufReader, Write as _};
@@ -677,24 +659,25 @@ mod tests {
             &["--create", "--gzip", "--file", "../packed.crate", directory],
         );
         std::fs::remove_dir_all(&root).expect("removed");
-        let digest = String::from_utf8(ran(scratch, "sha256sum", &["packed.crate"])).expect("text");
         let bytes = std::fs::read(scratch.join("packed.crate")).expect("read");
-        (bytes, digest[..64].to_owned())
+        let digest = crate::digest::of_bytes(&bytes);
+        (bytes, digest)
     }
 
     /// Verifies: REQ-DEP-269, REQ-DEP-274.
     /// Technique: partition -- crates.io's index: an entry served, none
     /// (404), a server error, an entry out of its form; a `.crate` served
-    /// and its files read beneath its one directory with their SHA-256, one
-    /// of another checksum, one not served, one with a file outside its
-    /// directory, one that is no archive.
+    /// and its files read beneath its one directory with their SHA-256 --
+    /// FIPS 180-4's of "abc" (example B.1) -- one of another checksum, one
+    /// not served, one with a file outside its directory, one that is no
+    /// archive.
     #[test]
     fn crates_io_is_read_through_its_index_and_its_downloads() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
         let (good, checksum) = packed(
             scratch.path(),
             "lib-1.0.0",
-            &[("src/a.rs", "fn a() {}\n"), ("Cargo.toml", "x")],
+            &[("src/a.rs", "fn a() {}\n"), ("Cargo.toml", "abc")],
         );
         let (stray, stray_checksum) = packed(scratch.path(), "other", &[("a", "a")]);
         let linking = scratch.path().join("packing/lib-4.0.0");
@@ -745,7 +728,10 @@ mod tests {
         let files = network.release("lib", "1.0.0", &checksum).expect("read");
         assert_eq!(files.keys().collect::<Vec<_>>(), ["Cargo.toml", "src/a.rs"]);
         assert_eq!(files["src/a.rs"].bytes, b"fn a() {}\n");
-        assert_eq!(files["src/a.rs"].digest.len(), 64);
+        assert_eq!(
+            files["Cargo.toml"].digest,
+            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        );
         assert!(
             network
                 .release("lib", "1.0.0", &"0".repeat(64))
@@ -767,10 +753,13 @@ mod tests {
                 .why
                 .contains("outside the crate's one directory")
         );
-        std::fs::write(scratch.path().join("no-archive"), "no archive").expect("written");
-        let said =
-            String::from_utf8(ran(scratch.path(), "sha256sum", &["no-archive"])).expect("text");
-        assert!(network.release("lib", "3.0.0", &said[..64]).is_err());
+        // The file served is the one its SHA-256 names, and no archive: it
+        // passes the checksum and is refused as it is unpacked.
+        let no_archive = crate::digest::of_bytes(b"no archive");
+        let refused = network
+            .release("lib", "3.0.0", &no_archive)
+            .expect_err("unread");
+        assert!(!refused.why.contains("not the file"), "{refused:?}");
         assert!(
             network
                 .release("lib", "4.0.0", &linked_checksum)

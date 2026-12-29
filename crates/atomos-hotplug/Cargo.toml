@@ -19,7 +19,7 @@ kind = "own"
 [dependencies]
 # A device's mark named by the workspace's one FNV-1a (roadmap M0.296): a
 # leaf on nothing.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # Its systemd D-Bus client of logind, the one codec and client (decision
 # 0150).
 atomos-dbus = { workspace = true }

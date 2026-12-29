@@ -2183,7 +2183,7 @@ can test.
 | `atomos-files-model` | Files's model, without a screen: folders listed and sorted, locations read, names checked, a folder searched, files copied, moved, renamed and put in the trash with undo, starred files, and the thumbnailer's protocol, every input bounded |
 | `atomos-files` | Files of the atomos Desktop: GNOME Files ported to Rust on GTK 4 and libadwaita |
 | `atomos-files-thumbnailer` | The helper that makes Files's thumbnails: an image it must not trust decoded and scaled in a confinement it lays before it reads a byte |
-| `atomos-crc` | The CRCs atomos's own code computes: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, a non-cryptographic hash the cache epochs, a cache root's file, a USB device's mark and a test's directory are named by |
+| `atomos-checksum` | atomos's non-cryptographic checksums and hashes, each computed once: the CRC-32 of the reflected IEEE polynomial a GPT, a PNG and a ZIP check with, and Castagnoli's the btrfs writer does until it is removed (M19.12), from tables made at compile time and read eight bytes a step; ITU-T's CRC-16, which ECMA-167 checks a descriptor's tag with; and the one FNV-1a, of 64 and of 128 bits, which the cache epochs, a cache root's file, a USB device's mark, a test's directory, the flakes' draws and the synthetic project are named by |
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
@@ -2890,7 +2890,7 @@ inherited from the workspace, each by the crate it is:
   over which it hears logind; on `atomos-journal`, `atomos-error` and
   `atomos-version`; on `atomos-syscall` and `atomos-syscall-process`,
   whose netlink socket of the kernel's announcements and `poll(2)` it
-  waits in (decision 0125); and on `atomos-crc`, whose FNV-1a a device's
+  waits in (decision 0125); and on `atomos-checksum`, whose FNV-1a a device's
   mark is named by (roadmap M0.296), a leaf on nothing. It runs on the
   target, nothing from the build side.
 - `atomos-wake` depends on `atomos-journal`, `atomos-error`,
@@ -3791,7 +3791,7 @@ inherited from the workspace, each by the crate it is:
   `atomos-cryptography`, whose SHA-256 a root knows the record it is
   anchored at by (decision 0091), and `atomos-syscall` and
   `atomos-syscall-process`, whose `Locked` every lock of the store is
-  taken with (§5d rule 42), `atomos-crc`, whose FNV-1a of 128 bits a
+  taken with (§5d rule 42), `atomos-checksum`, whose FNV-1a of 128 bits a
   root's file is named by (roadmap M0.296), and `atomos-archive-encoder`
   and `atomos-archive-decoder`, by which a file kept compressed is written
   and read back within its bounds (roadmap M4.80, M15.123): the store names
@@ -3877,7 +3877,7 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on `atomos-crc` alone of this project, the one
+- `atomos-archive` depends on `atomos-checksum` alone of this project, the one
   CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)), which every ZIP
   entry is written with. It is tar and ZIP written, and what a reader and a writer of either share -- a member's
   kind, an entry's method and time, the record an entry is copied by, the
@@ -3892,7 +3892,7 @@ inherited from the workspace, each by the crate it is:
   (`atomos-archive-reader`), for a member's kind and an entry's method.
 - `atomos-archive-read` depends on `atomos-archive`, for what both share,
   on `atomos-archive-decoder`, which inflates a ZIP entry's deflate, and on
-  `atomos-crc`, which checks every ZIP and RAR entry. It is tar and ZIP
+  `atomos-checksum`, which checks every ZIP and RAR entry. It is tar and ZIP
   read (decision 0135 as amended 2026-12-24), RAR, read alone and
   adopted from rar-reader ([decision
   0339](docs/decisions/0339-the-rar-reader-adopted-from-rar-reader.md)),
@@ -3912,15 +3912,19 @@ inherited from the workspace, each by the crate it is:
   (REQ-SEC-25): its row of the direction table does not name this crate.
   A `.deb`'s layout on the `ar` archive -- its members' order, names and
   compressions -- is `atomos-debian`'s.
-- `atomos-crc` depends on nothing of this project: the CRCs atomos's own
+- `atomos-checksum` depends on nothing of this project: the CRCs atomos's own
   code computes, pure ([decision 0234](docs/decisions/0234-one-crc-32.md),
   amended 2026-12-25). `atomos-archive` writes a ZIP's entries' checksums by it and
   `atomos-archive-read` checks them,
   `atomos-png` a PNG's chunks, `atomos-image` a GPT and btrfs's blocks by
   Castagnoli's, and `atomos-testd` a
   UDF disc's descriptor tags by its CRC-16: one table of each polynomial,
-  held to the published check values once.
-- `atomos-append` depends on `atomos-crc` alone of this project: the
+  held to the published check values once. Beside them, its non-cryptographic
+  hash, the one FNV-1a of 64 and of 128 bits (decision 0234, amended
+  2026-12-26 and 2026-12-29), which the cache epochs, a cache root's file, a
+  USB device's mark, a test's directory, the flakes' draws and the
+  synthetic project are named by.
+- `atomos-append` depends on `atomos-checksum` alone of this project: the
   append form of rule 52, a payload framed by its length and its CRC-32C,
   read back whole, appended and cut with its data synced, and nothing of
   what a record means, so that every log of a program's state -- the
@@ -4281,7 +4285,7 @@ inherited from the workspace, each by the crate it is:
   may link a SHA-256 (sharedleaves' question to the owner on decision
   0261 §5).
 - `atomos-cargo` depends on nothing of this project but `atomos-tsv`, the
-  one reader of tab-separated values, and `atomos-crc`, whose FNV-1a names
+  one reader of tab-separated values, and `atomos-checksum`, whose FNV-1a names
   the lock and the manifests the resolved features were written from,
   leaves too (roadmap M0.296): the one reader and writer of the resolved
   features and the one reader of `cargo tree`'s answer they are made of,
@@ -4367,8 +4371,13 @@ inherited from the workspace, each by the crate it is:
   one reader of a host name's text, by which it reads the name a machine's
   key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
-  statically names a loader (roadmap M15.133), and on `atomos-synthetic`,
-  the synthetic heavy user project its bench writes and measures; its
+  statically names a loader (roadmap M15.133), on `atomos-synthetic`,
+  the synthetic heavy user project its bench writes and measures, on
+  `atomos-checksum`, whose FNV-1a the search for unsteady tests draws
+  its seed by, and on `atomos-cryptography`, the one SHA-256 of
+  atomos's own code, by which it digests in its own process what it
+  once asked of coreutils' `sha256sum` (the owner, D-20261227-1526-10;
+  decision 0200's amendment of 2026-12-29); its
   `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
@@ -4377,11 +4386,13 @@ inherited from the workspace, each by the crate it is:
   M3.262 until the records move into an `atomos-hardware-harness-interface`
   both depend on;
   `atomos-secret-patterns`, `atomos-cargo`, `atomos-cargo-workspace`,
-  `atomos-debian`, `atomos-dns`, `atomos-elf` and `atomos-synthetic` are
-  leaves, and `atomos-conformance` links leaves alone (`atomos-cargo`,
+  `atomos-debian`, `atomos-dns`, `atomos-elf`, `atomos-synthetic` and
+  `atomos-checksum` are leaves, and `atomos-conformance` links leaves
+  alone (`atomos-cargo`,
   `atomos-cargo-workspace`, `atomos-error`, `atomos-roadmap`,
   `atomos-xml`). None of
-  them links the product, so that the driver compiles in seconds after a
+  them but `atomos-cryptography`, with OpenSSL's binding and the box of
+  secrets beneath it, links the product, so that the driver compiles in seconds after a
   change of it and builds while a product crate does not, as the commit-msg
   hook needs (decisions 0059 and 0200); the test kit links
   `atomos-secret-patterns`, its records' redaction, `atomos-cli`'s tests,
@@ -4493,7 +4504,8 @@ inherited from the workspace, each by the crate it is:
   project, on serde, serde_json and thiserror alone: a pure leaf the GPL compositor (roadmap
   M22.6) and the harness both reach, which builds whatever the product
   does, so that the driver still builds while the product does not.
-- `atomos-synthetic` depends on nothing, its tests on proptest alone: a
+- `atomos-synthetic` depends on `atomos-checksum` alone, a leaf on
+  nothing, whose FNV-1a its fingerprint is, its tests on proptest alone: a
   pure function of a scale and the arithmetic of its growth. `atomos-ci` depends on it, whose bench writes
   the project and measures it (`cargo xtask bench --synthetic`,
   `--measure-synthetic`), and nothing else does but as a development
@@ -5144,14 +5156,16 @@ atomos:
 **A function both the CI's driver and the product need lives in a leaf
 named in [decision 0200](docs/decisions/0200-the-ci-in-rust.md), never
 twice** (the owner's "no separate worlds, shared code", D-20261224-0250;
-roadmap M0.296). The driver links nothing of the product (0200), so the
+roadmap M0.296). The driver links nothing of the product (0200) but
+`atomos-cryptography`, the one SHA-256 of atomos's own code (the owner's
+ruling of 2026-12-27, 0200's amendment of 2026-12-29), so the
 function goes beneath both, into a leaf that depends on nothing of the
 project's programs: `atomos-syscall-process` (a process's own calls),
 `atomos-directories` (a person's directories, the XDG Base Directory
 places among them), `atomos-error` (an error said whole,
 and a JSON parser's fault, behind its `serde_json` feature), `atomos-cargo`
 (Cargo's files a shipped program reads), `atomos-cargo-workspace` (a
-manifest, the lock and the members), `atomos-crc` (the one CRC-32 and FNV-1a), `atomos-tsv` (every table of tab-separated
+manifest, the lock and the members), `atomos-checksum` (the non-cryptographic checksums and hashes: the CRCs and the one FNV-1a), `atomos-tsv` (every table of tab-separated
 values), `atomos-output`, `atomos-debian`, `atomos-dns`,
 `atomos-toolchain-file`, `atomos-epoch`, `atomos-unit-file` (systemd's
 unit files), and `atomos-intake`, a leaf of the same kind the driver
@@ -7067,7 +7081,7 @@ it ran left behind -- is taken by its descriptor while it lives
     file. State that grows by appending -- a journal of steps -- is
     appended in one form, the append form of this rule, not a third
     durability: records framed by their length and their CRC-32C
-    (`atomos_crc::CASTAGNOLI`), each appended and its data synced
+    (`atomos_checksum::CASTAGNOLI`), each appended and its data synced
     (`fdatasync(2)`) before the step it records counts, and a torn tail
     cut where it is read, and nothing else -- `atomos-append`'s form, the
     one crate that frames, reads, appends and cuts such records, whose
@@ -14788,9 +14802,11 @@ address is made in `atomos-syscall` alone --: rows of `ci/owners.tsv` (§7a
 rule 17). RustCrypto's `sha2` is refused outside the manual's toolchain by
 the register of what still depends on cryptography,
 `ci/cryptography-dependents.tsv`, whose one row for it is `mdbook-html`'s
-(the contract stage's job `contract/cryptography`, §4). The CI's driver, which links no crate of the
-product (R9-4), is outside the construction: it asks `openssl` and
-`sha256sum` for a release's sums as their readers compute them. The
+(the contract stage's job `contract/cryptography`, §4). The CI's driver takes its SHA-256 by the same
+construction, `atomos-cryptography`'s `digest::content`, in its own
+process: a release's sums, its lock's, and every other digest it once
+asked of coreutils' `sha256sum`, which it starts nowhere (the owner,
+D-20261227-1526-10; decision 0200's amendment of 2026-12-29). The
 `lint` stage's rule of §13 digests (`atomos-conformance`) fails a length fed
 to a digest by hand outside the framing, which no type tells apart from a
 content digest's bytes: the one part of the guard left a rule over the
