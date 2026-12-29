@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The label colours of the alarms, stopwatches and timers (new in the
 //! port, the owner, 2026-12-22; decision 0267): the desktop's
 //! [`Accent`], which is one of libadwaita's nine accent colours, drawn by

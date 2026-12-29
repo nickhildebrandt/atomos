@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/dlg-delete.c`, `src/ui/delete.ui`; ported to
+//! Rust as an `AdwDialog`, the selected entries chosen where there are any and
+//! Delete the default only then.
+//!
 //! The delete dialog: every entry, the selected ones, or those whose names
-//! match patterns (File Roller 44.8's `src/dlg-delete.c` and
+//! match patterns (File Roller's `src/dlg-delete.c` and
 //! `src/ui/delete.ui`). The selected entries are chosen where there are any,
 //! and the Delete button has the focus, not a radio button (upstream issue
 //! 130); where every entry is chosen, Cancel has it and Enter deletes

@@ -4,7 +4,7 @@
 //! (`editor_page_settings_update`, `UPDATE_SETTING`, and the order
 //! `editor_page_settings_changed_discover_settings_cb` adds the providers
 //! in), src/editor-page-gsettings.c and the schema
-//! data/org.gnome.TextEditor.gschema.xml of GNOME Text Editor 51.0.
+//! data/org.gnome.TextEditor.gschema.xml of GNOME Text Editor.
 //! Upstream has no test of them; each test cites the lines it follows.
 
 use atomos_text_editor_model::settings::{

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from File Roller 44.8's settings schema (data/org.gnome.FileRoller.gschema.xml), -->
+<!-- Ported from File Roller's settings schema (data/org.gnome.FileRoller.gschema.xml), -->
 <!-- its five schemas made one and the keys nothing reads left out (the porting specification, 4). -->
 <schemalist>
   <enum id="de.ts13.atomos.ArchiveManager.SortMethod">

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/name.c`; `dbus`: `bus/services.c`, `bus/bus.c`,
+//! `bus/dispatch.c`; the semantics of a name's queue read and rewritten, no line translated, a
+//! replacement made in one update as `dbus-broker` makes it.
+//!
 //! The well-known names of a bus and who holds them: `RequestName`,
 //! `ReleaseName` and each name's queue ("Message Bus Names" and
 //! `org.freedesktop.DBus.RequestName` of the D-Bus Specification 0.43).

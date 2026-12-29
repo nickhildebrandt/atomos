@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `data/dbus-interfaces/org.gnome.ShellSearchProvider2.xml`; its
+//! introspection and semantics kept, its calls read and answered by atomos's own code in one
+//! shape.
+//!
 //! The search's interface as a provider serves it:
 //! `org.gnome.Shell.SearchProvider2`, GNOME's, its semantics kept
 //! (decision 0262 point 3), written once for every app that provides

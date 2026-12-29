@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! An app launched by D-Bus activation (decision 0238): the shell forks
 //! nothing and makes no unit. It asks the app itself, on the session bus,
 //! to come up -- `org.freedesktop.Application.Activate` with the activation

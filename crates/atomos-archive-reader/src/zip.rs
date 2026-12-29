@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-archive-libarchive.c`; ported to Rust, read by atomos's own
+//! ZIP reader rather than libarchive, a name decoded as the archive says.
+//!
 //! ZIP archives: listed from their central directory and read by atomos's
 //! own ZIP reader (`atomos_archive_read::zip`, decision 0135), which holds
 //! every entry's local header to its directory record and no two entries'

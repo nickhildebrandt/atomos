@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `de.ts13.atomos.Scanner` on the wire (decision 0224;
 //! `crates/atomos-scand/data/de.ts13.atomos.Scanner.varlink`): the calls the
 //! app makes, and each reply read into the Document Scanner's records

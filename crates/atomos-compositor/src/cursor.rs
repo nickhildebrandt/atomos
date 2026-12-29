@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-cursor-sprite-xcursor.c`; read in behaviour, the theme's
+//! cursor loaded by atomos's own code.
+//!
 //! The pointer's own image, where no client sets one: GNOME's, the
 //! `default` cursor of the Adwaita theme at 24 pixels
 //! (`org.gnome.desktop.interface`'s `cursor-theme` and `cursor-size`), as

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Console of the atomos Desktop: GNOME Console's window, tabs,
 //! terminal, preferences and translations, ported to Rust on GTK 4,
 //! libadwaita and VTE. What it decides without a screen -- titles,

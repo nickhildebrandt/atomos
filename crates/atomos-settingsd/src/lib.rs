@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The settings daemon of the atomos Desktop (decision 0215, roadmap
 //! M22.19), its first slice: the person's session's power -- the panel's
 //! brightness with a step and a floor, the dim, the lock, the dark display

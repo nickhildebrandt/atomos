@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/status/volume.js`; ported to Rust, the slider's and the icon's
+//! requests made by the settings daemon for the shell rather than by the shell itself.
+//!
 //! Sound (roadmap M22.19's sound, M22.12's volume; decision 0241): the
 //! session's one client of PipeWire's `PulseAudio` server for the desktop's
 //! parts that are no app -- the quick settings' sliders, and the volume keys

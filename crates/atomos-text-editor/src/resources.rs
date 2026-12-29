@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Text Editor's own data, compiled into the program as one GResource
 //! (decision 0109): GtkSourceView language definitions of nftables,
 //! systemd's units and OpenSSH's configuration, which GtkSourceView 5.16

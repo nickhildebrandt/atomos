@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-terminal.c`; ported to Rust, the test kept as upstream's, a
+//! function without GTK.
+//!
 //! Whether a paste is shown to the person before it reaches the shell.
 //!
 //! Upstream asks before a paste that holds both `sudo` and a line break

@@ -1,8 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-application-menu.c`,
+//! `src/fr-window-actions-entries.h`, `src/ui/help-overlay.ui`; ported to Rust
+//! as one table from which the accelerators and the kit's shortcuts dialog are
+//! both built.
+//!
 //! The Archive Manager's keys: one table of what each does, the keys it
 //! takes, and the section and title the shortcuts dialog shows it under
-//! (File Roller 44.8's accelerators in `src/fr-application-menu.c` and
+//! (File Roller's accelerators in `src/fr-application-menu.c` and
 //! `src/fr-window-actions-entries.h`, and `src/ui/help-overlay.ui`). The
 //! kit sets the application's accelerators from it and builds the
 //! shortcuts dialog of it, so that neither can name a key the other does

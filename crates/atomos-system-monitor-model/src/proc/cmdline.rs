@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/<pid>/cmdline` (`proc_pid_cmdline(5)`): a process's arguments, each
 //! ended by a NUL. Every byte string has a meaning here -- a process may
 //! rewrite the area, and a kernel thread's is empty -- so this is no parser

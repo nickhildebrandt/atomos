@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor.c`; read in behaviour and not translated, the
+//! scale chosen only among exact 120ths.
+//!
 //! The monitors of a machine as the compositor configures them, without a
 //! device: who each is, which of its modes is shown, at which scale, which
 //! monitor the desktop is shown on, and -- decision 0341 -- every set of

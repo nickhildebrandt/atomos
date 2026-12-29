@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/ui/math-shortcuts.blp`; ported to Rust, each message the
+//! desktop's one message type, the port's own beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
-//! Calculator 51.1 wrote it (`src/*.vala`, `src/ui/math-shortcuts.blp`) or as
+//! Calculator wrote it (`src/*.vala`, `src/ui/math-shortcuts.blp`) or as
 //! the port adds it, and the one way a message is translated: looked up in
 //! the program's domain, then filled.
 //!

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Text Editor 51.0's settings schema (data/org.gnome.TextEditor.gschema.xml).
+<!-- Ported from GNOME Text Editor's settings schema (data/org.gnome.TextEditor.gschema.xml).
      Upstream's string keys with a list of choices are enumerations here (the
      desktop's rulebook, R8.1), with upstream's words as their nicks. The
      spellcheck key is left out with spell checking (docs/desktop/ports/text-editor.md). -->

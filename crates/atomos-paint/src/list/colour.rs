@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A colour in its source space (decision 0254 §3): the components as the
 //! producer gave them and the space they are in, converted into the
 //! rasteriser's sRGB only at the item that is drawn, so that CMYK,

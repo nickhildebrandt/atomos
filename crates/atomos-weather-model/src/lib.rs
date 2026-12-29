@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Weather's engine, without a screen: GNOME Weather 50.0's days,
+//! atomos's own.
+//!
+//! The Weather's engine, without a screen: GNOME Weather's days,
 //! hours, conditions, units, kept places and search ported to Rust over MET
 //! Norway's forecasts as the forecast service answers them, with the
 //! current conditions and the forecast's trends (decision 0206).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Files's command line, GNOME Files's (`src/nautilus-application.c`):
 //! the locations to show, each a path or a URI, declared as its tree in
 //! `atomos-arguments`' model (the owner, 2026-12-23, D-20261223-0659-4). Beside them it takes only `--help` and

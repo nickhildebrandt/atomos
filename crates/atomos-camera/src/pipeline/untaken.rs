@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A recording's way to its encoder watched for bringing it no frame: the
 //! bound of frames it may be offered first, a second of them, and the
 //! frames that entered its branch and reached its encoder, which the

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `src/shell-polkit-authentication-agent.c`; ported to Rust from
+//! logind's records, a request's subject placed in the session again.
+//!
 //! The agent's session, and whether a request's subject is of it.
 //!
 //! **The agent's own session.** The compositor starts the agent in the

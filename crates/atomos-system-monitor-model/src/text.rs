@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/util.cpp`; ported to Rust, each message the desktop's
+//! one message type.
+//!
 //! What the model says to a person: every message untranslated, as GNOME
 //! System Monitor wrote it, so that its translations apply unchanged.
 //!

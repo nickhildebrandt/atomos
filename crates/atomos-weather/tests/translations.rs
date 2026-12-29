@@ -39,8 +39,8 @@
 //! catalogue translates.
 //!
 //! Every catalogue is a language's translations taken over from GNOME
-//! Weather 50.0's by context and identifier, a fuzzy one left behind, and
-//! "Automatic location", which 50.0 keeps only as an obsolete entry, from
+//! Weather's by context and identifier, a fuzzy one left behind, and
+//! "Automatic location", which upstream keeps only as an obsolete entry, from
 //! that entry; a message no upstream catalogue translates is translated from
 //! another GNOME catalogue that has its context and identifier, else by
 //! atomos, each with a translator's comment saying which (R9.5);

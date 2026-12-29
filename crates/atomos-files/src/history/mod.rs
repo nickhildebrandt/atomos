@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-file-undo-manager.c`; ported to Rust as
+//! the view model of the model's history.
+//!
 //! What Files did, to be undone and redone: one history for every window
-//! of the application, as GNOME Files 52.alpha keeps one undo manager
+//! of the application, as GNOME Files keeps one undo manager
 //! (`src/nautilus-file-undo-manager.c`). The `ViewModel` of the model's
 //! [`atomos_files_model::undo::History`] (the rulebook, R4.2): whether an
 //! undo or a redo is offered is a property the windows' actions follow.

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-properties-panel.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The properties panel's subclass.
 
 use adw::subclass::prelude::*;

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/procinfo.cpp`; ported to Rust, the names read from
+//! `/etc/passwd` by the model in place of `getpwuid(3)`.
+//!
 //! The user accounts' names, from `/etc/passwd` (passwd(5)), which a
 //! search of the processes matches for a process's user ID, as upstream's
 //! `getpwuid(3)` lookup names it.

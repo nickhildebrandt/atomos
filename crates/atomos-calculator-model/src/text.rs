@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`, `lib/equation-lexer.vala`,
+//! `lib/equation-parser.vala`, `lib/function-manager.vala`, `lib/evaluation-budget.vala`,
+//! `lib/serializer.vala`, `lib/math-equation.vala`; ported to Rust, each message the desktop's
+//! one message type, the port's own beside them.
+//!
 //! What the engine says to a person: every message untranslated, as GNOME
-//! Calculator 51.1 wrote it, so that its translations apply unchanged.
+//! Calculator wrote it, so that its translations apply unchanged.
 //!
 //! The engine translates nothing. A message is the desktop's one message
 //! type, [`Message`] (CONTRIBUTING §5d rule 28): the `msgid` GNOME
@@ -282,7 +287,7 @@ pub(crate) const UNKNOWN_UNIT: Message = Message::new("Unknown unit \u{201c}%s\u
 /// A variable the expression names that is not defined.
 pub(crate) const UNKNOWN_VARIABLE: Message = Message::new("Unknown variable \u{201c}%s\u{201d}");
 
-// The messages this port adds, for what GNOME Calculator 51.1 said badly
+// The messages this port adds, for what GNOME Calculator said badly
 // or not at all (the porting specification, section 13).
 
 /// A converter's entry that holds no number of its base (new in the port:

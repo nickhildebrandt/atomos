@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-row.vala`, `data/ui/world-row.ui`; ported to Rust as
+//! gtk-rs's subclass, in the one row shape of the four lists.
+//!
 //! The world clock row's subclass.
 
 use std::cell::RefCell;

@@ -1,12 +1,17 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/quickSettings.js`, `js/ui/panel.js`, `js/ui/status/system.js`,
+//! `js/misc/systemActions.js`, `js/ui/status/volume.js`, `js/ui/status/brightness.js`,
+//! `js/ui/status/doNotDisturb.js`, `js/ui/slider.js`; ported to Rust without a screen, each
+//! setting's source its one owner on the buses, keep awake added.
+//!
 //! The quick settings menu the top bar's system area opens, without a
 //! screen: gnome-shell's `QuickSettingsMenu` and its grid
 //! (`js/ui/quickSettings.js`), the system row and its power menu
 //! (`js/ui/status/system.js`, `js/misc/systemActions.js`), the volume's
 //! sliders (`status/volume.js`), the brightness slider
 //! (`status/brightness.js`) and Do Not Disturb (`status/doNotDisturb.js`),
-//! gnome-shell main at 119761e, and the keep-awake toggle (roadmap M12.41),
+//! and the keep-awake toggle (roadmap M12.41),
 //! new in the port, which GNOME has as the Caffeine extension.
 //!
 //! - [`Item`] is every item the menu can hold, in the menu's order: the

@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Sound Recorder's settings schema (data/app.drey.Vocalis.gschema.xml.in,
-     main at 902c7ee); window-size and window-position, which nothing read or wrote, are not
+<!-- Ported from GNOME Sound Recorder's settings schema (data/app.drey.Vocalis.gschema.xml.in);
+     window-size and window-position, which nothing read or wrote, are not
      ported: the compositor keeps every window's place and size (decision 0361). New in
      the port, the preferences of step 4 of the desktop's unification: the quality, the
      microphone, the channels following the microphone (Q11) and the folder (Q10). -->

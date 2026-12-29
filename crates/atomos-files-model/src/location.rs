@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-location-entry.c`; ported to Rust, paths made absolute and
+//! lexical without asking the file system.
+//!
 //! Where a person goes: the location the path bar's entry or the command
 //! line names (`text_to_location` of `src/nautilus-location-entry.c` in
-//! GNOME Files 52, with GIO's `g_file_parse_name`,
+//! GNOME Files, with GIO's `g_file_parse_name`,
 //! `g_file_resolve_relative_path` and `g_filename_from_uri` under it), and
 //! the URI a location is written as (`g_filename_to_uri`, which
 //! `atomos_uri::file::write` writes as GLib does).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The characters each offered single-byte encoding holds, byte by byte:
 //! what glibc 2.41's iconv (Debian 2.41-12+deb13u6) reads each byte as,
 //! alone, on a build machine on 2026-12-28 -- the converter the program

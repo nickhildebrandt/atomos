@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/disks.c`; ported to Rust, read from the kernel's mount
+//! table, an unreadable mount passed over and a file system at several places listed once.
+//!
 //! The File Systems page: each mounted file system that holds a person's
 //! data, with its size and what is free (upstream's `src/disks.c`).
 //!

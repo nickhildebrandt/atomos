@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The compositor's privileged D-Bus interfaces (roadmap M22.10, decision
 //! 0219): what the portal asks of the compositor on a person's consent,
 //! served on the session's bus under `de.ts13.atomos.Compositor` at

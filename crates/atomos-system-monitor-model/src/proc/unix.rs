@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/<pid>/net/unix` (`proc_net_unix(5)`, `net/unix/af_unix.c`,
 //! `unix_seq_show`): the local sockets of a process's network namespace,
 //! each by its inode, with the path it is bound to where it is bound to

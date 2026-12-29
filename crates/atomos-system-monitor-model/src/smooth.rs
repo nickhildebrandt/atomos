@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/smooth_refresh.cpp`; ported to Rust as a pure value
+//! the window asks.
+//!
 //! The process table's smooth refresh (upstream's `src/smooth_refresh.cpp`,
 //! the setting `smooth-refresh`): where the System Monitor's own share of
 //! the processors stays above a fifth, the table is made less often, by a

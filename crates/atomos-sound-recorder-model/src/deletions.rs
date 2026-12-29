@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/window.ts`; ported to Rust, each deletion pending under a number of
+//! its own.
+//!
 //! The deletions an undo may still take back (upstream's toasts and their
 //! `win.undo`, `src/window.ts`).
 //!

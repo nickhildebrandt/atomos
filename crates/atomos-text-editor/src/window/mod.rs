@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-window.c`, `src/editor-window-actions.c`,
+//! `src/editor-window-dnd.c`; ported to Rust, its panes the kit's utility panes and its
+//! documents the session's.
+//!
 //! The window: a header bar, the tabs of its pages, the Vim status bar, the
 //! folder it opened at the start (`crate::folder_pane`), and the visible
 //! page's properties at the end, both in the kit's utility panes
 //! (`atomos_desktop_kit::utility_pane`), beside the text, over it, or as
-//! bottom sheets, as the width asks (GNOME Text Editor 51.0's
+//! bottom sheets, as the width asks (GNOME Text Editor's
 //! `EditorWindow`, `src/editor-window.c`, `src/editor-window-actions.c`,
 //! `src/editor-window-dnd.c`).
 //!

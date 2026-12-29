@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/memmaps.cpp`, `src/openfiles.cpp`; ported to Rust as
+//! a GTK 4 subclass of one dialog for both lists.
+//!
 //! The process listing dialog's subclass: its template's children, the
 //! process and list it shows, and its reading.
 

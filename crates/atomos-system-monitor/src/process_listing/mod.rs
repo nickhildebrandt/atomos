@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/memmaps.cpp`, `src/openfiles.cpp`, `data/memmaps.ui`,
+//! `data/openfiles.ui`; ported to Rust, both windows one dialog, its list read on a worker.
+//!
 //! A list a process holds, in a dialog: its memory maps (upstream's
 //! `src/memmaps.cpp`) or its open files (`src/openfiles.cpp`). Upstream's
 //! two windows differ only in their title and columns, so here they are

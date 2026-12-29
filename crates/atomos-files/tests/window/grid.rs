@@ -7,7 +7,7 @@
 //! selection, the focus and the place kept.
 //!
 //! The places are read from the cells GTK lays out. What they are held to
-//! is the layout GNOME Files 52.alpha has, written out here as its parts
+//! is the layout GNOME Files has, written out here as its parts
 //! give it: the cell's width (`src/nautilus-grid-cell.c`), the grid's
 //! padding and the room between its columns (`src/resources/style.css`),
 //! and the twenty columns at most (`src/nautilus-grid-view.c`), in GTK's

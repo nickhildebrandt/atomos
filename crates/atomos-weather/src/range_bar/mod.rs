@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A day's temperatures on the week's scale (GNOME Weather 50.0's
+//! Follows `gnome-weather`: `src/app/thermometer.ts`; ported to Rust, its colours the stylesheet's
+//! and hidden from the accessibility tree.
+//!
+//! A day's temperatures on the week's scale (GNOME Weather's
 //! `WeatherThermometer`, `src/app/thermometer.ts`): a track as wide as the
 //! row gives it, and on it a bar from the day's low to its high, coloured
 //! from the cold of the week's lowest to the warmth of its highest.

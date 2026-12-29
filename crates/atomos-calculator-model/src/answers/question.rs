@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A question to the answers helper: an expression the person typed into
 //! the shell's search, and the radix of their locale, which the helper,
 //! confined, cannot read. One datagram: the radix, a line feed, and the

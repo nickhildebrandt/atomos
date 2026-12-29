@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`; ported to Rust as a list model's
+//! item in place of a `GtkListStore` row.
+//!
 //! The list row's subclass.
 
 use std::cell::{Cell, RefCell};

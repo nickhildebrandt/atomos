@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The search bar: search and replace in a page's view (GNOME Text Editor
-//! 51.0's `EditorSearchBar`, `src/editor-search-bar.c`).
+//! Follows `gnome-text-editor`: `src/editor-search-bar.c`; ported to Rust, moves made once the
+//! buffer is scanned, the selection escaped and the search's tag and handlers its own.
+//!
+//! The search bar: search and replace in a page's view (GNOME Text
+//! Editor's `EditorSearchBar`, `src/editor-search-bar.c`).
 //!
 //! The page holds the bar in a revealer, [`SearchBar::attach`]es its view
 //! once, calls [`SearchBar::begin`] whenever the person asks to search or

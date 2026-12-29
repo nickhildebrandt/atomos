@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a page shows, without a screen: its groups of rows, each row's
 //! title, subtitle and kind (decision 0217).
 //!

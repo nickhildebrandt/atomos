@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-init.c`; ported to Rust, a file told by the magic numbers
+//! of its compression and its container first, by its name only where they say nothing.
+//!
 //! An archive's format, told by its content: the magic numbers of its
 //! compression and of its container, read from its first bytes and, after
 //! a compression, from the first bytes of what it holds; by the name the

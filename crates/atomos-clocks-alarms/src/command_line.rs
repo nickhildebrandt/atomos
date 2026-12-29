@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The alarm service's command line, `atomos-clocks-alarms`: no word of
 //! its own, read by its tree in `atomos-arguments`' model before GLib or
 //! anything else starts (the owner, 2026-12-23, D-20261223-0659-4), so

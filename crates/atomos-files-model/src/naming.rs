@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-filename-validator.c`, `src/nautilus-rename-file-popover.c`,
+//! `src/nautilus-filename-utilities.c`; ported to Rust.
+//!
 //! A name a person types for a rename or a new folder: whether Files takes
 //! it, what it says about it, and which part of a name a rename selects.
 //!
-//! [`judge`] ports `src/nautilus-filename-validator.c` of GNOME Files 52:
+//! [`judge`] ports `src/nautilus-filename-validator.c` of GNOME Files:
 //! the typed text is stripped of leading and trailing white space
 //! (`nautilus_filename_strip`, `g_unichar_isspace`), then refused, in this
 //! order, when it is empty (without a word), holds a slash, is `.` or `..`,

@@ -7,7 +7,7 @@ offscreen: [The formats, From a terminal]
 # Archive Manager
 
 Archive Manager opens archives, shows what they hold, extracts their files,
-and makes and changes archives. It is File Roller 44.8, GNOME's app for
+and makes and changes archives. It is File Roller, GNOME's app for
 archives, rewritten in Rust. Where File Roller ran other programs for each
 format, Archive Manager reads and writes every format it knows itself, so
 it serves the same formats on every machine.

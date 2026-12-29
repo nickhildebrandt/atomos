@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Weather 50.0's settings schema (data/org.gnome.Weather.gschema.xml),
+<!-- Ported from GNOME Weather's settings schema (data/org.gnome.Weather.gschema.xml),
      the places kept by identifier (the porting specification, section 4). -->
 <schemalist>
   <enum id="de.ts13.atomos.Weather.View">

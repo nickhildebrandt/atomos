@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-search-entry.c`; ported to Rust, a search without
+//! a match said in text and by the `Invalid` state, not by colour alone.
+//!
 //! The search entry: the text searched for, and inside it which match the
-//! selection is of how many (GNOME Text Editor 51.0's `EditorSearchEntry`,
+//! selection is of how many (GNOME Text Editor's `EditorSearchEntry`,
 //! `src/editor-search-entry.c`).
 //!
 //! It looks like an entry and holds a `GtkText` of its own, so that the

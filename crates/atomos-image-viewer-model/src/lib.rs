@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Image Viewer's model, without a screen: what the Image Viewer's
 //! view mode and its photo editor decide without GTK, as values and pure
 //! functions the program asks, each tested without a display.

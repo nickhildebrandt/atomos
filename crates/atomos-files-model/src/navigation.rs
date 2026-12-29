@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window-slot.c`, `src/nautilus-window.c`; ported to Rust, at
+//! most a bounded number of places kept before and after.
+//!
 //! Where a tab has been: the place it shows, the places before it that
-//! Back walks and the places after it that Forward walks (GNOME Files
-//! 52.alpha's back and forward lists, `src/nautilus-window-slot.c`), kept
+//! Back walks and the places after it that Forward walks (GNOME
+//! Files's back and forward lists, `src/nautilus-window-slot.c`), kept
 //! whole when the tab is closed, to open again with it
 //! (`NautilusNavigationState`, `src/nautilus-window.c`; the window keeps
 //! the closed tabs by the kit's one policy, `atomos_desktop_kit::tabs`).

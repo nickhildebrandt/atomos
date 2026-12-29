@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The Clocks' engine, without a screen: GNOME Clocks 51.0's world clocks,
+//! atomos's own.
+//!
+//! The Clocks' engine, without a screen: GNOME Clocks' world clocks,
 //! times, alarms, timers and stopwatch ported to Rust, every place's time
 //! computed over the system's tz database. The places and the sun are
 //! those of `atomos-places`, which the Weather reads too (decision 0206).

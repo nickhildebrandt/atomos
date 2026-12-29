@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/camera.rs`; ported to Rust, played by a pipeline of the base
+//! and good plugins.
+//!
 //! The shutter's sound: upstream's `camera-shutter.wav`
 //! (`data/resources/sounds/`, played by `gtk::MediaFile` in
 //! `src/widgets/camera.rs`), played where the person keeps the setting on

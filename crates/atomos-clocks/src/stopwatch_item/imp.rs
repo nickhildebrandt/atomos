@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`; ported to Rust as gtk-rs's subclass, an
+//! item for each of several stopwatches.
+//!
 //! The stopwatch item's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

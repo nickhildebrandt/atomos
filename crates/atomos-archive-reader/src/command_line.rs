@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The archive reader's command line, `atomos-archive-reader`: no word of
 //! its own, read by its tree in `atomos-arguments`' model before it takes
 //! a descriptor (the owner, 2026-12-23, D-20261223-0659-4), so that

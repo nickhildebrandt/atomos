@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/application.ts`; ported to Rust, the recordings in the folder the
+//! preferences choose and each directory made when it is needed.
+//!
 //! Where the Sound Recorder keeps its files: the recordings, in the folder
 //! the preferences choose -- `Recordings` in the person's music directory
 //! by default ([`crate::settings::recordings_folder`]) -- and their

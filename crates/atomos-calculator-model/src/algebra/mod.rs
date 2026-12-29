@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Calculator's algebra: what is asked of Giac, the computer algebra
 //! system that runs in a helper process of its own (decision 0204), and
 //! what its answers are read as.

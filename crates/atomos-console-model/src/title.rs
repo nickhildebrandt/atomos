@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The title a program gives its terminal, read before a tab or the window
 //! shows it.
 //!

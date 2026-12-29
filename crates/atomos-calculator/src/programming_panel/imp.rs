@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-programming.vala`; ported to Rust, the bits computed
+//! in the equation.
+//!
 //! The programming panel's subclass.
 
 use std::cell::{OnceCell, RefCell};

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/name.c`; a name's owner replaced in one update and its signals
+//! in that order, read and rewritten, no line translated, the routing around it atomos's own.
+//!
 //! The broker: the bus's connections, their names, their match rules and
 //! the replies they owe, and every message routed -- without a socket of
 //! its own. What a connection sent is handed in as bytes and descriptors

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-conversion.vala`; ported to Rust, without the
+//! exchange rates' details.
+//!
 //! The conversion panel's subclass.
 
 #![expect(

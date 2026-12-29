@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A request polkitd makes of the agent: `BeginAuthentication`'s arguments
 //! (`org.freedesktop.PolicyKit1.AuthenticationAgent`), bounded and judged
 //! before anything of it is shown or written to the helper.

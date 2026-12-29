@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-tab.c`, `src/kgx-simple-tab.c`, `src/kgx-terminal.c`; ported to
+//! Rust, what a program writes read by the model first, the status asked on a change.
+//!
 //! A tab: one terminal, the shell the host's service started for it, and
 //! what the tab shows of them (upstream's `KgxTab`, `KgxSimpleTab` and
 //! `KgxTerminal`, `src/kgx-tab.c`, `src/kgx-simple-tab.c`,

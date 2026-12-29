@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- The window switcher: gnome-shell's AppSwitcherPopup (js/ui/altTab.js,
-     js/ui/switcherPopup.js, main at 9f080c59): a rounded dark box of the
+     js/ui/switcherPopup.js): a rounded dark box of the
      apps' icons, each named under it, the chosen one highlighted. -->
 <interface domain="atomos-shell">
   <template class="AtomosShellSwitcher" parent="GtkWindow">

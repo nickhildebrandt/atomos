@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/gallery_button.rs`; ported to Rust, the frame scaled to
+//! cover the button and cut to it.
+//!
 //! The last capture's thumbnail in the gallery's round button (upstream's
 //! `src/widgets/gallery_button.rs` and its `.gallerybutton` style): the
 //! middle of the frame a capture began with, scaled so that it covers the

@@ -1,4 +1,4 @@
-# WallClock.format_time of GNOME Clocks 51.0, src/utils.vala:174-193, in the C locale's English (AM, PM).
+# WallClock.format_time of GNOME Clocks, src/utils.vala:174-193, in the C locale's English (AM, PM).
 # expected is strftime's text before upstream's replacements; the test replaces every ':' by U+200E U+2236, and in the 12-hour format every space by U+2009, as utils.vala:186-190 do.
 # line	hour	minute	second	format	seconds	expected
 180	0	0	0	24	no	00:00

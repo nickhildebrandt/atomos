@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The page of a panel whose owning service has no interface yet
 //! ([`Availability::Waits`]): its icon and name, and a sentence that says
 //! it is not available yet -- listed where GNOME lists it, so that a person

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The actions apps offer on the file shown, in the Text Editor's main menu
 //! (decision 0329, rulebook R23.17): the app that shows a file offers what
 //! Files offers for it. The catalogue of the installed apps' declarations

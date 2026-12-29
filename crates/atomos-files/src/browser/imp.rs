@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window-slot.c`,
+//! `src/nautilus-directory.c`, `src/nautilus-search-engine.c`; ported to Rust
+//! as the tab's view model's subclass.
+//!
 //! The browser's subclass.
 
 use std::cell::{Cell, RefCell};

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/math-function-popover.blp. -->
+<!-- Converted from GNOME Calculator's src/ui/math-function-popover.blp. -->
 <interface domain="atomos-calculator">
   <requires lib="gtk" version="4.18"/>
   <template class="AtomosCalculatorFunctionPopover" parent="GtkPopover">

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The polkit authentication agent of the atomos Desktop (decision 0244):
-//! GNOME Shell's agent (`js/ui/components/polkitAgent.js`, `main`) as a
+//! GNOME Shell's agent (`js/ui/components/polkitAgent.js`) as a
 //! program of its own, which the compositor starts in the person's session
 //! as the role of its trusted prompt.
 //!

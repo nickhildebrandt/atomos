@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The units the Console and its host service hold each other to, as the
 //! desktop's rulebook asks of a privileged D-Bus method's caller (R22.35):
 //! the unit a process runs in -- the service by the control group of the

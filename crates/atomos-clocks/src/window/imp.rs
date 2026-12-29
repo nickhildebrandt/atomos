@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/window.vala`, `data/ui/window.ui`, `src/header-bar.vala`,
+//! `data/ui/header-bar.ui`; ported to Rust as gtk-rs's subclass, the header bar folded into
+//! the window's template.
+//!
 //! The window's subclass.
 
 #![expect(

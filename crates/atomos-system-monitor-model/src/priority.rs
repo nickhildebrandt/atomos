@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/util.cpp`; ported to Rust, the words untranslated.
+//!
 //! A process's priority as a person reads it: its nice value in upstream's
 //! five words (`src/util.cpp`, `get_nice_level`), which the Priority column
 //! and a process's properties show.

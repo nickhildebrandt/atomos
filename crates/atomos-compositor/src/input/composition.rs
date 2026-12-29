@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The one composer of the seat: the text a key types after dead keys, the
 //! compose key and Unicode entry, composed once in the compositor for
 //! every client that reads keys by `atomos_keys_v1` -- what GTK's

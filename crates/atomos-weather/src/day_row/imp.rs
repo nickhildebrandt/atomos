@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/dailyForecast.ts`, `data/day-entry.ui`; ported to Rust as the
+//! template's subclass.
+//!
 //! The day row's subclass.
 
 use std::cell::RefCell;
