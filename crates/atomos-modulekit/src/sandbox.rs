@@ -16,7 +16,7 @@
 //! and nothing else**: §15.5 grants the one dpkg, §15.11 the other a
 //! recipe's fixed commands over a verified source, in an environment of its
 //! own ([`crate::facility`], [decision 0056]), and §15.18 the build's end
-//! the image's seven cache builders ([`Cache`]), once, over the finished
+//! the image's six cache builders ([`Cache`]), once, over the finished
 //! tree. A module that wanted to run a program would be another exception,
 //! argued on its own. They run in sandboxes of two shapes: [`Sandbox::run`]
 //! and [`Sandbox::ask`] in the package path's, which maps a range of
@@ -40,7 +40,7 @@
 //!   atomos built, laid by the step at its own place; or an audit;
 //! - `dyn Sandbox::caches`, the image's own cache builders, the closed set
 //!   of [`Cache`], called by their step alone ([`Cache::made`]), which is
-//!   given the finished tree and names no program: each of the seven the
+//!   given the finished tree and names no program: each of the six the
 //!   tree holds runs from its path in the tree, with the arguments the
 //!   type fixes, and a path none of those that ran declares stops the
 //!   build;
@@ -105,13 +105,14 @@ pub enum Holder {
 }
 
 /// The image's cache builders, the closed set of §15.18 (Q-664,
-/// D-20261224-1427): these seven programs and no other, each the image's
-/// own by its path, run once at the build's end over the finished tree at
-/// the times it ships with, so that every cache an install builds names
-/// the tree the image ships -- not the tree as it stood when a package's
-/// trigger ran, before later packages and atomos's own files, and not
-/// fontconfig's, which its own cleaning deleted again under the build's
-/// `SOURCE_DATE_EPOCH`. An eighth takes a new word of the owner's.
+/// D-20261224-1427, shrunk by decision 0393: shared-mime-info's database
+/// is the build's own, `atomos_mime`'s): these six programs and no other,
+/// each the image's own by its path, run once at the build's end over the
+/// finished tree at the times it ships with, so that every cache an install
+/// builds names the tree the image ships -- not the tree as it stood when a
+/// package's trigger ran, before later packages and atomos's own files, and
+/// not fontconfig's, which its own cleaning deleted again under the build's
+/// `SOURCE_DATE_EPOCH`. A seventh takes a new word of the owner's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Cache {
     /// The dynamic linker's cache, `/etc/ld.so.cache`, by `ldconfig`: first,
@@ -128,8 +129,6 @@ pub enum Cache {
     Schemas,
     /// GIO's index of its modules, by `gio-querymodules`.
     GioModules,
-    /// shared-mime-info's database of the types, by `update-mime-database`.
-    MimeTypes,
     /// gdk-pixbuf's index of its image loaders, by
     /// `gdk-pixbuf-query-loaders`.
     PixbufLoaders,
@@ -162,14 +161,13 @@ pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
 pub const CACHES_ROOM: Room = Room::mebibytes(64, 4096);
 
 impl Cache {
-    /// The seven, in the order they run.
-    pub const ALL: [Self; 7] = [
+    /// The six, in the order they run.
+    pub const ALL: [Self; 6] = [
         Self::Libraries,
         Self::Fonts,
         Self::Icons,
         Self::Schemas,
         Self::GioModules,
-        Self::MimeTypes,
         Self::PixbufLoaders,
     ];
 
@@ -183,7 +181,6 @@ impl Cache {
             Self::Icons => "/usr/bin/gtk4-update-icon-cache",
             Self::Schemas => "/usr/lib/x86_64-linux-gnu/glib-2.0/glib-compile-schemas",
             Self::GioModules => "/usr/lib/x86_64-linux-gnu/glib-2.0/gio-querymodules",
-            Self::MimeTypes => "/usr/bin/update-mime-database",
             Self::PixbufLoaders => {
                 "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders"
             }
@@ -200,7 +197,6 @@ impl Cache {
             Self::Icons => ICON_THEMES,
             Self::Schemas => "/usr/share/glib-2.0/schemas",
             Self::GioModules => GIO_MODULES,
-            Self::MimeTypes => "/usr/share/mime/packages",
             Self::PixbufLoaders => "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders",
         }
     }
@@ -248,7 +244,6 @@ impl Cache {
                 .map(|theme| with(&["--force", "--quiet", theme]))
                 .collect(),
             Self::Schemas | Self::GioModules => vec![with(&[self.source()])],
-            Self::MimeTypes => vec![with(&["/usr/share/mime"])],
             // Its default directory of loaders, and its default index.
             Self::PixbufLoaders => vec![with(&["--update-cache"])],
         }
@@ -269,10 +264,6 @@ impl Cache {
                 .is_some_and(|theme| !theme.is_empty() && !theme.contains('/')),
             Self::Schemas => path == "usr/share/glib-2.0/schemas/gschemas.compiled",
             Self::GioModules => path == format!("{}/giomodule.cache", &GIO_MODULES[1..]),
-            // The database: every file but the packages' own definitions.
-            Self::MimeTypes => {
-                path.starts_with("usr/share/mime/") && !path.starts_with("usr/share/mime/packages/")
-            }
             Self::PixbufLoaders => path == format!("{}/loaders.cache", &PIXBUF_LOADERS[1..]),
         }
     }
@@ -283,7 +274,7 @@ impl Cache {
     /// no program -- each program's path in the tree and its arguments are this
     /// type's, and the owner table holds the step to the engine's stage that
     /// makes the image's caches (`ci/owners.tsv`, CONTRIBUTING §7a rule 17), so
-    /// that what runs is the finished image's own builders. Each of the seven
+    /// that what runs is the finished image's own builders. Each of the six
     /// that [runs in](Cache::runs_in) the tree runs once, in order, with
     /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the tree
     /// at the times it ships with ([`Grant::at_shipped_times`]), and the tree
@@ -1154,7 +1145,7 @@ mod tests {
         }
     }
 
-    /// Verifies: the build's end runs each of the seven cache builders the
+    /// Verifies: the build's end runs each of the six cache builders the
     /// image holds, once, in order, by its path in the image with the
     /// arguments its type fixes -- the icons' for each theme -- under the
     /// cache builders' grant, at the shipped times, dated, and nothing
@@ -1192,7 +1183,6 @@ mod tests {
                         "/usr/lib/x86_64-linux-gnu/glib-2.0/gio-querymodules \
                          /usr/lib/x86_64-linux-gnu/gio/modules"
                     ),
-                    words("/usr/bin/update-mime-database /usr/share/mime"),
                     words(
                         "/usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/gdk-pixbuf-query-loaders \
                          --update-cache"
@@ -1243,13 +1233,15 @@ mod tests {
         );
     }
 
-    /// Verifies: the set is closed at exactly the seven programs the owner
-    /// granted, each by its path in the image, never from a `PATH`.
-    /// Technique: specification-based, the whole set. Oracle: Q-664 and
-    /// D-20261224-1427, the seven by name -- `gtk-update-icon-cache` as
-    /// GTK 4 names it.
+    /// Verifies: the set is closed at exactly the six programs the owner
+    /// granted and decision 0393 kept, each by its path in the image, never
+    /// from a `PATH`. Technique: specification-based, the whole set.
+    /// Oracle: Q-664 and D-20261224-1427, the seven by name --
+    /// `gtk-update-icon-cache` as GTK 4 names it -- less
+    /// `update-mime-database`, whose database the build writes itself
+    /// (decision 0393).
     #[test]
-    fn the_cache_builders_are_exactly_the_seven_the_owner_granted() {
+    fn the_cache_builders_are_exactly_the_six_the_owner_granted() {
         let names: Vec<&str> = Cache::ALL
             .iter()
             .map(|cache| {
@@ -1266,7 +1258,6 @@ mod tests {
                 "gtk4-update-icon-cache",
                 "glib-compile-schemas",
                 "gio-querymodules",
-                "update-mime-database",
                 "gdk-pixbuf-query-loaders",
             ]
         );
@@ -1295,13 +1286,13 @@ mod tests {
                 .is_empty()
         );
         let mut image = Rootfs::new();
-        // fontconfig's program without fonts; fonts without update-mime-database's
-        // program; the linker's program and its configuration.
+        // fontconfig's program without fonts; schemas without their
+        // compiler; the linker's program and its configuration.
         image
             .write(Cache::Fonts.program(), b"a program", 0o755)
             .expect("written");
         image
-            .write("/usr/share/mime/packages/a.xml", b"<a/>", 0o644)
+            .write("/usr/share/glib-2.0/schemas/a.gschema.xml", b"<a/>", 0o644)
             .expect("written");
         image
             .write(Cache::Libraries.program(), b"a program", 0o755)
@@ -1310,7 +1301,7 @@ mod tests {
             .write(Cache::Libraries.source(), b"", 0o644)
             .expect("written");
         assert!(!Cache::Fonts.runs_in(&image));
-        assert!(!Cache::MimeTypes.runs_in(&image));
+        assert!(!Cache::Schemas.runs_in(&image));
         assert_eq!(
             sandbox.caches(&mut image, None).expect("ran"),
             [Cache::Libraries]
@@ -1328,7 +1319,7 @@ mod tests {
     /// output as Debian's triggers name it.
     #[test]
     fn each_cache_builder_declares_the_paths_it_writes_and_no_other() {
-        let table: [(Cache, &[&str], &[&str]); 7] = [
+        let table: [(Cache, &[&str], &[&str]); 6] = [
             (
                 Cache::Libraries,
                 &["etc/ld.so.cache", "var/cache/ldconfig/aux-cache"],
@@ -1371,14 +1362,6 @@ mod tests {
                 Cache::GioModules,
                 &["usr/lib/x86_64-linux-gnu/gio/modules/giomodule.cache"],
                 &["usr/lib/x86_64-linux-gnu/gio/modules/libdconfsettings.so"],
-            ),
-            (
-                Cache::MimeTypes,
-                &["usr/share/mime/mime.cache", "usr/share/mime/text/plain.xml"],
-                &[
-                    "usr/share/mime/packages/freedesktop.org.xml",
-                    "usr/share/mimeinfo",
-                ],
             ),
             (
                 Cache::PixbufLoaders,

@@ -792,6 +792,32 @@ fn declared(text: &str, taken: &str) -> Result<Element<Space>, Error> {
     atomos_xml::read_declared(text.as_bytes(), &LARGE, taken)
 }
 
+/// Verifies: XML 1.0 section 3.3.3 and Namespaces in XML 1.0 section
+/// 6.3: a value whose attribute the internal subset declares of a type
+/// other than CDATA is normalised further, a namespace's among them,
+/// so that two prefixes bound to one namespace after it make one
+/// attribute given twice (the W3C suite's rmt-ns10-012). Technique:
+/// equivalence classes of the declared type. Oracle: the
+/// specifications' rules.
+#[test]
+fn a_value_declared_of_a_token_type_is_normalised_further() {
+    let subset = "<!DOCTYPE a [<!ATTLIST a xmlns:p NMTOKEN #IMPLIED \
+                  xmlns:q CDATA #IMPLIED t NMTOKENS #IMPLIED u CDATA #IMPLIED>]>";
+    let twice = format!("{subset}<a xmlns:p=' urn:x ' xmlns:q='urn:x'><b p:c='1' q:c='2'/></a>");
+    let error = declared(&twice, "a").expect_err("refused");
+    assert!(matches!(error.why, Invalid::Repeated(ref name) if name == "c"));
+    let apart = format!("{subset}<a xmlns:p='urn:x' xmlns:q=' urn:x '><b p:c='1' q:c='2'/></a>");
+    declared(&apart, "a").expect("a CDATA value keeps its spaces");
+    let values = format!("{subset}<a t='  x   y ' u=' x  y '/>");
+    let root = declared(&values, "a").expect("read");
+    let values: Vec<_> = root
+        .attributes
+        .iter()
+        .map(|attribute| attribute.value.as_str())
+        .collect();
+    assert_eq!(values, ["x y", " x  y "]);
+}
+
 /// What [`declared`] refuses `text` for, where it names the place `at`.
 fn refused_declared(text: &str, taken: &str, at: (u64, u64)) -> Invalid {
     let error = declared(text, taken)
@@ -836,11 +862,27 @@ fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_tak
     }
     let with_xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{POLKIT}\n<policyconfig/>");
     assert!(declared(&with_xml, "policyconfig").is_ok());
-    // An internal subset declares entities: refused whatever its type, at
-    // the declaration.
+    // An internal subset of element types and attribute lists, with
+    // comments between them, as shared-mime-info's definitions carry it:
+    // read, its defaults not applied.
+    for subset in [
+        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+        "<!DOCTYPE policyconfig[]>",
+        "<!DOCTYPE policyconfig [\n<!ELEMENT policyconfig (action)*>\n<!-- a > b -->\
+         <!ATTLIST policyconfig v CDATA \"a > b ]\" w CDATA '50%'>\n] >",
+    ] {
+        let root = taken(subset)
+            .unwrap_or_else(|error| panic!("{subset}: {}", atomos_error::said(&error)));
+        assert!(root.attributes.is_empty(), "{subset}");
+    }
+    // An internal subset that declares an entity or a notation, refers to
+    // a parameter entity, holds a processing instruction, or is not ended:
+    // refused whatever its type, at the declaration.
     for subset in [
         "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
-        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+        "<!DOCTYPE policyconfig [<!NOTATION n SYSTEM \"n\">]>",
+        "<!DOCTYPE policyconfig [<!ELEMENT policyconfig %content;>]>",
+        "<!DOCTYPE policyconfig [<?p i?>]>",
     ] {
         let text = format!("{subset}<policyconfig/>");
         assert!(

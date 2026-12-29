@@ -1,14 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A document read by `atomos-xml`, atomos's one XML reader, from anyone --
-//! a scanner's answer, a project file's layer stack or drawing (§7: every
-//! parser boundary): its bounds, its namespaces, its references and its
-//! characters, through the tokeniser adopted from quick-xml; and again as a
-//! document that may declare its type, as polkit's policies do. The reading
-//! ends in a tree or a refusal, never in a panic; a document read is UTF-8
-//! throughout, a tree read holds no element, attribute, text or comment
-//! beyond the bounds it was read under, and every element and every refusal
-//! is placed within the text, by a line and a column from one.
+//! a scanner's answer, a project file's layer stack or drawing, a package's
+//! definitions of MIME types (§7: every parser boundary): its bounds, its
+//! namespaces, its references and its characters, through the tokeniser
+//! adopted from quick-xml; and again as a document that may declare its
+//! type, as polkit's policies and the MIME definitions do, its internal
+//! subset's declarations of element types and attribute lists skipped. The
+//! reading ends in a tree or a refusal, never in a panic; a document read
+//! is UTF-8 throughout, a tree read holds no element, attribute, text or
+//! comment beyond the bounds it was read under, and every element and
+//! every refusal is placed within the text, by a line and a column from
+//! one.
 //!
 //! Checksums: none.
 
@@ -81,8 +84,10 @@ fn placed(element: &Element<Space>, data: &[u8]) -> bool {
 const TAKEN: &str = "a";
 
 /// One run: the bytes read, as a document that declares no type and as
-/// one that may declare its type `a`; a tree read held to its bounds and
-/// its places, a refusal to its place.
+/// one that may declare its type `a` -- by an external identifier, or with
+/// an internal subset whose declarations of element types and attribute
+/// lists are skipped -- each tree read held to its bounds and its places,
+/// each refusal to its place.
 fn exercise(data: &[u8]) {
     held(data, atomos_xml::read(data, &BOUNDS));
     held(data, atomos_xml::read_declared(data, &BOUNDS, TAKEN));
