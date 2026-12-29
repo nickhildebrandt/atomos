@@ -4,9 +4,10 @@
 //! dpkg's status file, the packages installed; `/proc/meminfo`, the total
 //! memory; and `/proc/self/cgroup`, the control group whose limits bound
 //! it; and a program that must be linked statically, read for its ELF
-//! headers; and what the bench reads beside each run (roadmap M15.49): a
-//! run's `/proc/<pid>/stat`, its own and its children's processor time,
+//! headers; and what the bench reads beside each run (roadmap M15.49):
 //! `/proc/stat`'s busy time and `/proc/loadavg`'s one-minute average; and
+//! of the machine for its record (roadmap M15.147): `/proc/cpuinfo`'s
+//! processor and count; and
 //! what the preflight traces the oracle groups' programs through (roadmap
 //! M0.250): dpkg's status with each package's relationships, its file
 //! lists and the alternatives' records, read with the groups of
@@ -19,7 +20,8 @@
 //! memory is whole kibibytes, a group's limit is read under the root alone
 //! -- one that does not exist here, so that none is found --, a program is
 //! linked dynamically only where its header is an ELF header, a time or a
-//! load is a finite number not below nought, and every need the tracing
+//! load is a finite number not below nought, the processors counted are no
+//! more than the lines, and every need the tracing
 //! names is named with why and the groups that need it, however its links
 //! loop.
 //!
@@ -27,7 +29,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_ci::bench::host::{busy_of, load_of, own_of};
+use atomos_ci::bench::host::{busy_of, load_of, processors_of};
 use atomos_ci::machine::{group_limit, total_memory};
 use atomos_ci::model::Stage;
 use atomos_ci::oracle_tools::{Look, undeclared};
@@ -81,9 +83,14 @@ fn exercise(data: &[u8]) {
         assert_eq!(memory % 1024, 0, "whole kibibytes");
     }
     assert_eq!(group_limit(Path::new(NO_ROOT), &text), None);
-    for read in [own_of(&text), busy_of(&text)].into_iter().flatten() {
-        assert!(read.is_finite() && read >= 0.0, "a count of ticks: {read}");
+    if let Some(busy) = busy_of(&text) {
+        assert!(busy.is_finite() && busy >= 0.0, "a count of ticks: {busy}");
     }
+    let (_, processors) = processors_of(&text);
+    assert!(
+        processors <= text.lines().count(),
+        "a processor a line at most"
+    );
     if let Some(load) = load_of(&text) {
         assert!(!load.is_nan(), "a load average is a number");
     }
