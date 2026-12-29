@@ -683,7 +683,7 @@ fn recorded(path: &Path, root: &Root) -> Result<(), Error> {
 
 /// The name of the file `root` is kept in: FNV-1a's 128 bits over its
 /// anchor's line and the digest of what its file holds, in hexadecimal,
-/// by the workspace's one FNV-1a (atomos-crc's). Not a secret and not a
+/// by the workspace's one FNV-1a (atomos-checksum's). Not a secret and not a
 /// defence -- the file says its anchor whole -- only a name a path of any
 /// length fits in.
 fn file_name(root: &Root) -> String {
@@ -692,7 +692,7 @@ fn file_name(root: &Root) -> String {
         said.push(' ');
         said.push_str(&hex::encode(identity.digest));
     }
-    let hash = atomos_crc::fnv::hash128(said.as_bytes(), atomos_crc::fnv::START128);
+    let hash = atomos_checksum::fnv::hash128(said.as_bytes(), atomos_checksum::fnv::START128);
     format!("{hash:032x}")
 }
 
