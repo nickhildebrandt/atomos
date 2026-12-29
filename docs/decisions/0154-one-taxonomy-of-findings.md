@@ -263,3 +263,20 @@ table against the entries.
 > acknowledged would have let the id pass to another account with the next
 > version that changed who holds it. No held finding is known from the tree
 > alone any more.
+
+> **Amended 2026-12-29** (roadmap M3.169, block conflictfindings; decision
+> [0276](0276-conflicts-one-judgement-over-claimed-objects.md), CD-F1 (a)):
+> two held findings are known from the tree again, the conflicts the build
+> alone sees -- [`conflict-displacement`](../warnings/conflict-displacement.md),
+> a file a module of atomos writes that a copy takes over (`replaces_atomos`),
+> atomos's component standing down for the person's, and
+> [`conflict-unknown`](../warnings/conflict-unknown.md) -- each acknowledged
+> in the machine's file, bound to the digest of its facts, as every held
+> finding is. A take-over of a file of the locked core is the refused
+> [`contradiction`](../warnings/contradiction.md), which the build raises
+> from its tree too. `conflict-displacement` is raised from the file as
+> well, where what displaces is written there: a filesystem the file mounts
+> below one the kernel mounts fresh at every boot (`/tmp`, `/run`), which
+> `validate` holds; an acknowledgement of a take-over, which the file alone
+> cannot raise, is left to the build, as every one of a finding known from
+> the tree.

@@ -379,7 +379,8 @@ fn there_is_a_way_in(path: &str, config: &Config, access: &WireGuard) -> Result<
 /// rule ([`Port::overlaps`]): an access binds its UDP port on every address
 /// of both families. A query over the judgement ([`super::claims`]): the
 /// access's claim on its port contradicts another's, or a program's behind
-/// atomos's openings.
+/// atomos's openings, said by its [`crate::conflicts::Conflict`] as every
+/// command says it.
 fn one_access_a_port(
     path: &str,
     config: &Config,
@@ -393,58 +394,50 @@ fn one_access_a_port(
             .map_or_else(|| location(&access.network), location)
     };
     for (index, access) in config.wireguard.iter().enumerate() {
-        let met: Vec<&Holder<'_>> = judged
+        let met: Vec<_> = judged
             .contradicting(&Holder::Access(index, access))
-            .map(|(other, _)| other)
             .collect();
-        let earlier = met.iter().find_map(|other| match other {
-            Holder::Access(before, earlier) if *before < index => Some(*earlier),
+        let earlier = met.iter().find_map(|(other, finding)| match other {
+            Holder::Access(before, earlier) if *before < index => Some((*earlier, *finding)),
             _ => None,
         });
-        if let Some(earlier) = earlier {
-            return Err(Contradiction {
-                path: path.to_owned(),
-                problem: format!(
-                    "the accesses to {:?} and {:?} both answer on port {}",
-                    earlier.network.value,
-                    access.network.value,
-                    access.port_or_default()
-                ),
-                primary: anchor(at(access), "wireguard.port", "this one"),
-                related: vec![anchor(at(earlier), "wireguard.port", "and this one")],
-                remedy: "give each access a port of its own — 51820 is WireGuard's own, and the \
-                         next is as good"
-                    .to_owned(),
-            }
-            .at());
+        if let Some((earlier, finding)) = earlier {
+            return Err(super::claims::refused(
+                path,
+                &judged.conflict(config, finding),
+                anchor(at(access), "wireguard.port", "this one"),
+                vec![anchor(at(earlier), "wireguard.port", "and this one")],
+                "give each access a port of its own — 51820 is WireGuard's own, and the next is \
+                 as good",
+            ));
         }
         let port = Port::udp(access.port_or_default());
-        let Some(opening) = judged.openings.iter().find(|opening| {
-            met.iter().any(|holder| {
-                matches!(holder, Holder::Opening(program) if *program == super::claims::program(opening.of()))
-            }) && Port {
-                protocol: opening.protocol(),
-                number: opening.port(),
-            }
-            .overlaps(port)
+        let Some((opening, finding)) = judged.openings.iter().find_map(|opening| {
+            met.iter()
+                .find(|(holder, _)| {
+                    matches!(holder, Holder::Opening(program) if *program == super::claims::program(opening.of()))
+                })
+                .filter(|_| {
+                    Port {
+                        protocol: opening.protocol(),
+                        number: opening.port(),
+                    }
+                    .overlaps(port)
+                })
+                .map(|(_, finding)| (opening, *finding))
         }) else {
             continue;
         };
-        return Err(Contradiction {
-            path: path.to_owned(),
-            problem: format!(
-                "the access to {:?} answers on {}, which {} answers on already",
-                access.network.value,
-                port.written(),
-                opening.because()
-            ),
-            primary: anchor(at(access), "wireguard.port", "this one"),
+        return Err(super::claims::refused(
+            path,
+            &judged.conflict(config, finding),
+            anchor(at(access), "wireguard.port", "this one"),
             // Where the file or the project asks for the program: a link's
             // port in the project file, the networks a resolver serves.
-            related: super::services::whose(config, opening)
+            super::services::whose(config, opening)
                 .into_iter()
                 .collect(),
-            remedy: match opening.of() {
+            &match opening.of() {
                 Of::Link(link) => format!(
                     "give the access a port of its own, or write `port:` on the link {link} in the \
                      project file: one port answers one tunnel, and the second would not start"
@@ -454,8 +447,7 @@ fn one_access_a_port(
                       and the second would not start"
                     .to_owned(),
             },
-        }
-        .at());
+        ));
     }
     Ok(())
 }

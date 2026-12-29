@@ -16,6 +16,7 @@ use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use atomos_composition::Resource;
+use atomos_config::conflicts::TakenOver;
 use atomos_gettext::Message;
 use atomos_journal::event;
 use atomos_journal::message::build::{
@@ -34,6 +35,7 @@ use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::step::{Declared, Step};
 use atomos_modulekit::written::Written;
+use atomos_objects::NormalPath;
 
 use crate::index::Catalogue;
 use crate::miss::{Miss, Outcome};
@@ -346,6 +348,13 @@ pub struct Report {
     /// step's note stands in an earlier one's place.
     pub base: Option<atomos_modulekit::base::Laid>,
 
+    /// The files of atomos's modules a step took over because the
+    /// configuration said so (`replaces_atomos`, Q-099), whether a step ran
+    /// or came from the cache, in the order they were taken: each a
+    /// conflict the build says, held until acknowledged
+    /// (`atomos_config::conflicts::of_the_build`, roadmap M3.169).
+    pub taken_over: Vec<TakenOver>,
+
     /// What of the steps' cost could not be measured, and why
     /// ([`crate::accounting::Accounting::unmeasured`]): none where
     /// everything was.
@@ -353,6 +362,20 @@ pub struct Report {
 }
 
 impl Report {
+    /// The paths `by_module` recorded as written by `step` of `module`,
+    /// each file it took over from another module kept first
+    /// ([`taken_over`]), asked before the paths become its own.
+    fn written_by(
+        &mut self,
+        (step, module): (&Step, ModuleId),
+        by_module: &BTreeSet<String>,
+        written: &mut Written,
+    ) {
+        self.taken_over
+            .extend(taken_over(step, module, by_module, written));
+        written.wrote(module, by_module);
+    }
+
     /// What a step noted, taken out of the image, after what the steps before
     /// it noted.
     ///
@@ -1379,13 +1402,10 @@ fn one_writer(
             continue;
         };
         // The one exception, and it is the configuration's to make: a step
-        // that says it takes this file over (Q-099).
-        if first == module
-            || step
-                .takes_over
-                .iter()
-                .any(|taken| taken.trim_start_matches('/') == path)
-        {
+        // that says it takes this file over (Q-099) -- a file of the system,
+        // which the build then says as a conflict ([`taken_over`]); one whose
+        // path names no file of the system is written over like any other.
+        if first == module || takes_over(step, path).is_some() {
             continue;
         }
         // A directory is not among what a module is recorded writing unless
@@ -1412,6 +1432,46 @@ fn one_writer(
         }
     }
     Ok(())
+}
+
+/// The file of the system `step` says it takes over from whoever wrote it
+/// (Q-099), where it says it takes the image's `path` over and the path
+/// names a file of the system: never a take-over said of no object, which
+/// the build could judge no conflict of.
+fn takes_over(step: &Step, path: &str) -> Option<NormalPath> {
+    step.takes_over
+        .iter()
+        .any(|taken| taken.trim_start_matches('/') == path)
+        .then(|| NormalPath::read(&format!("/{path}")).ok())
+        .flatten()
+}
+
+/// The files of other modules `step` of `module` took over, of the paths it
+/// wrote itself (`by_module`), asked before they are recorded as its: each
+/// a stand-down of atomos's module the configuration asked for, which the
+/// build says as a conflict held until acknowledged (decision 0276, CD-F1
+/// (a); roadmap M3.169).
+fn taken_over(
+    step: &Step,
+    module: ModuleId,
+    by_module: &BTreeSet<String>,
+    written: &Written,
+) -> Vec<TakenOver> {
+    by_module
+        .iter()
+        .filter_map(|path| {
+            let normal = takes_over(step, path)?;
+            let first = written.guards(path).filter(|first| *first != module)?;
+            Some(TakenOver {
+                path: normal,
+                writer: first.word().to_owned(),
+                by: step
+                    .declared
+                    .as_ref()
+                    .map(|declared| (declared.field.clone(), declared.at)),
+            })
+        })
+        .collect()
 }
 
 /// What signs the result of a step of `module`: none for a module that signs
@@ -1800,7 +1860,7 @@ pub fn stepped(
             // cache: the layer marks which of its paths the module wrote
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
-            written.wrote(module, &by_module);
+            report.written_by((step, module), &by_module, &mut written);
             report.unkept(step, noted);
             said_of_step((position, total), &step.summary, key, None);
             report.restored((step, module), by_module, (image, &record))?;
@@ -1831,7 +1891,7 @@ pub fn stepped(
             }
         };
         installed_afresh |= *installs;
-        written.wrote(module, &by_module);
+        report.written_by((step, module), &by_module, &mut written);
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
             let step = (step.summary.as_str(), module.to_string());
             let written = ((&changed, &by_module), &references);

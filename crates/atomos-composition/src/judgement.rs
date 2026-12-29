@@ -77,6 +77,17 @@ pub enum Party {
     Atomos,
 }
 
+impl Party {
+    /// Its word, as a record and a finding write it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Person => "person",
+            Self::Atomos => "atomos",
+        }
+    }
+}
+
 /// How live a claim is (decision 0276 point 3), from the least to the
 /// most.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -95,6 +106,18 @@ pub enum Liveness {
 }
 
 impl Liveness {
+    /// Its word, as a record writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Dormant => "dormant",
+            Self::Present => "present",
+            Self::AtBoot => "at-boot",
+            Self::Activatable => "activatable",
+            Self::Running => "running",
+        }
+    }
+
     /// Its stage of a written precedence: what is applied at every boot
     /// takes effect over what the tree holds; a program's start has no
     /// written order.
@@ -217,6 +240,19 @@ pub enum Outcome {
     DormantConflict,
 }
 
+impl Outcome {
+    /// Its word, as a record writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Contradiction => "contradiction",
+            Self::Displacement => "displacement",
+            Self::Unknown => "unknown",
+            Self::DormantConflict => "dormant-conflict",
+        }
+    }
+}
+
 /// A way out of a finding (decision 0276 point 8).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Resolution {
@@ -232,6 +268,20 @@ pub enum Resolution {
     /// Acknowledge what is held: a displacement of atomos's component, or
     /// an unknown.
     Acknowledge,
+}
+
+impl Resolution {
+    /// Its word, as a record writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::GiveUp => "give-up",
+            Self::Rebind => "rebind",
+            Self::StandDown => "stand-down",
+            Self::Share => "share",
+            Self::Acknowledge => "acknowledge",
+        }
+    }
 }
 
 /// One root cause: an outcome between two holders, with every pair of
