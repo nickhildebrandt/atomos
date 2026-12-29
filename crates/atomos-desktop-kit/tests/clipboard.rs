@@ -18,6 +18,8 @@
 
 #[path = "common/app.rs"]
 mod app;
+#[path = "common/line.rs"]
+mod line;
 
 use std::process::ExitCode;
 
@@ -54,6 +56,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// The password the entries hold.

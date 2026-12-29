@@ -261,6 +261,29 @@ static CONFORMING: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    command_line: &LINE,
+};
+
+/// The conforming app's command line: the program alone, as its desktop
+/// entry starts it.
+static LINE: atomos_arguments::Program = atomos_arguments::Program {
+    root: &ROOT,
+    usage: atomos_arguments::USAGE.status,
+    exits: &[
+        &atomos_arguments::SUCCESS,
+        &atomos_arguments::FAILURE,
+        &atomos_arguments::USAGE,
+    ],
+};
+
+/// The conforming app's program, in its command line's tree.
+static ROOT: atomos_arguments::Command = atomos_arguments::Command {
+    exits: &[
+        &atomos_arguments::SUCCESS,
+        &atomos_arguments::FAILURE,
+        &atomos_arguments::USAGE,
+    ],
+    ..atomos_arguments::Command::named("atomos-testkit-conforming", "keeps the rules")
 };
 
 /// The conforming app with a key the system reserves and a page the manual
