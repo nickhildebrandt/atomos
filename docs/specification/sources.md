@@ -2482,7 +2482,7 @@ entered by the block that adds it.
 | M24.84 | - | in force | REQ-BUILD-719 |
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
 | M3.357 | - | in force | REQ-BUILD-770 |
-| M22.739 | - | in force | REQ-COMPOSITOR-23 |
+| M22.739 | - | in force | REQ-COMPOSITOR-23, R23.18 |
 
 ## Paragraphs of CONTRIBUTING
 
