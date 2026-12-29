@@ -60,7 +60,7 @@ mod user_daemon;
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS, STOP_ANSWERED};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
-use atomos_config::schema::vault::{GIVE, KEEP, OPENED_UNIT, PROGRAM};
+use atomos_config::schema::vault::{GIVE, KEEP, KEPT, KEPT_UNIT, OPENED_UNIT, PROGRAM};
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
@@ -463,22 +463,7 @@ fn what_it_is(service: &Service) -> Part {
         part.directive("Requires", &socket)
             .directive("After", socket);
     }
-    let credentials = || {
-        service
-            .program
-            .credentials
-            .iter()
-            .map(|(name, source)| (name.as_str(), source.as_str()))
-    };
-    if needs_the_vault(
-        credentials(),
-        &service.program.optional_credentials,
-        every_command(service).any(hands_over),
-    ) {
-        vault_opened(&mut part);
-    } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
-        vault_looked_at(&mut part);
-    }
+    the_vault(&mut part, service);
     if let Some(loader) = service.program.loader() {
         // What loads its profile, before it is started under it: a profile
         // that is not loaded fails the loader, and the start with it
@@ -584,6 +569,47 @@ pub(crate) fn vault_opened(part: &mut Part) {
     part.directive("Requires", OPENED_UNIT)
         .directive("After", OPENED_UNIT)
         .directive("ConditionPathExists", GIVE);
+}
+
+/// The lines of `service` that wait for the vault: opened, where it is
+/// given a secret of it or hands the keyring something to keep -- and then
+/// the device vault kept too ([`device_vault_kept`]) --, or looked at, where
+/// it waits for it alone.
+fn the_vault(part: &mut Part, service: &Service) {
+    let credentials = || {
+        service
+            .program
+            .credentials
+            .iter()
+            .map(|(name, source)| (name.as_str(), source.as_str()))
+    };
+    let handing_over = every_command(service).any(hands_over);
+    if needs_the_vault(
+        credentials(),
+        &service.program.optional_credentials,
+        handing_over,
+    ) {
+        vault_opened(part);
+        if handing_over {
+            device_vault_kept(part);
+        }
+    } else if waits_for_the_vault(credentials(), &service.program.optional_credentials) {
+        vault_looked_at(part);
+    }
+}
+
+/// The lines of a unit that [`hands_over`] to the keyring something to
+/// keep, which the device vault keeps: it requires the device vault's gate
+/// ([`KEPT_UNIT`]), starts after it, and asks that the device vault is open
+/// ([`KEPT`]'s directory), so that where it is refused at this start --
+/// lost, not open, not made or not known -- nothing is made for it to
+/// keep, and nothing made anew stands in for what it kept
+/// (D-20261225-0413-3): skipped by the condition, never failed, as the gate
+/// declares the refusal its success.
+pub(crate) fn device_vault_kept(part: &mut Part) {
+    part.directive("Requires", KEPT_UNIT)
+        .directive("After", KEPT_UNIT)
+        .directive("ConditionPathIsDirectory", KEPT);
 }
 
 /// The directories `service` is given, each by its directive, and the mark
@@ -1069,9 +1095,17 @@ fn who(part: &mut Part, service: &Service) {
                 part.directive(MANAGER_BY_BUS, why);
             }
             // A user namespace of its own for a case that may open a local
-            // socket: no other process's root opens to it (decision 0327).
+            // socket: no other process's root opens to it (decision 0327);
+            // but the one whose pool answers it there alone, which says why.
             if case.local_sockets() {
-                part.directive("PrivateUsers", "yes");
+                match case.machine_users() {
+                    None => {
+                        part.directive("PrivateUsers", "yes");
+                    }
+                    Some(why) => {
+                        part.comment(format!("In the machine's user namespace: {why}."));
+                    }
+                }
             }
             // Among the machine's processes, and why, where the build's
             // audit reads it; else each command it runs the first process

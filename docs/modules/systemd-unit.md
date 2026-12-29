@@ -325,6 +325,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-desktop.service` | the machine's | desktop | at every boot, `multi-user.target` | the machine's person is logged in on its first console as it starts |
 | `atomos-device-errors-data.service` | the machine's | storage | by its timer |  |
 | `atomos-device-errors-system.service` | the machine's | storage | by its timer |  |
+| `atomos-device-vault-kept.service` | the machine's | keyring | at every boot, `multi-user.target` | what takes from the device vault is held back at every start until it is kept |
+| `atomos-device-vault-record.service` | the machine's | keyring | at every boot, `multi-user.target` | the device vault's entry in its pool's record is told the keyring once a start |
 | `atomos-drawing.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-dyndns.service` | the machine's | dyndns | at every boot, `multi-user.target` | the provider is told the machine's address as it changes, which nothing asks for |
 | `atomos-early-key.service` | the machine's | storage | when another unit or a program asks for it |  |
@@ -363,6 +365,8 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |
 | `atomos-pool-room-system.service` | the machine's | storage | by its timer |  |
 | `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
+| `atomos-profile@atomos-device-vault-kept.service` | the machine's | keyring | when another unit or a program asks for it |  |
+| `atomos-profile@atomos-device-vault-record.service` | the machine's | keyring | when another unit or a program asks for it |  |
 | `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
@@ -728,6 +732,23 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
     keyring made its socket that gives secrets, in the keyring's runtime
     directory, which is root's alone. No socket of any family, and it runs
     to its end.
+  - `Root::DeviceVault` -- the device vault's gate,
+    `atomos-device-vault-kept.service` ([keyring](keyring.md),
+    D-20261225-0413-3): it asks the keyring once, over its socket in the
+    keyring's runtime directory, which is root's alone, whether it holds the
+    device vault open. Local sockets alone, a PID namespace of its own, and
+    it runs to its end.
+  - `Root::DeviceVaultRecord` -- the pool's act that reads the device
+    vault's record, `atomos-device-vault-record.service`
+    ([storage](storage.md), D-20261225-0413-3): it reads and writes the
+    record of what the pool was given, with `CAP_SYS_ADMIN` (`zfs set`) and
+    `/dev/zfs` alone of the devices, and says one word to the keyring on its
+    socket, the one path of a `/run` of its own. Local sockets alone, a PID
+    namespace of its own (`ProtectProc=invisible`), no bus, nothing that
+    falls back, and it runs to its end. The one case that runs in the
+    machine's user namespace (`Root::machine_users`; decision 0327's point
+    4 and its one exception): ZFS answers there alone, and its unit says so
+    in a comment line where every other case writes `PrivateUsers=yes`.
   - `Root::PasswordAgent` -- systemd's password agent on the serial line
     (Q-115): it answers a question of the keyring's on the socket the
     question names, and asks whether the process behind it is still there

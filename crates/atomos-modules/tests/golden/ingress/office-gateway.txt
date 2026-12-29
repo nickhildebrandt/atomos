@@ -709,6 +709,8 @@ enable console-setup.service
 enable keyboard-setup.service
 
 # The units the keyring module runs:
+enable atomos-device-vault-kept.service
+enable atomos-device-vault-record.service
 enable atomos-keyring.service
 enable atomos-vault-opened.service
 

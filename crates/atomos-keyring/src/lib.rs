@@ -49,6 +49,7 @@ pub const LINKED: [&str; 7] = [
 
 pub mod configuration;
 pub mod credentials;
+pub mod decided;
 pub mod device_vault;
 pub mod early;
 pub mod give;

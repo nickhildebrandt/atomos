@@ -85,6 +85,14 @@ atomos-device-errors-data.service 0.8
 atomos-device-errors-projects.service 0.8
 atomos-device-errors-state.service 0.8
 atomos-device-errors-system.service 0.8
+atomos-device-vault-kept.service 0.5
+    UserOrDynamicUser
+    RestrictAddressFamilies_AF_UNIX
+atomos-device-vault-record.service 1.2
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_SYS_ADMIN
+    RestrictAddressFamilies_AF_UNIX
+    AmbientCapabilities
 atomos-drawing.service 1.3
     SupplementaryGroups
     PrivateNetwork
@@ -375,6 +383,14 @@ atomos-power.service 0.8
     UserOrDynamicUser
     RestrictAddressFamilies_AF_UNIX
     RestrictAddressFamilies_AF_NETLINK
+atomos-profile@atomos-device-vault-kept.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
+atomos-profile@atomos-device-vault-record.service 1.3
+    UserOrDynamicUser
+    CapabilityBoundingSet_CAP_MAC
+    AmbientCapabilities
 atomos-profile@atomos-zfs-arc.service 1.3
     UserOrDynamicUser
     CapabilityBoundingSet_CAP_MAC

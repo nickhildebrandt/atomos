@@ -58,7 +58,7 @@
 //! stops it, before or after the bus's end alike.
 
 use std::convert::Infallible;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_dbus::address::SYSTEM_BUS;
@@ -390,8 +390,9 @@ struct Unanswered(#[source] Error);
 /// The secret agent for as long as it lasts: [`answer`] on the bus at
 /// `address` -- the system bus where none is named -- from `secrets`, with
 /// `systemd` told, each time NetworkManager took the keyring, the unit's
-/// status after `open`, what it said before; and, once it ended, why: told
-/// `systemd` after `open`, and said once in `journal`: at
+/// status after `open`, what it says as it stands -- which the start's word
+/// on the device vault may change while the agent runs; and, once it ended,
+/// why: told `systemd` after `open`, and said once in `journal`: at
 /// [`Priority::Notice`] where the bus closed the connection in order, at
 /// [`Priority::Error`] with what answers NetworkManager again otherwise.
 /// What it says while it answers goes to `journal` too.
@@ -406,23 +407,25 @@ pub fn agent(
     address: Option<&str>,
     secrets: Secrets,
     table: Table,
-    open: &str,
+    open: &Mutex<String>,
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
 ) {
+    let standing = || open.lock().unwrap_or_else(PoisonError::into_inner).clone();
     let Err(ended) = answer(
         address,
         secrets,
         table,
         &mut || {
             systemd.tell(&format!(
-                "STATUS={open}; NetworkManager asks it for its networks' secrets"
+                "STATUS={}; NetworkManager asks it for its networks' secrets",
+                standing()
             ));
         },
         journal,
     );
     let (priority, message, status, line) = ending(ended);
-    systemd.tell(&format!("STATUS={open}; {status}"));
+    systemd.tell(&format!("STATUS={}; {status}", standing()));
     journal.say(priority, message, line);
 }
 

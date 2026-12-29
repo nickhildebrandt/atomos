@@ -433,6 +433,63 @@ messages! {
         finding: None,
     };
 
+    /// A thing a pool's record holds planned is made by its maker, and
+    /// recorded made.
+    THING_MADE = Message {
+        id: 0x57e1_bda3_d8e3_4615_acd3_8a1f_138c_38ab,
+        name: "thing-made",
+        subject: "A thing the pool's record planned is made, and recorded made",
+        explanation: "The record of what the pool was given -- the user property atomos:made \
+                      of its root dataset -- holds a thing made in one of its datasets planned \
+                      and not yet made: the device vault, planned by the pool's creation. Its \
+                      maker, asked to make it, made it, or holds it already -- a start that \
+                      ended after its making and before its record --, and it is recorded \
+                      made, so that it is never made again.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A thing a pool's record holds planned was not made.
+    THING_NOT_MADE = Message {
+        id: 0x0c96_897a_7d41_4d5e_aee2_ce84_7f37_40cd,
+        name: "thing-not-made",
+        subject: "A thing the pool's record planned was not made",
+        explanation: "The record of what the pool was given holds a thing planned and not \
+                      yet made -- the device vault --, and its maker, asked to make it, \
+                      refused: the entry says why. It stays planned, so that the next start \
+                      asks again; what needs it does not start at this one.",
+        remedy: "Read the maker's own entry of this start, which says why, and mend that.",
+        finding: None,
+    };
+
+    /// A thing a pool's record holds made, or never had, was told lost.
+    THING_LOST = Message {
+        id: 0x4e7f_cd5a_b5f0_4547_a517_966e_4c88_324e,
+        name: "thing-lost",
+        subject: "A thing the pool's record holds made is told lost where it is not there",
+        explanation: "The record of what the pool was given holds a thing -- the device vault \
+                      -- made, or has no entry of it though the pool's creation plans it: its \
+                      maker was told so, and where its file is not there it is lost, never \
+                      made again. The maker says the loss itself; where the file is there, \
+                      nothing changes.",
+        remedy: "Read the maker's own entry of this start.",
+        finding: None,
+    };
+
+    /// A thing's maker did not answer.
+    THING_MAKER_NOT_ANSWERED = Message {
+        id: 0x164b_33d6_3612_470b_9ba7_4c16_0756_75ef,
+        name: "thing-maker-not-answered",
+        subject: "The maker of a thing the pool's record names did not answer",
+        explanation: "The unit that reads a thing's entry in the pool's record -- the device \
+                      vault's -- could not tell its maker, the keyring, what the record says: \
+                      its socket was not there, or it did not answer in time. Nothing is \
+                      recorded, and the maker takes the thing for not known: nothing is made, \
+                      and nothing is taken for lost. The act fails.",
+        remedy: "Read the keyring's entries of this start, which say why it does not answer.",
+        finding: None,
+    };
+
     /// The record of a pool's datasets was not written.
     DATASET_RECORD_NOT_WRITTEN = Message {
         id: 0x7e5d_6332_7bf1_4c38_aa84_6d30_6cec_7b82,

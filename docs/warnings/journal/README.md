@@ -370,8 +370,15 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-credential-not-given`](#keyring-credential-not-given) | `atomos-keyring` | A credential was not given |
 | [`keyring-entry-kept`](#keyring-entry-kept) | `atomos-keyring` | An entry a unit handed over is kept |
 | [`keyring-entry-not-kept`](#keyring-entry-not-kept) | `atomos-keyring` | Something a unit handed over was not kept |
-| [`keyring-device-vault-in-memory`](#keyring-device-vault-in-memory) | `atomos-keyring` | The device vault is kept in memory, as its pool is not mounted |
-| [`keyring-device-vault-made`](#keyring-device-vault-made) | `atomos-keyring` | The device vault was not there, and a new one was made |
+| [`keyring-device-vault-in-memory`](#keyring-device-vault-in-memory) | `atomos-keyring` | The device vault is kept in memory, as the machine has no pool |
+| [`keyring-device-vault-made`](#keyring-device-vault-made) | `atomos-keyring` | The device vault was made, empty, as its pool's record planned it |
+| [`keyring-device-vault-lost`](#keyring-device-vault-lost) | `atomos-keyring` | The device vault is lost, and no new one is made |
+| [`keyring-device-vault-not-open`](#keyring-device-vault-not-open) | `atomos-keyring` | The device vault is not open, as its pool is not open |
+| [`keyring-device-vault-not-made`](#keyring-device-vault-not-made) | `atomos-keyring` | The device vault could not be made at this start |
+| [`keyring-device-vault-not-known`](#keyring-device-vault-not-known) | `atomos-keyring` | The device vault is not known at this start, as its pool's record was not told |
+| [`keyring-device-vault-gate-open`](#keyring-device-vault-gate-open) | `atomos-keyring` | The device vault is kept, and what takes from it starts |
+| [`keyring-device-vault-gate-shut`](#keyring-device-vault-gate-shut) | `atomos-keyring` | The device vault is refused at this start, and nothing failed |
+| [`keyring-device-vault-gate-unanswered`](#keyring-device-vault-gate-unanswered) | `atomos-keyring` | The keyring did not answer the device vault's gate |
 | [`keyring-device-vault-write-unfinished`](#keyring-device-vault-write-unfinished) | `atomos-keyring` | The device vault was written, and something was left undone |
 | [`keyring-network-secret-given`](#keyring-network-secret-given) | `atomos-keyring` | NetworkManager was given a network's secret |
 | [`keyring-bus-messages-let-go`](#keyring-bus-messages-let-go) | `atomos-keyring` | Messages of the system bus were let go, and NetworkManager is asked for again |
@@ -393,6 +400,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`keyring-root-ended`](#keyring-root-ended) | `atomos-keyring` | A root of the machine's certificates has ended |
 | [`keyring-periods`](#keyring-periods) | `atomos-keyring` | The periods the keyring keeps the internal CA's certificates by |
 | [`keyring-refusing-ended`](#keyring-refusing-ended) | `atomos-keyring` | Hand-overs to a shut vault are answered no more |
+| [`keyring-deciding-ended`](#keyring-deciding-ended) | `atomos-keyring` | The device vault's units are answered no more |
 | [`keyring-agent-waits-for-bus`](#keyring-agent-waits-for-bus) | `atomos-keyring` | The keyring waits for the system bus to answer NetworkManager |
 | [`keyring-agent-taken`](#keyring-agent-taken) | `atomos-keyring` | NetworkManager took the keyring as its secret agent |
 | [`location-service-not-started`](#location-service-not-started) | `atomos-location` | The location service could not start |
@@ -486,6 +494,10 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`dataset-recorded-late`](#dataset-recorded-late) | `atomos-pools` | A dataset made at a start cut short is recorded |
 | [`dataset-making`](#dataset-making) | `atomos-pools` | A dataset of a pool is made |
 | [`dataset-found`](#dataset-found) | `atomos-pools` | A dataset atomos did not make is recorded as found |
+| [`thing-made`](#thing-made) | `atomos-pools` | A thing the pool's record planned is made, and recorded made |
+| [`thing-not-made`](#thing-not-made) | `atomos-pools` | A thing the pool's record planned was not made |
+| [`thing-lost`](#thing-lost) | `atomos-pools` | A thing the pool's record holds made is told lost where it is not there |
+| [`thing-maker-not-answered`](#thing-maker-not-answered) | `atomos-pools` | The maker of a thing the pool's record names did not answer |
 | [`dataset-record-not-written`](#dataset-record-not-written) | `atomos-pools` | The record of a pool's datasets was not written |
 | [`dataset-hold-not-laid`](#dataset-hold-not-laid) | `atomos-pools` | The fact that a dataset is held was not laid |
 | [`dataset-none-lost`](#dataset-none-lost) | `atomos-pools` | A pool lost none of its datasets |
@@ -5240,27 +5252,111 @@ Where the entry names a unit of the machine, let it keep the entry in the config
 
 ## keyring-device-vault-in-memory
 
-**The device vault is kept in memory, as its pool is not mounted.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1614050878704f539a3ca3320079ad56`
+**The device vault is kept in memory, as the machine has no pool.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1614050878704f539a3ca3320079ad56`
 
 ### What it says
 
-The machine keeps what it makes -- its SSH host key among it -- in a device vault on a pool, and the pool is not mounted where the entry names: what it makes now is kept in memory and is gone when it stops, so that its SSH host key changes at the next start.
+The machine keeps what it makes -- its SSH host key among it -- in a device vault on its first pool, and this machine has no pool: what it makes is kept in memory and is gone when it stops, so that its SSH host key changes at every start (Q-114). A machine that has a pool never keeps it in memory: where the pool is not open, the device vault is refused (`keyring-device-vault-not-open`).
 
 ### What to do
 
-Read the entries of the pool's units, which say why it was not mounted, mend that, and start the machine again.
+Nothing, where the machine is meant to keep nothing. Where it is to keep its SSH host key, give it a pool in the configuration.
 
 ## keyring-device-vault-made
 
-**The device vault was not there, and a new one was made.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=18e70f2b102d4ee79e46c02023b13bb8`
+**The device vault was made, empty, as its pool's record planned it.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=18e70f2b102d4ee79e46c02023b13bb8`
 
 ### What it says
 
-The keyring found no device vault in the file the entry names, and made a new one, empty. On the machine's first start that is as planned (decision 0033). A machine that has run before has lost what it kept there -- its SSH host key, its router pair's certificates -- and makes them anew; the keyring cannot tell the two apart, so it says this at every start that makes one.
+The keyring made the device vault in the file the entry names, empty, because the record of what its pool was given (the user property atomos:made of the pool's root) holds it planned and not yet made: the start that created the pool, or a start after one that ended before the device vault was made. It is made once: once the record holds it made, a file that is not there is a loss (`keyring-device-vault-lost`), never made again.
 
 ### What to do
 
-Nothing on a first start. On a machine that has run before, restore the file the entry names from its backup, and start the machine again.
+Nothing.
+
+## keyring-device-vault-lost
+
+**The device vault is lost, and no new one is made.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=21b3e9360f60436884df4e559a3e8667`
+
+### What it says
+
+The keyring keeps what the machine makes itself -- its SSH host key, its router pair's certificates -- in the device vault, a file on the first pool made once. The pool is open, and the file the entry names is not there, though the pool's record says it was made: what it kept is lost. No new one is made in its place (D-20261225-0413-3): the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+
+### What to do
+
+Nothing of atomos brings it back yet: the site's backup hub keeps the device vault's dataset, which atomos restore does not put back, and a device vault is given up only by a person's act that says so, which atomos does not have yet. Until then the machine serves no SSH, and its administrators reach it at its console.
+
+## keyring-device-vault-not-open
+
+**The device vault is not open, as its pool is not open.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad041c3bf0004d6197960516e71d4936`
+
+### What it says
+
+The machine has a pool, and the directory the device vault is kept in, which the entry names, is not on it at this start: the pool was not imported, or the device vault's dataset not mounted. Nothing the machine keeps there can be read, and no device vault is kept in memory in its place: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. Nothing is lost by it. The machine is reached at its console.
+
+### What to do
+
+Read the entries of the pool's units, which say why it was not imported or mounted; bring the pool back -- its disks, its import, the dataset's mount -- and start the machine again.
+
+## keyring-device-vault-not-made
+
+**The device vault could not be made at this start.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a22baf086322465fb1812986a6b7381e`
+
+### What it says
+
+The record of what the pool was given holds the device vault planned and not yet made, and the keyring could not make it in the file the entry names: the entry says why -- the pool refused the write, or a file was there already, which the keyring never writes over. The SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. Nothing was ever kept in it; the record still holds it planned, so the next start makes it. The machine is reached at its console.
+
+### What to do
+
+Mend what the entry names -- a pool full or failing -- and start the machine again. Where a file was there already, find what wrote it.
+
+## keyring-device-vault-not-known
+
+**The device vault is not known at this start, as its pool's record was not told.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1eee79b60134485aaabd42ec7c5688a`
+
+### What it says
+
+The file the entry names is not there, and the machine's storage gave no answer about it: atomos-device-vault-record.service, which reads the device vault's entry in the record of what its pool was given and tells the keyring, said nothing -- it did not run, ran out of time, could not read the record or could not reach the keyring. Nothing is made, and nothing is taken for lost: the SSH server and every unit that takes its keys from the device vault, or hands it something to keep, is not started, and everything else runs. The machine is reached at its console.
+
+### What to do
+
+Read the journal of atomos-device-vault-record.service at this start, which says why, mend that, and start the machine again. Nothing is lost by this alone: restore nothing over the device vault before it is known.
+
+## keyring-device-vault-gate-open
+
+**The device vault is kept, and what takes from it starts.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a9ace1b7040148fe9d9110c45da38b5a`
+
+### What it says
+
+atomos-device-vault-kept.service asked the keyring whether it holds the device vault open at this start, and it does: the SSH server and what takes its keys from the device vault start after it.
+
+### What to do
+
+Nothing.
+
+## keyring-device-vault-gate-shut
+
+**The device vault is refused at this start, and nothing failed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3ae4412c4d34a72bf33344d79a75615`
+
+### What it says
+
+atomos-device-vault-kept.service asked the keyring whether it holds the device vault open at this start, and the keyring refused it, saying why as its own entry (keyring-device-vault-lost, -not-open, -not-made or -not-known). Nothing that takes from the device vault starts -- the SSH server among it --, and the gate ends declaring its success, so that a version on trial is not held to blame for the machine's state. The machine is reached at its console.
+
+### What to do
+
+Read the keyring's entry of this start that the entry names, and take its way back.
+
+## keyring-device-vault-gate-unanswered
+
+**The keyring did not answer the device vault's gate.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b9485bd21914bbab4356f4b512d77fd`
+
+### What it says
+
+atomos-device-vault-kept.service asked the keyring whether it holds the device vault open, and had no answer at its socket: the gate fails, and nothing that takes from the device vault starts.
+
+### What to do
+
+Read the keyring's entries of this start, which say why it does not answer.
 
 ## keyring-device-vault-write-unfinished
 
@@ -5513,6 +5609,18 @@ The vault did not open at this start, and the keyring answers each unit that han
 ### What to do
 
 Mend why the vault did not open (the entries before say it), and restart atomos-keyring.service.
+
+## keyring-deciding-ended
+
+**The device vault's units are answered no more.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aebe67f04b7d4c699b7c6f1c821d907d`
+
+### What it says
+
+At each start two units speak of the device vault on the keyring's device socket: the one that tells it what its pool's record says, and the gate that asks whether it is kept. That answering ended: the loop that waits on the socket failed, as the entry says. A unit that asks now is told nothing; the gate says so, and what takes from the device vault is not started.
+
+### What to do
+
+Start the machine again, as the device vault is asked once a start; where the answering ends again, the entry says why.
 
 ## keyring-agent-waits-for-bus
 
@@ -6631,6 +6739,54 @@ The image gives the pool a dataset that is there, and that the pool's record nev
 ### What to do
 
 Nothing, where the dataset is the one meant. Where it is not, rename it and restart the machine.
+
+## thing-made
+
+**A thing the pool's record planned is made, and recorded made.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=57e1bda3d8e34615acd38a1f138c38ab`
+
+### What it says
+
+The record of what the pool was given -- the user property atomos:made of its root dataset -- holds a thing made in one of its datasets planned and not yet made: the device vault, planned by the pool's creation. Its maker, asked to make it, made it, or holds it already -- a start that ended after its making and before its record --, and it is recorded made, so that it is never made again.
+
+### What to do
+
+Nothing.
+
+## thing-not-made
+
+**A thing the pool's record planned was not made.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0c96897a7d414d5eaee2ce847f3740cd`
+
+### What it says
+
+The record of what the pool was given holds a thing planned and not yet made -- the device vault --, and its maker, asked to make it, refused: the entry says why. It stays planned, so that the next start asks again; what needs it does not start at this one.
+
+### What to do
+
+Read the maker's own entry of this start, which says why, and mend that.
+
+## thing-lost
+
+**A thing the pool's record holds made is told lost where it is not there.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4e7fcd5ab5f04547a517966e4c88324e`
+
+### What it says
+
+The record of what the pool was given holds a thing -- the device vault -- made, or has no entry of it though the pool's creation plans it: its maker was told so, and where its file is not there it is lost, never made again. The maker says the loss itself; where the file is there, nothing changes.
+
+### What to do
+
+Read the maker's own entry of this start.
+
+## thing-maker-not-answered
+
+**The maker of a thing the pool's record names did not answer.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=164b33d63612470b9ba74c16075675ef`
+
+### What it says
+
+The unit that reads a thing's entry in the pool's record -- the device vault's -- could not tell its maker, the keyring, what the record says: its socket was not there, or it did not answer in time. Nothing is recorded, and the maker takes the thing for not known: nothing is made, and nothing is taken for lost. The act fails.
+
+### What to do
+
+Read the keyring's entries of this start, which say why it does not answer.
 
 ## dataset-record-not-written
 

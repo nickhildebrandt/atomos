@@ -19,8 +19,11 @@
 //! conditioned on the socket that gives secrets, and everything else runs
 //! ([`atomos_keyring::state`]).
 //!
-//! Once it is open, it opens the device vault on the first pool --
-//! or makes it, on a first boot -- and answers: NetworkManager for the
+//! Once it is open, it opens the device vault on the first pool -- or,
+//! where its file is not there, waits to be told what its pool's record
+//! says of it: made where the record holds it planned, lost where it holds
+//! it made, and never made anew (D-20261225-0413-3) -- and answers:
+//! NetworkManager for the
 //! secrets its profiles leave to an agent (decision 0032), systemd for the
 //! credentials of the units it starts, and the units that hand it something
 //! to keep (decision 0033) -- the library beside this program, each as the
@@ -51,6 +54,11 @@
 //! gives secrets is there --, with the declared status where the machine's
 //! measured state keeps it shut, and fails otherwise.
 //!
+//! `atomos-keyring kept` is what the device vault's gate runs: it asks
+//! whether the device vault is kept at this start, and ends with the status
+//! declared its success where it is refused -- lost, not made, not open, or
+//! not known -- holding what takes from it ([`atomos_keyring::decided`]).
+//!
 //! This is the thirteenth crate, and it exists because the responsibility is
 //! genuinely new. Folding it into `atomos-vault` would have put a process that
 //! answers other processes behind a name nobody would think to audit for it
@@ -59,13 +67,14 @@
 #![forbid(unsafe_code)]
 
 mod ask;
+mod gate;
 mod hypervisor;
 
 use std::convert::Infallible;
 use std::os::unix::net::UnixListener;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::{Arc, Mutex, RwLock};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_journal::message::keyring::{
@@ -80,13 +89,13 @@ use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
-use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
+use atomos_keyring::device_vault::{self, Kept, MARKS, Place, Refusal};
 use atomos_keyring::networkmanager::Secrets;
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::state::{self, Cause, Gate, Held};
 use atomos_keyring::{
-    PROCESSES, VAULT, early, give, issue, keep, networkmanager, sealed, watch, wrapped,
+    PROCESSES, VAULT, decided, early, give, issue, keep, networkmanager, sealed, watch, wrapped,
 };
 use atomos_secret::SecretBox;
 use atomos_vault::CREDENTIAL_TABLES as TABLES;
@@ -275,6 +284,11 @@ fn main() -> ExitCode {
     {
         return opened(Path::new(give::SOCKET), Path::new(state::MEASURED), journal);
     }
+    if let [command] = arguments
+        && command == decided::KEPT
+    {
+        return gate::kept_said(Path::new(decided::SOCKET), journal);
+    }
     // systemd as the unit names it: told through this one value alone.
     let mut systemd = Systemd::of_the_process();
     if let [command, way] = arguments
@@ -301,19 +315,22 @@ fn main() -> ExitCode {
             journal,
         )
         .and_then(|opening| match opening {
-            Opening::Opened(vault, entries) => {
-                answer(vault, entries, periods, kept_in.as_deref(), journal).and_then(
-                    |(vault, status)| {
-                        hold(
-                            &Secrets::Open(vault),
-                            &status,
-                            answering,
-                            &mut systemd,
-                            journal,
-                        )
-                    },
+            Opening::Opened(vault, entries) => answer(
+                vault,
+                (entries, periods),
+                kept_in.as_deref(),
+                &systemd,
+                journal,
+            )
+            .and_then(|(vault, status)| {
+                hold(
+                    &Secrets::Open(vault),
+                    &status,
+                    answering,
+                    &mut systemd,
+                    journal,
                 )
-            }
+            }),
             Opening::Degraded(cause) => degraded(
                 &cause,
                 (Path::new(keep::SOCKET), Path::new(state::MEASURED)),
@@ -322,7 +339,7 @@ fn main() -> ExitCode {
             .and_then(|status| {
                 hold(
                     &Secrets::Shut(cause),
-                    &status,
+                    &Mutex::new(status),
                     answering,
                     &mut systemd,
                     journal,
@@ -978,34 +995,28 @@ fn early_given(
     early::serve(&listener, giving, until, journal).map_err(Failure::Giving)
 }
 
-/// Opens the device vault in `kept_in` -- or in memory, where
-/// there is none -- and makes the sockets that give and keep its entries:
-/// the vault, and what the keyring's status says now, which [`hold`] says
-/// ready with. What it issues lasts, and is watched, as `periods` say.
-/// What it says is said in `journal`; what the sockets' threads say, in
-/// the process's.
+/// Opens the device vault in `kept_in` -- or in memory, where there is
+/// no pool at all -- or refuses it, where `kept_in` is not on its pool, and
+/// makes the sockets that give and keep its entries, and, where a pool
+/// keeps it, the one the start's two units ask at whether a device vault
+/// not there is made or lost ([`decided`]): the vault, and what the
+/// keyring's status says now, which [`hold`] says ready with and the start's
+/// word on the device vault may change (told `systemd`). What it issues
+/// lasts, and is watched, as `periods` say. What it says is said in
+/// `journal`; what the sockets' threads say, in the process's.
 fn answer(
     vault: Vault,
-    entries: usize,
-    periods: Periods,
+    (entries, periods): (usize, Periods),
     kept_in: Option<&Path>,
+    systemd: &Systemd,
     journal: &mut dyn Journal,
-) -> Result<(Arc<Vault>, String), Failure> {
-    let place = place(kept_in, on_a_pool, journal);
-    let (mut kept, opened) = Kept::open(
-        place,
-        vault.device_vault_key()?,
-        &vault,
-        Some(PathBuf::from(MARKS)),
-    )?;
-    let table = tables(Path::new(TABLES))?;
-    let open = match kept.place() {
-        Place::File(_) => format!(
-            "The vault is open, {entries} entries, and {} kept on this machine",
-            kept.len()
-        ),
-        Place::Memory => format!("The vault is open, {entries} entries"),
+) -> Result<(Arc<Vault>, Arc<Mutex<String>>), Failure> {
+    let marks = Some(PathBuf::from(MARKS));
+    let mut kept = match place(kept_in, on_a_pool, journal) {
+        Ok(place) => Kept::open(place, vault.device_vault_key()?, &vault, marks)?,
+        Err(refusal) => Kept::refused(refusal, marks),
     };
+    let table = tables(Path::new(TABLES))?;
     // The internal CA's intermediate, issued afresh at every start where a
     // unit is to be given it (Q-201), and each router pair member's
     // certificate, kept as it is issued and given from what was kept where
@@ -1014,18 +1025,23 @@ fn answer(
     // configuration says -- short only in the long run (Q-266).
     let now = std::time::SystemTime::now();
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, periods);
-    // What opening the device vault had to say -- that it was made --
-    // first, then what was issued.
-    for (priority, message, line) in opened.into_iter().chain(said) {
+    for (priority, message, line) in said {
         journal.say(priority, message, line);
     }
     let watching = issued.watched();
     let vault = Arc::new(vault);
+    let open = Arc::new(Mutex::new(kept.status(entries)));
     let kept = Arc::new(Mutex::new(kept));
     let giving = UnixListener::bind(give::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(give::SOCKET), error))?;
     let keeping = UnixListener::bind(keep::SOCKET)
         .map_err(|error| Failure::Socket(PathBuf::from(keep::SOCKET), error))?;
+    let deciding = kept_in
+        .map(|_| {
+            UnixListener::bind(decided::SOCKET)
+                .map_err(|error| Failure::Socket(PathBuf::from(decided::SOCKET), error))
+        })
+        .transpose()?;
     let issued = Arc::new(RwLock::new(issued));
     let giver = give::Giver {
         table: table.clone(),
@@ -1041,6 +1057,18 @@ fn answer(
             .kept_in(Arc::clone(&kept));
         std::thread::spawn(move || watch::keep(watch));
     }
+    if let Some(deciding) = deciding {
+        let decider = decided::Decider {
+            kept: Arc::clone(&kept),
+            processes: PathBuf::from(PROCESSES),
+            status: Arc::clone(&open),
+            entries,
+            systemd: systemd.clone(),
+        };
+        std::thread::spawn(move || {
+            decided::serve(&deciding, &decider, &mut atomos_journal::Process);
+        });
+    }
     let keeper = keep::Keeper {
         table,
         vault: Arc::clone(&vault),
@@ -1053,28 +1081,30 @@ fn answer(
 }
 
 /// Where the device vault is kept: in `kept_in`, where that is on a pool
-/// as `pooled` finds, else in memory -- which is said in `journal`.
+/// as `pooled` finds, and in memory on a machine with no pool at all, said
+/// in `journal` (Q-114) -- or why it is refused: `kept_in` not on its pool
+/// at this start, not open, where it is never kept in memory in its place
+/// (D-20261225-0413-3; the coordinator's ruling of 2026-12-29).
 fn place(
     kept_in: Option<&Path>,
     pooled: impl Fn(&Path) -> bool,
     journal: &mut dyn Journal,
-) -> Place {
+) -> Result<Place, Refusal> {
     match kept_in {
         // A machine with no pool keeps nothing, as it is meant to (Q-114).
-        None => Place::Memory,
-        Some(directory) if pooled(directory) => Place::File(directory.join(device_vault::FILE)),
-        Some(directory) => {
+        None => {
             journal.say(
-                Priority::Warning,
+                Priority::Info,
                 &KEYRING_DEVICE_VAULT_IN_MEMORY,
-                format_args!(
-                    "the device vault's pool is not mounted at {}: what this machine keeps -- \
-                     its SSH host key -- is kept in memory, and is gone when it stops",
-                    directory.display()
-                ),
+                "this machine has no pool: what it keeps -- its SSH host key -- is kept in \
+                 memory, and is gone when it stops (Q-114)",
             );
-            Place::Memory
+            Ok(Place::Memory)
         }
+        Some(directory) if pooled(directory) => Ok(Place::File(directory.join(device_vault::FILE))),
+        Some(directory) => Err(Refusal::NotOpen {
+            directory: directory.to_owned(),
+        }),
     }
 }
 
@@ -1115,15 +1145,17 @@ fn tables(directory: &Path) -> Result<credentials::Table, Failure> {
 /// (decision 0032 as amended 2026-12-28). An agent that ended is warned of
 /// once, with what answers NetworkManager again: the machine started anew,
 /// whose keyring opens the vault as at every boot. What gives and keeps
-/// answers on.
+/// answers on. `open` is the keyring's status as it stands: the start's
+/// word on its device vault changes it ([`decided`]).
 fn hold(
     secrets: &Secrets,
-    open: &str,
+    open: &Mutex<String>,
     (table, bus): (&Path, &str),
     systemd: &mut dyn Supervisor,
     journal: &mut dyn Journal,
 ) -> Result<Infallible, Failure> {
-    systemd.tell(&format!("READY=1\nSTATUS={open}"));
+    let said = open.lock().unwrap_or_else(PoisonError::into_inner).clone();
+    systemd.tell(&format!("READY=1\nSTATUS={said}"));
     let table = match std::fs::read_to_string(table) {
         Ok(text) => secrets::read(&text)?,
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => secrets::Table::new(),
@@ -1163,13 +1195,14 @@ mod tests {
         KEYRING_VAULT_OPENED_BY_TPM,
     };
     use atomos_journal::{Priority, Recording};
-    use atomos_keyring::device_vault::{self, Place};
+    use atomos_keyring::device_vault::{self, Place, Refusal};
     use atomos_keyring::early;
     use atomos_keyring::state::Cause;
     use atomos_secret::{SecretBox, SecretString};
     use atomos_testkit::timeout::Timeout;
     use atomos_vault::{EarlyKey, UnlockKey, Vault};
 
+    use super::gate::kept_said;
     use super::{
         Configuration, Failure, NO_KEYBOARD, Opening, Periods, Systemd, Ways, asked, by_passphrase,
         by_the_handed, configured, degraded, early_at_boot, early_given, early_giving,
@@ -1299,23 +1332,90 @@ mod tests {
         );
     }
 
+    /// Verifies: D-20261225-0413-3, REQ-VAULT-344. Technique: decision
+    /// table over the directory configured (none, on its pool, not on it).
+    /// Oracle: the owner's rule -- no device vault in memory where the
+    /// machine has a pool -- the coordinator's ruling of 2026-12-29 (a pool
+    /// not open is refused as not open, never as lost), and Q-114: a machine
+    /// with no pool at all keeps it in memory, and says so.
     #[test]
-    fn the_device_vault_is_kept_on_its_pool_and_in_memory_without_one() {
+    fn the_device_vault_is_kept_on_its_pool_in_memory_without_one_and_refused_off_it() {
         let mut heard = Recording::default();
         let at = Path::new("/var/lib/atomos-keyring/vault");
-        assert_eq!(place(None, |_| true, &mut heard), Place::Memory);
         assert_eq!(
             place(Some(at), |_| true, &mut heard),
-            Place::File(at.join(device_vault::FILE))
+            Ok(Place::File(at.join(device_vault::FILE)))
         );
-        assert_eq!(place(Some(at), |_| false, &mut heard), Place::Memory);
-        // Only a pool not mounted is said, as a warning naming its place.
+        assert_eq!(
+            place(Some(at), |_| false, &mut heard),
+            Err(Refusal::NotOpen {
+                directory: at.to_owned()
+            })
+        );
+        // Neither kept in memory, nor said here: the refusal is the gate's
+        // to say, once.
+        assert!(heard.entries.is_empty(), "{heard:?}");
+        assert_eq!(place(None, |_| true, &mut heard), Ok(Place::Memory));
         assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.name]);
-        assert_eq!(heard.entries[0].priority, Priority::Warning);
-        assert!(
-            heard.entries[0]
-                .text
-                .contains("/var/lib/atomos-keyring/vault")
+        assert_eq!(heard.entries[0].priority, Priority::Info);
+    }
+
+    /// Verifies: D-20261225-0413-3. Technique: decision table over what the
+    /// keyring answers the device vault's gate: kept, refused, and nothing
+    /// -- no keyring at its socket, or one that says nothing. Oracle: the
+    /// coordinator's rulings of 2026-12-27 and 2026-12-29 -- a refusal ends
+    /// with the status the gate declares its success, 69, the machine's
+    /// state and never the version's; a keyring that does not answer fails
+    /// it.
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a test's own server accepts its own client (decision 0381)"
+    )]
+    fn a_refusal_ends_declared_and_a_keyring_that_does_not_answer_fails() {
+        let at = directory();
+        let answering = |name: &str, answer: &'static str| {
+            let socket = at.path().join(name);
+            let listener = UnixListener::bind(&socket).expect("bound");
+            std::thread::spawn(move || {
+                let (mut stream, _) = listener.accept().expect("asked");
+                let mut question = String::new();
+                stream.read_to_string(&mut question).expect("read");
+                assert_eq!(question, "kept\n");
+                stream.write_all(answer.as_bytes()).expect("answered");
+            });
+            socket
+        };
+        let mut heard = Recording::default();
+        assert_eq!(
+            kept_said(&answering("kept", "kept\n"), &mut heard),
+            ExitCode::SUCCESS
+        );
+        assert_eq!(
+            kept_said(
+                &answering("refused", "refused: the device vault is lost\n"),
+                &mut heard
+            ),
+            ExitCode::from(atomos_keyring::decided::REFUSED)
+        );
+        assert_eq!(
+            kept_said(&at.path().join("nobody"), &mut heard),
+            ExitCode::FAILURE
+        );
+        // A keyring that reads the question and says nothing did not answer:
+        // never taken for a refusal.
+        assert_eq!(
+            kept_said(&answering("silent", ""), &mut heard),
+            ExitCode::FAILURE
+        );
+        assert_eq!(
+            heard.said(),
+            [
+                "keyring-device-vault-gate-open",
+                "keyring-device-vault-gate-shut",
+                "keyring-device-vault-gate-unanswered",
+                "keyring-device-vault-gate-unanswered",
+            ]
         );
     }
 
@@ -2862,7 +2962,7 @@ mod tests {
                 };
                 hold(
                     &Secrets::Shut(Cause::NoCredential),
-                    "The vault did not open",
+                    &Mutex::new("The vault did not open".to_owned()),
                     (&table, &address),
                     &mut systemd,
                     &mut Recording::default(),
