@@ -5621,9 +5621,10 @@ stage_coverage() {
 # never stabilised, and §2 is not bent for it. See Q-003.
 # ---------------------------------------------------------------------------
 
-# How long each target is fuzzed, all of them at once, one core each, when the
-# stage is named: as long as the machine given to long fuzzing names
-# (ATOMOS_FUZZ_SECONDS). The stage is in no tier (decision 0059).
+# How long the stage's campaign is, when the stage is named: as long as the
+# machine given to long fuzzing names (ATOMOS_FUZZ_SECONDS); each target is
+# given its share of it on a processor of its own (atomos_ci::fuzzing). The
+# stage is in no tier (decision 0059).
 FUZZ_SECONDS="${ATOMOS_FUZZ_SECONDS:-120}"
 
 stage_fuzz() {
@@ -5632,11 +5633,17 @@ stage_fuzz() {
 
     # That every target builds, has a committed corpus and passes every
     # input of it is the replay stage's, in stages 2 and 3 (the driver's
-    # crate::replay); this stage fuzzes.
-    local targets=()
-    while IFS= read -r target; do
-        targets+=("$(basename "$target" .rs)")
-    done < <(find "$fuzz_dir/targets" -maxdepth 1 -name '*.rs' 2>/dev/null | sort)
+    # crate::replay); this stage fuzzes. Which targets it fuzzes is the
+    # driver's (`cargo xtask fuzzing targets`): every one, or those
+    # ATOMOS_FUZZ_TARGETS names alone -- a change's own, a comma between --
+    # each a target and none twice.
+    local targets=() listing target
+    if ! listing="$("$ATOMOS_CI_DRIVER" fuzzing targets "$REPO_ROOT")"; then
+        fail "fuzz: the targets to fuzz could not be chosen; the driver said why above"
+        action "name targets as their files under fuzz/targets/ are named, a comma between, each once"
+        return
+    fi
+    [ -n "$listing" ] && mapfile -t targets <<<"$listing"
 
     if [ ${#targets[@]} -eq 0 ]; then
         fail "fuzz/ exists but declares no targets (§7)"
@@ -5657,10 +5664,18 @@ stage_fuzz() {
     # environment's RUSTFLAGS after it; the later -C target-cpu is the one
     # rustc takes (measured on a build VM, 2026-12-27). A build for the
     # machine's own processor is refused by atomos-hardware (C-PROCESSOR-2).
+    # Their debug information compressed as the linker writes it: the
+    # programs, which every run of AFL maps, from 16.95 to 4.07 GB, the
+    # target directory from 25.8 to 12.8 GB, the processor's time about 3 %
+    # lower and the anonymous memory unchanged (block depdebuginfo, two rounds
+    # each on atomos-build5, 2026-12-29).
+    # The targets named alone, where any are, each by its name.
+    local bins=()
+    [ -z "${ATOMOS_FUZZ_TARGETS:-}" ] || for target in "${targets[@]}"; do bins+=(--bin "$target"); done
     if ! cargo_step "fuzz targets build (instrumented)" cargo \
-         env RUSTFLAGS="-C target-cpu=x86-64-v3" \
+         env RUSTFLAGS="-C target-cpu=x86-64-v3 -C link-arg=-Wl,--compress-debug-sections=zlib" \
          cargo afl build --manifest-path "$fuzz_dir/Cargo.toml" \
-                         --target-dir "$fuzz_dir/target-afl"; then
+                         --target-dir "$fuzz_dir/target-afl" "${bins[@]}"; then
         return
     fi
 
@@ -5671,12 +5686,19 @@ stage_fuzz() {
     # file it was; one that is slow costs every campaign its time. Counted
     # in the processor's time, which the code controls, not the clock's,
     # which the machine's load decides; and AFL's timeout of each target
-    # derived from it, the stage's own load and the waits for a processor
-    # the runs had.
+    # derived from it and the waits for a processor the runs had.
+    # What an earlier run left of every target is gone first: its findings
+    # and what it said. How each run came out (<target>.done) the driver
+    # takes away itself before it runs the targets (`fuzzing run`); the
+    # judge reads it only of the targets handed to the driver.
     mkdir -p "$fuzz_dir/out"
     local table="$fuzz_dir/out/seeds.tsv" kind value
     local -A afl_timeout=() failing=()
     rm -f "$table"
+    for target in "${targets[@]}"; do
+        rm -rf "$fuzz_dir/out/$target"
+        rm -f "$fuzz_dir/out/$target.log"
+    done
     fuzz_seeds measure --corpus "$fuzz_dir/corpus" --programs "$fuzz_dir/target-afl/debug" \
         --table "$table" "${targets[@]}"
     [ -f "$table" ] || return
@@ -5693,51 +5715,62 @@ stage_fuzz() {
     # job, stages 2 and 3): every input kept, and every crash found once, is a
     # seed of its corpus for good, and the replay runs each in every gate.
     #
-    # All of them at once rather than one after another: each is a few minutes
-    # of one core, they do not depend on each other, and a merge run that waits
-    # that long per target is the test suite slowing down every time a parser
-    # is added (§13: both paths, the tests included).
+    # Run by the driver (`cargo xtask fuzzing`, atomos_ci::fuzzing): as many
+    # at once as the processors, each admitted only where the host has its
+    # memory free beside the reserve, measured as each run held it -- not all
+    # at once, which took the host's memory and stood build hosts still
+    # (2026-12-29, measurement 0519) -- each target for its share of the
+    # campaign on a processor of its own, so that no target has less of a
+    # processor and the stage takes the campaign and at most one share more.
+    # Laid out as the acceptance tests are (laid_out): each run in its
+    # groups, its memory measured there and kept by the driver for the next
+    # run to admit it by.
     #
-    # AFL_SKIP_CPUFREQ because throughput is not what a short run measures,
-    # and the alternative is refusing to run on any machine whose governor is
-    # on demand -- which is every laptop.
-    #
-    # No dry run (AFL_NO_STARTUP_CALIBRATION): AFL's dry run judges each
-    # seed by the clock -- past -t it is put aside, past AFL's own timeout
-    # without one it ends the whole run -- and the seeds were judged above,
-    # by the processor, in the same program. A seed of 4 ms of the
-    # processor ended its target's run past 1.25 s of a loaded machine's
-    # clock (2026-12-21), the one seed of 1.9 ms of another target was put
-    # aside past a -t of 40 ms while all the runs started at once
-    # (2026-12-22): the machine's load decided, never the code. AFL's -t is
-    # each target's own, from the measurement above: how long it lets one
-    # execution run before it counts a hang. A target with a seed that
-    # fails is not fuzzed: that is a finding above already. The fork server
-    # is given a minute to start (AFL_FORKSRV_INIT_TMOUT), not ten times
-    # -t, which a loaded machine's clock would end; the run's two and a
-    # half minutes past its campaign cover that and the stop.
-    local seconds="$FUZZ_SECONDS"
-    local running=()
+    # A target with a seed that fails is not fuzzed: that is a finding above
+    # already. Its seeds were judged above, by the processor, in the same
+    # program; AFL's -t is each target's own, from that measurement: how
+    # long it lets one execution run before it counts a hang.
+    local runs="" name
     for name in "${targets[@]}"; do
         [ -n "${afl_timeout[$name]:-}" ] || continue
         [ -z "${failing[$name]:-}" ] || continue
-        local out="$fuzz_dir/out/$name"
-        rm -rf "$out"
-        # Two and a half minutes past the campaign for AFL to start and to
-        # stop.
-        ( AFL_SKIP_CPUFREQ=1 AFL_NO_AFFINITY=1 AFL_NO_STARTUP_CALIBRATION=1 AFL_FORKSRV_INIT_TMOUT=60000 \
-              timeout $((seconds + 150)) cargo afl fuzz -i "$fuzz_dir/corpus/$name" -o "$out" \
-              -t "${afl_timeout[$name]}" -V "$seconds" "$fuzz_dir/target-afl/debug/$name" >"$out.log" 2>&1
-          echo $? >"$out.status" ) &
-        running+=("$!")
+        runs+="$name"$'\t'"${afl_timeout[$name]}"$'\n'
     done
-    wait "${running[@]}"
+    local memory="$TIMES/memory-fuzz.tsv" most="$fuzz_dir/out/most-at-once" ended=0
+    if [ -n "$runs" ]; then
+        laid_out fuzz "$(nproc)" "$most" fuzzed "$memory" <<<"${runs%$'\n'}" \
+            || ended=$?
+        case "$ended" in
+            0) note "fuzz: at most $(<"$most") target(s) at once" ;;
+            "$UNLAID") fail "the fuzz runs' scope could not be laid out (above), and none of them ran" ;;
+            "$UNRUN") fail "fuzz: the driver's run of the targets failed; it said why above" ;;
+            "$UNBOUNDED")
+                fail "fuzz: a scope of the person's own is $SCOPE_BOUND in the job's environment, where both buses are closed"
+                action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound" ;;
+            *) fail "fuzz: the run of the targets ended with status $ended" ;;
+        esac
+        rm -f -- "$most"
+    fi
 
-    # Each run judged: how AFL ended, and what it saved as a crash. AFL
-    # reports a finding by saving it, not by failing: a stage that only
-    # looked at the exit status would pass while crashes sat on disk.
-    fuzz_seeds judge --table "$table" --out "$fuzz_dir/out" --root "$REPO_ROOT" --seconds "$seconds" \
-        "${targets[@]}"
+    # Each run judged: how AFL ended -- its status where the driver wrote
+    # how it came out, 124 where the stage cut it -- and what it saved as a
+    # crash. AFL reports a finding by saving it, not by failing: a stage
+    # that only looked at the exit status would pass while crashes sat on
+    # disk.
+    fuzz_seeds judge --table "$table" --out "$fuzz_dir/out" --root "$REPO_ROOT" \
+        --seconds "$FUZZ_SECONDS" "${targets[@]}"
+}
+
+# The driver's run of the fuzz targets whose names and AFL timeouts are on
+# standard input (`cargo xtask fuzzing run`): in the scope laid at $1, or in
+# none where it is `-`, each admitted by the memory kept in $2 and what it
+# held kept there, under the tree the run gates, from the repository's
+# root, what each said and how it came out in fuzz/out. It answers the most
+# that ran at once.
+fuzzed() {
+    local laid="$1" memory="$2"
+    "$ATOMOS_CI_DRIVER" fuzzing run "$memory" "$KEPT" "${ATOMOS_CI_TREE:--}" "$laid" \
+        "$REPO_ROOT" "$FUZZ_SECONDS"
 }
 
 # ci/fuzz-seeds.py run with the arguments given, what it says read: each
@@ -6204,7 +6237,7 @@ delegated_scope() {
         org.freedesktop.systemd1.Manager StartTransientUnit 'ssa(sv)a(sa(sv))' "$unit" fail \
         "${placed[@]}" PIDs au 1 "$self" Delegate b true CollectMode s inactive-or-failed \
         CPUWeight t "$weight" 0; then
-        printf 'the user'"'"'s service manager made no scope %s for the acceptance tests\n' "$unit" >&2
+        printf 'the user'"'"'s service manager made no scope %s for a run of tests\n' "$unit" >&2
         return 1
     fi
     until systemctl --user --quiet is-active "$unit" \
@@ -6232,24 +6265,11 @@ delegated_scope() {
 # the most that ran together. With `--ignored` first, the tests are
 # ignored ones, a measurement's, and run as such.
 #
-# Where the user has a service manager, the run is one scope of it,
-# delegated, and its tree laid there by the driver (`cargo xtask
-# control-groups`, atomos_ci::control_groups): every test, with the machines
-# it boots itself through atomos-testkit, in a group of its own under
-# tests/, born there, and the programs it runs to their end -- its image
-# builds, and `atomos test` with the machines that boots, which belong under
-# tests/ and are not yet there (roadmap M0.410) -- in one under builds/, at
-# a tenth of the weight and three quarters of the machine at most, so that a
-# machine that boots, and is timed, gets the processors it asks for, and the
-# host room to serve it, whatever the builds beside it do (QA's effect runs
-# of 2026-12-22: the desktop at 41.8 s and 39.9 s past its 30 s beside
-# twenty builds, 8.1 s alone). What a test left running when it ends -- a
-# machine its test, killed at its deadline, could not stop -- is killed with
-# its groups before its memory is given back, and the scope is stopped once
-# the run ends, with whatever is left in it. Where there is no service
-# manager, the tests run in the stage's own group, unmeasured; where there
-# is one, but its scopes bound nothing in the job's environment
-# (user_scope_bound), the stage fails rather than run them unmeasured.
+# The run is laid out as laid_out lays it: in a scope of its own, every test
+# in its groups; where there is no service manager, the tests run in the
+# stage's own group, unmeasured; where there is one, but its scopes bound
+# nothing in the job's environment, the stage fails rather than run them
+# unmeasured.
 run_acceptance() {
     local ignored=""
     if [ "$1" = --ignored ]; then
@@ -6273,57 +6293,22 @@ run_acceptance() {
         return
     }
     MOST_AT_ONCE=0
-    local bound
-    bound="$(user_scope_bound)"
-    case "$bound" in
-        bounded) ;;
-        none)
-            if ! MOST_AT_ONCE="$(admitted - "$dir" "$binary" "$results" "$memory" "$ignored" \
-                <<<"$deadlines")"; then
-                fail "acceptance: the driver could not run the tests (above)"
-                MOST_AT_ONCE=0
-            fi
+    local most="$results/most-at-once" ended=0
+    laid_out acceptance "$ACCEPTANCE_JOBS" "$most" \
+        admitted "$dir" "$binary" "$results" "$memory" "$ignored" <<<"$deadlines" || ended=$?
+    case "$ended" in
+        "$UNLAID")
+            fail "the acceptance tests' scope could not be laid out (above), and none of them ran"
             return ;;
-        *)
-            fail "acceptance: a scope of the person's own is $bound in the job's environment, where both buses are closed"
+        "$UNRUN")
+            fail "acceptance: the driver could not run the tests (above)"
+            rm -f -- "$most"
+            return ;;
+        "$UNBOUNDED")
+            fail "acceptance: a scope of the person's own is $SCOPE_BOUND in the job's environment, where both buses are closed"
             action "systemd-run --user --scope reaches the service manager by its own socket; see user_scope_bound"
             return ;;
     esac
-    ACCEPTANCE_RUNS=$((${ACCEPTANCE_RUNS:-0} + 1))
-    local unit="atomos-acceptance-$BASHPID-$ACCEPTANCE_RUNS" most="$results/most-at-once" ended=0
-    (
-        # However the run ends -- the stage's group signalled, its bound
-        # reached -- its scope is stopped with all that is still in it: the
-        # builds run in process groups of their own, which a signal to the
-        # stage's group does not reach.
-        # shellcheck disable=SC2064 # the unit of this run, fixed as it starts
-        trap "systemctl --user stop --no-block '$unit.scope' 2>/dev/null" EXIT
-        trap 'exit 130' INT
-        trap 'exit 143' TERM
-        trap 'exit 129' HUP
-        # The machine's processors, which the builds are held to three
-        # quarters of, counted before the scope, which is then the shell's
-        # and the driver's alone.
-        processors="$(nproc)" || exit "$UNLAID"
-        delegated_scope "$unit" "$ACCEPTANCE_JOBS" || exit "$UNLAID"
-        # Named outside the command's substitution, whose own shell
-        # $BASHPID would be there.
-        runner="$BASHPID"
-        laid_in="$("$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors")" \
-            || exit "$UNLAID"
-        admitted "$laid_in" "$dir" "$binary" "$results" "$memory" "$ignored" \
-            <<<"$deadlines" >"$most" || exit "$UNRUN"
-    ) || ended=$?
-    systemctl --user stop "$unit.scope" 2>/dev/null
-    if [ "$ended" -eq "$UNLAID" ]; then
-        fail "the acceptance tests' scope could not be laid out (above), and none of them ran"
-        return
-    fi
-    if [ "$ended" -eq "$UNRUN" ]; then
-        fail "acceptance: the driver could not run the tests (above)"
-        rm -f -- "$most"
-        return
-    fi
     if ! read -r MOST_AT_ONCE 2>/dev/null <"$most"; then
         fail "how many acceptance tests ran at once could not be written down in $(rel "$most")"
         MOST_AT_ONCE=0
@@ -6331,10 +6316,80 @@ run_acceptance() {
     rm -f -- "$most"
 }
 
-# What run_acceptance's run ends with where its scope or its tree could not
+# A run of the driver's that admits tests -- `<command> <laid> <argument>...`,
+# its tests on standard input -- in a scope of its own named for $1, which
+# weighs $2 units against its siblings, what it answers written to $3: in
+# the scope laid for its tests ($4 handed the scope's path as its first
+# argument), or in none (`-`) where the user has no service manager. Where
+# the user has one, the run is one scope of it, delegated, and its tree
+# laid there by the driver (`cargo xtask control-groups`,
+# atomos_ci::control_groups): every test, with the machines it boots itself
+# through atomos-testkit, in a group of its own under tests/, born there,
+# and the programs it runs to their end -- its image builds, and `atomos
+# test` with the machines that boots, which belong under tests/ and are not
+# yet there (roadmap M0.410) -- in one under builds/, at a tenth of the
+# weight and three quarters of the machine at most, so that a machine that
+# boots, and is timed, gets the processors it asks for, and the host room to
+# serve it, whatever the builds beside it do (QA's effect runs of
+# 2026-12-22: the desktop at 41.8 s and 39.9 s past its 30 s beside twenty
+# builds, 8.1 s alone). What a test left running when it ends -- a machine
+# its test, killed at its deadline, could not stop -- is killed with its
+# groups before its memory is given back, and the scope is stopped once the
+# run ends, with whatever is left in it. Where there is one, but its scopes
+# bound nothing in the job's environment (user_scope_bound), nothing runs,
+# rather than unmeasured. Ends 0 where the run ran; UNLAID where the scope
+# or its tree could not be laid, and nothing ran; UNRUN where the driver
+# could not run the tests; UNBOUNDED where the scopes bound nothing, which
+# SCOPE_BOUND then says (user_scope_bound). Only the run is handed the
+# standard input.
+laid_out() {
+    local name="$1" weight="$2" answer="$3"
+    shift 3
+    SCOPE_BOUND="$(user_scope_bound </dev/null)"
+    case "$SCOPE_BOUND" in
+        bounded) ;;
+        none)
+            "$1" - "${@:2}" >"$answer" || return "$UNRUN"
+            return 0 ;;
+        *) return "$UNBOUNDED" ;;
+    esac
+    LAID_RUNS=$((${LAID_RUNS:-0} + 1))
+    local unit="atomos-$name-$BASHPID-$LAID_RUNS" ended=0
+    (
+        # However the run ends -- the stage's group signalled, its bound
+        # reached -- its scope is stopped with all that is still in it: the
+        # builds run in process groups of their own, which a signal to the
+        # stage's group does not reach.
+        # The stop's own SIGTERM, which reaches this shell too as it leaves
+        # the scope, ignored, so that the run ends with its own status.
+        # shellcheck disable=SC2064 # the unit of this run, fixed as it starts
+        trap "trap '' TERM; systemctl --user stop --no-block '$unit.scope' 2>/dev/null" EXIT
+        trap 'exit 130' INT
+        trap 'exit 143' TERM
+        trap 'exit 129' HUP
+        # The machine's processors, which the builds are held to three
+        # quarters of, counted before the scope, which is then the shell's
+        # and the driver's alone.
+        processors="$(nproc)" || exit "$UNLAID"
+        delegated_scope "$unit" "$weight" </dev/null || exit "$UNLAID"
+        # Named outside the command's substitution, whose own shell
+        # $BASHPID would be there; the driver run in that shell's place
+        # (exec), so that the scope holds the two alone: a redirection
+        # keeps bash from doing so itself, and lay refuses a third.
+        runner="$BASHPID"
+        laid_in="$(exec "$ATOMOS_CI_DRIVER" control-groups lay "$runner" "$processors" </dev/null)" \
+            || exit "$UNLAID"
+        "$1" "$laid_in" "${@:2}" >"$answer" || exit "$UNRUN"
+    ) || ended=$?
+    systemctl --user stop "$unit.scope" 2>/dev/null
+    return "$ended"
+}
+
+# What laid_out's run ends with where its scope or its tree could not
 # be laid, and no test ran; and where the driver could not run them.
 UNLAID=70
 UNRUN=71
+UNBOUNDED=72
 
 # The driver's run of the tests whose deadlines and names are on standard
 # input (`cargo xtask acceptance`): in the scope laid at $1, or in none
@@ -6509,7 +6564,7 @@ acceptance_tests() {
             failed=$((failed + 1))
             continue
         fi
-        read -r status seconds peak waited <"$results/$test.done"
+        read -r status seconds peak waited _ <"$results/$test.done"
         # A test whose end could not be written down -- a full disk -- is no
         # test that passed.
         if ! [[ "$status" =~ ^[0-9]+$ && "$seconds" =~ ^[0-9.]+$ && "$waited" =~ ^[0-9.]+$ ]]; then

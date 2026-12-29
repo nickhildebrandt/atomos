@@ -679,7 +679,19 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             ..whole
         },
         // The machine's, each into a directory of its own ([`whole_build`]).
-        Stage::Fuzz | Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
+        // AFL's runs are no test programs of the workspace, and the fuzz
+        // stage admits them itself (crate::fuzzing): it runs in the run's
+        // home, not in places of its own (run.rs's `places`), as cargo-afl
+        // finds the runtime it built for the toolchain in the home's data
+        // (`XDG_DATA_HOME/afl.rs`) -- in a home of the job's own, every
+        // build of the stage failed, "AFL LLVM runtime was not built for
+        // Rust" (atomos-build13, 2026-12-29).
+        Stage::Fuzz => Need {
+            build: whole_build(stage),
+            tests: Tests::None,
+            ..whole
+        },
+        Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
             build: whole_build(stage),
             ..whole
         },
@@ -1879,6 +1891,13 @@ mod tests {
         assert_eq!(build(Stage::Coverage), Some(COVERAGE));
         assert_eq!(build(Stage::Replay), Some("fuzz/target"));
         assert_eq!(build(Stage::Fuzz), Some("fuzz/target-afl"));
+        // AFL's runs, no test programs: the run's home, where cargo-afl's
+        // runtime is, not places of the job's own.
+        assert_eq!(
+            need_of(Stage::Fuzz, Tier::Feature, &large).tests,
+            Tests::None
+        );
+        assert_eq!(need_of(Stage::Fuzz, Tier::Feature, &large).cores, 64);
         assert_eq!(build(Stage::Mutation), Some("target/mutants-tmp"));
         assert_eq!(build(Stage::Sanitizers), Some("target/sanitizers"));
         // Nothing compiled here.

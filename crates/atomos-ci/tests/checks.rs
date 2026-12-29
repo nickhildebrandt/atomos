@@ -834,8 +834,8 @@ fn the_acceptance_scope_is_asked_for_in_the_slice_its_shell_runs_in() {
         let (_, said) = bash(&body, std::path::Path::new(""));
         assert_eq!(
             said,
-            "the user's service manager made no scope atomos-acceptance-1-1.scope for the \
-             acceptance tests\nreturned 1\n"
+            "the user's service manager made no scope atomos-acceptance-1-1.scope for a run \
+             of tests\nreturned 1\n"
         );
         let words = std::fs::read_to_string(&asked).expect("asked of the bus");
         let words = words.lines().collect::<Vec<_>>().join(" ");
