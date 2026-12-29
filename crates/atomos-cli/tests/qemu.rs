@@ -157,6 +157,10 @@ mod screen_console;
 // pinched (roadmap M22.425).
 #[path = "qemu/touched.rs"]
 mod touched;
+// A kiosk's page that locks the pointer, reads the mouse's motion through
+// the lock and lets it go at Escape (roadmap M22.373).
+#[path = "qemu/locked.rs"]
+mod locked;
 // Every topology of the protection matrix booted, by construction (Q-494).
 #[path = "qemu/protection.rs"]
 mod protection;

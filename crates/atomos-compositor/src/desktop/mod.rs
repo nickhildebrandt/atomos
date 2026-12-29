@@ -117,7 +117,8 @@ use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::retained::{Retained, RetainedHandler};
 use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, PointerGesturesState, Repeat, SeatHandler, SeatState,
+    CursorImage, KeymapFile, Modifiers, PointerConstraintsState, PointerGesturesState,
+    RelativePointerState, Repeat, SeatHandler, SeatState,
 };
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
@@ -136,11 +137,11 @@ use atomos_wayland::xdg::{
 use atomos_wayland::{
     delegate_activation, delegate_clipboard_history, delegate_commit_timing, delegate_compositor,
     delegate_data_control, delegate_data_device, delegate_fifo, delegate_fractional_scale,
-    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_pointer_gestures,
-    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
-    delegate_session_lock, delegate_session_management, delegate_shm, delegate_tearing_control,
-    delegate_text_input, delegate_toplevel_tag, delegate_viewporter, delegate_virtual_keyboard,
-    delegate_xdg_shell,
+    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_pointer_constraints,
+    delegate_pointer_gestures, delegate_presentation, delegate_primary_selection,
+    delegate_relative_pointer, delegate_seat, delegate_security_context, delegate_session_lock,
+    delegate_session_management, delegate_shm, delegate_tearing_control, delegate_text_input,
+    delegate_toplevel_tag, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -790,8 +791,8 @@ impl Desktop {
 
     /// The globals made after every other one, in this order, each after
     /// those before it, so that every global made before them is announced
-    /// at the place it had; `seat` is the seat whose pointer the gestures
-    /// are of.
+    /// at the place it had; `seat` is the seat whose pointer the gestures,
+    /// the constraints and the relative pointers are of.
     fn globals_made_last(display: &DisplayHandle, seat: &SeatState) {
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made after the globals above, so that each of
@@ -822,6 +823,12 @@ impl Desktop {
         // before them, which keep their places.
         let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
         let _sessions = SessionManagementState::global::<Self>(display);
+        // A pointer locked or confined to a window, and a device's motion
+        // as it came: public, as the pointer is, and held only for the
+        // window with both foci (`atomos_wayland::seat`, M22.373). After
+        // every global before them, which keep their places.
+        let _pointer_constraints = PointerConstraintsState::new::<Self>(display, seat).global();
+        let _relative_pointer = RelativePointerState::new::<Self>(display, seat).global();
     }
 
     /// Serves `zwp_linux_dmabuf_v1` on `display`: each format and modifier
@@ -2730,6 +2737,10 @@ impl SeatHandler for Desktop {
     fn cursor_image(&mut self, image: CursorImage) {
         self.set_cursor(image);
     }
+
+    fn unlocked_at(&mut self, surface: &WlSurface, at: (f64, f64)) {
+        self.pointer_to_hint(surface, at);
+    }
 }
 
 /// Why `zwp_linux_dmabuf_v1` is not served.
@@ -2823,6 +2834,8 @@ delegate_data_control!(Desktop);
 delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
 delegate_pointer_gestures!(Desktop);
+delegate_pointer_constraints!(Desktop);
+delegate_relative_pointer!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);
 delegate_virtual_keyboard!(Desktop);

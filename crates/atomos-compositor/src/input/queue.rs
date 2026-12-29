@@ -130,17 +130,25 @@ impl Queue {
         match (self.events.back_mut(), event) {
             (
                 Some(Event::Motion {
-                    time_us, dx, dy, ..
+                    time_us,
+                    dx,
+                    dy,
+                    dx_unaccelerated,
+                    dy_unaccelerated,
                 }),
                 Event::Motion {
                     time_us: now,
                     dx: more_x,
                     dy: more_y,
+                    dx_unaccelerated: more_raw_x,
+                    dy_unaccelerated: more_raw_y,
                 },
             ) => {
                 *time_us = now;
                 *dx += more_x;
                 *dy += more_y;
+                *dx_unaccelerated += more_raw_x;
+                *dy_unaccelerated += more_raw_y;
                 self.overflow.merged += 1;
             }
             (Some(last @ Event::Position { .. }), Event::Position { .. }) => {
@@ -180,8 +188,15 @@ mod tests {
         }
     }
 
+    /// A motion whose device's own counts are half the accelerated.
     fn motion(time_us: i64, dx: f64, dy: f64) -> Event {
-        Event::Motion { time_us, dx, dy }
+        Event::Motion {
+            time_us,
+            dx,
+            dy,
+            dx_unaccelerated: dx / 2.0,
+            dy_unaccelerated: dy / 2.0,
+        }
     }
 
     /// A queue filled to its bound with presses and releases of a key, the

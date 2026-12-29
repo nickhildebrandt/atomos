@@ -891,6 +891,34 @@ fn the_pointer_is_the_compositor_s_own_while_a_question_shows_and_a_cursor_is_he
     );
 }
 
+/// Verifies: M22.373. Technique: state-transition. Oracle: the brief --
+/// a lock of the pointer ends at a question, as the keyboard's focus and
+/// the pointer are the question's alone (promptlayer's rule).
+///
+/// A window's lock of the pointer that holds ends once a question shows:
+/// its client is told `unlocked`, and the pointer moves again.
+#[test]
+fn a_question_ends_a_lock_of_the_pointer() {
+    let mut world = World::new(60_000);
+    let (_seat, _keyboard, pointer) = world.seat();
+    let app = world.shown(320, 240, GREEN);
+    world.point(40.0, 200.0);
+    let _locked = common::constraints::lock(&mut world, &app.surface, &pointer);
+    world.until(
+        |told| told.heard.iter().any(|line| line == "locked"),
+        "the lock held",
+    );
+    let mut daemon = Daemon::attended(&mut world);
+    let stream = daemon.open(&mut world, "q1");
+    let (_dialog, _window) = question(&mut world, stream);
+    world.until(
+        |told| told.heard.iter().any(|line| line == "unlocked"),
+        "the lock ended by the question",
+    );
+    world.point(10.0, 220.0);
+    assert_eq!(world.session.desktop().pointer_position(), (10.0, 220.0));
+}
+
 /// Verifies: R22.34, R18.6. Technique: partition. Oracle: specification.
 ///
 /// Roadmap M22.227 (the role holds no privilege). An activation token asked

@@ -42,11 +42,11 @@ use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
-use super::desktop::{SCREEN, as_ada, every_app_stopped, settled};
+use super::desktop::{CENTRE, SCREEN, as_ada, every_app_stopped, settled};
 use super::desktop_apps::activations;
+use super::harness::{the_harness_asked, the_harness_put_on};
 use super::kiosk::on_the_screen;
 use super::kiosk_session::OneProgram;
-use super::login::handed_as;
 use super::pooled::as_root;
 use crate::common::fixtures::ROOT_OVER_SSH;
 
@@ -63,15 +63,6 @@ const KIOSK_PROGRAM: &str = "atomos-kiosk-program.service";
 /// makeshift audit would refuse (`gtk-4-examples` carries a Python example):
 /// zenity's window of a text, resizable as a kiosk's full screen wants it.
 const GTK_WINDOW: &str = "/usr/bin/zenity, --text-info, --filename=/etc/os-release";
-
-/// Where the pointer rests while the gestures are played: the screen's
-/// centre, where the Calculator's window opens, and which a kiosk's
-/// program fills.
-const CENTRE: (u32, u32) = (640, 400);
-
-/// Where the harness's program is put on the machine: a memory file system,
-/// emptied at every boot, as `cargo xtask hardware` puts it on the laptop.
-const PROGRAM: &str = "/run/atomos-hardware-harness/atomos-hardware-harness";
 
 /// The longest a GTK program is waited for to make its gesture objects,
 /// in seconds: its start on a loaded build machine.
@@ -148,46 +139,13 @@ const SWIPE_ENDED: &str = "zwp_pointer_gesture_swipe_v1#[0-9]*\\.end(";
 /// touchpad does.
 pub(crate) const ENTERED: &str = "wl_pointer#[0-9]*\\.enter(";
 
-/// The harness's program, a tool of the table's a machine's test runs --
-/// built by the effect stage as the programs it runs, and for measuring in
-/// a measured run -- put on the machine reached through `port` by root's
-/// `root` key.
-fn the_harness_put_on(port: u16, root: &Path) {
-    let built = atomos_testkit::measured::program("atomos-hardware-harness");
-    let program = std::fs::read(&built).unwrap_or_else(|error| {
-        panic!(
-            "{} cannot be read: {}",
-            built.display(),
-            atomos_error::said(&error)
-        )
-    });
-    let (put, said) = handed_as(
-        "root",
-        port,
-        root,
-        &format!(
-            "install -d -m 0700 /run/atomos-hardware-harness && cat > {PROGRAM} && chmod 0700 {PROGRAM}"
-        ),
-        &program,
-    );
-    assert!(
-        put,
-        "the harness's program was not put on the machine: {said}"
-    );
-}
-
 /// The harness's claim `claim`, one that plays input and records it, run
 /// on the machine reached through `port` by root's `root` key, its program
 /// put there first: the record it said, said again, everything played --
 /// or the kernel's and libinput's words where a device was refused.
 pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
     the_harness_put_on(port, root);
-    let said = as_root(port, root, &format!("{PROGRAM} {claim}"));
-    let record: Record = said
-        .lines()
-        .find_map(|line| atomos_json::from_str(line).ok())
-        .unwrap_or_else(|| panic!("the harness said no record:\n{said}"));
-    println!("{}", record.line());
+    let record = the_harness_asked(port, root, claim);
     assert_eq!(
         record.verdict,
         Verdict::Recorded,
@@ -421,10 +379,10 @@ const UNZOOMED: [u8; 3] = [0x20, 0x60, 0xa0];
 const ZOOMED: [u8; 3] = [0xa0, 0x50, 0x20];
 
 /// The kiosk's file whose page is `page`, on a graphical display, root
-/// reaching it over SSH.
+/// reaching it over SSH: a page pinched, a page whose pointer is locked.
 pub(crate) fn a_kiosk_of_the_page(page: &str) -> String {
     format!(
-        "description: A kiosk of a page that is pinched\n\
+        "description: A kiosk of a page\n\
          keyboard: us\n\
          locale: en_US.UTF-8\n\
          packages:\n  - chromium\n\

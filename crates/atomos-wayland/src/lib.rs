@@ -12,8 +12,9 @@
 //! draws on its GPU, [`descriptors`] the one count of what both keep of a
 //! client's, [`retained`] the one count of the bytes of what a client says
 //! that the compositor keeps, [`output`] the screens, [`xdg`]
-//! windows and popups, [`seat`] the keyboard, the pointer and a touchpad's
-//! gestures,
+//! windows and popups, [`seat`] the keyboard, the pointer -- locked or
+//! confined by a program, and its motion told as the device moved -- and a
+//! touchpad's gestures,
 //! [`data_device`] copy and paste through the clipboard and drag and drop,
 //! [`primary_selection`] the selection a middle click pastes, both served
 //! by the one implementation of a selection in [`selection`] -- offered to
