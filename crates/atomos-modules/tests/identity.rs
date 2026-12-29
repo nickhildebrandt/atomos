@@ -184,6 +184,76 @@ fn the_statement_is_the_whole_file_each_field_once() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-83. Technique: scenario -- the file the image
+/// holds against the resource the module declares, realised by the build's
+/// realiser; partition over the resource's parameters. Oracle: decision
+/// 0275 point 5 (b) (a whole file in the place of the one a package ships
+/// says `replaces`), D-20261223-0206 (nothing is edited: atomos writes the
+/// file whole), §5a (a system file is `0644` and root's), and M24.56 (the
+/// statement under the header every system file has).
+#[test]
+fn the_statement_is_a_whole_file_that_takes_the_place_of_the_base_s() {
+    use atomos_composition::Resource;
+    use atomos_composition::resource::{Content, File, Mode, Piece};
+
+    let image = build_on_debian("");
+    let declared = atomos_modules::systemfile::whole(
+        atomos_modules::identity::ID,
+        OS_RELEASE,
+        &atomos_modules::identity::statement(os_release::VERSION, "gw"),
+        "what the system is -- atomos, and the release of it -- and which image, which is how \
+         an image nobody has the configuration for still says what it is",
+        true,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let Resource::File(File {
+        path,
+        content: Content::Lines(lines),
+        mode,
+        owner,
+        replaces,
+    }) = &declared
+    else {
+        panic!("{declared:?} is no whole file of lines");
+    };
+    assert_eq!(
+        (
+            path.text(),
+            *mode,
+            owner.user.text(),
+            owner.group.text(),
+            *replaces
+        ),
+        (OS_RELEASE, Mode::READ_BY_ALL, "root", "root", true)
+    );
+    let said: Vec<String> = lines
+        .iter()
+        .map(|line| {
+            line.0
+                .iter()
+                .map(|piece| match piece {
+                    Piece::Text(text) => text.text(),
+                    other => {
+                        panic!("{other:?} names an identifier, which os-release holds none of")
+                    }
+                })
+                .collect::<String>()
+        })
+        .collect();
+    assert_eq!(said.join("\n") + "\n", text(&image, OS_RELEASE));
+    let mut laid = Rootfs::default();
+    atomos_modules::systemfile::lay(&mut laid, atomos_modules::identity::ID, &declared)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(text(&laid, OS_RELEASE), text(&image, OS_RELEASE));
+    assert_eq!(
+        (
+            laid.entry(OS_RELEASE).map(|entry| entry.mode),
+            image.entry(OS_RELEASE).map(|entry| entry.mode)
+        ),
+        (Some(0o644), Some(0o644))
+    );
+}
+
 /// Requirement: M24.56, the console's login names the system as
 /// os-release does -- by construction, `\S`, which agetty reads from it
 /// (agetty(8)); and a remote login's banner, which takes no such escape.

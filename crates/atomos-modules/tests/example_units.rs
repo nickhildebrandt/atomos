@@ -8,7 +8,7 @@
 //! of Debian's packages, in the real sandbox, from the real archive, its
 //! packages' scripts run -- and every file and link in systemd's
 //! directories of what came out
-//! ([`atomos_config::schema::in_systemd_s_directories`]) is held to three
+//! ([`atomos_objects::in_systemd_s_directories`]) is held to three
 //! enumerations, which together are to be it, and none of which reads the
 //! tree it is held to:
 //!
@@ -172,7 +172,7 @@ fn held(image: &Rootfs) -> Vec<String> {
         .iter()
         .filter(|(path, entry)| {
             !matches!(entry.content, Content::Directory)
-                && atomos_config::schema::in_systemd_s_directories(path)
+                && atomos_objects::in_systemd_s_directories(path)
         })
         .collect();
     let record = image.placed_units();

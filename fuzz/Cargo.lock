@@ -427,9 +427,12 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-epoch",
+ "atomos-error",
  "atomos-graph",
+ "atomos-json",
  "atomos-kernel-modules",
  "atomos-objects",
+ "atomos-template",
  "hex",
  "serde",
  "thiserror",

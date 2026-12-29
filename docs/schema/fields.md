@@ -110,9 +110,9 @@ row of each.
 | `file_cache` | choice | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one, and refused at 100%, a limit OpenZFS ignores |
 | `files` | list | none |
 | `files.dot_files` | fact | none; beside `recursive: true`, which needs it, refused without |
-| `files.from` | fact | Refused: what is copied; nothing else says it |
+| `files.from` | fact | Refused: what is copied, a file of the project by its path from the configuration file -- never absolute, no `..`, no link on the way naming an absolute path or leading out, a secret file the vault's; nothing else says it |
 | `files.group` | fact | root |
-| `files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source its owner keeps private on disk |
 | `files.owner` | fact | root |
 | `files.recursive` | fact | false, one file |
 | `files.replaces_atomos` | opening | none: nothing atomos writes is replaced |
@@ -220,7 +220,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file of the project by its path from the file that names it, never absolute and no `..` -- a configuration takes no file from the build machine -- read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -230,8 +230,8 @@ row of each.
 | `tests.encrypted` | fact | none: a kind of test, one of which each test writes |
 | `tests.file` | fact | none: a kind of test, one of which each test writes |
 | `tests.files` | list | none: the test places no file |
-| `tests.files.from` | fact | Refused: the file the test places; nothing else says it |
-| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.from` | fact | Refused: the file the test places, a file of the project by its path from the file that names it -- never absolute, no `..`, no link on the way naming an absolute path or leading out; nothing else says it |
+| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source its owner keeps private on disk |
 | `tests.files.owner` | fact | root |
 | `tests.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.free` | fact | none; beside `disk`, which needs it, refused without |
@@ -268,7 +268,7 @@ row of each.
 | `tests.steps.address` | fact | none: any address it is answered with |
 | `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file of the project by its path from the file that names it, never absolute and no `..` -- a configuration takes no file from the build machine -- read by `atomos test` and never put into the image |
 | `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.contains` | fact | none: whatever the answer holds |
 | `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |
@@ -278,8 +278,8 @@ row of each.
 | `tests.steps.encrypted` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.file` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.files` | list | none: the test places no file |
-| `tests.steps.files.from` | fact | Refused: the file the test places; nothing else says it |
-| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.from` | fact | Refused: the file the step places, a file of the project by its path from the file that names its test -- never absolute, no `..`, no link on the way naming an absolute path or leading out; nothing else says it |
+| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source its owner keeps private on disk |
 | `tests.steps.files.owner` | fact | root |
 | `tests.steps.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.steps.free` | fact | none; beside `disk`, which needs it, refused without |
@@ -341,7 +341,7 @@ row of each.
 | `users.uid` | fact | derived: the id the account's name leads to (Q-125); may be written on any account, and is needed where two accounts' would meet, refused naming both and a free id to write on the one that is new |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
-| `variables.file` | fact | none; one of `value`, `file` and `command` is written |
+| `variables.file` | fact | none; one of `value`, `file` and `command` is written: a file of the project by its path from the configuration file, never absolute, no `..` and no link on the way naming an absolute path or leading out -- a secret is the vault's, never a variable's |
 | `variables.name` | identity | Refused: the variable's name, which `${name}` writes |
 | `variables.parse` | fact | none: the value is the text as it is |
 | `variables.timeout` | tuning | 60s |
@@ -553,7 +553,7 @@ row of each.
 | `tests.address` | fact | none: any address it is answered with |
 | `tests.audit` | fact | none: a kind of test, one of which each test writes |
 | `tests.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file of the project by its path from the file that names it, never absolute and no `..` -- a configuration takes no file from the build machine -- read by `atomos test` and never put into the image |
 | `tests.by` | fact | none: the test is asked as a client of `from` asks |
 | `tests.command` | fact | none: a kind of test, one of which each test writes |
 | `tests.contains` | fact | none: whatever the answer holds |
@@ -563,8 +563,8 @@ row of each.
 | `tests.encrypted` | fact | none: a kind of test, one of which each test writes |
 | `tests.file` | fact | none: a kind of test, one of which each test writes |
 | `tests.files` | list | none: the test places no file |
-| `tests.files.from` | fact | Refused: the file the test places; nothing else says it |
-| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.from` | fact | Refused: the file the test places, a file of the project by its path from the file that names it -- never absolute, no `..`, no link on the way naming an absolute path or leading out; nothing else says it |
+| `tests.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source its owner keeps private on disk |
 | `tests.files.owner` | fact | root |
 | `tests.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.free` | fact | none; beside `disk`, which needs it, refused without |
@@ -601,7 +601,7 @@ row of each.
 | `tests.steps.address` | fact | none: any address it is answered with |
 | `tests.steps.audit` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.authenticated` | fact | false: any answer, authenticated or not |
-| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file on the build machine relative to the file that names it, read by `atomos test` and never put into the image |
+| `tests.steps.body` | fact | none: the request carries no content; beside `http` with a method whose request carries one, a file of the project by its path from the file that names it, never absolute and no `..` -- a configuration takes no file from the build machine -- read by `atomos test` and never put into the image |
 | `tests.steps.command` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.contains` | fact | none: whatever the answer holds |
 | `tests.steps.dhcp` | fact | none: a kind of test, one of which a step writes where it writes no act |
@@ -611,8 +611,8 @@ row of each.
 | `tests.steps.encrypted` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.file` | fact | none: a kind of test, one of which a step writes where it writes no act |
 | `tests.steps.files` | list | none: the test places no file |
-| `tests.steps.files.from` | fact | Refused: the file the test places; nothing else says it |
-| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.from` | fact | Refused: the file the step places, a file of the project by its path from the file that names its test -- never absolute, no `..`, no link on the way naming an absolute path or leading out; nothing else says it |
+| `tests.steps.files.mode` | fact | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source its owner keeps private on disk |
 | `tests.steps.files.owner` | fact | root |
 | `tests.steps.files.to` | fact | Refused: where the test places it; nothing else says it |
 | `tests.steps.free` | fact | none; beside `disk`, which needs it, refused without |
@@ -674,7 +674,7 @@ row of each.
 | `use` | removed | none: refused wherever it is written: the feeds a project takes, under their terms, are its `threats` (Q-496, Q-518, decision 0100) |
 | `variables` | list | none |
 | `variables.command` | fact | none; one of `value`, `file` and `command` is written |
-| `variables.file` | fact | none; one of `value`, `file` and `command` is written |
+| `variables.file` | fact | none; one of `value`, `file` and `command` is written: a file of the project by its path from the configuration file, never absolute, no `..` and no link on the way naming an absolute path or leading out -- a secret is the vault's, never a variable's |
 | `variables.name` | identity | Refused: the variable's name, which `${name}` writes |
 | `variables.parse` | fact | none: the value is the text as it is |
 | `variables.timeout` | tuning | 60s |

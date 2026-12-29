@@ -2,11 +2,22 @@
 
 //! Values the configuration looks up once, before anything is built.
 //!
-//! A variable has a name and exactly one source: a literal, a file on the build
-//! machine, or a command run there (§15.7). What it is *for* is the file it is
-//! declared in -- and, for a project's variable, every machine's file of the
-//! project: a value `${name}` stands for, put into the file as read
-//! ([`crate::substitution`], decision 0282 T1-T5).
+//! A variable has a name and exactly one source: a literal, a file of the
+//! project, or a command run on the build machine (§15.7). What it is *for*
+//! is the file it is declared in -- and, for a project's variable, every
+//! machine's file of the project: a value `${name}` stands for, put into the
+//! file as read ([`crate::substitution`], decision 0282 T1-T5).
+//!
+//! A file is the project's, as a copy's source is (D-20261224-1424-2,
+//! R68-10): a configuration takes no file from the build machine, so a path
+//! that is absolute, climbs out by `..` or leads out through a link is
+//! refused. A command stays what it is, an input of the build machine's,
+//! because what it gives is a fact of the moment the build runs -- the
+//! version control's commit, the date -- that no file of the project holds;
+//! its value is recorded, as a package's version is, and a build from the
+//! record takes it from there rather than running it again (Q-328). A secret
+//! is no variable's at all: a value lands in the configuration, which holds
+//! none; it is the vault's.
 //!
 //! ## The two halves, and which crate does which
 //!
@@ -172,7 +183,10 @@ pub struct Variable {
     #[serde(default)]
     pub value: Option<Spanned<Datum>>,
 
-    /// Read from a file on the build machine, trimmed.
+    /// Read from a file of the project, trimmed: by its path from the
+    /// configuration's directory, never absolute, no `..` in it and no link
+    /// on its way leading out (D-20261224-1424-2). Never the vault's: a
+    /// variable's value lands in the configuration, which holds no secret.
     #[serde(default)]
     pub file: Option<Spanned<String>>,
 
@@ -479,6 +493,13 @@ fn validate_source(path: &str, place: Location, variable: &Variable) -> Result<(
     }
 
     beside_their_source(path, variable)?;
+
+    // A file of the project, as a copy's source is (D-20261224-1424-2,
+    // R68-10): relative, no `..`; where links lead is judged when it is
+    // read, beneath the configuration's directory.
+    if let Some(file) = &variable.file {
+        super::files::validate_source(path, file, "variables.file")?;
+    }
 
     let Some(command) = &variable.command else {
         return Ok(());

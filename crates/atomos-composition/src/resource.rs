@@ -32,6 +32,10 @@ impl Mode {
     /// a file of the system's configuration.
     pub const READ_BY_ALL: Self = Self(0o644);
 
+    /// `0777`: a symbolic link's, which nothing consults -- what every tool
+    /// writes, and what Debian's own links carry.
+    pub const LINK: Self = Self(0o777);
+
     /// The bits `mode` holds.
     ///
     /// # Errors
