@@ -115,6 +115,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 
 use atomos_error::said;
+use atomos_modulekit::effects::Places;
 use atomos_modulekit::room::Room;
 use atomos_modulekit::rootfs::{Mark, Rootfs};
 use atomos_syscall_process::locked::Locked;
@@ -124,7 +125,7 @@ use self::handoff::{Handed, Ids, Shape, decoded, encoded, framed, handed, handed
 use self::locks::{in_use, lock_file};
 use self::mounts::{a_dev_of_its_own, mount_the_system, place, place_making};
 use self::probe::Machine;
-use self::said::recipe_said;
+use self::said::{Heard, Said, recipe_said};
 use self::security_modules::confine_the_programs;
 use self::steps::{
     InStep as _, attributes_kept, denied, located, refusing_namespaces, timestamped, unheld,
@@ -899,14 +900,26 @@ impl Sandbox {
         &self,
         image: &mut Rootfs,
         command: &[String],
+        given: (&BTreeMap<String, String>, Room),
+    ) -> Result<Vec<u8>, Error> {
+        self.answered(image, (command, &Places::Everything), given)
+    }
+
+    /// [`Self::ask`], its program let write what `writes` holds alone
+    /// ([`atomos_modulekit::sandbox::Grant::writes`]).
+    fn answered(
+        &self,
+        image: &mut Rootfs,
+        (command, writes): (&[String], &Places),
         (environment, room): (&BTreeMap<String, String>, Room),
     ) -> Result<Vec<u8>, Error> {
         let answer = self.work.join(ANSWER);
         let _ = std::fs::remove_file(&answer);
+        let writable = [atomos_modulekit::sandbox::writable(writes, image)];
         let ran = self.ran(
             Shape::Asked,
             image,
-            &[command.to_vec()],
+            (&[command.to_vec()], &writable),
             (environment, room),
             Times::Laid,
         );
@@ -944,7 +957,7 @@ impl Sandbox {
         &self,
         shape: Shape,
         order: Option<&realise::Ordered>,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         environment: &BTreeMap<String, String>,
     ) -> Result<(), Error> {
         let at = |source| Error::Io {
@@ -952,8 +965,7 @@ impl Sandbox {
             source,
         };
         let _ = std::fs::create_dir_all(&self.work);
-        let _ = std::fs::remove_file(self.work.join(STATUS));
-        let _ = std::fs::remove_file(self.work.join(LEFT));
+        action::cleared(&self.work);
         // Where the inside says it has a namespace: open before it starts, so
         // that its saying so never waits for a reader.
         let ready = named_pipe(&self.work.join(READY)).map_err(at)?;
@@ -1027,7 +1039,7 @@ impl Sandbox {
         let (told, spoken) = told_to_go_on(
             told_here,
             matches!(mapped, Ok(Mapping::Mapped)),
-            encoded(shape, commands, order).expose_secret(),
+            encoded(shape, programs, order).expose_secret(),
         );
         // Ended, and not yet reaped: forgotten first, so that an id the set
         // holds is never one the kernel has given to another process.
@@ -1055,11 +1067,10 @@ impl Sandbox {
         // step failed in the status it writes.
         let program = match order {
             Some(_) => "the plan".to_owned(),
-            None => commands
-                .first()
-                .and_then(|command| command.first())
-                .cloned()
-                .unwrap_or_default(),
+            None => action::named_by(
+                &self.work,
+                programs.0.first().and_then(|command| command.first()),
+            ),
         };
         let inner = std::fs::read_to_string(self.work.join(STATUS)).unwrap_or_default();
         Err(why_it_failed(&inner, program, status, &heard))
@@ -1118,6 +1129,7 @@ impl Sandbox {
     /// kernel's account of their work, on a tmpfs held to `room` (Q-308) --
     /// and the image [undergoes](Rootfs::undergo) it. A run that fails
     /// changes nothing, and says what its programs held of their room.
+    /// Each program may write the whole tree.
     ///
     /// # Errors
     ///
@@ -1133,10 +1145,12 @@ impl Sandbox {
         commands: &[Vec<String>],
         (environment, bound): (&BTreeMap<String, String>, Room),
     ) -> Result<(), Error> {
+        let writable =
+            vec![atomos_modulekit::sandbox::writable(&Places::Everything, image); commands.len()];
         self.ran(
             Shape::Packages,
             image,
-            commands,
+            (commands, &writable),
             (environment, bound),
             Times::Laid,
         )
@@ -1152,7 +1166,7 @@ impl Sandbox {
         &self,
         shape: Shape,
         image: &mut Rootfs,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         (environment, bound): (&BTreeMap<String, String>, Room),
         times: Times,
     ) -> Result<(), Error> {
@@ -1228,7 +1242,7 @@ impl Sandbox {
         .map_err(at)?;
         std::fs::create_dir_all(self.work.join(HANDED.0)).map_err(at)?;
         let (gone, left) =
-            self.through_the_pipe((shape, &at), None, commands, (environment, Some(bound)))?;
+            self.through_the_pipe((shape, &at), None, programs, (environment, Some(bound)))?;
         // The tree on disk is the image as it was before the programs ran:
         // what they changed is on the run's tmpfs, which is gone with it,
         // and reaches the tree on disk as what modules change does, staged
@@ -1330,7 +1344,7 @@ impl Sandbox {
                 self.through_the_pipe(
                     (Shape::Recipe, &in_work),
                     None,
-                    commands,
+                    (commands, &[]),
                     (environment, Some(bound)),
                 )
             });
@@ -1361,7 +1375,7 @@ impl Sandbox {
         &self,
         (shape, at): (Shape, &dyn Fn(std::io::Error) -> Error),
         order: Option<&realise::Ordered>,
-        commands: &[Vec<String>],
+        programs: (&[Vec<String>], &[Vec<String>]),
         (environment, bound): (&BTreeMap<String, String>, Option<Room>),
     ) -> Result<crate::layer::Record, Error> {
         let path = self.work.join(RESULT);
@@ -1371,7 +1385,7 @@ impl Sandbox {
             let reading = scope.spawn(atomos_journal::event::inherited(|| {
                 read_back(&pipe, &ended)
             }));
-            let entered = self.enter(shape, order, commands, environment);
+            let entered = self.enter(shape, order, programs, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
                 entered,
@@ -2024,10 +2038,10 @@ fn first_process(work: &Path, commands: &[u8]) -> Result<(), Error> {
 
     let result = std::fs::File::create(work.join(RESULT)).map_err(at)?;
     attributes_kept(&root)?;
-    let handed = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
-    let (merged, mounted) = mount_the_system(work, &root, &handed)?;
+    let room_said = std::fs::read_to_string(work.join(ROOM)).map_err(at)?;
+    let (merged, mounted) = mount_the_system(work, &root, &room_said)?;
 
-    let ran = run_the_programs(work, commands);
+    let ran = action::run_each_apart(work, &handed);
     // What the programs wrote of their room, said back whichever way they
     // ended: their PID namespace is gone, so nothing writes to it any more,
     // and the sandbox's own places in it are still there to be counted out.
@@ -2247,7 +2261,9 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
     // Opened before the overlay becomes the root, because afterwards there is
     // no way back out to where the build is looking for it.
     let mut status_file = std::fs::File::create(work.join(STATUS)).map_err(at)?;
-    // And where it writes down what a program left running.
+    // And where it writes down what a program left running: this run's
+    // alone, what the runs before it wrote kept by
+    // [`action::run_each_apart`].
     let mut left_file = std::fs::File::create(work.join(LEFT)).map_err(at)?;
     // And where the one program's standard output goes when it is asked
     // rather than run: beside the tree, read by the build.
@@ -2322,8 +2338,9 @@ fn runner(work: &Path, handed: &Handed<handoff::Commands>) -> Result<(), Error> 
         Path::new("/proc/thread-self/attr/apparmor/exec"),
     )?;
     // Last, the confinement of a program action, which every program
-    // this process starts inherits.
-    let (answered, answering) = hermetic::confine_answering(recipe)?;
+    // this process starts inherits: let write where they may.
+    let writable = action::one_write_set(&handed.writable)?;
+    let (answered, answering) = hermetic::confine_answering(recipe, &writable)?;
     // The environment every program is given over what the build gives it
     // (roadmap M15.93, the study's D-22; for a recipe, M24.72).
     let fixed = if recipe {
@@ -2680,119 +2697,6 @@ const LAST: usize = 30;
 /// `file-attribute-left-out`.
 const NOTICE: &str = "atomos: ";
 
-/// What a sandbox says, read as it says it: what its programs say, each line
-/// to the log and the last of them kept for an error, and what it says itself.
-struct Said {
-    programs: std::thread::JoinHandle<std::collections::VecDeque<String>>,
-    own: std::thread::JoinHandle<(Vec<String>, Option<AtStep>)>,
-}
-
-/// What a sandbox said, once it has ended.
-#[derive(Debug, Default)]
-struct Heard {
-    /// The last lines its programs said.
-    programs: std::collections::VecDeque<String>,
-    /// What it said itself that was not a notice: why it failed.
-    own: Vec<String>,
-    /// The step of the set-up a part of it failed at, and what the kernel
-    /// answered, where one said so ([`probe::record`]): the first, which
-    /// is the deepest part's.
-    failed: Option<AtStep>,
-}
-
-impl Said {
-    /// Start reading what the sandbox's process writes: its programs on its
-    /// standard output, itself on its standard error.
-    fn listen(child: &mut std::process::Child) -> Self {
-        let programs = child.stdout.take();
-        let own = child.stderr.take();
-        Self {
-            programs: std::thread::spawn(atomos_journal::event::inherited(move || {
-                said::logged(programs)
-            })),
-            own: std::thread::spawn(atomos_journal::event::inherited(move || {
-                let mut said = Vec::new();
-                let mut failed = None;
-                for line in said::lines(own) {
-                    let line = String::from_utf8_lossy(&line);
-                    if let Some(step) = probe::recorded(&line) {
-                        failed = failed.or(Some(step));
-                    } else if let Some(notice) = notice_of(&line) {
-                        // What the inside left out of the tree, which a
-                        // person watching sees under the step.
-                        atomos_journal::event!(
-                            Info,
-                            &atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT,
-                            "{}",
-                            String::from_utf8_lossy(&notice)
-                        );
-                    } else if said.len() < LAST {
-                        // How the command line says an error, which is said
-                        // again here as part of the build's.
-                        said.push(line.strip_prefix("error: ").unwrap_or(&line).to_owned());
-                    }
-                }
-                (said, failed)
-            })),
-        }
-    }
-
-    /// Everything said, once the process has ended. A reader that stopped
-    /// early kept nothing, and there is nothing else to do about it.
-    fn heard(self) -> Heard {
-        let (own, failed) = self.own.join().unwrap_or_default();
-        Heard {
-            programs: self.programs.join().unwrap_or_default(),
-            own,
-            failed,
-        }
-    }
-}
-
-impl Heard {
-    /// The set-up failed, `why`: at the step a part of the sandbox said it
-    /// failed at, where one did, and at `unsaid` where none did.
-    ///
-    /// The record is believed only where no program can have written it:
-    /// the programs write to the other channel, and a run calls this only
-    /// where the set-up failed before a program started, or the sandbox's
-    /// own process ended without a word of its own. A record a program
-    /// forged otherwise is a line of the set-up's said, never a step.
-    fn located(&self, unsaid: Step, why: String) -> Error {
-        let (step, errno) = self.failed.unwrap_or((unsaid, None));
-        Error::SetUp { step, errno, why }
-    }
-
-    /// The last the programs said, as the end of an error -- or nothing, for
-    /// programs that said nothing.
-    fn programs(&self) -> String {
-        if self.programs.is_empty() {
-            return String::new();
-        }
-        let lines: Vec<&str> = self.programs.iter().map(String::as_str).collect();
-        format!(
-            "; the last the programs said:\n    {}",
-            lines.join("\n    ")
-        )
-    }
-
-    /// What the sandbox said of why it failed, as part of an error: once
-    /// each, though each of its processes passes on the one below's.
-    fn own(&self) -> String {
-        let mut said: Vec<&str> = self
-            .own
-            .iter()
-            .map(String::as_str)
-            .filter(|line| !line.is_empty())
-            .collect();
-        said.dedup();
-        if said.is_empty() {
-            return String::new();
-        }
-        format!("; it said: {}", said.join("; "))
-    }
-}
-
 impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     /// What other builds left beside this sandbox that it could not take
     /// away (decision 0042): a killed package build's files under
@@ -2843,8 +2747,21 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         } else {
             Times::Laid
         };
+        // Each program let write beneath the directories that hold what it
+        // may write, as the tree is before they run.
+        let writable: Vec<Vec<String>> = grant
+            .writes()
+            .iter()
+            .map(|writes| atomos_modulekit::sandbox::writable(writes, image))
+            .collect();
         let ran = self
-            .ran(Shape::Packages, image, commands, (environment, room), times)
+            .ran(
+                Shape::Packages,
+                image,
+                (commands, &writable),
+                (environment, room),
+                times,
+            )
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
         atomos_journal::event!(
             Debug,
@@ -2911,7 +2828,9 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
             "asked in the sandbox, under {grant}: {}",
             command.join(" ")
         );
-        Self::ask(self, image, command, (environment, roomed(grant)?))
+        let nothing = Places::nothing();
+        let writes = grant.writes().first().unwrap_or(&nothing);
+        self.answered(image, (command, writes), (environment, roomed(grant)?))
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
 
