@@ -539,8 +539,8 @@ mod tests {
     use crate::realise::{Identifiers, Instance, View};
     use crate::realisers::Realisers;
     use crate::resource::{
-        Account, Class, Command, Content, Directory, Edit, File, Form, Format, Identifier, Mode,
-        Owner, Owns, Structured, Sysctl,
+        Account, Class, Command, Content, Directory, Edit, File, Format, Identifier, Mode, Owner,
+        Sysctl,
     };
 
     /// A composition's every answer, one per read, each changed alone by
@@ -739,11 +739,10 @@ mod tests {
             }),
             account(true),
             account(false),
-            Resource::Owns(Owns {
-                aggregate: Aggregate::Accounts,
-                paths: [path("/etc/passwd")].into_iter().collect(),
-                parameters: Structured::new(Form::Map(BTreeMap::new())).expect("a value"),
-            }),
+            Resource::Owns(
+                crate::accounts_owner::owner("g root 0 -\nu root 0:0 - /root\ng video 44 -\n")
+                    .expect("an owner"),
+            ),
         ]
     }
 
@@ -766,7 +765,8 @@ mod tests {
     /// made of): every read the registry recorded of a realisation is one
     /// whose answer, changed alone, moves the resource's key; and the
     /// realisers make at least a file of a download's bytes and a
-    /// directory, so the check is never empty.
+    /// directory, an account and the accounts' owner, so the check is never
+    /// empty.
     #[test]
     fn every_read_a_built_realiser_makes_is_one_its_key_answers() {
         let realisers = Realisers::built();
@@ -798,9 +798,14 @@ mod tests {
         }
         assert_eq!(
             made,
-            [ResourceKind::File, ResourceKind::Directory]
-                .into_iter()
-                .collect()
+            [
+                ResourceKind::File,
+                ResourceKind::Directory,
+                ResourceKind::Account,
+                ResourceKind::Owns
+            ]
+            .into_iter()
+            .collect()
         );
     }
 
