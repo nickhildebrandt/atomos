@@ -488,9 +488,44 @@ pub(crate) const RULE: Rule = Rule {
     holds: "a golden file is compared and written by atomos_testkit::golden alone: the variable \
             ATOMOS_BLESS is read by it alone, a mode named by the harnesses alone, and no golden \
             file read is compared outside them",
-    // A construction (decision 0279): the one function is the way, and no
-    // test names a mode of its own.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "asked",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "golden",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "include_bytes",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "include_str",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "Mode",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "read_to_string",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "var",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "var_os",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     // Each finding rests on its own file: the reader and the harnesses
     // are paths written out, no file read.

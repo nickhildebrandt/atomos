@@ -1013,6 +1013,10 @@ pub(crate) const RULE: Rule = Rule {
             citation of an upstream's change in its comments resolves to one, and each file of \
             its src/ states the origin its lines derive",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "version",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,
