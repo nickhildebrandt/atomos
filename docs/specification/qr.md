@@ -1,13 +1,15 @@
 # Specification: QR codes
 
 The requirements of atomos's QR codes -- the reader and the one writer of
-`atomos-qr` (decisions [0265](../decisions/0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md)
-and [0333](../decisions/0333-qr-codes-written-by-atomos-qr-adopted-from-qrcodegen.md)),
+`atomos-qr` (decisions
+[0265](../decisions/0265-qr-codes-read-by-atomos-qr-adopted-from-rqrr.md)
+and
+[0333](../decisions/0333-qr-codes-written-by-atomos-qr-adopted-from-qrcodegen.md)),
 and the Camera that reads its viewfinder with it (decision
 [0266](../decisions/0266-the-camera-s-second-slice.md)) -- each once, with a
 stable identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it verifies
-in the first line of its doc comment, as `Verifies: REQ-QR-<n>`. A code is
+specification, a page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-QR-<n>`. A code is
 anybody's to print and is read from every frame the camera delivers, so the
 reader's integrity level is critical where a wrong payload or a hang could
 follow, major where only the read rate is at stake.

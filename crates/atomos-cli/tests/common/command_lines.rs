@@ -237,17 +237,19 @@ fn line_at(text: &str, at: usize) -> usize {
 }
 
 /// Every `atomos` command `text`, the Markdown page `page`, shows, read as
-/// the manual's pages are (`common::manual`):
-///
-/// - **a command of a block** -- a line of a block, read as a shell reads
-///   it, whose program is `atomos` or a path ending in `/atomos` -- typed
-///   whole: `--help` and `--version` answer, and nothing else may be
-///   refused;
-/// - **a command in the prose** -- an inline code span that begins with
-///   `atomos` -- a name of a command: the grammar takes its words and every
-///   option it shows, and it may leave out what the command requires, as a
-///   sentence naming `atomos publish` does.
+/// the manual's pages are (`common::manual`): each command of its blocks
+/// ([`shown_in_blocks`]) and each its prose names ([`named_in_prose`]).
 pub(crate) fn shown_on_page(page: &str, text: &str) -> Vec<Shown> {
+    let mut found = shown_in_blocks(page, text);
+    found.extend(named_in_prose(page, text));
+    found
+}
+
+/// Every command of a block of `text`, the Markdown page `page`: a line of
+/// a block, read as a shell reads it, whose program is `atomos` or a path
+/// ending in `/atomos`, typed whole -- `--help` and `--version` answer, and
+/// nothing else may be refused.
+pub(crate) fn shown_in_blocks(page: &str, text: &str) -> Vec<Shown> {
     let mut found = Vec::new();
     for block in blocks_of(Path::new(page), text) {
         let begins: usize = block
@@ -258,14 +260,54 @@ pub(crate) fn shown_on_page(page: &str, text: &str) -> Vec<Shown> {
             .expect("a block's place ends in its line");
         found.extend(shown_in(&block.text, page, begins + 1, false));
     }
+    found
+}
+
+/// Whether a word of a sentence's code stands for a value the reader
+/// writes rather than being one: a placeholder, a list to fill in, an
+/// ellipsis.
+fn stands_for(word: &str) -> bool {
+    word.contains(['<', '>', '[', ']', '{', '}']) || word.contains("...")
+}
+
+/// Every command the prose of `text`, the Markdown page `page`, names: an
+/// inline code span that begins with `atomos` and goes on, if it goes on,
+/// with a command's word -- one that begins with a small letter or a
+/// hyphen; `atomos Setup` and `atomos Desktop` are names of the product --
+/// each a name of a command up to its first word that stands for a value
+/// (`atomos status <item>`), an option whose value it is kept without it
+/// (`--machine <name>`, `--machine=<name>`): the grammar takes its words
+/// and every option it shows, and it may leave out what the command
+/// requires, as a sentence naming `atomos publish` does, and the value of
+/// the option it ends with.
+pub(crate) fn named_in_prose(page: &str, text: &str) -> Vec<Shown> {
+    let mut found = Vec::new();
     let mut inside = false;
     for (event, range) in Parser::new_ext(text, options()).into_offset_iter() {
         match event {
             Event::Start(Tag::CodeBlock(_)) => inside = true,
             Event::End(TagEnd::CodeBlock) => inside = false,
             Event::Code(span) if !inside => {
-                let words: Vec<String> = span.split_whitespace().map(str::to_owned).collect();
-                if words.first().is_some_and(|word| word == "atomos") {
+                let mut words: Vec<String> = Vec::new();
+                for word in span.split_whitespace() {
+                    if !stands_for(word) {
+                        words.push(word.to_owned());
+                        continue;
+                    }
+                    // `--machine=<name>`: the option, its value left out.
+                    if let Some((option, _)) = word.split_once('=')
+                        && option.starts_with('-')
+                        && !stands_for(option)
+                    {
+                        words.push(option.to_owned());
+                    }
+                    break;
+                }
+                let command = words.first().is_some_and(|word| word == "atomos")
+                    && words.get(1).is_none_or(|word| {
+                        word.starts_with(|first: char| first.is_ascii_lowercase() || first == '-')
+                    });
+                if command {
                     found.push(Shown {
                         at: format!("{page}:{}", line_at(text, range.start)),
                         words,
@@ -298,7 +340,15 @@ pub(crate) fn refused(command: &Shown) -> Option<String> {
                 | ErrorKind::MissingSubcommand
                 | ErrorKind::DisplayHelpOnMissingArgumentOrSubcommand
         );
-    (!answered && !named).then(|| {
+    // The option a sentence's name ends with, its value left out -- not
+    // one given its value, `--for=frobnicate`, which is held whole.
+    let unvalued = !command.whole
+        && error.kind() == ErrorKind::InvalidValue
+        && command
+            .words
+            .last()
+            .is_some_and(|word| word.starts_with('-') && !word.contains('='));
+    (!answered && !named && !unvalued).then(|| {
         format!(
             "{}: `{}` is not a command atomos takes: {}",
             command.at,

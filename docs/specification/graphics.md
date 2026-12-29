@@ -2,13 +2,8 @@
 
 The graphics device: `atomos-graphics`, the one crate through which the atomos Desktop's compositor reaches Mesa -- an EGL display, surfaceless or on a GBM device of a DRM node (`display.rs`, `gbm.rs`), the GLES 2 renderer (`renderer.rs`, `shader.rs`), the cursor plane's buffers (`cursor.rs`), the import of clients' pixels and DMA-BUFs (`upload.rs`, `layout.rs`, `dmabuf.rs`) and the foreign calls themselves in `raw.rs`, CONTRIBUTING §3's exception under decision 0113 and its preconditions GR-1 to GR-18. Its requirements range from major to critical: a fault of the device, the renderer or the scanout surfaces is a black or wrong frame, visible and recovered by a restart of the session, so those are major; what checks a client's buffer before Mesa reads it, and the unsafe module that calls Mesa, are critical, because a miss there lets another process read or write past its buffer and corrupt the compositor's memory.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-GRAPHICS-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-GRAPHICS-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

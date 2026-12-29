@@ -2,13 +2,8 @@
 
 Power: the machine's own power service, `atomos-power` (decision 0202), the one writer of the processor's power knobs -- its knob model and profile rows (`profile.rs`, `machine.rs`, `row.rs`), the policy of choices, holds and the low battery (`policy.rs`), the empty battery's power-off (`critical.rs`, `poweroff.rs`), the power supplies (`supply.rs`) and its Varlink interface `de.ts13.atomos.Power` (`interface.rs`, `server.rs`, `seat.rs`) -- together with what a machine does when it is suspended, its lid closed or asked to hibernate. Its requirements range from major to critical: a wrong profile, a missed suspend or power-off is a visible fault the person or the next boot mends, so those are major; that no machine ever hibernates is critical, because a memory image written to disk and resumed would carry the machine's secrets out of memory and bypass the kernel's lockdown, a breach of the machine's integrity and confidentiality.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-POWER-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-POWER-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

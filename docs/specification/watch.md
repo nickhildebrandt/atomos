@@ -1,18 +1,18 @@
 # Specification: the file system watched
 
 The requirements of the one watch of the file system atomos has --
-`atomos-event-loop`'s `FileWatch`, a directory's names or one file
-through its directory, and its `MountWatch`, the mount table (roadmap
-M22.622; decision [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md)
+`atomos-event-loop`'s `FileWatch`, a directory's names or one file through
+its directory, and its `MountWatch`, the mount table (roadmap M22.622;
+decision [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md)
 as amended on 2026-12-27; D-20261226-2153, one core technology once) --
 each once, with a stable identifier that is never reused (decision 0259:
-the test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-WATCH-<n>`. What a program shows of a directory, a file it
-keeps open in an editor, the preferences it reads again and the places of
-Files all follow what the watch tells: a change told wrongly or not at all
-shows the person a state that is not so, which the next look mends, so
-its integrity level is major.
+the test strategy's specification, a page per area). Each row is written as
+[the specification's README](README.md) says; this page's ids are
+`REQ-WATCH-<n>`. What a program shows of a directory, a file it keeps open
+in an editor, the preferences it reads again and the places of Files all
+follow what the watch tells: a change told wrongly or not at all shows the
+person a state that is not so, which the next look mends, so its integrity
+level is major.
 
 What the watch cannot see is no requirement of it, and a program that
 watches says so where it matters: inotify(7) tells what this machine's

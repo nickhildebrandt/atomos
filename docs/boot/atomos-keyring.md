@@ -254,8 +254,8 @@ never a halt:
 - **The alarm.** It says the operational finding
   [`vault-not-opened`](../warnings/vault-not-opened.md) at the critical
   priority, on the console and in the journal, with the cause and the way
-  back its cause has -- atomos Setup's `atomos machine recover-vault`
-  (M8.24) where the TPM opened nothing, as the vault is never asked for on
+  back its cause has -- atomos Setup's recovery of the vault, planned
+  (M8.24), where the TPM opened nothing, as the vault is never asked for on
   such a machine (Q-484), or where what keeps the vault is damaged; the
   right passphrase at the next start where it was missing or wrong -- at
   every start until it opens. Its status says the same.
@@ -457,7 +457,7 @@ from the TPM's seal itself, as the keyring's unit does (below); the
 passphrase asked through the password agents, asked again where it is
 wrong; or the hypervisor's credential tried once -- derives the machine's
 early key from the unlock key that opened it (HKDF-SHA256 under the label
-`atomos early key`), and tells systemd it is ready. Nothing of the early key
+`"atomos early key"`), and tells systemd it is ready. Nothing of the early key
 is kept anywhere: the pool holds no line of it, and the same key is derived
 at every start, the first included (Q-370), where `atomos-early-key.service`
 makes the datasets with it. Then it answers at `/run/atomos-early/give`:
@@ -549,8 +549,8 @@ machine's measured state changed -- and said as that.
 2026-12-27): the installation makes it as the TPM's way does, and keeps it
 on every ESP of the boot set beside the master wrap and the escrow, as
 `EFI/ATOMOS/vault/unlock` -- the key wrap: K sealed under a key derived by
-HKDF-SHA256 from the image's unlock key, under the label `atomos device
-key wrapping`. The passphrase -- typed, or the hypervisor's credential -- is
+HKDF-SHA256 from the image's unlock key, under the label `"atomos device
+key wrapping"`. The passphrase -- typed, or the hypervisor's credential -- is
 derived once by Argon2id at the cost and salt of the vault's header to the
 image's unlock key, which opens the key wrap and nothing else. The key wrap
 gives K, K opens the master wrap beside it, and the device vault's key, each

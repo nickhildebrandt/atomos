@@ -349,7 +349,7 @@ PAM):
   its amendment of 2026-12-27): secret memory -- `memfd_secret(2)`, the
   guarded region it is mapped in, its pages made, and a part's slice lent
   to read and to write (that crate's SC-17, SC-18) -- in
-  `atomos-syscall-process`'s `raw/memory.rs`, the one crate beneath both
+  `atomos-syscall-process`'s `src/raw/memory.rs`, the one crate beneath both
   `atomos-syscall` and `atomos-secret`, which holds every secret through it
   and stays `#![forbid(unsafe_code)]`; the page size moved there with it.
 
@@ -9051,8 +9051,7 @@ Two rules govern them, and the second is the one that gets forgotten:
   `` under the target's own key, or the layer and ``the reader behind it
   called directly, `<function>`.``, or the layer alone, a debt of
   `ci/fuzz-checksums.tsv`: on 2026-12-25 28 of 354 targets read a format
-  whose checksums their reader holds, and none recomputed them. The
-  target's row in `fuzz/README.md` names the layer and the way too.
+  whose checksums their reader holds, and none recomputed them.
   **Enforcement:** the `lint` stage's rule C-CHECKSUMS-1, §7 outer layers
   (`atomos-conformance`, decision 0279's class T), holds every target
   `fuzz/Cargo.toml` builds to its one record, an applied layer to a
@@ -10327,8 +10326,8 @@ on the registry's reader of the trace line (M0.2) and never a second
 one, fails a test without its line or naming what does not exist or is superseded,
 a requirement in force that no test verifies, a technique a row demands
 that no test of it uses, and a decision, question or amendment that
-yields nothing unlisted -- `ci/untraced-tests.tsv`, which only shrinks,
-lists the tests not yet traced; coverage by level (M0.132) holds critical
+yields nothing unlisted -- a list of the tests not yet traced, which only
+shrinks; coverage by level (M0.132) holds critical
 code to every region from llvm-cov's export; the mutation thresholds
 (M0.133) hold the router's runs to rule 11; the quarantine (M0.134) holds
 rule 15; M0.155 converts the absence checks rule 17 does not keep, and
@@ -10525,6 +10524,27 @@ the brain; §8a binds the manual.
   the docbuild stage holds with rustdoc's warnings denied; and a path to a
   page rustdoc writes (`../atomos_b/index.html`) is told apart by its
   `.html`, a page of rustdoc's layout, which no folder changes.
+- **A path a page names is the tree's** (C-DOCS-5): a word of a
+  hand-written page's code -- an inline code span, a line a shell runs in
+  a block fenced `sh`, `bash` or `shell`, a `console` block's line after
+  its `$ ` -- whose first part is a directory of the repository's root
+  (`ci/legacy.sh:1883`, `crates/atomos-ci/`) is a file, a link or a
+  directory of the tree. A path from a crate's root names that crate's
+  file in its README and after its name in the possessive (atomos-cli's
+  `tests/readme.rs`); elsewhere it names none of its own and is not read.
+  An upstream's path that begins as the repository's does is given its
+  upstream in the possessive -- Mesa's `docs/release-maintainers-keys.asc`
+  -- and is the upstream's, not read, where the rule's closed list names
+  the upstream; any other possessive names the repository's path. A block
+  quote is another's words, as written, and not read. A word with a
+  placeholder, a
+  wildcard, a variable or an ellipsis stands for paths and names none;
+  what the root's `.gitignore` names from the root is what a build writes.
+  The hand-written pages are the root's, the brain's but its records
+  (decisions, measurements, plans and questions keep what they said), the
+  fuzz targets' README and a crate's README, each up to its generated part
+  (`ci/generated.tsv`); a requirement of the specification superseded, or
+  not met until a roadmap row, names what was or what is to be.
 - The documentation is reachable from the CLI.
 - **Every page is reached** (C-DOCS-1, STD-DOC-12): every page under `docs/`
   is reached by links from `docs/README.md` or the manual's
@@ -10566,8 +10586,9 @@ module pages to the registry both ways, and `atomos-cli`'s
 `tests/examples.rs` every command's examples to the grammar, in stage 2;
 the
 `contract` stage, that every schema field appears in `docs/schema/`, and
-the README (`check_readme`): its paths, its steps, its clone and its status
-table by `ci/readme.py`, which asks itself its `FIXED` cases first, and
+the README (`check_readme`): its steps, its clone and its status table by
+`ci/readme.py`, which asks itself its `FIXED` cases first -- its paths are
+C-DOCS-5's, as every page's --, and
 every `atomos` command it shows by `atomos-cli`'s `tests/readme.rs`, against
 the grammar `atomos_cli::command_line::command` parses with, and its build
 step to the one command a release's programs are built by
@@ -10621,6 +10642,21 @@ markers below -- is [`manual/STYLE.md`](manual/STYLE.md).
   the package installs it. The manual's preprocessor shows every
   transcript, run here or in stage 3, as the terminal showed it (§8): the
   page's source keeps the notation its tests read.
+- **Every command a sentence names is atomos's, or planned where it is
+  named** (REQ-DOCS-275): in the brain (but its records) and the manual,
+  an inline code span that begins with `atomos` and a command's word --
+  `atomos Setup` is a name of the product -- names a command up to its
+  first word that stands for a value (`atomos status <item>`; the option
+  the value is given to stays), and the grammar takes it, its required
+  arguments and that option's value left out as a sentence leaves them;
+  or the page says it is planned: its front matter's `status: planned`,
+  or a requirement's row whose status is not met yet, passing or
+  superseded. A command named as built and not built is a reader's dead
+  end, and `atomos-cli`'s `tests/documented.rs` names it at its page and
+  line; a planned one in a written passage is said in words, as planned.
+  A text that begins with the word and is no command -- a digest's
+  domain, a signed statement -- is quoted as the string it is,
+  `"atomos step"`.
 - **One style, one vocabulary.** Vale holds the prose to the Google
   developer documentation style as `manual/.vale.ini` adapts it -- British
   English, no Oxford comma, no contractions -- and to the terminology:
@@ -10947,6 +10983,15 @@ English alone (the owner, 2026-12-20).
   directory; it is copied beneath `releases/<version>/`. The
   release key's fingerprints are computed from `docs/release-key-*.pem` and
   held to the ones [docs/releases.md](docs/releases.md) publishes.
+- **How a release is checked is said once** (REQ-RELEASE-118): in the
+  section "Checking a release" of [docs/releases.md](docs/releases.md).
+  The download page shows its steps, each command in the page's frame, and
+  the manual's page "Verify a release" holds the section where its line
+  `{{#release checks}}` stands; neither writes a step of its own, and a
+  page of releases without the section or its numbered steps fails both
+  builds. A release's `INSTALL.txt` is the third place, written from the
+  same section once its writer is in the repository (roadmap M0.345), and
+  no fourth place says them.
 - **Nothing comes from another site.** No font, script, style sheet,
   image or analytics is loaded from elsewhere, nothing is fetched at the
   build, and no cookie is set. A
@@ -11459,7 +11504,7 @@ than after a QEMU boot, and the tiers that run each:
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1 and C-WORKSPACE-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; every crate's origin declared, C-ORIGIN-1, §5d rule 47; the test programs' line tables and their compression, C-PROFILE-1, §2; and §4's three fences around the cryptography crate, C-CRYPTO-1, C-CRYPTO-2 and C-CRYPTO-3; the text stack's libraries and their tables of Unicode, C-UNICODE-2, §6b; and what atomos's Rust names of an upstream adopted in part, C-ADOPTED-1, §5d rule 47), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); what a release ships linking neither the cache epochs' crate nor a reading of TOML (C-CRATES-4, §5); the CI's driver linking what decision 0200's table lists for it, and nothing beside (C-CRATES-5, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence rule with each program's licence computed, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`, in the commit tier over the crates the change touched since `develop` as the `format` stage judges its packages, every crate where it touches the workspace's manifest, `ci/tools.tsv` or the job's own code, and the fuzz targets always; the advisories against adopted code (`cargo xtask adopted`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |
-| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
+| `docs` | the documentation's structure: links, references and heading jumps (C-DOCS-6), the paths of the repository a hand-written page names (C-DOCS-5), the links of the code's documentation comments (C-DOCS-8), every module's page and every runbook's sections (C-DOCS-3) and a module's cut to atomos (C-DOCS-7, §12e), the warnings catalogue (C-WARNINGS-1), its runtime entries raised once with unique identifiers (C-WARNINGS-2) and each whole (C-WARNINGS-3), the API and database standards' tables (C-API-1, C-DATABASE-1), the register of technology choices (C-TECHNOLOGY-1, §13), `atomos-conformance`'s rules read from the files the index holds; and the manual's style by Vale over the working tree (§8a) | commit, feature, release |
 | `contract` | the contracts between configuration, modules, plan and documentation; every test target in the stages of its suite (below, "Every test target is run") | feature, release |
 | `clippy` | clippy, all features, every warning an error; and one more pass over the product's code alone, without its tests and the two test kits, that denies `unwrap_used` and `expect_used` (§6) | feature, release |
 | `docbuild` | rustdoc without a warning, every documented YAML example, every shown command output; and every crate's doc tests, `cargo test --locked --doc --workspace`, a job the driver starts itself -- rustdoc runs them, outside the runner of test programs (decision 0144), and its `compile_fail` blocks are the proof that a type is not `Send` | feature, release |
@@ -16294,12 +16339,7 @@ and the fifth narrowed to dpkg when apt left:
     it provisions them. This exception, and Q-119's, are taken out when
     atomos Setup moves pool creation there (roadmap M8.24); until it lands,
     the built first-start unit is what this text describes.)*
-13. **Withdrawn** with journald's sealing (the owner, 2026-12-22; Q-439 as
-    amended). `ProcSubset` was lifted for `atomos-journal-seal`, the unit
-    that made the journal's key pair (`Exception::JournalSealing`, granted
-    2026-12-15), as `journalctl --setup-keys` reads the boot ID from
-    `/proc/sys`; journald seals nothing now, and the unit and the case are
-    gone. The number stays, so that the exceptions after it keep theirs.
+13. **Withdrawn** (Q-439 as amended, 2026-12-22); the number stays.
 
 14. **Withdrawn** with atomos's own verifier of a sealed journal (decision
     0095, 2026-12-16, the owner's decision). `atomos journal verify` ran

@@ -11,7 +11,9 @@
 //! from it. A credential made for what reads -- the writer a verifier
 //! challenges an endorsement key with, its seed agreed with an ECC key or
 //! encrypted to an RSA one -- is made or refused, never a panic, and its
-//! two halves read back within the sizes the TPM takes them in.
+//! two halves read back within the sizes the TPM takes them in. The unique
+//! part is an RSA modulus or an ECC point. Its seeds are the TCG's default
+//! RSA and ECC endorsement key templates.
 //!
 //! Checksums: none.
 

@@ -10,7 +10,12 @@
 //! A PDU read lies within the octets, its body exactly its length; written
 //! again in the authenticator's version it reads back with the same kind
 //! and body. An EAP packet read lies within its body, exactly its Length,
-//! and an identity within the packet.
+//! and an identity within the packet. The PDU is IEEE 802.1X's, the
+//! authenticator's version 3, its padding ignored; the EAP packet is RFC
+//! 3748's.
+//!
+//! Its seeds are wpa_supplicant's EAPOL-Start, a Response/Identity padded
+//! to a frame's least payload, and a server's EAP-TLS start.
 //!
 //! Checksums: none.
 
