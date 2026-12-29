@@ -337,6 +337,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`exchange-rates-connection-untaken`](#exchange-rates-connection-untaken) | `atomos-exchange-rates` | The exchange rates' answerer could not take its connection |
 | [`exchange-rates-connection-ended`](#exchange-rates-connection-ended) | `atomos-exchange-rates` | An exchange rates' connection ended |
 | [`files-search-result-not-opened`](#files-search-result-not-opened) | `atomos-files` | A file the person's search found could not be opened |
+| [`files-index-not-asked`](#files-index-not-asked) | `atomos-files` | Files could not ask the person's search for a folder's names |
 | [`files-stars-not-moved`](#files-stars-not-moved) | `atomos-files` | The stars of files moved could not follow them |
 | [`files-trash-not-listed`](#files-trash-not-listed) | `atomos-files` | The trash of another file system could not be listed |
 | [`files-backup-keeping-not-read`](#files-backup-keeping-not-read) | `atomos-files` | What the backup keeps of earlier versions could not be read |
@@ -4969,6 +4970,18 @@ The person's search service (atomos-search serve) finds the files of the home fo
 ### What to do
 
 Search again: a file moved or deleted since is found anew or no more. Where no app opens the file's type, install one, or open the file from an app.
+
+## files-index-not-asked
+
+**Files could not ask the person's search for a folder's names.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4c9b0fbb20c4fbb8543079a3b059660`
+
+### What it says
+
+Files searches a folder of the home folder through the person's search service (atomos-search serve), whose index holds the names of the home, and walks only what the index does not hold. The service could not be asked, for the reason the entry says: no session bus is named, the bus could not be reached or could not start the service, or the service refused the question or did not answer in time. The search ended with nothing found, and Files says it may be incomplete.
+
+### What to do
+
+See whether the person's search service runs (systemctl --user status atomos-search) and what it said to the journal; then search again.
 
 ## files-stars-not-moved
 

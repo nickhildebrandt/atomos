@@ -19,8 +19,11 @@
 //!   directory is held, its contents are not, and a tag made or removed
 //!   later is followed as it happens.
 //!
-//! A name left out is left out with all beneath it. Files hidden by a dot
-//! are held, and ranked after the rest ([`crate::names::Names::search`]).
+//! A name left out is held without all beneath it -- a directory as a
+//! closed one, for a searcher of its folder to walk (decision 0205's
+//! amendment of 2026-12-29) -- and is never shown by the shell's search.
+//! Files hidden by a dot are held, and ranked after the rest
+//! ([`crate::names::Names::search`]).
 
 use crate::names::{Names, Node, ROOT};
 
@@ -35,7 +38,7 @@ pub const CACHE_TAG: &[u8] = b"CACHEDIR.TAG";
 pub const CACHE_SIGNATURE: &[u8] = b"Signature: 8a477f597d28d172789f06886806bc55";
 
 /// Whether the name `name` in the directory `parent` of `names` is left
-/// out, with all beneath it.
+/// out: held without all beneath it.
 #[must_use]
 pub fn excluded(names: &Names, parent: Node, name: &[u8]) -> bool {
     if VERSION_CONTROL.contains(&name) || name == b"node_modules" {

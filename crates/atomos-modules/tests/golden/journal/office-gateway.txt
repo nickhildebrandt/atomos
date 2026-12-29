@@ -2199,6 +2199,14 @@ The person's search service (atomos-search serve) finds the files of the home fo
 
 What to do: Search again: a file moved or deleted since is found anew or no more. Where no app opens the file's type, install one, or open the file from an app.
 
+-- a4c9b0fbb20c4fbb8543079a3b059660
+Subject: Files could not ask the person's search for a folder's names
+Defined-By: atomos
+
+Files searches a folder of the home folder through the person's search service (atomos-search serve), whose index holds the names of the home, and walks only what the index does not hold. The service could not be asked, for the reason the entry says: no session bus is named, the bus could not be reached or could not start the service, or the service refused the question or did not answer in time. The search ended with nothing found, and Files says it may be incomplete.
+
+What to do: See whether the person's search service runs (systemctl --user status atomos-search) and what it said to the journal; then search again.
+
 -- 1082c6bfdd674dc9b88d11f42ba41cf7
 Subject: The stars of files moved could not follow them
 Defined-By: atomos

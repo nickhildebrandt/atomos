@@ -74,6 +74,9 @@ upstream writes it, and the modules it became.
   2001 Eazel, Inc.), `src/nautilus-query.c` (SPDX-FileCopyrightText: 2005
   Novell, Inc.) and `src/nautilus-search-hit.c` (SPDX-FileCopyrightText:
   2012 Red Hat, Inc.) -> `search`.
+- `src/nautilus-search-engine.c` (SPDX-FileCopyrightText: 2005 Novell,
+  Inc.; 2025 The Files contributors) -> `engine` (which engine searches
+  a folder: the index where it holds the folder, the walk where not).
 - `src/nautilus-tag-manager.c` (SPDX-FileCopyrightText: 2017 Alexandru
   Pandelea; 2020 Sam Thursfield) -> `starred` (which files may be starred,
   stars that follow a move).

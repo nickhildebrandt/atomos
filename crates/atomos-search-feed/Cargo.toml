@@ -71,6 +71,9 @@ atomos-namespace = { workspace = true }
 # namespaced test -- the end-to-end tests live with the program they run,
 # so that no test of the search links the privileged program (§5d rule 4).
 atomos-search = { workspace = true }
+# The search's name and object, and the index's interface, which the
+# namespaced test asks it by, as the shell and Files ask it.
+atomos-search-interface = { workspace = true }
 # The tests the namespaced target lists and runs, with libtest's options
 # and output, on the main thread, which entered the namespaces (decision
 # 0104).
