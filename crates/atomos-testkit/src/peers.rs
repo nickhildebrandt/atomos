@@ -369,6 +369,24 @@ pub fn readable_within(descriptor: &impl AsFd, within: Duration) -> bool {
     !told(descriptor, PollFlags::IN, &Timespec::from(within)).is_empty()
 }
 
+/// Whether `descriptor` is writable, waited on within `within` until it is
+/// readable or writable: a peer's connection that holds posted calls waits
+/// for room to write them and for its peer's answer at once, and writes
+/// what it holds where this says so.
+///
+/// # Panics
+///
+/// Where the wait itself fails.
+#[must_use]
+pub fn writable_within(descriptor: &impl AsFd, within: Duration) -> bool {
+    told(
+        descriptor,
+        PollFlags::IN | PollFlags::OUT,
+        &Timespec::from(within),
+    )
+    .contains(PollFlags::OUT)
+}
+
 /// Whether `descriptor` is readable now, asked without a wait: what a
 /// thread, the kernel or a peer told it before the look.
 ///
@@ -418,7 +436,8 @@ mod tests {
 
     use super::{
         Unrooted, Written, connected_and_ended, hand_over_where_asked, handed_over, hung_up,
-        own_uid, placed, readable, readable_now, readable_within, rooted, waiting, written,
+        own_uid, placed, readable, readable_now, readable_within, rooted, waiting, writable_within,
+        written,
     };
     use crate::timeout::Timeout;
 
@@ -637,5 +656,22 @@ mod tests {
         drop(ours);
         assert!(hung_up(&theirs, Timeout::Answer));
         assert!(readable_now(&theirs));
+    }
+
+    /// Verifies: the kit's wait for room to write. Technique: partition, a
+    /// socket with room and one whose peer filled it, asked with nothing to
+    /// read. Oracle: specification (`poll(2)`: `POLLOUT` where a write would
+    /// not block).
+    #[test]
+    fn a_socket_with_room_is_writable_and_a_full_one_is_not_within_its_wait() {
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        assert!(writable_within(&ours, Timeout::Answer.duration()));
+        ours.set_nonblocking(true).expect("not blocking");
+        let mut filled = &ours;
+        while filled.write(&[0; 4096]).is_ok() {}
+        assert!(!writable_within(
+            &ours,
+            std::time::Duration::from_millis(20)
+        ));
     }
 }

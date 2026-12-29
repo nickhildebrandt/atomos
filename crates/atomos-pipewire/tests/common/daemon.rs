@@ -271,6 +271,15 @@ pub(crate) fn named(application: &str) -> Properties {
     Properties::new().with(text("application.name"), text(application))
 }
 
+/// `items` as properties.
+pub(crate) fn properties(items: &[(&str, &str)]) -> Properties {
+    items
+        .iter()
+        .fold(Properties::new(), |properties, (key, value)| {
+            properties.with(text(key), text(value))
+        })
+}
+
 /// `text` as a protocol's string.
 pub(crate) fn text(text: &str) -> Text {
     Text::new(text).expect("no zero")
