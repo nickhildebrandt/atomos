@@ -147,6 +147,13 @@ a real install is proved to resolve dependencies nobody named.
   refused at the entry that makes the pair, and an image that would hold
   both, whatever brings `polkitd`, is refused by the build (decision 0203,
   until Files' host-access profile, M22.23).
+- **No `man-db`.** No image carries a manual page or `man`: every program's
+  help is its `--help`, in English, and the documentation is on the web
+  (D-20261227-2253-5, [apt](apt.md#what-dpkg-leaves-out)). A list naming
+  `man-db` is refused by `atomos validate` at that entry, with this reason.
+  A package that depends on it is refused by the build instead, once the
+  packages are installed: the build's own work below `/usr/share/man` sets
+  off man-db's trigger there, which only dpkg could run (REQ-IMAGE-380).
 - **One kernel only.** A second `linux-image-*` package puts a second kernel
   under `/boot`, and the build refuses an image with more than one
   ([kernel](kernel.md#pitfalls)).

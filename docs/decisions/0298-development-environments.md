@@ -564,7 +564,11 @@ enough (the honest limits, stated as such).
    installed by hand, so `autoremove` takes none of them) and Docker's
    dpkg and apt settings,
    which are Docker's choices for small images -- its `path-exclude`
-   would strip the manual pages atomos keeps (Q-055). The other way, the
+   would strip the manual pages atomos keeps (Q-055). **Amended
+   2026-12-29** (manualsout): no image keeps manual pages any more
+   (D-20261227-2253-5, roadmap M4.285); that an environment, a bare Debian
+   userland, keeps Debian's stands as this record decides it. The other
+   way, the
    person writes Debian's sources before the first `apt install`, the
    resolver cannot be bound at all without a file in the tree, and every
    package's daemon starts at its installation.

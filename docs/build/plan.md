@@ -27,7 +27,7 @@ line that asked for it ([§6](../../CONTRIBUTING.md)), with the configuration's
 file named in front. The same work asked for from another line is the same
 work, though, and moving a block in the file is no reason to do it again: the
 location travels with the step and stays out of its key. Work every image gets
-— the kernel, the hardening, the firewall, the clock, the manual pages — was
+— the kernel, the hardening, the firewall, the clock — was
 asked for by no line, and says nothing.
 
 ## The order is worked out
@@ -70,7 +70,7 @@ what is expensive first and what is cheap last:
    writes files — milliseconds — and a cheap step that a program waits for is as
    urgent as the program.
 2. **Work every image gets before work a line of the configuration asked for.**
-   The kernel, the clock and the manual pages change when atomos does; the
+   The kernel, the hardening and the clock change when atomos does; the
    packages, the name and the copies change when the operator edits the file.
 3. **Then the module's name, then the step's place in the module.**
 
@@ -79,7 +79,7 @@ and in every run (§13), and nothing about it is a field: the order is what the
 steps do, not something an operator writes. For the example gateway that is
 every program — the root laid from Debian's essential and required packages
 first, which every module that installs waits for by its `after` (Q-375,
-[the package module](../modules/apt.md)), then the firewall, the kernel, the manual pages, the clock, then the
+[the package module](../modules/apt.md)), then the firewall, the kernel, the clock, then the
 keyboard, the locale, the network, the packages and the SSH server — and after
 them every step that only writes files, with who may log in, the copies and an
 account's keys at the end. What that buys an edit is
