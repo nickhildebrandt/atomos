@@ -258,6 +258,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the closure of what ships, held to the
     // crates it may not reach.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "name",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "target",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

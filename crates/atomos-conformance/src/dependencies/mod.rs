@@ -87,6 +87,10 @@ pub(crate) const RULE: Rule = Rule {
     // Two declarations of one set held equal, each row to the lock and the
     // records (decision 0279's class P).
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

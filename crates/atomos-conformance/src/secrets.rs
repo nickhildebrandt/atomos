@@ -98,6 +98,26 @@ pub(crate) const PRINTED: Rule = Rule {
     // A security invariant (decision 0279): no secret printed by a
     // derived `Debug`, the property of §5d.48 itself.
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "derive",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "private",
+            unreached: Some(
+                "a secret's word in a field's name: no type knows what a plain String or bytes hold (the rule's documentation, decision 0156)",
+            ),
+        },
+        crate::Spelling {
+            text: "str",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "u8",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
