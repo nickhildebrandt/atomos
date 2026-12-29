@@ -710,6 +710,43 @@ fn a_prefix_list_added_changes_what_is_digested_and_signed() {
     );
 }
 
+/// Verifies: REQ-SIGN-154, REQ-SIGN-157. Technique: boundary value
+/// analysis of an `InclusiveNamespaces` `PrefixList` injected into a real
+/// signature: as many distinct prefixes as the list's bounds hold declared
+/// in scope, and one more. Oracle: the bounds -- the list the unverified
+/// document carries is refused by name before any element is rendered
+/// against it; one within them is read, and since none of its prefixes is
+/// declared in the list, the list's canonical form and digest stay as
+/// signed and only `ds:SignedInfo`, which now holds it, fails the signature.
+#[test]
+fn a_prefix_list_longer_than_the_bounds_hold_in_scope_is_refused_by_name() {
+    let exclusive = "<ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"/>";
+    let listed = |count: usize| {
+        let prefixes: Vec<String> = (0..count).map(|n| format!("p{n}")).collect();
+        format!(
+            "<ds:Transform Algorithm=\"http://www.w3.org/2001/10/xml-exc-c14n#\"><ec:InclusiveNamespaces xmlns:ec=\"http://www.w3.org/2001/10/xml-exc-c14n#\" PrefixList=\"{}\"/></ds:Transform>",
+            prefixes.join(" ")
+        )
+    };
+    let most = atomos_trusted_list::list::BOUNDS.declarations;
+    let error = tampered("eu-lotl", exclusive, &listed(most + 1));
+    assert!(
+        matches!(
+            &error,
+            Error::Signature(signature::Error::Prefixes(overlong))
+                if overlong.named == most + 1 && overlong.most == most
+        ),
+        "{}",
+        said(&error)
+    );
+    let error = tampered("eu-lotl", exclusive, &listed(most));
+    assert!(
+        matches!(&error, Error::Signature(signature::Error::Value)),
+        "{}",
+        said(&error)
+    );
+}
+
 /// Iceland's signer's certificate, as its list carries it.
 fn list_signer_of_iceland() -> String {
     let text = String::from_utf8(fixture("is")).expect("UTF-8");

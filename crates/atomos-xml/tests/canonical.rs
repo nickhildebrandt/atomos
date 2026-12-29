@@ -49,6 +49,12 @@ fn canonical(text: &str, subset: Subset, inclusive: &Inclusive) -> String {
     String::from_utf8(bytes).expect("UTF-8")
 }
 
+/// The `PrefixList` `text` writes, within the lab's bounds.
+fn list(text: &str) -> Inclusive {
+    Inclusive::parsed(text, &BOUNDS)
+        .unwrap_or_else(|overlong| panic!("{text}: {}", atomos_error::said(&overlong)))
+}
+
 const WHOLE: Subset = Subset {
     apex: None,
     omitted: None,
@@ -79,7 +85,7 @@ fn every_lab_case_is_rendered_as_its_oracle_renders_it() {
             apex: ordinal(apex),
             omitted: ordinal(omitted),
         };
-        let made = exclusive(&document(&input), subset, &Inclusive::parsed(inclusive))
+        let made = exclusive(&document(&input), subset, &list(inclusive))
             .expect("an apex of the document");
         assert_eq!(
             String::from_utf8_lossy(&made),
@@ -104,7 +110,7 @@ fn the_default_namespace_listed_is_rendered_at_the_apex_whether_used_or_not() {
         omitted: None,
     };
     assert_eq!(
-        canonical(text, apex, &Inclusive::parsed(" #default\t")),
+        canonical(text, apex, &list(" #default\t")),
         "<p:b xmlns=\"urn:d\" xmlns:p=\"urn:p\"><p:c></p:c></p:b>"
     );
     assert_eq!(
@@ -113,7 +119,7 @@ fn the_default_namespace_listed_is_rendered_at_the_apex_whether_used_or_not() {
     );
     // A prefix listed that is not in scope declares nothing.
     assert_eq!(
-        canonical(text, apex, &Inclusive::parsed("q")),
+        canonical(text, apex, &list("q")),
         "<p:b xmlns:p=\"urn:p\"><p:c></p:c></p:b>"
     );
     // The default namespace undeclared below one rendered is rendered
@@ -122,7 +128,7 @@ fn the_default_namespace_listed_is_rendered_at_the_apex_whether_used_or_not() {
         canonical(
             "<a xmlns=\"urn:d\"><p:b xmlns:p=\"urn:p\" xmlns=\"\"/></a>",
             WHOLE,
-            &Inclusive::parsed("#default")
+            &list("#default")
         ),
         "<a xmlns=\"urn:d\"><p:b xmlns=\"\" xmlns:p=\"urn:p\"></p:b></a>"
     );
@@ -130,7 +136,7 @@ fn the_default_namespace_listed_is_rendered_at_the_apex_whether_used_or_not() {
         canonical(
             "<p:b xmlns:p=\"urn:p\" xmlns=\"\"/>",
             WHOLE,
-            &Inclusive::parsed("#default")
+            &list("#default")
         ),
         "<p:b xmlns:p=\"urn:p\"></p:b>"
     );
@@ -247,7 +253,7 @@ fn the_prefix_xml_is_never_declared() {
     let listed = canonical(
         "<R xmlns:xml=\"http://www.w3.org/XML/1998/namespace\"><a xml:lang=\"en\"/></R>",
         WHOLE,
-        &Inclusive(vec![Some("xml".to_owned())]),
+        &list("xml"),
     );
     assert_eq!(listed, "<R><a xml:lang=\"en\"></a></R>");
 }
@@ -307,4 +313,50 @@ proptest! {
             .expect("the document");
         prop_assert_eq!(once, again);
     }
+}
+
+/// Verifies: REQ-SIGN-157. Technique: equivalence partitioning of a
+/// `PrefixList`: each prefix named once, named again, and `#default`
+/// named twice. Oracle: the Recommendation, whose list is a set: a
+/// prefix named twice renders as one named once.
+#[test]
+fn a_prefix_named_twice_in_the_list_renders_as_one_named_once() {
+    let text = "<a:R xmlns:a=\"A\" xmlns:b=\"B\" xmlns=\"D\"><a:x><b:y/></a:x></a:R>";
+    let apex = Subset {
+        apex: Some(1),
+        omitted: None,
+    };
+    for subset in [WHOLE, apex] {
+        assert_eq!(
+            canonical(text, subset, &list("b b #default b #default")),
+            canonical(text, subset, &list("b #default")),
+        );
+    }
+    assert_eq!(list("b b b"), list("b"));
+}
+
+/// Verifies: REQ-SIGN-157. Technique: boundary value analysis of the
+/// `PrefixList`'s distinct prefixes at the most declarations in scope the
+/// bounds allow, duplicates beyond them. Oracle: the bounds: as many as
+/// they allow read, one more refused by name with both numbers.
+#[test]
+fn a_list_of_more_distinct_prefixes_than_the_bounds_hold_in_scope_is_refused() {
+    let names: Vec<String> = (0..=BOUNDS.declarations).map(|n| format!("p{n}")).collect();
+    let most = names[..BOUNDS.declarations].join(" ");
+    assert!(Inclusive::parsed(&most, &BOUNDS).is_ok());
+    assert!(Inclusive::parsed(&format!("{most} {most} p0"), &BOUNDS).is_ok());
+    let refused = Inclusive::parsed(&names.join(" "), &BOUNDS).expect_err("one more");
+    assert_eq!(
+        (refused.named, refused.most),
+        (BOUNDS.declarations + 1, BOUNDS.declarations)
+    );
+    assert_eq!(
+        refused.to_string(),
+        format!(
+            "the InclusiveNamespaces PrefixList names {} prefixes, more than the {} namespace \
+             declarations a document may hold in scope",
+            BOUNDS.declarations + 1,
+            BOUNDS.declarations
+        )
+    );
 }
