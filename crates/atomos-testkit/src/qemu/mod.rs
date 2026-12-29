@@ -599,10 +599,12 @@ impl Machine {
     /// # Panics
     ///
     /// If the firmware variables cannot be copied, the description cannot
-    /// be told, its directory not opened, QEMU is not installed, or `swtpm`
-    /// -- every machine's TPM (decision 0063) -- does not start: all of
-    /// which the `effect` stage checks for before it runs anything; or if
-    /// its run's broker refuses its memory, or cannot be asked.
+    /// be told, its directory not opened, or `swtpm` -- every machine's TPM
+    /// (decision 0063) -- does not start: all of which the `effect` stage
+    /// checks for before it runs anything; if QEMU cannot be started --
+    /// not installed, or what atomos-qemu makes for it first, such as the
+    /// file its serial line is logged to, not made -- said with the cause;
+    /// or if its run's broker refuses its memory, or cannot be asked.
     #[must_use]
     pub fn start(firmware: &Firmware, workspace: &Path, described: &machine::Machine) -> Self {
         crate::mode::copied(&firmware.variables, &described.variables)
@@ -630,7 +632,7 @@ impl Machine {
             .started(crate::run::cleared_environment(), &errors)
             .unwrap_or_else(|error| {
                 panic!(
-                    "QEMU starts, the effect stage checking that it is installed: {}{}",
+                    "QEMU could not be started: {}{}",
                     atomos_error::said(&error),
                     said_last(&said)
                 )

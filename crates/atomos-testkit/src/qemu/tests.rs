@@ -643,11 +643,12 @@ fn a_qemu_that_cannot_be_started_is_said_with_why_and_what_it_said_last() {
     });
     let why = started.expect_err("a machine whose line cannot be logged starts");
     let why = why.downcast_ref::<String>().expect("a panic's message");
-    assert!(
-        why.starts_with("QEMU starts, the effect stage checking that it is installed: "),
-        "{why}"
-    );
+    assert!(why.starts_with("QEMU could not be started: "), "{why}");
     assert!(why.contains(&log.display().to_string()), "{why}");
+    assert!(
+        why.contains("No such file or directory"),
+        "the cause: {why}"
+    );
     let errors = workspace.path().join("qemu.log");
     assert!(
         why.ends_with(&format!("QEMU said nothing in {}", errors.display())),
