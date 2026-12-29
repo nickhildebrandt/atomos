@@ -899,7 +899,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let said = Recording {
         entries: heard.try_iter().collect(),
     };
-    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 4], "{said:?}");
+    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.id; 4], "{said:?}");
     assert!(
         said.entries
             .iter()
@@ -939,12 +939,12 @@ fn given_and_refused(said: &Recording) {
     assert_eq!(
         said.said(),
         [
-            KEYRING_CREDENTIAL_GIVEN.name,
-            KEYRING_CREDENTIAL_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name
+            KEYRING_CREDENTIAL_GIVEN.id,
+            KEYRING_CREDENTIAL_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id
         ],
         "{said:?}"
     );
@@ -2011,7 +2011,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     };
     let mut said = Recording::default();
     assert!(early::serve(&listener, giving, std::time::Instant::now(), &mut said).is_ok());
-    assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.name]);
+    assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.id]);
     assert_eq!(said.entries[0].priority, Priority::Warning);
     assert!(
         said.entries[0].text.starts_with("the unlock key "),
@@ -2076,9 +2076,9 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
         said.iter()
-            .map(|&(priority, message, _)| (priority, message.name))
+            .map(|&(priority, message, _)| (priority, message.id))
             .collect::<Vec<_>>(),
-        [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.name)]
+        [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.id)]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
     let loud = |said: Vec<Said>| -> Vec<Said> {
@@ -2441,7 +2441,7 @@ fn what_the_watch_issues_again_for_two_members_is_kept_for_both_or_neither() {
             "a router pair member's certificate was issued again",
             &unmarked
         )
-        .1
+        .2
         .starts_with("a router pair member's certificate was issued again and kept: "),
     );
 }
@@ -2550,9 +2550,9 @@ fn a_device_vault_is_made_once_opened_after_and_refused_as_the_start_says() {
     let said = kept.make().expect("made");
     assert_eq!(
         said.iter()
-            .map(|(priority, message, _)| (*priority, message.name))
+            .map(|(priority, message, _)| (*priority, message.id))
             .collect::<Vec<_>>(),
-        [(Priority::Info, KEYRING_DEVICE_VAULT_MADE.name)]
+        [(Priority::Info, KEYRING_DEVICE_VAULT_MADE.id)]
     );
     assert!(file.exists() && marks.is_dir() && !kept.is_undecided());
     assert_eq!(kept.place(), Some(&Place::File(file.clone())));
@@ -2966,7 +2966,7 @@ fn the_gate_says_each_refusal_once_as_its_own_message() {
                 decided::decided(decided::KEPT_UNIT, decided::KEPT, &mut kept, &mut heard).is_err()
             );
         }
-        assert_eq!(heard.said(), [message.name], "{refusal:?}");
+        assert_eq!(heard.said(), [message.id], "{refusal:?}");
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert_eq!(heard.entries[0].text, refusal.to_string());
     }

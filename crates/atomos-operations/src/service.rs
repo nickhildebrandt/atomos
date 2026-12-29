@@ -46,6 +46,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, mpsc};
 use std::time::Duration;
 
+use atomos_catalogue::Entry as JournalMessage;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Flags, Kind as MessageKind, Message};
 use atomos_dbus::signature::Type;
@@ -53,7 +54,6 @@ use atomos_dbus::specified::{self, BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 use atomos_event_loop::Ping;
 use atomos_journal::Priority;
-use atomos_journal::message::Message as JournalMessage;
 use atomos_journal::message::operations::{
     OPERATIONS_CALLER_REFUSED, OPERATIONS_FOLDERS_UNKEPT, OPERATIONS_JOURNAL_FAULT,
     OPERATIONS_RUN_BROKEN, OPERATIONS_WORK_FOUND,
@@ -488,7 +488,7 @@ impl<R: Runner> Service<R> {
         }
         let ids = self.journals.ids().unwrap_or_else(|error| {
             let said = said("reading the journals", self.journals.folder(), &error);
-            self.say(Priority::Error, &OPERATIONS_JOURNAL_FAULT, said);
+            self.journal_fault(Priority::Error, said);
             Vec::new()
         });
         let mut notices = Vec::new();
@@ -584,35 +584,25 @@ impl<R: Runner> Service<R> {
         let bytes = match self.journals.read(id) {
             Ok(bytes) => bytes,
             Err(error) => {
-                self.say(
-                    Priority::Error,
-                    &OPERATIONS_JOURNAL_FAULT,
-                    said("reading", &path, &error),
-                );
+                self.journal_fault(Priority::Error, said("reading", &path, &error));
                 return None;
             }
         };
         let journal = match journal::read(&bytes) {
             Ok(journal) => journal,
             Err(journal::Error::Unbegun) => {
-                self.say(
+                self.journal_fault(
                     Priority::Warning,
-                    &OPERATIONS_JOURNAL_FAULT,
                     format!("{} records no work, and is removed", path.display()),
                 );
                 if let Err(error) = self.journals.remove(id) {
-                    self.say(
-                        Priority::Error,
-                        &OPERATIONS_JOURNAL_FAULT,
-                        said("removing", &path, &error),
-                    );
+                    self.journal_fault(Priority::Error, said("removing", &path, &error));
                 }
                 return None;
             }
             Err(damaged) => {
-                self.say(
+                self.journal_fault(
                     Priority::Error,
-                    &OPERATIONS_JOURNAL_FAULT,
                     format!(
                         "{} is kept as it is, and its work is not run: {}",
                         path.display(),
@@ -625,9 +615,8 @@ impl<R: Runner> Service<R> {
         if journal.length < bytes.len() {
             let length = u64::try_from(journal.length).unwrap_or(u64::MAX);
             if let Err(error) = self.journals.truncate(id, length) {
-                self.say(
+                self.journal_fault(
                     Priority::Error,
-                    &OPERATIONS_JOURNAL_FAULT,
                     said("cutting the torn end of", &path, &error),
                 );
             }
@@ -888,7 +877,7 @@ impl<R: Runner> Service<R> {
             ("Dismiss", Shown::Finished | Shown::Failed | Shown::Cancelled, _) => {
                 if let Err(error) = self.journals.remove(&id) {
                     let said = said("removing", &self.journals.path(&id), &error);
-                    self.say(Priority::Error, &OPERATIONS_JOURNAL_FAULT, said);
+                    self.journal_fault(Priority::Error, said);
                 }
                 self.released(&id, &names(&id, folders(&held.work)));
                 self.removed(&id, &held.owner);
@@ -917,14 +906,10 @@ impl<R: Runner> Service<R> {
     /// said, as the work runs on without it.
     fn kept(&mut self, id: &str, files: &Files) {
         if let Err(error) = self.store.keep(id, files) {
-            self.say(
-                Priority::Warning,
-                &OPERATIONS_FOLDERS_UNKEPT,
-                format!(
-                    "{id}: the service manager keeps none of its folders: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            self.folders_unkept(format!(
+                "{id}: the service manager keeps none of its folders: {}",
+                atomos_error::said(&error)
+            ));
         }
     }
 
@@ -932,14 +917,10 @@ impl<R: Runner> Service<R> {
     /// manager's store.
     fn released(&mut self, id: &str, names: &[String]) {
         if let Err(error) = self.store.release(names) {
-            self.say(
-                Priority::Warning,
-                &OPERATIONS_FOLDERS_UNKEPT,
-                format!(
-                    "{id}: the service manager was not told to let its folders go: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            self.folders_unkept(format!(
+                "{id}: the service manager was not told to let its folders go: {}",
+                atomos_error::said(&error)
+            ));
         }
     }
 
@@ -1087,11 +1068,7 @@ impl<R: Runner> Service<R> {
                 self.left(id, &mut held, &why);
             }
             Ran::Broken(why) => {
-                self.say(
-                    Priority::Error,
-                    &OPERATIONS_RUN_BROKEN,
-                    format!("{id}: {why}"),
-                );
+                self.run_broken(format!("{id}: {why}"));
                 // The helper may have recorded its end before it broke.
                 let outcome =
                     if let Some(Phase::Ended(outcome)) = self.read(id).map(|state| state.phase) {
@@ -1101,11 +1078,7 @@ impl<R: Runner> Service<R> {
                         let outcome = Outcome::Failed(why);
                         match self.record(id, &Record::Ended(outcome.clone())) {
                             Ok(()) => clean.clone_from(&held.files),
-                            Err(error) => self.say(
-                                Priority::Error,
-                                &OPERATIONS_RUN_BROKEN,
-                                atomos_error::said(&error),
-                            ),
+                            Err(error) => self.run_broken(atomos_error::said(&error)),
                         }
                         outcome
                     };
@@ -1133,11 +1106,7 @@ impl<R: Runner> Service<R> {
     /// its folder, which could not be removed as `why` says: shown so,
     /// until a `Discard` handed the folder removes it.
     fn left(&mut self, id: &str, held: &mut Held, why: &str) {
-        self.say(
-            Priority::Error,
-            &OPERATIONS_RUN_BROKEN,
-            format!("{id}: {why}"),
-        );
+        self.run_broken(format!("{id}: {why}"));
         let Kind::Copy(copy) = &held.work.kind;
         let left = format!(
             "what it wrote may be left under hidden names in {}: {why}",
@@ -1170,11 +1139,7 @@ impl<R: Runner> Service<R> {
             if let Err(error) = self.record(&id, &Record::Interrupted(Cause::SessionEnd)) {
                 // Its journal says it waits, as the service's crash leaves
                 // it: the next start goes on with it by itself.
-                self.say(
-                    Priority::Error,
-                    &OPERATIONS_JOURNAL_FAULT,
-                    atomos_error::said(&error),
-                );
+                self.journal_fault(Priority::Error, atomos_error::said(&error));
             }
             held.shown = Shown::Interrupted(Interruption::SessionEnd);
             self.works.insert(id, held);
@@ -1247,6 +1212,27 @@ impl<R: Runner> Service<R> {
             &OPERATIONS_CALLER_REFUSED,
             format!("a caller is refused: {why}"),
         );
+    }
+
+    /// Says that a journal of the service's could not be read, written or
+    /// removed, at `priority`, `text` saying which and why: the one place
+    /// [`OPERATIONS_JOURNAL_FAULT`] is raised (C-WARNINGS-2, CONTRIBUTING
+    /// §6a).
+    fn journal_fault(&mut self, priority: Priority, text: String) {
+        self.say(priority, &OPERATIONS_JOURNAL_FAULT, text);
+    }
+
+    /// Says that the service manager did not keep or let go a work's
+    /// folders, `text` saying whose and why: a warning, the one place
+    /// [`OPERATIONS_FOLDERS_UNKEPT`] is raised.
+    fn folders_unkept(&mut self, text: String) {
+        self.say(Priority::Warning, &OPERATIONS_FOLDERS_UNKEPT, text);
+    }
+
+    /// Says that a run broke or left what it wrote, `text` saying whose and
+    /// why: an error, the one place [`OPERATIONS_RUN_BROKEN`] is raised.
+    fn run_broken(&mut self, text: String) {
+        self.say(Priority::Error, &OPERATIONS_RUN_BROKEN, text);
     }
 
     fn say(&mut self, priority: Priority, message: &'static JournalMessage, text: String) {

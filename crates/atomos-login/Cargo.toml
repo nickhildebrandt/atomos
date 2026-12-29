@@ -34,6 +34,9 @@ kind = "own"
 # The persons' lines of passwd(5), read by the one reader of them
 # (decision 0290).
 atomos-accounts = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # Every read and write of a connection bounded by its silence and made
 # again where a signal interrupts it (§5d rule 38); and the TPM a person's
 # store key is sealed by, named by its device, and the cost of a

@@ -2014,8 +2014,7 @@ fn with_ten_windows_each_frame_of_the_overview_s_passage_is_recorded_and_said() 
         .filter(|(priority, message, _)| {
             // The frame records, not the diagnosis said beside them.
             *priority == atomos_journal::Priority::Debug
-                && message.name
-                    == atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.name
+                && message.id == atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.id
         })
         .collect();
     println!("the overview opening: {opening:?}, said: {said:?}");

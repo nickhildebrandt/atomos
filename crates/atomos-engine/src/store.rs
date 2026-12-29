@@ -233,12 +233,7 @@ impl Downloaded {
     #[must_use]
     pub fn said(self, url: &str) -> Vec<u8> {
         if let Some(error) = self.unkept {
-            atomos_journal::event!(
-                Info,
-                &atomos_journal::message::build::FETCHED_NOT_KEPT,
-                "{url}: not kept, so fetched again next time: {}",
-                atomos_error::said(&error)
-            );
+            fetched_not_kept(url, atomos_error::said(&error));
         }
         self.bytes
     }
@@ -918,11 +913,7 @@ impl Cache {
         fetch: impl FnOnce() -> Result<Vec<u8>, E>,
     ) -> Result<Downloaded, Undownloaded<E>> {
         if let Some(bytes) = self.kept_file(kept, digest, length) {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::STORED_FILE_READ,
-                "{digest}: from the store"
-            );
+            stored_file_read(digest);
             return Ok(Downloaded {
                 bytes,
                 unkept: None,
@@ -1585,6 +1576,26 @@ fn index_key(sha256: &str) -> String {
         "atomos package index",
         &[&crate::epoch::INDEX, sha256.as_bytes()],
     )
+}
+
+/// Says that the file fetched from `url` is not kept, `why` saying why, so
+/// that it is fetched again next time: the one place a fetch says it.
+pub(crate) fn fetched_not_kept(url: impl std::fmt::Display, why: impl std::fmt::Display) {
+    atomos_journal::event!(
+        Info,
+        &atomos_journal::message::build::FETCHED_NOT_KEPT,
+        "{url}: not kept, so fetched again next time: {why}"
+    );
+}
+
+/// Says that the file of `digest` is read from the store, not fetched: the
+/// one place a fetch says it.
+pub(crate) fn stored_file_read(digest: impl std::fmt::Display) {
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::STORED_FILE_READ,
+        "{digest}: from the store"
+    );
 }
 
 /// Where a recipe's result is kept: its own domain, the engine's code that

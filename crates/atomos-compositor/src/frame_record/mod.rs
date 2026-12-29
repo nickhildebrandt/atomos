@@ -138,7 +138,6 @@ use std::path::PathBuf;
 
 use atomos_hardware::throttling::{Found, Gpus, Silence, Throttling, Unsaid};
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{FRAME_RATE_FELL, FRAMES_PRESENTED};
 use atomos_journal::{Journal, Priority};
 use atomos_statistics::Level;
@@ -900,7 +899,7 @@ pub struct Record {
     /// How much it matters.
     pub priority: Priority,
     /// The catalogue's message it is.
-    pub message: &'static Message,
+    pub message: &'static atomos_catalogue::Entry,
     /// What it says, for a person.
     pub text: String,
     /// Its fields, each a name and its value.

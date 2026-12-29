@@ -96,7 +96,7 @@ pub fn retention_kept(days: u64) -> String {
     format!(
         "[{}] the journal is kept for {days} days: every archived file past them is removed, \
          and none is held",
-        atomos_journal::message::time::JOURNAL_KEPT.name
+        atomos_journal::message::time::journal_kept_id()
     )
 }
 

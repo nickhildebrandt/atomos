@@ -204,11 +204,7 @@ impl Fetching<'_> {
     pub fn entry(&self, pin: &Pin, entry: &Entry) -> Result<Vec<u8>, Refusal> {
         let digest = digest_of(pin)?;
         if let Some(mut kept) = self.cache.blob_reader(&digest) {
-            atomos_journal::event!(
-                Debug,
-                &atomos_journal::message::build::STORED_FILE_READ,
-                "{digest}: from the store"
-            );
+            crate::store::stored_file_read(&digest);
             return entry_of(&mut kept, pin, entry);
         }
         let into = self
@@ -244,13 +240,7 @@ impl Fetching<'_> {
                     Ok(Some(mut reader)) => entry_of(&mut reader, pin, entry),
                     unkept => {
                         if let Err(refusal) = unkept {
-                            atomos_journal::event!(
-                                Info,
-                                &atomos_journal::message::build::FETCHED_NOT_KEPT,
-                                "{}: not kept, so fetched again next time: {}",
-                                pin.url,
-                                refusal.0
-                            );
+                            crate::store::fetched_not_kept(&pin.url, refusal.0);
                         }
                         entry_of(&mut file, pin, entry)
                     }

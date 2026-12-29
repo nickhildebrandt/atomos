@@ -6,16 +6,17 @@
 //! and sounds, its settings and a worker's panic are said as every app's
 //! are, by the messages of [`super::desktop`].
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The system's clock could not be watched, and the Clocks showed no
     /// window.
-    CLOCKS_WINDOW_NOT_OPENED = Message {
-        id: 0x455a_00a8_a695_4bee_ae7b_3194_474f_c128,
-        name: "clocks-window-not-opened",
-        subject: "The Clocks could not watch the system's clock and showed no window",
+    CLOCKS_WINDOW_NOT_OPENED = {
+        id: "clocks-window-not-opened",
+        message_id: 0x455a_00a8_a695_4bee_ae7b_3194_474f_c128,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not watch the system's clock and showed no window",
         explanation: "The Clocks watch the wall clock by a timer of the \
                       kernel's, which wakes them at each minute or second \
                       and at once when the time is set. The kernel refused \
@@ -30,10 +31,12 @@ messages! {
 
     /// The kernel refused the Clocks a timer or a reading of a clock: a
     /// tick or a countdown's end may come late.
-    CLOCKS_KERNEL_CLOCK_REFUSED = Message {
-        id: 0x703e_f332_6aca_4f59_8792_c04f_804b_f1d9,
-        name: "clocks-kernel-clock-refused",
-        subject: "The kernel refused the Clocks a clock or a timer",
+    CLOCKS_KERNEL_CLOCK_REFUSED = {
+        id: "clocks-kernel-clock-refused",
+        message_id: 0x703e_f332_6aca_4f59_8792_c04f_804b_f1d9,
+        kind: Operational,
+        category: Reliability,
+        title: "The kernel refused the Clocks a clock or a timer",
         explanation: "The Clocks count by the kernel's clocks: a timer on \
                       the wall clock for the next minute or second, a timer \
                       on the time since boot for a countdown's next change \
@@ -50,10 +53,12 @@ messages! {
 
     /// The machine's time zone could not be read or watched: the Clocks
     /// keep the zone they have.
-    CLOCKS_ZONE_NOT_FOLLOWED = Message {
-        id: 0x8ae5_97f4_5f21_48d3_8a9e_57e1_d2af_33e2,
-        name: "clocks-zone-not-followed",
-        subject: "The Clocks could not follow the machine's time zone",
+    CLOCKS_ZONE_NOT_FOLLOWED = {
+        id: "clocks-zone-not-followed",
+        message_id: 0x8ae5_97f4_5f21_48d3_8a9e_57e1_d2af_33e2,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not follow the machine's time zone",
         explanation: "The Clocks show the time in the machine's time zone, \
                       which they read again whenever /etc/localtime changes. \
                       The zone could not be read after a change, or the file \
@@ -67,10 +72,12 @@ messages! {
     };
 
     /// The machine's time zone changed, and the Clocks follow it.
-    CLOCKS_ZONE_CHANGED = Message {
-        id: 0x3830_22f5_7a77_46e3_9117_660a_9570_2b69,
-        name: "clocks-zone-changed",
-        subject: "The Clocks follow a new time zone of the machine's",
+    CLOCKS_ZONE_CHANGED = {
+        id: "clocks-zone-changed",
+        message_id: 0x3830_22f5_7a77_46e3_9117_660a_9570_2b69,
+        kind: Information,
+        category: Build,
+        title: "The Clocks follow a new time zone of the machine's",
         explanation: "The machine's time zone (/etc/localtime) changed, and \
                       the Clocks read it again: every face shows the time in \
                       the zone the entry names, by its name in the time zone \
@@ -80,10 +87,12 @@ messages! {
     };
 
     /// The Clocks could not read or ask their alarm service.
-    CLOCKS_ALARM_SERVICE_UNREACHED = Message {
-        id: 0x4aee_8020_ccda_4f11_8f69_1f81_d883_947c,
-        name: "clocks-alarm-service-unreached",
-        subject: "The Clocks could not reach their alarm service",
+    CLOCKS_ALARM_SERVICE_UNREACHED = {
+        id: "clocks-alarm-service-unreached",
+        message_id: 0x4aee_8020_ccda_4f11_8f69_1f81_d883_947c,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not reach their alarm service",
         explanation: "The Clocks keep no alarm or timer of their own: they \
                       read and change them in the alarm service, \
                       atomos-clocks-alarms, on the session bus. The session \
@@ -102,10 +111,12 @@ messages! {
 
     /// An alarm or a timer the alarm service holds could not be read, and
     /// is not shown.
-    CLOCKS_ALARM_RECORD_LEFT_OUT = Message {
-        id: 0x1a3e_998a_6ec8_48c8_a524_5e84_1efb_e54c,
-        name: "clocks-alarm-record-left-out",
-        subject: "An alarm or a timer of the alarm service is not shown",
+    CLOCKS_ALARM_RECORD_LEFT_OUT = {
+        id: "clocks-alarm-record-left-out",
+        message_id: 0x1a3e_998a_6ec8_48c8_a524_5e84_1efb_e54c,
+        kind: Operational,
+        category: Reliability,
+        title: "An alarm or a timer of the alarm service is not shown",
         explanation: "The Clocks show the alarms and the timers as the alarm \
                       service says them, each as a record. One record could \
                       not be read, for the reason the entry says -- a value \
@@ -120,10 +131,12 @@ messages! {
 
     /// A bell of the Clocks -- a sound chosen, a ringing alarm shown --
     /// could not ring.
-    CLOCKS_BELL_NOT_RUNG = Message {
-        id: 0x2f9b_3d1e_ced0_4c3a_9fab_2750_0fee_dd4e,
-        name: "clocks-bell-not-rung",
-        subject: "A sound of the Clocks could not be played",
+    CLOCKS_BELL_NOT_RUNG = {
+        id: "clocks-bell-not-rung",
+        message_id: 0x2f9b_3d1e_ced0_4c3a_9fab_2750_0fee_dd4e,
+        kind: Operational,
+        category: Reliability,
+        title: "A sound of the Clocks could not be played",
         explanation: "The Clocks play an alarm's or a timer's sound as a \
                       person chooses it. The sound could not be played, for \
                       the reason GTK's media stream gave, which the entry \
@@ -138,10 +151,12 @@ messages! {
 
     /// The table of places could not be read: no world clock can be
     /// shown or added.
-    CLOCKS_PLACES_NOT_READ = Message {
-        id: 0xa158_24a6_dcd0_4e5f_96c4_51d5_5fff_cec3,
-        name: "clocks-places-not-read",
-        subject: "The Clocks' table of places could not be read",
+    CLOCKS_PLACES_NOT_READ = {
+        id: "clocks-places-not-read",
+        message_id: 0xa158_24a6_dcd0_4e5f_96c4_51d5_5fff_cec3,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks' table of places could not be read",
         explanation: "The world clocks are chosen from a table of places \
                       built into the program. It could not be read, for the \
                       reason the entry says: no world clock is shown, and \
@@ -154,10 +169,12 @@ messages! {
 
     /// A place found in the search for a world clock is shown without its
     /// difference to the machine's time.
-    CLOCKS_PLACE_DIFFERENCE_NOT_SHOWN = Message {
-        id: 0x21b9_9165_ba2d_49f3_ab82_7c56_8c5f_6ba2,
-        name: "clocks-place-difference-not-shown",
-        subject: "A place is shown without its difference to the local time",
+    CLOCKS_PLACE_DIFFERENCE_NOT_SHOWN = {
+        id: "clocks-place-difference-not-shown",
+        message_id: 0x21b9_9165_ba2d_49f3_ab82_7c56_8c5f_6ba2,
+        kind: Operational,
+        category: Reliability,
+        title: "A place is shown without its difference to the local time",
         explanation: "The search for a world clock shows each place found \
                       with the difference of its time to the machine's. The \
                       zone the table names for the place the entry says is \
@@ -169,10 +186,12 @@ messages! {
     };
 
     /// A world clock the person chose is not shown.
-    CLOCKS_WORLD_CLOCK_LEFT_OUT = Message {
-        id: 0xfe37_a9c5_e31b_4033_921f_9367_e060_c154,
-        name: "clocks-world-clock-left-out",
-        subject: "A world clock is left out",
+    CLOCKS_WORLD_CLOCK_LEFT_OUT = {
+        id: "clocks-world-clock-left-out",
+        message_id: 0xfe37_a9c5_e31b_4033_921f_9367_e060_c154,
+        kind: Operational,
+        category: Reliability,
+        title: "A world clock is left out",
         explanation: "The Clocks keep the world clocks a person chose as the \
                       identifiers of their places in the settings. The place \
                       the entry says is not in the Clocks' table of places, \
@@ -187,10 +206,12 @@ messages! {
 
     /// The Clocks' lists could not be served to the shell, in whole or
     /// their world clocks.
-    CLOCKS_SHELL_LISTS_NOT_SERVED = Message {
-        id: 0x339f_bade_3933_4c0c_8de3_788a_63f3_eaed,
-        name: "clocks-shell-lists-not-served",
-        subject: "The Clocks' lists could not be served to the shell",
+    CLOCKS_SHELL_LISTS_NOT_SERVED = {
+        id: "clocks-shell-lists-not-served",
+        message_id: 0x339f_bade_3933_4c0c_8de3_788a_63f3_eaed,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks' lists could not be served to the shell",
         explanation: "The Clocks serve the shell two lists on the session \
                       bus: their running stopwatches, shown in the top bar, \
                       and their world clocks, shown in the date menu. The \
@@ -206,10 +227,12 @@ messages! {
     };
 
     /// The shell could not be told a change of the Clocks' lists.
-    CLOCKS_SHELL_NOT_TOLD = Message {
-        id: 0x76b9_2c93_bf88_4dee_9bfa_12d5_9164_9586,
-        name: "clocks-shell-not-told",
-        subject: "The Clocks could not tell the shell a change of their lists",
+    CLOCKS_SHELL_NOT_TOLD = {
+        id: "clocks-shell-not-told",
+        message_id: 0x76b9_2c93_bf88_4dee_9bfa_12d5_9164_9586,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not tell the shell a change of their lists",
         explanation: "The Clocks tell the shell each change of their running \
                       stopwatches and their world clocks by a signal on the \
                       session bus. The signal could not be sent, for the \
@@ -222,10 +245,12 @@ messages! {
     };
 
     /// The stopwatches are not kept while the Clocks run this time.
-    CLOCKS_STOPWATCHES_NOT_KEPT = Message {
-        id: 0x2f31_d5a0_08ba_4606_bac2_41f7_2621_1517,
-        name: "clocks-stopwatches-not-kept",
-        subject: "The Clocks do not keep their stopwatches this time",
+    CLOCKS_STOPWATCHES_NOT_KEPT = {
+        id: "clocks-stopwatches-not-kept",
+        message_id: 0x2f31_d5a0_08ba_4606_bac2_41f7_2621_1517,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks do not keep their stopwatches this time",
         explanation: "The Clocks keep their stopwatches, with their laps, in \
                       a file of the person's state directory \
                       (atomos-clocks/stopwatches), with the identity of the \
@@ -242,10 +267,12 @@ messages! {
     };
 
     /// Stopwatches kept were left out as the Clocks read them.
-    CLOCKS_STOPWATCH_LEFT_OUT = Message {
-        id: 0xbbbd_0157_8c6f_4005_a78d_628e_6aba_ae8a,
-        name: "clocks-stopwatch-left-out",
-        subject: "Stopwatches kept by the Clocks were left out",
+    CLOCKS_STOPWATCH_LEFT_OUT = {
+        id: "clocks-stopwatch-left-out",
+        message_id: 0xbbbd_0157_8c6f_4005_a78d_628e_6aba_ae8a,
+        kind: Operational,
+        category: Reliability,
+        title: "Stopwatches kept by the Clocks were left out",
         explanation: "The Clocks read the stopwatches they kept \
                       (atomos-clocks/stopwatches in the person's state \
                       directory) as they start. The file is not in its form, \
@@ -263,10 +290,12 @@ messages! {
 
     /// The stopwatches could not be written to their file: a change is
     /// lost when the Clocks end.
-    CLOCKS_STOPWATCHES_NOT_WRITTEN = Message {
-        id: 0x3e5b_fd20_7ea3_487a_9b6b_e5e9_c9f7_dbe0,
-        name: "clocks-stopwatches-not-written",
-        subject: "The Clocks could not write their stopwatches",
+    CLOCKS_STOPWATCHES_NOT_WRITTEN = {
+        id: "clocks-stopwatches-not-written",
+        message_id: 0x3e5b_fd20_7ea3_487a_9b6b_e5e9_c9f7_dbe0,
+        kind: Operational,
+        category: Reliability,
+        title: "The Clocks could not write their stopwatches",
         explanation: "The Clocks write their stopwatches to a file of the \
                       person's state directory (atomos-clocks/stopwatches) \
                       shortly after each change, and as they end. The write \
@@ -279,10 +308,12 @@ messages! {
     };
 
     /// A stopwatch's laps could not be exported.
-    CLOCKS_LAPS_NOT_EXPORTED = Message {
-        id: 0xcf7d_187a_2082_4d25_93c4_a1f8_6df9_ef5f,
-        name: "clocks-laps-not-exported",
-        subject: "A stopwatch's laps could not be exported",
+    CLOCKS_LAPS_NOT_EXPORTED = {
+        id: "clocks-laps-not-exported",
+        message_id: 0xcf7d_187a_2082_4d25_93c4_a1f8_6df9_ef5f,
+        kind: Operational,
+        category: Reliability,
+        title: "A stopwatch's laps could not be exported",
         explanation: "A stopwatch's laps are exported as comma-separated \
                       values to a file the person chooses. The dialog that \
                       chooses it failed, or the file could not be written -- \

@@ -17,7 +17,6 @@ use atomos_engine::resolve::Universe;
 use atomos_engine::store::{Cache, Retention};
 use atomos_engine::upstream::Unfetched;
 use atomos_journal::event::inherited;
-use atomos_journal::message::Message;
 use atomos_journal::message::build::{RECIPE_AWAITED, RECIPE_BUILT, RECIPE_FROM_THE_CACHE};
 use atomos_modulekit::facility::{Made, Package, Pinned};
 use atomos_modulekit::rootfs::Rootfs;
@@ -555,13 +554,23 @@ fn two_builds_of_one_recipe_at_once_build_it_once_and_a_killed_builder_holds_nob
 }
 
 /// The message the build a test hands the facility says as it runs.
-static BUILDING: Message = Message {
-    id: 0xd3b7_2c08_5e1f_4a69_9b40_e6c5_17a8_f2d3,
-    name: "built-by-a-facility-test",
-    subject: "A facility test's build ran",
-    explanation: "The build a test of the recipe facility hands it says it ran.",
-    remedy: "Nothing.",
-    finding: None,
+static BUILDING: atomos_catalogue::Entry = atomos_catalogue::Entry {
+    id: "built-by-a-facility-test",
+    category: atomos_catalogue::Category::Build,
+    kind: atomos_catalogue::Kind::Information,
+    known: atomos_catalogue::Known::Operation,
+    subject: None,
+    title: "A facility test's build ran",
+    impact: None,
+    check: None,
+    message_id: Some(atomos_catalogue::journal::MessageId::new(
+        0xd3b7_2c08_5e1f_4a69_9b40_e6c5_17a8_f2d3,
+    )),
+    logged: Some(&atomos_catalogue::journal::Logged {
+        explanation: "The build a test of the recipe facility hands it says it ran.",
+        remedy: "Nothing.",
+        finding: None,
+    }),
 };
 
 /// What a recipe was heard doing, in order: the `recipe` span begun and

@@ -526,7 +526,7 @@ fn properties(version: u32) -> Value {
 
 /// What of the person's settings could not be read: the message it is
 /// said as, and its text.
-type Unread = (&'static atomos_journal::message::Message, String);
+type Unread = (&'static atomos_catalogue::Entry, String);
 
 /// The person's settings under `places`, as `schemas` give them, read now:
 /// from the schemas' defaults alone where the profile cannot be read, and

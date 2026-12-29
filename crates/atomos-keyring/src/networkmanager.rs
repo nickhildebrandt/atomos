@@ -80,8 +80,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_AGENT_BUS_ENDED, KEYRING_AGENT_ENDED, KEYRING_AGENT_NOT_TAKEN, KEYRING_AGENT_TAKEN,
     KEYRING_AGENT_WAITS_FOR_BUS, KEYRING_BUS_MESSAGES_LET_GO, KEYRING_DIAL_HELD, KEYRING_DIAL_LET,
-    KEYRING_DIAL_LET_AGAIN, KEYRING_DIAL_NOT_HELD, KEYRING_DIAL_NOT_LET,
-    KEYRING_NETWORK_SECRET_GIVEN,
+    KEYRING_DIAL_LET_AGAIN, KEYRING_DIAL_NOT_HELD, KEYRING_NETWORK_SECRET_GIVEN,
 };
 use atomos_journal::notify::Supervisor;
 use atomos_journal::{Journal, Priority};
@@ -539,9 +538,8 @@ impl Agent {
                     error @ (Error::Refused { .. } | Error::TimedOut(_) | Error::Unexpected { .. }),
                 ),
                 dials::Cause::Registered,
-            ) => journal.say(
-                Priority::Error,
-                &KEYRING_DIAL_NOT_LET,
+            ) => crate::journal::dial_not_let(
+                journal,
                 format_args!(
                     "{network}: NetworkManager was not let dial it, whose password is there: {}",
                     atomos_error::said(&error)
@@ -554,9 +552,8 @@ impl Agent {
                 ),
                 dials::Cause::Up | dials::Cause::Waited,
             ) => {
-                journal.say(
-                    Priority::Error,
-                    &KEYRING_DIAL_NOT_LET,
+                crate::journal::dial_not_let(
+                    journal,
                     format_args!(
                         "{network}: NetworkManager was not let dial it again: {}; it is asked \
                          again after a wait",
@@ -691,14 +688,7 @@ pub fn agent(
 /// connection between two whole messages ended it in order, said at notice;
 /// anything else is a fault, said at error with what answers NetworkManager
 /// again.
-fn ending(
-    ended: Error,
-) -> (
-    Priority,
-    &'static atomos_journal::message::Message,
-    String,
-    String,
-) {
+fn ending(ended: Error) -> (Priority, &'static atomos_catalogue::Entry, String, String) {
     if matches!(ended, Error::Closed) {
         let status = "the bus ended its connection, and NetworkManager is no longer answered";
         return (

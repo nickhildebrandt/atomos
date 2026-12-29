@@ -58,7 +58,7 @@
 mod imp;
 
 use atomos_journal::Priority;
-use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_POWER_MENU_ENTRIES};
+use atomos_journal::message::shell::SHELL_POWER_MENU_ENTRIES;
 use atomos_shell_model::quick_settings::{self, Device, Direction, Item, Span};
 use glib::subclass::prelude::*;
 use gtk::prelude::*;
@@ -525,9 +525,9 @@ impl QuickSettingsMenu {
                 .start(&bus, &info, context.upcast_ref(), token.as_deref())
                 .await
             {
-                atomos_journal::say(
+                crate::journal::app_not_started(
+                    &mut atomos_journal::Process,
                     Priority::Warning,
-                    &SHELL_APP_NOT_STARTED,
                     format_args!(
                         "the Settings could not be started: {}",
                         atomos_error::said(&error)

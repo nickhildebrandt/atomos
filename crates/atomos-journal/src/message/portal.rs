@@ -5,15 +5,16 @@
 //! from dconf, the messages its connection let go, and each file an app
 //! asked it to move to the trash.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The portal could not serve, or its session bus failed, and it ended.
-    PORTAL_ENDED = Message {
-        id: 0xdc4b_b999_8b69_4030_a5d8_0499_8e04_a168,
-        name: "portal-ended",
-        subject: "The portal ended",
+    PORTAL_ENDED = {
+        id: "portal-ended",
+        message_id: 0xdc4b_b999_8b69_4030_a5d8_0499_8e04_a168,
+        kind: Operational,
+        category: Reliability,
+        title: "The portal ended",
         explanation: "atomos-portal, the person's atomos-portal.service, \
                       ended with a failure, for the reason the entry says: \
                       DBUS_SESSION_BUS_ADDRESS names no session bus, the \
@@ -33,10 +34,12 @@ messages! {
 
     /// The compiled schemas could not be read: the Settings portal is not
     /// served at all.
-    PORTAL_SETTINGS_NOT_SERVED = Message {
-        id: 0x0d36_1b4e_c3d4_484a_919a_8609_6548_af39,
-        name: "portal-settings-not-served",
-        subject: "The Settings portal is not served",
+    PORTAL_SETTINGS_NOT_SERVED = {
+        id: "portal-settings-not-served",
+        message_id: 0x0d36_1b4e_c3d4_484a_919a_8609_6548_af39,
+        kind: Operational,
+        category: Reliability,
+        title: "The Settings portal is not served",
         explanation: "The portal reads the person's settings through the \
                       desktop's compiled GSettings schemas, \
                       /usr/share/glib-2.0/schemas/gschemas.compiled, which \
@@ -52,10 +55,12 @@ messages! {
 
     /// The dconf profile could not be read: the person's settings are
     /// served as the schemas' defaults.
-    PORTAL_SETTINGS_DEFAULTS = Message {
-        id: 0x5cbd_07b2_a1e3_4cbe_ac76_929b_0731_40a7,
-        name: "portal-settings-defaults",
-        subject: "The person's settings are served as the schemas' defaults",
+    PORTAL_SETTINGS_DEFAULTS = {
+        id: "portal-settings-defaults",
+        message_id: 0x5cbd_07b2_a1e3_4cbe_ac76_929b_0731_40a7,
+        kind: Operational,
+        category: Reliability,
+        title: "The person's settings are served as the schemas' defaults",
         explanation: "The portal reads the person's settings from the \
                       databases the dconf profile names, as GSettings does. \
                       The profile could not be read, or names what the \
@@ -71,10 +76,12 @@ messages! {
     };
 
     /// A dconf database could not be read, and is taken as empty.
-    PORTAL_SETTINGS_DATABASE_UNREAD = Message {
-        id: 0xc6fc_dea9_9636_4b95_9bd7_877d_98a1_6e80,
-        name: "portal-settings-database-unread",
-        subject: "A dconf database is read as empty",
+    PORTAL_SETTINGS_DATABASE_UNREAD = {
+        id: "portal-settings-database-unread",
+        message_id: 0xc6fc_dea9_9636_4b95_9bd7_877d_98a1_6e80,
+        kind: Operational,
+        category: Reliability,
+        title: "A dconf database is read as empty",
         explanation: "One of the databases the dconf profile names -- the \
                       person's own, a site's or a lock's -- could not be \
                       read, is larger than the portal reads, or is damaged, \
@@ -91,10 +98,12 @@ messages! {
 
     /// Messages were let go while the portal waited for an answer: it asks
     /// again who holds dconf's name and reads the settings again.
-    PORTAL_MESSAGES_LET_GO = Message {
-        id: 0x28c2_ca54_cb25_4ac1_a615_dbf1_81f4_1650,
-        name: "portal-messages-let-go",
-        subject: "Messages to the portal were let go while it waited",
+    PORTAL_MESSAGES_LET_GO = {
+        id: "portal-messages-let-go",
+        message_id: 0x28c2_ca54_cb25_4ac1_a615_dbf1_81f4_1650,
+        kind: Operational,
+        category: Reliability,
+        title: "Messages to the portal were let go while it waited",
         explanation: "While the portal waited for an answer on the session \
                       bus, more came than its connection keeps, and the \
                       number of messages the entry names was let go: a \
@@ -110,10 +119,12 @@ messages! {
     };
 
     /// A file was not moved to the trash: who asked could not be told.
-    PORTAL_TRASH_CALLER_UNKNOWN = Message {
-        id: 0x6b74_d6e4_b6de_4abd_845f_4a0f_71aa_900d,
-        name: "portal-trash-caller-unknown",
-        subject: "A file was not trashed, as the caller could not be told",
+    PORTAL_TRASH_CALLER_UNKNOWN = {
+        id: "portal-trash-caller-unknown",
+        message_id: 0x6b74_d6e4_b6de_4abd_845f_4a0f_71aa_900d,
+        kind: Operational,
+        category: Security,
+        title: "A file was not trashed, as the caller could not be told",
         explanation: "The portal moves a file to the trash in the name of \
                       the app that asks, which it tells by the unit the \
                       caller runs in, as the bus and the kernel say it. That \
@@ -130,10 +141,12 @@ messages! {
     };
 
     /// A file was moved to the person's trash.
-    PORTAL_FILE_TRASHED = Message {
-        id: 0x510d_cbb7_b30f_452f_b133_67a8_a8a5_93b8,
-        name: "portal-file-trashed",
-        subject: "A file was moved to the trash",
+    PORTAL_FILE_TRASHED = {
+        id: "portal-file-trashed",
+        message_id: 0x510d_cbb7_b30f_452f_b133_67a8_a8a5_93b8,
+        kind: Operational,
+        category: Build,
+        title: "A file was moved to the trash",
         explanation: "The app the entry names handed the portal a file, and \
                       the portal moved it to the person's trash, from which \
                       the person may put it back. The entry does not name \
@@ -143,10 +156,12 @@ messages! {
     };
 
     /// A file an app asked to be trashed was not.
-    PORTAL_FILE_NOT_TRASHED = Message {
-        id: 0x9c9a_c8e6_f5ae_43b6_993f_d47c_e1f2_4bf0,
-        name: "portal-file-not-trashed",
-        subject: "A file an app asked to be trashed was not",
+    PORTAL_FILE_NOT_TRASHED = {
+        id: "portal-file-not-trashed",
+        message_id: 0x9c9a_c8e6_f5ae_43b6_993f_d47c_e1f2_4bf0,
+        kind: Operational,
+        category: Reliability,
+        title: "A file an app asked to be trashed was not",
         explanation: "The app the entry names handed the portal a file to \
                       move to the trash, and it was not, for the reason the \
                       entry says: the descriptor names no file the portal \

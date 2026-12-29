@@ -749,7 +749,7 @@ mod tests {
         assert_eq!(journal.said(), Vec::<&str>::new());
         let failed = glib::Error::new(gio::IOErrorEnum::NotSupported, "no text offered");
         assert_eq!(pasted(Err(failed), &mut journal), without);
-        assert_eq!(journal.said(), [CALCULATOR_CLIPBOARD_NOT_READ.name]);
+        assert_eq!(journal.said(), [CALCULATOR_CLIPBOARD_NOT_READ.id]);
         assert_eq!(journal.entries[0].priority, Priority::Info);
         assert!(
             journal.entries[0].text.ends_with("no text offered"),

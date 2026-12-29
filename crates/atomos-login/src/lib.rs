@@ -27,6 +27,7 @@
 
 pub mod authentication;
 pub mod caller;
+pub mod journal;
 pub mod people;
 pub mod protocol;
 pub mod server;

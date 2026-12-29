@@ -63,7 +63,7 @@ impl Said {
     }
 
     /// Whether an entry of `message` said names `datum`.
-    pub(crate) fn holds(&self, message: &atomos_journal::message::Message, datum: &str) -> bool {
+    pub(crate) fn holds(&self, message: &atomos_catalogue::Entry, datum: &str) -> bool {
         self.0
             .borrow()
             .of(message)
