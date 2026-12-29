@@ -19,21 +19,23 @@
 //! going sets off `ldconfig`'s trigger (`DONE_AGAIN`) -- one maker for
 //! each cache, in this order:
 //!
-//! 1. the image's seven cache builders, its own programs, in the build
+//! 1. the image's six cache builders, its own programs, in the build
 //!    sandbox under the grant of their own (CONTRIBUTING §15.18, Q-664),
 //!    through the module kit's one step to them,
 //!    [`atomos_modulekit::sandbox::Cache::made`], which is given the
 //!    finished tree and names no program: the linker's cache, the fonts',
-//!    the icon themes', the compiled schemas, GIO's modules', the MIME
-//!    database and gdk-pixbuf's loaders'. The tree is compared before and
-//!    after, and a path none of them declares stops the build; `ldconfig`'s
-//!    auxiliary cache, which records the sandbox's inode numbers, is taken
-//!    out after;
-//! 2. the journal's catalogue, which none of the seven makes and no eighth
-//!    program may (an eighth takes a new word of the owner's): by atomos's
+//!    the icon themes', the compiled schemas, GIO's modules' and
+//!    gdk-pixbuf's loaders'. The tree is compared before and after, and a
+//!    path none of them declares stops the build; `ldconfig`'s auxiliary
+//!    cache, which records the sandbox's inode numbers, is taken out after;
+//! 2. shared-mime-info's database, which `update-mime-database` made among
+//!    the builders until decision 0393: by atomos's own Rust (`mime`,
+//!    `atomos_mime`), from the packages' definitions in the tree;
+//! 3. the journal's catalogue, which none of the six makes and no seventh
+//!    program may (a seventh takes a new word of the owner's): by atomos's
 //!    own Rust ([`catalogue`]), from a view of its input files alone,
 //!    the form an action of the build's graph takes (roadmap M15.79);
-//! 3. the two stamps `ConditionNeedsUpdate=` reads, last, as
+//! 4. the two stamps `ConditionNeedsUpdate=` reads, last, as
 //!    `systemd-update-done` writes them at a start that made the caches.
 //!
 //! The stamps stop every unit with `ConditionNeedsUpdate=`, not only those
@@ -47,6 +49,7 @@
 //! `/usr` and none in `/etc`.
 
 pub mod catalogue;
+mod mime;
 mod view;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -194,6 +197,21 @@ pub enum Error {
     /// could not be taken out (CONTRIBUTING §15.18).
     #[error("the image's cache builders, run last over the finished tree")]
     Builders(#[source] Refusal),
+    /// shared-mime-info's database could not be compiled from the image's
+    /// definitions (decision 0393).
+    #[error("shared-mime-info's database could not be compiled from the image's definitions")]
+    MimeDatabase(#[source] Box<atomos_mime::Undefined>),
+    /// The tree refused shared-mime-info's database.
+    #[error("shared-mime-info's database could not be written into the image")]
+    MimeDatabaseLaid(#[source] Box<atomos_modulekit::rootfs::Error>),
+    /// A path of shared-mime-info's definitions is a link, or the
+    /// definitions' directory is no directory: the build reads them as
+    /// files, and one it passed over would be missing from the database.
+    #[error("shared-mime-info's definitions hold /{path}, which is no file the build reads")]
+    MimePackageLinked {
+        /// The path, as the image keys it.
+        path: String,
+    },
     /// The tree could not be written.
     #[error("the image's caches could not be laid in its tree")]
     Tree(#[source] Box<atomos_modulekit::rootfs::Error>),
@@ -520,6 +538,9 @@ pub fn built(tree: &mut Rootfs, sandbox: &dyn Sandbox, epoch: Option<u64>) -> Re
     let ran = Cache::made(sandbox, tree, epoch);
     let ran = ran.map_err(Error::Builders)?;
     let mut written = Vec::new();
+    if mime::written(tree)? {
+        written.push(format!("/{}", mime::DATABASE));
+    }
     let catalogue = catalogue::made(&catalogue::view(tree)?)?;
     if catalogue.is_some() {
         written.push(catalogue::DATABASE.to_owned());
@@ -698,6 +719,35 @@ pub(crate) mod tests {
         tree
     }
 
+    /// Verifies: decision 0393. Technique: scenario -- a finished tree that
+    /// holds shared-mime-info's own definitions, of one type. Oracle:
+    /// specification -- the phase names the database it wrote among the
+    /// paths it wrote itself, before the catalogue and the stamps.
+    #[test]
+    fn the_mime_database_written_is_among_the_paths_the_phase_wrote() {
+        let mut tree = finished();
+        tree.write(
+            "/usr/share/mime/packages/freedesktop.org.xml",
+            b"<?xml version=\"1.0\"?>\n\
+              <mime-info xmlns=\"http://www.freedesktop.org/standards/shared-mime-info\">\
+              <mime-type type=\"text/x-note\"><comment>Note</comment>\
+              <glob pattern=\"*.note\"/></mime-type></mime-info>",
+            0o644,
+        )
+        .expect("written");
+        let made = built(&mut tree, &Building::default(), Some(1_796_774_400)).expect("made");
+        assert_eq!(
+            made.written,
+            [
+                "/usr/share/mime",
+                "/var/lib/systemd/catalog/database",
+                "/etc/.updated",
+                "/var/.updated",
+            ]
+        );
+        assert!(tree.read("/usr/share/mime/mime.cache").is_some());
+    }
+
     /// Verifies: REQ-BUILD-711, REQ-BUILD-712, REQ-BUILD-713. Technique: scenario. Oracle:
     /// specification.
     #[test]
@@ -770,7 +820,7 @@ pub(crate) mod tests {
     /// Verifies: REQ-BUILD-711. Technique: partition. Oracle: specification.
     #[test]
     fn where_no_builder_runs_the_sandbox_is_not_asked_and_the_auxiliary_cache_stays() {
-        // No program of the seven in the image: nothing is run, and a build
+        // No program of the six in the image: nothing is run, and a build
         // without a sandbox makes the rest; what is in the auxiliary
         // cache's place is no ldconfig's of this build, and stays.
         let mut tree = finished();
