@@ -121,6 +121,9 @@ fn as_a_marking_client() -> bool {
 /// at a key of its own, once they include plain text; what went wrong,
 /// with what each client said, where they never do.
 fn offered_over_wayland(test: &str, role: &str) -> Result<Vec<String>, String> {
+    // The test by its whole name, as the test binary lists it: a bare name
+    // matches no test of this module under `--exact`.
+    let test = &format!("secret_mark::{test}");
     let (runtime, listener) = listening();
     let display = runtime.path().join("wayland-0");
     let mut session = small_session(us());
