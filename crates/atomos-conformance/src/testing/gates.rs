@@ -45,9 +45,10 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{crate_of, function_at, sources};
-use crate::flat::{Delimiter, Ident, Span, Stream, Token};
+use crate::flat::{Delimiter, Ident, Span, Stream, Token, Tokens, TooLarge};
 use crate::listed::Listed;
 use crate::oracles::groups::{Group, ORACLES, Row, rows};
+use crate::reads::Unlexed;
 use crate::syntax::{is_punct, place, string_value, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
@@ -345,6 +346,32 @@ fn form(reason: &str) -> Option<Form> {
 /// word: `an oracle: needs <programs>, and the mechanism stage runs it`.
 pub(crate) fn is_oracle_reason(reason: &str) -> bool {
     form(reason) == Some(Form::Oracle)
+}
+
+/// The names of the test functions the Rust `text` ignores as a
+/// measurement -- `a measurement: run it with --ignored when <when>`, in
+/// any build -- in the order they stand, each once: what an oracle group's
+/// run of a crate's ignored tests leaves out by name, as such a test is
+/// run by hand (§5d rule 33).
+///
+/// # Errors
+///
+/// The text is no Rust the compiler lexes: what the lexer says.
+pub fn measured(text: &str) -> Result<Vec<String>, Unlexed> {
+    let lexed: proc_macro2::TokenStream = text
+        .parse()
+        .map_err(|why: proc_macro2::LexError| Unlexed::of(&why))?;
+    let tokens = Tokens::of(text, lexed).map_err(|TooLarge| Unlexed::too_large())?;
+    let mut names: Vec<String> = Vec::new();
+    for ignore in ignored(tokens.stream(), false) {
+        if ignore.reason.as_deref().and_then(form) == Some(Form::Measurement)
+            && ignore.name != "?"
+            && !names.contains(&ignore.name)
+        {
+            names.push(ignore.name);
+        }
+    }
+    Ok(names)
 }
 
 /// The oracle groups of `tree`, and the findings for a row that lacks a
@@ -762,7 +789,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{BUDGET_FORM, FORMS, Form, RULE, check, form, harness_call};
+    use super::{BUDGET_FORM, FORMS, Form, RULE, check, form, harness_call, measured};
     use crate::Tree;
     use crate::flat::Token;
     use crate::syntax::lexed;
@@ -777,6 +804,33 @@ mod tests {
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
         format!("{at}: {said} (C-TESTCODE-4, \u{a7}5d rule 33)")
+    }
+
+    /// Verifies: REQ-CI-6155. Technique: equivalence partitioning over an
+    /// ignore's reason -- a measurement's, in every build and under a
+    /// `cfg_attr`; an oracle's; none; the same name twice -- and a file
+    /// the compiler does not lex. Oracle: the form of §5d rule 33's
+    /// measurement, by hand: the measurements' names alone, each once, in
+    /// order.
+    #[test]
+    fn the_measurements_of_a_file_are_its_tests_ignored_as_one() {
+        let text = "#[test]\n#[ignore = \"a measurement: run it with --ignored when asked\"]\n\
+                    fn first_is_measured() {}\n\
+                    #[test]\n#[ignore = \"an oracle: needs dot, and the mechanism stage runs it\"]\n\
+                    fn an_oracle_asks() {}\n\
+                    #[test]\n#[ignore]\nfn bare_ignore() {}\n\
+                    mod again {\n    #[test]\n    #[cfg_attr(unix, ignore = \"a measurement: run it \
+                    with --ignored when the disk is new\")]\n    fn second_is_measured() {}\n    \
+                    #[test]\n    #[ignore = \"a measurement: run it with --ignored when asked\"]\n    \
+                    fn first_is_measured() {}\n}\n";
+        assert_eq!(
+            measured(text),
+            Ok(vec![
+                "first_is_measured".to_owned(),
+                "second_is_measured".to_owned()
+            ])
+        );
+        assert!(measured("fn f() { \"open\n").is_err());
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each failure kind of

@@ -22,6 +22,8 @@ mod judging;
 mod landing;
 #[path = "ci/listing.rs"]
 mod listing;
+#[path = "ci/own_jobs.rs"]
+mod own_jobs;
 #[path = "ci/reach.rs"]
 mod reach;
 #[path = "ci/replay.rs"]

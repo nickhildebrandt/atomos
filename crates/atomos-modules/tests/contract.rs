@@ -776,9 +776,10 @@ const ROWS: &[Row] = &[
 /// beside their code too, where a program a module writes is run by its
 /// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
-    // Each by its path, which ci/affected.py reads (M0.27). The crate's own
-    // tests are read whole, every directory below `tests` with them, so
-    // that a test file split into a directory of its own stays read.
+    // Each by its path, which the affected selection reads (M0.27). The
+    // crate's own tests are read whole, every directory below `tests` with
+    // them, so that a test file split into a directory of its own stays
+    // read.
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     let mut directories: Vec<std::path::PathBuf> = [

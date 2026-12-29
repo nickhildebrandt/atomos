@@ -65,7 +65,7 @@ fn landed_onto(root: &Path) -> String {
 
 /// A whole run of the feature tier on a build VM, on [`TREE`], whose checks
 /// judged the change against `base`, its every job ended as `ending` says
-/// of `affected/legacy` and passed otherwise, that exited `exit`, written
+/// of `affected/tests` and passed otherwise, that exited `exit`, written
 /// as a gate brings it home: `<under>/<name>/<run>/events.jsonl`.
 fn landing_run(under: &Path, name: &str, base: &str, (ending, exit): (&str, u8)) -> String {
     let machine = Machine {
@@ -84,7 +84,7 @@ fn landing_run(under: &Path, name: &str, base: &str, (ending, exit): (&str, u8))
     let opening = Opening::of(&plan, TREE, Some("c1".to_owned())).based(Some(base.to_owned()));
     let mut lines = vec![opening.line().expect("a line")];
     for job in &opening.jobs {
-        let end = if job == "affected/legacy" {
+        let end = if job == "affected/tests" {
             ending
         } else {
             r#""outcome":"passed""#
@@ -134,7 +134,7 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
     assert_eq!(said.code, Some(2), "{said:?}");
     assert!(
         said.output.contains(&format!(
-            "classified: {held}/1798083241-1: affected/legacy: atomos-a t: failed 2 of 5 runs\n"
+            "classified: {held}/1798083241-1: affected/tests: atomos-a t: failed 2 of 5 runs\n"
         )),
         "{said:?}"
     );
@@ -148,7 +148,7 @@ fn the_landing_s_verdict_is_one_exit_code_over_the_runs() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.output.contains(&format!(
-            "red: {red}/1798083241-1: affected/legacy failed: status 1\n"
+            "red: {red}/1798083241-1: affected/tests failed: status 1\n"
         )),
         "{said:?}"
     );

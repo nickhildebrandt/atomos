@@ -462,15 +462,7 @@ fn tested(setting: &Setting, place: &Path, log: &mut File, bounds: Bounds) -> Ou
             )
             .env_remove(BLESS)
             .env(VARIABLE, place)
-            .args([
-                "test",
-                "--locked",
-                "--release",
-                "--package",
-                PACKAGE,
-                "--test",
-                PROGRAM,
-            ])
+            .args(["test", "--release", "--package", PACKAGE, "--test", PROGRAM])
             .args(arguments)
             .start(log, setting.jobserver.as_ref())
             .and_then(|mut started| started.finished(within, Some(&setting.stop)))

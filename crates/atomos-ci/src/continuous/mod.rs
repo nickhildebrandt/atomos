@@ -42,7 +42,6 @@ pub mod tables;
 pub mod watch;
 
 use std::ffi::OsString;
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::Duration;
@@ -272,18 +271,10 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
 ///
 /// The campaign is no line of the record ([`Campaign::line`]), or what the
 /// file system answered.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn recorded(results: &Path, campaign: &Campaign) -> Result<(), Failure> {
     let path = results.join("fuzzing.tsv");
     let line = campaign.line().map_err(Failure::Unrecorded)?;
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(&path)
-        .and_then(|mut file| file.write_all(line.as_bytes()))
+    crate::evidence::appended(&path, crate::evidence::Absent::Made, &line)
         .map_err(|source| Failure::Record { path, source })
 }
 

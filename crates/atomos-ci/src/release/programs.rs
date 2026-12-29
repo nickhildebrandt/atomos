@@ -616,7 +616,6 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
             .args([
                 "build",
                 "--quiet",
-                "--locked",
                 "--profile",
                 profile,
                 "--message-format=json-render-diagnostics",
@@ -909,10 +908,9 @@ pub fn gathered(
 
 /// The target directory cargo builds into, as it says it.
 fn target_directory(cargo: &Program) -> Result<PathBuf, Error> {
-    let metadata =
-        cargo
-            .clone()
-            .args(["metadata", "--format-version", "1", "--no-deps", "--locked"]);
+    let metadata = cargo
+        .clone()
+        .args(["metadata", "--format-version", "1", "--no-deps"]);
     let said = answered(&metadata)?;
     let read: atomos_json::Value =
         atomos_json::from_str(&said).map_err(|source| Error::Message {

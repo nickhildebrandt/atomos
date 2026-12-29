@@ -86,7 +86,7 @@ const PLACES: [&str; 17] = [
 /// the rest of it beyond the place, empty or starting with a slash; none
 /// where it lies beneath no place. A place is taken from the root by its
 /// two climbs, one by one: a literal of both would name the root itself,
-/// which ci/affected.py refuses (M0.27).
+/// which the affected selection refuses (M0.27).
 fn place_of(path: &str) -> Option<(&'static str, &str)> {
     PLACES.iter().find_map(|place| {
         let named = place.strip_prefix("../")?.strip_prefix("../")?;

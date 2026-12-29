@@ -737,14 +737,15 @@ pub(crate) fn named(directory: &Path, id: &str, extension: &str) -> PathBuf {
 }
 
 /// The judging of the tests of `job`, where it runs the workspace's test
-/// programs as a stage of the shell script: the driver's own program
+/// programs -- the driver's tests of the affected and mechanism stages, or
+/// the coverage stage of the shell script: the driver's own program
 /// (`cargo xtask verdict`, [`crate::verdict::program`]) but for its share
 /// of the job's deadline; none for any other job.
 fn judging(job: &Job, setting: &Setting<'_>) -> Option<Program> {
     // The stages that run the workspace's own tests, a test of seconds
     // each: an acceptance test, minutes of a machine booted, is never run
     // again by the driver.
-    let tests = matches!(job.work, Work::Legacy { .. })
+    let tests = matches!(job.work, Work::Legacy { .. } | Work::Tests { .. })
         && matches!(
             job.stage,
             Stage::Affected | Stage::Mechanism | Stage::Coverage
@@ -838,7 +839,10 @@ fn program(job: &Job, slot: &Slot, setting: &Setting<'_>, cores: usize) -> Progr
             .arg(job.id())
             .args(own.handed())
             .env(crate::inputs::SKIPS, &slot.skips)
-            .env(crate::inputs::WORK, &slot.work),
+            .env(crate::inputs::WORK, &slot.work)
+            // Where it writes lines of the run's events: the tests job its
+            // programs' ([`crate::steps::handed`]).
+            .env(crate::partition::DIVISION, &slot.division),
     };
     let program = setting
         .environment
@@ -1156,14 +1160,23 @@ fn outcome_of(exit: Exit, skips: Option<&Path>, asked: bool) -> Outcome {
 }
 
 /// `outcome`, and where a job of the driver's own failed, what it said
-/// last of why: its log's last words ([`crate::replay::last_words`]),
-/// which such a job writes last, after its `error:` label -- that the
-/// summary names what failed, as the job said it (decision 0154).
+/// last of why: its log's last line after its `error:` label, which such a
+/// job writes last, else its log's last words
+/// ([`crate::replay::last_words`]) -- that the summary names what failed,
+/// as the job said it (decision 0154), and not a panic a test program it
+/// ran said above it on purpose.
 fn reasoned(outcome: Outcome, work: &Work, log: &Path) -> Outcome {
     match outcome {
         Outcome::Failed(how) if work.is_own() => {
             let said = std::fs::read_to_string(log).unwrap_or_default();
-            let words = crate::replay::last_words(&said);
+            let words = said
+                .lines()
+                .rev()
+                .find_map(|line| line.strip_prefix("error: "))
+                .map_or_else(
+                    || crate::replay::last_words(&said),
+                    |why| why.trim().chars().take(200).collect(),
+                );
             match words.strip_prefix("error: ").unwrap_or(&words) {
                 "" => Outcome::Failed(how),
                 why => Outcome::Failed(format!("{how}: {why}")),
@@ -1437,9 +1450,10 @@ fn closed(events: &mut File, root: &Path) -> Result<(), std::io::Error> {
 
 /// What a stage of the shell script wrote of its part into `division` --
 /// each target's division and the tests it ran of it, as `cargo xtask
-/// parts select` and `parts ran` write them -- each a line of the events
-/// with its job: `{"event":"divided","job":...}` or `{"event":"ran",...}`
-/// as it was written. A line that is neither, or a file that cannot be
+/// parts select` and `parts ran` write them -- or the tests job each test
+/// program it ran ([`crate::programs::schedule::ProgramEvent`]), each a
+/// line of the events with its job: `{"event":"divided","job":...}`,
+/// `{"event":"ran",...}` or `{"event":"program",...}` as it was written. A line that is neither, or a file that cannot be
 /// read, is a `divided` line of its text or why, which the verdict over the
 /// parts finds no target in. None where the stage divided nothing.
 fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io::Error> {
@@ -1455,9 +1469,9 @@ fn divided(events: &mut File, job: &Job, division: &Path) -> Result<(), std::io:
     for text in written.lines().filter(|text| !text.is_empty()) {
         let mut line = match atomos_json::from_str(text) {
             Ok(atomos_json::Value::Object(fields))
-                if fields
-                    .get("event")
-                    .is_some_and(|event| event == "divided" || event == "ran") =>
+                if fields.get("event").is_some_and(|event| {
+                    event == "divided" || event == "ran" || event == "program"
+                }) =>
             {
                 fields
             }
@@ -1915,6 +1929,33 @@ mod tests {
             arguments: Vec::new(),
         };
         assert_eq!(super::reasoned(failed(), &legacy, &log), failed());
+        // A test program's panic on purpose above the job's own line is no
+        // reason of the job's; a log with no `error:` line is said by its
+        // last words.
+        let tests = directory.path().join("affected-tests.log");
+        std::fs::write(
+            &tests,
+            "thread 'a' panicked at src/a.rs:1:1:\non purpose\n\
+             error: test failed: b of atomos-b ended with status 101\n\
+             thread 'c' panicked at src/c.rs:2:2:\non purpose\n\
+             error: L1-L2 tests failed\n",
+        )
+        .expect("written");
+        let affected = Work::Tests { affected: true };
+        assert_eq!(
+            super::reasoned(failed(), &affected, &tests),
+            Outcome::Failed("it ended with status 1: L1-L2 tests failed".to_owned())
+        );
+        let panicked = directory.path().join("panicked.log");
+        std::fs::write(
+            &panicked,
+            "thread 'main' panicked at src/lib.rs:1:1:\nboom\n",
+        )
+        .expect("written");
+        assert_eq!(
+            super::reasoned(failed(), &Work::Replay, &panicked),
+            Outcome::Failed("it ended with status 1: panicked at src/lib.rs:1:1: boom".to_owned())
+        );
         // A log that says nothing, and an outcome that is no failure.
         let silent = directory.path().join("silent.log");
         std::fs::write(&silent, "").expect("written");
