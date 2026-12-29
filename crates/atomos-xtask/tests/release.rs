@@ -437,7 +437,8 @@ fn a_rebuild_lays_its_checkout_s_sysroot_first_and_fails_where_it_cannot() {
     assert_eq!(
         fs::read_to_string(&asked).expect("asked"),
         format!(
-            "run --quiet --package atomos-manual-build -- sysroot lay in={} target={} sysroot=none\n",
+            "--locked run --quiet --package atomos-manual-build -- sysroot lay in={} target={} \
+             sysroot=none\n",
             work.join("elsewhere/atomos-rebuilt").display(),
             work.join("elsewhere/target-rebuilt").display()
         )

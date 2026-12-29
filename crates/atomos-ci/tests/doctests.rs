@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The doc tests, a job of the docbuild stage the driver starts itself
-//! (`cargo test --locked --doc --workspace`), over a workspace of the test's
+//! (`cargo --locked test --doc --workspace`), over a workspace of the test's
 //! own whose three types stand in for those whose doc blocks are the only
 //! proof that they stay on their thread -- `atomos_graphics::Renderer`
 //! (GR-3), `atomos_graphics::ScanoutBuffer` (GR-10) and `atomos_giac::Giac`
@@ -56,10 +56,10 @@ fn write(root: &Path, path: &str, text: &str) {
     std::fs::write(path, text).expect("written");
 }
 
-/// The docbuild stage run over the workspace at `root`, its shell script's
-/// stage passing: each job's outcome, and the doc tests' log.
+/// The docbuild stage's doc tests run over the workspace at `root`, the
+/// stage's other jobs left out: the job's outcome, and its log.
 fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
-    let planned = plan::plan(
+    let mut planned = plan::plan(
         &Asked {
             stages: vec![Stage::Docbuild],
             ..Asked::default()
@@ -71,6 +71,7 @@ fn docbuild(root: &Path, run: &str) -> (Vec<&'static str>, String) {
         },
         atomos_ci::inputs::Inputs::default(),
     );
+    planned.jobs.retain(|job| job.name == "doctests");
     let jobserver = jobserver::Client::new(2).expect("a jobserver");
     let directory = root.join(run);
     // The build of the test's own, never instrumented by a coverage run
@@ -130,15 +131,14 @@ fn each_compile_fail_block_fails_the_job_once_its_type_is_send() {
     write(root, "Cargo.toml", MANIFEST);
     write(root, "Cargo.lock", LOCK);
     write(root, "stand-ins/Cargo.toml", CRATE);
-    write(root, "ci/legacy.sh", "#!/bin/bash\nexit 0\n");
     write(root, "stand-ins/src/lib.rs", &library(None));
     let (outcomes, log) = docbuild(root, "kept");
-    assert_eq!(outcomes, ["passed", "passed"], "{log}");
+    assert_eq!(outcomes, ["passed"], "{log}");
     assert!(log.contains("test result: ok. 3 passed"), "{log}");
     for name in TYPES {
         write(root, "stand-ins/src/lib.rs", &library(Some(name)));
         let (outcomes, log) = docbuild(root, &format!("sent-{name}"));
-        assert_eq!(outcomes, ["passed", "failed"], "{name}: {log}");
+        assert_eq!(outcomes, ["failed"], "{name}: {log}");
         assert!(
             log.contains(&format!("src/lib.rs - {name} (line "))
                 && log.contains("Test compiled successfully, but it's marked `compile_fail`.")

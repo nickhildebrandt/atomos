@@ -1062,6 +1062,17 @@ pub(crate) fn is_test_attribute(body: &[flat::Token<'_>]) -> bool {
     meta(body).is_some_and(|meta| is_test_meta(&meta))
 }
 
+/// Whether an attribute's tokens within its brackets, `body`, of
+/// proc-macro2's, make what it is on test code: [`is_test_attribute`] of a
+/// reader that walks a file's token trees. A name and its value,
+/// `name = ...`, is not parsed, as [`meta`] parses none.
+pub(crate) fn is_test_attribute_of(body: &[TokenTree]) -> bool {
+    if matches!(body, [_, TokenTree::Punct(equals), ..] if equals.as_char() == '=') {
+        return false;
+    }
+    syn::parse2::<syn::Meta>(body.iter().cloned().collect()).is_ok_and(|meta| is_test_meta(&meta))
+}
+
 /// `name` as it is spelt, without a raw identifier's `r#`: `r#loop` is
 /// `loop`.
 pub(crate) fn unraw(name: &impl std::fmt::Display) -> String {
