@@ -49,6 +49,7 @@ pub(crate) mod full_home;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;
 pub(crate) mod hangs;
+pub(crate) mod headless_node;
 pub(crate) mod help;
 pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;

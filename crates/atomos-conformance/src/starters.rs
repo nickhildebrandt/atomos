@@ -397,7 +397,7 @@ pub(crate) const RULE: Rule = Rule {
             name: "a starter of the C library's declared again, by its name, its raw name and its \
                    link name, under a cfg_attr too",
             files: &[(
-                "crates/atomos-graphics/src/raw.rs",
+                "crates/atomos-graphics/src/raw/mod.rs",
                 "unsafe extern \"C\" {\n    fn execve(path: *const u8) -> i32;\n    #[link_name = \"fork\"]\n    fn copy() -> i32;\n    #[cfg_attr(all(), link_name = \"_Fork\")]\n    fn other() -> i32;\n    fn r#clone3() -> i32;\n}\n",
             )],
             links: &[],
