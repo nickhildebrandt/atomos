@@ -37,10 +37,10 @@ use super::{
     Breaker, Check, Expectation, Level, Origin, Section, Why, answers, covered, dropped_in, quoted,
 };
 use crate::accounts::OF_THE_MOMENT;
-use crate::schema::mounts::{HOMES_OWNED, escaped_path};
+use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
-    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, Key, Made, Mounted, Owner, Pool, RECORD,
-    ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
+    CHECKER, COMPATIBILITY, EARLY_KEY_UNIT, ENCRYPTION, HOMES_OWNED, Key, Made, Mounted, Owner,
+    Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{DEVICE_VAULT_MOUNT, EARLY_DIRECTORY, EARLY_UNIT};
@@ -95,8 +95,8 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(early_claims(config, pool));
     }
     out.extend(config.mounted().iter().flat_map(dataset_claims));
-    // A dataset at a person's home is asked as every home a filesystem
-    // holds is, by the rules that give it.
+    // A dataset at a person's home is asked as every home a dataset holds
+    // is, by the rules that give it.
     out.extend(
         config
             .made()
@@ -675,10 +675,9 @@ fn dataset_claims(one: &Mounted<'_>) -> Vec<Expectation> {
     ]
 }
 
-/// A person's home that a filesystem other than the image's holds -- a mount
-/// or a pool's dataset, at the home or above it
-/// ([`Config::held_homes`]) -- is the person's and closed, `0700`, on the
-/// running machine, whoever made the filesystem: given to them at every
+/// A person's home a pool's dataset holds, at the home or above it
+/// ([`Config::held_homes`]), is the person's and closed, `0700`, on the
+/// running machine, however the dataset came to be: given to them at every
 /// start by the rules of [`HOMES_OWNED`], made from the same list. Broken by
 /// the home given to root and opened, as ZFS makes a dataset's top for the
 /// pools' units; mended by the rules themselves, as the start applies them.

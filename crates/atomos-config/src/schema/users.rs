@@ -58,7 +58,7 @@ pub struct User {
 
     /// The id the account has (Q-125, amended 2026-12-24). It may be
     /// written on any account; it is needed where the one its name leads to
-    /// would be another declared account's too. A fact, the number its files on a pool or a mounted home carry. Absent,
+    /// would be another declared account's too. A fact, the number its files on a pool or a mount carry. Absent,
     /// the id is the one its name leads to; two accounts that would share
     /// one are refused, naming both, and never given another, so that no
     /// other account the file declares, removes or renames moves it. One an

@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A mount: the filesystem it names, mounted where it says and confined. A
-//! person's home it holds is asked among the storage claims
-//! (`storage::a_person_s_home_a_filesystem_holds_claims_the_home_is_hers_and_closed`).
+//! A mount: the filesystem it names, mounted where it says and confined. It
+//! holds no person's home, which is refused (`coherence::mounts`); a home a
+//! dataset holds is asked among the storage claims
+//! (`storage::a_person_s_home_a_dataset_holds_claims_the_home_is_hers_and_closed`).
 
 use super::{built, decides};
 

@@ -37,7 +37,7 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 /// 2026-12-24): two that would share one are refused, naming both and the
 /// `uid` that parts them -- never one of them given another id, which moved
 /// it whenever an account was declared or removed, and gave the files a pool
-/// or a mounted home keeps of one person to another.
+/// or a mount keeps of one person to another.
 fn no_two_accounts_share_an_id(path: &str, config: &Config) -> Result<(), Error> {
     let Some(found) = accounts::shared(&config.users) else {
         return Ok(());
@@ -70,7 +70,7 @@ fn no_two_accounts_share_an_id(path: &str, config: &Config) -> Result<(), Error>
         primary: anchor(found.second, format!("{second} would have the id {id}")),
         related: vec![anchor(found.first, format!("and so would {first}"))],
         remedy: format!(
-            "an account's id is its own, and a pool or a mounted home keeps its files' owners \
+            "an account's id is its own, and a pool or a mount keeps its files' owners \
              as numbers: write a `uid` of its own on the one of the two that is new, so that \
              the other keeps the id its files have{proposed}"
         ),

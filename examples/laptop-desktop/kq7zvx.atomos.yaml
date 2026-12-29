@@ -55,17 +55,14 @@ acknowledge:
     because: root alone writes the boot entries and the work disk, and opens the sealed release key
 
 # What outlives a start, on the work disk: the work disk itself, which holds
-# the release key's sealed credentials and the hardware tests' results, and
-# the person's home, a subvolume of it, so that their files, settings and
-# browser profile are there after a restart, theirs at every start. The
-# installer makes neither; the step that makes the subvolume once is the
-# plan's.
+# the release key's sealed credentials and the hardware tests' results. The
+# installer does not make it. The person's home is not on it: nothing
+# encrypts a mount, and a home lies on a pool (D-20261229-1348), which this
+# machine does not have yet, so the home is the image's and begins anew at
+# every start.
 mounts:
   - path: /srv/work
     label: atomos-work
-  - path: /home/nick
-    label: atomos-work
-    subvolume: home-nick
 
 # The release key's one user signs with OpenSSL's command line, which systemd
 # hands the key it opened from the TPM; btrfs-progs keeps the work disk.

@@ -369,6 +369,15 @@ entries! {
     /// take out, carry away, or put a copy in place of (Q-370).
     POOL_ON_EXTERNAL_DISKS = "pool-on-external-disks", Security, Held(Medium), Configuration, Some("pool"),
         "A pool's disks may be ones anybody can take out";
+    /// A mount at a person's home, above it or below it (D-20261229-1348):
+    /// nothing encrypts a mount, so the person's files, browser sessions
+    /// and saved passwords would be whoever takes its disk's. A person's
+    /// data lies on a pool, encrypted as the standard (Q-585): written
+    /// `encrypted: true` until that is the default (roadmap M19.34).
+    /// Refused at the mount's line as a contradiction with the person's,
+    /// whose help names this entry.
+    HOME_ON_A_MOUNT = "home-on-a-mount", Security, Refused, Configuration, None,
+        "A person's home is on a mount, which nothing encrypts";
     /// `dns.dnssec: false`: answers passed on unchecked (Q-151, Q-220).
     DNS_WITHOUT_DNSSEC = "dns-without-dnssec", Security, Held(Low), Configuration, None,
         "Names are passed on without their signatures checked";
