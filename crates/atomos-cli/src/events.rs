@@ -246,7 +246,7 @@ mod tests {
     fn a_span_of_information_or_louder_is_timed_and_a_quieter_one_is_not() {
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("timeline.json");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         output.timed_into(&path).expect("made");
         let listening = atomos_journal::event::listen_here(Arc::new(super::Shown(output.clone())));
         drop(atomos_journal::span!(Info, "resolve"));
