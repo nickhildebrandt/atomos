@@ -201,6 +201,10 @@ fn the_hardware_is_watched_by_one_program_granted_nothing() {
 // example, both kinds. Oracle: `systemd-analyze security --offline`.
 #[test]
 #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
+#[expect(
+    clippy::disallowed_macros,
+    reason = "test code writes its own standard error, granted by place as clippy.toml's allow-print-in-tests grants the print lints (ci/owners.tsv)"
+)]
 fn systemd_analyze_scores_the_self_tests_under_their_ceiling() {
     use atomos_config::expectations::DISK_SELF_TEST_EXPOSURE;
     let image = build("", &Nothing);
