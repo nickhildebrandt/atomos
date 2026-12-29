@@ -77,8 +77,7 @@ use atomos_composition::ResourceKind;
 use atomos_config::expectations::{
     CONSOLES_LOGIND, CONSOLES_LOGIND_SAYS, CREDENTIAL_IMPORTS, EMERGENCY_RUNS, GENERATORS,
     GRAPHICS_DEVICE_RULES, KERNEL_SETTINGS_FILE, MASKED_GENERATORS, MASKED_UNITS, MESSAGE_DROP_IN,
-    RESCUE_RUNS, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings,
-    parser_on, udisks_declared, udisks_mount_options,
+    RESCUE_RUNS, STOPPED_WITH_THE_MACHINE, UDISKS_MOUNT_OPTIONS, VARLINK_FOR_ROOT, graphics_device_rules, kernel_settings, parser_on, udisks_declared, udisks_mount_options,
 };
 use atomos_config::schema::Config;
 use atomos_config::schema::desktop::RESCUE_UNITS;
@@ -308,6 +307,11 @@ impl Legacy for Hardening {
         let step = MESSAGES.iter().fold(step, |step, (unit, _)| {
             step.writes(Place::path(message_drop_in(unit)))
         });
+        let step = STOPPED_WITH_THE_MACHINE
+            .iter()
+            .fold(step, |step, (unit, _)| {
+                step.writes(systemd::stopping_with_the_machine(unit))
+            });
         Ok(vec![VARLINK_FOR_ROOT.iter().fold(step, |step, socket| {
             step.writes(systemd::for_root_at(socket.unit))
         })])
@@ -379,31 +383,8 @@ impl Legacy for Hardening {
         for masked in MASKED_GENERATORS {
             systemd::mask_generator(image, ID, *masked)?;
         }
-        // What the machine takes from outside its image (decision 0337).
-        for (unit, _) in MASKED_UNITS {
-            systemd::mask(image, unit)?;
-        }
-        for import in CREDENTIAL_IMPORTS {
-            systemd::import_none(
-                image,
-                import.unit,
-                &[
-                    "Imports no credential the machine was handed at boot (decision 0337):",
-                    import.takes,
-                ],
-            )?;
-        }
+        of_systemd_s_package(image)?;
         messages_laid(image)?;
-        for socket in VARLINK_FOR_ROOT {
-            systemd::for_root(
-                image,
-                socket.unit,
-                &[
-                    "Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);",
-                    socket.given_up,
-                ],
-            )?;
-        }
         apt::install(build, &Request::declared(step)?)
     }
 }
@@ -438,6 +419,49 @@ fn messages_laid(image: &mut atomos_modulekit::rootfs::Rootfs) -> Result<(), Err
                 groups: &[],
                 reloaded: &[],
             },
+        )?;
+    }
+    Ok(())
+}
+
+/// What the hardening lays over systemd's own package, as Debian ships it:
+/// what the machine takes from outside its image closed (decision 0337) --
+/// its units masked, its credentials imported by none, two Varlink sockets
+/// root's alone -- and its early sockets stopped with the machine (roadmap
+/// M0.605).
+fn of_systemd_s_package(image: &mut Rootfs) -> Result<(), Error> {
+    for (unit, _) in MASKED_UNITS {
+        systemd::mask(image, unit)?;
+    }
+    for import in CREDENTIAL_IMPORTS {
+        systemd::import_none(
+            image,
+            import.unit,
+            &[
+                "Imports no credential the machine was handed at boot (decision 0337):",
+                import.takes,
+            ],
+        )?;
+    }
+    for (unit, why) in STOPPED_WITH_THE_MACHINE {
+        systemd::stopped_with_the_machine(
+            image,
+            unit,
+            &[
+                "Stopped by the machine's stop, its start cancelled where it is still to come",
+                "(docs/boot/testd.md, \"Its stops\"):",
+                why,
+            ],
+        )?;
+    }
+    for socket in VARLINK_FOR_ROOT {
+        systemd::for_root(
+            image,
+            socket.unit,
+            &[
+                "Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);",
+                socket.given_up,
+            ],
         )?;
     }
     Ok(())
