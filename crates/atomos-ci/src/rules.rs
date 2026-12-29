@@ -19,13 +19,17 @@ use std::fs::File;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_conformance::lists::identity::TestIdentity;
+use atomos_conformance::quarantine::{self, Seen};
 use atomos_conformance::syntax::Ending;
 use atomos_conformance::{CHANGE_RULES, Day, History, Reach, Rule, Scope, Set, Step, Tree};
 
 use crate::base::{self, Base, Baseless};
+use crate::evidence::{self, Closing};
 use crate::model::Tier;
 use crate::repository;
 use crate::run::Outcome;
+use crate::verdict::{program, rerun};
 
 /// The rules of `set` over the index of the repository at `root`, what
 /// they found written to `log`, a line each, and how the job came out: a
@@ -579,9 +583,13 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
             Some(Step { name: before, tree })
         }
     };
+    let last = repository::index(root, &places).map_err(Unread::Index)?;
+    let based = base
+        .commit()
+        .map_or_default(|commit| of_the_base(root, &last, commit, &rerun::runs_of(root)));
     steps.push(Step {
         name: "the index".to_owned(),
-        tree: repository::index(root, &places).map_err(Unread::Index)?,
+        tree: last,
     });
     let history = History {
         base: Step {
@@ -593,8 +601,101 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
         start,
         steps,
         today,
+        based,
     };
     Ok((base, history))
+}
+
+/// Of the landed rows `last` holds, those the driver finds the base's red,
+/// the base being the commit `commit` of the repository at `root` and the
+/// runs read beneath `runs`: each first seen on a commit of the base's
+/// history, as Git says, whose own run shows the red there ([`shown`]). A
+/// red so seen is the base's, not the change's; a row's word alone shows
+/// nothing (the coordinator's ruling of 2026-12-30 on the review of
+/// landuntilone).
+fn of_the_base(root: &Path, last: &Tree, commit: &str, runs: &Path) -> BTreeSet<(String, String)> {
+    quarantine::cited(last)
+        .into_iter()
+        .filter(|(test, seen)| {
+            repository::is_ancestor(root, &seen.commit, commit) && shown(root, runs, test, seen)
+        })
+        .map(|(test, seen)| quarantine::based(&test, &seen))
+        .collect()
+}
+
+/// Whether the run a landed row names, `seen`'s, shows its test `test` red
+/// on the commit it names: the run by its directory's name alone beneath
+/// the runs' directory `runs`, as `cargo xtask rerun` names a run -- never
+/// a path, nor a directory any file of which the repository at `root`
+/// tracks, so that no change brings its own evidence in its tree -- its
+/// events read whole, opened and closed on that commit's tree as Git
+/// names it, and the verdict of one of its jobs naming the test failed by
+/// its crate, program and name. Evidence that cannot be read here, or says
+/// less, shows nothing, and the red stays the change's.
+fn shown(root: &Path, runs: &Path, test: &TestIdentity, seen: &Seen) -> bool {
+    let name = seen.run.as_str();
+    if name.is_empty() || name.starts_with('.') || name.contains(['/', '\\']) {
+        return false;
+    }
+    let Ok(place) = runs.join(name).canonicalize() else {
+        return false;
+    };
+    if tracked(root, &place) {
+        return false;
+    }
+    let Ok(events) = std::fs::read_to_string(place.join(evidence::EVENTS)) else {
+        return false;
+    };
+    let found = evidence::Evidence {
+        place: place.display().to_string(),
+        events,
+        entered: atomos_concordance::every_image_entered(
+            &place.join(atomos_concordance::RUN_DIRECTORY),
+        )
+        .map_err(|unread| atomos_error::said(&unread)),
+    };
+    let mut reds = Vec::new();
+    let run = evidence::read(&found, &mut reds);
+    let asked = format!("{}^{{tree}}", seen.commit);
+    let Ok(tree) = repository::asked(root, &["rev-parse", "--verify", "--quiet", &asked], None)
+    else {
+        return false;
+    };
+    let tree = String::from_utf8_lossy(&tree).trim().to_owned();
+    let Some(opening) = run.opening.filter(|opening| opening.tree == tree) else {
+        return false;
+    };
+    if !reds.is_empty() || run.closed != Some(Closing::Tree(tree)) {
+        return false;
+    }
+    opening.jobs.iter().any(|job| {
+        std::fs::read_to_string(crate::run::named(&place, job, program::VERDICT))
+            .ok()
+            .and_then(|text| atomos_json::from_str::<program::Judgement>(&text).ok())
+            .is_some_and(|judgement| {
+                judgement.failed.iter().any(|failed| {
+                    failed.krate.as_deref() == Some(test.crate_name.as_str())
+                        && failed.program == test.target.name
+                        && failed.test.as_deref() == Some(test.test.as_str())
+                })
+            })
+    })
+}
+
+/// Whether the directory `place`, its links resolved, lies in the work
+/// tree of the repository at `root` with a file of it the repository
+/// tracks -- in its index, a commit's or the change's -- or Git cannot say:
+/// evidence a change could bring in its own tree.
+fn tracked(root: &Path, place: &Path) -> bool {
+    let Ok(root) = root.canonicalize() else {
+        return true;
+    };
+    let Ok(within) = place.strip_prefix(&root) else {
+        return false;
+    };
+    let within = within.to_string_lossy();
+    !repository::asked(&root, &["ls-files", "-z", "--", &within], None)
+        .is_ok_and(|listed| listed.is_empty())
 }
 
 #[cfg(test)]
@@ -1781,6 +1882,165 @@ mod tests {
         }
         git(root, &["replace", "--graft", "HEAD"]);
         assert_eq!(base_of(root).expect("the parent as written"), 1);
+    }
+
+    /// Verifies: REQ-CI-6175. Technique: decision table over a landed row of
+    /// a commit of the base's history -- its run's evidence not there, there
+    /// and showing the test red on that commit's tree, there but of another
+    /// tree, naming another test failed, named by a path, or tracked by the
+    /// repository -- beside a row whose commit the repository does not hold.
+    /// Oracle: decision 0438 as the coordinator ruled it on 2026-12-29 and
+    /// 2026-12-30: a landed red of security stands as the base's where its
+    /// commit is in the base's history and that commit's own run shows the
+    /// red, a row's word alone showing nothing; so the driver hands the
+    /// rules the rows Git and the run's evidence read here both show, and
+    /// no other, and never evidence the change could bring in its tree.
+    #[test]
+    fn a_landed_row_is_the_base_s_by_its_commit_and_its_own_run_s_evidence() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let commit = |message: &str| {
+            git(
+                root,
+                &[
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ],
+            );
+        };
+        git(root, &["init", "-q", "-b", "develop"]);
+        staged(root, "ci/a.tsv", LIST);
+        commit("one");
+        let one = revision(root, "HEAD");
+        staged(root, "ci/b.tsv", LIST);
+        commit("two");
+        let two = revision(root, "HEAD");
+        let elsewhere = "0123456789abcdef0123456789abcdef01234567";
+        let landed = |test: &str, commit: &str, run: &str| {
+            format!(
+                "atomos-files/test/window/{test}\tsrc/w.rs:1: x\tkind: landed\tcaptured: {commit} \
+                 {run}\towner: o\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.180\twhy\n"
+            )
+        };
+        staged(
+            root,
+            atomos_conformance::quarantine::LIST,
+            &format!(
+                "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t\
+                 [runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n{}{}{}{}",
+                landed("a_window_opens", &one, "run-1"),
+                landed("a_window_shuts", &one, "e.log"),
+                landed("a_window_hides", &one, "kept/run-1"),
+                landed("a_window_waits", elsewhere, "run-1")
+            ),
+        );
+        // No run's evidence where the driver reads runs: the rows' word
+        // alone shows nothing.
+        let (_, history) = changed_from(root, Some(&two)).expect("the change read");
+        assert_eq!(history.based, std::collections::BTreeSet::new());
+        let last = history.last().clone();
+        let kept = |runs: &Path, tree: &str, failed: &[&str]| {
+            a_failed_run_kept(runs, &revision(root, &format!("{tree}^{{tree}}")), failed);
+        };
+        let apart = tempfile::tempdir().expect("a directory of the test's own");
+        let runs = apart.path();
+        let of_the_base = |runs: &Path| super::of_the_base(root, &last, &two, runs);
+        kept(
+            runs,
+            &one,
+            &["a_window_opens", "a_window_hides", "a_window_waits"],
+        );
+        assert_eq!(
+            of_the_base(runs),
+            std::collections::BTreeSet::from([(
+                "atomos-files/test/window/a_window_opens".to_owned(),
+                one.clone()
+            )])
+        );
+        // A run of another tree, or one naming another test failed, shows
+        // nothing of the row.
+        kept(runs, &two, &["a_window_opens"]);
+        assert_eq!(of_the_base(runs), std::collections::BTreeSet::new());
+        kept(runs, &one, &["a_window_shuts"]);
+        assert_eq!(of_the_base(runs), std::collections::BTreeSet::new());
+        // Evidence the repository tracks -- a change could bring it in its
+        // own tree -- shows nothing.
+        let inside = root.join("target/ci");
+        kept(&inside, &one, &["a_window_opens"]);
+        assert_eq!(
+            of_the_base(&inside),
+            std::collections::BTreeSet::from([(
+                "atomos-files/test/window/a_window_opens".to_owned(),
+                one.clone()
+            )])
+        );
+        git(root, &["add", "-f", "target/ci/run-1/events.jsonl"]);
+        assert_eq!(of_the_base(&inside), std::collections::BTreeSet::new());
+    }
+
+    /// The run `run-1` beneath `runs`, written as the driver writes one:
+    /// opened and closed on the tree Git names `tree`, its one job's
+    /// verdict naming the tests `failed` of atomos-files' `window` failed.
+    fn a_failed_run_kept(runs: &Path, tree: &str, failed: &[&str]) {
+        let run = runs.join("run-1");
+        std::fs::create_dir_all(&run).expect("made");
+        let opening = crate::evidence::Opening {
+            tree: tree.to_owned(),
+            tier: "feature".to_owned(),
+            whole: true,
+            part: None,
+            of: None,
+            revision: None,
+            machine: crate::machine::Machine {
+                cores: 64,
+                memory: 256 * crate::plan::GIB,
+                key: "build3".to_owned(),
+            },
+            strict: false,
+            jobs: vec!["affected/legacy".to_owned()],
+            planned: vec!["affected/legacy".to_owned()],
+            arguments: Vec::new(),
+            inputs: std::collections::BTreeMap::new(),
+            base: None,
+        };
+        let events = [
+            opening.line().expect("a line"),
+            r#"{"event":"started","job":"affected/legacy"}"#.to_owned(),
+            r#"{"event":"ended","job":"affected/legacy","outcome":"failed"}"#.to_owned(),
+            crate::evidence::Closing::Tree(tree.to_owned())
+                .line()
+                .expect("a line"),
+            crate::evidence::exited_line(1).expect("a line"),
+        ];
+        std::fs::write(run.join("events.jsonl"), events.join("\n") + "\n").expect("written");
+        let judgement = crate::verdict::program::Judgement {
+            found: true,
+            quarantined: None,
+            failed: failed
+                .iter()
+                .map(|test| crate::verdict::program::Failed {
+                    krate: Some("atomos-files".to_owned()),
+                    program: "window".to_owned(),
+                    test: Some((*test).to_owned()),
+                    unrepeated: None,
+                })
+                .collect(),
+            foreign: Vec::new(),
+            not_started: Vec::new(),
+        };
+        std::fs::write(
+            run.join("affected-legacy.verdict.json"),
+            atomos_json::to_string(&judgement).expect("a verdict"),
+        )
+        .expect("written");
     }
 
     /// A repository at `root` on develop, whose one commit breaks a rule
