@@ -18,8 +18,8 @@
 //! claim, never a pattern.
 //!
 //! [`judged`] says what the rule refuses of each row, by facts the driver
-//! gathers ([`Facts`]): a day passed, or more than [`HORIZON_DAYS`] after
-//! the row's first commit; a name that is no test of the tree, one the
+//! gathers ([`Facts`]): a last day more than [`HORIZON_DAYS`] after the
+//! row's first commit; a name that is no test of the tree, one the
 //! base has not -- the new path's own tests are never left out -- or one
 //! whose name, as libtest's `--skip` reads it, would leave out another
 //! test as well; a decision no record of the base holds; a roadmap row the
@@ -28,7 +28,15 @@
 //! class not known; and a test the quarantine's ledger holds, since a flaky
 //! test is a defect, never obsolete (Q-643). A claim carries no class of its own yet, so no claim
 //! is left out. [`left`] is what a run leaves out: the tests of every row
-//! the rule admits whose day has not passed, each by its full name.
+//! the rule admits, each by its full name.
+//!
+//! Whether a row's day has passed is the calendar's question, not the
+//! tree's: the landing (`cargo xtask fold check`) and the release tier
+//! refuse a row past its day, as every debt of a list
+//! ([`crate::lists::expired`]), never a block's stages, whose verdict must
+//! not change because a day came (decision 0412 point 6, the coordinator's
+//! answer (a) to PF6 of 2026-12-27 20:45: the owner's rule that a row past
+//! its day fails, kept where work lands).
 
 pub mod class;
 pub mod inventory;
@@ -409,7 +417,8 @@ fn entries(text: &str) -> Vec<(String, String)> {
 /// What the rule judges a list's rows by.
 #[derive(Debug, Clone, Copy)]
 pub struct Facts<'a> {
-    /// The day of the run.
+    /// The day of the run: what a row's first day is, where no commit
+    /// wrote it yet or its commit's day is ahead of the run's.
     pub today: Day,
     /// Each row's first day, by its name: the day of the first commit
     /// that wrote it, read from Git; a row no commit wrote yet is today's,
@@ -435,17 +444,6 @@ pub enum Refusal {
         name: String,
         /// The earlier line.
         first: usize,
-    },
-    /// Its last day has passed.
-    #[error(
-        "ended on {until}: the test runs again and fails as it fails -- remove it, as {row} does, \
-         or take the row off; no lane moves the day"
-    )]
-    Past {
-        /// Its last day.
-        until: Day,
-        /// The row that removes it.
-        row: String,
     },
     /// Its last day is too far from its first commit.
     #[error(
@@ -600,12 +598,6 @@ pub fn judged(entries: &[Entry], facts: &Facts<'_>) -> Vec<(usize, Refusal)> {
             });
         }
         seen.entry(name.clone()).or_insert(entry.line);
-        if entry.debt.until < facts.today {
-            refuse(Refusal::Past {
-                until: entry.debt.until,
-                row: entry.debt.row.clone(),
-            });
-        }
         // A commit's day is its author's to write: one ahead of the run
         // stretches no row's days.
         let entered = facts
@@ -801,9 +793,10 @@ pub struct Left {
     pub until: Day,
 }
 
-/// The tests a run of `facts`' day leaves out: those of every row of
-/// `entries` the rule refuses nothing of and whose day has not passed, a
-/// program's every test of the tree, in the rows' order.
+/// The tests a run leaves out: those of every row of `entries` the rule
+/// refuses nothing of, a program's every test of the tree, in the rows'
+/// order -- a row past its day too, which the landing and the release
+/// refuse, never a block's stages (decision 0412 point 6).
 #[must_use]
 pub fn left(entries: &[Entry], facts: &Facts<'_>) -> Vec<Left> {
     let refused: BTreeSet<usize> = judged(entries, facts)
