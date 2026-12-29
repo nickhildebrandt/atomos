@@ -42,8 +42,8 @@
 //!   each member a second time.
 //! - **MP-3** A precision handed to MPFR is within `MPFR_PREC_MIN` (1) and
 //!   `MPFR_PREC_MAX`: a precision below one is taken as one, and a `u32`
-//!   is far below `MPFR_PREC_MAX`, `LONG_MAX` less 256, and so is twice
-//!   one, an exact square's.
+//!   is far below `MPFR_PREC_MAX`, `LONG_MAX` less 256, and so are one
+//!   more and twice one, an exact square's.
 //! - **MP-4** A value written is the one `&mut` of it there is; where it is
 //!   an operand too, the same pointer is passed for both, which every
 //!   function used here allows (GMP manual 3.4, MPFR manual 4.3, MPC
@@ -79,13 +79,21 @@
 //!   `mpq_canonicalize`, and every other is made by a function that keeps
 //!   it so.
 //! - **MP-10** MPFR's exponent range is its default, `[1 - 2^30, 2^30 - 1]`,
-//!   wherever a float is asked of: two functions here,
-//!   [`float_of_power_of_two`] and [`float_argument_of_complement`], widen
-//!   it to MPFR's greatest for their own calls, as MPC's functions widen it
-//!   around their loops, and set it back before they return; the range is
-//!   the thread's own (MP-8), so no other thread sees it widened, every
-//!   float either makes is cleared before the range is set back, and the
-//!   one it writes that outlives it lies within the default range.
+//!   wherever a float is asked of: four functions here,
+//!   [`float_of_power_of_two`], [`float_argument_of_complement`],
+//!   [`float_in_widened_range`] and [`parts_in_widened_range`], widen it to
+//!   MPFR's greatest for their own calls, as MPC's and MPFR's functions
+//!   widen it around their loops, and a guard sets it back as each returns
+//!   or unwinds; the range is the thread's own (MP-8), so no other thread
+//!   sees it widened. Every float made beyond the default range is cleared
+//!   before the range is set back, but the one each of the first two writes
+//!   that outlives it, which lies within the default range, and the one
+//!   result of `float_in_widened_range` and the two of
+//!   `parts_in_widened_range`, which `mpfr_check_range` -- made by MPFR for
+//!   that -- brings into the range at once; the computation each of the
+//!   last two runs is a function, not a closure, so that no other float it
+//!   makes outlives it, and `parts_in_widened_range`'s operands are `Copy`,
+//!   borrowed floats of the default range at most.
 //!
 //! What no precondition can hold is said here, not hidden, each end as GMP
 //! 6.3.0 makes it: where an integer would outgrow the sizes its structure
@@ -122,6 +130,9 @@ type Limb = c_ulong;
 
 /// MPFR's rounding to the nearest, ties to even (`MPFR_RNDN`).
 const NEAREST: c_int = 0;
+
+/// MPFR's rounding toward zero (`MPFR_RNDZ`).
+const TOWARD_ZERO: c_int = 1;
 
 /// MPFR's rounding toward negative infinity (`MPFR_RNDD`).
 const DOWNWARD: c_int = 3;
@@ -327,6 +338,7 @@ unsafe extern "C" {
         rounding: c_int,
     ) -> c_int;
     fn mpfr_const_pi(target: *mut Float, rounding: c_int) -> c_int;
+    fn mpfr_set_inf(target: *mut Float, sign: c_int);
     fn mpfr_get_emin() -> c_long;
     fn mpfr_get_emax() -> c_long;
     fn mpfr_set_emin(exponent: c_long) -> c_int;
@@ -383,6 +395,8 @@ unsafe extern "C" {
     fn mpfr_log2(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log10(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_log1p(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_sin(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
+    fn mpfr_cos(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_acos(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_acosh(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
     fn mpfr_gamma(target: *mut Float, source: *const Float, rounding: c_int) -> c_int;
@@ -452,6 +466,15 @@ unsafe extern "C" {
         abscissa: *const Float,
         rounding: c_int,
     ) -> c_int;
+    fn mpfr_fmma(
+        target: *mut Float,
+        first: *const Float,
+        second: *const Float,
+        third: *const Float,
+        fourth: *const Float,
+        rounding: c_int,
+    ) -> c_int;
+    fn mpfr_check_range(float: *mut Float, ternary: c_int, rounding: c_int) -> c_int;
 }
 
 // SAFETY: MP-1, the declarations as mpc.h gives them; `mpc_ptr` is a
@@ -1087,8 +1110,8 @@ impl Float {
         Self::initialised(c_long::from(part.precision().max(1)) * 2)
     }
 
-    /// A NaN of `precision` bits (`mpfr_init2`), which its two callers
-    /// make from one to twice the greatest `u32`.
+    /// A NaN of `precision` bits (`mpfr_init2`), which its callers make
+    /// from one to twice the greatest `u32`.
     /// Accuracy: exact: a NaN, nothing rounded.
     fn initialised(precision: c_long) -> Self {
         THREAD_CACHES.try_with(|_| ()).ok();
@@ -1147,14 +1170,17 @@ pub(crate) enum FloatValue<'a> {
     PowerOfTwo(i64),
     /// `mpfr_const_pi`.
     Pi,
+    /// `mpfr_set_inf`: an infinity, negative where `true`; exact.
+    Infinity(bool),
 }
 
-/// `target = value`, to the nearest of its precision.
-pub(crate) fn float_set(target: &mut Float, value: FloatValue<'_>) {
+/// `target = value`, to the nearest of its precision; the direction of the
+/// rounding, [`direction`].
+pub(crate) fn float_set(target: &mut Float, value: FloatValue<'_>) -> Ordering {
     // SAFETY: MP-2, MP-4 -- each call writes the target and reads only the
     // value it is given; MPFR takes any `long` exponent, an overflow being
     // an infinity.
-    unsafe {
+    let ternary = unsafe {
         match value {
             FloatValue::Float(source) => mpfr_set(target, source, NEAREST),
             FloatValue::Signed(value) => mpfr_set_si(target, value, NEAREST),
@@ -1165,8 +1191,28 @@ pub(crate) fn float_set(target: &mut Float, value: FloatValue<'_>) {
             FloatValue::Rational(value) => mpfr_set_q(target, value, NEAREST),
             FloatValue::PowerOfTwo(exponent) => mpfr_set_ui_2exp(target, 1, exponent, NEAREST),
             FloatValue::Pi => mpfr_const_pi(target, NEAREST),
+            FloatValue::Infinity(negative) => {
+                mpfr_set_inf(target, if negative { -1 } else { 1 });
+                0
+            }
         }
     };
+    direction(ternary)
+}
+
+/// The direction of a rounding from MPFR's ternary value: whether the float
+/// written is above the exact value (`Greater`), equal to it or below it.
+fn direction(ternary: c_int) -> Ordering {
+    ternary.cmp(&0)
+}
+
+/// MPFR's ternary value of a direction, as `mpfr_check_range` takes it.
+fn ternary(direction: Ordering) -> c_int {
+    match direction {
+        Ordering::Less => -1,
+        Ordering::Equal => 0,
+        Ordering::Greater => 1,
+    }
 }
 
 /// `target` = the number `text` writes in hexadecimal, to the nearest of
@@ -1268,6 +1314,8 @@ pub(crate) fn float_is(float: &Float, property: FloatProperty) -> bool {
 /// nearest of `precision` bits, ties to even (`mpfr_can_round` with
 /// `MPFR_RNDN` for both directions): Ziv's test, which MPFR's own
 /// functions loop on. A precision below one is asked as one (MP-3).
+///
+/// [`float_can_round_with_direction`] says the direction too.
 pub(crate) fn float_can_round(approximation: &Float, error: i64, precision: u32) -> bool {
     // SAFETY: MP-2, MP-3 -- the approximation is only read, and the
     // precision is within MPFR's range.
@@ -1278,6 +1326,32 @@ pub(crate) fn float_can_round(approximation: &Float, error: i64, precision: u32)
             NEAREST,
             NEAREST,
             c_long::from(precision.max(1)),
+        ) != 0
+    }
+}
+
+/// Whether an approximation within `2^(EXP(approximation) - error)` of a
+/// value says both the value's rounding to the nearest of `precision` bits
+/// and the direction of that rounding: whether its rounding toward zero to
+/// one bit more is said (`mpfr_can_round` with `MPFR_RNDN`, then
+/// `MPFR_RNDZ` at `precision + 1`), as MPFR's own functions ask it where
+/// they round to the nearest (`MPFR_CAN_ROUND`, and the manual's
+/// `mpfr_can_round` for a value no float of that precision is). The
+/// precision asked is at most `u32::MAX + 1`, within MPFR's (MP-3).
+pub(crate) fn float_can_round_with_direction(
+    approximation: &Float,
+    error: i64,
+    precision: u32,
+) -> bool {
+    // SAFETY: MP-2, MP-3 -- the approximation is only read, and the
+    // precision is within MPFR's range.
+    unsafe {
+        mpfr_can_round(
+            approximation,
+            error,
+            NEAREST,
+            TOWARD_ZERO,
+            c_long::from(precision.max(1)) + 1,
         ) != 0
     }
 }
@@ -1308,6 +1382,10 @@ pub(crate) enum FloatFunction {
     DecimalLogarithm,
     /// `mpfr_log1p`.
     LogarithmOfOnePlus,
+    /// `mpfr_sin`.
+    Sine,
+    /// `mpfr_cos`.
+    Cosine,
     /// `mpfr_gamma`.
     Gamma,
     /// `mpfr_rint_floor`.
@@ -1322,8 +1400,9 @@ pub(crate) enum FloatFunction {
     FractionalPart,
 }
 
-/// `target = function(source)`.
-pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &Float) {
+/// `target = function(source)`; the direction of the rounding,
+/// [`direction`].
+pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &Float) -> Ordering {
     let call: FloatUnary = match function {
         FloatFunction::Absolute => mpfr_abs,
         FloatFunction::SquareRoot => mpfr_sqrt,
@@ -1332,6 +1411,8 @@ pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &
         FloatFunction::BinaryLogarithm => mpfr_log2,
         FloatFunction::DecimalLogarithm => mpfr_log10,
         FloatFunction::LogarithmOfOnePlus => mpfr_log1p,
+        FloatFunction::Sine => mpfr_sin,
+        FloatFunction::Cosine => mpfr_cos,
         FloatFunction::Gamma => mpfr_gamma,
         FloatFunction::Floor => mpfr_rint_floor,
         FloatFunction::Ceiling => mpfr_rint_ceil,
@@ -1340,7 +1421,7 @@ pub(crate) fn float_apply(target: &mut Float, function: FloatFunction, source: &
         FloatFunction::FractionalPart => mpfr_frac,
     };
     // SAFETY: MP-2, MP-4.
-    unsafe { call(target, source, NEAREST) };
+    direction(unsafe { call(target, source, NEAREST) })
 }
 
 /// A function of a power of two whose exponent may lie beyond MPFR's
@@ -1371,6 +1452,7 @@ pub(crate) fn float_of_power_of_two(
         PowerOfTwoFunction::InverseCosine => mpfr_acos,
         PowerOfTwoFunction::InverseHyperbolicCosine => mpfr_acosh,
     };
+    let range = WidenedRange::new();
     let mut power_of_two = Float::not_a_number(1);
     let power: *mut Float = &raw mut power_of_two;
     // SAFETY: MP-2, MP-4, MP-10 -- the power and the target are written
@@ -1379,18 +1461,150 @@ pub(crate) fn float_of_power_of_two(
     // before; a power of two of one bit is exact at any exponent of that
     // range.
     unsafe {
-        let (least, greatest) = (mpfr_get_emin(), mpfr_get_emax());
-        mpfr_set_emin(mpfr_get_emin_min());
-        mpfr_set_emax(mpfr_get_emax_max());
         mpfr_set_ui_2exp(power, 1, exponent, NEAREST);
         if negative {
             mpfr_neg(power, power, NEAREST);
         }
         call(target, power, NEAREST);
-        drop(power_of_two);
-        mpfr_set_emin(least);
-        mpfr_set_emax(greatest);
     }
+    drop(power_of_two);
+    drop(range);
+}
+
+/// The computation [`float_in_widened_range`] runs: of two floats and a
+/// precision, a float correctly rounded to that precision in MPFR's
+/// greatest exponent range, and the direction of its rounding. A function,
+/// not a closure, so that it captures nothing a float made in the widened
+/// range could be left in (MP-10).
+pub(crate) type WidenedComputation = fn(&Float, &Float, u32) -> (Float, Ordering);
+
+/// MPFR's exponent range of the thread, widened to its greatest while this
+/// lives and set back to what it was when this is dropped -- by a panic's
+/// unwinding too (MP-10).
+struct WidenedRange {
+    /// The least and the greatest exponent before.
+    before: (c_long, c_long),
+}
+
+impl WidenedRange {
+    /// The range widened.
+    fn new() -> Self {
+        // SAFETY: MP-10 -- this thread's range alone, set back by `drop`.
+        unsafe {
+            let before = (mpfr_get_emin(), mpfr_get_emax());
+            mpfr_set_emin(mpfr_get_emin_min());
+            mpfr_set_emax(mpfr_get_emax_max());
+            Self { before }
+        }
+    }
+}
+
+impl Drop for WidenedRange {
+    fn drop(&mut self) {
+        // SAFETY: MP-10 -- the range as it was, which MPFR took before.
+        unsafe {
+            mpfr_set_emin(self.before.0);
+            mpfr_set_emax(self.before.1);
+        }
+    }
+}
+
+/// `compute(x, y, precision)`, run with MPFR's exponent range widened to its
+/// greatest, so that nothing it makes overflows or underflows; its result,
+/// correctly rounded to `precision` there with the direction of that
+/// rounding, then brought into the default range as MPFR brings its own
+/// functions' (`MPFR_SAVE_EXPO_FREE`, then `mpfr_check_range`): an infinity
+/// beyond the range's top, and below its bottom zero or the least float,
+/// rounded to the nearest by the direction -- the one correctly rounded
+/// value in the default range. Every float `compute` makes but its result
+/// is dropped within it, before the range is set back (MP-10).
+pub(crate) fn float_in_widened_range(
+    compute: WidenedComputation,
+    x: &Float,
+    y: &Float,
+    precision: u32,
+) -> Float {
+    let range = WidenedRange::new();
+    let (mut value, direction) = compute(x, y, precision);
+    drop(range);
+    // SAFETY: MP-2, MP-4, MP-10 -- the result of the widened range, rounded
+    // there with this direction, is what `mpfr_check_range` takes.
+    unsafe { mpfr_check_range(&raw mut value, ternary(direction), NEAREST) };
+    value
+}
+
+/// What [`parts_in_widened_range`] runs: of operands of a type that is
+/// `Copy` -- borrowed floats of the default range at most -- two floats,
+/// each correctly rounded in MPFR's greatest exponent range with the
+/// direction of its rounding, or none; a function, not a closure, so that
+/// it captures nothing a float made in the widened range could be left in
+/// (MP-10).
+pub(crate) type WidenedParts<A> = fn(A) -> Option<[(Float, Ordering); 2]>;
+
+/// `compute(operands)`, run with MPFR's exponent range widened to its
+/// greatest, so that nothing it makes overflows or underflows, and set back
+/// before this returns; each of its two results then brought into the
+/// default range as [`float_in_widened_range`] brings its one, and every
+/// other float `compute` makes dropped within it (MP-10).
+pub(crate) fn parts_in_widened_range<A: Copy>(
+    compute: WidenedParts<A>,
+    operands: A,
+) -> Option<[Float; 2]> {
+    let range = WidenedRange::new();
+    let parts = compute(operands);
+    drop(range);
+    parts.map(|parts| {
+        parts.map(|(mut value, direction)| {
+            // SAFETY: MP-2, MP-4, MP-10 -- a result of the widened range,
+            // rounded there with this direction, is what `mpfr_check_range`
+            // takes.
+            unsafe { mpfr_check_range(&raw mut value, ternary(direction), NEAREST) };
+            value
+        })
+    })
+}
+
+/// `target = a b + c d`, rounded once (`mpfr_fmma`, both products exact
+/// within it).
+pub(crate) fn float_sum_of_products(target: &mut Float, products: [(&Float, &Float); 2]) {
+    let [(a, b), (c, d)] = products;
+    // SAFETY: MP-2, MP-4.
+    unsafe { mpfr_fmma(target, a, b, c, d, NEAREST) };
+}
+
+/// `target = x^2 + y^2`, rounded once (`mpfr_fmma`, both products exact
+/// within it); the direction of the rounding, [`direction`].
+pub(crate) fn float_sum_of_squares(target: &mut Float, x: &Float, y: &Float) -> Ordering {
+    // SAFETY: MP-2, MP-4.
+    direction(unsafe { mpfr_fmma(target, x, x, y, y, NEAREST) })
+}
+
+/// `target = x^2 + y^2 - 1` of an `x` with `|x|` in `[1/2, 2)`, rounded
+/// once: `(|x| - 1)(|x| + 1) + y^2` by `mpfr_fmma`, whose factors are exact
+/// -- `|x| - 1` within `[-1/2, 1)` at `x`'s precision `p`, a multiple of
+/// `x`'s last place, `2^(1 - p)` at most, below one, so of `p - 1` bits at
+/// most, and `|x| + 1` within `[3/2, 3)` at `p + 1` --
+/// so that the one rounding is of the exact value however near one `x^2 +
+/// y^2` lies; the direction of the rounding, [`direction`]. Of an `x`
+/// outside the interval the factors are rounded, and the value with them.
+pub(crate) fn float_sum_of_squares_less_one(target: &mut Float, x: &Float, y: &Float) -> Ordering {
+    let mut one = Float::initialised(1);
+    let mut below = Float::initialised(x.precision);
+    let mut above = Float::initialised(x.precision + 1);
+    let (one_place, below_place, above_place): (*mut Float, *mut Float, *mut Float) =
+        (&raw mut one, &raw mut below, &raw mut above);
+    // SAFETY: MP-2, MP-3, MP-4 -- the three intermediates are this
+    // function's own, each written in place through its one pointer; one
+    // is exact at one bit.
+    let ternary = unsafe {
+        mpfr_set_ui(one_place, 1, NEAREST);
+        mpfr_abs(below_place, x, NEAREST);
+        mpfr_sub(below_place, below_place, one_place, NEAREST);
+        mpfr_abs(above_place, x, NEAREST);
+        mpfr_add(above_place, above_place, one_place, NEAREST);
+        mpfr_fmma(target, below_place, above_place, y, y, NEAREST)
+    };
+    direction(ternary)
 }
 
 /// `target = -target` (`mpfr_neg`), exact at its own precision.
@@ -1440,16 +1654,17 @@ fn float_operation(operation: FloatOperation) -> FloatBinary {
     }
 }
 
-/// `target = left (operation) right`.
+/// `target = left (operation) right`; the direction of the rounding,
+/// [`direction`].
 pub(crate) fn float_combine(
     target: &mut Float,
     left: &Float,
     operation: FloatOperation,
     right: &Float,
-) {
+) -> Ordering {
     let call = float_operation(operation);
     // SAFETY: MP-2, MP-4.
-    unsafe { call(target, left, right, NEAREST) };
+    direction(unsafe { call(target, left, right, NEAREST) })
 }
 
 /// `target = base^exponent` for an integer exponent (`mpfr_pow_si`).
@@ -1514,6 +1729,7 @@ pub(crate) fn float_argument_of_complement(
         &raw mut imaginary_square,
         &raw mut half,
     );
+    let range = WidenedRange::new();
     // SAFETY: MP-2, MP-3, MP-4, MP-10 -- every float is initialised and
     // written within the widened range of this thread alone, which is set
     // back before any other float of it is asked of; the four made here,
@@ -1521,10 +1737,7 @@ pub(crate) fn float_argument_of_complement(
     // float written that outlives the call, lies within the default range
     // (above). A square at twice its part's precision is exact, and so is
     // the negation and the halving within the widened range.
-    unsafe {
-        let (least, greatest) = (mpfr_get_emin(), mpfr_get_emax());
-        mpfr_set_emin(mpfr_get_emin_min());
-        mpfr_set_emax(mpfr_get_emax_max());
+    let exact = unsafe {
         mpfr_set_ui(one_term, 1, NEAREST);
         mpfr_sqr(real_term, &raw const z.real, NEAREST);
         mpfr_neg(real_term, real_term, NEAREST);
@@ -1534,11 +1747,11 @@ pub(crate) fn float_argument_of_complement(
         let exact = mpfr_sum(half_term, terms.as_ptr(), 3, NEAREST) == 0;
         mpfr_mul_2si(half_term, half_term, -1, NEAREST);
         mpfr_atan2(target, ordinate, half_term, NEAREST);
-        drop((one, real_square, imaginary_square, half));
-        mpfr_set_emin(least);
-        mpfr_set_emax(greatest);
         exact
-    }
+    };
+    drop((one, real_square, imaginary_square, half));
+    drop(range);
+    exact
 }
 
 // ---------------------------------------------------------------------------
@@ -2307,6 +2520,73 @@ mod tests {
         assert_eq!(default(), defaults);
         let quarter_turn = Float::pi(64).scaled_by_power_of_two(-1, 64);
         assert_eq!(angle.to_hexadecimal(), quarter_turn.to_hexadecimal());
+    }
+
+    /// A computation of [`super::float_in_widened_range`]: the power of two
+    /// its first operand's value names, rounded to the precision, with the
+    /// direction its second operand's sign names -- what a function's result
+    /// beside the default range and its rounding would be.
+    fn power_named(
+        exponent: &Float,
+        direction: &Float,
+        precision: u32,
+    ) -> (Float, std::cmp::Ordering) {
+        let exponent = exponent
+            .to_integer()
+            .and_then(|value| value.to_i64())
+            .unwrap_or_default();
+        let direction = direction.sign().unwrap_or(std::cmp::Ordering::Equal);
+        (Float::power_of_two(precision, exponent), direction)
+    }
+
+    /// A computation of [`super::float_in_widened_range`] that panics.
+    fn panicking(_: &Float, _: &Float, _: u32) -> (Float, std::cmp::Ordering) {
+        panic!("a computation that ends by a panic");
+    }
+
+    /// Verifies: MP-10, REQ-NUM-1, REQ-NUM-13. Technique: boundary. Oracle: specification.
+    ///
+    /// A widened computation's result beyond the default range comes back
+    /// as MPFR brings its own (its manual, 4.5): `2^(2^31)` an infinity,
+    /// `2^-(2^31)` zero, and half the least float, `2^(EMIN - 2)`, zero where
+    /// it was rounded up from the value and the least float where it was
+    /// rounded down -- a value above that half; the range is the default one
+    /// after each, and after a computation that panics.
+    #[test]
+    fn a_widened_computation_comes_back_into_the_default_range_as_mpfr_brings_its_own_mp_10() {
+        let default = || {
+            // SAFETY: MP-10 -- the range read, nothing written.
+            unsafe { (super::mpfr_get_emin(), super::mpfr_get_emax()) }
+        };
+        let defaults: (c_long, c_long) = (1 - (1 << 30), (1 << 30) - 1);
+        let least = Float::power_of_two(53, -(1 << 30));
+        let half_least: i64 = -(1 << 30) - 1;
+        let cases = [
+            (1_i64 << 31, 1, "@Inf@".to_owned()),
+            (-(1_i64 << 31), -1, "0".to_owned()),
+            (half_least, 1, "0".to_owned()),
+            (half_least, -1, least.to_hexadecimal()),
+            (-5, 0, Float::power_of_two(53, -5).to_hexadecimal()),
+        ];
+        for (exponent, direction, expected) in cases {
+            let value = super::float_in_widened_range(
+                power_named,
+                &Float::from(exponent),
+                &Float::from(direction),
+                53,
+            );
+            assert_eq!(
+                value.to_hexadecimal(),
+                expected,
+                "2^{exponent}, {direction}"
+            );
+            assert_eq!(default(), defaults);
+        }
+        let unwound = std::panic::catch_unwind(|| {
+            super::float_in_widened_range(panicking, &Float::new(1), &Float::new(1), 1)
+        });
+        assert!(unwound.is_err());
+        assert_eq!(default(), defaults);
     }
 
     /// Every function GMP divides in refuses a zero divisor before the call.
