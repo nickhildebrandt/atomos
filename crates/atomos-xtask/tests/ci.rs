@@ -28,6 +28,8 @@ mod landing;
 mod listing;
 #[path = "ci/mutation.rs"]
 mod mutation;
+#[path = "ci/own_jobs.rs"]
+mod own_jobs;
 #[path = "ci/reach.rs"]
 mod reach;
 #[path = "ci/replay.rs"]
@@ -1360,14 +1362,15 @@ fn a_skip_ends_in_four_and_in_one_where_the_run_is_strict() {
 }
 
 /// A `cargo` that runs the test's own, `@CARGO@`, and once a `cargo
-/// clippy` has ended makes the file `@ENDED@` -- deaf to the driver's
-/// request to end from then on, so that the file never stands for a job
-/// the driver ended. The driver's other cargo calls, the contract's
-/// `cargo metadata`, make none.
+/// clippy` has ended -- the driver's global `--locked` before it -- makes
+/// the file `@ENDED@`, deaf to the driver's request to end from then on, so
+/// that the file never stands for a job the driver ended. The driver's
+/// other cargo calls, the contract's `cargo metadata`, make none.
 const ENDING: &str = "#!/bin/bash\n\
     \"@CARGO@\" \"$@\"\n\
     status=$?\n\
     trap '' TERM\n\
+    [ \"$1\" != --locked ] || shift\n\
     if [ \"$1\" = clippy ]; then : >\"@ENDED@\"; fi\n\
     exit \"$status\"\n";
 

@@ -151,7 +151,6 @@ pub fn built(cargo: Program) -> Result<PathBuf, Unbuilt> {
     let said = cargo
         .args([
             "build",
-            "--locked",
             "--quiet",
             "--message-format",
             "json-render-diagnostics",

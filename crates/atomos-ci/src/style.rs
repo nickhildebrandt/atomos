@@ -41,6 +41,39 @@ pub fn run(root: &Path, log: File, stop: Arc<AtomicBool>) -> Outcome {
 /// What [`run`] writes and how the job comes out, with `vale` the program
 /// asked, ended once `stop` is set.
 fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outcome) {
+    styled_in(
+        root,
+        (vale, Path::new("src")),
+        "every page of the manual reads in its style",
+        stop,
+    )
+}
+
+/// Vale over the pages the manual's build generated into `directory` --
+/// the command reference from the program's help, the glossary from the
+/// terminology, the manual's prose as much as its sources are -- as [`run`]
+/// reads the manual's sources: what it found, and how it came out
+/// (§8a, the docbuild stage's, [`crate::docbuild`]).
+#[must_use]
+pub fn generated(root: &Path, directory: &Path, stop: Arc<AtomicBool>) -> (Vec<String>, Outcome) {
+    styled_in(
+        root,
+        ("vale", directory),
+        "every page the manual's build generates reads in its style",
+        stop,
+    )
+}
+
+/// Vale, the program `vale`, over `directory` -- from `manual/`, where its
+/// configuration is -- of the repository at `root`, `clean` said where it
+/// finds nothing: what it found, and how it came out, ended once `stop` is
+/// set.
+fn styled_in(
+    root: &Path,
+    (vale, directory): (&str, &Path),
+    clean: &str,
+    stop: Arc<AtomicBool>,
+) -> (Vec<String>, Outcome) {
     if !root.join(CONFIGURATION).is_file() {
         let why = format!(
             "{CONFIGURATION} is not there, and the manual style's check reads it: a check with \
@@ -56,8 +89,8 @@ fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outco
             "--output",
             "line",
             "--no-exit",
-            "src",
         ])
+        .arg(directory)
         .current_dir(root.join("manual"))
         .until(stop)
         .output(DEADLINE);
@@ -102,10 +135,7 @@ fn styled(root: &Path, vale: &str, stop: Arc<AtomicBool>) -> (Vec<String>, Outco
         )
         .collect();
     if found.is_empty() {
-        return (
-            vec!["        every page of the manual reads in its style".to_owned()],
-            Outcome::Passed,
-        );
+        return (vec![format!("        {clean}")], Outcome::Passed);
     }
     let outcome = Outcome::Failed(format!("{} finding(s) of the manual's style", found.len()));
     let mut lines = found;
