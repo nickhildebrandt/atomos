@@ -88,7 +88,7 @@
 //! The shell asks for the scope and lays the tree through
 //! `cargo xtask control-groups lay` ([`lay`]). Nothing is written outside
 //! the scope the run was delegated: the tree is laid only in a scope named
-//! for a run ([`SCOPE_PREFIX`]) that holds the shell that asked.
+//! for a run ([`SCOPE_PREFIXES`]) that holds the shell that asked.
 //!
 //! The disks are not weighed: the user's service manager is delegated the
 //! `cpu`, `memory` and `pids` controllers alone on Debian 13 (its
@@ -106,13 +106,22 @@ use std::time::{Duration, Instant};
 
 use atomos_output::Output;
 
-/// How every scope a run is laid in is named, by the stage's shell: its
-/// unit is `atomos-acceptance-<shell>-<n>.scope`, the shell's process ID
-/// and the count of its runs.
-pub const SCOPE_PREFIX: &str = "atomos-acceptance-";
+/// How every scope a run is laid in is named, by the stage's shell
+/// (`laid_out`): its unit is `atomos-<kind>-<shell>-<n>.scope`, the kind of
+/// run -- the acceptance tests', the fuzz stage's runs of AFL
+/// ([`crate::fuzzing`]) -- the shell's process ID and the count of its
+/// runs.
+pub const SCOPE_PREFIXES: [&str; 2] = ["atomos-acceptance-", "atomos-fuzz-"];
 
 /// The ending of a scope unit's name.
 const SCOPE_SUFFIX: &str = ".scope";
+
+/// The names of the scopes a run is laid in, as a refusal says them.
+fn scope_names() -> String {
+    SCOPE_PREFIXES
+        .map(|prefix| format!("{prefix}<n>{SCOPE_SUFFIX}"))
+        .join(", ")
+}
 
 /// The group of the stage's shell, a leaf: a group whose controllers are
 /// handed down holds no process of its own (cgroup v2's rule).
@@ -252,8 +261,9 @@ pub enum Error {
     },
     /// The group is no scope of a run.
     #[error(
-        "{} is no scope of a run of acceptance tests ({SCOPE_PREFIX}<n>{SCOPE_SUFFIX}), and nothing is laid in it",
-        path.display()
+        "{} is no scope of an admitted run ({}), and nothing is laid in it",
+        path.display(),
+        scope_names()
     )]
     Foreign {
         /// The group.
@@ -399,7 +409,10 @@ pub fn lay(
     let named = scope
         .file_name()
         .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with(SCOPE_PREFIX) && name.ends_with(SCOPE_SUFFIX));
+        .is_some_and(|name| {
+            SCOPE_PREFIXES.iter().any(|prefix| name.starts_with(prefix))
+                && name.ends_with(SCOPE_SUFFIX)
+        });
     if !named {
         return Err(Error::Foreign { path: scope });
     }
@@ -579,7 +592,7 @@ fn answered(hierarchy: &Hierarchy, own: u32, arguments: &[String], output: &Outp
 }
 
 /// What a misused `control-groups` says.
-pub const USAGE: &str = "control-groups takes lay <shell> <processors> or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests";
+pub const USAGE: &str = "control-groups takes lay <shell> <processors> or exec <scope> <test> -- <program> [<argument>...]: the control groups of a run of acceptance tests or fuzz targets";
 
 /// `program`, given `arguments`, born in the group of `test` under
 /// [`TESTS`] of the run laid in `scope`: the driver, `own`, enters the
@@ -860,7 +873,30 @@ mod tests {
         stand.listed(DRIVER, &format!("0::/{terminal}\n"));
         let error = lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect_err("foreign");
         assert!(matches!(error, Error::Foreign { .. }), "{}", said(&error));
+        assert!(
+            said(&error).contains(
+                "is no scope of an admitted run (atomos-acceptance-<n>.scope, \
+                 atomos-fuzz-<n>.scope)"
+            ),
+            "{}",
+            said(&error)
+        );
         assert!(!stand.hierarchy().mount.join(terminal).join(RUNNER).exists());
+
+        // The fuzz stage's scope: a run's as well, laid.
+        let stand = Stand::new();
+        let fuzzing =
+            "user.slice/user-1000.slice/user@1000.service/app.slice/atomos-fuzz-7-1.scope";
+        let scope = stand.hierarchy().mount.join(fuzzing);
+        std::fs::create_dir_all(&scope).expect("made");
+        std::fs::write(scope.join("cgroup.controllers"), "cpu io memory pids\n").expect("written");
+        std::fs::write(scope.join("cgroup.procs"), "").expect("written");
+        stand.listed(SHELL, &format!("0::/{fuzzing}\n"));
+        stand.listed(DRIVER, &format!("0::/{fuzzing}\n"));
+        assert_eq!(
+            lay(&stand.hierarchy(), (SHELL, DRIVER), PROCESSORS).expect("laid"),
+            scope
+        );
 
         // A run's scope without the processor's controller.
         let stand = Stand::new();
