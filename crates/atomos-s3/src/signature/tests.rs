@@ -605,7 +605,10 @@ fn every_refusal_is_answered_with_s3_s_code_for_it() {
         (Error::Mismatch, Code::SignatureDoesNotMatch, 403),
         (Error::UnknownAccessKey, Code::InvalidAccessKeyId, 403),
         (
-            Error::Unkeyed(Unkeyed::Length(31)),
+            Error::Unkeyed(Unkeyed::Refused(
+                atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&[]))
+                    .expect_err("no key of no bytes"),
+            )),
             Code::InternalError,
             500,
         ),

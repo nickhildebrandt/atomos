@@ -49,7 +49,7 @@ impl Suite {
     }
 
     /// The hash of its key schedule.
-    pub(crate) fn digest(self) -> Digest {
+    pub(crate) const fn digest(self) -> Digest {
         match self {
             Suite::Aes128GcmSha256 => Digest::Sha256,
             Suite::Aes256GcmSha384 => Digest::Sha384,
