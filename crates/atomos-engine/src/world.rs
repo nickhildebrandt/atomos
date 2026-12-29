@@ -35,11 +35,17 @@ use atomos_config::expectations::world::CLOCKS;
 /// The names the claims ask about, and what the world answers each with:
 /// the claims' own, so that what they ask and what answers are one list.
 use atomos_config::expectations::world::NAMES;
-use atomos_cryptography::Refused;
 use atomos_cryptography::certificate::{self, Certificate, Issuer, Purpose, Request, Role, Serial};
 use atomos_cryptography::key::{Kind, PrivateKey};
 use atomos_cryptography::tls::trust::Hashed;
+use atomos_dns::dnssec::{
+    Key, NextSecure, PROTOCOL, RecordSignature, SECURE_ENTRY_POINT, ZONE_KEY,
+};
+use atomos_dns::message::{
+    self, CLASS_IN, Data, TYPE_A, TYPE_DNSKEY, TYPE_NS, TYPE_NSEC, TYPE_RRSIG, TYPE_SOA,
+};
 use atomos_dns::name::Name;
+use atomos_dns::presentation;
 
 /// The name served with its signature broken.
 pub const BOGUS: &str = atomos_config::expectations::world::FORGED.0;
@@ -73,14 +79,6 @@ const TTL: u32 = 3600;
 
 /// Ed25519 (RFC 8080).
 const ALGORITHM: u8 = 15;
-
-/// The record types the zone holds, by their numbers (RFC 1035, RFC 4034).
-const A: u16 = 1;
-const NS: u16 = 2;
-const SOA: u16 = 6;
-const RRSIG: u16 = 46;
-const NSEC: u16 = 47;
-const DNSKEY: u16 = 48;
 
 /// How long before the run a signature is valid from, for a clock a little
 /// behind, and how long after it: longer than any test runs.
@@ -126,6 +124,22 @@ struct Record {
     kind: u16,
     data: Vec<u8>,
     text: String,
+}
+
+impl Record {
+    /// It as a message carries it, and a signature covers it: of the
+    /// internet's class, kept for [`TTL`], its data the bytes it was made of.
+    fn carried(&self) -> message::Record {
+        message::Record {
+            name: self.owner.clone(),
+            class: CLASS_IN,
+            ttl: TTL,
+            data: Data::Other {
+                kind: self.kind,
+                data: self.data.clone(),
+            },
+        }
+    }
 }
 
 /// The world, signed with the test world's key, valid from a little before
@@ -201,14 +215,18 @@ fn signed_with(
         .and_then(|public| public.raw())
         .map_err(failed("reading the zone's key"))?;
     // The key that signs everything, and that the image under test trusts:
-    // a zone key and a secure entry point (flags 257), the protocol 3 always
-    // is (RFC 4034, 2.1).
-    let dnskey = [&[1u8, 1, 3, ALGORITHM][..], &public].concat();
-    let tag = key_tag(&dnskey);
+    // a zone key and a secure entry point (flags 257), of the protocol every
+    // key has (RFC 4034, 2.1).
+    let dnskey = Key {
+        flags: ZONE_KEY | SECURE_ENTRY_POINT,
+        protocol: PROTOCOL,
+        algorithm: ALGORITHM,
+        public,
+    };
 
-    let mut records = named(&dnskey, &public, clocks)?;
+    let mut records = named(&dnskey, clocks)?;
     chained(&mut records);
-    signatures(&mut records, &key, tag, now)?;
+    signatures(&mut records, &key, dnskey.tag(), now)?;
 
     let mut zone = String::new();
     let mut master = String::new();
@@ -218,9 +236,9 @@ fn signed_with(
         // byte turned. Not the one over its NSEC, which proves other names
         // are not there.
         let mut data = record.data.clone();
-        if record.kind == RRSIG
+        if record.kind == TYPE_RRSIG
             && record.owner.to_string() == BOGUS
-            && data.starts_with(&A.to_be_bytes())
+            && data.starts_with(&TYPE_A.to_be_bytes())
             && let Some(last) = data.last_mut()
         {
             *last ^= 0xff;
@@ -228,15 +246,15 @@ fn signed_with(
         let _ = writeln!(
             zone,
             "{} {} {TTL} {}",
-            absolute(&record.owner),
+            presentation::absolute(&record.owner),
             record.kind,
             hex::encode(&data)
         );
         let _ = writeln!(
             master,
             "{}\t{TTL}\tIN\t{}\t{}",
-            absolute(&record.owner),
-            name_of(record.kind),
+            presentation::absolute(&record.owner),
+            presentation::kind(record.kind),
             record.text
         );
     }
@@ -390,38 +408,37 @@ fn key_of(seed: &[u8; 32]) -> Result<PrivateKey, Error> {
 /// A trust anchor for the root, as a fragment of Unbound's configuration
 /// says one: a DS record of the key's tag, its algorithm and the SHA-256 of
 /// the key (RFC 4034, 5).
-fn anchored(dnskey: &[u8]) -> String {
+fn anchored(key: &Key) -> String {
+    let rdata = key.rdata();
     let digest = atomos_cryptography::digest::standard(
         atomos_cryptography::digest::Standard::DelegationSigner,
-        &[Name::root().wire(), dnskey].concat(),
+        &[Name::root().wire(), &rdata[..]].concat(),
     );
     format!(
-        "server:\n    trust-anchor: \". DS {} {ALGORITHM} 2 {}\"\n",
-        key_tag(dnskey),
+        "server:\n    trust-anchor: \". DS {} {} 2 {}\"\n",
+        key.tag(),
+        key.algorithm,
         hex::encode(digest)
     )
 }
 
-/// What OpenSSL could not do, while doing `what`.
-fn failed(what: &'static str) -> impl Fn(Refused) -> Error {
+/// What OpenSSL or the DNS codec could not do, while doing `what`: the
+/// error said whole.
+fn failed<E: std::error::Error>(what: &'static str) -> impl Fn(E) -> Error {
     move |error| Error {
         what,
-        why: error.to_string(),
+        why: atomos_error::said(&error),
     }
 }
 
 /// The zone's own records -- its SOA, its name server and its key -- and the
 /// names' addresses, the time servers' among them.
-fn named(
-    dnskey: &[u8],
-    public: &[u8],
-    clocks: &[(String, Ipv4Addr)],
-) -> Result<Vec<Record>, Error> {
+fn named(dnskey: &Key, clocks: &[(String, Ipv4Addr)]) -> Result<Vec<Record>, Error> {
     let server = name("a.root-servers.net")?;
     let mut records = vec![
         Record {
             owner: Name::root(),
-            kind: SOA,
+            kind: TYPE_SOA,
             data: [
                 server.canonical_wire(),
                 name("nobody.invalid")?.canonical_wire(),
@@ -435,17 +452,20 @@ fn named(
         },
         Record {
             owner: Name::root(),
-            kind: NS,
+            kind: TYPE_NS,
             data: server.canonical_wire(),
             text: "a.root-servers.net.".to_owned(),
         },
         Record {
             owner: Name::root(),
-            kind: DNSKEY,
-            data: dnskey.to_vec(),
+            kind: TYPE_DNSKEY,
+            data: dnskey.rdata(),
             text: format!(
-                "257 3 {ALGORITHM} {}",
-                atomos_cryptography::base64::encode(public)
+                "{} {} {} {}",
+                dnskey.flags,
+                dnskey.protocol,
+                dnskey.algorithm,
+                atomos_cryptography::base64::encode(&dnskey.public)
             ),
         },
     ];
@@ -455,7 +475,7 @@ fn named(
     for (owner, address) in NAMES.into_iter().chain(clocks) {
         records.push(Record {
             owner: name(owner)?,
-            kind: A,
+            kind: TYPE_A,
             data: address.to_vec(),
             text: Ipv4Addr::from(address).to_string(),
         });
@@ -473,15 +493,6 @@ fn name(text: &str) -> Result<Name, Error> {
         })
 }
 
-/// `name` as a zone file writes an owner: with its final dot.
-fn absolute(name: &Name) -> String {
-    if name.is_root() {
-        ".".to_owned()
-    } else {
-        format!("{name}.")
-    }
-}
-
 /// The chain: every owner, in canonical order, says which comes next and
 /// which types it has -- the last naming the first again.
 fn chained(records: &mut Vec<Record>) {
@@ -494,23 +505,28 @@ fn chained(records: &mut Vec<Record>) {
             .iter()
             .filter(|record| &record.owner == owner)
             .map(|record| record.kind)
-            .chain([RRSIG, NSEC])
+            .chain([TYPE_RRSIG, TYPE_NSEC])
             .collect();
         kinds.sort_unstable();
         kinds.dedup();
+        let text = format!(
+            "{} {}",
+            presentation::absolute(next),
+            kinds
+                .iter()
+                .map(|kind| presentation::kind(*kind))
+                .collect::<Vec<_>>()
+                .join(" ")
+        );
         records.push(Record {
             owner: owner.clone(),
-            kind: NSEC,
-            data: [next.canonical_wire(), bitmap(&kinds)].concat(),
-            text: format!(
-                "{} {}",
-                absolute(next),
-                kinds
-                    .iter()
-                    .map(|kind| name_of(*kind))
-                    .collect::<Vec<_>>()
-                    .join(" ")
-            ),
+            kind: TYPE_NSEC,
+            data: NextSecure {
+                next: next.clone(),
+                kinds,
+            }
+            .rdata(),
+            text,
         });
     }
 }
@@ -540,79 +556,45 @@ fn signatures(
     sets.sort();
     sets.dedup();
     for (owner, kind) in sets {
-        let mut set: Vec<&Record> = records
+        let set: Vec<message::Record> = records
             .iter()
             .filter(|record| record.owner == owner && record.kind == kind)
+            .map(Record::carried)
             .collect();
-        set.sort_by(|a, b| a.data.cmp(&b.data));
         let labels = u8::try_from(owner.label_count()).unwrap_or(u8::MAX);
-        let mut header = Vec::new();
-        header.extend_from_slice(&kind.to_be_bytes());
-        header.extend_from_slice(&[ALGORITHM, labels]);
-        header.extend_from_slice(&TTL.to_be_bytes());
-        header.extend_from_slice(&since(expiration).to_be_bytes());
-        header.extend_from_slice(&since(inception).to_be_bytes());
-        header.extend_from_slice(&tag.to_be_bytes());
-        header.extend_from_slice(Name::root().wire());
-        let mut signed = header.clone();
-        for record in &set {
-            signed.extend_from_slice(&record.owner.canonical_wire());
-            signed.extend_from_slice(&record.kind.to_be_bytes());
-            signed.extend_from_slice(&1u16.to_be_bytes());
-            signed.extend_from_slice(&TTL.to_be_bytes());
-            signed.extend_from_slice(&rdlength(&record.data).to_be_bytes());
-            signed.extend_from_slice(&record.data);
-        }
-        let signature = key
+        let mut signature = RecordSignature {
+            covered: kind,
+            algorithm: ALGORITHM,
+            labels,
+            original_ttl: TTL,
+            expiration: since(expiration),
+            inception: since(inception),
+            key_tag: tag,
+            signer: Name::root(),
+            signature: Vec::new(),
+        };
+        let signed = signature
+            .signed(&set)
+            .map_err(failed("writing a set of records in canonical form"))?;
+        signature.signature = key
             .sign(&signed)
             .map_err(failed("signing a set of records"))?;
         records.push(Record {
             text: format!(
                 "{} {ALGORITHM} {labels} {TTL} {} {} {tag} . {}",
-                name_of(kind),
+                presentation::kind(kind),
                 crate::moment::compact(expiration),
                 crate::moment::compact(inception),
-                atomos_cryptography::base64::encode(&signature)
+                atomos_cryptography::base64::encode(&signature.signature)
             ),
             owner,
-            kind: RRSIG,
-            data: [header, signature].concat(),
+            kind: TYPE_RRSIG,
+            data: signature.rdata(),
         });
     }
     Ok(())
 }
 
-/// The types an NSEC says its owner has (RFC 4034, 4.1.2): the first window
-/// of 256, as long as its last type needs.
-fn bitmap(kinds: &[u16]) -> Vec<u8> {
-    let last = kinds.iter().copied().max().unwrap_or(0);
-    let mut map = vec![0u8; usize::from(last / 8) + 1];
-    for kind in kinds {
-        map[usize::from(kind / 8)] |= 0x80 >> (kind % 8);
-    }
-    [vec![0, u8::try_from(map.len()).unwrap_or(u8::MAX)], map].concat()
-}
-
-/// A key's tag, as the records that name it carry it (RFC 4034, appendix B).
-fn key_tag(dnskey: &[u8]) -> u16 {
-    let mut sum: u32 = 0;
-    for (at, byte) in dnskey.iter().enumerate() {
-        sum += if at % 2 == 0 {
-            u32::from(*byte) << 8
-        } else {
-            u32::from(*byte)
-        };
-    }
-    sum += (sum >> 16) & 0xffff;
-    u16::try_from(sum & 0xffff).unwrap_or(u16::MAX)
-}
-
-/// How long a record's data is, as the wire says it.
-fn rdlength(data: &[u8]) -> u16 {
-    u16::try_from(data.len()).unwrap_or(u16::MAX)
-}
-
-/// A type's name, as a zone file writes it.
 /// What the prober holds to as the provider the machine keeps its domain
 /// with (Q-135, Q-170): the terms it is handed -- the domain, how it takes an
 /// update, with the secret the test's copy of the vault holds, and where it
@@ -707,63 +689,29 @@ pub fn provided(
     Ok(Provided { terms, hosts })
 }
 
-fn name_of(kind: u16) -> &'static str {
-    match kind {
-        A => "A",
-        NS => "NS",
-        SOA => "SOA",
-        RRSIG => "RRSIG",
-        NSEC => "NSEC",
-        _ => "DNSKEY",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_cryptography::certificate::{self, Certificate};
     use atomos_cryptography::key::PrivateKey;
-    use atomos_dns::name::Name;
+    use atomos_dns::message::{TYPE_A, TYPE_NSEC, TYPE_RRSIG};
 
     use super::{
-        A, ANCHOR, AUTHORITY_FROM, BOGUS, NSEC, RRSIG, absolute, authority, bitmap, clock_key,
-        key_tag, name, placed, provided, signed, signed_by, signed_naming,
+        ANCHOR, AUTHORITY_FROM, BOGUS, authority, clock_key, name, placed, provided, signed,
+        signed_by, signed_naming,
     };
 
     #[test]
-    fn a_name_is_lower_case_and_written_with_its_final_dot() {
+    fn a_record_s_name_is_read_in_lower_case_and_a_label_too_long_is_refused() {
         let named = name("A.Root-Servers.NET.").expect("a name");
         assert_eq!(named.wire(), b"\x01a\x0croot-servers\x03net\x00");
-        assert_eq!(absolute(&named), "a.root-servers.net.");
-        assert_eq!(absolute(&Name::root()), ".");
         let error = name(&"x".repeat(64)).expect_err("no name");
         assert_eq!(
             error.to_string(),
             "signing the test's world: naming a record failed: a label longer than 63 bytes at \
              byte 0"
         );
-    }
-
-    #[test]
-    fn a_type_bitmap_holds_every_type_named_and_no_other() {
-        // RFC 4034, 4.3's example: A, MX, RRSIG, NSEC and type 1234 -- here
-        // the first window only, as this zone has no type past 255.
-        assert_eq!(
-            bitmap(&[A, 15, RRSIG, NSEC]),
-            [0, 6, 0x40, 0x01, 0, 0, 0, 0x03]
-        );
-    }
-
-    #[test]
-    fn a_key_s_tag_is_rfc_4034_s() {
-        // The root zone's KSK-2017, as IANA publishes it, tag 20326.
-        let public = atomos_cryptography::base64::decode(
-            "AwEAAaz/tAm8yTn4Mfeh5eyI96WSVexTBAvkMgJzkKTOiW1vkIbzxeF3+/4RgWOq7HrxRixHlFlExOLAJr5emLvN7SWXgnLh4+B5xQlNVz8Og8kvArMtNROxVQuCaSnIDdD5LKyWbRd2n9WGe2R8PzgCmr3EgVLrjyBxWezF0jLHwVN8efS3rCj/EWgvIWgb9tarpVUDK/b58Da+sqqls3eNbuv7pr+eoZG+SrDK6nWeL3c6H5Apxz7LjVc1uTIdsIXxuOLYA4/ilBmSVIzuDWfdRUfhHdY6+cn8HFRm+2hM8AnXGXws9555KrUB5qihylGa8subX2Nn6UwNR1AkUTV74bU=",
-        )
-        .expect("base64");
-        let dnskey = [&[1u8, 1, 3, 8][..], &public].concat();
-        assert_eq!(key_tag(&dnskey), 20326);
     }
 
     #[test]
@@ -1108,7 +1056,7 @@ mod tests {
         let served: Vec<&str> = world.zone.lines().collect();
         let broken: Vec<&&str> = served
             .iter()
-            .filter(|line| line.starts_with(&format!("{BOGUS}. {RRSIG} 3600 0001")))
+            .filter(|line| line.starts_with(&format!("{BOGUS}. {TYPE_RRSIG} 3600 0001")))
             .collect();
         assert_eq!(broken.len(), 1, "{}", world.zone);
         let honest = world
@@ -1126,7 +1074,7 @@ mod tests {
         assert!(
             served.iter().any(|line| *line
                 == format!(
-                    "{BOGUS}. {A} 3600 {}",
+                    "{BOGUS}. {TYPE_A} 3600 {}",
                     hex::encode(atomos_config::expectations::world::FORGED.1)
                 )),
             "{}",
@@ -1144,7 +1092,7 @@ mod tests {
         );
         assert!(
             served.iter().any(|line| line
-                .starts_with(&format!("{BOGUS}. {RRSIG} 3600 {NSEC:04x}"))
+                .starts_with(&format!("{BOGUS}. {TYPE_RRSIG} 3600 {TYPE_NSEC:04x}"))
                 && line.ends_with(&honest_nsec)),
             "{}",
             world.zone

@@ -214,5 +214,8 @@ fn answered_nowhere_in_the_view(on: &str, name: &str) -> Breaker {
 /// UDP, as the C library asks, and over TCP only for an answer too long for
 /// it.
 fn dropped_on_the_way(on: &str) -> Breaker {
-    dropped_on_the_way_out(&format!("oifname '\"{on}\"' udp dport 53"))
+    dropped_on_the_way_out(&format!(
+        "oifname '\"{on}\"' udp dport {}",
+        atomos_dns::PORT
+    ))
 }

@@ -41,7 +41,7 @@ use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role};
 /// DHCP is deliberately absent from the cross-network half: it is not routed
 /// at all, by anybody, so "reachable from another network" is not a state it
 /// can be in and a claim about it would be noise.
-const CORE_SERVICES: &[(&str, u16)] = &[("resolver", 53), ("ntp", 123)];
+const CORE_SERVICES: &[(&str, u16)] = &[("resolver", atomos_dns::PORT), ("ntp", 123)];
 
 /// DHCP's server port.
 const DHCP: u16 = 67;
@@ -610,7 +610,7 @@ fn unspoofed(config: &Config) -> Vec<Expectation> {
             check: Check::Unspoofed {
                 network: name.clone(),
                 forged: forged.name.value.clone(),
-                port: Port::tcp(53),
+                port: Port::tcp(atomos_dns::PORT),
             },
         });
     }

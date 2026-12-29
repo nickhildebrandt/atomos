@@ -111,17 +111,16 @@ use crate::text::{self, Text};
 
 /// The port of multicast DNS.
 pub const PORT: u16 = 5353;
-/// Where an mDNS query over IPv4 goes: the group 224.0.0.251, port 5353.
-pub const MULTICAST: SocketAddr =
-    SocketAddr::V4(SocketAddrV4::new(Ipv4Addr::new(224, 0, 0, 251), PORT));
-/// Where an mDNS query over IPv6 goes: the link-local group `ff02::fb`, port
-/// 5353, out of the card a browse names.
-pub const MULTICAST_V6: SocketAddr = SocketAddr::V6(SocketAddrV6::new(
-    Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb),
-    PORT,
-    0,
-    0,
-));
+/// The group multicast DNS is spoken on over IPv4 (RFC 6762 section 3).
+pub const GROUP: Ipv4Addr = Ipv4Addr::new(224, 0, 0, 251);
+/// The group multicast DNS is spoken on over IPv6, of the link's scope (RFC
+/// 6762 section 3).
+pub const GROUP_V6: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb);
+/// Where an mDNS query over IPv4 goes: [`GROUP`], port [`PORT`].
+pub const MULTICAST: SocketAddr = SocketAddr::V4(SocketAddrV4::new(GROUP, PORT));
+/// Where an mDNS query over IPv6 goes: [`GROUP_V6`], port [`PORT`], out of
+/// the card a browse names.
+pub const MULTICAST_V6: SocketAddr = SocketAddr::V6(SocketAddrV6::new(GROUP_V6, PORT, 0, 0));
 /// The window a browse is given where its caller knows no better: a
 /// responder answers a query for a shared record within 20 to 120 ms (RFC
 /// 6762 section 6), and a second and a half leaves room for the follow-up

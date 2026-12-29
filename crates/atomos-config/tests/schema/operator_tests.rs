@@ -180,6 +180,12 @@ fn a_test_from_outside_is_asked_from_somewhere_and_of_somewhere_else() {
             "tests.resolves",
             "not a name",
         ),
+        // A number last: an address's text, which no resolver is asked.
+        (
+            "  - name: x\n    resolves: \"127.1\"\n    from: lan\n",
+            "tests.resolves",
+            "not a name",
+        ),
         (
             "  - name: x\n    resolves: wiki.example.org\n    address: wiki\n    from: lan\n",
             "tests.address",

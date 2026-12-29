@@ -43,7 +43,7 @@ atomos_http_agent::tunnelled	frame_stream_response	-	a forward proxy's answer to
 atomos_http_agent::Client::over	frame_link_response	-	a scanner's answers over IPP over USB, read off a device's interfaces
 atomos_http::server::Receiving::read	read_http_request	-	a client's requests to a server of atomos's, framed by atomos-http's server machine
 atomos_dns::message::read	read_dns_message	-	a DNS answer off the network, read by every resolver of atomos's
-atomos_dns::tcp::read	read_dns_frames	-	DNS answers over TCP, each framed by its length
+atomos_dns::tcp::read	read_dns_frames	ask_dns_exchange	DNS answers over TCP, each framed by its length
 atomos_time::lookup::read	read_server_addresses	-	the DNS answers the time service reads its servers' addresses from
 atomos_feeds::asked::read	read_threat_feeds	-	the DNS answers and the feeds the threat protection reads
 atomos_dhcp::datagram::read	read_dhcp4_datagram	drive_dhcp4_client	a DHCPv4 server's datagram on a link: anybody on the segment; the client's driver hands each message's bytes on as they came

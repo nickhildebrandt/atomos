@@ -130,6 +130,10 @@ atomos-debian = { workspace = true }
 # The alarm service's desktop entry, written by the one writer of the
 # format (decision 0342).
 atomos-desktop-entry = { workspace = true }
+# A served network's names, written into Unbound's `local-data` as a zone
+# file's records by the one writer of DNS's text, and DNS over TLS's port
+# the resolver forwards to (decision 0271).
+atomos-dns = { workspace = true }
 # The settings the dyndns module writes, by the type the program reads them
 # as, where it reads them, and the credential its unit is given: one format
 # and one name each between the module and the program (decision 0367).

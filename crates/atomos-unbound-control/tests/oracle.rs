@@ -11,6 +11,7 @@ use std::path::Path;
 use std::process::{Child, ChildStdin, ChildStdout, Stdio};
 
 use atomos_dns::name::Name;
+use atomos_dns::presentation;
 use atomos_testkit::timeout::Timeout;
 use atomos_unbound_control::command::{self, Command, Data, Record};
 use atomos_unbound_control::reply::Reply;
@@ -187,7 +188,7 @@ fn unbound_answers_each_command_as_it_answers_its_own_client() {
         asked("answered", "address.loaded.example", "A"),
         asked("leased", "lease.test", "A"),
         asked("reversed", "7.2.0.192.in-addr.arpa", "PTR"),
-        asked("escaped", &command::written(&escaped()), "A"),
+        asked("escaped", &presentation::text(&escaped()), "A"),
     ]
     .into_iter()
     .chain(commands.iter().map(replayed))
@@ -317,7 +318,7 @@ fn held_to_unbound_control(commands: &[Command], said: &[String]) {
 /// as the first, records being added or taken away again alike.
 fn expected(command: &Command) -> Reply {
     match command {
-        Command::AuthZoneReload(zone) => match command::written(zone).as_str() {
+        Command::AuthZoneReload(zone) => match presentation::text(zone).as_str() {
             "absent.example" => Reply::Refused("error no auth-zone absent.example\n".to_owned()),
             "broken.example" => Reply::Refused("error failed to read broken.example\n".to_owned()),
             _ => Reply::Done,

@@ -1062,7 +1062,7 @@ fn read_secret(reader: &mut impl std::io::Read) -> Result<Buffer, std::io::Error
 /// all three for nothing.
 fn ours(entry: &str) -> Result<(), Error> {
     use atomos_config::schema::units;
-    if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
+    if atomos_dns::name::is_name(entry, atomos_brake::kept::NAME) {
         return Ok(());
     }
     anyhow::bail!(
