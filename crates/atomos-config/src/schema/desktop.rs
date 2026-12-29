@@ -61,13 +61,30 @@ pub const MANUAL: &str = "/usr/share/doc/atomos/html";
 /// module's, named here for the claims that ask the machine about it.
 pub const SESSION: &str = "atomos-desktop";
 
+/// What a places unit's name holds before its person.
+const PLACES_UNIT_BEFORE: &str = "atomos-session-places-";
+
+/// What a places unit's name holds after its person.
+const PLACES_UNIT_AFTER: &str = ".service";
+
 /// The unit that makes the places of `person`'s home their session sees,
 /// as `person`, holding no right (D-20261226-1659) -- the `storage`
 /// module's, named here for the units that want it and the ceiling that
 /// holds it.
 #[must_use]
 pub fn places_unit(person: &str) -> String {
-    format!("atomos-session-places-{person}.service")
+    format!("{PLACES_UNIT_BEFORE}{person}{PLACES_UNIT_AFTER}")
+}
+
+/// Where in the unit `unit` the person stands whose places it makes
+/// ([`places_unit`] read back), as a byte range of `unit`: `None` for a
+/// unit of another name.
+#[must_use]
+pub fn places_unit_person(unit: &str) -> Option<std::ops::Range<usize>> {
+    let person = unit
+        .strip_prefix(PLACES_UNIT_BEFORE)?
+        .strip_suffix(PLACES_UNIT_AFTER)?;
+    (!person.is_empty()).then(|| PLACES_UNIT_BEFORE.len()..PLACES_UNIT_BEFORE.len() + person.len())
 }
 
 /// The browser's desktop entry, which a desktop session's `text/html` opens
@@ -507,7 +524,7 @@ pub(super) fn validate(path: &str, desktop: &Spanned<Desktop>) -> Result<(), Err
 
 #[cfg(test)]
 mod tests {
-    use super::{pages_of, scans};
+    use super::{pages_of, places_unit, places_unit_person, scans};
 
     #[test]
     fn the_pages_are_the_desktop_part_of_the_table_of_contents_and_nothing_else() {
@@ -549,5 +566,24 @@ mod tests {
         // Not carried until block 02-scanaddress holds its reach.
         assert!(!scans(&desktop));
         assert!(!scans(&config("target: vm\n")));
+    }
+
+    #[test]
+    fn a_places_unit_s_person_is_read_back_where_its_name_holds_it() {
+        // Technique: round trip, with a person whose name the unit's own
+        // words hold, and the names around it. Oracle: `places_unit`.
+        for person in ["ada", "session", "places", "e"] {
+            let unit = places_unit(person);
+            let at = places_unit_person(&unit).expect(person);
+            assert_eq!(&unit[at], person);
+        }
+        for other in [
+            "atomos-session-places-.service",
+            "atomos-session-places-ada",
+            "atomos-session-ada.service",
+            "sshd.service",
+        ] {
+            assert_eq!(places_unit_person(other), None, "{other}");
+        }
     }
 }
