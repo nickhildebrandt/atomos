@@ -2497,7 +2497,7 @@ entered by the block that adds it.
 | M22.410 | amended 2026-12-26 | in force | R7.5 |
 | M3.357 | - | in force | REQ-BUILD-770 |
 | M22.739 | - | in force | REQ-COMPOSITOR-23, R23.18 |
-| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2, REQ-SHELL-191 |
+| M24.47 | amended 2026-12-29 | in force | REQ-SHELL-2, REQ-SHELL-191, REQ-SHELL-362, REQ-SHELL-363, REQ-SHELL-388, REQ-SHELL-395, REQ-SHELL-453, REQ-SHELL-455 |
 | M24.52 | amended 2026-12-29 | in force | REQ-BOOT-241, REQ-BOOT-242, REQ-BOOT-243 |
 
 ## Paragraphs of CONTRIBUTING
