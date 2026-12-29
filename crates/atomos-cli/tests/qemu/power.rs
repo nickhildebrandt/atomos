@@ -11,6 +11,7 @@
 //! M22.73), asked of systemd's own manager over the system bus from the
 //! service's confinement (decision 0327).
 
+use atomos_config::expectations::reading;
 use atomos_test_world::answer::{Answer, Verdict};
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -164,17 +165,18 @@ fn answered_stopped_and_started_again(
     assert_eq!(shown_property(&service, "SubState"), "running", "{service}");
     assert_eq!(shown_property(&service, "NRestarts"), "0", "{service}");
     let first = shown_property(&service, "InvocationID").to_owned();
-    // A run's lines reach the journal by its standard output's stream,
-    // which journald may read after systemd's own lines of the stop:
-    // synced first, every line written before is there (journalctl(1),
-    // --sync).
-    let run = |invocation: &str| {
-        as_root(&format!(
-            "journalctl --sync && journalctl -b -q --no-pager -o cat \
-             -u atomos-power.service --invocation={invocation}"
-        ))
-    };
-    let begun = run(&first);
+    // The run that goes on, read by systemd's lines of it -- its own
+    // `INVOCATION_ID`, which PID 1 writes and never loses -- and by the
+    // program's, its unit's of its main process: never by the run's
+    // invocation as journald names a line's, which a stream journald takes
+    // up once the run has ended does not carry (decision 0256 §1,
+    // measurement 0523). Synced first: every line written before is there
+    // (journalctl(1), --sync).
+    let begun = as_root(&format!(
+        "pid=$(systemctl show atomos-power.service -p MainPID --value) && journalctl --sync \
+         && journalctl -b -q --no-pager -o cat _PID=1 UNIT=atomos-power.service \
+         INVOCATION_ID={first} + _SYSTEMD_UNIT=atomos-power.service _PID=\"$pid\""
+    ));
     println!("READ power: run {first} before the stop\n{begun}");
     let version = as_root("systemctl --version");
     let judged = exit_judged(
@@ -201,6 +203,11 @@ fn answered_stopped_and_started_again(
     println!("READ power: the caller's call\n{answered}");
     assert!(answered.contains("\"profile\""), "{answered}");
 
+    // Where the journal ends before the stop: the run's last lines, which
+    // its program writes on its stream as it ends, are read after it by the
+    // unit, systemd's lines of the stop beside them.
+    let cursor = as_root(&reading::cursor());
+    let cursor = cursor.lines().next().unwrap_or_default().trim();
     as_root("systemctl stop atomos-power.service");
     let stopped = shown("atomos-power.service");
     println!("READ power: run {first} stopped\n{stopped}");
@@ -211,7 +218,10 @@ fn answered_stopped_and_started_again(
         "inactive",
         "{stopped}"
     );
-    let journal = run(&first);
+    let journal = as_root(&format!(
+        "journalctl --sync && journalctl -b -q --no-pager -o cat -u atomos-power.service \
+         --after-cursor='{cursor}'"
+    ));
     println!("READ power: run {first}'s journal\n{journal}");
     match judged {
         ExitJudged::Judged => {
