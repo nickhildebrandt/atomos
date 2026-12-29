@@ -7,6 +7,7 @@
 //! deserializer over a reader, a byte slice or a string, and the functions
 //! that read a whole input with it.
 
+use std::marker::PhantomData;
 use std::result;
 use std::str::FromStr;
 
@@ -163,6 +164,22 @@ impl<'de, R: Read<'de>> Deserializer<R> {
         match self.parse_whitespace()? {
             Some(_) => Err(self.peek_error(ErrorCode::TrailingCharacters)),
             None => Ok(()),
+        }
+    }
+
+    /// Turns the deserializer into an iterator over the JSON texts of its
+    /// input, one after another with white space between them or none --
+    /// a stream such as jq reads (roadmap M24.46): each text deserialized
+    /// as a `T`, and nothing after the first error.
+    pub fn into_stream<T>(self) -> StreamDeserializer<'de, R, T>
+    where
+        T: de::Deserialize<'de>,
+    {
+        StreamDeserializer {
+            de: self,
+            failed: false,
+            output: PhantomData,
+            lifetime: PhantomData,
         }
     }
 
@@ -1989,6 +2006,61 @@ where
     // Make sure the whole stream has been consumed.
     de.end()?;
     Ok(value)
+}
+
+/// The JSON texts of a stream, one after another: what
+/// [`Deserializer::into_stream`] gives. A text that is not an array, an
+/// object or a string must end where white space, a bracket, a brace, a quotation mark,
+/// a comma or a colon begins or the stream ends, so that `12` is never read
+/// as `1` and `2`; after the first error it gives nothing more.
+#[derive(Debug)]
+pub struct StreamDeserializer<'de, R, T> {
+    de: Deserializer<R>,
+    failed: bool,
+    output: PhantomData<T>,
+    lifetime: PhantomData<&'de ()>,
+}
+
+impl<'de, R, T> StreamDeserializer<'de, R, T>
+where
+    R: Read<'de>,
+    T: de::Deserialize<'de>,
+{
+    /// Whether the text just read ends where it may.
+    fn peek_end_of_value(&mut self) -> Result<(), Error> {
+        match self.de.peek()? {
+            Some(b' ' | b'\n' | b'\t' | b'\r' | b'"' | b'[' | b']' | b'{' | b'}' | b',' | b':')
+            | None => Ok(()),
+            Some(_) => Err(self.de.peek_error(ErrorCode::TrailingCharacters)),
+        }
+    }
+}
+
+impl<'de, R, T> Iterator for StreamDeserializer<'de, R, T>
+where
+    R: Read<'de>,
+    T: de::Deserialize<'de>,
+{
+    type Item = Result<T, Error>;
+
+    fn next(&mut self) -> Option<Result<T, Error>> {
+        if self.failed {
+            return None;
+        }
+        let read = match self.de.parse_whitespace() {
+            Ok(None) => return None,
+            Ok(Some(first)) => T::deserialize(&mut self.de).and_then(|value| {
+                if matches!(first, b'[' | b'{' | b'"') {
+                    Ok(value)
+                } else {
+                    self.peek_end_of_value().map(|()| value)
+                }
+            }),
+            Err(error) => Err(error),
+        };
+        self.failed = read.is_err();
+        Some(read)
+    }
 }
 
 /// Deserialize an instance of type `T` from an I/O stream of JSON.
