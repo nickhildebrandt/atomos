@@ -1774,3 +1774,146 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
          /etc/systemd/system/atomos-broken-manager.service && systemctl daemon-reload"
     );
 }
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition -- a
+/// machine with a pool, whose ARC's unit is enforced, and one without.
+/// Oracle: specification (the coordinator's ruling of 2026-12-29 09:55:
+/// "a claim on every image says every profile a unit names is loaded";
+/// the breaker unloads it, the unit stops and its message names it).
+///
+/// Each enforced unit's profile is claimed loaded and enforcing, broken by
+/// taking it away and starting the unit again -- which must fail, the unit
+/// left stopped -- and mended by its loader; and the unit is claimed
+/// ordered after its loader, broken by a copy of the unit without that
+/// order laid above the image's. Its loader is held under its ceiling, and
+/// a machine with no enforced unit claims none of it.
+#[test]
+fn an_enforced_profile_is_claimed_loaded_and_its_unit_after_its_loader() {
+    use atomos_config::expectations::{
+        ENFORCED, PARSER_RUN_BY_LOADERS_ALONE, UNPROFILED, UnitHolding, enforced_on, holding,
+    };
+    let pooled = indoc! {"
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: srv
+                path: /srv
+    "};
+    let expectations = claims(pooled);
+    let enforced = claim(&expectations, "hardening:apparmor/enforced/atomos-zfs-arc");
+    assert_eq!(
+        enforced.check,
+        Check::ProfileEnforced {
+            profile: "atomos-zfs-arc".to_owned()
+        }
+    );
+    assert_eq!(
+        enforced.breaker,
+        Breaker::Commands {
+            breaks: "printf %s atomos-zfs-arc > /sys/kernel/security/apparmor/.remove && \
+                     systemctl stop atomos-zfs-arc.service"
+                .to_owned(),
+            mends: "systemctl restart atomos-profile@atomos-zfs-arc.service && systemctl \
+                    restart atomos-zfs-arc.service"
+                .to_owned(),
+        }
+    );
+    let ordered = claim(
+        &expectations,
+        "hardening:apparmor/loaded_before/atomos-zfs-arc.service",
+    );
+    assert_eq!(
+        ordered.check,
+        Check::CommandOutputContains {
+            argv: [
+                "systemctl",
+                "show",
+                "--property=After",
+                "atomos-zfs-arc.service"
+            ]
+            .map(str::to_owned)
+            .to_vec(),
+            needle: "atomos-profile@atomos-zfs-arc.service".to_owned(),
+        }
+    );
+    let Breaker::Commands { breaks, mends } = &ordered.breaker else {
+        panic!("broken by commands: {:?}", ordered.breaker);
+    };
+    assert!(
+        breaks.contains("grep -vx 'After=atomos-profile@atomos-zfs-arc.service'")
+            && breaks.ends_with("systemctl daemon-reload"),
+        "{breaks}"
+    );
+    assert_eq!(
+        mends,
+        "rm /run/systemd/system.control/atomos-zfs-arc.service && systemctl daemon-reload"
+    );
+    for claim in [enforced, ordered] {
+        assert_eq!(claim.level, Level::Two, "{}", claim.id);
+        assert_eq!(claim.origin, Origin::defaulted("hardening"), "{}", claim.id);
+    }
+    let config =
+        alone(pooled).unwrap_or_else(|error| panic!("accepted:\n{}", atomos_error::said(&error)));
+    assert_eq!(enforced_on(&config), ["atomos-zfs-arc.service"]);
+    assert_eq!(
+        holding(&config, "atomos-profile@atomos-zfs-arc.service"),
+        UnitHolding::Claimed
+    );
+    // No enforced unit is debt.
+    for unit in ENFORCED {
+        assert!(
+            UNPROFILED.iter().all(|row| row.unit != *unit),
+            "{unit} is enforced and a debt row"
+        );
+    }
+    // A machine without a pool runs no enforced unit, and claims none.
+    assert!(claims("").iter().all(
+        |claim| !claim.id.starts_with("hardening:apparmor/enforced/")
+            && !claim.id.starts_with("hardening:apparmor/loaded_before/")
+            && claim.id != PARSER_RUN_BY_LOADERS_ALONE
+    ),);
+}
+
+/// The parser run by the loaders alone (the coordinator's ruling of
+/// 2026-12-29, its third condition): on a machine with an enforced unit,
+/// every directory systemd reads units from is read, a loader's own file
+/// alone passing; broken by a unit of root's that runs the parser.
+#[test]
+fn the_parser_is_claimed_run_by_the_loaders_alone() {
+    use atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE;
+    let expectations = claims(indoc! {"
+        pools:
+          - name: data
+            disks: 2
+            datasets:
+              - name: srv
+                path: /srv
+    "});
+    let parsing = claim(&expectations, PARSER_RUN_BY_LOADERS_ALONE);
+    let Check::CommandSucceeds { argv } = &parsing.check else {
+        panic!("asked by a command: {:?}", parsing.check);
+    };
+    let script = argv.get(2).map_or("", String::as_str);
+    assert_eq!(argv.get(..2), Some(&["sh".to_owned(), "-c".to_owned()][..]));
+    for named in [
+        "for directory in /etc/systemd/system.control /run/systemd/system.control",
+        "/usr/lib/systemd/system /run/systemd/generator.late; do",
+        "found=$(grep -rlF -D skip -- apparmor_parser \"$@\")\n[ $? -le 1 ] || ",
+        "[ \"${file%/*}\" = /etc/systemd/system ] && case \"${file##*/}\" in \
+         atomos-profile@*.service) continue ;; esac",
+    ] {
+        assert!(script.contains(named), "{named}:\n{script}");
+    }
+    let Breaker::Commands { breaks, mends } = &parsing.breaker else {
+        panic!("broken by commands: {:?}", parsing.breaker);
+    };
+    assert!(
+        breaks.contains("ExecStart=/usr/sbin/apparmor_parser --version")
+            && breaks.contains("/etc/systemd/system/atomos-broken-parser.service"),
+        "{breaks}"
+    );
+    assert!(mends.starts_with("rm -f ") && mends.contains("atomos-broken-parser.service"));
+    assert_eq!(parsing.level, Level::Two);
+    assert_eq!(parsing.origin, Origin::defaulted("hardening"));
+}

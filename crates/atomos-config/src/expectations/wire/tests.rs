@@ -1607,6 +1607,17 @@ fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash
     );
 }
 
+/// Verifies: STD-SEC-38, M4.9. Technique: example. Oracle: specification.
+#[test]
+fn a_profile_s_claim_names_the_profile_alone() {
+    assert!(
+        write(&[claim(Check::ProfileEnforced {
+            profile: "atomos-zfs-arc".to_owned(),
+        })])
+        .ends_with("\tprofile-enforced\tatomos-zfs-arc\n")
+    );
+}
+
 #[test]
 fn a_mount_option_claim_names_the_place_the_file_system_and_the_option() {
     assert!(
@@ -1974,6 +1985,9 @@ fn asked_of_a_command() -> Vec<Check> {
             needle: String::new(),
         },
         Check::NothingDenied,
+        Check::ProfileEnforced {
+            profile: String::new(),
+        },
     ]
 }
 

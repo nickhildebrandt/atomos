@@ -227,6 +227,13 @@ pub enum Root {
     /// sshd, which reads it, is, and the keyring is handed it over its
     /// socket. No capability.
     HostKeyMaking,
+    /// What loads a system service's `AppArmor` profile into the kernel
+    /// before the service starts (roadmap M4.9): `AppArmor`'s parser, which
+    /// compiles the profile for the running kernel and hands it to the
+    /// kernel's policy, which takes it from a process holding
+    /// `CAP_MAC_ADMIN` alone. It runs once to its end at every start, holds
+    /// that one capability and opens no socket.
+    Policy,
 }
 
 impl Root {
@@ -273,7 +280,8 @@ impl Root {
             | Self::ClusterAuthorities
             | Self::Power
             | Self::Install
-            | Self::VaultOpened => None,
+            | Self::VaultOpened
+            | Self::Policy => None,
         }
     }
 
@@ -331,7 +339,8 @@ impl Root {
             | Self::ClusterAuthorities
             | Self::ContainerHost
             | Self::Install
-            | Self::VaultOpened => false,
+            | Self::VaultOpened
+            | Self::Policy => false,
         }
     }
 
@@ -383,7 +392,8 @@ impl Root {
             | Self::NetworkManager
             | Self::DiskHealth
             | Self::PoolEvents
-            | Self::HostKeyMaking => None,
+            | Self::HostKeyMaking
+            | Self::Policy => None,
         }
     }
 
@@ -422,7 +432,8 @@ impl Root {
             | Self::NetworkManager
             | Self::DiskHealth
             | Self::PoolEvents
-            | Self::HostKeyMaking => None,
+            | Self::HostKeyMaking
+            | Self::Policy => None,
         }
     }
 
@@ -515,6 +526,10 @@ impl Root {
             Self::HostKeyMaking => {
                 "makes the machine's SSH host key in /etc/ssh, which is root's, as sshd, which \
                  reads it, is"
+            }
+            Self::Policy => {
+                "loads a service's AppArmor profile into the kernel's policy, root's alone to \
+                 write with CAP_MAC_ADMIN, before the service starts under it"
             }
         }
     }

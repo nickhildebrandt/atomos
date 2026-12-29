@@ -80,25 +80,10 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
         .or_else(|| unsayable_own_home(service))
         .or_else(|| unsayable_starts(service))
         .or_else(|| a_nul_in_its_commands(service))
+        .or_else(|| super::profile::unsayable(service))
+        .or_else(|| unsayable_environment(service))
     {
         return Some(problem);
-    }
-    for (name, value) in &service.program.environment {
-        let mut characters = name.chars();
-        let first = characters.next();
-        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
-            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
-        {
-            return Some(format!(
-                "the environment variable {name:?} is not a name systemd sets: letters, \
-                 digits and `_`, not starting with a digit"
-            ));
-        }
-        if value.contains('\0') {
-            return Some(format!(
-                "the value of {name} holds a NUL byte, where an environment variable ends"
-            ));
-        }
     }
     if let Some(directory) = &service.program.working_directory
         && (directory.contains(char::is_control) || directory.trim() != directory)
@@ -164,6 +149,30 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
             .iter()
             .map(|(name, source)| (name.as_str(), source.as_str())),
     )
+}
+
+/// Why `service`'s environment cannot be written, if it cannot: a name
+/// systemd does not set, or a value that holds a NUL byte, where an
+/// environment variable ends.
+fn unsayable_environment(service: &Service) -> Option<String> {
+    for (name, value) in &service.program.environment {
+        let mut characters = name.chars();
+        let first = characters.next();
+        if !first.is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+            || !characters.all(|c| c.is_ascii_alphanumeric() || c == '_')
+        {
+            return Some(format!(
+                "the environment variable {name:?} is not a name systemd sets: letters, \
+                 digits and `_`, not starting with a digit"
+            ));
+        }
+        if value.contains('\0') {
+            return Some(format!(
+                "the value of {name} holds a NUL byte, where an environment variable ends"
+            ));
+        }
+    }
+    None
 }
 
 /// Why `service`'s program, which opens beneath a directory, cannot have

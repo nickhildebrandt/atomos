@@ -363,6 +363,7 @@ which a module runs through the image's preset (`presets::enable`) as their
 | `atomos-pool-room-data.service` | the machine's | storage | by its timer |  |
 | `atomos-pool-room-system.service` | the machine's | storage | by its timer |  |
 | `atomos-power.service` | the machine's | sleep | at every boot, `multi-user.target`; by its socket | the power profile is held, and an empty battery powers the machine off, whether or not a person asks anything of it |
+| `atomos-profile@atomos-zfs-arc.service` | the machine's | storage | when another unit or a program asks for it |  |
 | `atomos-realtime.service` | the machine's | desktop | when another unit or a program asks for it |  |
 | `atomos-reflect@mdns.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |
 | `atomos-reflect@ssdp.service` | the machine's | reflect | at every boot, `multi-user.target` | what it reflects between the networks comes at any time, which nothing asks for |

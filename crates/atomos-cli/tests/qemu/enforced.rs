@@ -1,0 +1,536 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A system service's `AppArmor` profile enforced (roadmap M4.9; decision
+//! 0323 as amended 2026-12-29; the coordinator's ruling of 2026-12-29 on
+//! block apparmorenforced): the image carries the profile, `AppArmor`'s
+//! parser and the ABI the profile names, and a loader of its own runs the
+//! parser on the profile before the service, which names it by
+//! `AppArmorProfile=` without `-` -- systemd refuses to start the service
+//! where the profile is not loaded, rather than starting it unconfined. On
+//! a pooled machine, the ARC's sizing unit: started under its profile in
+//! enforce mode, nothing refused, and each claim of the way broken and
+//! mended on the daemon's line; a profile that does not compile fails its
+//! loader, and the service is never started; and a version on trial whose
+//! profile refuses its own service falls back to the version before.
+
+#![expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use atomos_test_image::fitting::Laid;
+use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::booted::tail;
+use crate::acceptance::pooled::{
+    as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
+};
+use crate::acceptance::slots::{
+    Braking, Laying, Started, after_the_last, until_said, updated_braked,
+};
+use crate::acceptance::slotted::KEEPING;
+use crate::acceptance::vm::root_logs_in;
+
+/// The unit whose profile is enforced: the ARC's sizing, on every machine
+/// with a pool.
+const UNIT: &str = atomos_config::schema::storage::ARC_UNIT;
+
+/// Where the profiles lie.
+const PROFILES: &str = "/etc/apparmor.d";
+
+/// `AppArmor`'s parser in the image, where Debian's package puts it.
+const PARSER: &str = "/usr/sbin/apparmor_parser";
+
+/// The profile of [`UNIT`], named as the unit is.
+fn profile() -> &'static str {
+    UNIT.trim_end_matches(".service")
+}
+
+/// The unit that loads it.
+fn loader() -> String {
+    atomos_config::expectations::profile_loader_unit(UNIT)
+}
+
+/// The status systemd gives a unit's process that ends before its program
+/// because its profile could not be changed to (`EXIT_APPARMOR_PROFILE`,
+/// systemd's `exec_invoke`): `status=231/APPARMOR`.
+const EXIT_APPARMOR_PROFILE: &str = "231";
+
+/// Why the machine whose unit is started without its profile is judged at
+/// its end by its journal: the kernel's record of that refusal comes as
+/// systemd's line of the start is half written on the console, and
+/// continues it, never a line the judge can take for the kernel's.
+const BY_THE_JOURNAL: &str = "a start refused for want of its profile, whose kernel record \
+                              the console shows inside systemd's line of that start";
+
+/// Why the machine whose version on trial refuses its own service is
+/// judged by its journal: the kernel's records of the refusals it provokes
+/// come as systemd's lines of that service's start are half written on the
+/// console, never a line the judge can take for the kernel's, and the
+/// journal keeps each on a line of its own over every boot.
+const PROVOKED_BY_THE_JOURNAL: &str = "a service refused by its own profile, whose kernel records \
+                                       the console shows inside systemd's lines of its starts";
+
+/// The claims of the way, each asked of the machine and broken on the
+/// daemon's line.
+fn claims() -> [String; 3] {
+    [
+        format!("hardening:apparmor/enforced/{}", profile()),
+        format!("hardening:apparmor/loaded_before/{UNIT}"),
+        atomos_config::expectations::PARSER_RUN_BY_LOADERS_ALONE.to_owned(),
+    ]
+}
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: scenario. Oracle:
+/// the kernel's policy and systemd's word.
+///
+/// A pooled machine: every claim it makes about itself held, the way's
+/// among them; its profile listed by the kernel in enforce mode, its unit
+/// started under it, after its loader, which ran the parser once; the
+/// parser root's, and named by no unit but the loader; no refusal of
+/// `AppArmor`'s in the boot's journal. Each claim of the way broken on the
+/// daemon's line -- the profile taken away and the unit stopped, the
+/// daemon naming the profile, and a start of the unit then refused by
+/// systemd (`status=231/APPARMOR`); the order taken away; a unit that runs
+/// the parser -- failing while broken, and holding again once mended. What
+/// the loader took is said.
+#[test]
+fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_break_by_name() {
+    let at = workspace();
+    let (mut machine, port, root, said) = booted_on_its_pool(&at);
+    machine.judged_by_its_journal(BY_THE_JOURNAL);
+    for claim in claims() {
+        assert!(
+            said.contains(&format!("TESTD ok {claim} ")),
+            "{claim} was not held at the start:\n{}",
+            tail(&said)
+        );
+    }
+    held_under_its_profile(port, &root);
+
+    let patience = Timeout::Answer.duration();
+    for claim in claims() {
+        let broke = machine.broke(&claim, patience);
+        assert_eq!(broke.trim_end(), format!("TESTD broke {claim}"));
+        let asked = machine.asked_once(&claim, patience);
+        assert!(
+            asked.starts_with(&format!("TESTD failed {claim} [")),
+            "it did not fail while broken:\n{asked}"
+        );
+        if claim.starts_with("hardening:apparmor/enforced/") {
+            // Taken away, the profile is named by the daemon's answer, and
+            // systemd refuses to start the unit without it: never
+            // unconfined. The kernel records that refusal of the start --
+            // of the unconfined manager's change to a profile it does not
+            // know -- only at times: excused, never wanted.
+            assert!(asked.contains(profile()), "{asked}");
+            machine.excusing(atomos_test_world::refusal::Provoked::of(
+                "unconfined",
+                "change_onexec",
+                profile(),
+            ));
+            let started = as_root(
+                port,
+                &root,
+                &format!("! systemctl start {UNIT} && ! systemctl is-active --quiet {UNIT}"),
+            );
+            // As the manager holds it, not its journal, which reads the
+            // line of the exit only once journald has taken it.
+            let refused = properties_of((port, &root), UNIT, &["Result", "ExecMainStatus"]);
+            assert_eq!(
+                (
+                    refused["Result"].as_str(),
+                    refused["ExecMainStatus"].as_str()
+                ),
+                ("exit-code", EXIT_APPARMOR_PROFILE),
+                "systemd did not refuse the unit for its profile: {refused:?}\n{started}"
+            );
+        }
+        let mended = machine.mended(&claim, patience);
+        assert_eq!(mended.trim_end(), format!("TESTD mended {claim}"));
+        let asked = machine.asked_once(&claim, patience);
+        assert!(
+            asked.starts_with(&format!("TESTD ok {claim} [")),
+            "it did not hold once mended:\n{asked}"
+        );
+    }
+    let after = as_root(
+        port,
+        &root,
+        &format!(
+            "grep -F '{} (' /sys/kernel/security/apparmor/profiles; \
+             systemctl show --property=ActiveState {UNIT}",
+            profile()
+        ),
+    );
+    assert_eq!(
+        after.lines().collect::<Vec<_>>(),
+        [
+            format!("{} (enforce)", profile()).as_str(),
+            "ActiveState=active"
+        ],
+        "not as it was once mended:\n{after}"
+    );
+    drop(machine);
+}
+
+/// What the pooled machine reached through `port` as root by `root`'s key
+/// shows of its enforced unit at its start: the profile listed by the
+/// kernel in enforce mode, the unit started under it, its loader run once
+/// and what it took said, the parser root's, and no refusal of
+/// `AppArmor`'s in the boot's journal.
+fn held_under_its_profile(port: u16, root: &std::path::Path) {
+    let loader = loader();
+    let listed = as_root(
+        port,
+        root,
+        &format!(
+            "grep -F '{} (' /sys/kernel/security/apparmor/profiles",
+            profile()
+        ),
+    );
+    assert_eq!(
+        listed.trim_end(),
+        format!("{} (enforce)", profile()),
+        "the profile is not enforced"
+    );
+    let unit = properties_of(
+        (port, root),
+        UNIT,
+        &["ActiveState", "Result", "AppArmorProfile"],
+    );
+    assert_eq!(
+        (
+            unit["ActiveState"].as_str(),
+            unit["Result"].as_str(),
+            unit["AppArmorProfile"].as_str()
+        ),
+        ("active", "success", profile()),
+        "{UNIT} did not run under its profile: {unit:?}"
+    );
+    let ran = properties_of(
+        (port, root),
+        &loader,
+        &[
+            "ActiveState",
+            "Result",
+            "ExecMainStartTimestampMonotonic",
+            "ExecMainExitTimestampMonotonic",
+        ],
+    );
+    assert_eq!(
+        (ran["ActiveState"].as_str(), ran["Result"].as_str()),
+        ("active", "success"),
+        "{loader} did not load it: {ran:?}"
+    );
+    let at_monotonic = |key: &str| {
+        ran[key]
+            .parse::<u64>()
+            .unwrap_or_else(|why| panic!("{key}: {why}: {ran:?}"))
+    };
+    eprintln!(
+        "the loader ran {} us",
+        at_monotonic("ExecMainExitTimestampMonotonic")
+            .saturating_sub(at_monotonic("ExecMainStartTimestampMonotonic")),
+    );
+    let parser = as_root(port, root, &format!("stat -c '%U %G %a' {PARSER}"));
+    assert_eq!(
+        parser.trim_end(),
+        "root root 755",
+        "the parser is not root's"
+    );
+    let denied = as_root(
+        port,
+        root,
+        "journalctl --boot --no-pager --output=cat | grep -F 'apparmor=\"DENIED\"' || true",
+    );
+    assert!(
+        denied.trim().is_empty(),
+        "AppArmor refused something in the boot:\n{denied}"
+    );
+}
+
+/// What systemd shows of `unit`'s `properties` on the machine reached
+/// through `port` as root by `root`'s key, by name: `systemctl show` says
+/// them in an order of its own.
+fn properties_of(
+    (port, root): (u16, &std::path::Path),
+    unit: &str,
+    properties: &[&str],
+) -> std::collections::BTreeMap<String, String> {
+    let asked = properties.join(" --property=");
+    let said = as_root(
+        port,
+        root,
+        &format!("systemctl show --property={asked} {unit}"),
+    );
+    let shown: std::collections::BTreeMap<String, String> = said
+        .lines()
+        .filter_map(|line| line.split_once('='))
+        .map(|(key, value)| (key.to_owned(), value.to_owned()))
+        .collect();
+    for property in properties {
+        assert!(
+            shown.contains_key(*property),
+            "{unit}: no {property}:\n{said}"
+        );
+    }
+    shown
+}
+
+/// The profile of [`UNIT`] spoiled so that the parser refuses it: a rule
+/// no grammar of `AppArmor`'s has.
+fn uncompiled() -> Vec<u8> {
+    format!(
+        "abi <abi/4.0>,\n\nprofile \"{}\" {{\n  this is no rule,\n}}\n",
+        profile()
+    )
+    .into_bytes()
+}
+
+/// Verifies: STD-SEC-77, M4.9. Technique: fault-injection. Oracle:
+/// systemd's word and the parser's.
+///
+/// The pooled machine with its profile spoiled, so that the parser refuses
+/// it: its loader fails, naming the profile's file, and the unit it
+/// confines is never started -- not unconfined, not at all -- its claim
+/// failing, naming the profile.
+#[test]
+fn a_profile_that_does_not_compile_fails_its_loader_and_its_service_never_starts() {
+    let at = workspace();
+    let spoiled =
+        [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, uncompiled()).expect("a place")];
+    let own = pooled_built_laying(&at, &spoiled);
+    let (machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let root = at.join("keys/ssh-root");
+    root_logs_in(&machine, port, &root);
+    let enforced = format!("hardening:apparmor/enforced/{}", profile());
+    assert!(
+        said.contains(&format!("TESTD failed {enforced} [")),
+        "{enforced} did not fail:\n{}",
+        tail(&said)
+    );
+    let loader = loader();
+    let ran = properties_of((port, &root), &loader, &["ActiveState", "Result"]);
+    assert_eq!(
+        (ran["ActiveState"].as_str(), ran["Result"].as_str()),
+        ("failed", "exit-code"),
+        "the loader did not fail: {ran:?}"
+    );
+    let unit = properties_of(
+        (port, &root),
+        UNIT,
+        &["ActiveState", "ExecMainStartTimestampMonotonic"],
+    );
+    assert_eq!(
+        (
+            unit["ActiveState"].as_str(),
+            unit["ExecMainStartTimestampMonotonic"].as_str()
+        ),
+        ("inactive", "0"),
+        "{UNIT} was started: {unit:?}"
+    );
+    let journal = as_root(
+        port,
+        &root,
+        &format!("journalctl --boot --no-pager --output=cat --unit={loader}"),
+    );
+    eprintln!("{loader}:\n{journal}");
+    assert!(
+        journal.contains(&format!("{PROFILES}/{}", profile())),
+        "the parser did not name the profile:\n{journal}"
+    );
+    drop(machine);
+}
+
+/// The profile of [`UNIT`] as a version whose trace lacks the row of what
+/// the service reads would carry it: its program and its libraries, and
+/// not the share it is to hold the ARC to.
+fn refusing() -> Vec<u8> {
+    format!(
+        "abi <abi/4.0>,\n\n\
+         profile \"{}\" {{\n\
+         \x20 /etc/ld.so.cache r,\n\
+         \x20 /usr/lib/x86_64-linux-gnu/** mr,\n\
+         \x20 /dev/null rw,\n\
+         \x20 network unix stream,\n\
+         \x20 /usr/lib/atomos/atomos-pools mr,\n\
+         }}\n",
+        profile()
+    )
+    .into_bytes()
+}
+
+/// The line the updater says as a version on trial whose boot did not
+/// complete starts the machine again.
+const STARTED_AGAIN: &str = "[trial-fall-back] the version that runs is on trial, and its boot \
+                             did not complete: the machine starts again, a try counted off";
+
+/// Verifies: STD-SEC-77, M4.9, decisions 0061 and 0098. Technique:
+/// fault-injection. Oracle: the console and the publication's word.
+///
+/// A pooled machine pushed a version whose profile refuses its own service
+/// -- the share it reads -- loaded and enforced: the service fails in each
+/// of the version's three tries, its boot never completes, and the machine
+/// falls back to the version before, which comes up; the publication says
+/// it fell back.
+#[test]
+fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
+    let at = workspace();
+    let spoiled =
+        [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, refusing()).expect("a place")];
+    let update = updated_braked(
+        &at,
+        (&KEEPING, Laying::ByTheInstaller),
+        &Braking {
+            laid: &spoiled,
+            ..Braking::default()
+        },
+    );
+    let Started { mut machine, port } = update.started(&at);
+    // The version pushed's profile refuses its service: those refusals are
+    // what the test provokes, and are wanted.
+    machine.provoking(profile());
+    machine.judged_by_its_journal(PROVOKED_BY_THE_JOURNAL);
+    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let publishing = update.publishing(port);
+    let before = format!("atomos-init: the version is {}", update.before);
+    let after = format!("atomos-init: the version is {}", update.after);
+    let said = plain(&machine.waiting_for(
+        &format!("{STARTED_AGAIN:?} three times, then {before:?} and its summary"),
+        Timeout::Scenario.duration() * 3,
+        |said| {
+            let said = plain(said);
+            said.matches(STARTED_AGAIN).count() >= 3
+                && after_the_last(&said, STARTED_AGAIN).contains(&before)
+                && after_the_last(&said, &before).contains("TESTD summary")
+        },
+    ));
+    for line in said.lines().filter(|line| {
+        line.contains(UNIT) || line.contains("trial-fall-back") || line.contains("atomos-init:")
+    }) {
+        eprintln!("serial: {}", line.trim_end());
+    }
+    assert_eq!(
+        said.matches(&after).count(),
+        3,
+        "the version pushed was not tried three times:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains(&format!("Failed to start {UNIT}")),
+        "its service did not fail:\n{}",
+        tail(&said)
+    );
+    // Refused by its profile: the share it reads.
+    assert!(
+        said.lines().any(|line| line.contains("apparmor=\"DENIED\"")
+            && line.contains(&format!("profile=\"{}\"", profile()))
+            && line.contains("name=\"/etc/atomos/zfs-arc-share\"")),
+        "its profile did not refuse it the share:\n{}",
+        tail(&said)
+    );
+    let came_up = after_the_last(&said, &before);
+    assert!(
+        came_up.contains(&format!(
+            "TESTD ok hardening:apparmor/enforced/{} ",
+            profile()
+        )),
+        "the version before did not come up with its profile:\n{}",
+        tail(came_up)
+    );
+    let (published, publication) = publishing.ended(Timeout::Scenario);
+    assert!(!published, "{publication}");
+    assert!(
+        publication.contains(&format!("fell back to {}", update.before)),
+        "{publication}"
+    );
+    drop(machine);
+}
+
+/// How many boots of each way the measurement takes, in turn.
+const PAIRS: usize = 3;
+
+/// What the measurement lays for a boot with nothing enforced: the loader
+/// running nothing, and the unit naming no profile -- the same units, the
+/// same order, the parser's work alone taken out.
+fn unenforced() -> Vec<Laid> {
+    vec![
+        Laid::file(
+            &format!("/etc/systemd/system/{}.d/50-atomos-measured.conf", loader()),
+            0o644,
+            b"[Service]\nExecStart=\nExecStart=/bin/true\n".to_vec(),
+        )
+        .expect("a place"),
+        Laid::file(
+            &format!("/etc/systemd/system/{UNIT}.d/50-atomos-measured.conf"),
+            0o644,
+            b"[Service]\nAppArmorProfile=\n".to_vec(),
+        )
+        .expect("a place"),
+    ]
+}
+
+/// Measures: what loading the enforced profile costs the boot (the
+/// coordinator's ruling of 2026-12-29, its fourth condition: with its
+/// profile it must not be on the critical path measurably). Technique:
+/// paired boots of one build, in turn as built and with the loader's work
+/// taken out ([`unenforced`]). Printed as `MEASURED enforced`: the way, the
+/// loader's run, when the unit, the local file systems and the machine's
+/// start were reached, in microseconds of the boot.
+#[test]
+#[ignore = "a measurement: run it with --ignored when what the enforced profiles' loading costs a boot is asked again (roadmap M4.9)"]
+fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
+    let at = workspace();
+    let own = crate::acceptance::pooled::pooled_built(&at);
+    let configuration = at.join("pooled.atomos.yaml");
+    let unenforced = unenforced();
+    let loader = loader();
+    for pair in 0..PAIRS {
+        for (way, laid) in [("enforced", &[][..]), ("unenforced", &unenforced[..])] {
+            crate::acceptance::building::laying(&at, &configuration, laid);
+            let (mut machine, port) = pooled_started_as(&at, &at, &own, (None, &[]));
+            let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+            // Enforced where it is meant to be: the boots compared differ
+            // in the parser's work.
+            let enforced = format!("TESTD ok hardening:apparmor/enforced/{} ", profile());
+            assert_eq!(
+                said.contains(&enforced),
+                way == "enforced",
+                "{way}:\n{}",
+                tail(&said)
+            );
+            let root = at.join("keys/ssh-root");
+            root_logs_in(&machine, port, &root);
+            let ran = properties_of(
+                (port, &root),
+                &loader,
+                &[
+                    "ExecMainStartTimestampMonotonic",
+                    "ExecMainExitTimestampMonotonic",
+                ],
+            );
+            let reached = |unit: &str| {
+                properties_of(
+                    (port, &root),
+                    unit,
+                    &["ActiveEnterTimestampMonotonic"],
+                )["ActiveEnterTimestampMonotonic"]
+                    .clone()
+            };
+            eprintln!(
+                "MEASURED enforced {way} {pair} loader {} {} unit {} local-fs {} multi-user {}",
+                ran["ExecMainStartTimestampMonotonic"],
+                ran["ExecMainExitTimestampMonotonic"],
+                reached(UNIT),
+                reached("local-fs.target"),
+                reached("multi-user.target"),
+            );
+            machine
+                .power_off(Timeout::Boot.duration())
+                .unwrap_or_else(|why| panic!("{why}"));
+        }
+    }
+}

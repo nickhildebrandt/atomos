@@ -17,16 +17,16 @@ profile "atomos-ingress" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-ingress mr,
   # ReadWritePaths=/run/atomos-ingress/bpf
-  /run/atomos-ingress/bpf rwk,
-  /run/atomos-ingress/bpf/ rwk,
-  /run/atomos-ingress/bpf/** rwk,
+  /run/atomos-ingress/bpf rwkl,
+  /run/atomos-ingress/bpf/ rwkl,
+  /run/atomos-ingress/bpf/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=net_admin bpf
@@ -65,11 +65,11 @@ profile "atomos-ingress-assessment" {
   /run/atomos-ingress/bpf/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none
@@ -106,19 +106,19 @@ profile "atomos-ingress@lab" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-ingress mr,
   # RuntimeDirectory=atomos-ingress/protected/lab
-  /run/atomos-ingress/protected/lab/ rwk,
-  /run/atomos-ingress/protected/lab/** rwk,
+  /run/atomos-ingress/protected/lab/ rwkl,
+  /run/atomos-ingress/protected/lab/** rwkl,
   # ReadWritePaths=/run/atomos-ingress/bpf
-  /run/atomos-ingress/bpf rwk,
-  /run/atomos-ingress/bpf/ rwk,
-  /run/atomos-ingress/bpf/** rwk,
+  /run/atomos-ingress/bpf rwkl,
+  /run/atomos-ingress/bpf/ rwkl,
+  /run/atomos-ingress/bpf/** rwkl,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # CapabilityBoundingSet=net_admin bpf

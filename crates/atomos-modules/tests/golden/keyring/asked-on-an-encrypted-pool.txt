@@ -22,11 +22,11 @@ profile "atomos-ask-password-serial" {
   /run/systemd/ask-password/** r,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/ttyS0 rw
   /dev/ttyS0 rw,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
@@ -63,22 +63,22 @@ profile "atomos-early-unlock" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-keyring mr,
   # RuntimeDirectory=atomos-early
-  /run/atomos-early/ rwk,
-  /run/atomos-early/** rwk,
+  /run/atomos-early/ rwkl,
+  /run/atomos-early/** rwkl,
   # BindPaths (its own /run)=/run/systemd/ask-password
-  /run/systemd/ask-password rwk,
-  /run/systemd/ask-password/ rwk,
-  /run/systemd/ask-password/** rwk,
+  /run/systemd/ask-password rwkl,
+  /run/systemd/ask-password/ rwkl,
+  /run/systemd/ask-password/** rwkl,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
   /proc/ r,
   /proc/[0-9]*/** r,
@@ -112,16 +112,16 @@ profile "atomos-keyring" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-keyring mr,
   # RuntimeDirectory=atomos-keyring
-  /run/atomos-keyring/ rwk,
-  /run/atomos-keyring/** rwk,
+  /run/atomos-keyring/ rwkl,
+  /run/atomos-keyring/** rwkl,
   # ReadWritePaths=/var/lib/atomos-keyring/vault
-  /var/lib/atomos-keyring/vault rwk,
-  /var/lib/atomos-keyring/vault/ rwk,
-  /var/lib/atomos-keyring/vault/** rwk,
+  /var/lib/atomos-keyring/vault rwkl,
+  /var/lib/atomos-keyring/vault/ rwkl,
+  /var/lib/atomos-keyring/vault/** rwkl,
   # BindPaths (its own /run)=/run/systemd/ask-password
-  /run/systemd/ask-password rwk,
-  /run/systemd/ask-password/ rwk,
-  /run/systemd/ask-password/** rwk,
+  /run/systemd/ask-password rwkl,
+  /run/systemd/ask-password/ rwkl,
+  /run/systemd/ask-password/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/atomos-early
   /run/atomos-early r,
   /run/atomos-early/ r,
@@ -131,11 +131,11 @@ profile "atomos-keyring" {
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
   /proc/ r,
   /proc/[0-9]*/** r,
@@ -178,11 +178,11 @@ profile "atomos-vault-opened" {
   /usr/lib/atomos/atomos-keyring mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none

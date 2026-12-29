@@ -16,9 +16,9 @@ mod common;
 use std::num::NonZeroU8;
 
 use atomos_program_manifest::{
-    ABI, Access, AddressFamily, Capability, Class, Command, Device, Exception, Grant, Handed, Kind,
-    Mounting, Network, Observed, PersonBus, PersonsOwn, Pids, Profile, ProgramManifest, Root, Rule,
-    Screen, Session, Shown, Slice, SocketType, User,
+    ABI, Access, AddressFamily, Capability, Class, Command, Device, Enforcement, Exception, Grant,
+    Handed, Kind, Mounting, Network, Observed, PersonBus, PersonsOwn, Pids, Preserved, Profile,
+    ProgramManifest, Root, Rule, Screen, Session, Shown, Slice, SocketType, User,
 };
 
 use common::plain;
@@ -71,19 +71,19 @@ fn a_program_that_asks_for_nothing_gets_what_every_program_needs_and_nothing_els
             &Rule::File {
                 owner: true,
                 path: "/tmp/**".to_owned(),
-                access: Access::WriteLock,
+                access: Access::Own,
             },
             &file("/var/tmp/", Access::Read),
             &Rule::File {
                 owner: true,
                 path: "/var/tmp/**".to_owned(),
-                access: Access::WriteLock,
+                access: Access::Own,
             },
             &file("/dev/shm/", Access::Read),
             &Rule::File {
                 owner: true,
                 path: "/dev/shm/**".to_owned(),
-                access: Access::WriteLock,
+                access: Access::Own,
             },
             &Rule::File {
                 owner: true,
@@ -188,15 +188,15 @@ fn a_user_of_the_moment_s_state_is_under_var_lib_private_and_an_account_s_under_
     assert_eq!(
         grant(&dynamic, "StateDirectory=thing"),
         [
-            file("/var/lib/private/thing/", Access::WriteLock),
-            file("/var/lib/private/thing/**", Access::WriteLock),
+            file("/var/lib/private/thing/", Access::Own),
+            file("/var/lib/private/thing/**", Access::Own),
         ]
     );
     assert_eq!(
         grant(&dynamic, "RuntimeDirectory=thing"),
         [
-            file("/run/thing/", Access::WriteLock),
-            file("/run/thing/**", Access::WriteLock),
+            file("/run/thing/", Access::Own),
+            file("/run/thing/**", Access::Own),
         ]
     );
     assert_eq!(
@@ -206,12 +206,40 @@ fn a_user_of_the_moment_s_state_is_under_var_lib_private_and_an_account_s_under_
             file("/etc/thing/**", Access::Read),
         ]
     );
+    // A runtime directory that outlives a run of a user of the moment is
+    // under /run/private, as its state is (systemd's
+    // `exec_directory_is_private`); one gone with each run is where it is.
+    for (preserved, root) in [
+        (Preserved::Restart, "/run/private/thing"),
+        (Preserved::Yes, "/run/private/thing"),
+        (Preserved::No, "/run/thing"),
+    ] {
+        program.directories.runtime_preserved = preserved;
+        assert_eq!(
+            grant(&profile_of(&program), "RuntimeDirectory=thing"),
+            [
+                file(&format!("{root}/"), Access::Own),
+                file(&format!("{root}/**"), Access::Own),
+            ],
+            "{preserved:?}"
+        );
+    }
     program.user = User::Fixed("atomos-thing".to_owned());
     assert_eq!(
         grant(&profile_of(&program), "StateDirectory=thing"),
         [
-            file("/var/lib/thing/", Access::WriteLock),
-            file("/var/lib/thing/**", Access::WriteLock),
+            file("/var/lib/thing/", Access::Own),
+            file("/var/lib/thing/**", Access::Own),
+        ]
+    );
+    // An account's runtime directory is never another uid's: where it is,
+    // kept or not.
+    program.directories.runtime_preserved = Preserved::Restart;
+    assert_eq!(
+        grant(&profile_of(&program), "RuntimeDirectory=thing"),
+        [
+            file("/run/thing/", Access::Own),
+            file("/run/thing/**", Access::Own),
         ]
     );
 }
@@ -238,12 +266,12 @@ fn a_writable_or_readable_path_is_the_path_and_what_lies_beneath_it_said_without
     assert_eq!(
         grant(&profile, "ReadWritePaths="),
         [
-            file("/efi", Access::WriteLock),
-            file("/efi/", Access::WriteLock),
-            file("/efi/**", Access::WriteLock),
-            file("/var/lib/other", Access::WriteLock),
-            file("/var/lib/other/", Access::WriteLock),
-            file("/var/lib/other/**", Access::WriteLock),
+            file("/efi", Access::Own),
+            file("/efi/", Access::Own),
+            file("/efi/**", Access::Own),
+            file("/var/lib/other", Access::Own),
+            file("/var/lib/other/", Access::Own),
+            file("/var/lib/other/**", Access::Own),
         ]
     );
     assert_eq!(
@@ -267,9 +295,9 @@ fn a_writable_or_readable_path_is_the_path_and_what_lies_beneath_it_said_without
     assert_eq!(
         grant(&profile, "BindPaths (its own /run)="),
         [
-            file("/run/questions", Access::WriteLock),
-            file("/run/questions/", Access::WriteLock),
-            file("/run/questions/**", Access::WriteLock),
+            file("/run/questions", Access::Own),
+            file("/run/questions/", Access::Own),
+            file("/run/questions/**", Access::Own),
         ]
     );
 }
@@ -327,6 +355,7 @@ fn each_capability_is_the_kernel_s_name_of_it_and_none_is_given_unless_granted()
         Capability::LoadPrograms,
         Capability::RaisePriority,
         Capability::WakeAlarm,
+        Capability::LoadConfinement,
     ];
     for capability in all {
         let program = ProgramManifest {
@@ -523,6 +552,43 @@ fn each_device_granted_is_its_nodes_by_name_or_by_its_class_s_paths_with_its_acc
             file("/dev/ttyUSB[0-9]*", Access::Write),
             file("/dev/ttyACM[0-9]*", Access::Read),
         ]
+    );
+    // ZFS's device, and what libzfs reads of the module before its first
+    // question -- its version, the features and properties it supports
+    // (OpenZFS's `zfs_sysfs`) --, read alone: no parameter of it.
+    let zfs = devices(vec![Device::Zfs]);
+    assert_eq!(
+        zfs,
+        [
+            file("/dev/zfs", Access::Write),
+            file("/sys/module/zfs/version", Access::Read),
+            file("/sys/module/zfs/features.pool/", Access::Read),
+            file("/sys/module/zfs/features.pool/**", Access::Read),
+            file("/sys/module/zfs/properties.dataset/", Access::Read),
+            file("/sys/module/zfs/properties.dataset/**", Access::Read),
+            file("/sys/module/zfs/properties.pool/", Access::Read),
+            file("/sys/module/zfs/properties.pool/**", Access::Read),
+            file("/sys/module/zfs/properties.vdev/", Access::Read),
+            file("/sys/module/zfs/properties.vdev/**", Access::Read),
+        ]
+    );
+    assert!(
+        !zfs.iter()
+            .any(|rule| matches!(rule, Rule::File { path, .. } if path.contains("parameters"))),
+        "{zfs:?}"
+    );
+    let program = ProgramManifest {
+        devices: vec![Device::Zfs],
+        ..plain()
+    };
+    assert!(
+        profile_of(&program)
+            .grants
+            .iter()
+            .any(|grant| grant.because
+                == "DeviceAllow=/dev/zfs rw, and what libzfs reads of its module"),
+        "{:?}",
+        profile_of(&program).grants
     );
 }
 
@@ -902,6 +968,70 @@ fn a_program_s_class_is_the_browser_s_the_container_host_s_a_session_s_or_a_syst
     ] {
         assert_eq!(program.class(), Class::Session, "{program:?}");
     }
+    // What loads a system service's profile, whose policy no profile of its
+    // own can precede.
+    assert_eq!(
+        ProgramManifest {
+            user: User::Root(Root::Policy),
+            ..plain()
+        }
+        .class(),
+        Class::PolicyLoader
+    );
+}
+
+/// Verifies: STD-SEC-38, STD-SEC-77, M4.9. Technique: partition over the
+/// enforcement and the class. Oracle: specification (decision 0323 as
+/// amended 2026-12-29: attached by `AppArmorProfile=` without `-`).
+///
+/// A system service whose profile is enforced is loaded by a unit of its
+/// own, named for its profile, and names its profile in its unit without
+/// `-`; one whose profile is laid alone, and a program of any other class
+/// whatever its enforcement says, neither.
+#[test]
+fn an_enforced_system_service_names_its_profile_and_its_loader_and_no_other_program_does() {
+    let enforced = ProgramManifest {
+        apparmor: Enforcement::Enforced,
+        ..ProgramManifest::new("atomos-thing", "A thing")
+    };
+    assert_eq!(
+        enforced.loader().as_deref(),
+        Some("atomos-profile@atomos-thing")
+    );
+    let lines = enforced.walls().reach();
+    assert_eq!(
+        lines
+            .iter()
+            .filter(|line| line.starts_with("AppArmorProfile="))
+            .collect::<Vec<_>>(),
+        ["AppArmorProfile=atomos-thing"]
+    );
+    for program in [
+        ProgramManifest {
+            apparmor: Enforcement::Laid,
+            ..enforced.clone()
+        },
+        ProgramManifest {
+            slice: Slice::Account(1000),
+            ..enforced.clone()
+        },
+        ProgramManifest {
+            user: User::Root(Root::Policy),
+            ..enforced.clone()
+        },
+        enforced.clone().excepted(Exception::Browser),
+    ] {
+        assert_eq!(program.loader(), None, "{program:?}");
+        assert!(
+            !program
+                .walls()
+                .lines()
+                .iter()
+                .any(|line| line.starts_with("AppArmorProfile")),
+            "{program:?}"
+        );
+    }
+    assert_eq!(ProgramManifest::new("x", "y").apparmor, Enforcement::Laid);
 }
 
 /// Verifies: STD-SEC-38, M4.9. Technique: partition. Oracle: specification.
@@ -911,7 +1041,7 @@ fn each_access_s_letters_say_what_it_lets_the_program_do() {
         (Access::Read, "r", false, false),
         (Access::Map, "mr", false, false),
         (Access::Write, "rw", true, false),
-        (Access::WriteLock, "rwk", true, false),
+        (Access::Own, "rwkl", true, false),
         (Access::WriteOnly, "w", true, false),
         (Access::Execute, "mrix", false, true),
     ] {
