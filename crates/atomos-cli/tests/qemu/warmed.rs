@@ -39,6 +39,12 @@
 //! else (rows warm-fetches-*); and what the cache keeps of its steps once
 //! the project is built from the fresh checkout -- the set its records
 //! reach, and nothing beside it (BT-6, rows warm-store-*).
+//!
+//! And the website's start page shows what one such build printed (roadmap
+//! M14.57): the office's gateway, in a checkout taken through its README's
+//! steps, built by a reader on an atomos installed as a release installs
+//! it, with the command the page shows -- the build's output written as the
+//! page's transcript under `ATOMOS_BLESS=1`, and held to it otherwise.
 
 #![expect(
     clippy::print_stderr,
@@ -58,6 +64,7 @@ use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
 use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE};
 use crate::common::administrator::admitted_at;
 use crate::common::summary::report_line;
+use crate::common::transcript;
 
 /// The examples, `examples/` of the checkout.
 const EXAMPLES: &str = "../../examples";
@@ -439,6 +446,145 @@ fn checked(example: Example) -> [CheckoutStep; 2] {
 /// The file of `machine`'s settings, beside its own.
 fn settings_file(machine: &str) -> String {
     format!("{machine}.settings.yaml")
+}
+
+/// The page the website's start page cuts its terminals from.
+const TERMINALS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site/terminals.md");
+
+/// The build the start page shows: the office's gateway alone, its files
+/// named `gw` -- the image `atomos test gw.efi` tests on the same page --
+/// typed in a checkout of the example ([`GATEWAY_EXAMPLE`]) once its
+/// README's steps up to its build are taken.
+const GATEWAY_BUILT: &str = "$ atomos build gw01.atomos.yaml --output gw.efi";
+
+/// The example whose gateway [`GATEWAY_BUILT`] builds.
+const GATEWAY_EXAMPLE: &str = "office";
+
+/// Where the page's transcript of [`GATEWAY_BUILT`] leaves the rest out:
+/// after the summary's row of the steps that ran. What follows it -- the
+/// least time the steps could take, what was fetched, how large the system
+/// and the boot image are, how long the build took -- moves with every run
+/// and with every change of a program the image carries, and a row whose
+/// value is longer or shorter wraps onto more or fewer lines of the box;
+/// the decisions it says are the ones the start page's `atomos validate`
+/// shows, held there.
+const GATEWAY_SHOWN_THROUGH: &str = "\u{2502} Steps ";
+
+/// Verifies: REQ-DOCS-272. Technique: scenario. Oracle: specification.
+#[test]
+fn the_start_page_s_build_is_what_the_office_gateway_s_build_printed() {
+    // Technique: scenario -- the office example checked out and taken
+    // through its README's steps up to its build, as its own test takes
+    // them, and its gateway then built by a reader on an atomos installed
+    // as a release installs it, with the command the start page's page of
+    // terminals shows, typing the passphrase the build asks. Oracle: what
+    // the build printed, held to the page's transcript by the transcripts'
+    // one rule, and written as the page's under ATOMOS_BLESS=1 (the
+    // testkit's compare-or-bless); and the build's record, every file it
+    // names beside it.
+    let at = workspace();
+    let &(_, office) = BUILT
+        .iter()
+        .find(|(_, example)| example.name == GATEWAY_EXAMPLE)
+        .expect("the office is an example built from a checkout");
+    let repository = repository(&at, office);
+    let checkout = checked_out(&at.join("checkout"), (office, &repository), None);
+    let [validated, _] = checked(office);
+    validated.taken(&checkout);
+    let computer = crate::acceptance::manual::Computer::installed(&at.join("computer"));
+    administrator_s_key_at_home(computer.home());
+
+    let page = std::fs::read_to_string(TERMINALS)
+        .unwrap_or_else(|error| panic!("{TERMINALS}: {}", atomos_error::said(&error)));
+    let block = transcript::block_of(Path::new(TERMINALS), &page, GATEWAY_BUILT)
+        .unwrap_or_else(|| panic!("{TERMINALS} shows no transcript of `{GATEWAY_BUILT}`"));
+    let [shown] = <[transcript::Shown; 1]>::try_from(block.shown())
+        .unwrap_or_else(|shown| panic!("`{GATEWAY_BUILT}` is one command: {shown:?}"));
+    // A computer that keeps UTC, which is no country's time zone: the build
+    // takes Debian's archive from Debian's network alone, the one candidate
+    // of its mirror race (decision 0357), and its summary names that mirror
+    // whatever zone the machine the test runs on keeps.
+    // And no mirror named by whoever runs the test (`ATOMOS_MIRROR`), which
+    // a reader's computer names none of.
+    let ran = computer
+        .atomos_in(&checkout)
+        .env("TZ", "UTC")
+        .env_remove(atomos_engine::mirror::race::VARIABLE)
+        .args(&shown.command[1..])
+        .stdin(format!("{PASSPHRASE}\n"))
+        .timeout(Timeout::Build)
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let said = String::from_utf8_lossy(&ran.stdout).into_owned();
+    assert!(
+        ran.status.success(),
+        "{}: `{GATEWAY_BUILT}` failed:\n{said}",
+        checkout.display()
+    );
+    every_file_beside_the_record_is_the_one_it_names(&checkout.join("gw"), "gw01");
+
+    let written = transcript::with_output(
+        &page,
+        &block,
+        &transcript::as_a_page_shows(&said, &[&at], Some(GATEWAY_SHOWN_THROUGH)),
+    )
+    .unwrap_or_else(|| panic!("{TERMINALS}: `{GATEWAY_BUILT}` is a block of its own, unindented"));
+    let held = atomos_testkit::golden::held_by(TERMINALS, &written, |golden| {
+        Some(page_judged(golden, written.as_bytes(), &said))
+    });
+    eprintln!("{TERMINALS}: {held}");
+}
+
+/// Whether the page of terminals `golden` -- as it is, before `written`,
+/// what a blessing writes -- shows what the build of [`GATEWAY_BUILT`]
+/// printed, `said`, by the transcripts' one rule: alike where its
+/// transcript holds, though its bytes are not those `written` has.
+fn page_judged(golden: &[u8], written: &[u8], said: &str) -> atomos_testkit::golden::Judged {
+    use atomos_testkit::golden::{Judged, difference};
+
+    let page = String::from_utf8_lossy(golden);
+    let shown = transcript::block_of(Path::new(TERMINALS), &page, GATEWAY_BUILT)
+        .and_then(|block| block.shown().into_iter().next());
+    let held = shown.map_or_else(
+        || Err(format!("it shows no transcript of `{GATEWAY_BUILT}`")),
+        |shown| {
+            atomos_testkit::transcript::holds(&shown.output, said)
+                .map_err(|mismatch| atomos_error::said(&mismatch))
+        },
+    );
+    match held {
+        Ok(()) => Judged::Alike(format!(
+            "its transcript of `{GATEWAY_BUILT}` holds of what the build printed"
+        )),
+        Err(why) => Judged::Differs(format!(
+            "{why}\n{}",
+            difference(Path::new(TERMINALS), golden, written)
+        )),
+    }
+}
+
+/// The tests' administrator key ([`ADMINISTRATOR_KEY`]), and its public
+/// half, where a reader's is, in their home `home`: `~/.ssh/id_atomos`
+/// (the command reference, `atomos admin init`), a directory of their own
+/// alone. The key the example's administrator was admitted with, which
+/// opens its project's vault.
+fn administrator_s_key_at_home(home: &Path) {
+    use std::os::unix::fs::DirBuilderExt as _;
+
+    let ssh = home.join(".ssh");
+    std::fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(&ssh)
+        .expect("the reader's ~/.ssh");
+    for (from, to) in [
+        (ADMINISTRATOR_KEY.to_owned(), "id_atomos"),
+        (format!("{ADMINISTRATOR_KEY}.pub"), "id_atomos.pub"),
+    ] {
+        // A copy keeps the file's mode: the key stays its owner's alone.
+        std::fs::copy(&from, ssh.join(to))
+            .unwrap_or_else(|error| panic!("{from}: {}", atomos_error::said(&error)));
+    }
 }
 
 /// Verifies: REQ-BUILD-14. Technique: state-transition. Oracle: specification.

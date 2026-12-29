@@ -65,7 +65,7 @@ use timeline::Timed;
 
 pub use diagnostic::{Diagnostic, Excerpt, Verbatim};
 pub use kept::Kept;
-pub use look::{Look, duration, size, span};
+pub use look::{Look, duration, duration_at, size, span};
 pub use outcome::{Concluded, Ended, Outcome, StepOutcome};
 pub use route::{Route, Timing};
 pub use summary::{Summary, Table};
