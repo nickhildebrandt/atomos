@@ -8,13 +8,14 @@
 //! the tree once the own application library takes the hand-over to the
 //! first instance (uiapplication1); until then GLib reads the command line.
 //!
-//! `--gapplication-service` is `GApplication`'s own option, which GLib reads
-//! for the Weather: the bus starts the Weather with it -- its service
-//! file's `Exec` -- for the shell's search and date menu. The tree declares
-//! it under GNOME's name, as GLib will no longer read it. Upstream's `-v`
-//! goes: the version is GNU's `--version` in every program of atomos.
+//! `--gapplication-service` is the switch every app's unit starts it with,
+//! declared once beside the help and the version
+//! (`atomos_arguments::APP_SERVICE`), which every app's tree takes: the bus
+//! starts the Weather with it for the shell's search and date menu too.
+//! Upstream's `-v` goes: the version is GNU's `--version` in every program
+//! of atomos.
 
-use atomos_arguments::{Command, FAILURE, Flag, Invocation, Program, SUCCESS, USAGE};
+use atomos_arguments::{APP_SERVICE, Command, FAILURE, Invocation, Program, SUCCESS, USAGE};
 
 /// The Weather's command line.
 pub static COMMAND_LINE: Program = Program {
@@ -27,19 +28,13 @@ pub static COMMAND_LINE: Program = Program {
 /// settings not installed; or its command line refused.
 static EXITS: [&atomos_arguments::Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
 
-/// `--gapplication-service`: a start by the session bus, with no window.
-static SERVICE: Flag = Flag::long(
-    "gapplication-service",
-    "start as the session bus's service, with no window, for the search and the date menu",
-);
-
 /// The program.
 static ROOT: Command = Command {
     description: "Shows the weather and the forecast of the places kept. A second start shows \
                   the window of the first. Started as the session bus's service, the Weather \
                   answers the shell's search and date menu, and ends once their calls have \
                   ended.",
-    flags: &[&SERVICE],
+    flags: &[&APP_SERVICE],
     exits: &EXITS,
     ..Command::named("atomos-weather", "Show weather conditions and forecast")
 };
@@ -61,7 +56,7 @@ pub struct Launch {
 #[must_use]
 pub fn launch(invocation: &Invocation) -> Launch {
     Launch {
-        service: invocation.flag(&SERVICE),
+        service: invocation.flag(&APP_SERVICE),
     }
 }
 
