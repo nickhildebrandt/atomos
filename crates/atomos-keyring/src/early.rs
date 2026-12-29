@@ -43,11 +43,13 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_PASSPHRASE_REFUSED,
-    KEYRING_EARLY_REFUSED, KEYRING_PASSPHRASE_REFUSED,
+    KEYRING_EARLY_REFUSED,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_secret::SecretBox;
 use atomos_vault::EarlyKey;
+
+use crate::journal::passphrase_refused;
 
 /// Where the early key and the passphrase are given: the early unit's
 /// runtime directory, which only root may enter.
@@ -155,9 +157,8 @@ where
             .ok_or(Unopened::Withdrawn)?;
         match made(written, &passphrase, cost) {
             Ok((key, sealed)) => return Ok((key, passphrase, sealed)),
-            Err(Unopened::Vault(atomos_vault::Error::Passphrase)) => journal.say(
-                Priority::Warning,
-                &KEYRING_PASSPHRASE_REFUSED,
+            Err(Unopened::Vault(atomos_vault::Error::Passphrase)) => passphrase_refused(
+                journal,
                 "that passphrase does not open this machine's vault; asked again",
             ),
             Err(other) => return Err(other),
@@ -617,11 +618,11 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                CONNECTION_NOT_ACCEPTED.name,
-                CONNECTION_NOT_ACCEPTED.name,
-                ACCEPTING_AGAIN.name,
-                KEYRING_EARLY_REFUSED.name,
-                CONNECTION_NOT_ACCEPTED.name
+                CONNECTION_NOT_ACCEPTED.id,
+                CONNECTION_NOT_ACCEPTED.id,
+                ACCEPTING_AGAIN.id,
+                KEYRING_EARLY_REFUSED.id,
+                CONNECTION_NOT_ACCEPTED.id
             ]
         );
         assert_eq!(
@@ -665,11 +666,7 @@ mod tests {
                 &mut journal,
             );
             assert!(ended.is_ok(), "{named}");
-            assert_eq!(
-                journal.said(),
-                [KEYRING_EARLY_NOT_ASKED_FOR.name],
-                "{named}"
-            );
+            assert_eq!(journal.said(), [KEYRING_EARLY_NOT_ASKED_FOR.id], "{named}");
             assert!(
                 journal.entries[0].text.starts_with(named),
                 "{named}: {journal:?}"
@@ -695,8 +692,8 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                KEYRING_EARLY_PASSPHRASE_REFUSED.name,
-                KEYRING_EARLY_PASSPHRASE_REFUSED.name
+                KEYRING_EARLY_PASSPHRASE_REFUSED.id,
+                KEYRING_EARLY_PASSPHRASE_REFUSED.id
             ]
         );
         assert!(
@@ -767,7 +764,7 @@ mod tests {
         .expect("made");
         assert_eq!(passphrase.expose_secret(), "right");
         // The passphrase that did not open the vault said, as a warning.
-        assert_eq!(said.said(), [KEYRING_PASSPHRASE_REFUSED.name]);
+        assert_eq!(said.said(), [KEYRING_PASSPHRASE_REFUSED.id]);
         assert_eq!(said.entries[0].priority, Priority::Warning);
         let reopened = atomos_vault::EarlyKey::open(&sealed, &phrase("right")).expect("opens");
         assert_eq!(reopened.expose_secret(), key.expose_secret());

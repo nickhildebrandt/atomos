@@ -37,9 +37,7 @@ use atomos_cryptography::tls::Uninterrupted;
 use atomos_ipp::message::{self, Message};
 use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
-use atomos_journal::message::printd::{
-    PRINT_CONNECTION_TURNED_AWAY, PRINT_REQUEST_FAILED, PRINT_SOCKET_LOST,
-};
+use atomos_journal::message::printd::PRINT_CONNECTION_TURNED_AWAY;
 use atomos_journal::notify::Supervisor;
 use atomos_peer::Refusal;
 use atomos_peer::User;
@@ -50,6 +48,7 @@ use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
 use crate::http::{self, Framing};
+use crate::journal;
 use crate::service::{Caller, LONGEST_DOCUMENT, Service};
 
 /// The socket unit: systemd listens at [`SOCKET`], every person's programs
@@ -322,17 +321,12 @@ pub fn ended(
             0
         }
         Ok(Ended::Closed) => {
-            journal.say(
-                Priority::Error,
-                &PRINT_SOCKET_LOST,
-                "its socket was shut down",
-            );
+            journal::socket_lost(journal, "its socket was shut down");
             1
         }
         Err(errno) => {
-            journal.say(
-                Priority::Error,
-                &PRINT_SOCKET_LOST,
+            journal::socket_lost(
+                journal,
                 format_args!(
                     "its socket could not be waited on: {}",
                     atomos_error::said(&std::io::Error::from(*errno))
@@ -438,9 +432,8 @@ fn encoded(service: &Service, answer: &Message) -> Answered {
         Ok(bytes) => Answered::Ipp(bytes),
         Err(error) => {
             service.journal(|journal| {
-                journal.say(
-                    Priority::Error,
-                    &PRINT_REQUEST_FAILED,
+                journal::request_failed(
+                    journal,
                     format_args!(
                         "an answer could not be written: {}",
                         atomos_error::said(&error)

@@ -367,10 +367,10 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                CONNECTION_NOT_ACCEPTED.name,
-                CONNECTION_NOT_ACCEPTED.name,
-                ACCEPTING_AGAIN.name,
-                CONNECTION_NOT_ACCEPTED.name
+                CONNECTION_NOT_ACCEPTED.id,
+                CONNECTION_NOT_ACCEPTED.id,
+                ACCEPTING_AGAIN.id,
+                CONNECTION_NOT_ACCEPTED.id
             ]
         );
     }

@@ -45,9 +45,9 @@ pub(crate) const COMMENT_LINKS: Rule = comments::RULE;
 /// raised; every page is an entry's.
 pub(crate) const CATALOGUE: Rule = catalogue::RULE;
 
-/// After Kea's check of its messages: every runtime entry and every
-/// message of the journal is raised at exactly one place, and every
-/// identifier of the one catalogue names one entry.
+/// After Kea's check of its messages: every runtime entry is raised at
+/// exactly one place, and every message of the journal, read from each
+/// program's file of its messages, at one place at the least.
 pub(crate) const RAISED_ONCE: Rule = runtime::RAISED;
 
 /// Decision 0302: every runtime entry has its check whole.

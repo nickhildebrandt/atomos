@@ -69,8 +69,8 @@ use std::hash::Hash;
 use atomos_graphics::Colour;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_NOT_RESPONDING, COMPOSITOR_CLIENT_RESPONDING,
-    COMPOSITOR_CLIENT_WAITED_FOR, COMPOSITOR_SHELL_PART_ENDED,
+    COMPOSITOR_CLIENT_ENDED, COMPOSITOR_CLIENT_RESPONDING, COMPOSITOR_CLIENT_WAITED_FOR,
+    COMPOSITOR_SHELL_PART_ENDED,
 };
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
@@ -324,34 +324,27 @@ impl Desktop {
                     ));
                 }
                 Kind::Privileged(role) => {
-                    self.said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_CLIENT_NOT_RESPONDING,
-                        format!(
+                    self.said
+                        .push(crate::journal::client_not_responding(format!(
                             "the {} did not answer a ping within {bound_ms} ms; it is asked \
                              again at its next input",
                             role.word()
-                        ),
-                    ));
+                        )));
                     self.unanswered.liveness.retain(|its| *its != client);
                 }
-                Kind::Application if self.is_kiosk() => self.said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_CLIENT_NOT_RESPONDING,
-                    format!(
-                        "{named} did not answer a ping within {bound_ms} ms; a kiosk shows its \
-                         program as it is"
-                    ),
-                )),
+                Kind::Application if self.is_kiosk() => {
+                    self.said
+                        .push(crate::journal::client_not_responding(format!(
+                            "{named} did not answer a ping within {bound_ms} ms; a kiosk shows its \
+                             program as it is"
+                        )));
+                }
                 Kind::Application => {
-                    self.said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_CLIENT_NOT_RESPONDING,
-                        format!(
+                    self.said
+                        .push(crate::journal::client_not_responding(format!(
                             "{named} did not answer a ping within {bound_ms} ms: \
                              shown as not responding"
-                        ),
-                    ));
+                        )));
                     self.unanswered_changed();
                 }
             }

@@ -559,11 +559,11 @@ fn network_manager_is_answered_for_the_secrets_the_table_names() {
     assert_eq!(
         said.said(),
         [
-            KEYRING_DIAL_NOT_LET.name,
-            KEYRING_DIAL_NOT_LET.name,
-            KEYRING_DIAL_LET.name,
-            KEYRING_NETWORK_SECRET_GIVEN.name,
-            KEYRING_NETWORK_SECRET_GIVEN.name
+            KEYRING_DIAL_NOT_LET.id,
+            KEYRING_DIAL_NOT_LET.id,
+            KEYRING_DIAL_LET.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id
         ],
         "{said:?}"
     );
@@ -1077,11 +1077,11 @@ fn the_bus_going_ends_the_agent_once_said_and_the_vault_still_gives_on_its_socke
     assert_eq!(
         said.said(),
         [
-            KEYRING_DIAL_NOT_LET.name,
-            KEYRING_DIAL_NOT_LET.name,
-            KEYRING_DIAL_LET.name,
-            KEYRING_NETWORK_SECRET_GIVEN.name,
-            KEYRING_AGENT_ENDED.name
+            KEYRING_DIAL_NOT_LET.id,
+            KEYRING_DIAL_NOT_LET.id,
+            KEYRING_DIAL_LET.id,
+            KEYRING_NETWORK_SECRET_GIVEN.id,
+            KEYRING_AGENT_ENDED.id
         ],
         "{said:?}"
     );

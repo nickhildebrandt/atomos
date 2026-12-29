@@ -20,7 +20,6 @@
 
 use std::time::Duration;
 
-use crate::message::Message;
 use crate::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use crate::{Priority, Said};
 
@@ -100,7 +99,7 @@ pub fn serve<S>(
     socket: &str,
     mut answer: impl FnMut(S),
     mut pause: impl FnMut(Duration),
-    mut say: impl FnMut(Priority, &'static Message, &str),
+    mut say: impl FnMut(Priority, &'static atomos_catalogue::Entry, &str),
 ) {
     let mut backoff = Backoff::default();
     for connection in connections {
@@ -128,7 +127,6 @@ mod tests {
 
     use super::{Backoff, FIRST_PAUSE, LONGEST_PAUSE, serve};
     use crate::Priority;
-    use crate::message::Message;
     use crate::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 
     /// What a process out of descriptors is told.
@@ -215,8 +213,8 @@ mod tests {
             "keep",
             |stream| answered.push(stream),
             |pause: Duration| paused.push(pause.as_millis()),
-            |priority, message: &'static Message, line: &str| {
-                said.push((priority, message.name, line.to_owned()));
+            |priority, message: &'static atomos_catalogue::Entry, line: &str| {
+                said.push((priority, message.id, line.to_owned()));
             },
         );
         assert_eq!(answered, [1, 2]);

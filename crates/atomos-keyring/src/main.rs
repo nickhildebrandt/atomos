@@ -57,15 +57,16 @@ use atomos_cryptography::password::Cost;
 use atomos_journal::message::keyring::{
     KEYRING_DEVICE_VAULT_IN_MEMORY, KEYRING_EARLY_KEY_FAILED,
     KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT, KEYRING_HANDED_OVER, KEYRING_HANDED_OVER_LEFT_BEHIND,
-    KEYRING_NOT_HANDED_OVER, KEYRING_PASSPHRASE_LEFT_TO_SEAL, KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL,
-    KEYRING_PASSPHRASE_REFUSED, KEYRING_STOPPED, KEYRING_TPM_PASSPHRASE_UNREAD,
-    KEYRING_VAULT_OPENED_BY_STAGED_SEAL, KEYRING_VAULT_OPENED_BY_TPM,
+    KEYRING_PASSPHRASE_LEFT_TO_SEAL, KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL, KEYRING_STOPPED,
+    KEYRING_TPM_PASSPHRASE_UNREAD, KEYRING_VAULT_OPENED_BY_STAGED_SEAL,
+    KEYRING_VAULT_OPENED_BY_TPM,
 };
 use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
 use atomos_keyring::configuration::{self, Configuration};
 use atomos_keyring::credentials;
 use atomos_keyring::device_vault::{self, Kept, MARKS, Place};
+use atomos_keyring::journal::{not_handed_over, passphrase_refused};
 use atomos_keyring::periods::Periods;
 use atomos_keyring::secrets::{self, TABLE};
 use atomos_keyring::{PROCESSES, VAULT, early, give, issue, keep, networkmanager, sealed, watch};
@@ -210,9 +211,8 @@ fn hand_over(socket: &Path, entry: &str, file: &Path, journal: &mut dyn Journal)
     let secret = match std::fs::read(file) {
         Ok(secret) => atomos_secret::Bytes::from(secret),
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!(
                     "{} cannot be read: {}",
                     file.display(),
@@ -249,17 +249,15 @@ fn hand_over(socket: &Path, entry: &str, file: &Path, journal: &mut dyn Journal)
             ExitCode::SUCCESS
         }
         Ok(Err(error)) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!("{entry} was not kept: {}", atomos_error::said(&error)),
             );
             ExitCode::FAILURE
         }
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &KEYRING_NOT_HANDED_OVER,
+            not_handed_over(
+                journal,
                 format_args!(
                     "the keyring at {} did not answer: {}",
                     socket.display(),
@@ -479,9 +477,8 @@ fn by_passphrase(
         status("Opening the vault");
         match Vault::open(written, &passphrase) {
             Ok(vault) => return Ok(vault),
-            Err(atomos_vault::Error::Passphrase) => journal.say(
-                Priority::Warning,
-                &KEYRING_PASSPHRASE_REFUSED,
+            Err(atomos_vault::Error::Passphrase) => passphrase_refused(
+                journal,
                 "that passphrase does not open the vault; asked again",
             ),
             Err(other) => return Err(Failure::Vault(other)),
@@ -854,7 +851,7 @@ mod tests {
         );
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(!file.exists() && !public.exists());
-        assert_eq!(heard.said(), [KEYRING_HANDED_OVER.name]);
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER.id]);
         assert_eq!(heard.entries[0].priority, Priority::Info);
     }
 
@@ -877,7 +874,7 @@ mod tests {
         assert_eq!(answered.join().expect("answered"), b"ssh_host_key\nprivate");
         assert!(file.exists() && public.exists(), "nothing was taken away");
         // Kept, and said at error that the file is still there, naming it.
-        assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.name]);
+        assert_eq!(heard.said(), [KEYRING_HANDED_OVER_LEFT_BEHIND.id]);
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert!(heard.entries[0].text.contains(&file.display().to_string()));
         std::fs::set_permissions(&made_in, std::fs::Permissions::from_mode(0o700))
@@ -898,7 +895,7 @@ mod tests {
         answered.join().expect("answered");
         assert!(file.exists() && public.exists());
         // Said at error, with the keyring's refusal.
-        assert_eq!(heard.said(), [KEYRING_NOT_HANDED_OVER.name]);
+        assert_eq!(heard.said(), [KEYRING_NOT_HANDED_OVER.id]);
         assert_eq!(heard.entries[0].priority, Priority::Error);
         assert!(heard.entries[0].text.contains("no unit keeps it"));
     }
@@ -922,7 +919,7 @@ mod tests {
         // Each said at error: the file unread, the keyring unanswering.
         assert_eq!(
             heard.said(),
-            [KEYRING_NOT_HANDED_OVER.name, KEYRING_NOT_HANDED_OVER.name]
+            [KEYRING_NOT_HANDED_OVER.id, KEYRING_NOT_HANDED_OVER.id]
         );
         assert!(
             heard
@@ -943,7 +940,7 @@ mod tests {
         );
         assert_eq!(place(Some(at), |_| false, &mut heard), Place::Memory);
         // Only a pool not mounted is said, as a warning naming its place.
-        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.name]);
+        assert_eq!(heard.said(), [KEYRING_DEVICE_VAULT_IN_MEMORY.id]);
         assert_eq!(heard.entries[0].priority, Priority::Warning);
         assert!(
             heard.entries[0]
@@ -1001,7 +998,7 @@ mod tests {
         ));
         // Each periods read is said once, as the catalogue's message; a
         // configuration not the keyring's says none.
-        assert_eq!(heard.said(), [KEYRING_PERIODS.name, KEYRING_PERIODS.name]);
+        assert_eq!(heard.said(), [KEYRING_PERIODS.id, KEYRING_PERIODS.id]);
     }
 
     fn phrase(text: &str) -> SecretBox<str> {
@@ -1052,8 +1049,8 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT.name,
-                KEYRING_PASSPHRASE_REFUSED.name
+                KEYRING_EARLY_PASSPHRASE_OPENS_NO_VAULT.id,
+                KEYRING_PASSPHRASE_REFUSED.id
             ]
         );
         assert!(
@@ -1184,12 +1181,12 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_VAULT_OPENED_BY_TPM.name,
-                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.name,
-                KEYRING_PASSPHRASE_LEFT_TO_SEAL.name,
-                KEYRING_TPM_PASSPHRASE_UNREAD.name,
-                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.name,
-                KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL.name
+                KEYRING_VAULT_OPENED_BY_TPM.id,
+                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.id,
+                KEYRING_PASSPHRASE_LEFT_TO_SEAL.id,
+                KEYRING_TPM_PASSPHRASE_UNREAD.id,
+                KEYRING_VAULT_OPENED_BY_STAGED_SEAL.id,
+                KEYRING_PASSPHRASE_NOT_LEFT_TO_SEAL.id
             ],
             "{heard:?}"
         );
@@ -1381,8 +1378,8 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_EARLY_PASSPHRASE_REFUSED.name,
-                KEYRING_TPM_PASSPHRASE_UNREAD.name
+                KEYRING_EARLY_PASSPHRASE_REFUSED.id,
+                KEYRING_TPM_PASSPHRASE_UNREAD.id
             ],
             "{heard:?}"
         );
@@ -1489,12 +1486,12 @@ mod tests {
         assert_eq!(
             heard.said(),
             [
-                KEYRING_EARLY_NOT_ASKED_FOR.name,
-                KEYRING_EARLY_NOT_ASKED_FOR.name,
-                KEYRING_TPM_PASSPHRASE_UNREAD.name,
-                KEYRING_EARLY_KEY_FAILED.name,
-                KEYRING_EARLY_KEY_FAILED.name,
-                KEYRING_EARLY_KEY_FAILED.name
+                KEYRING_EARLY_NOT_ASKED_FOR.id,
+                KEYRING_EARLY_NOT_ASKED_FOR.id,
+                KEYRING_TPM_PASSPHRASE_UNREAD.id,
+                KEYRING_EARLY_KEY_FAILED.id,
+                KEYRING_EARLY_KEY_FAILED.id,
+                KEYRING_EARLY_KEY_FAILED.id
             ],
             "{heard:?}"
         );
@@ -1679,11 +1676,11 @@ mod tests {
         assert_eq!(
             said.said(),
             [
-                KEYRING_EARLY_GIVEN.name,
-                KEYRING_EARLY_GIVEN.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_REFUSED.name,
-                KEYRING_EARLY_GIVEN.name
+                KEYRING_EARLY_GIVEN.id,
+                KEYRING_EARLY_GIVEN.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_REFUSED.id,
+                KEYRING_EARLY_GIVEN.id
             ],
             "{said:?}"
         );

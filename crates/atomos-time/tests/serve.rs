@@ -26,7 +26,6 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::nts::{Algorithm, Key};
 use atomos_cryptography::tls::{Dates, NtsClient, NtsServer, Uninterrupted, Validity};
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     NTP_DATAGRAM_DROPPED, NTS_COOKIE_KEYS_ROTATED, NTS_KEY_EXCHANGE_REFUSED,
     NTS_KEY_EXCHANGE_TURNED_AWAY, NTS_REQUEST_REFUSED, TIME_SERVICE_ENDED,
@@ -86,7 +85,7 @@ impl Heard {
     /// `within`, each entry waited for.
     fn said_within(
         &self,
-        message: &Message,
+        message: &atomos_catalogue::Entry,
         holds: &dyn Fn(&Recorded) -> bool,
         within: Duration,
     ) -> bool {
@@ -242,7 +241,7 @@ impl World {
     }
 
     /// Waits until its journal says an entry of `message` that `holds`.
-    fn until_said(&self, message: &Message, holds: &dyn Fn(&Recorded) -> bool) {
+    fn until_said(&self, message: &atomos_catalogue::Entry, holds: &dyn Fn(&Recorded) -> bool) {
         assert!(
             self.journal
                 .said_within(message, holds, Timeout::Answer.duration()),
@@ -834,7 +833,7 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     );
     assert_eq!(code, ExitCode::FAILURE);
     let said = journal.said();
-    assert_eq!(said.said(), [TIME_SERVICE_NOT_STARTED.name], "{said:?}");
+    assert_eq!(said.said(), [TIME_SERVICE_NOT_STARTED.id], "{said:?}");
     assert_eq!(said.entries[0].priority, Priority::Error);
 }
 
@@ -856,7 +855,7 @@ fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
     let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
     println!("ended: {}", code == ExitCode::FAILURE);
     for entry in journal.said().entries {
-        let name = entry.message.map_or("-", |message| message.name);
+        let name = entry.message.map_or("-", |message| message.id);
         println!("<{}>[{name}]", entry.priority.level());
     }
 }

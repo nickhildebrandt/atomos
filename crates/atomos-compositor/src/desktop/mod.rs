@@ -90,10 +90,7 @@ use std::sync::Arc;
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, DmabufPlane, Format, Importer, Rect, Renderer, Texture};
-use atomos_journal::message::compositor::{
-    COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED,
-    COMPOSITOR_IMAGE_NOT_DRAWN,
-};
+use atomos_journal::message::compositor::{COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED};
 use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
@@ -702,14 +699,10 @@ impl Desktop {
         let mut said = Vec::new();
         let image = cursor
             .map_err(|error| {
-                said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_IMAGE_NOT_DRAWN,
-                    format!(
-                        "the pointer has no image of its own: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
+                said.push(crate::journal::image_not_drawn(format!(
+                    "the pointer has no image of its own: {}",
+                    atomos_error::said(&error)
+                )));
             })
             .ok();
         let middle = outputs::centred(primary, Size::default());
@@ -1467,11 +1460,7 @@ impl Desktop {
                     Err(why) => {
                         let line = format!("a surface's buffer was not shown: {why}");
                         if content.refused.as_ref() != Some(&line) {
-                            self.said.push((
-                                Priority::Warning,
-                                &COMPOSITOR_BUFFER_REFUSED,
-                                line.clone(),
-                            ));
+                            self.said.push(crate::journal::buffer_refused(line.clone()));
                         }
                         content.refused = Some(line);
                         buffer.release();
@@ -2779,14 +2768,10 @@ impl DmabufHandler for Desktop {
                     .get_data::<ClientAccess>()
                     .is_some_and(ClientAccess::first_dmabuf_refusal)
                 {
-                    self.said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_BUFFER_REFUSED,
-                        format!(
-                            "a client's DMA-BUF buffer was refused: {}",
-                            atomos_error::said(&error)
-                        ),
-                    ));
+                    self.said.push(crate::journal::buffer_refused(format!(
+                        "a client's DMA-BUF buffer was refused: {}",
+                        atomos_error::said(&error)
+                    )));
                 }
                 Err(error)
             }
@@ -2897,8 +2882,8 @@ mod tests {
             }),
         );
         assert_eq!(
-            (said.0, said.1.name),
-            (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.name)
+            (said.0, said.1.id),
+            (Priority::Warning, COMPOSITOR_DMABUF_NOT_SERVED.id)
         );
         // Why, with its cause.
         assert!(

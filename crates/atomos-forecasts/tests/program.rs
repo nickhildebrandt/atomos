@@ -318,7 +318,7 @@ fn connections_past_a_user_s_bound_are_answered_too_many_and_closed() {
 
 /// The text of the one entry `said` holds, an error of a start refused.
 fn not_started(said: &Said) -> String {
-    assert_eq!(said.said(), [FORECASTS_SERVICE_NOT_STARTED.name]);
+    assert_eq!(said.said(), [FORECASTS_SERVICE_NOT_STARTED.id]);
     said.texts(&FORECASTS_SERVICE_NOT_STARTED, Priority::Error)
         .swap_remove(0)
 }
@@ -512,7 +512,7 @@ fn a_socket_that_cannot_accept_is_said_waited_out_and_left_once_idle() {
     // peer is gone wants nothing of the machine's -- by the socket and the
     // cause.
     let failed = said.texts(&CONNECTION_NOT_ACCEPTED, Priority::Warning);
-    assert_eq!(said.said().first(), Some(&CONNECTION_NOT_ACCEPTED.name));
+    assert_eq!(said.said().first(), Some(&CONNECTION_NOT_ACCEPTED.id));
     assert!(
         failed[0].starts_with("its socket: ")
             && failed[0].contains(&format!(": {}", std::io::Error::from_raw_os_error(22))),

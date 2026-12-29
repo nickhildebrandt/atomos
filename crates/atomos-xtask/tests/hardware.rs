@@ -641,8 +641,14 @@ fn exported(identity: &str, fields: &[&str]) -> String {
 /// they come in.
 #[test]
 fn the_driver_s_copies_of_the_compositor_s_identities_and_fields_are_the_catalogue_s() {
-    assert_eq!(record::DRAWS_ON_THE_GPU, COMPOSITOR_DRAWS_ON_THE_GPU.id());
-    assert_eq!(record::DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_IN_SOFTWARE.id());
+    assert_eq!(
+        record::DRAWS_ON_THE_GPU,
+        atomos_journal::message::id(&COMPOSITOR_DRAWS_ON_THE_GPU)
+    );
+    assert_eq!(
+        record::DRAWS_IN_SOFTWARE,
+        atomos_journal::message::id(&COMPOSITOR_DRAWS_IN_SOFTWARE)
+    );
     for (id, message) in [
         (record::DRAWS_ON_THE_GPU, &COMPOSITOR_DRAWS_ON_THE_GPU),
         (record::DRAWS_IN_SOFTWARE, &COMPOSITOR_DRAWS_IN_SOFTWARE),
@@ -676,7 +682,10 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
     for (claim, journal, failing, renderer, verdict, expected) in [
         (
             "pointer-latency",
-            Some(format!("{}{gpu}", exported(&COMPOSITOR_SERVING.id(), &[]))),
+            Some(format!(
+                "{}{gpu}",
+                exported(&atomos_journal::message::id(&COMPOSITOR_SERVING), &[])
+            )),
             false,
             "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU",
             "held",
@@ -760,14 +769,14 @@ fn a_latency_claim_is_judged_by_what_drew_the_frames() {
 /// one in its words that is of no message.
 fn renderer_journals() -> (String, String, String) {
     let gpu = exported(
-        &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
+        &atomos_journal::message::id(&COMPOSITOR_DRAWS_ON_THE_GPU),
         &[
             "ATOMOS_COMPOSITOR_RENDERER=Mesa Intel(R) Graphics (ADL GT2)",
             "ATOMOS_COMPOSITOR_NODE=/dev/dri/renderD128",
         ],
     );
     let software = exported(
-        &COMPOSITOR_DRAWS_IN_SOFTWARE.id(),
+        &atomos_journal::message::id(&COMPOSITOR_DRAWS_IN_SOFTWARE),
         &[
             "ATOMOS_COMPOSITOR_RENDERER=softpipe",
             "ATOMOS_COMPOSITOR_NODE=/dev/dri/card1",
@@ -777,7 +786,7 @@ fn renderer_journals() -> (String, String, String) {
         "__CURSOR=s=2\nMESSAGE=draws with Mesa Intel(R) Graphics (ADL GT2) on \
          /dev/dri/renderD128, on the GPU\n\n{}",
         exported(
-            &COMPOSITOR_DRAWS_ON_THE_GPU.id(),
+            &atomos_journal::message::id(&COMPOSITOR_DRAWS_ON_THE_GPU),
             &["ATOMOS_COMPOSITOR_RENDERER=something new"]
         )
     );

@@ -1792,7 +1792,7 @@ fn the_program_ends_failed_where_no_state_directory_is_named() {
         String::from_utf8_lossy(&output.stderr).contains(&format!(
             "<3>[{}] there is no place to keep the alarms and timers: \
              neither XDG_STATE_HOME nor HOME names an absolute path\n",
-            ALARMS_SERVICE_NOT_STARTED.name
+            ALARMS_SERVICE_NOT_STARTED.id
         )),
         "{output:?}"
     );

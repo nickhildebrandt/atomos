@@ -7,8 +7,7 @@
 use std::io::ErrorKind;
 
 use atomos_error::said;
-use atomos_journal::message::time::TIME_STATUS_UNWRITTEN;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 use atomos_ntp::configuration::SourceId;
 use atomos_ntp::packet::NtpLeapIndicator;
 use atomos_ntp::source::OneWaySource;
@@ -113,9 +112,8 @@ impl Synchroniser {
     /// and everyone's to read.
     pub(super) fn recorded(&self, journal: &mut dyn Journal) {
         if let Err(error) = atomos_time_record::write(&self.status, &self.status()) {
-            journal.say(
-                Priority::Warning,
-                &TIME_STATUS_UNWRITTEN,
+            crate::journal::status_unwritten(
+                journal,
                 format_args!(
                     "the status record {}: {}",
                     self.status.display(),
@@ -185,9 +183,8 @@ impl Synchroniser {
             }
         };
         if let Err(error) = kept {
-            journal.say(
-                Priority::Warning,
-                &TIME_STATUS_UNWRITTEN,
+            crate::journal::status_unwritten(
+                journal,
                 format_args!("the marker {}: {}", marker.display(), said(&error)),
             );
         }

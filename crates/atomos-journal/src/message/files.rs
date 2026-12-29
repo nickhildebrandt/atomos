@@ -7,16 +7,17 @@
 //! work on a worker thread, its page of the manual -- is
 //! [`super::desktop`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A result of the person's search the person chose could not be
     /// opened.
-    FILES_SEARCH_RESULT_NOT_OPENED = Message {
-        id: 0x268c_f5aa_eeaa_4223_83f9_d743_0e15_409b,
-        name: "files-search-result-not-opened",
-        subject: "A file the person's search found could not be opened",
+    FILES_SEARCH_RESULT_NOT_OPENED = {
+        id: "files-search-result-not-opened",
+        message_id: 0x268c_f5aa_eeaa_4223_83f9_d743_0e15_409b,
+        kind: Operational,
+        category: Reliability,
+        title: "A file the person's search found could not be opened",
         explanation: "The person's search service (atomos-search serve) \
                       finds the files of the home folder, and Files opens \
                       the one the person chooses: a folder in a window of \
@@ -32,10 +33,12 @@ messages! {
     };
 
     /// The stars of files moved could not follow them.
-    FILES_STARS_NOT_MOVED = Message {
-        id: 0x1082_c6bf_dd67_4dc9_b88d_11f4_2ba4_1cf7,
-        name: "files-stars-not-moved",
-        subject: "The stars of files moved could not follow them",
+    FILES_STARS_NOT_MOVED = {
+        id: "files-stars-not-moved",
+        message_id: 0x1082_c6bf_dd67_4dc9_b88d_11f4_2ba4_1cf7,
+        kind: Operational,
+        category: Reliability,
+        title: "The stars of files moved could not follow them",
         explanation: "Files keeps the files the person starred in a list in \
                       the person's data directory, and carries a star along \
                       as a file or a folder above it is moved or renamed. \

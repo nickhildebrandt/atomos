@@ -174,9 +174,9 @@ impl Declared {
         }
         for rule in RULES
             .iter()
-            .filter(|rule| self.acknowledged.rules.contains(rule.id))
+            .filter(|rule| self.acknowledged.rules.contains(rule.id()))
         {
-            let _ = writeln!(out, "acknowledged {}", rule.id);
+            let _ = writeln!(out, "acknowledged {}", rule.id());
         }
         if self.configuration.microcode {
             out.push_str("microcode\n");
@@ -331,7 +331,7 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
             acknowledged.dimensions.insert(dimension);
             continue;
         }
-        let Some((at, rule)) = RULES.iter().enumerate().find(|(_, rule)| rule.id == word) else {
+        let Some((at, rule)) = RULES.iter().enumerate().find(|(_, rule)| rule.id() == word) else {
             return Err(lines.refused(
                 "not `acknowledged <dimension|rule>`: memory, processors, capabilities, disks or \
                  ports, or a rule of the hardware's",
@@ -341,7 +341,7 @@ pub fn read(text: &str) -> Result<Declared, Unread> {
             return Err(lines.refused(in_order));
         }
         last_rule = Some(at);
-        acknowledged.rules.insert(rule.id);
+        acknowledged.rules.insert(rule.id());
     }
     let microcode = lines.peek() == Some("microcode");
     if microcode {
@@ -485,7 +485,7 @@ fn decimal(digits: &str) -> Option<u64> {
 #[cfg(test)]
 pub(crate) mod tests {
     use atomos_hardware::asked::{Above, Asked, InPhase};
-    use atomos_hardware::fitness::{Configuration, RULES};
+    use atomos_hardware::fitness::{Configuration, RULES, Rule};
     use atomos_hardware::judged::{Acknowledged, Dimension};
     use atomos_hardware::requirements::Level;
     use atomos_settings::Naming;
@@ -864,7 +864,7 @@ pub(crate) mod tests {
             cores in 1..64_u32,
             (copies, phases) in (any::<u32>(), prop::collection::vec((any::<u64>(), any::<u32>()), 0..3)),
             dimensions in prop::collection::btree_set(prop::sample::select(Dimension::ALL.to_vec()), 0..5),
-            rules in prop::collection::btree_set(prop::sample::select(RULES.iter().map(|rule| rule.id).collect::<Vec<_>>()), 0..2),
+            rules in prop::collection::btree_set(prop::sample::select(RULES.iter().map(Rule::id).collect::<Vec<_>>()), 0..2),
             microcode in any::<bool>(),
             pools in prop::collection::btree_map(
                 a_name(),

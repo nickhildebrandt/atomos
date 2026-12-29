@@ -69,7 +69,7 @@ fn not_started(why: &str) -> String {
     format!(
         "<{}>[{}] {why}",
         Priority::Error.level(),
-        SHELL_COMPONENT_NOT_STARTED.name
+        SHELL_COMPONENT_NOT_STARTED.id
     )
 }
 

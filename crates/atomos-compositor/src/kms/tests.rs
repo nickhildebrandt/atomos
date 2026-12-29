@@ -25,8 +25,8 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
         Path::new("/dev/dri/renderD128"),
     );
     assert_eq!(
-        (priority, message.name),
-        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.name)
+        (priority, message.id),
+        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.id)
     );
     assert_eq!(
         line,
@@ -34,8 +34,8 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     );
     let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
     assert_eq!(
-        (priority, message.name),
-        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.name)
+        (priority, message.id),
+        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.id)
     );
     assert_eq!(
         line,

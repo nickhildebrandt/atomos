@@ -8,16 +8,17 @@
 //! holds as fields of their own, so that a reader counts the
 //! attempts on an account by `MESSAGE_ID` and [`ACCOUNT`], never by words.
 
-use super::Message;
 use super::declaration::messages;
 use crate::entry::FieldName;
 
 messages! {
     /// The daemon serves its socket.
-    LOGIN_SERVING = Message {
-        id: 0x16d3_cb3e_0532_4639_9a5f_0382_cace_37cd,
-        name: "login-serving",
-        subject: "The login daemon serves its socket",
+    LOGIN_SERVING = {
+        id: "login-serving",
+        message_id: 0x16d3_cb3e_0532_4639_9a5f_0382_cace_37cd,
+        kind: Information,
+        category: Build,
+        title: "The login daemon serves its socket",
         explanation: "The login daemon bound its socket and answers the greeter, the \
                       lock screens and the machine's services that ask a person's \
                       password through PAM. The entry names the interface and the \
@@ -27,10 +28,12 @@ messages! {
     };
 
     /// The daemon ends on a signal.
-    LOGIN_ENDING = Message {
-        id: 0x70b8_5919_c647_4a5d_a827_5365_2fb3_4abb,
-        name: "login-ending",
-        subject: "The login daemon ends on a signal",
+    LOGIN_ENDING = {
+        id: "login-ending",
+        message_id: 0x70b8_5919_c647_4a5d_a827_5365_2fb3_4abb,
+        kind: Operational,
+        category: Build,
+        title: "The login daemon ends on a signal",
         explanation: "The login daemon was told to end -- systemd stops it, or the \
                       machine stops -- and ends: nobody can log in or unlock a screen \
                       until it is started again. The entry names the signal.",
@@ -40,10 +43,12 @@ messages! {
     };
 
     /// The daemon could not start, or stopped for a fault.
-    LOGIN_NOT_SERVING = Message {
-        id: 0x834b_e05a_5a76_4337_8734_21c7_c345_6f98,
-        name: "login-not-serving",
-        subject: "The login daemon could not serve",
+    LOGIN_NOT_SERVING = {
+        id: "login-not-serving",
+        message_id: 0x834b_e05a_5a76_4337_8734_21c7_c345_6f98,
+        kind: Operational,
+        category: Reliability,
+        title: "The login daemon could not serve",
         explanation: "The login daemon could not start or stopped serving: its \
                       command line was not as its unit writes it, the list of \
                       compromised passwords the release ships did not read, its \
@@ -58,10 +63,12 @@ messages! {
 
     /// The failed attempts' file did not read; written anew holding every
     /// account.
-    LOGIN_ATTEMPTS_UNREAD = Message {
-        id: 0xfe6a_15a3_2bd7_4ce8_9e56_a7b6_8cb3_c170,
-        name: "login-attempts-unread",
-        subject: "The failed attempts did not read, and every account waits an hour",
+    LOGIN_ATTEMPTS_UNREAD = {
+        id: "login-attempts-unread",
+        message_id: 0xfe6a_15a3_2bd7_4ce8_9e56_a7b6_8cb3_c170,
+        kind: Operational,
+        category: Security,
+        title: "The failed attempts did not read, and every account waits an hour",
         explanation: "The file that keeps every account's failed attempts to log in \
                       held something it never writes, or could not be read. The \
                       throttle fails closed: every account waits the longest wait, an \
@@ -76,10 +83,12 @@ messages! {
 
     /// The failed attempts' file did not read, nor could it be written
     /// anew.
-    LOGIN_ATTEMPTS_UNREAD_UNWRITTEN = Message {
-        id: 0xa30a_f160_b3c0_40c1_8f3e_aec9_0968_c13c,
-        name: "login-attempts-unread-unwritten",
-        subject: "The failed attempts did not read, nor could they be written anew",
+    LOGIN_ATTEMPTS_UNREAD_UNWRITTEN = {
+        id: "login-attempts-unread-unwritten",
+        message_id: 0xa30a_f160_b3c0_40c1_8f3e_aec9_0968_c13c,
+        kind: Operational,
+        category: Security,
+        title: "The failed attempts did not read, nor could they be written anew",
         explanation: "The file that keeps every account's failed attempts to log in \
                       could not be read, and the throttle, failing closed, holds \
                       every account at the longest wait, an hour, from now; the file \
@@ -92,10 +101,12 @@ messages! {
     };
 
     /// A connection's process could not be judged, and was not answered.
-    LOGIN_CONNECTION_NOT_ANSWERED = Message {
-        id: 0x181a_a1b8_e8cf_4016_a5db_c076_6c42_950b,
-        name: "login-connection-not-answered",
-        subject: "A connection to the login daemon is not answered",
+    LOGIN_CONNECTION_NOT_ANSWERED = {
+        id: "login-connection-not-answered",
+        message_id: 0x181a_a1b8_e8cf_4016_a5db_c076_6c42_950b,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the login daemon is not answered",
         explanation: "A process connected to the login daemon that it could not judge \
                       to be the greeter, a lock screen or root: it is in no session \
                       the daemon answers, ended while it was judged, or lies outside \
@@ -109,10 +120,12 @@ messages! {
     };
 
     /// A connection is answered, said at the level of a trace.
-    LOGIN_CONNECTION_ANSWERED = Message {
-        id: 0x5cef_4821_8fa3_4d24_ba25_8cc7_e506_d901,
-        name: "login-connection-answered",
-        subject: "A connection to the login daemon is answered",
+    LOGIN_CONNECTION_ANSWERED = {
+        id: "login-connection-answered",
+        message_id: 0x5cef_4821_8fa3_4d24_ba25_8cc7_e506_d901,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the login daemon is answered",
         explanation: "The greeter, a lock screen or root connected to the login \
                       daemon, was judged as the entry's caller says, and is \
                       answered. Said once a connection at debug priority, as \
@@ -123,10 +136,12 @@ messages! {
     };
 
     /// A connection was refused, every place being taken.
-    LOGIN_CONNECTIONS_FULL = Message {
-        id: 0xcd5c_b92b_47e4_494d_9a47_97ae_f6ca_9b10,
-        name: "login-connections-full",
-        subject: "A connection to the login daemon is refused, every place taken",
+    LOGIN_CONNECTIONS_FULL = {
+        id: "login-connections-full",
+        message_id: 0xcd5c_b92b_47e4_494d_9a47_97ae_f6ca_9b10,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the login daemon is refused, every place taken",
         explanation: "The greeter, a lock screen or a service of the machine's that \
                       asks through PAM as root -- the console's login, polkit's \
                       helper -- connected while the daemon served as many \
@@ -140,10 +155,12 @@ messages! {
     };
 
     /// An answer was refused, its failure not being countable.
-    LOGIN_ATTEMPT_NOT_COUNTED = Message {
-        id: 0xcdb1_c458_6a5b_4931_ae29_c573_94ba_d08d,
-        name: "login-attempt-not-counted",
-        subject: "An attempt to log in is not made, as it could not be counted",
+    LOGIN_ATTEMPT_NOT_COUNTED = {
+        id: "login-attempt-not-counted",
+        message_id: 0xcdb1_c458_6a5b_4931_ae29_c573_94ba_d08d,
+        kind: Operational,
+        category: Security,
+        title: "An attempt to log in is not made, as it could not be counted",
         explanation: "Every attempt is counted as a failure on the disk before PAM \
                       judges it, so that no guess is ever free; this one could not be \
                       written, so it was not made, and the caller told the daemon is \
@@ -155,10 +172,12 @@ messages! {
     };
 
     /// An attempt's verdict could not be written to the file.
-    LOGIN_ATTEMPT_NOT_SETTLED = Message {
-        id: 0xb572_5eb0_37b1_48f7_b850_cdf9_6798_d729,
-        name: "login-attempt-not-settled",
-        subject: "An attempt's verdict could not be kept",
+    LOGIN_ATTEMPT_NOT_SETTLED = {
+        id: "login-attempt-not-settled",
+        message_id: 0xb572_5eb0_37b1_48f7_b850_cdf9_6798_d729,
+        kind: Operational,
+        category: Security,
+        title: "An attempt's verdict could not be kept",
         explanation: "An attempt to log in was judged -- right, ending the account's \
                       run of failures, or ended for a reason that spends no guess, \
                       taking its failure back -- and the file that keeps the failures \
@@ -170,10 +189,12 @@ messages! {
     };
 
     /// An authentication was not begun, as many run already.
-    LOGIN_TRANSACTIONS_FULL = Message {
-        id: 0xd10d_9387_e998_4a90_bc64_560d_8d3f_d7d0,
-        name: "login-transactions-full",
-        subject: "An authentication is not begun, as many run already",
+    LOGIN_TRANSACTIONS_FULL = {
+        id: "login-transactions-full",
+        message_id: 0xd10d_9387_e998_4a90_bc64_560d_8d3f_d7d0,
+        kind: Operational,
+        category: Security,
+        title: "An authentication is not begun, as many run already",
         explanation: "A caller asked to authenticate an account while the most \
                       authentications the daemon runs at once were under way: PAM's \
                       modules wait on something, or callers begin and never answer. \
@@ -185,10 +206,12 @@ messages! {
     };
 
     /// An account's next attempt waits, after failures in a row.
-    LOGIN_LOCKED_OUT = Message {
-        id: 0x83ad_9a00_0a83_4155_8df4_c8b6_c611_983a,
-        name: "login-locked-out",
-        subject: "An attempt to log in waits after failures in a row",
+    LOGIN_LOCKED_OUT = {
+        id: "login-locked-out",
+        message_id: 0x83ad_9a00_0a83_4155_8df4_c8b6_c611_983a,
+        kind: Operational,
+        category: Security,
+        title: "An attempt to log in waits after failures in a row",
         explanation: "An account's last failures in a row make its next attempt wait \
                       -- from the fifth, thirty seconds doubling to an hour at most, \
                       never a lock that lasts -- and an attempt came before the wait \
@@ -204,10 +227,12 @@ messages! {
     };
 
     /// A person was authenticated.
-    LOGIN_AUTHENTICATED = Message {
-        id: 0xe942_4f7b_27cf_4759_a6b6_d030_3319_d2bf,
-        name: "login-authenticated",
-        subject: "A person was authenticated",
+    LOGIN_AUTHENTICATED = {
+        id: "login-authenticated",
+        message_id: 0xe942_4f7b_27cf_4759_a6b6_d030_3319_d2bf,
+        kind: Operational,
+        category: Security,
+        title: "A person was authenticated",
         explanation: "The answers given for an account were right, and its run of \
                       failures ends. The entry names the account and the caller: the \
                       greeter, before a session, a lock screen, before it unlocks, or \
@@ -217,10 +242,12 @@ messages! {
     };
 
     /// A guess was wrong, and counts against the account.
-    LOGIN_GUESS_FAILED = Message {
-        id: 0x3118_0b40_7b7f_487a_9a99_64ae_8a3a_d348,
-        name: "login-guess-failed",
-        subject: "An attempt to log in failed, and counts against the account",
+    LOGIN_GUESS_FAILED = {
+        id: "login-guess-failed",
+        message_id: 0x3118_0b40_7b7f_487a_9a99_64ae_8a3a_d348,
+        kind: Operational,
+        category: Security,
+        title: "An attempt to log in failed, and counts against the account",
         explanation: "The answer given for an account was wrong, or a module's own \
                       limit was reached: the failure counts against the account's run, \
                       and from the fifth in a row its next attempt waits. The entry \
@@ -233,10 +260,12 @@ messages! {
     };
 
     /// An attempt was refused without spending a guess.
-    LOGIN_REFUSED = Message {
-        id: 0x137e_b540_8a14_49e0_a1fe_3caa_fd4e_df42,
-        name: "login-refused",
-        subject: "An account may not log in now",
+    LOGIN_REFUSED = {
+        id: "login-refused",
+        message_id: 0x137e_b540_8a14_49e0_a1fe_3caa_fd4e_df42,
+        kind: Operational,
+        category: Security,
+        title: "An account may not log in now",
         explanation: "PAM refused the account for a reason that is no wrong answer: it \
                       expired, it is refused, a new password was refused, or a module \
                       changed the account asked for. No guess was spent. The entry \
@@ -248,10 +277,12 @@ messages! {
     };
 
     /// An attempt failed for a reason of the system's.
-    LOGIN_FAILED_CLOSED = Message {
-        id: 0xec38_4962_883c_4eef_8065_2197_a3d0_268d,
-        name: "login-failed-closed",
-        subject: "An attempt to log in failed closed",
+    LOGIN_FAILED_CLOSED = {
+        id: "login-failed-closed",
+        message_id: 0xec38_4962_883c_4eef_8065_2197_a3d0_268d,
+        kind: Operational,
+        category: Security,
+        title: "An attempt to log in failed closed",
         explanation: "The attempt failed for a reason of the system's -- a module that \
                       could not reach what it needs, or took too long -- or its caller \
                       abandoned it: nobody was authenticated, and no guess was spent. \
@@ -263,10 +294,12 @@ messages! {
     };
 
     /// A right password is on the list of compromised passwords.
-    LOGIN_PASSWORD_COMPROMISED = Message {
-        id: 0x49e7_bf54_6cd9_4891_bb3a_a80a_cdba_1a3a,
-        name: "login-password-compromised",
-        subject: "A person's password is on the list of compromised passwords",
+    LOGIN_PASSWORD_COMPROMISED = {
+        id: "login-password-compromised",
+        message_id: 0x49e7_bf54_6cd9_4891_bb3a_a80a_cdba_1a3a,
+        kind: Operational,
+        category: Security,
+        title: "A person's password is on the list of compromised passwords",
         explanation: "A person was authenticated with a password that is on the list \
                       of passwords known from breaches, which are guessed first. The \
                       person was told to change it; nothing else changes. The entry \
@@ -276,10 +309,12 @@ messages! {
     };
 
     /// A person's session was started.
-    LOGIN_SESSION_STARTED = Message {
-        id: 0xf2c6_0e22_bca8_4ccf_88f3_703c_a4eb_8be6,
-        name: "login-session-started",
-        subject: "A person's session is started",
+    LOGIN_SESSION_STARTED = {
+        id: "login-session-started",
+        message_id: 0xf2c6_0e22_bca8_4ccf_88f3_703c_a4eb_8be6,
+        kind: Operational,
+        category: Security,
+        title: "A person's session is started",
         explanation: "The greeter asked for the session of the person it \
                       authenticated, and systemd took the session's unit. The entry \
                       names the account.",
@@ -288,10 +323,12 @@ messages! {
     };
 
     /// A person's session could not be started.
-    LOGIN_SESSION_NOT_STARTED = Message {
-        id: 0xd578_3681_de76_4806_bb13_0132_e8e6_61ba,
-        name: "login-session-not-started",
-        subject: "A person's session could not be started",
+    LOGIN_SESSION_NOT_STARTED = {
+        id: "login-session-not-started",
+        message_id: 0xd578_3681_de76_4806_bb13_0132_e8e6_61ba,
+        kind: Operational,
+        category: Reliability,
+        title: "A person's session could not be started",
         explanation: "The greeter asked for the session of the person it \
                       authenticated, and systemd did not take the session's unit, or \
                       could not be asked: the person stays at the greeter. The entry \

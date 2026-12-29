@@ -38,8 +38,6 @@ use std::ops::ControlFlow;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use futures_channel::mpsc;
 use glib::prelude::*;
 
@@ -109,7 +107,7 @@ where
         }
         let ended = ended.await;
         if let Err(panic) = &ended {
-            atomos_journal::say(Priority::Error, &APP_WORK_PANICKED, panic_text(panic));
+            atomos_journal::desktop::work_panicked(&mut atomos_journal::Process, panic_text(panic));
         }
         ended
     }

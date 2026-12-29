@@ -737,7 +737,7 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
     let journal = portal.join().expect("the portal ended");
     assert_eq!(
         journal.said().first(),
-        Some(&PORTAL_SETTINGS_NOT_SERVED.name),
+        Some(&PORTAL_SETTINGS_NOT_SERVED.id),
         "{journal:?}"
     );
     assert!(
@@ -751,12 +751,7 @@ fn without_its_schemas_the_settings_portal_is_not_served_at_all() {
 /// Whether `journal` holds an entry of `message`, one of the Trash
 /// portal's, said of `app` -- the host, or an app by its identifier -- and
 /// naming `data`: the name the file was trashed as, or why it was not.
-fn trashed(
-    journal: &Recording,
-    message: &atomos_journal::message::Message,
-    app: &str,
-    data: &str,
-) -> bool {
+fn trashed(journal: &Recording, message: &atomos_catalogue::Entry, app: &str, data: &str) -> bool {
     said(journal, message)
         .iter()
         .any(|text| text.starts_with(&format!("{app} ")) && text.contains(data))

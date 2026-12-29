@@ -434,7 +434,7 @@ fn a_connection_without_a_live_question_of_this_session_is_refused() {
         .take_said()
         .into_iter()
         .filter(|(priority, message, _)| {
-            *priority == Priority::Warning && message.name == COMPOSITOR_QUESTION_REFUSED.name
+            *priority == Priority::Warning && message.id == COMPOSITOR_QUESTION_REFUSED.id
         })
         .map(|(_, _, line)| line)
         .collect();
@@ -496,7 +496,7 @@ fn an_ended_question_and_a_daemon_gone_end_its_connection_and_its_windows() {
             .take_said()
             .iter()
             .any(
-                |(_, message, line)| message.name == COMPOSITOR_QUESTIONS_GIVEN_UP.name
+                |(_, message, line)| message.id == COMPOSITOR_QUESTIONS_GIVEN_UP.id
                     && line.starts_with("the protected dialog's questions are given up: ")
             ),
     );
@@ -535,10 +535,7 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
         assert!(started.elapsed() < Timeout::Answer.duration(), "never read");
     };
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(
-        said[0].1.name, COMPOSITOR_CLIENT_NOT_SERVED.name,
-        "{said:?}"
-    );
+    assert_eq!(said[0].1.id, COMPOSITOR_CLIENT_NOT_SERVED.id, "{said:?}");
     assert!(
         said[0].2.starts_with("a client could not be served: "),
         "{said:?}"
@@ -554,10 +551,7 @@ fn the_loop_reads_the_daemon_until_it_is_gone_and_a_connection_not_served_is_ref
     assert!(world.session.questions_descriptor().is_none());
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
-    assert_eq!(
-        said[0].1.name, COMPOSITOR_QUESTIONS_GIVEN_UP.name,
-        "{said:?}"
-    );
+    assert_eq!(said[0].1.id, COMPOSITOR_QUESTIONS_GIVEN_UP.id, "{said:?}");
     assert!(
         said[0]
             .2
@@ -585,10 +579,7 @@ fn a_daemon_that_reads_nothing_more_is_given_up_at_the_first_word() {
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Warning);
-    assert_eq!(
-        said[0].1.name, COMPOSITOR_QUESTIONS_GIVEN_UP.name,
-        "{said:?}"
-    );
+    assert_eq!(said[0].1.id, COMPOSITOR_QUESTIONS_GIVEN_UP.id, "{said:?}");
     assert!(
         said[0]
             .2
@@ -1212,7 +1203,7 @@ fn the_switch_to_a_terminal_is_the_one_key_of_the_compositor_s_a_question_leaves
             .take_said()
             .iter()
             .any(
-                |(_, message, line)| message.name == COMPOSITOR_SWITCH_NOT_MADE.name
+                |(_, message, line)| message.id == COMPOSITOR_SWITCH_NOT_MADE.id
                     && line == "no switch to virtual terminal 2: the session has no seat"
             ),
     );

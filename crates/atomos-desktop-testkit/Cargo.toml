@@ -30,6 +30,9 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # An app's desktop entry, read by the one reader of the format (decision
 # 0342): the keys its activation is held to and the messages its template
 # takes.

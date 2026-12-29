@@ -252,7 +252,7 @@ fn without_a_bar_a_held_window_is_placed_at_the_wait_s_end() {
     assert!(
         said.contains(&(
             atomos_journal::Priority::Warning,
-            atomos_journal::message::compositor::COMPOSITOR_BAR_LATE.name,
+            atomos_journal::message::compositor::COMPOSITOR_BAR_LATE.id,
             "no top bar was shown within 3000 ms: the windows are placed without its room"
                 .to_owned()
         )),

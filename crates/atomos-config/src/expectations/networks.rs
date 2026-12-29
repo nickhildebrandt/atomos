@@ -15,7 +15,7 @@
 //! given a name nobody may take (decision 0076): one never given, a project
 //! machine's but by its card, or one another lease holds.
 
-use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_GIVEN};
+use atomos_journal::message::keyring::{dial_let_line, network_secret_given_line};
 
 use super::{
     Breaker, Check, Expectation, Level, Origin, Why, answers, as_nmcli_prints, quoted,
@@ -273,10 +273,7 @@ fn secret_from_vault(config: &Config, network: &Network) -> Option<Expectation> 
             // the setting (decision 0256): `external` is not `external2`,
             // which the comma after the name says, and the colon after the
             // setting ends it.
-            needle: format!(
-                "[{}] {name}, {setting}: ",
-                KEYRING_NETWORK_SECRET_GIVEN.name
-            ),
+            needle: network_secret_given_line(name, setting),
         },
     })
 }
@@ -290,7 +287,7 @@ pub const DIALS_WITH_ITS_PASSWORD: &str = "networks:pppoe_dials_with_its_passwor
 /// there, begins: the message's name and the network's, as `atomos-keyring`'s
 /// `networkmanager` module says it on its stream (decision 0256).
 fn let_dial(name: &str) -> String {
-    format!("[{}] {name}: ", KEYRING_DIAL_LET.name)
+    dial_let_line(name)
 }
 
 /// NetworkManager's own record of the keyring letting the session `name`

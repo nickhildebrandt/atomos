@@ -793,11 +793,11 @@ mod tests {
                 .map(|(priority, message, text)| {
                     let named = text.starts_with(&format!("window {window} "))
                         && text.contains(&format!(" {TOLD_WINDOWS_PER_CLIENT} windows"));
-                    (priority, message.name, named)
+                    (priority, message.id, named)
                 })
                 .collect()
         };
-        let untold = [(Priority::Warning, COMPOSITOR_WINDOW_NOT_TOLD.name, true)];
+        let untold = [(Priority::Warning, COMPOSITOR_WINDOW_NOT_TOLD.id, true)];
         desktop.tell_changes(vec![change(past, &flooding, "One")]);
         assert_eq!(said(&mut desktop, past), untold);
         desktop.tell_changes(vec![

@@ -194,14 +194,15 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 /// printed after it.
 pub(super) fn prelude() -> String {
     format!(
-        "{PRELUDE_BEGINS}{}{}{}{PRELUDE_ENDS}",
+        "{PRELUDE_BEGINS}{}{PRELUDE_KEPT}{}{}{}{PRELUDE_ENDS}",
+        ended_itself(),
         attack_words(),
         gone_words(),
         freezing()
     )
 }
 
-/// [`prelude`]'s words up to `attack`.
+/// [`prelude`]'s words up to `ended_itself`.
 const PRELUDE_BEGINS: &str = "set -u; \
     base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
     killed() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
@@ -225,17 +226,31 @@ const PRELUDE_BEGINS: &str = "set -u; \
     trap 'trap : TERM; cleanup' EXIT; trap 'exit 124' TERM; \
     running() { find \"$base\" -name '*.service' -type d -printf '%f\\n' | sort -u; }; \
     held() { for unit in $(running); do printf '%s %s\\n' \"$unit\" \"$(systemctl show -P \
-    InvocationID \"$unit\")\"; done; }; \
-    ended_itself() { [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
-    \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && { [ -n \
-    \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
-    \"$1\")\" ]; } && ended=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet \
-    -o cat --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
-    MESSAGE_ID=de5b426a63be47a7b6ac3eaac82e2f6f MESSAGE_ID=d9b373ed55a64feb8242e02dbe79a49c) && \
-    [ -z \"$ended\" ] && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
-    7ad2d189f7e94e70a38c781354912448 -- --after-cursor=\"$cursor\" -o cat --output-fields=MESSAGE_ID \
-    INVOCATION_ID=\"$2\" MESSAGE_ID=7ad2d189f7e94e70a38c781354912448 >&2; }; \
-    kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
+    InvocationID \"$unit\")\"; done; }; ";
+
+/// [`prelude`]'s `ended_itself`: systemd's own records of a unit's run,
+/// read by their foreign entries of the one catalogue
+/// ([`atomos_catalogue::journal::systemd`]), never by identifiers written
+/// here.
+fn ended_itself() -> String {
+    use atomos_catalogue::journal::systemd::{UNIT_FAILED, UNIT_STOPPING, UNIT_SUCCEEDED};
+    let id = atomos_journal::message::id;
+    let (stopping, failed, succeeded) = (id(&UNIT_STOPPING), id(&UNIT_FAILED), id(&UNIT_SUCCEEDED));
+    format!(
+        "ended_itself() {{ [ -n \"$cursor\" ] && [ \"$(systemctl show -P Restart \
+         \"$1\")\" = no ] && [ \"$(systemctl show -P Result \"$1\")\" = success ] && {{ [ -n \
+         \"$(systemctl show -P TriggeredBy \"$1\")\" ] || [ -n \"$(systemctl show -P BusName \
+         \"$1\")\" ]; }} && ended=$(/usr/lib/atomos/atomos-testd read-journal --no-pager --quiet \
+         -o cat --output-fields=MESSAGE_ID --after-cursor=\"$cursor\" UNIT=\"$1\" \
+         MESSAGE_ID={stopping} MESSAGE_ID={failed}) && \
+         [ -z \"$ended\" ] && /usr/lib/atomos/atomos-testd journal-says --within 5 --line \
+         {succeeded} -- --after-cursor=\"$cursor\" -o cat --output-fields=MESSAGE_ID \
+         INVOCATION_ID=\"$2\" MESSAGE_ID={succeeded} >&2; }}; "
+    )
+}
+
+/// [`prelude`]'s words from `kept` up to `attack`.
+const PRELUDE_KEPT: &str = "kept() { echo \"$1\" | while read -r unit id; do [ -n \"$unit\" ] || continue; \
     now=$(systemctl show -P InvocationID \"$unit\"); result=$(systemctl show -P Result \
     \"$unit\"); { [ \"$now\" = \"$id\" ] && [ \"$result\" = success ]; } || ended_itself \
     \"$unit\" \"$id\" || echo \"$unit (run $id, now ${now:-none}, $result)\"; done; }; \

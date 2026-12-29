@@ -37,12 +37,12 @@ fn the_keyring_with_no_vault_stops_at_once_and_says_why() {
         assert!(
             lines[0].starts_with(&format!(
                 "<6>[{}] the keyring keeps the periods an image ships",
-                KEYRING_PERIODS.name
+                KEYRING_PERIODS.id
             )),
             "{words:?}: {said}"
         );
         assert!(
-            lines[1].starts_with(&format!("<2>[{}] ", KEYRING_STOPPED.name))
+            lines[1].starts_with(&format!("<2>[{}] ", KEYRING_STOPPED.id))
                 && lines[1].contains(atomos_keyring::VAULT),
             "{words:?}: {said}"
         );

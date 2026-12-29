@@ -1,31 +1,37 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The catalogue of the journal's messages atomos says (decision 0256):
-//! every entry that matters to whoever reads the journal after the fact --
-//! a person at the machine, an administrator, `atomos doctor`, a test --
-//! is an instance of a [`Message`], which names it by a 128-bit identifier
-//! (`MESSAGE_ID`, as `sd-id128(3)` writes one), a name, a subject, what it
-//! means and what to do about it.
+//! The journal's messages atomos says (decision 0256): every entry that
+//! matters to whoever reads the journal after the fact -- a person at the
+//! machine, an administrator, `atomos doctor`, a test -- is an instance of an
+//! entry of the one catalogue, an [`atomos_catalogue::Entry`] with its
+//! `MESSAGE_ID` ([`atomos_catalogue::journal::MessageId`]), its title, what
+//! it means and what to do ([`atomos_catalogue::journal::Logged`]).
 //!
-//! The catalogue is written once, here, a module for each program that says
-//! messages, and said three ways: as systemd's message catalogue
-//! ([`catalogue`]; `journalctl(1)`, `--catalog`; systemd's "Journal Message
-//! Catalogs"), which every image carries under `/usr/lib/systemd/catalog/`,
-//! so that `journalctl -x` explains an entry of atomos's as it explains one
-//! of systemd's; as the documentation's page of the messages ([`page`]), in
-//! the form of a finding's page, which `cargo xtask generate messages`
-//! writes to [`PAGE`]; and as the identities a test or a reader matches an
-//! entry by, never by its prose, which may be reworded (M0.112).
+//! The messages are declared once, here, a module for each program that
+//! says them, and said three ways: as systemd's message catalogue
+//! ([`catalogue`], by the catalogue's one writer,
+//! [`atomos_catalogue::journal::catalogue`]; `journalctl(1)`, `--catalog`;
+//! systemd's "Journal Message Catalogs"), which every image carries under
+//! `/usr/lib/systemd/catalog/`, so that `journalctl -x` explains an entry of
+//! atomos's as it explains one of systemd's; as the documentation's page of
+//! the messages ([`page`]), in the form of a finding's page, which `cargo
+//! xtask generate messages` writes to [`PAGE`]; and as the identities a
+//! test or a reader matches an entry by, never by its prose, which may be
+//! reworded (M0.112).
 //!
-//! A message is something that happened on a running machine; a finding of
-//! the configuration's catalogue (`atomos_catalogue::Entry`) is something a
-//! command found about a configuration, weighed and acknowledged. They stay
-//! two types, as they answer two questions, and share one name space: no
-//! message is named as a finding is, and where a running machine sees the
-//! state a build finds, the message names the finding ([`Message::finding`])
-//! instead of explaining it again (decision 0256 §2, as amended 2026-12-25).
+//! A message and a finding are one type and one name space (decision 0256
+//! §2, amended 2026-12-29): a message that is no finding is an entry of the
+//! information kind, one the machine met an operational finding, and where a
+//! running machine sees the state a build finds, the message names the
+//! finding ([`Logged::finding`]) instead of explaining it again. A check of
+//! a running machine its program says is listed among the program's
+//! messages as it is ([`Program::messages`]), its text its check's.
+//!
+//! [`Logged::finding`]: atomos_catalogue::journal::Logged::finding
 
 use std::fmt::Write as _;
+
+use atomos_catalogue::{Entry, Kind};
 
 pub mod access;
 pub mod archive_manager;
@@ -81,35 +87,6 @@ pub mod time;
 pub mod update;
 pub mod weather;
 
-/// One message of the catalogue.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Message {
-    /// Its identifier, 128 bits drawn at random once and never reused.
-    pub id: u128,
-    /// Its name, in kebab case, as a terminal shows it beside the text: one
-    /// name space with the configuration's findings.
-    pub name: &'static str,
-    /// What it is about, in a line: the catalogue's `Subject`.
-    pub subject: &'static str,
-    /// What it means.
-    pub explanation: &'static str,
-    /// What to do about it.
-    pub remedy: &'static str,
-    /// The finding of the configuration's catalogue that says the same
-    /// state before the machine runs, by its identifier, where there is
-    /// one: the message names it rather than explaining it again.
-    pub finding: Option<&'static str>,
-}
-
-impl Message {
-    /// The identifier as the journal writes it: 32 lower-case hexadecimal
-    /// digits.
-    #[must_use]
-    pub fn id(&self) -> String {
-        format!("{:032x}", self.id)
-    }
-}
-
 /// The messages one program says.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Program {
@@ -117,8 +94,9 @@ pub struct Program {
     /// that only they link says the message; or what says it where every
     /// program, or every app of the desktop, does.
     pub name: &'static str,
-    /// Its messages.
-    pub messages: &'static [&'static Message],
+    /// Its messages: the entries it says in the journal, each with its
+    /// `MESSAGE_ID`.
+    pub messages: &'static [&'static Entry],
 }
 
 /// Every program's messages, in the order of their names.
@@ -335,7 +313,7 @@ pub static PROGRAMS: &[Program] = &[
 
 /// Every message of the catalogue, each with the program that says it, in
 /// the order of [`PROGRAMS`].
-pub fn all() -> impl Iterator<Item = (&'static Program, &'static Message)> {
+pub fn all() -> impl Iterator<Item = (&'static Program, &'static Entry)> {
     PROGRAMS.iter().flat_map(|program| {
         program
             .messages
@@ -344,33 +322,29 @@ pub fn all() -> impl Iterator<Item = (&'static Program, &'static Message)> {
     })
 }
 
-/// The catalogue as systemd's message catalogue writes it: for each
-/// message, `-- ` and its identifier, its headers, an empty line and its
-/// text. Every image carries it as `/usr/lib/systemd/catalog/atomos.catalog`.
+/// The `MESSAGE_ID` `entry` is said with, as the journal writes it: its
+/// identifier's 32 lower-case hexadecimal digits -- what a reader or a test
+/// matches a field it read against. Empty for an entry without one, which
+/// the journal carries none of; every message of [`PROGRAMS`] has one.
 #[must_use]
-pub fn catalogue() -> String {
-    let mut text = String::from(
-        "#  SPDX-License-Identifier: Apache-2.0\n#\n\
-         #  atomos's messages, as journalctl -x explains them (decision 0256).\n",
-    );
-    for (_, message) in all() {
-        let _ = write!(
-            text,
-            "\n-- {}\nSubject: {}\nDefined-By: atomos\n\n{}\n",
-            message.id(),
-            message.subject,
-            message.explanation,
-        );
-        if let Some(finding) = message.finding {
-            let _ = write!(
-                text,
-                "\nThe build says the same as the finding {finding}, \
-                 which atomos's documentation explains.\n"
-            );
-        }
-        let _ = writeln!(text, "\nWhat to do: {}", message.remedy);
-    }
-    text
+pub fn id(entry: &Entry) -> String {
+    entry
+        .message_id
+        .map_or_else(String::new, |message_id| message_id.to_string())
+}
+
+/// The catalogue as systemd's message catalogue writes it, by the one
+/// catalogue's writer: a stanza for each message, in the order of
+/// [`all`]. Every image carries it as
+/// `/usr/lib/systemd/catalog/atomos.catalog`.
+///
+/// # Errors
+///
+/// [`Unsayable`](atomos_catalogue::journal::Unsayable) where a message's
+/// text is not one the catalogue can say -- which this crate's tests refuse
+/// of every message before it is built.
+pub fn catalogue() -> Result<String, atomos_catalogue::journal::Unsayable> {
+    atomos_catalogue::journal::catalogue(all().map(|(_, entry)| entry))
 }
 
 /// Where the documentation's page of the messages lies, from the
@@ -379,8 +353,8 @@ pub const PAGE: &str = "docs/warnings/journal/README.md";
 
 /// The documentation's page of every message, as `cargo xtask generate
 /// messages` writes it to [`PAGE`]: a table of them, then a section for
-/// each in the one page form -- its name, its subject, its kind, what it
-/// says and what to do -- linked to the finding it names. The findings'
+/// each in the one page form -- its name, its title, its kind, its
+/// category, what it says and what to do -- linked to the finding it names. The findings'
 /// own pages take this form once they are generated from their catalogue
 /// too (roadmap M3.290).
 #[must_use]
@@ -390,36 +364,40 @@ pub fn page() -> String {
          (decision 0256); never edited by hand. -->\n\n\
          # The journal's messages\n\n\
          Every entry of the journal that matters to whoever reads it afterwards -- a \
-         person, an administrator, `atomos doctor`, a test -- is a message of atomos's \
-         catalogue ([decision 0256](../../decisions/0256-one-standard-of-logging-and-diagnosis.md)): \
+         person, an administrator, `atomos doctor`, a test -- is an instance of an entry of \
+         atomos's one catalogue ([decision 0256](../../decisions/0256-one-standard-of-logging-and-diagnosis.md)): \
          found by its `MESSAGE_ID`, explained by `journalctl -x`, and described here in the \
          one page form, which the findings' pages take once they are generated from their \
-         catalogue too (roadmap M3.290). A message is a finding of the \
-         [operational](../README.md#four-kinds) kind: recorded and shown, never \
-         acknowledged. Its name is used once among the messages and the \
+         catalogue too (roadmap M3.290). A message that is no finding is of the \
+         [information](../README.md#four-kinds) kind; one that says what the machine met is \
+         a finding of the [operational](../README.md#four-kinds) kind: recorded and shown, \
+         never acknowledged. Its name is used once among the messages and the \
          [findings](../README.md) together.\n\n\
          | Message | Said by | What it says |\n| --- | --- | --- |\n",
     );
-    for (program, message) in all() {
+    for (program, entry) in all() {
         let _ = writeln!(
             text,
             "| [`{name}`](#{name}) | {} | {} |",
             program_name(program),
-            message.subject,
-            name = message.name,
+            entry.title,
+            name = entry.id,
         );
     }
-    for (program, message) in all() {
+    for (program, entry) in all() {
         let _ = write!(
             text,
-            "\n## {}\n\n**{}.** · Said by {} · Kind: [operational](../README.md#four-kinds) -- \
-             recorded in the journal and shown, never acknowledged · `MESSAGE_ID={}`\n",
-            message.name,
-            message.subject,
+            "\n## {}\n\n**{}.** · Said by {} · Kind: {} · About: {} · `MESSAGE_ID={}`\n",
+            entry.id,
+            entry.title,
             program_name(program),
-            message.id(),
+            kind(entry.kind),
+            entry.category,
+            entry
+                .message_id
+                .map_or_else(String::new, |id| id.to_string()),
         );
-        if let Some(finding) = message.finding {
+        if let Some(finding) = entry.logged.and_then(|logged| logged.finding) {
             let _ = write!(
                 text,
                 "\nThe build says the same state as the finding [`{finding}`](../{finding}.md).\n"
@@ -427,11 +405,33 @@ pub fn page() -> String {
         }
         let _ = write!(
             text,
-            "\n### What it says\n\n{}\n\n### What to do\n\n{}\n",
-            message.explanation, message.remedy
+            "\n### What it says\n\n{}\n\n### What to do\n\n",
+            atomos_catalogue::journal::meaning(entry).unwrap_or_default(),
         );
+        match atomos_catalogue::journal::remedies(entry).as_slice() {
+            [remedy] => {
+                let _ = writeln!(text, "{remedy}");
+            }
+            several => {
+                for remedy in several {
+                    let _ = writeln!(text, "- {remedy}");
+                }
+            }
+        }
     }
     text
+}
+
+/// A message's kind as its section says it, linked to the findings'
+/// explanation of the four kinds.
+fn kind(kind: Kind) -> String {
+    let what = match kind {
+        Kind::Information => "no finding, never acknowledged",
+        Kind::Operational => "recorded in the journal and shown, never acknowledged",
+        Kind::Held => "held until acknowledged",
+        Kind::Refused => "refused",
+    };
+    format!("[{}](../README.md#four-kinds) -- {what}", kind.word())
 }
 
 /// A program's name as the page writes it: a program's in code, what says
@@ -448,22 +448,32 @@ fn program_name(program: &Program) -> String {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_catalogue::{Category, Kind, Known};
+
     use super::journal::ENTRIES_LEFT_OUT;
-    use super::{PROGRAMS, all, catalogue, page};
+    use super::{PROGRAMS, all, catalogue, id, page};
 
     /// Requirement: an identifier and a name name one message (decision
     /// 0256 §2, `sd-id128(3)`); a name is kebab case and every text one
-    /// line, as the catalogue's format and a terminal take it. Technique:
-    /// every message of every program.
+    /// line, as the catalogue's format and a terminal take it; every
+    /// message is an entry the journal carries -- with its `MESSAGE_ID` and
+    /// its text, a logged entry's or a check's, never both -- and a logged
+    /// one is known by the run alone, never acknowledged or weighed, of a
+    /// category a running program meets, and of the run where it is no
+    /// finding.
+    /// Technique: every message of every program.
     #[test]
     fn each_message_has_an_identifier_and_a_name_of_its_own() {
         let all: Vec<_> = all().map(|(_, message)| message).collect();
-        let ids: BTreeSet<u128> = all.iter().map(|message| message.id).collect();
-        let names: BTreeSet<&str> = all.iter().map(|message| message.name).collect();
+        let ids: BTreeSet<u128> = all
+            .iter()
+            .filter_map(|message| message.message_id)
+            .map(atomos_catalogue::journal::MessageId::bits)
+            .collect();
+        let names: BTreeSet<&str> = all.iter().map(|message| message.id).collect();
         assert_eq!(ids.len(), all.len());
         assert_eq!(names.len(), all.len());
         for message in &all {
-            assert_ne!(message.id, 0, "{}", message.name);
             let kebab = |name: &str| {
                 !name.is_empty()
                     && !name.starts_with('-')
@@ -473,17 +483,83 @@ mod tests {
                         byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-'
                     })
             };
-            assert!(kebab(message.name), "{}", message.name);
-            assert!(message.finding.is_none_or(kebab), "{}", message.name);
-            for text in [message.subject, message.explanation, message.remedy] {
-                assert!(!text.is_empty() && !text.contains('\n'), "{}", message.name);
+            assert!(kebab(message.id), "{}", message.id);
+            assert_ne!(
+                message.logged.is_some(),
+                message.check.is_some(),
+                "{}",
+                message.id
+            );
+            if let Some(logged) = message.logged {
+                assert!(logged.finding.is_none_or(kebab), "{}", message.id);
+                for text in [logged.explanation, logged.remedy] {
+                    assert!(!text.is_empty() && !text.contains('\n'), "{}", message.id);
+                }
+                assert_eq!(
+                    (message.known, message.subject, message.impact),
+                    (Known::Operation, None, None),
+                    "{}",
+                    message.id
+                );
+                // What a running program meets is about its run, the
+                // machine's security or reliability, its hardware's
+                // fitness or a test of it -- never a configuration's sense,
+                // what is not built, or a scan; and a message that is no
+                // finding is about the run alone.
+                assert!(
+                    matches!(
+                        message.category,
+                        Category::Build
+                            | Category::Security
+                            | Category::Reliability
+                            | Category::Hardware
+                            | Category::Test
+                    ),
+                    "{}",
+                    message.id
+                );
+                if message.kind == Kind::Information {
+                    assert_eq!(message.category, Category::Build, "{}", message.id);
+                }
             }
             assert!(
-                !message.subject.ends_with('.'),
-                "{}: a subject is a heading, without a full stop",
-                message.name
+                !message.title.is_empty() && !message.title.contains('\n'),
+                "{}",
+                message.id
+            );
+            assert!(
+                !message.title.ends_with('.'),
+                "{}: a title is a heading, without a full stop",
+                message.id
             );
         }
+    }
+
+    /// Requirement: the one catalogue's entries the journal carries --
+    /// every program's messages, the checks of a running machine and
+    /// systemd's foreign entries -- name one entry each by their identifier
+    /// and by their `MESSAGE_ID` (decision 0256 §2, amended 2026-12-29: one
+    /// space of identifiers, now that they are one type). Technique: every
+    /// entry of the three, one entry listed by two programs counted once.
+    /// Oracle: the uniqueness of an identifier, CONTRIBUTING §6a.
+    #[test]
+    fn every_entry_the_journal_carries_has_an_identifier_and_a_message_id_of_its_own() {
+        let mut entries: Vec<&'static atomos_catalogue::Entry> = all()
+            .map(|(_, message)| message)
+            .chain(atomos_catalogue::runtime::entries::ENTRIES.iter().copied())
+            .chain(atomos_catalogue::journal::systemd::ENTRIES.iter().copied())
+            .collect();
+        entries.sort_by_key(|entry| std::ptr::from_ref(*entry).addr());
+        entries.dedup_by(|one, other| std::ptr::eq(*one, *other));
+        let names: BTreeSet<&str> = entries.iter().map(|entry| entry.id).collect();
+        assert_eq!(names.len(), entries.len());
+        let carried: Vec<u128> = entries
+            .iter()
+            .filter_map(|entry| entry.message_id)
+            .map(atomos_catalogue::journal::MessageId::bits)
+            .collect();
+        let ids: BTreeSet<u128> = carried.iter().copied().collect();
+        assert_eq!(ids.len(), carried.len());
     }
 
     /// The programs are in the order of their names, each with a message.
@@ -496,19 +572,50 @@ mod tests {
         assert!(PROGRAMS.iter().all(|program| !program.messages.is_empty()));
     }
 
+    /// An identifier is said as the journal writes it, and an entry the
+    /// journal never carries has none to say (partition: with, without).
     #[test]
     fn an_identifier_is_said_as_thirty_two_hexadecimal_digits() {
-        assert_eq!(ENTRIES_LEFT_OUT.id(), "fdace22a75b84508b6bb5001fb225e10");
+        assert_eq!(id(&ENTRIES_LEFT_OUT), "fdace22a75b84508b6bb5001fb225e10");
+        assert_eq!(id(&atomos_catalogue::runtime::entries::POOL_ROOM), "");
     }
 
     #[test]
     fn the_catalogue_is_said_as_systemd_s_message_catalogue() {
-        let text = catalogue();
+        let text = catalogue().expect("every message is one the catalogue can say");
         assert!(text.contains(
             "\n-- fdace22a75b84508b6bb5001fb225e10\nSubject: Entries left out for their number\nDefined-By: atomos\n\nOne line of"
         ));
         assert_eq!(text.matches("\n-- ").count(), all().count());
-        assert_eq!(text.matches("\nWhat to do: ").count(), all().count());
+        assert_eq!(text.matches("\nWhat to do:").count(), all().count());
+    }
+
+    /// Requirement: each message is filed under what it is about (decision
+    /// 0154's categories, onecatalogue's review finding 8), so that a reader
+    /// grouping the journal's messages by category finds a refusal of an
+    /// update's signature or a failed login under security, never under the
+    /// run. Technique: equivalence partitioning, one message of each
+    /// category a running program meets. Oracle: the categories' definitions
+    /// (`atomos_catalogue::Category`).
+    #[test]
+    fn a_message_is_filed_under_what_it_is_about() {
+        use atomos_catalogue::Entry;
+
+        use super::{bus, hardware_harness, login, update};
+
+        let filed: [(&Entry, Category); 6] = [
+            (&update::UPDATE_SIGNATURE_REFUSED, Category::Security),
+            (&login::LOGIN_GUESS_FAILED, Category::Security),
+            (&bus::BUS_LOOP_FAILED, Category::Reliability),
+            (&bus::BUS_STARTED_WRONGLY, Category::Build),
+            (&update::HARDWARE_BELOW_FLOOR, Category::Hardware),
+            (&hardware_harness::HARDWARE_CLAIM, Category::Test),
+        ];
+        for (message, category) in filed {
+            assert_eq!(message.category, category, "{}", message.id);
+        }
+        assert_eq!(bus::BUS_SERVED.kind, Kind::Information);
+        assert_eq!(bus::BUS_SERVED.category, Category::Build);
     }
 
     /// A message that names a finding says so in the catalogue and on the
@@ -516,8 +623,13 @@ mod tests {
     /// nothing of one (equivalence: with and without).
     #[test]
     fn a_message_that_names_a_finding_points_to_it_and_explains_no_more() {
-        let named: Vec<_> = all().filter_map(|(_, message)| message.finding).collect();
-        let (text, page) = (catalogue(), page());
+        let named: Vec<_> = all()
+            .filter_map(|(_, message)| message.logged.and_then(|logged| logged.finding))
+            .collect();
+        let (text, page) = (
+            catalogue().expect("every message is one the catalogue can say"),
+            page(),
+        );
         for finding in &named {
             assert!(
                 text.contains(&format!("the finding {finding},")),
@@ -532,8 +644,39 @@ mod tests {
         assert_eq!(page.matches("The build says the same").count(), named.len());
     }
 
+    /// Requirement: each kind's section line names the kind and what it
+    /// does, linked to the findings' explanation of the four (technique:
+    /// every kind; oracle: decision 0154's kinds).
+    #[test]
+    fn each_kind_is_said_with_what_it_does() {
+        use atomos_catalogue::Kind;
+        for (kind, said) in [
+            (
+                Kind::Information,
+                "information](../README.md#four-kinds) -- no finding",
+            ),
+            (
+                Kind::Operational,
+                "operational](../README.md#four-kinds) -- recorded",
+            ),
+            (
+                Kind::Held,
+                "held until acknowledged](../README.md#four-kinds) -- held",
+            ),
+            (
+                Kind::Refused,
+                "refused](../README.md#four-kinds) -- refused",
+            ),
+        ] {
+            assert!(
+                super::kind(kind).starts_with(&format!("[{said}")),
+                "{kind:?}"
+            );
+        }
+    }
+
     /// The page is the catalogue's form of a finding's page: its mark, a
-    /// row and a section for each message, each section with its subject,
+    /// row and a section for each message, each section with its title,
     /// its program, its kind and identifier, what it says and what to do.
     #[test]
     fn the_page_holds_a_row_and_a_section_for_every_message() {
@@ -544,24 +687,38 @@ mod tests {
         assert!(page.contains("(roadmap M3.290)"));
         for (program, message) in all() {
             assert!(
-                page.contains(&format!("| [`{0}`](#{0}) |", message.name)),
+                page.contains(&format!("| [`{0}`](#{0}) |", message.id)),
                 "{}",
-                message.name
+                message.id
             );
             let section = format!(
-                "\n## {}\n\n**{}.** · Said by {}",
-                message.name,
-                message.subject,
+                "\n## {}\n\n**{}.** · Said by {} · Kind: [{}](../README.md#four-kinds)",
+                message.id,
+                message.title,
                 if program.name.starts_with("atomos-") {
                     format!("`{}`", program.name)
                 } else {
                     program.name.to_owned()
-                }
+                },
+                message.kind.word(),
             );
             assert!(page.contains(&section), "{section}");
-            assert!(page.contains(&format!("`MESSAGE_ID={}`", message.id())));
-            assert!(page.contains(&format!("\n### What it says\n\n{}\n", message.explanation)));
-            assert!(page.contains(&format!("\n### What to do\n\n{}\n", message.remedy)));
+            // Filed under what it is about (review onecatalogue 1, finding
+            // 8): its category said beside its kind.
+            assert!(
+                page.contains(&format!(
+                    " · About: {} · `MESSAGE_ID={}`",
+                    message.category,
+                    id(message)
+                )),
+                "{}",
+                message.id
+            );
+            let meaning = atomos_catalogue::journal::meaning(message).unwrap_or_default();
+            assert!(page.contains(&format!("\n### What it says\n\n{meaning}\n")));
+            for remedy in atomos_catalogue::journal::remedies(message) {
+                assert!(page.contains(&remedy), "{}", message.id);
+            }
         }
         assert_eq!(page.matches("\n## ").count(), all().count());
     }

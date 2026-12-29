@@ -50,9 +50,7 @@
 use std::path::Path;
 
 use atomos_journal::Priority;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAG_ENDED, COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED,
-};
+use atomos_journal::message::compositor::{COMPOSITOR_DRAG_REFUSED, COMPOSITOR_DRAG_STARTED};
 use atomos_wayland::access::{self, ClientAccess};
 use atomos_wayland::data_device::{DataDeviceHandler, Dropped};
 use atomos_wayland::geometry::{Logical, Point};
@@ -169,9 +167,7 @@ impl DataDeviceHandler for Desktop {
     }
 
     fn drag_ended(&mut self) {
-        self.said.push((
-            Priority::Info,
-            &COMPOSITOR_DRAG_ENDED,
+        self.said.push(crate::journal::drag_ended(
             "a drag ended: its source went".to_owned(),
         ));
         // The buttons still held were the drag's: their releases reach no
@@ -190,11 +186,8 @@ impl Desktop {
             Dropped::Nowhere => "cancelled, let go over no window",
             Dropped::Refused => "cancelled, its target took no type or no action",
         };
-        self.said.push((
-            Priority::Info,
-            &COMPOSITOR_DRAG_ENDED,
-            format!("a drag was {how}"),
-        ));
+        self.said
+            .push(crate::journal::drag_ended(format!("a drag was {how}")));
     }
 
     /// The drag's icon and where its corner goes, where a drag shows one:

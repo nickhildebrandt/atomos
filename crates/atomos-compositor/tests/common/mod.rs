@@ -36,7 +36,7 @@ use atomos_wayland_protocols::WireString;
 /// message first, never by its prose alone (decision 0256).
 pub(crate) fn named(said: Vec<Said>) -> Vec<(Priority, &'static str, String)> {
     said.into_iter()
-        .map(|(priority, message, text)| (priority, message.name, text))
+        .map(|(priority, message, text)| (priority, message.id, text))
         .collect()
 }
 
@@ -45,7 +45,7 @@ pub(crate) fn named(said: Vec<Said>) -> Vec<(Priority, &'static str, String)> {
 pub(crate) fn entry_named(entry: &Entry<'_>) -> (Priority, &'static str, String) {
     (
         entry.priority,
-        entry.identity.map_or("", |message| message.name),
+        entry.identity.map_or("", |message| message.id),
         entry.message.to_owned(),
     )
 }

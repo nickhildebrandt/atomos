@@ -1,6 +1,6 @@
 # 0256 -- One standard of logging and diagnosis: structured entries, a catalogue of messages, checks that say what is wrong
 
-**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)): the standard as
+**Date:** 2026-12-22 · **Status:** amended; accepted 2026-12-22, amended 2026-12-25 (every entry a message; the two catalogues ruled, [below](#amended-2026-12-25-every-entry-a-message-the-two-catalogues-ruled-one-say)), amended 2026-12-26 (the unit decides how its processes reach the journal, [below](#amended-2026-12-26-the-unit-decides-how-its-processes-reach-the-journal)), amended 2026-12-29 (one catalogue, one type, [below](#amended-2026-12-29-one-catalogue-one-type)): the standard as
 such, its reach (every component, read centrally through atomos's own
 tools, the desktop telling its person) by the owner's voice (~09:05, the
 laptop's desktop drawn in software without a word); the facade, the
@@ -781,4 +781,64 @@ unconditional call, and lost its fields there.
   that version; once the images carry it in place of Debian's 257, the
   units that end name the stream again and `System` synchronises at its
   end, measured again then. No question to the owner is left in it.
+
+## Amended 2026-12-29: one catalogue, one type
+
+The coordinator's ruling of 2026-12-27 04:15 (coretech-r7 Q2, R33-6, the
+brief onecatalogue; the owner's priority 0 of D-20261226-2153, "use what
+atomos has"). It amends §2 and the amendment of 2026-12-25, whose "the two
+catalogues stay two types" it overrules; what it does not name stands.
+
+**A message is an entry of the one catalogue.** atomos-journal's
+`Message` is gone: every message a program says is an
+`atomos_catalogue::Entry` -- declared where it was, a module for each
+program (`messages!`), with its identifier, its kind, its title (the
+catalogue's `Subject`) and, beside the facts every entry has, its
+`MESSAGE_ID` (`Entry::message_id`, 128 bits drawn once and kept, never
+derived from the text) and what it means and what to do
+(`Entry::logged`). atomos-catalogue is a leaf on nothing, so atomos-journal
+links it (§5's direction: the journal says an entry, the catalogue knows
+no journal) and PID 1 and the helpers pay for no more than the entries they
+say. A second declaration of a kind, a title or a remedy has no type to be
+written in.
+
+**How a log message is told from a finding: its kind.** A message that is
+no finding -- a program's start, a connection accepted, a state reached as
+expected -- is of the information kind; one that says what the machine met
+is a finding of the operational kind, and decision 0154's kinds govern
+every finding as before. Every logged entry is filed under what it is
+about, decision 0154's categories -- security, reliability, the run, the
+hardware, the test; a message of the information kind is of the run --,
+known by that operation alone, never acknowledged and never weighed. A check of a running machine
+(`runtime`) its program says is listed among the program's messages as it
+is, its text its check's.
+
+**`MESSAGE_ID` comes from an entry alone.** atomos-journal writes the field
+from `Entry::message_id` and from nothing else: `MESSAGE_ID` is no name a
+field of a program's own may have (`FieldName::new` refuses it, failing the
+build in a `const`; `checked` refuses it of a library), and a name made at
+run time that comes out so is never written. systemd's own messages that
+atomos reads are foreign entries (`atomos_catalogue::journal::systemd`):
+systemd's identifier and subject and no text of atomos's, so that a reader
+selects them as it selects atomos's, and a test's breaker that imitates
+systemd writes one through its entry, its identifier with it, never by a
+field of its own.
+
+**Written once.** systemd's catalogue file is written by the catalogue's one
+writer (`atomos_catalogue::journal::catalogue`), a stanza for each entry
+with text, none for a foreign one; the page of the messages is written from
+the same entries; a text the format cannot say -- a line break, a line
+that begins with `--` -- is refused with its entry named
+(`atomos_catalogue::journal::Unsayable`). Every journal entry's
+`MESSAGE_ID` is the one it had, but for the health watch's two messages of
+a sensor past a limit, which said what the runtime checks of temperatures
+and alarms say: the watch says those checks' entries, each with an
+identifier of its own, and no reader selected the two.
+
+Stated openly: the findings' pages and the runtime entries' pages are still
+written by their own writers (`docs/warnings/runtime/` by atomos-catalogue's
+test, the messages' page by `cargo xtask generate messages`) until the one
+page writer of the brief explainwarnings lands, which takes all three; a
+stanza names no page's address (`Documentation:`) until that writer's
+`page::address` is on the tree.
 

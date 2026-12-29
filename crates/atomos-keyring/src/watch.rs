@@ -38,9 +38,8 @@ use std::time::{Duration, SystemTime};
 use atomos_dbus::address::SYSTEM_BUS;
 use atomos_dbus::connection::{Connection, REPLY_TIMEOUT};
 use atomos_journal::message::keyring::{
-    KEYRING_INTERMEDIATE_NOT_ISSUED, KEYRING_ISSUED_AGAIN, KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-    KEYRING_PAIR_CERTIFICATE_NOT_KEPT, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING,
-    KEYRING_UNIT_NOT_RESTARTED, KEYRING_UNIT_RESTARTED,
+    KEYRING_ISSUED_AGAIN, KEYRING_ROOT_ENDED, KEYRING_ROOT_ENDING, KEYRING_UNIT_NOT_RESTARTED,
+    KEYRING_UNIT_RESTARTED,
 };
 use atomos_journal::{Priority, Said};
 use atomos_systemd_client::Error;
@@ -51,6 +50,7 @@ use atomos_vault::authority::{SERVERS_CERTIFICATE, SERVERS_KEY, written};
 use crate::credentials::Table;
 use crate::device_vault::Kept;
 use crate::issue::{self, Issued, Validity};
+use crate::journal;
 use crate::periods::Periods;
 
 /// How many days before the root ends the watch begins to say so: two months,
@@ -213,16 +213,11 @@ impl Watch {
                         &mut kept.lock().unwrap_or_else(PoisonError::into_inner),
                     )
                 {
-                    said.push((
-                        Priority::Warning,
-                        &KEYRING_PAIR_CERTIFICATE_NOT_KEPT,
-                        format!(
-                            "a router pair member's certificate was issued again and could not \
-                             be kept, and an older one is given where a later one cannot be \
-                             issued: {}",
-                            atomos_error::said(&failure)
-                        ),
-                    ));
+                    said.push(journal::pair_certificate_not_kept(format!(
+                        "a router pair member's certificate was issued again and could not be \
+                         kept, and an older one is given where a later one cannot be issued: {}",
+                        atomos_error::said(&failure)
+                    )));
                 }
                 *self.issued.write().unwrap_or_else(PoisonError::into_inner) = again;
                 let what = if kept_one {
@@ -241,21 +236,16 @@ impl Watch {
                 }
             }
             Err(why) => said.push(if kept_one {
-                (
-                    Priority::Critical,
-                    &KEYRING_PAIR_CERTIFICATE_FROM_BEFORE,
-                    format!(
-                        "a router pair member is still given the certificate kept from before, \
-                         and another could not be issued again: {why}"
-                    ),
-                )
+                journal::pair_certificate_from_before(format!(
+                    "a router pair member is still given the certificate kept from before, and \
+                     another could not be issued again: {why}"
+                ))
             } else {
-                (
+                journal::intermediate_not_issued(
                     Priority::Critical,
-                    &KEYRING_INTERMEDIATE_NOT_ISSUED,
                     format!(
-                        "the internal CA's servers' intermediate {because}, and another could \
-                         not be issued: {why}"
+                        "the internal CA's servers' intermediate {because}, and another could not \
+                         be issued: {why}"
                     ),
                 )
             }),
@@ -285,11 +275,7 @@ pub fn keep(mut watch: Watch) -> ! {
 /// or a router pair's authority -- that ends at `ends`, at `now`, as
 /// critical, with the message it is an instance of: nothing until
 /// [`WARNED`] days before.
-fn root(
-    ends: i64,
-    now: i64,
-    entry: &str,
-) -> Option<(&'static atomos_journal::message::Message, String)> {
+fn root(ends: i64, now: i64, entry: &str) -> Option<(&'static atomos_catalogue::Entry, String)> {
     let left = ends - now;
     if left > WARNED * DAY {
         return None;

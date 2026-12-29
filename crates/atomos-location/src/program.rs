@@ -49,8 +49,8 @@ use atomos_journal::Priority;
 use atomos_journal::accepting::Backoff;
 use atomos_journal::message::location::{
     LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
-    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_NOT_STARTED, LOCATION_SERVICE_STARTED,
-    LOCATION_SERVICE_STOPPED, LOCATION_SESSION_STARTED, LOCATION_SESSION_UNMEASURED,
+    LOCATION_OFFSET_DRAWN_AFRESH, LOCATION_SERVICE_STARTED, LOCATION_SERVICE_STOPPED,
+    LOCATION_SESSION_STARTED, LOCATION_SESSION_UNMEASURED,
 };
 use atomos_secret::SecretString;
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -209,9 +209,8 @@ pub fn run(
     journal: &mut dyn atomos_journal::Journal,
 ) -> u8 {
     let Some(listener) = listener else {
-        journal.say(
-            Priority::Error,
-            &LOCATION_SERVICE_NOT_STARTED,
+        crate::journal::not_started(
+            journal,
             "it is started by its socket alone, and systemd handed it none",
         );
         return 1;
@@ -222,9 +221,8 @@ pub fn run(
     {
         Ok(settings) => settings,
         Err(why) => {
-            journal.say(
-                Priority::Error,
-                &LOCATION_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                journal,
                 format_args!("{} could not be read: {why}", places.settings.display()),
             );
             return 1;
@@ -236,11 +234,7 @@ pub fn run(
             match credential(places.credentials.as_deref()) {
                 Ok(key) => Some(key),
                 Err(unkeyed) => {
-                    journal.say(
-                        Priority::Error,
-                        &LOCATION_SERVICE_NOT_STARTED,
-                        said(&unkeyed),
-                    );
+                    crate::journal::not_started(journal, said(&unkeyed));
                     return 1;
                 }
             }
@@ -259,9 +253,8 @@ pub fn run(
     let offset = match kept_offset(&places.offset, hour_of(SystemTime::now()), journal) {
         Ok(offset) => offset,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &LOCATION_SERVICE_NOT_STARTED,
+            crate::journal::not_started(
+                journal,
                 format_args!(
                     "the offset could not be kept at {}: {}",
                     places.offset.display(),
@@ -1001,7 +994,7 @@ mod tests {
             counted.push(journal.of(&LOCATION_CALLER_REFUSED).len());
         }
         assert_eq!(counted, [1, 2, 2, 3, 3, 3, 3, 4, 4]);
-        assert_eq!(journal.said(), [LOCATION_CALLER_REFUSED.name; 4]);
+        assert_eq!(journal.said(), [LOCATION_CALLER_REFUSED.id; 4]);
         let named = atomos_error::said(&refusal);
         for entry in &journal.entries {
             assert_eq!(entry.priority, Priority::Warning);

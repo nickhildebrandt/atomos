@@ -63,8 +63,8 @@ use std::time::{Duration, Instant};
 
 use atomos_graphics::{Display, Renderer};
 use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER, COMPOSITOR_RENDER_NODE_FAILED,
-    COMPOSITOR_RENDER_NODE_RELEASED, COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
+    COMPOSITOR_DRAWING_DIFFERS, COMPOSITOR_GPU_WITHOUT_DRIVER,
+    COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
 };
 use atomos_journal::{Priority, Said};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -260,15 +260,11 @@ impl Software {
     pub fn said(&self) -> Option<Said> {
         match self {
             Self::NoGpu | Self::NoRenderNode => None,
-            Self::Unopened { node, error } => Some((
-                Priority::Warning,
-                &COMPOSITOR_RENDER_NODE_FAILED,
-                format!(
-                    "cannot open {}, so draws on the card's own open: {}",
-                    node.display(),
-                    atomos_error::said(error)
-                ),
-            )),
+            Self::Unopened { node, error } => Some(crate::journal::render_node_failed(format!(
+                "cannot open {}, so draws on the card's own open: {}",
+                node.display(),
+                atomos_error::said(error)
+            ))),
             Self::NoDriver { node } => Some((
                 Priority::Info,
                 &COMPOSITOR_GPU_WITHOUT_DRIVER,
@@ -278,15 +274,11 @@ impl Software {
                     node.display()
                 ),
             )),
-            Self::Refused { node, error } => Some((
-                Priority::Warning,
-                &COMPOSITOR_RENDER_NODE_FAILED,
-                format!(
-                    "cannot draw on {}, so draws on the card's own open: {}",
-                    node.display(),
-                    atomos_error::said(error)
-                ),
-            )),
+            Self::Refused { node, error } => Some(crate::journal::render_node_failed(format!(
+                "cannot draw on {}, so draws on the card's own open: {}",
+                node.display(),
+                atomos_error::said(error)
+            ))),
         }
     }
 }
@@ -572,9 +564,7 @@ pub fn until_opened(watch: impl AsFd, card: &str) -> Result<(), Errno> {
 pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said {
     let Found { held, .. } = found;
     let Some(held) = held else {
-        return (
-            Priority::Info,
-            &COMPOSITOR_RENDER_NODE_RELEASED,
+        return crate::journal::render_node_released(
             "holds no render node, as it opened none".to_owned(),
         );
     };
@@ -585,14 +575,10 @@ pub fn let_go(found: Found, watch: Result<OwnedFd, Errno>, card: &Path) -> Said 
     let watched = watch.and_then(|watch| until_opened(&watch, name));
     drop(held);
     match watched {
-        Ok(()) => (
-            Priority::Info,
-            &COMPOSITOR_RENDER_NODE_RELEASED,
-            format!(
-                "lets go of the render node: {} is open, the compositor's",
-                card.display()
-            ),
-        ),
+        Ok(()) => crate::journal::render_node_released(format!(
+            "lets go of the render node: {} is open, the compositor's",
+            card.display()
+        )),
         Err(error) => (
             Priority::Warning,
             &COMPOSITOR_RENDER_NODE_RELEASED_EARLY,
@@ -950,8 +936,8 @@ mod tests {
         assert_eq!(software.differs_from(Some("softpipe")), None);
         let (priority, message, line) = software.differs_from(None).expect("a warning");
         assert_eq!(
-            (priority, message.name),
-            (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.name)
+            (priority, message.id),
+            (Priority::Warning, COMPOSITOR_DRAWING_DIFFERS.id)
         );
         assert!(
             line.contains("with the GPU") && line.contains("draws in software"),
@@ -967,7 +953,7 @@ mod tests {
         .drawing;
         assert_eq!(gpu.differs_from(None), None);
         let (_, message, line) = gpu.differs_from(Some("softpipe")).expect("a warning");
-        assert_eq!(message.name, COMPOSITOR_DRAWING_DIFFERS.name);
+        assert_eq!(message.id, COMPOSITOR_DRAWING_DIFFERS.id);
         assert!(
             line.contains("with software") && line.contains("draws on the GPU"),
             "{line}"
@@ -1026,7 +1012,7 @@ mod tests {
             .iter()
             .map(|reason| {
                 reason.said().map(|(priority, message, line)| {
-                    (priority, message.name, line.contains("/dev/dri/renderD128"))
+                    (priority, message.id, line.contains("/dev/dri/renderD128"))
                 })
             })
             .collect();
@@ -1035,9 +1021,9 @@ mod tests {
             [
                 None,
                 None,
-                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
-                Some((Priority::Info, COMPOSITOR_GPU_WITHOUT_DRIVER.name, true)),
-                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.name, true)),
+                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.id, true)),
+                Some((Priority::Info, COMPOSITOR_GPU_WITHOUT_DRIVER.id, true)),
+                Some((Priority::Warning, COMPOSITOR_RENDER_NODE_FAILED.id, true)),
             ]
         );
         let words: Vec<String> = reasons.iter().map(ToString::to_string).collect();
@@ -1151,8 +1137,8 @@ mod tests {
         };
         let (priority, message, _) = super::let_go(unheld, Err(Errno::NOENT), &card);
         assert_eq!(
-            (priority, message.name),
-            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
+            (priority, message.id),
+            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.id)
         );
         let holding = || super::Found {
             drawing: Drawing::Software(Software::NoRenderNode),
@@ -1162,19 +1148,16 @@ mod tests {
         let kept = File::open(&card).expect("the compositor's");
         let (priority, message, line) = super::let_go(holding(), Ok(watch), &card);
         assert_eq!(
-            (priority, message.name),
-            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.name)
+            (priority, message.id),
+            (Priority::Info, COMPOSITOR_RENDER_NODE_RELEASED.id)
         );
         // The card it waited for.
         assert!(line.contains("card0 is open"), "{line}");
         drop(kept);
         let (priority, message, warned) = super::let_go(holding(), Err(Errno::NOENT), &card);
         assert_eq!(
-            (priority, message.name),
-            (
-                Priority::Warning,
-                COMPOSITOR_RENDER_NODE_RELEASED_EARLY.name
-            )
+            (priority, message.id),
+            (Priority::Warning, COMPOSITOR_RENDER_NODE_RELEASED_EARLY.id)
         );
         // The cause.
         assert!(

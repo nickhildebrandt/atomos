@@ -5,15 +5,16 @@
 //! the draft it keeps of a document not saved. What it says as every app
 //! does -- its translations -- is said by [`super::desktop`]'s messages.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The scan service refused a request, or could not be reached.
-    DOCUMENT_SCANNER_SCAN_REFUSED = Message {
-        id: 0xe1ef_5db0_7064_4a6c_9330_7cc0_9008_4815,
-        name: "document-scanner-scan-refused",
-        subject: "The scan service refused the Document Scanner",
+    DOCUMENT_SCANNER_SCAN_REFUSED = {
+        id: "document-scanner-scan-refused",
+        message_id: 0xe1ef_5db0_7064_4a6c_9330_7cc0_9008_4815,
+        kind: Operational,
+        category: Reliability,
+        title: "The scan service refused the Document Scanner",
         explanation: "The Document Scanner asks the scan service, \
                       atomos-scand, for the scanners and to scan. A request \
                       was refused, or the service could not be reached, for \
@@ -29,10 +30,12 @@ messages! {
     };
 
     /// A document could not be saved.
-    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED = Message {
-        id: 0x6920_898a_bbf5_4bf7_ac5a_4a1f_c6d7_5197,
-        name: "document-scanner-document-not-saved",
-        subject: "A scanned document could not be saved",
+    DOCUMENT_SCANNER_DOCUMENT_NOT_SAVED = {
+        id: "document-scanner-document-not-saved",
+        message_id: 0x6920_898a_bbf5_4bf7_ac5a_4a1f_c6d7_5197,
+        kind: Operational,
+        category: Reliability,
+        title: "A scanned document could not be saved",
         explanation: "The person saved the scanned pages as a document, and \
                       it could not be written, for the reason the entry \
                       says: its folder could not be written, its disk is \
@@ -44,10 +47,12 @@ messages! {
     };
 
     /// The draft of the scanned pages could not be kept.
-    DOCUMENT_SCANNER_DRAFT_NOT_KEPT = Message {
-        id: 0xba3a_78bb_4800_4a30_83b1_bda2_aa9e_a6c2,
-        name: "document-scanner-draft-not-kept",
-        subject: "The Document Scanner's draft could not be kept",
+    DOCUMENT_SCANNER_DRAFT_NOT_KEPT = {
+        id: "document-scanner-draft-not-kept",
+        message_id: 0xba3a_78bb_4800_4a30_83b1_bda2_aa9e_a6c2,
+        kind: Operational,
+        category: Reliability,
+        title: "The Document Scanner's draft could not be kept",
         explanation: "The Document Scanner keeps the pages of a document not \
                       saved as a draft, in \
                       ~/.local/state/atomos-document-scanner/draft, so that \
@@ -63,10 +68,12 @@ messages! {
     };
 
     /// The draft could not be read back.
-    DOCUMENT_SCANNER_DRAFT_NOT_RESTORED = Message {
-        id: 0x1814_ed9b_b016_4972_ba01_6052_fbaf_b3a2,
-        name: "document-scanner-draft-not-restored",
-        subject: "The Document Scanner's draft could not be read back",
+    DOCUMENT_SCANNER_DRAFT_NOT_RESTORED = {
+        id: "document-scanner-draft-not-restored",
+        message_id: 0x1814_ed9b_b016_4972_ba01_6052_fbaf_b3a2,
+        kind: Operational,
+        category: Reliability,
+        title: "The Document Scanner's draft could not be read back",
         explanation: "The Document Scanner reads back, as it starts, the \
                       draft of the document a run before it did not save, \
                       from ~/.local/state/atomos-document-scanner/draft. It \

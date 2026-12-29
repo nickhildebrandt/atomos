@@ -444,7 +444,7 @@ fn a_move_the_device_fails_is_said_and_the_session_goes_on() {
     settle(&mut world);
     let said = common::named(world.session.take_said());
     assert!(
-        said.iter().any(|(_, message, line)| *message == COMPOSITOR_SCREEN_FAILURE.name
+        said.iter().any(|(_, message, line)| *message == COMPOSITOR_SCREEN_FAILURE.id
             && line == "the pointer could not be moved: the display's file descriptor failed: the card is gone"),
         "{said:?}"
     );

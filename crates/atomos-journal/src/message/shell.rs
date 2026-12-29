@@ -6,15 +6,16 @@
 //! session. Its translations not bound and its worker's panic are said as
 //! every app's are ([`super::desktop`]).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A component of the shell could not start, and ended failed.
-    SHELL_COMPONENT_NOT_STARTED = Message {
-        id: 0xaf1b_125f_337b_443e_817b_bd2d_07e7_7241,
-        name: "shell-component-not-started",
-        subject: "A component of the shell could not start",
+    SHELL_COMPONENT_NOT_STARTED = {
+        id: "shell-component-not-started",
+        message_id: 0xaf1b_125f_337b_443e_817b_bd2d_07e7_7241,
+        kind: Operational,
+        category: Reliability,
+        title: "A component of the shell could not start",
         explanation: "Each component of the shell -- the top bar, the \
                       overview, the window switcher, the close dialog -- is \
                       started by a unit of the person's session \
@@ -39,10 +40,12 @@ messages! {
 
     /// The compositor's connection a component ran on ended, and the
     /// component with it.
-    SHELL_COMPOSITOR_CONNECTION_LOST = Message {
-        id: 0xc770_fb1a_2d07_494d_9031_e204_b8c0_5ed9,
-        name: "shell-compositor-connection-lost",
-        subject: "A component of the shell lost the compositor's connection",
+    SHELL_COMPOSITOR_CONNECTION_LOST = {
+        id: "shell-compositor-connection-lost",
+        message_id: 0xc770_fb1a_2d07_494d_9031_e204_b8c0_5ed9,
+        kind: Operational,
+        category: Reliability,
+        title: "A component of the shell lost the compositor's connection",
         explanation: "A component of the shell learns the windows, the \
                       workspaces and the focus over its own connection to \
                       the compositor, and asks the compositor over it. The \
@@ -62,10 +65,12 @@ messages! {
 
     /// A component was handed a settings' directory that is not the
     /// person's own, and runs on the settings' defaults.
-    SHELL_SETTINGS_NOT_OWN = Message {
-        id: 0xe2b2_5ff1_2951_4318_9f2d_44b1_7964_522f,
-        name: "shell-settings-not-own",
-        subject: "A component of the shell was handed settings that are not the person's",
+    SHELL_SETTINGS_NOT_OWN = {
+        id: "shell-settings-not-own",
+        message_id: 0xe2b2_5ff1_2951_4318_9f2d_44b1_7964_522f,
+        kind: Operational,
+        category: Security,
+        title: "A component of the shell was handed settings that are not the person's",
         explanation: "A component's unit hands it the person's settings' \
                       directory (dconf, in her configuration directory) \
                       read-only. The component judges the directory it was \
@@ -87,10 +92,12 @@ messages! {
 
     /// A bus a component needs could not be reached: what it serves of
     /// that bus is missing.
-    SHELL_BUS_NOT_REACHED = Message {
-        id: 0x835c_c8aa_0a75_45e6_8daf_f011_bc60_1e7e,
-        name: "shell-bus-not-reached",
-        subject: "A component of the shell could not reach a bus",
+    SHELL_BUS_NOT_REACHED = {
+        id: "shell-bus-not-reached",
+        message_id: 0x835c_c8aa_0a75_45e6_8daf_f011_bc60_1e7e,
+        kind: Operational,
+        category: Reliability,
+        title: "A component of the shell could not reach a bus",
         explanation: "A component of the shell reaches the session bus for \
                       the providers of the top bar and the overview's search, \
                       for the dock's progress and the apps it starts, and \
@@ -109,10 +116,12 @@ messages! {
 
     /// A request to the compositor could not be put on the wire, and was
     /// dropped.
-    SHELL_REQUEST_NOT_SENT = Message {
-        id: 0x6237_f0d0_a07e_46d6_85b5_2154_d593_4886,
-        name: "shell-request-not-sent",
-        subject: "A request of the shell to the compositor was dropped",
+    SHELL_REQUEST_NOT_SENT = {
+        id: "shell-request-not-sent",
+        message_id: 0x6237_f0d0_a07e_46d6_85b5_2154_d593_4886,
+        kind: Operational,
+        category: Reliability,
+        title: "A request of the shell to the compositor was dropped",
         explanation: "The shell asks the compositor to activate an app's \
                       window by the app's identifier, which the Wayland \
                       protocol carries as a string. The identifier the entry \
@@ -127,10 +136,12 @@ messages! {
 
     /// A window's caption in the overview could not be handed to the
     /// compositor, and shows as it was.
-    SHELL_CAPTION_NOT_HANDED = Message {
-        id: 0xd096_a031_5adb_40a1_97ae_ea27_e43a_357d,
-        name: "shell-caption-not-handed",
-        subject: "A window's caption could not be handed to the compositor",
+    SHELL_CAPTION_NOT_HANDED = {
+        id: "shell-caption-not-handed",
+        message_id: 0xd096_a031_5adb_40a1_97ae_ea27_e43a_357d,
+        kind: Operational,
+        category: Reliability,
+        title: "A window's caption could not be handed to the compositor",
         explanation: "The overview draws each window's icon and title as \
                       pictures it hands the compositor, which moves them with \
                       their window at every frame. The compositor offers no \
@@ -146,10 +157,12 @@ messages! {
 
     /// An update of an app's launcher entry -- its count, its progress --
     /// was refused, and the dock shows it as before.
-    SHELL_LAUNCHER_UPDATE_REFUSED = Message {
-        id: 0xa643_3d47_b717_45bb_bbac_c9c3_3824_b893,
-        name: "shell-launcher-update-refused",
-        subject: "An update of an app's launcher entry was refused",
+    SHELL_LAUNCHER_UPDATE_REFUSED = {
+        id: "shell-launcher-update-refused",
+        message_id: 0xa643_3d47_b717_45bb_bbac_c9c3_3824_b893,
+        kind: Operational,
+        category: Security,
+        title: "An update of an app's launcher entry was refused",
         explanation: "An app shows a count, its progress or its urgency on \
                       the dock by the signal com.canonical.Unity.LauncherEntry \
                       Update on the session bus. An update was not of the \
@@ -164,10 +177,12 @@ messages! {
 
     /// Who sent an update of a launcher entry could not be told, and its
     /// updates set no app's entry.
-    SHELL_LAUNCHER_SENDER_UNTOLD = Message {
-        id: 0xc709_60d4_a1d6_4b9d_8d26_7e75_4147_65f6,
-        name: "shell-launcher-sender-untold",
-        subject: "Who sent a launcher entry's update could not be told",
+    SHELL_LAUNCHER_SENDER_UNTOLD = {
+        id: "shell-launcher-sender-untold",
+        message_id: 0xc709_60d4_a1d6_4b9d_8d26_7e75_4147_65f6,
+        kind: Operational,
+        category: Security,
+        title: "Who sent a launcher entry's update could not be told",
         explanation: "An update of an app's launcher entry sets the entry of \
                       the app its sender runs as, and no other: at a \
                       sender's first update the shell asks the bus who it \
@@ -185,10 +200,12 @@ messages! {
 
     /// The sender of a launcher entry's updates was found to run as an
     /// app: its updates set that app's entry.
-    SHELL_LAUNCHER_SENDER_KNOWN = Message {
-        id: 0x45eb_260a_c630_4da7_915f_5f59_7c5b_cd4b,
-        name: "shell-launcher-sender-known",
-        subject: "A launcher entry's sender runs as an app",
+    SHELL_LAUNCHER_SENDER_KNOWN = {
+        id: "shell-launcher-sender-known",
+        message_id: 0x45eb_260a_c630_4da7_915f_5f59_7c5b_cd4b,
+        kind: Information,
+        category: Build,
+        title: "A launcher entry's sender runs as an app",
         explanation: "At a sender's first update of a launcher entry the \
                       shell asked the bus who it is and read the unit its \
                       process runs in: it runs as the app the entry names, \
@@ -199,10 +216,12 @@ messages! {
     };
 
     /// An app the person asked for could not be started.
-    SHELL_APP_NOT_STARTED = Message {
-        id: 0xbdcd_7361_81df_4bd5_b11c_6a21_1abd_dbb8,
-        name: "shell-app-not-started",
-        subject: "An app the person asked the shell for could not be started",
+    SHELL_APP_NOT_STARTED = {
+        id: "shell-app-not-started",
+        message_id: 0xbdcd_7361_81df_4bd5_b11c_6a21_1abd_dbb8,
+        kind: Operational,
+        category: Reliability,
+        title: "An app the person asked the shell for could not be started",
         explanation: "The shell starts the app a person chose -- in the \
                       overview, on the dock, or the Settings from the quick \
                       settings -- by D-Bus activation or as its desktop \
@@ -217,10 +236,12 @@ messages! {
 
     /// A provider of the top bar or the overview's search did not answer,
     /// or answered what could not be read.
-    SHELL_PROVIDER_NOT_ANSWERED = Message {
-        id: 0x7049_0996_3de2_48fe_ade2_74bb_f954_fd74,
-        name: "shell-provider-not-answered",
-        subject: "A provider of the shell did not answer",
+    SHELL_PROVIDER_NOT_ANSWERED = {
+        id: "shell-provider-not-answered",
+        message_id: 0x7049_0996_3de2_48fe_ade2_74bb_f954_fd74,
+        kind: Operational,
+        category: Reliability,
+        title: "A provider of the shell did not answer",
         explanation: "The shell asks the providers an image declares -- the \
                       apps and services that offer items to the top bar and \
                       the date menu, and results to the overview's search -- \
@@ -238,10 +259,12 @@ messages! {
 
     /// What the person chose of a provider -- an item's action, a search
     /// result -- could not be done.
-    SHELL_PROVIDER_ACTION_FAILED = Message {
-        id: 0xb050_e8fc_ef06_4f7b_b826_49db_c3e6_19e6,
-        name: "shell-provider-action-failed",
-        subject: "What the person chose of a provider could not be done",
+    SHELL_PROVIDER_ACTION_FAILED = {
+        id: "shell-provider-action-failed",
+        message_id: 0xb050_e8fc_ef06_4f7b_b826_49db_c3e6_19e6,
+        kind: Operational,
+        category: Reliability,
+        title: "What the person chose of a provider could not be done",
         explanation: "A provider's item or search result is acted on by its \
                       provider: the shell asks it over the session bus to run \
                       the action the person chose, or to open the result. The \
@@ -253,10 +276,12 @@ messages! {
     };
 
     /// The shell's bus name is another's: Do Not Disturb is not known.
-    SHELL_NAME_NOT_OWNED = Message {
-        id: 0xb725_3f6c_4bf3_48d3_8a06_e7ef_9740_bfb1,
-        name: "shell-name-not-owned",
-        subject: "The shell does not own its name on the session bus",
+    SHELL_NAME_NOT_OWNED = {
+        id: "shell-name-not-owned",
+        message_id: 0xb725_3f6c_4bf3_48d3_8a06_e7ef_9740_bfb1,
+        kind: Operational,
+        category: Reliability,
+        title: "The shell does not own its name on the session bus",
         explanation: "The top bar asks for the name de.ts13.atomos.Shell on \
                       the session bus as it starts, and the notification \
                       daemon tells Do Not Disturb and the unread count to that \
@@ -273,10 +298,12 @@ messages! {
 
     /// An owner of a quick setting refused or did not answer, and the
     /// quick settings show what they showed.
-    SHELL_QUICK_SETTING_NOT_ANSWERED = Message {
-        id: 0xad44_04e6_0427_4645_a143_fffe_244a_fc89,
-        name: "shell-quick-setting-not-answered",
-        subject: "An owner of a quick setting refused or did not answer",
+    SHELL_QUICK_SETTING_NOT_ANSWERED = {
+        id: "shell-quick-setting-not-answered",
+        message_id: 0xad44_04e6_0427_4645_a143_fffe_244a_fc89,
+        kind: Operational,
+        category: Reliability,
+        title: "An owner of a quick setting refused or did not answer",
         explanation: "The quick settings show and change what their owners \
                       hold -- the brightness the settings daemon's, Do Not \
                       Disturb the notification daemon's, the power menu \
@@ -296,10 +323,12 @@ messages! {
 
     /// Keeping awake was asked with no application to hold it in: nothing
     /// is held, and the toggle stays off.
-    SHELL_KEEP_AWAKE_NOT_HELD = Message {
-        id: 0xb15c_32dd_7e63_4971_b44e_f1ed_473b_b5e4,
-        name: "shell-keep-awake-not-held",
-        subject: "Keeping the machine awake was asked, and nothing is held",
+    SHELL_KEEP_AWAKE_NOT_HELD = {
+        id: "shell-keep-awake-not-held",
+        message_id: 0xb15c_32dd_7e63_4971_b44e_f1ed_473b_b5e4,
+        kind: Operational,
+        category: Reliability,
+        title: "Keeping the machine awake was asked, and nothing is held",
         explanation: "The quick settings' Keep awake holds the screen's \
                       blanking and the machine's sleep off by an inhibition \
                       the top bar's application holds in the session. It was \
@@ -316,10 +345,12 @@ messages! {
 
     /// The clock's timer could not be set or read, and the clock may tick
     /// late.
-    SHELL_CLOCK_TIMER_FAILED = Message {
-        id: 0xedcf_f495_0297_42c8_9d42_5b6a_cee6_4ab5,
-        name: "shell-clock-timer-failed",
-        subject: "The top bar's clock timer could not be set or read",
+    SHELL_CLOCK_TIMER_FAILED = {
+        id: "shell-clock-timer-failed",
+        message_id: 0xedcf_f495_0297_42c8_9d42_5b6a_cee6_4ab5,
+        kind: Operational,
+        category: Reliability,
+        title: "The top bar's clock timer could not be set or read",
         explanation: "The top bar's clock ticks by a timer of the kernel's, \
                       set to the next minute or second of the wall clock and \
                       fired again when the time is set. The kernel refused \
@@ -333,10 +364,12 @@ messages! {
 
     /// The machine's zone is not followed: the clock may show another
     /// zone's time.
-    SHELL_ZONE_NOT_FOLLOWED = Message {
-        id: 0x5ab6_bb02_ad91_4ec5_a13a_0e76_caca_cf7b,
-        name: "shell-zone-not-followed",
-        subject: "The top bar's clock does not follow the machine's zone",
+    SHELL_ZONE_NOT_FOLLOWED = {
+        id: "shell-zone-not-followed",
+        message_id: 0x5ab6_bb02_ad91_4ec5_a13a_0e76_caca_cf7b,
+        kind: Operational,
+        category: Reliability,
+        title: "The top bar's clock does not follow the machine's zone",
         explanation: "The top bar's clock shows the time in the machine's \
                       time zone (/etc/localtime), and reads it again whenever \
                       it changes. The file could not be watched, or the zone \
@@ -349,10 +382,12 @@ messages! {
     };
 
     /// The power menu's entries, said once what changed them settled.
-    SHELL_POWER_MENU_ENTRIES = Message {
-        id: 0x2f49_904c_c384_4c89_bf94_75fd_2110_057d,
-        name: "shell-power-menu-entries",
-        subject: "The power menu offers the entries the entry names",
+    SHELL_POWER_MENU_ENTRIES = {
+        id: "shell-power-menu-entries",
+        message_id: 0x2f49_904c_c384_4c89_bf94_75fd_2110_057d,
+        kind: Information,
+        category: Build,
+        title: "The power menu offers the entries the entry names",
         explanation: "The top bar's power menu shows suspend, restart, \
                       power off and log out, each offered or held back with \
                       the reason logind gave. Whenever what it offers \

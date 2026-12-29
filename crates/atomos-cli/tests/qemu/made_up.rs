@@ -93,10 +93,6 @@ const RECORDS: &str = "var-lib-systemd-timers.mount";
 /// escapes it (`-` as `_2d`, `.` as `_2e`).
 const OBJECT: &str = "/org/freedesktop/systemd1/unit/atomos_2dscrub_2ddata_2etimer";
 
-/// The journal's message a start job of a unit begins with, which PID 1 says
-/// once for each run of a oneshot.
-const STARTING: &str = "7d4958e842da4a758f6c1cdc7b36dcc5";
-
 /// Where the first start's clock begins: five minutes before the scrub's
 /// moment of 1 April 2027, in UTC, the machine's timezone -- time for the
 /// firmware and the start before its timers start.
@@ -423,6 +419,9 @@ fn slow(said: &str) -> String {
 /// the records' directory, the mounts below `/var`, systemd's jobs still
 /// queued, and the journal of both units this start.
 fn readings() -> String {
+    // The journal's message a start job of a unit begins with, which PID 1
+    // says once for each run of a oneshot.
+    let starting = atomos_journal::message::id(&atomos_catalogue::journal::systemd::UNIT_STARTING);
     format!(
         "prop() {{ busctl get-property org.freedesktop.systemd1 {OBJECT} \
          org.freedesktop.systemd1.Timer \"$1\" | cut -d' ' -f2; }}; \
@@ -432,7 +431,7 @@ fn readings() -> String {
          echo \"activated $(busctl get-property org.freedesktop.systemd1 {OBJECT} \
          org.freedesktop.systemd1.Unit ActiveEnterTimestamp | cut -d' ' -f2)\"; \
          echo \"starts $(journalctl -b -q --no-pager -o export _PID=1 UNIT={SERVICE} \
-         MESSAGE_ID={STARTING} | sed -n 's/^__REALTIME_TIMESTAMP=//p' | tr '\\n' ' ')\"; \
+         MESSAGE_ID={starting} | sed -n 's/^__REALTIME_TIMESTAMP=//p' | tr '\\n' ' ')\"; \
          echo \"found $(journalctl -b -q --no-pager -o cat _SYSTEMD_UNIT={SERVICE} \
          SYSLOG_IDENTIFIER=stat | sed -n 's/^{FOUND}//; s/{BY}/:/p; s/.*No such file.*/none/p' \
          | tr '\\n' ' ')\"; \

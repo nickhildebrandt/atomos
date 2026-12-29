@@ -159,8 +159,8 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
     let mut session = Session::new(screen, us(), None).expect("a session");
     let (priority, message, line) = session.serve_dmabuf();
     assert_eq!(
-        (priority, message.name),
-        (Priority::Info, COMPOSITOR_DMABUF_SERVED.name),
+        (priority, message.id),
+        (Priority::Info, COMPOSITOR_DMABUF_SERVED.id),
         "{line}"
     );
     assert!(
@@ -309,7 +309,7 @@ fn a_refused_buffer_fails_and_is_said_once_of_each_client() {
     let refused = |row: &str| {
         (
             Priority::Warning,
-            COMPOSITOR_BUFFER_REFUSED.name,
+            COMPOSITOR_BUFFER_REFUSED.id,
             format!(
                 "a client's DMA-BUF buffer was refused: plane 0's stride of {row} bytes is shorter than its row of 128"
             ),
@@ -507,7 +507,7 @@ fn a_buffer_destroyed_before_a_frame_showed_it_is_said_and_the_window_stays() {
         said,
         [(
             Priority::Warning,
-            COMPOSITOR_BUFFER_REFUSED.name,
+            COMPOSITOR_BUFFER_REFUSED.id,
             String::from(
                 "a surface's buffer was not shown: its client destroyed it before it was shown"
             )

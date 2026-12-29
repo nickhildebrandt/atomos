@@ -22,6 +22,7 @@
 //!   `bpf` calls, its runs, the ports a network's frames arrive on, and how
 //!   the program is attached to an interface.
 //! - [`joined`]: the wait for a bond's cards, heard from route netlink.
+//! - `journal`: the messages more than one run says, each by one function.
 //! - [`program`]: `load`, `unload`, `attach`, `reattach` and `detach`.
 //! - [`statement`]: the statement that the program protects a network,
 //!   written and withdrawn.
@@ -35,6 +36,7 @@
 pub mod assessment;
 pub mod clients;
 pub mod joined;
+mod journal;
 pub mod program;
 pub mod statement;
 pub mod xdp;

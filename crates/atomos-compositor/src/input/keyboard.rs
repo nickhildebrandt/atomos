@@ -318,7 +318,7 @@ mod tests {
     /// `datum`.
     fn named<'a>(said: &'a [Said], datum: &str) -> Vec<(Priority, &'a str, bool)> {
         said.iter()
-            .map(|(priority, message, text)| (*priority, message.name, text.contains(datum)))
+            .map(|(priority, message, text)| (*priority, message.id, text.contains(datum)))
             .collect()
     }
 
@@ -348,7 +348,7 @@ mod tests {
         assert_eq!(german.layout().layout, "de");
         assert_eq!(
             named(&said, "de on pc105, options compose:menu"),
-            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)]
         );
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
         let (american, said) = Keyboard::machine(Err(missing), Ok(Vec::new())).expect("us");
@@ -358,10 +358,10 @@ mod tests {
             [
                 (
                     Priority::Warning,
-                    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED.name,
+                    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED.id,
                     false
                 ),
-                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)
             ]
         );
         // The file it read, the layout it took instead, and why.
@@ -380,7 +380,7 @@ mod tests {
         assert_eq!(keyboard.layout().options, "compose:rctrl");
         assert_eq!(
             named(&said, "de on pc105, options compose:rctrl"),
-            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)]
         );
         // The machine's own compose key comes first.
         let own = Ok(String::from(
@@ -396,12 +396,8 @@ mod tests {
         assert_eq!(
             named(&said, "/sys/class/input"),
             [
-                (
-                    Priority::Warning,
-                    COMPOSITOR_COMPOSE_KEY_DEFAULTED.name,
-                    true
-                ),
-                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, false)
+                (Priority::Warning, COMPOSITOR_COMPOSE_KEY_DEFAULTED.id, true),
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, false)
             ]
         );
     }

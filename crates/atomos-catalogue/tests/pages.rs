@@ -28,8 +28,19 @@ fn cell(text: &str) -> String {
     text.replace('|', "\\|")
 }
 
-/// What a reading says, in the unit it is of.
-fn observed(observed: &Observed<'_>, measure: Measure) -> String {
+/// The words a check's marks are named by, the worse way: its high and
+/// critical marks, or its low and lower critical ones; and how a reading
+/// short of them stands.
+fn marks_named(worse: Worse) -> (&'static str, &'static str, &'static str) {
+    match worse {
+        Worse::Higher => ("high mark", "critical mark", "below"),
+        Worse::Lower => ("low mark", "lower critical mark", "above"),
+    }
+}
+
+/// What a reading says, in the unit it is of, its marks named the way
+/// `worse` is worse.
+fn observed(observed: &Observed<'_>, measure: Measure, worse: Worse) -> String {
     match observed {
         Observed::Exact(quantity) => measure.said(*quantity),
         Observed::State("") => "an empty word".to_owned(),
@@ -37,10 +48,11 @@ fn observed(observed: &Observed<'_>, measure: Measure) -> String {
         Observed::Marked(marked) => {
             let mark =
                 |mark: Option<_>| mark.map_or_else(|| "none".to_owned(), |mark| measure.said(mark));
+            let (warning, critical, _) = marks_named(worse);
             format!(
-                "{}, high mark {}, critical mark {}, alarm {}",
+                "{}, {warning} {}, {critical} {}, alarm {}",
                 measure.said(marked.value),
-                mark(marked.high),
+                mark(marked.warning),
                 mark(marked.critical),
                 if marked.alarm { "raised" } else { "not raised" }
             )
@@ -102,11 +114,12 @@ fn judged(page: &mut String, rule: &Rule) {
             let _ = writeln!(page, "| any other | unknown |");
         }
         Rule::Marks(marks) => {
+            let (warning, critical, short) = marks_named(marks.worse);
             let _ = writeln!(
                 page,
                 "No threshold of atomos's, because {}.\n\n| Verdict | From |\n| --- | --- |\n| \
-                 warning | the reading at or past its high mark |\n| fault | the reading at or past \
-                 its critical mark, or its alarm raised |\n| fine | the reading below the marks it \
+                 warning | the reading at or past its {warning} |\n| fault | the reading at or past \
+                 its {critical}, or its alarm raised |\n| fine | the reading {short} the marks it \
                  states |\n\nA mark below {} is none. A reading without a mark and without an \
                  alarm is absent, never fine: {}.",
                 marks.because,
@@ -176,7 +189,14 @@ fn page(entry: &Entry) -> String {
         let _ = writeln!(
             page,
             "| {} | {} |",
-            cell(&observed(&vector.observed, measure(check))),
+            cell(&observed(
+                &vector.observed,
+                measure(check),
+                match check.rule {
+                    Rule::Marks(marks) => marks.worse,
+                    Rule::Bounds(_) | Rule::States(_) => Worse::Higher,
+                }
+            )),
             if absent {
                 "absent"
             } else {

@@ -125,7 +125,7 @@ fn the_machine_s_roles_read_the_machine_s_places() {
         format!(
             "<3>[{}] the steerer, whose records date the journal: {accounts} {why}; nothing \
              is judged\n",
-            STEERER_ACCOUNT_UNREAD.name
+            STEERER_ACCOUNT_UNREAD.id
         )
     };
     for keeper in ["unsettable", "steered"] {

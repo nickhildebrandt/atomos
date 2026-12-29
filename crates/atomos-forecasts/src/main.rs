@@ -12,10 +12,9 @@
 use std::process::ExitCode;
 
 use atomos_forecasts::accounts::PASSWD;
+use atomos_forecasts::journal;
 use atomos_forecasts::program::{SERVING, handed, run};
 use atomos_forecasts::service::Journal;
-use atomos_journal::Priority;
-use atomos_journal::message::forecasts::FORECASTS_SERVICE_NOT_STARTED;
 
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
@@ -24,9 +23,8 @@ fn main() -> ExitCode {
     }
     let journal = Journal::new(atomos_journal::Process);
     if !arguments.is_empty() {
-        journal.lock().say(
-            Priority::Error,
-            &FORECASTS_SERVICE_NOT_STARTED,
+        journal::not_started(
+            &journal,
             format_args!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")

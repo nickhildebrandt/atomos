@@ -30,8 +30,6 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::toast;
-use atomos_journal::Priority;
-use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 
 use self::directory::{Directory, Folder};
 use crate::messages::{self, translated};
@@ -162,15 +160,11 @@ impl FolderPane {
                 self,
                 async move {
                     if let Err(error) = show_folder(&folder).await {
-                        atomos_journal::say(
-                            Priority::Warning,
-                            &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                            format_args!(
-                                "the folder {} could not be opened in Files: {}",
-                                folder.uri(),
-                                atomos_error::said(&error)
-                            ),
-                        );
+                        crate::journal::folder_not_shown(format_args!(
+                            "the folder {} could not be opened in Files: {}",
+                            folder.uri(),
+                            atomos_error::said(&error)
+                        ));
                         if let Some(window) = pane.root() {
                             toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));
                         }

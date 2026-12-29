@@ -744,7 +744,7 @@ fn a_component_process_on_a_display_that_grants_no_role_ends() {
     let lost = format!(
         "<{}>[{}] ",
         Priority::Error.level(),
-        SHELL_COMPOSITOR_CONNECTION_LOST.name
+        SHELL_COMPOSITOR_CONNECTION_LOST.id
     );
     assert!(
         text.lines().any(|line| line.starts_with(&lost)

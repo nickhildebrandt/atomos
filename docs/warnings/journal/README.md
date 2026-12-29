@@ -2,7 +2,7 @@
 
 # The journal's messages
 
-Every entry of the journal that matters to whoever reads it afterwards -- a person, an administrator, `atomos doctor`, a test -- is a message of atomos's catalogue ([decision 0256](../../decisions/0256-one-standard-of-logging-and-diagnosis.md)): found by its `MESSAGE_ID`, explained by `journalctl -x`, and described here in the one page form, which the findings' pages take once they are generated from their catalogue too (roadmap M3.290). A message is a finding of the [operational](../README.md#four-kinds) kind: recorded and shown, never acknowledged. Its name is used once among the messages and the [findings](../README.md) together.
+Every entry of the journal that matters to whoever reads it afterwards -- a person, an administrator, `atomos doctor`, a test -- is an instance of an entry of atomos's one catalogue ([decision 0256](../../decisions/0256-one-standard-of-logging-and-diagnosis.md)): found by its `MESSAGE_ID`, explained by `journalctl -x`, and described here in the one page form, which the findings' pages take once they are generated from their catalogue too (roadmap M3.290). A message that is no finding is of the [information](../README.md#four-kinds) kind; one that says what the machine met is a finding of the [operational](../README.md#four-kinds) kind: recorded and shown, never acknowledged. Its name is used once among the messages and the [findings](../README.md) together.
 
 | Message | Said by | What it says |
 | --- | --- | --- |
@@ -391,16 +391,21 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`memory-error-counts-read-again`](#memory-error-counts-read-again) | `atomos-node-health` | A memory controller's error counts can be read again |
 | [`memory-error-counts-reset`](#memory-error-counts-reset) | `atomos-node-health` | A memory controller's error counts were reset |
 | [`memory-error-counts-unread`](#memory-error-counts-unread) | `atomos-node-health` | A memory controller's error counts cannot be read |
-| [`memory-errors-corrected`](#memory-errors-corrected) | `atomos-node-health` | A memory controller corrected errors |
-| [`memory-errors-uncorrected`](#memory-errors-uncorrected) | `atomos-node-health` | A memory controller met errors it could not correct |
-| [`sensor-past-critical-limit`](#sensor-past-critical-limit) | `atomos-node-health` | A sensor passed a critical limit |
-| [`sensor-past-limit`](#sensor-past-limit) | `atomos-node-health` | A sensor passed a limit |
 | [`sensor-within-limit`](#sensor-within-limit) | `atomos-node-health` | A sensor is within its limit again |
 | [`sensors-within-limits`](#sensors-within-limits) | `atomos-node-health` | Every sensor is within its limits again |
 | [`node-health-words-refused`](#node-health-words-refused) | `atomos-node-health` | The health watch was started with words it does not take |
 | [`node-health-stopped`](#node-health-stopped) | `atomos-node-health` | The health watch stopped |
 | [`node-health-moment-unread`](#node-health-moment-unread) | `atomos-node-health` | What the health watch kept could not be read |
 | [`node-health-moment-not-kept`](#node-health-moment-not-kept) | `atomos-node-health` | What the health watch saw could not be kept |
+| [`temperature-high`](#temperature-high) | `atomos-node-health` | A part of the machine is too hot |
+| [`temperature-low`](#temperature-low) | `atomos-node-health` | A part of the machine is too cold |
+| [`fan-alarm`](#fan-alarm) | `atomos-node-health` | A fan of the machine raised its alarm |
+| [`voltage-alarm`](#voltage-alarm) | `atomos-node-health` | A supply voltage of the machine is out of its limits |
+| [`current-alarm`](#current-alarm) | `atomos-node-health` | A current in the machine is out of its limits |
+| [`intrusion-detected`](#intrusion-detected) | `atomos-node-health` | The machine's case was opened |
+| [`sensor-alarm`](#sensor-alarm) | `atomos-node-health` | A hardware monitor raised an alarm |
+| [`memory-errors-corrected`](#memory-errors-corrected) | `atomos-node-health` | A memory controller corrected errors |
+| [`memory-errors-uncorrected`](#memory-errors-uncorrected) | `atomos-node-health` | A memory controller met errors it could not correct |
 | [`notifications-serving`](#notifications-serving) | `atomos-notifications` | The notification daemon serves |
 | [`notifications-stopping`](#notifications-stopping) | `atomos-notifications` | The notification daemon stops |
 | [`notifications-not-served`](#notifications-not-served) | `atomos-notifications` | The notification daemon ended failed |
@@ -769,7 +774,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 
 ## archive-manager-operation-failed
 
-**An operation of the Archive Manager failed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6420f7c40b134f6b956c4c06abbcde49`
+**An operation of the Archive Manager failed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6420f7c40b134f6b956c4c06abbcde49`
 
 ### What it says
 
@@ -781,7 +786,7 @@ Mend what the entry names -- the password, room on the disk, a folder that can b
 
 ## archive-manager-not-opened
 
-**The Archive Manager could not open a member or a folder in another app.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07dd232b208442159894055f23444238`
+**The Archive Manager could not open a member or a folder in another app.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=07dd232b208442159894055f23444238`
 
 ### What it says
 
@@ -793,7 +798,7 @@ See that an app is installed for the member's type and that it starts on its own
 
 ## archive-manager-opening-folder-not-made
 
-**The folder a member is opened from could not be made.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=27f6b644add141b3be4e2c9d5a49aa9d`
+**The folder a member is opened from could not be made.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=27f6b644add141b3be4e2c9d5a49aa9d`
 
 ### What it says
 
@@ -805,7 +810,7 @@ See that the person's cache folder can be written and the disk has room; then op
 
 ## archive-manager-partial-removed
 
-**A partial file an ended Archive Manager left was removed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5eadb8049d4141d8b375ef50517f3492`
+**A partial file an ended Archive Manager left was removed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5eadb8049d4141d8b375ef50517f3492`
 
 ### What it says
 
@@ -817,7 +822,7 @@ Nothing; where the operation the file was of matters, start it again.
 
 ## archive-manager-leftovers-not-removed
 
-**What an ended Archive Manager left could not be removed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=736a5ec65cbd474b85f83cf0e8f818ab`
+**What an ended Archive Manager left could not be removed.** · Said by `atomos-archive-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=736a5ec65cbd474b85f83cf0e8f818ab`
 
 ### What it says
 
@@ -829,7 +834,7 @@ See that the person's cache folder can be written. A folder or a partial file le
 
 ## bus-started-wrongly
 
-**The bus's launcher or broker was started wrongly.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d001a67102d74e6785132a8045a477d4`
+**The bus's launcher or broker was started wrongly.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=d001a67102d74e6785132a8045a477d4`
 
 ### What it says
 
@@ -841,7 +846,7 @@ Where a unit of the image started it so, the image's unit and the program disagr
 
 ## bus-processes-hidden
 
-**The machine's processes are hidden from the bus's launcher.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43690ab77ef14de9b524778bbb655e1f`
+**The machine's processes are hidden from the bus's launcher.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=43690ab77ef14de9b524778bbb655e1f`
 
 ### What it says
 
@@ -853,7 +858,7 @@ The launcher's unit keeps the machine's processes visible, as the image writes i
 
 ## bus-not-started
 
-**The bus could not be started.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=296ccede7db74c5994749d2d7d9ba833`
+**The bus could not be started.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=296ccede7db74c5994749d2d7d9ba833`
 
 ### What it says
 
@@ -865,7 +870,7 @@ Read why: a broker's program missing or not executable is a fault of the image; 
 
 ## bus-served
 
-**The bus is served by its broker.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e8ff834601464649a8cf9bdce201e656`
+**The bus is served by its broker.** · Said by `atomos-bus-launch` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e8ff834601464649a8cf9bdce201e656`
 
 ### What it says
 
@@ -877,7 +882,7 @@ Nothing: the entry marks the bus's start.
 
 ## bus-stopped
 
-**The bus stopped.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42223ce6827e4b6ba9262df2d8805da3`
+**The bus stopped.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=42223ce6827e4b6ba9262df2d8805da3`
 
 ### What it says
 
@@ -889,7 +894,7 @@ Nothing, where the bus was stopped on purpose. Where it was not, the entries jus
 
 ## bus-broker-ended
 
-**The bus's broker ended.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ac8e42370a8f4d93bafff5843ef8c999`
+**The bus's broker ended.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ac8e42370a8f4d93bafff5843ef8c999`
 
 ### What it says
 
@@ -901,7 +906,7 @@ Read the broker's entries just before this one: the first says what failed. A br
 
 ## bus-loop-failed
 
-**The bus's loop failed.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0e6c4e786b074216b09b1663102931b8`
+**The bus's loop failed.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0e6c4e786b074216b09b1663102931b8`
 
 ### What it says
 
@@ -913,7 +918,7 @@ Read what the kernel answered: a limit of the process's descriptors or memory re
 
 ## bus-controller-failed
 
-**The bus's broker and its launcher could not talk.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cf6cedded793482098261ddd1c89a1b7`
+**The bus's broker and its launcher could not talk.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cf6cedded793482098261ddd1c89a1b7`
 
 ### What it says
 
@@ -925,7 +930,7 @@ The two are built from one source and never disagree: a message of no kind of th
 
 ## bus-call-refused
 
-**The bus refused a call for access.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2826b2a3a6a546aba3820b8151cbf71c`
+**The bus refused a call for access.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2826b2a3a6a546aba3820b8151cbf71c`
 
 ### What it says
 
@@ -937,7 +942,7 @@ Nothing, where the refusal was meant. Where a program of the image is refused wh
 
 ## bus-connection-ended
 
-**The bus ended a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c82533c4bb324b18a418b500cb5ca44d`
+**The bus ended a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c82533c4bb324b18a418b500cb5ca44d`
 
 ### What it says
 
@@ -949,7 +954,7 @@ Nothing, where the client was faulty or hostile. Where a program of the image is
 
 ## bus-connection-refused
 
-**The bus refused a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c91014c4091043c6adcbc6a5149c9b30`
+**The bus refused a connection.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c91014c4091043c6adcbc6a5149c9b30`
 
 ### What it says
 
@@ -961,7 +966,7 @@ Nothing, where a program opens connections without end. Where a person's program
 
 ## bus-name-starting
 
-**A name of the bus is started by its unit.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa744a8b426e4667bcba86a33c6607a8`
+**A name of the bus is started by its unit.** · Said by `atomos-bus-launch` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=aa744a8b426e4667bcba86a33c6607a8`
 
 ### What it says
 
@@ -973,7 +978,7 @@ Nothing: the entry marks a start.
 
 ## bus-name-started
 
-**The unit that owns a name of the bus started.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3dcc8b69d32493aa600c47a725a1777`
+**The unit that owns a name of the bus started.** · Said by `atomos-bus-launch` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a3dcc8b69d32493aa600c47a725a1777`
 
 ### What it says
 
@@ -985,7 +990,7 @@ Nothing: the entry marks a start. Where the name's owner never comes, the unit's
 
 ## bus-name-not-started
 
-**A name of the bus could not be started.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cc69d2f7f96142f5a632e20f2bef3c0e`
+**A name of the bus could not be started.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cc69d2f7f96142f5a632e20f2bef3c0e`
 
 ### What it says
 
@@ -997,7 +1002,7 @@ Read the unit's own entries: the error names a unit that does not exist, one tha
 
 ## bus-names-left-out
 
-**A name the bus may start was left out.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aeb025917961430a850b4578e74a004a`
+**A name the bus may start was left out.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=aeb025917961430a850b4578e74a004a`
 
 ### What it says
 
@@ -1009,7 +1014,7 @@ Mend or remove the service file the entry names: a file the image ships is a fau
 
 ## bus-policy-compiled-again
 
-**The bus's policy was compiled again.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=82b032397998421f887109ddf4049470`
+**The bus's policy was compiled again.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=82b032397998421f887109ddf4049470`
 
 ### What it says
 
@@ -1021,7 +1026,7 @@ Nothing: the entry marks a reload.
 
 ## bus-policy-set-aside
 
-**A rule of the bus's configuration was set aside.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=487ec30714f740d882444aeb15343cce`
+**A rule of the bus's configuration was set aside.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=487ec30714f740d882444aeb15343cce`
 
 ### What it says
 
@@ -1033,7 +1038,7 @@ Nothing, where the rule is a package's and its user or group is not installed. R
 
 ## bus-policy-not-taken
 
-**The bus's policy, compiled again, was not taken.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=58a3880043ed4b8a8c9722e76e93a43d`
+**The bus's policy, compiled again, was not taken.** · Said by `atomos-bus-launch` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=58a3880043ed4b8a8c9722e76e93a43d`
 
 ### What it says
 
@@ -1045,7 +1050,7 @@ Mend the configuration file the entry names, and ask again.
 
 ## calculator-session-not-read
 
-**The Calculator's last session could not be read.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d4d40c567df4dbb8a5eaf5e4ad46848`
+**The Calculator's last session could not be read.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5d4d40c567df4dbb8a5eaf5e4ad46848`
 
 ### What it says
 
@@ -1057,7 +1062,7 @@ Nothing, where the worksheets need not come back. A file of another form is a de
 
 ## calculator-session-not-set-aside
 
-**The Calculator's unreadable session could not be set aside.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=15b1820fcad449019b5f42a0aab0e193`
+**The Calculator's unreadable session could not be set aside.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=15b1820fcad449019b5f42a0aab0e193`
 
 ### What it says
 
@@ -1069,7 +1074,7 @@ Remove the files set aside before, or the session file itself, from ~/.local/sha
 
 ## calculator-session-not-written
 
-**The Calculator's windows could not be kept.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=695b2a0fa0cb424d98bd03bf653744c4`
+**The Calculator's windows could not be kept.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=695b2a0fa0cb424d98bd03bf653744c4`
 
 ### What it says
 
@@ -1081,7 +1086,7 @@ See whether ~/.local/share/atomos-calculator may be written and its disk has roo
 
 ## calculator-clipboard-not-read
 
-**The Calculator could not read the clipboard.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45ba0aa1b6c24969b90964f44e222ac0`
+**The Calculator could not read the clipboard.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=45ba0aa1b6c24969b90964f44e222ac0`
 
 ### What it says
 
@@ -1093,7 +1098,7 @@ Copy the text again, and paste. Where the program it was copied from has ended, 
 
 ## calculator-search-not-askable
 
-**The Calculator's search answers no calculation.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66a508206eb34f709878f4a270f4210d`
+**The Calculator's search answers no calculation.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=66a508206eb34f709878f4a270f4210d`
 
 ### What it says
 
@@ -1105,7 +1110,7 @@ See why the helper could not be started: its program missing or its confinement 
 
 ## calculator-search-not-answered
 
-**A search's calculation was not answered.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a45bb40c25a044efa94608b0dc6d68f8`
+**A search's calculation was not answered.** · Said by `atomos-calculator` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a45bb40c25a044efa94608b0dc6d68f8`
 
 ### What it says
 
@@ -1117,7 +1122,7 @@ Nothing, where it happens now and then. Where every search goes unanswered, see 
 
 ## camera-window-state
 
-**The Camera's window came to another state.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=422bf4409bc34cd0a2a05b21a472abd9`
+**The Camera's window came to another state.** · Said by `atomos-camera` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=422bf4409bc34cd0a2a05b21a472abd9`
 
 ### What it says
 
@@ -1129,7 +1134,7 @@ Nothing.
 
 ## camera-portal-absent
 
-**The session has no Camera portal, so the Camera shows no camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76cf1b6052af4aaeb707c749f25d3aa1`
+**The session has no Camera portal, so the Camera shows no camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=76cf1b6052af4aaeb707c749f25d3aa1`
 
 ### What it says
 
@@ -1141,7 +1146,7 @@ An image that is to use cameras carries the desktop's portal: where it does not 
 
 ## camera-portal-appeared
 
-**A Camera portal came on the session bus.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5d51ce419c24ebeba2046ca77ff8007`
+**A Camera portal came on the session bus.** · Said by `atomos-camera` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f5d51ce419c24ebeba2046ca77ff8007`
 
 ### What it says
 
@@ -1153,7 +1158,7 @@ Nothing.
 
 ## camera-portal-not-asked
 
-**The Camera portal could not be asked for the camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=abaadbf36db04ff4b7d58737af1592bd`
+**The Camera portal could not be asked for the camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=abaadbf36db04ff4b7d58737af1592bd`
 
 ### What it says
 
@@ -1165,7 +1170,7 @@ Start the Camera again. Where it stays, read the entries of xdg-desktop-portal i
 
 ## camera-cameras-not-listed
 
-**The Camera could not list the cameras.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=77c17d73b8fc4e03bd094a4820ad5c77`
+**The Camera could not list the cameras.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=77c17d73b8fc4e03bd094a4820ad5c77`
 
 ### What it says
 
@@ -1177,7 +1182,7 @@ Start the Camera again. Where it stays, see that PipeWire runs in the session an
 
 ## camera-failed
 
-**A camera could not be shown, or its stream failed.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ebae33423584612968e3ea7b0499dd8`
+**A camera could not be shown, or its stream failed.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4ebae33423584612968e3ea7b0499dd8`
 
 ### What it says
 
@@ -1189,7 +1194,7 @@ Plug the camera in again, or choose another. Where an element of GStreamer is na
 
 ## camera-decoder-replaced
 
-**The graphics processor's JPEG decoder failed, so the processor decodes the camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a31b9c9de85462fbf60a32d1d61b6bf`
+**The graphics processor's JPEG decoder failed, so the processor decodes the camera.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3a31b9c9de85462fbf60a32d1d61b6bf`
 
 ### What it says
 
@@ -1201,7 +1206,7 @@ Nothing, for the person. Where it happens on every start, the graphics driver's 
 
 ## camera-frame-path
 
-**The way the viewfinder's frames take.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=59a5c8c1124841da80b952ea09ddd844`
+**The way the viewfinder's frames take.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=59a5c8c1124841da80b952ea09ddd844`
 
 ### What it says
 
@@ -1213,7 +1218,7 @@ Nothing, where the entry is information. At notice, the entry names what costs t
 
 ## camera-frame-not-read-for-codes
 
-**The Camera could not read its frames for QR codes.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=17077f59a6cc499a8efd1526d12a0b96`
+**The Camera could not read its frames for QR codes.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=17077f59a6cc499a8efd1526d12a0b96`
 
 ### What it says
 
@@ -1225,7 +1230,7 @@ Choose the camera again, or another. Where it stays, report the entry, with the 
 
 ## camera-code-not-read
 
-**A QR code was found and could not be read.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=80a1524e6aab43efaee3cc726f58ebb5`
+**A QR code was found and could not be read.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=80a1524e6aab43efaee3cc726f58ebb5`
 
 ### What it says
 
@@ -1237,7 +1242,7 @@ Nothing, where the code is damaged or foreign: hold it closer or straighter. Whe
 
 ## camera-shutter-sound-not-played
 
-**The Camera's shutter sound could not be played.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d15b8a85ab204dc4b3a11ae0129b124c`
+**The Camera's shutter sound could not be played.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d15b8a85ab204dc4b3a11ae0129b124c`
 
 ### What it says
 
@@ -1249,7 +1254,7 @@ See that the session's sound server runs and has an output. Where it stays, repo
 
 ## camera-video-encoder-chosen
 
-**The format and encoder a video is recorded with.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14c7373b61ff4ec5bcd345aa3b2ee067`
+**The format and encoder a video is recorded with.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=14c7373b61ff4ec5bcd345aa3b2ee067`
 
 ### What it says
 
@@ -1261,7 +1266,7 @@ Nothing, where the entry is information. Where it warns, the image lacks a decod
 
 ## camera-video-encoder-failed
 
-**A video's encoder failed, so the next one records it.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4e93092a659d4875a4d70a7ea0bdef38`
+**A video's encoder failed, so the next one records it.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4e93092a659d4875a4d70a7ea0bdef38`
 
 ### What it says
 
@@ -1273,7 +1278,7 @@ Nothing, for the person: the video is recorded. Where it happens on every video,
 
 ## camera-capture-failed
 
-**A picture could not be taken, or a video not recorded.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7793d8c2fdfa40aa997b2a76994b8f04`
+**A picture could not be taken, or a video not recorded.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7793d8c2fdfa40aa997b2a76994b8f04`
 
 ### What it says
 
@@ -1285,7 +1290,7 @@ See that the person's Pictures and Videos folders can be written and the disk ha
 
 ## camera-not-handed-on
 
-**The Camera could not open a capture or a link in another app.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e3ca42ea5f8b45bbb3f8076ec642b332`
+**The Camera could not open a capture or a link in another app.** · Said by `atomos-camera` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e3ca42ea5f8b45bbb3f8076ec642b332`
 
 ### What it says
 
@@ -1297,7 +1302,7 @@ See that an app is installed for the type -- pictures, videos or web pages -- an
 
 ## clipboard-history-not-served
 
-**The clipboard history stopped.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9404acfa90c0407ea9652395d71c8500`
+**The clipboard history stopped.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9404acfa90c0407ea9652395d71c8500`
 
 ### What it says
 
@@ -1309,7 +1314,7 @@ Read the compositor's entries just before this one; where the history cannot con
 
 ## clipboard-history-keeping
 
-**The clipboard history keeps what is copied.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5e218cdcbd9c4f66b9456f6304a9d2fa`
+**The clipboard history keeps what is copied.** · Said by `atomos-clipboard-history` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=5e218cdcbd9c4f66b9456f6304a9d2fa`
 
 ### What it says
 
@@ -1321,7 +1326,7 @@ Nothing: the entry records the history's start.
 
 ## clipboard-history-copy-given
 
-**A copy was read and its stand-in given.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d290f2e8def648ef88d3d27baf89df42`
+**A copy was read and its stand-in given.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d290f2e8def648ef88d3d27baf89df42`
 
 ### What it says
 
@@ -1333,7 +1338,7 @@ Nothing: the entry records a copy kept.
 
 ## clipboard-history-copy-not-kept
 
-**A copy was not kept.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=13dc9ebe2d774d4e8d5c82b1d1947d65`
+**A copy was not kept.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=13dc9ebe2d774d4e8d5c82b1d1947d65`
 
 ### What it says
 
@@ -1345,7 +1350,7 @@ Nothing: a copy of another kind or size is not the history's to keep.
 
 ## clipboard-history-paste-refused
 
-**A paste from the clipboard history was refused.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4fd76226c11b4c758bc20b7ca61f13c8`
+**A paste from the clipboard history was refused.** · Said by `atomos-clipboard-history` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4fd76226c11b4c758bc20b7ca61f13c8`
 
 ### What it says
 
@@ -1357,7 +1362,7 @@ Paste again; where it repeats with one paste at a time, report the entry as a de
 
 ## clocks-window-not-opened
 
-**The Clocks could not watch the system's clock and showed no window.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=455a00a8a6954beeae7b3194474fc128`
+**The Clocks could not watch the system's clock and showed no window.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=455a00a8a6954beeae7b3194474fc128`
 
 ### What it says
 
@@ -1369,7 +1374,7 @@ Start the Clocks again. Where it stays, the kernel refuses its timers to the ses
 
 ## clocks-kernel-clock-refused
 
-**The kernel refused the Clocks a clock or a timer.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=703ef3326aca4f598792c04f804bf1d9`
+**The kernel refused the Clocks a clock or a timer.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=703ef3326aca4f598792c04f804bf1d9`
 
 ### What it says
 
@@ -1381,7 +1386,7 @@ Nothing, where it is said once. Where it is said again and again, start the Cloc
 
 ## clocks-zone-not-followed
 
-**The Clocks could not follow the machine's time zone.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8ae597f45f2148d38a9e57e1d2af33e2`
+**The Clocks could not follow the machine's time zone.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8ae597f45f2148d38a9e57e1d2af33e2`
 
 ### What it says
 
@@ -1393,7 +1398,7 @@ See that /etc/localtime names a zone of the system's time zone database; then st
 
 ## clocks-zone-changed
 
-**The Clocks follow a new time zone of the machine's.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=383022f57a7746e39117660a95702b69`
+**The Clocks follow a new time zone of the machine's.** · Said by `atomos-clocks` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=383022f57a7746e39117660a95702b69`
 
 ### What it says
 
@@ -1405,7 +1410,7 @@ Nothing.
 
 ## clocks-alarm-service-unreached
 
-**The Clocks could not reach their alarm service.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4aee8020ccda4f118f691f81d883947c`
+**The Clocks could not reach their alarm service.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4aee8020ccda4f118f691f81d883947c`
 
 ### What it says
 
@@ -1417,7 +1422,7 @@ See whether the alarm service runs (atomos-clocks-alarms.service among the perso
 
 ## clocks-alarm-record-left-out
 
-**An alarm or a timer of the alarm service is not shown.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1a3e998a6ec848c8a5245e841efbe54c`
+**An alarm or a timer of the alarm service is not shown.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1a3e998a6ec848c8a5245e841efbe54c`
 
 ### What it says
 
@@ -1429,7 +1434,7 @@ Report the entry as a defect of atomos: the service and the Clocks share one for
 
 ## clocks-bell-not-rung
 
-**A sound of the Clocks could not be played.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f9b3d1eced04c3a9fab27500feedd4e`
+**A sound of the Clocks could not be played.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2f9b3d1eced04c3a9fab27500feedd4e`
 
 ### What it says
 
@@ -1441,7 +1446,7 @@ See that the session has a sound output, PipeWire's, and that it is not muted. W
 
 ## clocks-places-not-read
 
-**The Clocks' table of places could not be read.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a15824a6dcd04e5f96c451d55fffcec3`
+**The Clocks' table of places could not be read.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a15824a6dcd04e5f96c451d55fffcec3`
 
 ### What it says
 
@@ -1453,7 +1458,7 @@ The table is part of the program, so this is a defect of atomos or a damaged ima
 
 ## clocks-place-difference-not-shown
 
-**A place is shown without its difference to the local time.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=21b99165ba2d49f3ab827c568c5f6ba2`
+**A place is shown without its difference to the local time.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=21b99165ba2d49f3ab827c568c5f6ba2`
 
 ### What it says
 
@@ -1465,7 +1470,7 @@ Update the image: its time zone database is older than the Clocks' table of plac
 
 ## clocks-world-clock-left-out
 
-**A world clock is left out.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe37a9c5e31b4033921f9367e060c154`
+**A world clock is left out.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fe37a9c5e31b4033921f9367e060c154`
 
 ### What it says
 
@@ -1477,7 +1482,7 @@ Update the image, whose time zone database or table of places is older than the 
 
 ## clocks-shell-lists-not-served
 
-**The Clocks' lists could not be served to the shell.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=339fbade39334c0c8de3788a63f3eaed`
+**The Clocks' lists could not be served to the shell.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=339fbade39334c0c8de3788a63f3eaed`
 
 ### What it says
 
@@ -1489,7 +1494,7 @@ Start the Clocks again. Where the entry names the Clocks' settings schema, the i
 
 ## clocks-shell-not-told
 
-**The Clocks could not tell the shell a change of their lists.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76b92c93bf884dee9bfa12d591649586`
+**The Clocks could not tell the shell a change of their lists.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=76b92c93bf884dee9bfa12d591649586`
 
 ### What it says
 
@@ -1501,7 +1506,7 @@ Nothing, where the session was ending. Otherwise start the Clocks again.
 
 ## clocks-stopwatches-not-kept
 
-**The Clocks do not keep their stopwatches this time.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f31d5a008ba4606bac241f726211517`
+**The Clocks do not keep their stopwatches this time.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2f31d5a008ba4606bac241f726211517`
 
 ### What it says
 
@@ -1513,7 +1518,7 @@ Where the entry names the file, see that the person can read and write it; then 
 
 ## clocks-stopwatch-left-out
 
-**Stopwatches kept by the Clocks were left out.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bbbd01578c6f4005a78d628e6abaae8a`
+**Stopwatches kept by the Clocks were left out.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bbbd01578c6f4005a78d628e6abaae8a`
 
 ### What it says
 
@@ -1525,7 +1530,7 @@ Nothing can bring a stopwatch left out back. A file not in its form was written 
 
 ## clocks-stopwatches-not-written
 
-**The Clocks could not write their stopwatches.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3e5bfd207ea3487a9b6be5e9c9f7dbe0`
+**The Clocks could not write their stopwatches.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3e5bfd207ea3487a9b6be5e9c9f7dbe0`
 
 ### What it says
 
@@ -1537,7 +1542,7 @@ See that the person's state directory can be written and the disk has room; the 
 
 ## clocks-laps-not-exported
 
-**A stopwatch's laps could not be exported.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cf7d187a20824d2593c4a1f86df9ef5f`
+**A stopwatch's laps could not be exported.** · Said by `atomos-clocks` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cf7d187a20824d2593c4a1f86df9ef5f`
 
 ### What it says
 
@@ -1549,7 +1554,7 @@ Where the dialog failed, see that the session's file chooser portal runs. Where 
 
 ## alarms-service-not-started
 
-**The alarm service could not start.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=23f31e3ad05a4410b26b09a9dbca7736`
+**The alarm service could not start.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=23f31e3ad05a4410b26b09a9dbca7736`
 
 ### What it says
 
@@ -1561,7 +1566,7 @@ Where the entry names the file of the alarms and timers, see that the person can
 
 ## alarms-clocks-refused
 
-**The kernel refused the alarm service a clock or a timer.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a7ee994fdc774405bc773ede682c6277`
+**The kernel refused the alarm service a clock or a timer.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a7ee994fdc774405bc773ede682c6277`
 
 ### What it says
 
@@ -1573,7 +1578,7 @@ Nothing, where it is said once. Where it is said again and again, report the ent
 
 ## alarms-zone-not-followed
 
-**The alarm service could not follow the machine's time zone.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6afb153b61d3441e848b8700b678ebd2`
+**The alarm service could not follow the machine's time zone.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6afb153b61d3441e848b8700b678ebd2`
 
 ### What it says
 
@@ -1585,7 +1590,7 @@ See that /etc/localtime names a zone of the system's time zone database; then en
 
 ## alarms-zone-changed
 
-**The alarm service follows a new time zone of the machine's.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f3795589f2e4b32b2e6c09884c8b044`
+**The alarm service follows a new time zone of the machine's.** · Said by `atomos-clocks-alarms` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1f3795589f2e4b32b2e6c09884c8b044`
 
 ### What it says
 
@@ -1597,7 +1602,7 @@ Nothing.
 
 ## alarms-kept-left-out
 
-**Alarms or timers kept by the alarm service were left out.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=03581dc91ec94636849f2a1839be3103`
+**Alarms or timers kept by the alarm service were left out.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=03581dc91ec94636849f2a1839be3103`
 
 ### What it says
 
@@ -1609,7 +1614,7 @@ Set the alarms or timers that are missing again in the Clocks. A file not in its
 
 ## alarms-schedule-not-written
 
-**The alarm service could not keep its alarms and timers.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42fa6ed7cc7140da804ed2a0e104b7cd`
+**The alarm service could not keep its alarms and timers.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=42fa6ed7cc7140da804ed2a0e104b7cd`
 
 ### What it says
 
@@ -1621,7 +1626,7 @@ See that the person's state directory can be written and the disk has room; the 
 
 ## alarms-bell-silent
 
-**An alarm's or a timer's bell could not ring.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e47c4e8e95e64c53a8f05c85cf822e64`
+**An alarm's or a timer's bell could not ring.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e47c4e8e95e64c53a8f05c85cf822e64`
 
 ### What it says
 
@@ -1633,7 +1638,7 @@ See that the session has a sound output, PipeWire's, and that it is not muted. W
 
 ## alarms-bus-not-told
 
-**The alarm service could not tell the session bus a change.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2de9eb4d0821484db5cbdd8bc6a1deaf`
+**The alarm service could not tell the session bus a change.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2de9eb4d0821484db5cbdd8bc6a1deaf`
 
 ### What it says
 
@@ -1645,7 +1650,7 @@ Nothing, where the session was ending. Otherwise open the Clocks again, which re
 
 ## alarms-action-not-carried-out
 
-**A button of an alarm's notification could not be carried out.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eb6733f157dd4415a81a380cc29abbaf`
+**A button of an alarm's notification could not be carried out.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=eb6733f157dd4415a81a380cc29abbaf`
 
 ### What it says
 
@@ -1657,7 +1662,7 @@ Do it in the Clocks, which show the alarm or the timer as it is.
 
 ## alarms-clocks-opened
 
-**The Clocks were opened for a ringing alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c67c2c702ce4eae935047a983863d2d`
+**The Clocks were opened for a ringing alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1c67c2c702ce4eae935047a983863d2d`
 
 ### What it says
 
@@ -1669,7 +1674,7 @@ The alarm was shown all the same. Where the session should have a notification s
 
 ## alarms-clocks-not-opened
 
-**The Clocks could not be opened for a ringing alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=508966daba6047b1a4216a5bf6d608cf`
+**The Clocks could not be opened for a ringing alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=508966daba6047b1a4216a5bf6d608cf`
 
 ### What it says
 
@@ -1681,7 +1686,7 @@ Open the Clocks to stop the alarm. Where the cause names the Clocks' D-Bus servi
 
 ## alarms-wake-not-held
 
-**The machine may not wake from standby for an alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8641ce3998c841b497a98fc50d04c5e0`
+**The machine may not wake from standby for an alarm.** · Said by `atomos-clocks-alarms` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8641ce3998c841b497a98fc50d04c5e0`
 
 ### What it says
 
@@ -1693,7 +1698,7 @@ Where the broker could not be reached, see whether atomos-wake.socket is active,
 
 ## compositor-failed
 
-**The compositor could not start or failed, and ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=db1e34c274fa458d97355945934a1089`
+**The compositor could not start or failed, and ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=db1e34c274fa458d97355945934a1089`
 
 ### What it says
 
@@ -1705,7 +1710,7 @@ Where a person started it by hand, give it the arguments it names. Otherwise rea
 
 ## compositor-console-switches-filtered
 
-**The compositor leaves switching the consoles to logind.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=93c33a4772d245d78e4e65bee7e1eaf4`
+**The compositor leaves switching the consoles to logind.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=93c33a4772d245d78e4e65bee7e1eaf4`
 
 ### What it says
 
@@ -1717,7 +1722,7 @@ Nothing.
 
 ## compositor-client-failures-contained
 
-**A failure in serving one client ends that client alone.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=afd8c1339df14141be29344d2ddc47dc`
+**A failure in serving one client ends that client alone.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=afd8c1339df14141be29344d2ddc47dc`
 
 ### What it says
 
@@ -1729,7 +1734,7 @@ Nothing.
 
 ## compositor-built-to-abort
 
-**A failure in serving one client ends the whole compositor.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9672a0fa056247dc817bb0701246b8db`
+**A failure in serving one client ends the whole compositor.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9672a0fa056247dc817bb0701246b8db`
 
 ### What it says
 
@@ -1741,7 +1746,7 @@ An image builds the compositor with the release-compositor profile; this one was
 
 ## compositor-descriptors-not-taken
 
-**Descriptors handed to the compositor could not be taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=df8cd734b0bb414a9539c68ada16b195`
+**Descriptors handed to the compositor could not be taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=df8cd734b0bb414a9539c68ada16b195`
 
 ### What it says
 
@@ -1753,7 +1758,7 @@ Nothing, where the session was not locked. Report the entry as a defect of atomo
 
 ## compositor-systemd-not-told
 
-**systemd could not be told the compositor's state.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ff2eabaf19da42ea8e105dc4d585a744`
+**systemd could not be told the compositor's state.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ff2eabaf19da42ea8e105dc4d585a744`
 
 ### What it says
 
@@ -1765,7 +1770,7 @@ Report the entry as a defect of atomos, with the entries of the compositor's uni
 
 ## compositor-serving
 
-**The compositor serves.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=abe89981e8314f778197a220ba32fc76`
+**The compositor serves.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=abe89981e8314f778197a220ba32fc76`
 
 ### What it says
 
@@ -1777,7 +1782,7 @@ Nothing.
 
 ## compositor-client-charging
 
-**How the compositor charges a client its processor time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12cf46849e7743e58d7da958282cf901`
+**How the compositor charges a client its processor time.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=12cf46849e7743e58d7da958282cf901`
 
 ### What it says
 
@@ -1789,7 +1794,7 @@ Nothing.
 
 ## compositor-frame-statistics
 
-**The compositor's frames over its run.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fd6a526de47e480ea9b80daf34049d0e`
+**The compositor's frames over its run.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=fd6a526de47e480ea9b80daf34049d0e`
 
 ### What it says
 
@@ -1801,7 +1806,7 @@ Nothing.
 
 ## frame-rate-fell
 
-**An output showed fewer than half the frames of its refresh.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f9834de1e7614eccb1c71c8a25767664`
+**An output showed fewer than half the frames of its refresh.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f9834de1e7614eccb1c71c8a25767664`
 
 ### What it says
 
@@ -1813,7 +1818,7 @@ Read the entries of the compositor and of the machine around it. For gpu-reset, 
 
 ## frames-presented
 
-**The frames a monitor showed over a period.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ae195c981e61459a82d9563faedf62cb`
+**The frames a monitor showed over a period.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=ae195c981e61459a82d9563faedf62cb`
 
 ### What it says
 
@@ -1825,7 +1830,7 @@ Nothing: it is a record. Where it counts drops, their frame-rate-fell entries sa
 
 ## frames-attributed
 
-**The compositor's frames, and whom they were for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=996d947018984783ae239a1c3580746d`
+**The compositor's frames, and whom they were for.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=996d947018984783ae239a1c3580746d`
 
 ### What it says
 
@@ -1837,7 +1842,7 @@ Nothing while a person works at the machine. Where frames are drawn with nobody 
 
 ## compositor-stopping
 
-**The compositor stops, as it was asked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa2f8407f1e34deb89e185df2f51b501`
+**The compositor stops, as it was asked.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=aa2f8407f1e34deb89e185df2f51b501`
 
 ### What it says
 
@@ -1849,7 +1854,7 @@ Nothing.
 
 ## compositor-drawing-decided
 
-**What the machine draws with was decided.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e24fc679301f49fb8888b690f2eb2172`
+**What the machine draws with was decided.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e24fc679301f49fb8888b690f2eb2172`
 
 ### What it says
 
@@ -1861,7 +1866,7 @@ Nothing, where the machine has no GPU. Where it has one and draws in software, s
 
 ## compositor-drawing-not-written
 
-**The drawing units' environment could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65f2768e73354a77bced4694ec7534ea`
+**The drawing units' environment could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=65f2768e73354a77bced4694ec7534ea`
 
 ### What it says
 
@@ -1873,7 +1878,7 @@ The file is in the unit's runtime directory, which systemd makes: report the ent
 
 ## compositor-render-node-released
 
-**The drawing step let go of the render node.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94153bb670574ec6ac03bff170cfd77d`
+**The drawing step let go of the render node.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=94153bb670574ec6ac03bff170cfd77d`
 
 ### What it says
 
@@ -1885,7 +1890,7 @@ Nothing.
 
 ## compositor-render-node-released-early
 
-**The drawing step let go of the render node too early.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83b6257d77644e70be02b9918527c735`
+**The drawing step let go of the render node too early.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=83b6257d77644e70be02b9918527c735`
 
 ### What it says
 
@@ -1897,7 +1902,7 @@ Nothing for the session, which draws on. Report the entry as a defect of atomos.
 
 ## compositor-drawing-differs
 
-**The compositor draws otherwise than the session's units were started for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e6d1b96f77a1454eade3129e0a3ac5f4`
+**The compositor draws otherwise than the session's units were started for.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e6d1b96f77a1454eade3129e0a3ac5f4`
 
 ### What it says
 
@@ -1909,7 +1914,7 @@ Log out and in again, or start the machine again.
 
 ## compositor-render-node-failed
 
-**The compositor could not draw on the GPU's render node.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12fc210e2bb343a696ed7bd612ac104a`
+**The compositor could not draw on the GPU's render node.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=12fc210e2bb343a696ed7bd612ac104a`
 
 ### What it says
 
@@ -1921,7 +1926,7 @@ Read the cause: a GPU whose firmware or driver did not load is named in the kern
 
 ## compositor-gpu-without-driver
 
-**Mesa has no driver for the GPU, so the processor draws.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d109528ec0114d3b8c3a3999c95ed0f1`
+**Mesa has no driver for the GPU, so the processor draws.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d109528ec0114d3b8c3a3999c95ed0f1`
 
 ### What it says
 
@@ -1933,7 +1938,7 @@ Nothing on a virtual machine. On a machine with a GPU that should draw, its driv
 
 ## compositor-draws-on-the-gpu
 
-**The compositor draws on the GPU.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b46257fa9d644dcaea644799095ce78`
+**The compositor draws on the GPU.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=9b46257fa9d644dcaea644799095ce78`
 
 ### What it says
 
@@ -1945,7 +1950,7 @@ Nothing.
 
 ## compositor-draws-in-software
 
-**The compositor draws in software.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b93588ec870468681fcd53150ee436b`
+**The compositor draws in software.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1b93588ec870468681fcd53150ee436b`
 
 ### What it says
 
@@ -1957,7 +1962,7 @@ Nothing, where the machine has no GPU. Where it has one, read the entries before
 
 ## compositor-dmabuf-served
 
-**The compositor takes clients' buffers by DMA-BUF.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9894a5c885824cac9f4f7b4bbd0644ed`
+**The compositor takes clients' buffers by DMA-BUF.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=9894a5c885824cac9f4f7b4bbd0644ed`
 
 ### What it says
 
@@ -1969,7 +1974,7 @@ Nothing.
 
 ## compositor-dmabuf-not-served
 
-**Clients draw in software, into shared memory.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7291a90b53054ecf8e44b7ee1189258a`
+**Clients draw in software, into shared memory.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7291a90b53054ecf8e44b7ee1189258a`
 
 ### What it says
 
@@ -1981,7 +1986,7 @@ Nothing, where the compositor draws in software. Otherwise report the entry with
 
 ## compositor-frames-timed-by-fences
 
-**A monitor's frames are timed by their buffers' fences.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d27bae78d7bb4025b6a0dc41028a3dfa`
+**A monitor's frames are timed by their buffers' fences.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d27bae78d7bb4025b6a0dc41028a3dfa`
 
 ### What it says
 
@@ -1993,7 +1998,7 @@ Nothing.
 
 ## compositor-frames-timed-by-commits
 
-**A monitor's frames are timed by their commits alone.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cabe67093ac243e197f2963d8e78987e`
+**A monitor's frames are timed by their commits alone.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cabe67093ac243e197f2963d8e78987e`
 
 ### What it says
 
@@ -2005,7 +2010,7 @@ Nothing for the session. A kernel of atomos has sync files: report the entry whe
 
 ## compositor-keyboard-layout
 
-**The keyboard's layout.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7c53a45dffde447fbadfd8288886cbc9`
+**The keyboard's layout.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=7c53a45dffde447fbadfd8288886cbc9`
 
 ### What it says
 
@@ -2017,7 +2022,7 @@ Nothing.
 
 ## compositor-keyboard-layout-not-used
 
-**The machine's keyboard layout is not used.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8cdf11f6b414edd846f99b5397ac820`
+**The machine's keyboard layout is not used.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c8cdf11f6b414edd846f99b5397ac820`
 
 ### What it says
 
@@ -2029,7 +2034,7 @@ Set the machine's keyboard layout in its configuration to one XKB knows, and bui
 
 ## compositor-compose-key-defaulted
 
-**The compose key is Menu, as the keyboards could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bbddaf897c164430bca03190102033ea`
+**The compose key is Menu, as the keyboards could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bbddaf897c164430bca03190102033ea`
 
 ### What it says
 
@@ -2041,7 +2046,7 @@ Report the entry as a defect of atomos.
 
 ## input-device-taken
 
-**An input device taken by the session.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1918cb869546f1472cfb23c0b4d873c7`
+**An input device taken by the session.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1918cb869546f1472cfb23c0b4d873c7`
 
 ### What it says
 
@@ -2053,7 +2058,7 @@ Nothing: it says what the session reads. Where a device does nothing in the sess
 
 ## compositor-input-device-refused
 
-**An input device could not be opened for the session.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b474616eec84f0f94fc492f0fb9a576`
+**An input device could not be opened for the session.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9b474616eec84f0f94fc492f0fb9a576`
 
 ### What it says
 
@@ -2065,7 +2070,7 @@ Nothing, where the session was away from the front then. Otherwise report the en
 
 ## compositor-input-device-not-given-back
 
-**An input device could not be given back to logind.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ee53f02290e54b13a73f2f7f6d1b8434`
+**An input device could not be given back to logind.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ee53f02290e54b13a73f2f7f6d1b8434`
 
 ### What it says
 
@@ -2077,7 +2082,7 @@ Nothing, where the device was unplugged. Otherwise read logind's entries about t
 
 ## compositor-input-not-let-go
 
-**The input devices could not be let go.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=812e1d6cdb9245ab8048aa9ce8208d49`
+**The input devices could not be let go.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=812e1d6cdb9245ab8048aa9ce8208d49`
 
 ### What it says
 
@@ -2089,7 +2094,7 @@ Read the compositor's entries before this one for why its reading of the input d
 
 ## compositor-input-reader-failed-late
 
-**The input devices' thread failed in an answer that came late.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b070e344daa84d59b47794ce8435ca1a`
+**The input devices' thread failed in an answer that came late.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b070e344daa84d59b47794ce8435ca1a`
 
 ### What it says
 
@@ -2101,7 +2106,7 @@ Where input stops working, switch to another virtual terminal and back; report t
 
 ## compositor-input-dropped
 
-**Input events were dropped while the session took none.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14b86b3f67e54364b3e58d22daa3e582`
+**Input events were dropped while the session took none.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=14b86b3f67e54364b3e58d22daa3e582`
 
 ### What it says
 
@@ -2113,7 +2118,7 @@ Nothing, where it was once. Where it comes again, the compositor's loop is held:
 
 ## compositor-input-held-back
 
-**Input made before a change of the seat was not handed on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d434f66330274e4388abe5cef2ebaef1`
+**Input made before a change of the seat was not handed on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d434f66330274e4388abe5cef2ebaef1`
 
 ### What it says
 
@@ -2125,7 +2130,7 @@ Nothing: keys pressed as the lid closed or the screen was switched reach no wind
 
 ## compositor-virtual-keymap-refused
 
-**A virtual keyboard's keymap was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=92f1ddf14bb74ff0ad399a0e1ed846cb`
+**A virtual keyboard's keymap was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=92f1ddf14bb74ff0ad399a0e1ed846cb`
 
 ### What it says
 
@@ -2137,7 +2142,7 @@ Report the entry against the program that types.
 
 ## compositor-starts-unlocked
 
-**The session starts unlocked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7ba3c08faaf349888b242f13bed46518`
+**The session starts unlocked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7ba3c08faaf349888b242f13bed46518`
 
 ### What it says
 
@@ -2149,7 +2154,7 @@ Nothing.
 
 ## compositor-starts-locked
 
-**The session starts locked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0f6fc9f735c54d538d57e3f108c76795`
+**The session starts locked.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=0f6fc9f735c54d538d57e3f108c76795`
 
 ### What it says
 
@@ -2161,7 +2166,7 @@ Nothing; the person unlocks the session. Read the entries before this one for wh
 
 ## compositor-lock-not-kept
 
-**The session's lock is not kept across a restart.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e27e2f978f6847a99eec605013133a6c`
+**The session's lock is not kept across a restart.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e27e2f978f6847a99eec605013133a6c`
 
 ### What it says
 
@@ -2173,7 +2178,7 @@ Nothing, where the compositor was started by hand. Otherwise report the entry as
 
 ## compositor-lock-record-not-written
 
-**The record of the session's lock could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4cdee3e9bdb14b8c9f43b7b79a6d8b5c`
+**The record of the session's lock could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4cdee3e9bdb14b8c9f43b7b79a6d8b5c`
 
 ### What it says
 
@@ -2185,7 +2190,7 @@ Report the entry as a defect of atomos.
 
 ## compositor-state-not-hers
 
-**The windows' state directory is not the person's own.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43c65aebdc194ab28abdbed726bf6a30`
+**The windows' state directory is not the person's own.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=43c65aebdc194ab28abdbed726bf6a30`
 
 ### What it says
 
@@ -2197,7 +2202,7 @@ Look at the directory the entry names in the person's home: something that is no
 
 ## compositor-bus-not-hers
 
-**The session's bus handed to the compositor is not the person's.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3970cda6b62e4c458742a8a7ae164669`
+**The session's bus handed to the compositor is not the person's.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3970cda6b62e4c458742a8a7ae164669`
 
 ### What it says
 
@@ -2209,7 +2214,7 @@ Log out and in again. Where it stays, something put another socket in the person
 
 ## compositor-layouts-not-read
 
-**The windows' last layouts could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6ca8fcb6a71d406487d6a2d5371d58c0`
+**The windows' last layouts could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6ca8fcb6a71d406487d6a2d5371d58c0`
 
 ### What it says
 
@@ -2221,7 +2226,7 @@ Nothing; the record is written anew. A record set aside may be removed.
 
 ## compositor-layouts-not-written
 
-**The windows' layouts could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fc9598cc8667487690010d58d69813bc`
+**The windows' layouts could not be written.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fc9598cc8667487690010d58d69813bc`
 
 ### What it says
 
@@ -2233,7 +2238,7 @@ See that the person's home has room and is writable. The next write tries again.
 
 ## compositor-interfaces-served
 
-**The compositor's privileged interfaces are served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bccf4da0e1974074954840173780351b`
+**The compositor's privileged interfaces are served.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=bccf4da0e1974074954840173780351b`
 
 ### What it says
 
@@ -2245,7 +2250,7 @@ Nothing.
 
 ## compositor-interfaces-not-served
 
-**The compositor's privileged interfaces are not served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3708b0dbefe848b5b39263c45a11466c`
+**The compositor's privileged interfaces are not served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3708b0dbefe848b5b39263c45a11466c`
 
 ### What it says
 
@@ -2257,7 +2262,7 @@ Nothing, for a greeter's compositor or outside a session. Within a person's sess
 
 ## compositor-interfaces-stopped
 
-**The compositor's privileged interfaces stopped.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e7824b965d5d4c4f815a04cd101087c8`
+**The compositor's privileged interfaces stopped.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e7824b965d5d4c4f815a04cd101087c8`
 
 ### What it says
 
@@ -2269,7 +2274,7 @@ Where the session's bus ended, nothing. Otherwise log out and in again, and repo
 
 ## compositor-screenshot-taken
 
-**A screenshot was taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c9f270942a264e6d8072bcabc0a8d63f`
+**A screenshot was taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c9f270942a264e6d8072bcabc0a8d63f`
 
 ### What it says
 
@@ -2281,7 +2286,7 @@ Nothing.
 
 ## compositor-screenshot-not-taken
 
-**A screenshot was not taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b53fe1b47701431fa5f99d37108b2a84`
+**A screenshot was not taken.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b53fe1b47701431fa5f99d37108b2a84`
 
 ### What it says
 
@@ -2293,7 +2298,7 @@ Ask again. Where it stays, report the entry.
 
 ## compositor-call-refused
 
-**A call to the compositor's privileged interfaces was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=469858e3cdf74f4198c21f066538f532`
+**A call to the compositor's privileged interfaces was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=469858e3cdf74f4198c21f066538f532`
 
 ### What it says
 
@@ -2305,7 +2310,7 @@ Nothing, where the program has no business asking. Where one of the desktop's ow
 
 ## compositor-session-started
 
-**The person's graphical session starts.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12ccfba18d734d6b8243315422723724`
+**The person's graphical session starts.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=12ccfba18d734d6b8243315422723724`
 
 ### What it says
 
@@ -2317,7 +2322,7 @@ Nothing.
 
 ## compositor-session-start-abandoned
 
-**The graphical session ended before it was started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3801f6ede59b4964975e1f6dfecb7f07`
+**The graphical session ended before it was started.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=3801f6ede59b4964975e1f6dfecb7f07`
 
 ### What it says
 
@@ -2329,7 +2334,7 @@ Nothing.
 
 ## compositor-session-not-started
 
-**The person's graphical session could not be started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f500e9f634ac4def8e37f34aadfb043d`
+**The person's graphical session could not be started.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f500e9f634ac4def8e37f34aadfb043d`
 
 ### What it says
 
@@ -2341,7 +2346,7 @@ Log out and in again. Where it stays, read the person's service manager's entrie
 
 ## compositor-manager-awaited
 
-**The compositor waits for the person's service manager.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=736c36b0dd0941a28407991c5030e9a6`
+**The compositor waits for the person's service manager.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=736c36b0dd0941a28407991c5030e9a6`
 
 ### What it says
 
@@ -2353,7 +2358,7 @@ Nothing.
 
 ## compositor-nested
 
-**The compositor is nested in a session.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ed42a01a7dd4bbaade45912be49ab33`
+**The compositor is nested in a session.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=4ed42a01a7dd4bbaade45912be49ab33`
 
 ### What it says
 
@@ -2365,7 +2370,7 @@ Nothing.
 
 ## compositor-session-ending
 
-**The person's graphical session ends.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=169edcf8cf004dbd8afa3ce479f11694`
+**The person's graphical session ends.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=169edcf8cf004dbd8afa3ce479f11694`
 
 ### What it says
 
@@ -2377,7 +2382,7 @@ Nothing.
 
 ## compositor-session-end-not-asked
 
-**The person's graphical session could not be asked to end.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8c1d6fb3ab99458bbaea8732ad2df246`
+**The person's graphical session could not be asked to end.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8c1d6fb3ab99458bbaea8732ad2df246`
 
 ### What it says
 
@@ -2389,7 +2394,7 @@ Nothing, where the session's bus ended first. Otherwise report the entry.
 
 ## compositor-manager-silent
 
-**The person's service manager did not answer in time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66233c576899485ba916da9bda60fe63`
+**The person's service manager did not answer in time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=66233c576899485ba916da9bda60fe63`
 
 ### What it says
 
@@ -2401,7 +2406,7 @@ Read the person's service manager's entries: it was busy or stuck. Report them w
 
 ## compositor-clients-left
 
-**Every client left as the compositor stopped.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=618c836d0fea478a8518018b6ad0afdc`
+**Every client left as the compositor stopped.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=618c836d0fea478a8518018b6ad0afdc`
 
 ### What it says
 
@@ -2413,7 +2418,7 @@ Nothing.
 
 ## compositor-clients-left-connected
 
-**Clients were still connected as the compositor ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ea1faf4f18cd48a591ce11e98073b731`
+**Clients were still connected as the compositor ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ea1faf4f18cd48a591ce11e98073b731`
 
 ### What it says
 
@@ -2425,7 +2430,7 @@ Nothing, where an app was asked something and waited. An app that never leaves i
 
 ## compositor-firmware-logo
 
-**The handover frame's logo.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bf7a9101f88e42deaaa91158e17edd54`
+**The handover frame's logo.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=bf7a9101f88e42deaaa91158e17edd54`
 
 ### What it says
 
@@ -2437,7 +2442,7 @@ Nothing.
 
 ## compositor-image-not-drawn
 
-**A picture of the compositor's own is not drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9855de154a2a45df884d6f633babc87f`
+**A picture of the compositor's own is not drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9855de154a2a45df884d6f633babc87f`
 
 ### What it says
 
@@ -2449,7 +2454,7 @@ Where the pointer's theme is missing, the image is damaged: update it. Otherwise
 
 ## compositor-revealed-without-waiting
 
-**The screen is revealed from its first frame.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d1f9bc85c49421a8bad45eb3bdcdf79`
+**The screen is revealed from its first frame.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=6d1f9bc85c49421a8bad45eb3bdcdf79`
 
 ### What it says
 
@@ -2461,7 +2466,7 @@ Nothing.
 
 ## compositor-revealed-by-a-client
 
-**A client drew, and the screen is revealed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dab7dbab9b3247f7863655936bf6a4eb`
+**A client drew, and the screen is revealed.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=dab7dbab9b3247f7863655936bf6a4eb`
 
 ### What it says
 
@@ -2473,7 +2478,7 @@ Nothing.
 
 ## compositor-revealed-at-the-deadline
 
-**No client drew in time, and the screen is revealed as it is.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=46ad13c4d0d64026a54fc0c4b9d30dc1`
+**No client drew in time, and the screen is revealed as it is.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=46ad13c4d0d64026a54fc0c4b9d30dc1`
 
 ### What it says
 
@@ -2485,7 +2490,7 @@ Read the entries of the shell's parts or the greeter: one of them failed or star
 
 ## compositor-passage-judged
 
-**How the handover frame's passage is drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bde8a3b6fe13439cbf32374edc58da92`
+**How the handover frame's passage is drawn.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=bde8a3b6fe13439cbf32374edc58da92`
 
 ### What it says
 
@@ -2497,7 +2502,7 @@ Nothing.
 
 ## compositor-content-revealed
 
-**The content was revealed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53082d630f374396b5a11578df67c976`
+**The content was revealed.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=53082d630f374396b5a11578df67c976`
 
 ### What it says
 
@@ -2509,7 +2514,7 @@ Nothing.
 
 ## compositor-content-concealed
 
-**The content was concealed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4e7f205856f047a2b5306678baa01661`
+**The content was concealed.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=4e7f205856f047a2b5306678baa01661`
 
 ### What it says
 
@@ -2521,7 +2526,7 @@ Nothing.
 
 ## compositor-concealed-late
 
-**The screen was given up before its content was concealed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a6e842a38ed47c49abfeb248cfe2cce`
+**The screen was given up before its content was concealed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3a6e842a38ed47c49abfeb248cfe2cce`
 
 ### What it says
 
@@ -2533,7 +2538,7 @@ Nothing, where the machine was busy. Where it comes again, report it with the co
 
 ## compositor-handover-frame-left
 
-**The handover frame is left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b3b66476820e49ac9d4fdd59f12db629`
+**The handover frame is left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b3b66476820e49ac9d4fdd59f12db629`
 
 ### What it says
 
@@ -2545,7 +2550,7 @@ Nothing.
 
 ## compositor-handover-frame-not-left
 
-**The handover frame was not left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=63799331d7f2400b9ec656feca2df935`
+**The handover frame was not left on the screen.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=63799331d7f2400b9ec656feca2df935`
 
 ### What it says
 
@@ -2557,7 +2562,7 @@ Nothing at info. For a warning, report the entry with the machine's GPU and kern
 
 ## compositor-bar-late
 
-**No top bar was shown in time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=33da587568fc4792a5aa08c24114582e`
+**No top bar was shown in time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=33da587568fc4792a5aa08c24114582e`
 
 ### What it says
 
@@ -2569,7 +2574,7 @@ Read the top bar's entries: it failed or started slowly.
 
 ## compositor-monitor-shown
 
-**A monitor is shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=58f3c1622ae14ae3ae7c2d8d7f57601d`
+**A monitor is shown.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=58f3c1622ae14ae3ae7c2d8d7f57601d`
 
 ### What it says
 
@@ -2581,7 +2586,7 @@ Nothing, where the picture is right. Where a monitor shows the wrong resolution 
 
 ## compositor-monitor-not-shown
 
-**A monitor connected is not shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f0595998e7904eacbc81e06b4f5a30cb`
+**A monitor connected is not shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f0595998e7904eacbc81e06b4f5a30cb`
 
 ### What it says
 
@@ -2593,7 +2598,7 @@ Connect the monitor to another port, or fewer monitors to the GPU. A monitor tha
 
 ## compositor-first-frame-after-mode-set
 
-**A monitor showed its first frame since its mode was set.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f616a61811ff40218350db59cdb5411c`
+**A monitor showed its first frame since its mode was set.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f616a61811ff40218350db59cdb5411c`
 
 ### What it says
 
@@ -2605,7 +2610,7 @@ Nothing: it is a record. A long time on a machine is worth reporting with the mo
 
 ## compositor-no-monitor-shown
 
-**No monitor can be shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94f0460be11c47a3a0b813eed68243cc`
+**No monitor can be shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=94f0460be11c47a3a0b813eed68243cc`
 
 ### What it says
 
@@ -2617,7 +2622,7 @@ Connect a monitor, or see the entries before this one for why the connected ones
 
 ## compositor-edid-not-read
 
-**A monitor's EDID could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=26de78545249416b98ca0790bcc7a802`
+**A monitor's EDID could not be read.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=26de78545249416b98ca0790bcc7a802`
 
 ### What it says
 
@@ -2629,7 +2634,7 @@ Nothing, where the monitor shows well. A monitor whose EDID never reads has a fa
 
 ## compositor-monitors-laid-out
 
-**The monitors shown changed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5f5eac8db0f4dcd91f26461fb62bab8`
+**The monitors shown changed.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=b5f5eac8db0f4dcd91f26461fb62bab8`
 
 ### What it says
 
@@ -2641,7 +2646,7 @@ Nothing.
 
 ## compositor-output-not-told
 
-**A monitor is not told to the clients.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b219c2d76020406193f8cef7c49474a4`
+**A monitor is not told to the clients.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b219c2d76020406193f8cef7c49474a4`
 
 ### What it says
 
@@ -2653,7 +2658,7 @@ Report the entry with the monitor's make and model.
 
 ## compositor-pointer-planes
 
-**How the pointer is shown.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66c4582cd4e1423488e3043a56dddb41`
+**How the pointer is shown.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=66c4582cd4e1423488e3043a56dddb41`
 
 ### What it says
 
@@ -2665,7 +2670,7 @@ Nothing.
 
 ## compositor-pointer-planes-given-up
 
-**The pointer is drawn into the frames from now on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e21abf42edd64a759670e3ae64c6be80`
+**The pointer is drawn into the frames from now on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e21abf42edd64a759670e3ae64c6be80`
 
 ### What it says
 
@@ -2677,7 +2682,7 @@ Report the entry with the machine's GPU and kernel.
 
 ## compositor-screen-failure
 
-**The screen failed, and the compositor goes on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b315da69dfa04484bca8cce108aab969`
+**The screen failed, and the compositor goes on.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b315da69dfa04484bca8cce108aab969`
 
 ### What it says
 
@@ -2689,7 +2694,7 @@ Where it comes again, report the entry with the machine's GPU and kernel.
 
 ## compositor-frame-fault
 
-**A frame was shown before the GPU drew it.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3b11744785a4fddb486e4f31ffe86f2`
+**A frame was shown before the GPU drew it.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f3b11744785a4fddb486e4f31ffe86f2`
 
 ### What it says
 
@@ -2701,7 +2706,7 @@ Report the entry with the machine's GPU and kernel: the driver did not wait for 
 
 ## compositor-flip-overdue
 
-**A frame waits for its page flip.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4db612b9a62b4dad8f920f8390f56605`
+**A frame waits for its page flip.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4db612b9a62b4dad8f920f8390f56605`
 
 ### What it says
 
@@ -2713,7 +2718,7 @@ Where the monitor stays frozen, report the entry with the kernel's log: the GPU 
 
 ## compositor-frame-dropped
 
-**A frame was dropped, as the screen is another session's.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cad123015dd5493383375c51cdab6af8`
+**A frame was dropped, as the screen is another session's.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cad123015dd5493383375c51cdab6af8`
 
 ### What it says
 
@@ -2725,7 +2730,7 @@ Nothing.
 
 ## compositor-damage-check
 
-**The check of every frame was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14d142a20afd48548b7f41dcf27516e9`
+**The check of every frame was switched on or off.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=14d142a20afd48548b7f41dcf27516e9`
 
 ### What it says
 
@@ -2737,7 +2742,7 @@ Nothing; it is a test's or a developer's tool, and a compositor started without 
 
 ## compositor-damage-differs
 
-**A frame drawn by its damage was wrong.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e68f274b88054c739d6f1410a6991b97`
+**A frame drawn by its damage was wrong.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e68f274b88054c739d6f1410a6991b97`
 
 ### What it says
 
@@ -2749,7 +2754,7 @@ Report the entry as a defect of atomos, with what was on the screen.
 
 ## compositor-diagnosis
 
-**The compositor's debug detail was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c2052509f4514264814687917ab47dc5`
+**The compositor's debug detail was switched on or off.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=c2052509f4514264814687917ab47dc5`
 
 ### What it says
 
@@ -2761,7 +2766,7 @@ Nothing; it is a test's or a developer's tool, and a compositor started without 
 
 ## compositor-client-connection-ended
 
-**A client's connection ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dd3a004a781f45a5bbcd144e473f2a1a`
+**A client's connection ended.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=dd3a004a781f45a5bbcd144e473f2a1a`
 
 ### What it says
 
@@ -2773,7 +2778,7 @@ Nothing.
 
 ## compositor-pictures-destroyed
 
-**Surfaces showing a picture were destroyed.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa8b76d065ea4ca78de590bc8a12c711`
+**Surfaces showing a picture were destroyed.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=aa8b76d065ea4ca78de590bc8a12c711`
 
 ### What it says
 
@@ -2785,7 +2790,7 @@ Nothing.
 
 ## compositor-frame-diagnosed
 
-**A frame was drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1ac0f99139c543f6b6c78e762f9718cd`
+**A frame was drawn.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1ac0f99139c543f6b6c78e762f9718cd`
 
 ### What it says
 
@@ -2797,7 +2802,7 @@ Nothing.
 
 ## compositor-frame-records
 
-**The records of the frames drawn.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f5c099a7f8b34bedb99bdcab0418c9dd`
+**The records of the frames drawn.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f5c099a7f8b34bedb99bdcab0418c9dd`
 
 ### What it says
 
@@ -2809,7 +2814,7 @@ Nothing: it is a record a test or a developer reads.
 
 ## compositor-frame-attribution
 
-**The attribution of frames was switched on or off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b111c52bdc894e1aa7d68b9fa22af332`
+**The attribution of frames was switched on or off.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=b111c52bdc894e1aa7d68b9fa22af332`
 
 ### What it says
 
@@ -2821,7 +2826,7 @@ Nothing.
 
 ## compositor-screen-off
 
-**The screen is off for want of input.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=291ea8e6d4c140f19c4430b374e8cb28`
+**The screen is off for want of input.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=291ea8e6d4c140f19c4430b374e8cb28`
 
 ### What it says
 
@@ -2833,7 +2838,7 @@ Nothing; any input turns it on.
 
 ## compositor-screen-on
 
-**The screen is on again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2dc734fbaefc4e31afe5e198da146867`
+**The screen is on again.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2dc734fbaefc4e31afe5e198da146867`
 
 ### What it says
 
@@ -2845,7 +2850,7 @@ Nothing.
 
 ## compositor-screen-not-off
 
-**The screen could not be turned off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b398d168e4d45b595c3729158fb67d7`
+**The screen could not be turned off.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5b398d168e4d45b595c3729158fb67d7`
 
 ### What it says
 
@@ -2857,7 +2862,7 @@ Report the entry with the machine's GPU and kernel.
 
 ## compositor-session-in-front
 
-**The session is in front again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d932d7232cad401f9d2be460bdaec64a`
+**The session is in front again.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d932d7232cad401f9d2be460bdaec64a`
 
 ### What it says
 
@@ -2869,7 +2874,7 @@ Nothing.
 
 ## compositor-session-away
 
-**The session is away from the front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12db426ab32a419f9892bcb464b629cd`
+**The session is away from the front.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=12db426ab32a419f9892bcb464b629cd`
 
 ### What it says
 
@@ -2881,7 +2886,7 @@ Nothing.
 
 ## compositor-switch-not-made
 
-**A switch of the virtual terminal was not made.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b7d539122ad944658400f8a75095edeb`
+**A switch of the virtual terminal was not made.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b7d539122ad944658400f8a75095edeb`
 
 ### What it says
 
@@ -2893,7 +2898,7 @@ Nothing, where the switch was not allowed. Otherwise read logind's entries.
 
 ## compositor-switch-not-done
 
-**A switch of the virtual terminal was accepted but not done.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d6e70774b9a4fdaa34ed2278cc234ab`
+**A switch of the virtual terminal was accepted but not done.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5d6e70774b9a4fdaa34ed2278cc234ab`
 
 ### What it says
 
@@ -2905,7 +2910,7 @@ Read logind's entries for why the switch was not done.
 
 ## compositor-switch-left-unsaid
 
-**logind did not say in time that the session left the front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=728801e2b29649fd8157843ebc952e6b`
+**logind did not say in time that the session left the front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=728801e2b29649fd8157843ebc952e6b`
 
 ### What it says
 
@@ -2917,7 +2922,7 @@ Nothing, where it is rare. Where it comes at every switch, read logind's entries
 
 ## compositor-logind-unanswered
 
-**logind did not answer whether the session is in front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8878c25554d247d2a93e1dfe574521d8`
+**logind did not answer whether the session is in front.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8878c25554d247d2a93e1dfe574521d8`
 
 ### What it says
 
@@ -2929,7 +2934,7 @@ Read logind's entries and the system's load at the time; where logind stays hung
 
 ## compositor-logind-answered-again
 
-**logind answered again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=20e88700ae2d48d1b180e7410668a85d`
+**logind answered again.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=20e88700ae2d48d1b180e7410668a85d`
 
 ### What it says
 
@@ -2941,7 +2946,7 @@ Nothing.
 
 ## compositor-client-not-served
 
-**A client could not be served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=359e3a93b30648daa087cc781bb5c196`
+**A client could not be served.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=359e3a93b30648daa087cc781bb5c196`
 
 ### What it says
 
@@ -2953,7 +2958,7 @@ Start the program again. Where it stays, report the entry.
 
 ## compositor-client-held
 
-**A client held the compositor past its part of the processor.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d8854747380e4afe90acf30a6526fc5a`
+**A client held the compositor past its part of the processor.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d8854747380e4afe90acf30a6526fc5a`
 
 ### What it says
 
@@ -2965,7 +2970,7 @@ Nothing, where it is rare. An application named again and again sends more than 
 
 ## compositor-client-disconnected
 
-**A client was disconnected for what it did.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=25a5c7782caf4fc9b1ebc5a730bda3f6`
+**A client was disconnected for what it did.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=25a5c7782caf4fc9b1ebc5a730bda3f6`
 
 ### What it says
 
@@ -2977,7 +2982,7 @@ Start the program again. Where it comes again, report the entry against the prog
 
 ## compositor-sandbox-socket-lost
 
-**A sandboxed app's socket was given up.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7ab7a741c2744776b31d932343a71cdf`
+**A sandboxed app's socket was given up.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7ab7a741c2744776b31d932343a71cdf`
 
 ### What it says
 
@@ -2989,7 +2994,7 @@ Start the app again.
 
 ## compositor-buffer-refused
 
-**A client's buffer was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3e1eb8a2ea747ce90ae3bfd8ab65e35`
+**A client's buffer was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a3e1eb8a2ea747ce90ae3bfd8ab65e35`
 
 ### What it says
 
@@ -3001,7 +3006,7 @@ Report the entry against the program whose window shows nothing new.
 
 ## compositor-window-not-told
 
-**A window is not told to the shell.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2382f9b5f7b94608bad62e10bff627b3`
+**A window is not told to the shell.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2382f9b5f7b94608bad62e10bff627b3`
 
 ### What it says
 
@@ -3013,7 +3018,7 @@ Report the entry against the program whose window it is.
 
 ## compositor-shell-part-served
 
-**A part of the shell connected.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d9ed7e9ef70a4bcd807746db6f2fb6a7`
+**A part of the shell connected.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d9ed7e9ef70a4bcd807746db6f2fb6a7`
 
 ### What it says
 
@@ -3025,7 +3030,7 @@ Nothing.
 
 ## compositor-client-unit-unknown
 
-**A client's unit could not be told.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bd51283c8e9344e5b355f46d9a54c378`
+**A client's unit could not be told.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bd51283c8e9344e5b355f46d9a54c378`
 
 ### What it says
 
@@ -3037,7 +3042,7 @@ Where a part of the shell is missing, log out and in again, and report the entry
 
 ## compositor-connection-closed-unread
 
-**The login screen's compositor closed a connection unread.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8f14b0478c14496a0c346f45eba1435`
+**The login screen's compositor closed a connection unread.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a8f14b0478c14496a0c346f45eba1435`
 
 ### What it says
 
@@ -3049,7 +3054,7 @@ Nothing: no program but the greeter has anything to show on the login screen. Wh
 
 ## compositor-client-not-responding
 
-**A program does not respond.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ae387cd7d48241df805ee104358d11a0`
+**A program does not respond.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ae387cd7d48241df805ee104358d11a0`
 
 ### What it says
 
@@ -3061,7 +3066,7 @@ Wait for the program, or end it from its window. A program that often stops resp
 
 ## compositor-shell-part-ended
 
-**A part of the shell did not respond and was ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3361c56f500c45909167a8590476e8ad`
+**A part of the shell did not respond and was ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3361c56f500c45909167a8590476e8ad`
 
 ### What it says
 
@@ -3073,7 +3078,7 @@ Nothing, where it came back. Where it comes again, report the part's entries.
 
 ## compositor-client-responding
 
-**A program responds again.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8c38c2197c0848b7a7fe8a7d28e7fcd3`
+**A program responds again.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8c38c2197c0848b7a7fe8a7d28e7fcd3`
 
 ### What it says
 
@@ -3085,7 +3090,7 @@ Nothing.
 
 ## compositor-client-waited-for
 
-**The person waits for a program.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a966aaf516634ec395583f99668d6f68`
+**The person waits for a program.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a966aaf516634ec395583f99668d6f68`
 
 ### What it says
 
@@ -3097,7 +3102,7 @@ Nothing.
 
 ## compositor-client-ended
 
-**The person ended a program that did not respond.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e8af8f0d23414ed38784a51d4990a524`
+**The person ended a program that did not respond.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e8af8f0d23414ed38784a51d4990a524`
 
 ### What it says
 
@@ -3109,7 +3114,7 @@ Nothing. Where its process was left running, end it from a terminal.
 
 ## compositor-grab-refused
 
-**A menu's grab was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b8b5bd47820547adaee51809f43b38b8`
+**A menu's grab was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b8b5bd47820547adaee51809f43b38b8`
 
 ### What it says
 
@@ -3121,7 +3126,7 @@ Nothing, where no menu was opened. A menu that never opens is a defect of its pr
 
 ## compositor-drag-refused
 
-**A drag was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a28f18fa0cb74b04984f8e32b3e1292b`
+**A drag was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a28f18fa0cb74b04984f8e32b3e1292b`
 
 ### What it says
 
@@ -3133,7 +3138,7 @@ Nothing, where no drag was begun. A drag that never starts is a defect of its pr
 
 ## compositor-drag-started
 
-**A drag began.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2de874ee6eaf4f2eac6b6b30a1dee7d3`
+**A drag began.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2de874ee6eaf4f2eac6b6b30a1dee7d3`
 
 ### What it says
 
@@ -3145,7 +3150,7 @@ Nothing.
 
 ## compositor-drag-ended
 
-**A drag ended.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a1ec7eb9c19d4f649051cd11f5c9c2f7`
+**A drag ended.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a1ec7eb9c19d4f649051cd11f5c9c2f7`
 
 ### What it says
 
@@ -3157,7 +3162,7 @@ Nothing.
 
 ## compositor-window-first-presented
 
-**An application's window was shown the first time.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=77f70322fd424052b63d17a8a6c968a6`
+**An application's window was shown the first time.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=77f70322fd424052b63d17a8a6c968a6`
 
 ### What it says
 
@@ -3169,7 +3174,7 @@ Nothing.
 
 ## compositor-questions-given-up
 
-**The protected dialog's questions were given up.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e303be3b8e9f447f829b28279f823992`
+**The protected dialog's questions were given up.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e303be3b8e9f447f829b28279f823992`
 
 ### What it says
 
@@ -3181,7 +3186,7 @@ Read the login daemon's entries of the same time; report the entry where it stay
 
 ## compositor-question-refused
 
-**A connection for a question was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ee3de7817e94e67950e731599c18409`
+**A connection for a question was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=0ee3de7817e94e67950e731599c18409`
 
 ### What it says
 
@@ -3193,7 +3198,7 @@ Nothing, where the session was not in front. Where the compositor could open no 
 
 ## compositor-kiosk-client-refused
 
-**A second client of the kiosk was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45ae6d394f47492b846f6052b61c5f35`
+**A second client of the kiosk was refused.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=45ae6d394f47492b846f6052b61c5f35`
 
 ### What it says
 
@@ -3205,7 +3210,7 @@ Nothing, where the kiosk's program shows. Otherwise see what else connects to th
 
 ## compositor-kiosk-program-connected
 
-**The kiosk's program connected.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=566f2d5426e445f38d75d745c61c5078`
+**The kiosk's program connected.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=566f2d5426e445f38d75d745c61c5078`
 
 ### What it says
 
@@ -3217,7 +3222,7 @@ Nothing.
 
 ## compositor-kiosk-program-left
 
-**The kiosk's program left.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c794984932544efd8bea2fd73d8f6092`
+**The kiosk's program left.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c794984932544efd8bea2fd73d8f6092`
 
 ### What it says
 
@@ -3229,7 +3234,7 @@ Nothing, where it comes back. Otherwise read the entries of the kiosk's program'
 
 ## compositor-kiosk-first-frame
 
-**The kiosk's program showed its first frame.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=29ff0878aab84d5fa333d411ae5b4562`
+**The kiosk's program showed its first frame.** · Said by `atomos-compositor` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=29ff0878aab84d5fa333d411ae5b4562`
 
 ### What it says
 
@@ -3241,7 +3246,7 @@ Nothing.
 
 ## helper-not-confined
 
-**A helper could not confine itself and ended.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dfbc3be1a8f14b7fba2f50113d2e830a`
+**A helper could not confine itself and ended.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=dfbc3be1a8f14b7fba2f50113d2e830a`
 
 ### What it says
 
@@ -3253,7 +3258,7 @@ A kernel without Landlock or seccomp, or one that refuses them to the helper's u
 
 ## helper-work-ended
 
-**A confined helper's work ended before its parent ended it.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=37aa1976d5a04c3fbb2ec614062265d8`
+**A confined helper's work ended before its parent ended it.** · Said by `atomos-confinement` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=37aa1976d5a04c3fbb2ec614062265d8`
 
 ### What it says
 
@@ -3265,7 +3270,7 @@ Read the cause. A file the helper could not read is the file's; a descriptor tha
 
 ## connection-table-least
 
-**The connection table keeps its least size.** · Said by `atomos-connection-table` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4d80b3bccb454b3594c3d2dd94eaf087`
+**The connection table keeps its least size.** · Said by `atomos-connection-table` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4d80b3bccb454b3594c3d2dd94eaf087`
 
 ### What it says
 
@@ -3277,7 +3282,7 @@ Read the reason the entry gives. Where the memory could not be read, see the ker
 
 ## console-directory-not-utf8
 
-**A shell starts in the home, not in the directory asked for.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=858e5aa3ef404ff7b719184e34967512`
+**A shell starts in the home, not in the directory asked for.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=858e5aa3ef404ff7b719184e34967512`
 
 ### What it says
 
@@ -3289,7 +3294,7 @@ Rename the directory to a name in UTF-8, or change to it in the shell.
 
 ## console-shell-end-passed-over
 
-**A shell's end said by another than the host service was passed over.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3920c4a9cbfb4205869e0ac2cf059767`
+**A shell's end said by another than the host service was passed over.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3920c4a9cbfb4205869e0ac2cf059767`
 
 ### What it says
 
@@ -3301,7 +3306,7 @@ Nothing, where it happens once as the service is started again. Otherwise find t
 
 ## console-shell-not-started
 
-**A tab's shell could not be started.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bd289445ddba4f1997a74449d3894e05`
+**A tab's shell could not be started.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bd289445ddba4f1997a74449d3894e05`
 
 ### What it says
 
@@ -3313,7 +3318,7 @@ Read the reason; where the service refused, its own entry (console-host-call-ref
 
 ## console-shell-not-inspected
 
-**What runs in a tab's shell could not be inspected.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1571dbe381d94da380d3fc2ed585af3d`
+**What runs in a tab's shell could not be inspected.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1571dbe381d94da380d3fc2ed585af3d`
 
 ### What it says
 
@@ -3325,7 +3330,7 @@ Nothing, where it happens once. Where it stays, read atomos-console-host's entri
 
 ## console-launch-failed
 
-**A link or a folder could not be opened from the Console.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c1355175eaea4af7aeee378a31d5ce6d`
+**A link or a folder could not be opened from the Console.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c1355175eaea4af7aeee378a31d5ce6d`
 
 ### What it says
 
@@ -3337,7 +3342,7 @@ See that an app is installed and chosen for the kind of link -- a web browser, t
 
 ## console-clipboard-unread
 
-**The clipboard could not be read for a paste.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=904a89b450ee4e95a0e44400bce73dcc`
+**The clipboard could not be read for a paste.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=904a89b450ee4e95a0e44400bce73dcc`
 
 ### What it says
 
@@ -3349,7 +3354,7 @@ Copy the text again, and paste it again.
 
 ## console-search-refused
 
-**A search in a tab was refused.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=696ee896812c40b1b91056f98f858d50`
+**A search in a tab was refused.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=696ee896812c40b1b91056f98f858d50`
 
 ### What it says
 
@@ -3361,7 +3366,7 @@ Search for a shorter text. Where the text is short, the refusal is a defect of a
 
 ## console-link-pattern-refused
 
-**A link pattern of the Console's was refused.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3acfb95e8fc34e58bb4a0bbb613d93c3`
+**A link pattern of the Console's was refused.** · Said by `atomos-console` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3acfb95e8fc34e58bb4a0bbb613d93c3`
 
 ### What it says
 
@@ -3373,7 +3378,7 @@ The patterns are part of the program: report the entry as a defect of atomos.
 
 ## console-host-ended
 
-**The Console's host service ended.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6cf1e5bde9094fd996504150f7437b23`
+**The Console's host service ended.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6cf1e5bde9094fd996504150f7437b23`
 
 ### What it says
 
@@ -3385,7 +3390,7 @@ Where another process owns de.ts13.atomos.ConsoleHost, end it. Where the service
 
 ## console-host-shell-started
 
-**A shell was started for the Console.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bcc6b39d2c3c4e399b7d4ece33044fcc`
+**A shell was started for the Console.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bcc6b39d2c3c4e399b7d4ece33044fcc`
 
 ### What it says
 
@@ -3397,7 +3402,7 @@ Nothing.
 
 ## console-host-shell-ended
 
-**A shell the Console started ended.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1d15387955384369ad4ede00d6e927d1`
+**A shell the Console started ended.** · Said by `atomos-console-host` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1d15387955384369ad4ede00d6e927d1`
 
 ### What it says
 
@@ -3409,7 +3414,7 @@ Nothing.
 
 ## console-host-call-refused
 
-**A call of the Console's host service was refused.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3ec0ed8f02b448438479254c7c6b9e7b`
+**A call of the Console's host service was refused.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3ec0ed8f02b448438479254c7c6b9e7b`
 
 ### What it says
 
@@ -3421,7 +3426,7 @@ Where the caller is no Console, find the program the caller's unit names: only t
 
 ## console-host-shell-state-unknown
 
-**Whether a shell ended could not be read.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d8e80ce1d77c4472aabe6127bdda6353`
+**Whether a shell ended could not be read.** · Said by `atomos-console-host` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d8e80ce1d77c4472aabe6127bdda6353`
 
 ### What it says
 
@@ -3433,7 +3438,7 @@ Nothing, where it is said once. Where it is said again and again, read the perso
 
 ## device-signer-not-serving
 
-**The device signer could not serve, and ended.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a5fa6eb2b8534b1091dca9b14fd86965`
+**The device signer could not serve, and ended.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a5fa6eb2b8534b1091dca9b14fd86965`
 
 ### What it says
 
@@ -3445,7 +3450,7 @@ An admissions file that does not read, or a socket that is not handed on, is a f
 
 ## device-signer-caller-refused
 
-**A caller of the device signer was refused.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=51273b335f274ef6847833b1e62b02a5`
+**A caller of the device signer was refused.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=51273b335f274ef6847833b1e62b02a5`
 
 ### What it says
 
@@ -3457,7 +3462,7 @@ Where the caller is a unit of the image that should be served, the image's admis
 
 ## device-signer-operation-done
 
-**The device signer did an operation for a caller.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1523b93c1896456d9284352cb78ea7fd`
+**The device signer did an operation for a caller.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1523b93c1896456d9284352cb78ea7fd`
 
 ### What it says
 
@@ -3469,7 +3474,7 @@ Nothing.
 
 ## device-signer-operation-refused
 
-**The device signer could not do an admitted operation.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=44c8294cd00948df8b9b4bc483e4f587`
+**The device signer could not do an admitted operation.** · Said by `atomos-device-signer` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=44c8294cd00948df8b9b4bc483e4f587`
 
 ### What it says
 
@@ -3481,7 +3486,7 @@ Read the cause. A TPM that cannot be reached, or a key that is not there, is the
 
 ## document-scanner-scan-refused
 
-**The scan service refused the Document Scanner.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e1ef5db070644a6c93307cc090084815`
+**The scan service refused the Document Scanner.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e1ef5db070644a6c93307cc090084815`
 
 ### What it says
 
@@ -3493,7 +3498,7 @@ Do what the dialog said. Where the service could not be reached, read the entrie
 
 ## document-scanner-document-not-saved
 
-**A scanned document could not be saved.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6920898abbf54bf7ac5a4a1fc6d75197`
+**A scanned document could not be saved.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6920898abbf54bf7ac5a4a1fc6d75197`
 
 ### What it says
 
@@ -3505,7 +3510,7 @@ See whether the folder may be written and its disk has room, then save again, or
 
 ## document-scanner-draft-not-kept
 
-**The Document Scanner's draft could not be kept.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ba3a78bb48004a3083b1bda2aa9ea6c2`
+**The Document Scanner's draft could not be kept.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ba3a78bb48004a3083b1bda2aa9ea6c2`
 
 ### What it says
 
@@ -3517,7 +3522,7 @@ See whether ~/.local/state/atomos-document-scanner may be written and its disk h
 
 ## document-scanner-draft-not-restored
 
-**The Document Scanner's draft could not be read back.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1814ed9bb0164972ba016052fbafb3a2`
+**The Document Scanner's draft could not be read back.** · Said by `atomos-document-scanner` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1814ed9bb0164972ba016052fbafb3a2`
 
 ### What it says
 
@@ -3529,7 +3534,7 @@ Where the entry names a cause of the disk, see to it, and start the Document Sca
 
 ## exchange-rates-started-wrongly
 
-**The exchange rates' program was started wrongly.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8855fb9067e5400fa3b8b00eca3328a5`
+**The exchange rates' program was started wrongly.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=8855fb9067e5400fa3b8b00eca3328a5`
 
 ### What it says
 
@@ -3541,7 +3546,7 @@ Where a unit of the image started it so, the image's units and the program disag
 
 ## exchange-rates-no-cache
 
-**The exchange rates have no cache directory.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=322a19d18bd14330830b25049a76056b`
+**The exchange rates have no cache directory.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=322a19d18bd14330830b25049a76056b`
 
 ### What it says
 
@@ -3553,7 +3558,7 @@ Its units name the directory (CacheDirectory=), as the image writes them: instal
 
 ## exchange-rates-held-unreadable
 
-**The exchange rates held do not read.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12e38f46f5654adbb2141597709e14b1`
+**The exchange rates held do not read.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=12e38f46f5654adbb2141597709e14b1`
 
 ### What it says
 
@@ -3565,7 +3570,7 @@ Nothing, where the next fetch keeps the ECB's: the cache is the program's own. W
 
 ## exchange-rates-current
 
-**The exchange rates held are the newest.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9cce88eb94c1412094420a7d8315d8f9`
+**The exchange rates held are the newest.** · Said by `atomos-exchange-rates` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=9cce88eb94c1412094420a7d8315d8f9`
 
 ### What it says
 
@@ -3577,7 +3582,7 @@ Nothing.
 
 ## exchange-rates-kept
 
-**The ECB's exchange rates are kept.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=46a477aa1d2e490d9ccd0b99daa384bd`
+**The ECB's exchange rates are kept.** · Said by `atomos-exchange-rates` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=46a477aa1d2e490d9ccd0b99daa384bd`
 
 ### What it says
 
@@ -3589,7 +3594,7 @@ Nothing: the entry marks a fetch.
 
 ## exchange-rates-not-published
 
-**The ECB has not published the newest exchange rates yet.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=875b2c2ac27b45c981c2e9b39a016159`
+**The ECB has not published the newest exchange rates yet.** · Said by `atomos-exchange-rates` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=875b2c2ac27b45c981c2e9b39a016159`
 
 ### What it says
 
@@ -3601,7 +3606,7 @@ Nothing: the next run fetches them.
 
 ## exchange-rates-ahead-of-the-clock
 
-**The ECB's exchange rates are of a day after the machine's.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7f60ba8a32af4aa1aef2f7a4ed595626`
+**The ECB's exchange rates are of a day after the machine's.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7f60ba8a32af4aa1aef2f7a4ed595626`
 
 ### What it says
 
@@ -3613,7 +3618,7 @@ Read the time service's entries: a clock not synchronised is the cause where it 
 
 ## exchange-rates-not-fetched
 
-**The ECB's exchange rates could not be fetched.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1591831099004b9fb201f6e2e7269f51`
+**The ECB's exchange rates could not be fetched.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1591831099004b9fb201f6e2e7269f51`
 
 ### What it says
 
@@ -3625,7 +3630,7 @@ Nothing, where it passes: the next run fetches them. Where it stays, read why: a
 
 ## exchange-rates-not-kept
 
-**The exchange rates fetched could not be kept.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=df4f5b5f66244c249c7b408f1cd4e066`
+**The exchange rates fetched could not be kept.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=df4f5b5f66244c249c7b408f1cd4e066`
 
 ### What it says
 
@@ -3637,7 +3642,7 @@ Read why: a full disk or a cache directory the unit cannot write. Mend that; the
 
 ## exchange-rates-connection-untaken
 
-**The exchange rates' answerer could not take its connection.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8e8c001d76464162b88ec59962a0f7e9`
+**The exchange rates' answerer could not take its connection.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8e8c001d76464162b88ec59962a0f7e9`
 
 ### What it says
 
@@ -3649,7 +3654,7 @@ Its socket unit hands the connection (Accept=yes), as the image writes it: insta
 
 ## exchange-rates-connection-ended
 
-**An exchange rates' connection ended.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c62781c3bf63455ca1be040c152e3f93`
+**An exchange rates' connection ended.** · Said by `atomos-exchange-rates` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c62781c3bf63455ca1be040c152e3f93`
 
 ### What it says
 
@@ -3661,7 +3666,7 @@ Nothing for a caller's fault, which the unit keeps out of the journal. A wait th
 
 ## files-search-result-not-opened
 
-**A file the person's search found could not be opened.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=268cf5aaeeaa422383f9d7430e15409b`
+**A file the person's search found could not be opened.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=268cf5aaeeaa422383f9d7430e15409b`
 
 ### What it says
 
@@ -3673,7 +3678,7 @@ Search again: a file moved or deleted since is found anew or no more. Where no a
 
 ## files-stars-not-moved
 
-**The stars of files moved could not follow them.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1082c6bfdd674dc9b88d11f42ba41cf7`
+**The stars of files moved could not follow them.** · Said by `atomos-files` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1082c6bfdd674dc9b88d11f42ba41cf7`
 
 ### What it says
 
@@ -3685,7 +3690,7 @@ See whether the person's data directory (~/.local/share) can be written and the 
 
 ## forecasts-service-not-started
 
-**The forecasts service could not start.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7a64f7094a224093ac10fad28e78cc86`
+**The forecasts service could not start.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7a64f7094a224093ac10fad28e78cc86`
 
 ### What it says
 
@@ -3697,7 +3702,7 @@ Where a person started it by hand, nothing: it is started by its socket. Otherwi
 
 ## forecasts-connection-turned-away
 
-**A connection to the forecasts service was turned away.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a76c6ea8a50842ddb0ca2387e956dadf`
+**A connection to the forecasts service was turned away.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a76c6ea8a50842ddb0ca2387e956dadf`
 
 ### What it says
 
@@ -3709,7 +3714,7 @@ Where no thread could be started, the machine is short of memory or of processes
 
 ## forecasts-swept
 
-**Forecasts no longer needed were taken away.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=03363ca7f051409e8ad1d996ff0e3aa2`
+**Forecasts no longer needed were taken away.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=03363ca7f051409e8ad1d996ff0e3aa2`
 
 ### What it says
 
@@ -3721,7 +3726,7 @@ Nothing.
 
 ## forecasts-cache-not-swept
 
-**The forecasts service could not sweep its cache.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=35d351f1c1f943ca9bc022667a0a3f06`
+**The forecasts service could not sweep its cache.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=35d351f1c1f943ca9bc022667a0a3f06`
 
 ### What it says
 
@@ -3733,7 +3738,7 @@ See that /var/cache/atomos-forecasts and what is in it belong to the service's u
 
 ## forecasts-state-unread
 
-**The forecasts service's state could not be read.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=02fd476f44b6446fb9f73ca91801317f`
+**The forecasts service's state could not be read.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=02fd476f44b6446fb9f73ca91801317f`
 
 ### What it says
 
@@ -3745,7 +3750,7 @@ Nothing, where the file was damaged once: the hour ends by itself. Where it happ
 
 ## forecasts-state-not-kept
 
-**The forecasts service's state could not be kept.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4a679bae87a142888efbaf58e52091e0`
+**The forecasts service's state could not be kept.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4a679bae87a142888efbaf58e52091e0`
 
 ### What it says
 
@@ -3757,7 +3762,7 @@ See that /var/cache/atomos-forecasts can be written and the disk has room.
 
 ## forecasts-forecast-unread
 
-**A forecast held for a person could not be read.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f57d9e49b178418389ba7bcc8cc81ff7`
+**A forecast held for a person could not be read.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f57d9e49b178418389ba7bcc8cc81ff7`
 
 ### What it says
 
@@ -3769,7 +3774,7 @@ Nothing, where it happens once. Where it stays, see that /var/cache/atomos-forec
 
 ## forecasts-forecast-not-written
 
-**A forecast held for a person could not be written.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bdc3f884f1534b24bff7545f7d61acd3`
+**A forecast held for a person could not be written.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bdc3f884f1534b24bff7545f7d61acd3`
 
 ### What it says
 
@@ -3781,7 +3786,7 @@ See that /var/cache/atomos-forecasts can be written and the disk has room.
 
 ## forecasts-fetch-refused
 
-**A forecast was not fetched, past the service's bounds.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e57a0682fa843f0912d0c8a029b1418`
+**A forecast was not fetched, past the service's bounds.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2e57a0682fa843f0912d0c8a029b1418`
 
 ### What it says
 
@@ -3793,7 +3798,7 @@ Nothing, where it happens now and then. Where one user's calls meet the bound of
 
 ## forecasts-fetched
 
-**MET Norway gave a forecast.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=616a5c82ac8744ff941f9cfd50253096`
+**MET Norway gave a forecast.** · Said by `atomos-forecasts` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=616a5c82ac8744ff941f9cfd50253096`
 
 ### What it says
 
@@ -3805,7 +3810,7 @@ Nothing.
 
 ## forecasts-not-fetched
 
-**MET Norway gave no forecast.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a35bee19560940028c257e89730fe053`
+**MET Norway gave no forecast.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a35bee19560940028c257e89730fe053`
 
 ### What it says
 
@@ -3817,7 +3822,7 @@ Nothing, where the machine was offline. Where it stays, see that the machine rea
 
 ## forecasts-met-paused
 
-**MET Norway asked the forecasts service to wait.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=96aed0c732674666a6758b201f8b5ba8`
+**MET Norway asked the forecasts service to wait.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=96aed0c732674666a6758b201f8b5ba8`
 
 ### What it says
 
@@ -3829,7 +3834,7 @@ Nothing, after a 429 now and then. After a 403, or a 429 again and again, report
 
 ## forecasts-product-deprecated
 
-**MET Norway deprecated the forecast product the service asks.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7e77d75053c74d41a09d493f36a8dcff`
+**MET Norway deprecated the forecast product the service asks.** · Said by `atomos-forecasts` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7e77d75053c74d41a09d493f36a8dcff`
 
 ### What it says
 
@@ -3841,7 +3846,7 @@ Update the machine: the forecasts service is to move to the product's successor.
 
 ## greeter-not-connected
 
-**The login screen was started without its login daemon.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a00a01075605412f88019491ecdfd27a`
+**The login screen was started without its login daemon.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a00a01075605412f88019491ecdfd27a`
 
 ### What it says
 
@@ -3853,7 +3858,7 @@ Where a person started atomos-greeter by hand, nothing: only the compositor star
 
 ## greeter-connection-lost
 
-**The login screen lost its login daemon.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2c61216084814b188c8ca66f297efd1f`
+**The login screen lost its login daemon.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2c61216084814b188c8ca66f297efd1f`
 
 ### What it says
 
@@ -3865,7 +3870,7 @@ Read the login daemon's entries (atomos-login) just before this one: where it en
 
 ## greeter-power-menu-not-offered
 
-**The login screen's power menu offers nothing.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=68c50e6e7351454d86de79c3538ac0b2`
+**The login screen's power menu offers nothing.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=68c50e6e7351454d86de79c3538ac0b2`
 
 ### What it says
 
@@ -3877,7 +3882,7 @@ See whether the system bus runs (dbus.service); the login screen asks again as i
 
 ## greeter-power-action-refused
 
-**logind refused to power off or restart from the login screen.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=067aac32cc334a1fa61774f3db4a06ae`
+**logind refused to power off or restart from the login screen.** · Said by `atomos-greeter` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=067aac32cc334a1fa61774f3db4a06ae`
 
 ### What it says
 
@@ -3889,7 +3894,7 @@ Where logind refused for an inhibitor -- an update being written, a backup -- wa
 
 ## hardware-claim
 
-**A claim of the hardware measured on this machine.** · Said by `atomos-hardware-harness` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f`
+**A claim of the hardware measured on this machine.** · Said by `atomos-hardware-harness` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the test · `MESSAGE_ID=7d7c86db3e4546c5a5ce95cbb7efa89f`
 
 ### What it says
 
@@ -3901,7 +3906,7 @@ Nothing, where it held or was recorded. Where it failed, read the record's evide
 
 ## hardware-step
 
-**A step of a hardware measurement on this machine.** · Said by `atomos-hardware-harness` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45442b8452934b0ba8f91088937db3d3`
+**A step of a hardware measurement on this machine.** · Said by `atomos-hardware-harness` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=45442b8452934b0ba8f91088937db3d3`
 
 ### What it says
 
@@ -3913,7 +3918,7 @@ Nothing: the entry marks a step. Where a step began and no end follows, the harn
 
 ## usb-gates-opened
 
-**Every USB device is admitted, as the USB service could not run.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=249ec0a3222a4268867fbefda5316eca`
+**Every USB device is admitted, as the USB service could not run.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=249ec0a3222a4268867fbefda5316eca`
 
 ### What it says
 
@@ -3925,7 +3930,7 @@ Read the entries of atomos-hotplug before this one, which say why the service co
 
 ## usb-gates-kept
 
-**No new USB device is admitted, as one may have ended the USB service.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e015dc273eb145049805d44aed2ebdd3`
+**No new USB device is admitted, as one may have ended the USB service.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e015dc273eb145049805d44aed2ebdd3`
 
 ### What it says
 
@@ -3937,7 +3942,7 @@ Unplug the USB devices plugged in last, and start the machine again; if the serv
 
 ## usb-device-ended-the-service
 
-**A USB device ended the USB service, and is refused.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e54eb57c9fe24b449ae2278f02e50408`
+**A USB device ended the USB service, and is refused.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e54eb57c9fe24b449ae2278f02e50408`
 
 ### What it says
 
@@ -3949,7 +3954,7 @@ Unplug the device and do not use it on this machine; report it to atomos if it i
 
 ## usb-service-words-refused
 
-**The USB service was started with words it does not take.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71b4f80c04ef41bda0bd1cfabeecac79`
+**The USB service was started with words it does not take.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=71b4f80c04ef41bda0bd1cfabeecac79`
 
 ### What it says
 
@@ -3961,7 +3966,7 @@ Mend the unit or the command that started it; atomos's own units start it rightl
 
 ## usb-announcements-unheard
 
-**The kernel's announcements of its devices cannot be heard.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0dd56acf2eca42f4bc33c6c9ffeee83d`
+**The kernel's announcements of its devices cannot be heard.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=0dd56acf2eca42f4bc33c6c9ffeee83d`
 
 ### What it says
 
@@ -3973,7 +3978,7 @@ Read the error the entry names: a kernel without netlink's uevents, or a unit th
 
 ## usb-module-tables-unformed
 
-**The kernel's tables of its modules are not of their form.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
+**The kernel's tables of its modules are not of their form.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=458e870a2bcf4bbea5e81adaac0e059c`
 
 ### What it says
 
@@ -3985,7 +3990,7 @@ Install the kernel's modules again, or update the machine, so that its tables ar
 
 ## usb-runtime-directory-unusable
 
-**The USB service cannot use its runtime directory.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94680b1e5b78456f8952b959b6b18d3b`
+**The USB service cannot use its runtime directory.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=94680b1e5b78456f8952b959b6b18d3b`
 
 ### What it says
 
@@ -3997,7 +4002,7 @@ See what is wrong with /run/atomos-hotplug -- the file system full, or something
 
 ## usb-memory-not-kept
 
-**The USB service could not keep what it remembers of the lock.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=923ee1b88e7247cc9c787b52b9f5b416`
+**The USB service could not keep what it remembers of the lock.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=923ee1b88e7247cc9c787b52b9f5b416`
 
 ### What it says
 
@@ -4009,7 +4014,7 @@ See what is wrong with /run/atomos-hotplug -- the file system full, or its permi
 
 ## usb-mark-not-written
 
-**A USB device is held, as its mark could not be written.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=713a2ce2c851479683443883f9cf86cd`
+**A USB device is held, as its mark could not be written.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=713a2ce2c851479683443883f9cf86cd`
 
 ### What it says
 
@@ -4021,7 +4026,7 @@ See what is wrong with /run/atomos-hotplug -- the file system full, or its permi
 
 ## usb-mark-not-removed
 
-**A USB device's mark could not be removed.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd9c197b96af4ea5a5a9d4a1dfb79a14`
+**A USB device's mark could not be removed.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cd9c197b96af4ea5a5a9d4a1dfb79a14`
 
 ### What it says
 
@@ -4033,7 +4038,7 @@ See what is wrong with /run/atomos-hotplug -- its permissions changed, or the fi
 
 ## usb-presence-latch-unreadable
 
-**The latch on the session's lock could not be read.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ab2ca438f5984bd99ee2c00f9c1924e2`
+**The latch on the session's lock could not be read.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ab2ca438f5984bd99ee2c00f9c1924e2`
 
 ### What it says
 
@@ -4045,7 +4050,7 @@ See what is wrong with /run/atomos-hotplug/presence and mend that; locking and u
 
 ## usb-presence-latch-not-kept
 
-**The latch on the session's lock could not be kept.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=92c34d2e43e04cdfa5a94e9fd89fbfe4`
+**The latch on the session's lock could not be kept.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=92c34d2e43e04cdfa5a94e9fd89fbfe4`
 
 ### What it says
 
@@ -4057,7 +4062,7 @@ See what is wrong with /run/atomos-hotplug/presence -- the file system full, or 
 
 ## usb-sleep-delay-refused
 
-**logind refused the USB service a delay of the sleep.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d937156e55064425a592807692da2e51`
+**logind refused the USB service a delay of the sleep.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d937156e55064425a592807692da2e51`
 
 ### What it says
 
@@ -4069,7 +4074,7 @@ See whether a policy or another logind keeps the service from inhibiting sleep; 
 
 ## usb-logind-signals-lost
 
-**Signals of logind's were lost.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=38b30ab9effc499d80fd4694a537954b`
+**Signals of logind's were lost.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=38b30ab9effc499d80fd4694a537954b`
 
 ### What it says
 
@@ -4081,7 +4086,7 @@ Nothing, unless it recurs: then see what keeps the service from running, or what
 
 ## usb-logind-unreachable
 
-**logind cannot be reached, so nobody counts as present.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=719d451d4e684e08a61f1f80ec14eb05`
+**logind cannot be reached, so nobody counts as present.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=719d451d4e684e08a61f1f80ec14eb05`
 
 ### What it says
 
@@ -4093,7 +4098,7 @@ See why the system bus or systemd-logind is not running, and mend that; the serv
 
 ## usb-logind-lost
 
-**logind can no longer be heard, so nobody counts as present.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3519f2c054d34106a4da7bf54cd87c08`
+**logind can no longer be heard, so nobody counts as present.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3519f2c054d34106a4da7bf54cd87c08`
 
 ### What it says
 
@@ -4105,7 +4110,7 @@ See why the system bus or systemd-logind stopped, and mend that; the service rea
 
 ## usb-controller-not-held
 
-**A USB controller's interfaces could not be held.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9dbbcbf80c334a308ab1c271b3ddb130`
+**A USB controller's interfaces could not be held.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9dbbcbf80c334a308ab1c271b3ddb130`
 
 ### What it says
 
@@ -4117,7 +4122,7 @@ See whether the kernel lacks USB interface authorisation, or whether something e
 
 ## usb-state-seen
 
-**The USB service sees the machine locked or unlocked.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9264b9b290604076880b753ffebaf7e3`
+**The USB service sees the machine locked or unlocked.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9264b9b290604076880b753ffebaf7e3`
 
 ### What it says
 
@@ -4129,7 +4134,7 @@ Nothing.
 
 ## usb-device-not-configured
 
-**A USB device could not be configured.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3b16403d7b24148bf1f925e9d8f72ae`
+**A USB device could not be configured.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c3b16403d7b24148bf1f925e9d8f72ae`
 
 ### What it says
 
@@ -4141,7 +4146,7 @@ Plug the device in again, or into another port; one that keeps failing asks for 
 
 ## usb-interface-not-admitted
 
-**A USB interface could not be admitted.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=abd9d9e66a7f4035bc2256b55d0c3a1d`
+**A USB interface could not be admitted.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=abd9d9e66a7f4035bc2256b55d0c3a1d`
 
 ### What it says
 
@@ -4153,7 +4158,7 @@ Plug the device in again; if it keeps failing, read the kernel's own entries abo
 
 ## usb-admitted
 
-**A USB device's interface gets its driver.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ebc138bc4bfb4d048c353c246d792243`
+**A USB device's interface gets its driver.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ebc138bc4bfb4d048c353c246d792243`
 
 ### What it says
 
@@ -4165,7 +4170,7 @@ Nothing.
 
 ## usb-held
 
-**A USB device's interface is held without its driver.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7765f3fa80c946958983b33b719ea05a`
+**A USB device's interface is held without its driver.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7765f3fa80c946958983b33b719ea05a`
 
 ### What it says
 
@@ -4177,7 +4182,7 @@ Unlock the machine to admit a new device; to admit one that came while it was lo
 
 ## usb-refused
 
-**A USB device or interface is refused.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d24bfa28e51340388bd5ab9f7c3c7a71`
+**A USB device or interface is refused.** · Said by `atomos-hotplug` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d24bfa28e51340388bd5ab9f7c3c7a71`
 
 ### What it says
 
@@ -4189,7 +4194,7 @@ Unplug the device: it is not what it says it is, or it is faulty. If you trust i
 
 ## ingress-asked-wrongly
 
-**The ingress program was started wrongly.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3fb13b717c2c4ea8ade5a9841363dbad`
+**The ingress program was started wrongly.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=3fb13b717c2c4ea8ade5a9841363dbad`
 
 ### What it says
 
@@ -4201,7 +4206,7 @@ Where a unit of the image started it so, the image's units and the program disag
 
 ## ingress-loaded
 
-**The ingress program is loaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4ff545e26c234d4593dd04fe845657a9`
+**The ingress program is loaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4ff545e26c234d4593dd04fe845657a9`
 
 ### What it says
 
@@ -4213,7 +4218,7 @@ Nothing.
 
 ## ingress-not-loaded
 
-**The ingress program could not be loaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ff326cd18d214c6799a352fe9a04fb54`
+**The ingress program could not be loaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ff326cd18d214c6799a352fe9a04fb54`
 
 ### What it says
 
@@ -4225,7 +4230,7 @@ Read the cause. A kernel that refuses the program the image carries is a fault o
 
 ## ingress-unloaded
 
-**The ingress program is unloaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eeb899eb158a45f491b1ce7ae7410301`
+**The ingress program is unloaded.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=eeb899eb158a45f491b1ce7ae7410301`
 
 ### What it says
 
@@ -4237,7 +4242,7 @@ Nothing, where the unit was stopped on purpose or the machine shuts down.
 
 ## ingress-not-unloaded
 
-**The ingress program could not be unloaded whole.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d96720e930ee4d5a9d2a27786ffdd345`
+**The ingress program could not be unloaded whole.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d96720e930ee4d5a9d2a27786ffdd345`
 
 ### What it says
 
@@ -4249,7 +4254,7 @@ Start the unit atomos-ingress.service again, which takes every pin away before i
 
 ## ingress-attached
 
-**A network is protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=619f37e2d7a04843a9bd7c040f9eb950`
+**A network is protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=619f37e2d7a04843a9bd7c040f9eb950`
 
 ### What it says
 
@@ -4261,7 +4266,7 @@ Nothing.
 
 ## ingress-not-attached
 
-**A network could not be protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=263f636e276c4c95b724e458d4b3db27`
+**A network could not be protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=263f636e276c4c95b724e458d4b3db27`
 
 ### What it says
 
@@ -4273,7 +4278,7 @@ Read the cause. An interface not there is the hardware's or its wiring's; a refu
 
 ## ingress-detached
 
-**A network is no longer protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=20ab3b1742e142f5875e13e7e36ee882`
+**A network is no longer protected by the ingress program.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=20ab3b1742e142f5875e13e7e36ee882`
 
 ### What it says
 
@@ -4285,7 +4290,7 @@ Nothing, where the interface went or the unit was stopped on purpose: the unit i
 
 ## ingress-not-detached
 
-**A network's protection could not be taken away whole.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=37fb59a4b20943e7b79c29717633f803`
+**A network's protection could not be taken away whole.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=37fb59a4b20943e7b79c29717633f803`
 
 ### What it says
 
@@ -4297,7 +4302,7 @@ Start the network's unit again, or atomos-ingress.service, which takes every pin
 
 ## network-protected-at-boot
 
-**The boot's assessment found a network protected.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=66ae692ba0b045599089022c43bd6c8b`
+**The boot's assessment found a network protected.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=66ae692ba0b045599089022c43bd6c8b`
 
 ### What it says
 
@@ -4309,7 +4314,7 @@ Nothing.
 
 ## network-absent
 
-**A network of this machine has no interface here.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6180104348dd478492e4afc18d6770ce`
+**A network of this machine has no interface here.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6180104348dd478492e4afc18d6770ce`
 
 ### What it says
 
@@ -4321,7 +4326,7 @@ See to the card: seated, powered, cabled, and named by the machine's binding as 
 
 ## network-unmade
 
-**A network's interface was not made.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=80ae9d7c9e7b4332bf98b40be06f4f35`
+**A network's interface was not made.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=80ae9d7c9e7b4332bf98b40be06f4f35`
 
 ### What it says
 
@@ -4333,7 +4338,7 @@ Read NetworkManager's and udev's entries of the boot for the interface. A versio
 
 ## network-unprotected
 
-**A network that is there is not protected.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3deb235251f94dd1af618020f233ae6d`
+**A network that is there is not protected.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3deb235251f94dd1af618020f233ae6d`
 
 ### What it says
 
@@ -4345,7 +4350,7 @@ Read the entries of the network's unit, atomos-ingress@ and the interface, of th
 
 ## network-unserved
 
-**A network's Kea does not serve it.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=75c1493ccf644b9282a6e666e42a39f3`
+**A network's Kea does not serve it.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=75c1493ccf644b9282a6e666e42a39f3`
 
 ### What it says
 
@@ -4357,7 +4362,7 @@ Read the entries of the network's Kea unit of this boot. A version on trial fall
 
 ## ingress-assessment-failed
 
-**The boot's assessment of the ingress program failed.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9efa275c75ba4091ad891cf29bf502cb`
+**The boot's assessment of the ingress program failed.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9efa275c75ba4091ad891cf29bf502cb`
 
 ### What it says
 
@@ -4369,7 +4374,7 @@ Read the entries before this one, a network each.
 
 ## lease-holders-told
 
-**The ingress program knows the clients that hold a lease.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d510f6480dc2490d9d4bcc6e7a7bd47b`
+**The ingress program knows the clients that hold a lease.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d510f6480dc2490d9d4bcc6e7a7bd47b`
 
 ### What it says
 
@@ -4381,7 +4386,7 @@ Nothing.
 
 ## lease-holders-not-told
 
-**The ingress program is not told every client that holds a lease.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=97159118bf4048fca68e8eceaabe5b06`
+**The ingress program is not told every client that holds a lease.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=97159118bf4048fca68e8eceaabe5b06`
 
 ### What it says
 
@@ -4393,7 +4398,7 @@ Where the table is full, the networks hold more clients than the program's table
 
 ## leases-not-watched
 
-**Kea's leases cannot be watched.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8e3cce1262194869931fb94f58008a2e`
+**Kea's leases cannot be watched.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=8e3cce1262194869931fb94f58008a2e`
 
 ### What it says
 
@@ -4405,7 +4410,7 @@ Read the cause. Kea's state directory, /var/lib/kea, has to be readable by Kea's
 
 ## ingress-bond-card-missing
 
-**A card of a network's bond is not the bond's.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3824be6043e4fefb0f57b82c4b32346`
+**A card of a network's bond is not the bond's.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c3824be6043e4fefb0f57b82c4b32346`
 
 ### What it says
 
@@ -4417,7 +4422,7 @@ Look at the card the entry names: its cable, its link, and whether the kernel se
 
 ## ingress-bond-not-waited
 
-**The cards of a network's bond were not waited for.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b5019dd564a48b48e393356eb6ab3c1`
+**The cards of a network's bond were not waited for.** · Said by `atomos-ingress` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1b5019dd564a48b48e393356eb6ab3c1`
 
 ### What it says
 
@@ -4429,7 +4434,7 @@ Read the cause. Route netlink needs no capability; a refusal there is a fault of
 
 ## instance-listener-misused
 
-**The instance channel's listener was given arguments it does not take, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ccf34df349ae4466b1e6b0f7cbcca891`
+**The instance channel's listener was given arguments it does not take, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=ccf34df349ae4466b1e6b0f7cbcca891`
 
 ### What it says
 
@@ -4441,7 +4446,7 @@ Start it as its unit does, by its socket. Where its unit gave the arguments, the
 
 ## instance-listener-not-handed
 
-**The instance channel's listener was handed no one socket, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c42a99c544243ad8b820d0abf450cf3`
+**The instance channel's listener was handed no one socket, and ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=1c42a99c544243ad8b820d0abf450cf3`
 
 ### What it says
 
@@ -4453,7 +4458,7 @@ Start its socket unit, not the service: systemd then starts the service with the
 
 ## instance-socket-failed
 
-**The instance channel's socket takes no connection, and the listener ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3a351ba0c8a40de91d3d1525408b00e`
+**The instance channel's socket takes no connection, and the listener ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c3a351ba0c8a40de91d3d1525408b00e`
 
 ### What it says
 
@@ -4465,7 +4470,7 @@ Read the kernel's entries about vsock just before this one. Where the socket fai
 
 ## instance-connection-refused
 
-**A connection to the instance channel was refused, for it named no instance.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76e80bffc1924923a520641796779aae`
+**A connection to the instance channel was refused, for it named no instance.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=76e80bffc1924923a520641796779aae`
 
 ### What it says
 
@@ -4477,7 +4482,7 @@ Nothing, where no program of the host was meant to ask. Where one was, it asks t
 
 ## instance-connection-limited
 
-**An instance's connection to the instance channel was refused, over its bound.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e777b7d9e9424761a513817cb07502d2`
+**An instance's connection to the instance channel was refused, over its bound.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e777b7d9e9424761a513817cb07502d2`
 
 ### What it says
 
@@ -4489,7 +4494,7 @@ Nothing, where the instance asks again once its first exchange ended. Where one 
 
 ## instance-exchange-ended
 
-**An instance's exchange over the instance channel ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=aa24788a040d4f25ba1089b34487ff17`
+**An instance's exchange over the instance channel ended.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=aa24788a040d4f25ba1089b34487ff17`
 
 ### What it says
 
@@ -4501,7 +4506,7 @@ Nothing.
 
 ## instance-exchange-ended-early
 
-**An instance's exchange over the instance channel ended before its answer.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83606f58b2654e63b6ac60be488c8ad2`
+**An instance's exchange over the instance channel ended before its answer.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=83606f58b2654e63b6ac60be488c8ad2`
 
 ### What it says
 
@@ -4513,7 +4518,7 @@ Where the instance sent no frame of the channel, its guest program is not atomos
 
 ## instance-issuer-not-reached
 
-**An instance was not answered, for the node's issuer was not reached.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d25ae1048845407898c02d9ec220b1be`
+**An instance was not answered, for the node's issuer was not reached.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d25ae1048845407898c02d9ec220b1be`
 
 ### What it says
 
@@ -4525,7 +4530,7 @@ See that the node's issuer runs: read its entries, and start its unit where it s
 
 ## instance-thread-not-made
 
-**An instance was not answered, for no thread could be made for its exchange.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5e82d977de8497bb60bde289419933f`
+**An instance was not answered, for no thread could be made for its exchange.** · Said by `atomos-instance-listener` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d5e82d977de8497bb60bde289419933f`
 
 ### What it says
 
@@ -4537,7 +4542,7 @@ See what holds the machine's threads or memory, and let the instance ask again.
 
 ## keyring-stopped
 
-**The keyring stopped, and gives no secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=67891fcd152c4dc89d4f7d905a8bf98a`
+**The keyring stopped, and gives no secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=67891fcd152c4dc89d4f7d905a8bf98a`
 
 ### What it says
 
@@ -4549,7 +4554,7 @@ Mend what the entry names. A vault the TPM no longer opens is recovered through 
 
 ## keyring-early-key-failed
 
-**The early key was not opened or given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fbd906c4bfef4bd1bbdeec81737acd67`
+**The early key was not opened or given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=fbd906c4bfef4bd1bbdeec81737acd67`
 
 ### What it says
 
@@ -4561,7 +4566,7 @@ Mend what the entry names and start the machine again. A key the pool keeps that
 
 ## keyring-handed-over
 
-**A secret a unit made is kept, and taken from its file.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4bb170953833464c912c98418ed1cf75`
+**A secret a unit made is kept, and taken from its file.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4bb170953833464c912c98418ed1cf75`
 
 ### What it says
 
@@ -4573,7 +4578,7 @@ Nothing.
 
 ## keyring-handed-over-left-behind
 
-**A secret a unit made is kept, and its file is still there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e67a1f6021bb4b75a390136da13a9aaf`
+**A secret a unit made is kept, and its file is still there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e67a1f6021bb4b75a390136da13a9aaf`
 
 ### What it says
 
@@ -4585,7 +4590,7 @@ Take the file the entry names away by hand, and mend what kept it there.
 
 ## keyring-not-handed-over
 
-**A secret a unit made was not handed to the keyring.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2b10f155f2664a9f9e776fa361c504db`
+**A secret a unit made was not handed to the keyring.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2b10f155f2664a9f9e776fa361c504db`
 
 ### What it says
 
@@ -4597,7 +4602,7 @@ Read the entries of atomos-keyring before this one, which say why the keyring re
 
 ## keyring-passphrase-left-to-seal
 
-**The vault's passphrase is left to be sealed to the TPM in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8857564c02448b595e6017b5e3caa92`
+**The vault's passphrase is left to be sealed to the TPM in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a8857564c02448b595e6017b5e3caa92`
 
 ### What it says
 
@@ -4609,7 +4614,7 @@ Nothing.
 
 ## keyring-passphrase-not-left-to-seal
 
-**The vault's passphrase could not be left to be sealed in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ed1546b230ec487aaf9cca7b98703577`
+**The vault's passphrase could not be left to be sealed in full.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ed1546b230ec487aaf9cca7b98703577`
 
 ### What it says
 
@@ -4621,7 +4626,7 @@ Mend what the entry names -- the place is a directory of the machine's runtime -
 
 ## keyring-tpm-passphrase-unread
 
-**The passphrase the TPM opened could not be read.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c341757bf7d4acfaeb4d603e03e5e79`
+**The passphrase the TPM opened could not be read.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9c341757bf7d4acfaeb4d603e03e5e79`
 
 ### What it says
 
@@ -4633,7 +4638,7 @@ Read the entries of the unit that opens the passphrase, which say what it left, 
 
 ## keyring-vault-opened-by-staged-seal
 
-**The vault is opened by the passphrase atomos Setup sealed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8470925a8e114f828dec67530f920592`
+**The vault is opened by the passphrase atomos Setup sealed.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=8470925a8e114f828dec67530f920592`
 
 ### What it says
 
@@ -4645,7 +4650,7 @@ Nothing, after an installation. Later, it means the machine's own seal was not k
 
 ## keyring-vault-opened-by-tpm
 
-**The vault is opened by the passphrase its TPM keeps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
+**The vault is opened by the passphrase its TPM keeps.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=87d168fe0dc042fd9576c72c98b6da43`
 
 ### What it says
 
@@ -4657,7 +4662,7 @@ Nothing.
 
 ## keyring-passphrase-refused
 
-**A passphrase typed does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98f9c97289f340f38d794da66f4af6ed`
+**A passphrase typed does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=98f9c97289f340f38d794da66f4af6ed`
 
 ### What it says
 
@@ -4669,7 +4674,7 @@ Type the vault's passphrase. Where nobody typed one, find who is at the machine.
 
 ## keyring-early-passphrase-refused
 
-**A passphrase typed does not open the early key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a1667e1666054fa2abf01bb521bd16a6`
+**A passphrase typed does not open the early key.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a1667e1666054fa2abf01bb521bd16a6`
 
 ### What it says
 
@@ -4681,7 +4686,7 @@ Type the vault's passphrase. Where nobody typed one, find who is at the machine.
 
 ## keyring-early-passphrase-opens-no-vault
 
-**The passphrase the early key opened with does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=557b86cadcb5416993586221b9b4cc5c`
+**The passphrase the early key opened with does not open the vault.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=557b86cadcb5416993586221b9b4cc5c`
 
 ### What it says
 
@@ -4693,7 +4698,7 @@ Type the vault's passphrase. Seal the early key again with it, by building the m
 
 ## keyring-early-not-asked-for
 
-**The early key was not asked for in time, and is given to nobody.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3ee33d661e844a795b054485c6446a4`
+**The early key was not asked for in time, and is given to nobody.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f3ee33d661e844a795b054485c6446a4`
 
 ### What it says
 
@@ -4705,7 +4710,7 @@ Read the entries of the unit that loads the early key, or of the keyring, which 
 
 ## keyring-early-given
 
-**The early key or its passphrase was given to a unit.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5d06f5ffd0ab49879180a35463a16c84`
+**The early key or its passphrase was given to a unit.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5d06f5ffd0ab49879180a35463a16c84`
 
 ### What it says
 
@@ -4717,7 +4722,7 @@ Nothing.
 
 ## keyring-early-refused
 
-**Nothing of the early key was given to who asked.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2433573aff68471495c55178fc83aa60`
+**Nothing of the early key was given to who asked.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2433573aff68471495c55178fc83aa60`
 
 ### What it says
 
@@ -4729,7 +4734,7 @@ Where the entry names a process that is no unit of atomos, find what started it:
 
 ## keyring-credential-given
 
-**A unit was given its credential.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a24e9dae143412296627698aa0ee164`
+**A unit was given its credential.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6a24e9dae143412296627698aa0ee164`
 
 ### What it says
 
@@ -4741,7 +4746,7 @@ Nothing.
 
 ## keyring-credential-not-given
 
-**A credential was not given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bcb984669cff40b0b15c9289721a3ee7`
+**A credential was not given.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=bcb984669cff40b0b15c9289721a3ee7`
 
 ### What it says
 
@@ -4753,7 +4758,7 @@ Where the entry names a unit of the machine, give it the credential in the confi
 
 ## keyring-entry-kept
 
-**An entry a unit handed over is kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e1915f5ade9c4ee89fb7c83cbfe19f83`
+**An entry a unit handed over is kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e1915f5ade9c4ee89fb7c83cbfe19f83`
 
 ### What it says
 
@@ -4765,7 +4770,7 @@ Nothing.
 
 ## keyring-entry-not-kept
 
-**Something a unit handed over was not kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1aa0d79ed0a3461282a86fbad266188c`
+**Something a unit handed over was not kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1aa0d79ed0a3461282a86fbad266188c`
 
 ### What it says
 
@@ -4777,7 +4782,7 @@ Where the entry names a unit of the machine, let it keep the entry in the config
 
 ## keyring-device-vault-in-memory
 
-**The device vault is kept in memory, as its pool is not mounted.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1614050878704f539a3ca3320079ad56`
+**The device vault is kept in memory, as its pool is not mounted.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1614050878704f539a3ca3320079ad56`
 
 ### What it says
 
@@ -4789,7 +4794,7 @@ Read the entries of the pool's units, which say why it was not mounted, mend tha
 
 ## keyring-network-secret-given
 
-**NetworkManager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=161683e3dc394cecb5904c7c47a6a116`
+**NetworkManager was given a network's secret.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=161683e3dc394cecb5904c7c47a6a116`
 
 ### What it says
 
@@ -4801,7 +4806,7 @@ Nothing.
 
 ## keyring-bus-messages-let-go
 
-**Messages of the system bus were let go, and NetworkManager is asked for again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=834c1cd44bca4e66906251bc6c0c1495`
+**Messages of the system bus were let go, and NetworkManager is asked for again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=834c1cd44bca4e66906251bc6c0c1495`
 
 ### What it says
 
@@ -4813,7 +4818,7 @@ Where this is said often, find what floods the keyring on the system bus.
 
 ## keyring-agent-not-taken
 
-**NetworkManager did not take the keyring as its secret agent.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=803b74c841ac43cbb23559a34594ca5e`
+**NetworkManager did not take the keyring as its secret agent.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=803b74c841ac43cbb23559a34594ca5e`
 
 ### What it says
 
@@ -4825,7 +4830,7 @@ Read NetworkManager's entries, and restart it (`systemctl restart NetworkManager
 
 ## keyring-dial-let
 
-**A PPPoE session is let dial, its password being there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b6dec90a0d7496e895507d18e106e86`
+**A PPPoE session is let dial, its password being there.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9b6dec90a0d7496e895507d18e106e86`
 
 ### What it says
 
@@ -4837,7 +4842,7 @@ Nothing.
 
 ## keyring-dial-not-let
 
-**A PPPoE session could not be let dial.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b1f9f5e9a4754a5198ccbc1311cc6f53`
+**A PPPoE session could not be let dial.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b1f9f5e9a4754a5198ccbc1311cc6f53`
 
 ### What it says
 
@@ -4849,7 +4854,7 @@ Read NetworkManager's entries, and bring the connection up by hand (`nmcli conne
 
 ## keyring-agent-ended
 
-**NetworkManager is no longer answered.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65f027ba720e418a9db5578598fcc13c`
+**NetworkManager is no longer answered.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=65f027ba720e418a9db5578598fcc13c`
 
 ### What it says
 
@@ -4861,7 +4866,7 @@ Read why in the entry, and start the machine again (`systemctl reboot`), which a
 
 ## keyring-intermediate-issued
 
-**The internal CA's servers' intermediate is issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e73a401d173e4baa8a40665c7cdd2a7b`
+**The internal CA's servers' intermediate is issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e73a401d173e4baa8a40665c7cdd2a7b`
 
 ### What it says
 
@@ -4873,7 +4878,7 @@ Nothing.
 
 ## keyring-intermediate-not-issued
 
-**The internal CA's servers' intermediate could not be issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e308a97f65742ee9d4f8ca35c751621`
+**The internal CA's servers' intermediate could not be issued.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6e308a97f65742ee9d4f8ca35c751621`
 
 ### What it says
 
@@ -4885,7 +4890,7 @@ Mend what the entry names -- a root the vault does not hold is made by `atomos v
 
 ## keyring-pair-certificate-not-kept
 
-**A router pair member's certificate was issued and could not be kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c7ad9f52c837476d9e5a74f641c3c2b1`
+**A router pair member's certificate was issued and could not be kept.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c7ad9f52c837476d9e5a74f641c3c2b1`
 
 ### What it says
 
@@ -4897,7 +4902,7 @@ Read the entries before this one, which say why the device vault could not keep 
 
 ## keyring-pair-certificate-from-before
 
-**A router pair member is given its certificate kept from before.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=41287778e3044ea0bf61f16127042855`
+**A router pair member is given its certificate kept from before.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=41287778e3044ea0bf61f16127042855`
 
 ### What it says
 
@@ -4909,7 +4914,7 @@ Mend what the entry names -- the pair's authority the vault holds -- before the 
 
 ## keyring-pair-certificate-none
 
-**A router pair member is given no certificate.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a495eb665f34b4880e5632f36ff9ff1`
+**A router pair member is given no certificate.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3a495eb665f34b4880e5632f36ff9ff1`
 
 ### What it says
 
@@ -4921,7 +4926,7 @@ Mend what the entry names -- the pair's authority the vault holds -- and start t
 
 ## keyring-issued-again
 
-**A certificate is issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65135910107d4367bcf5840b279454e6`
+**A certificate is issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=65135910107d4367bcf5840b279454e6`
 
 ### What it says
 
@@ -4933,7 +4938,7 @@ Nothing.
 
 ## keyring-unit-restarted
 
-**A unit is restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3469865f584471691f46baf68829067`
+**A unit is restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a3469865f584471691f46baf68829067`
 
 ### What it says
 
@@ -4945,7 +4950,7 @@ Nothing.
 
 ## keyring-unit-not-restarted
 
-**A unit was not restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4943c37c8c44bebabd9e20004aad17d`
+**A unit was not restarted to take a certificate issued again.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a4943c37c8c44bebabd9e20004aad17d`
 
 ### What it says
 
@@ -4957,7 +4962,7 @@ Restart the unit the entry names by hand (`systemctl restart` and its name).
 
 ## keyring-root-ending
 
-**A root of the machine's certificates ends soon.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98329fae6fe94163a578d328d6681768`
+**A root of the machine's certificates ends soon.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=98329fae6fe94163a578d328d6681768`
 
 ### What it says
 
@@ -4969,7 +4974,7 @@ Make another as the entry says -- `atomos vault rotate` and the entry's name whe
 
 ## keyring-root-ended
 
-**A root of the machine's certificates has ended.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d85174f001c84fcfaa5713fc2ff3a68a`
+**A root of the machine's certificates has ended.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d85174f001c84fcfaa5713fc2ff3a68a`
 
 ### What it says
 
@@ -4981,7 +4986,7 @@ Make another as the entry says -- `atomos vault rotate` and the entry's name whe
 
 ## keyring-periods
 
-**The periods the keyring keeps the internal CA's certificates by.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7140dfc322fe44f7922280d7458c1fb8`
+**The periods the keyring keeps the internal CA's certificates by.** · Said by `atomos-keyring` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7140dfc322fe44f7922280d7458c1fb8`
 
 ### What it says
 
@@ -4993,7 +4998,7 @@ Nothing, where it says shipped, or short on a machine under test. Short anywhere
 
 ## location-service-not-started
 
-**The location service could not start.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd3c535bcebf48b9bcabb4f8933ee1f1`
+**The location service could not start.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cd3c535bcebf48b9bcabb4f8933ee1f1`
 
 ### What it says
 
@@ -5005,7 +5010,7 @@ Where a person started it by hand, nothing: it is started by its socket. Where t
 
 ## location-service-started
 
-**The location service started.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=597b902b5aae43fd9dbc2e54170c2cc8`
+**The location service started.** · Said by `atomos-location` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=597b902b5aae43fd9dbc2e54170c2cc8`
 
 ### What it says
 
@@ -5017,7 +5022,7 @@ Nothing.
 
 ## location-offset-drawn-afresh
 
-**The location service drew its offset afresh.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c092bbe774cd47f298c52bf82ccddb36`
+**The location service drew its offset afresh.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c092bbe774cd47f298c52bf82ccddb36`
 
 ### What it says
 
@@ -5029,7 +5034,7 @@ Nothing, where the file was damaged once. Where it happens at every start, see t
 
 ## location-service-stopped
 
-**The location service stopped with a failure.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c00614b040714f959c68633037c51a62`
+**The location service stopped with a failure.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c00614b040714f959c68633037c51a62`
 
 ### What it says
 
@@ -5041,7 +5046,7 @@ Where the offset could not be kept, see that /var/lib/atomos-location can be wri
 
 ## location-lookup-without-service
 
-**A lookup was asked of no lookup service.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1e50837fa6ec49f5a19007b6f9258a37`
+**A lookup was asked of no lookup service.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1e50837fa6ec49f5a19007b6f9258a37`
 
 ### What it says
 
@@ -5053,7 +5058,7 @@ Report the entry as a defect of atomos, with the settings in /etc/atomos/locatio
 
 ## location-lookup-failed
 
-**A lookup of where the machine is failed.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=58ebc8a0c0d24502b0083a8c4e5eae03`
+**A lookup of where the machine is failed.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=58ebc8a0c0d24502b0083a8c4e5eae03`
 
 ### What it says
 
@@ -5065,7 +5070,7 @@ Nothing, where the machine was offline. Where it stays, see that the host the en
 
 ## location-caller-refused
 
-**A caller of the location service was refused.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=544734e899ef4e539e8bef92ecb9aa94`
+**A caller of the location service was refused.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=544734e899ef4e539e8bef92ecb9aa94`
 
 ### What it says
 
@@ -5077,7 +5082,7 @@ Nothing, where the entry names a program that is not to ask where the machine is
 
 ## location-session-started
 
-**An application asks where the machine is.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=62474b011c104652b7d0c070c2ea9bbf`
+**An application asks where the machine is.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=62474b011c104652b7d0c070c2ea9bbf`
 
 ### What it says
 
@@ -5089,7 +5094,7 @@ Nothing.
 
 ## location-session-unmeasured
 
-**An application was told that nothing measures the position.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b2c44a936744b1aac8dc76afa13b69f`
+**An application was told that nothing measures the position.** · Said by `atomos-location` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1b2c44a936744b1aac8dc76afa13b69f`
 
 ### What it says
 
@@ -5101,7 +5106,7 @@ Nothing, where the project means its machines to give no position. Otherwise cho
 
 ## login-serving
 
-**The login daemon serves its socket.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=16d3cb3e053246399a5f0382cace37cd`
+**The login daemon serves its socket.** · Said by `atomos-login` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=16d3cb3e053246399a5f0382cace37cd`
 
 ### What it says
 
@@ -5113,7 +5118,7 @@ Nothing.
 
 ## login-ending
 
-**The login daemon ends on a signal.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=70b85919c6474a5da82753652fb34abb`
+**The login daemon ends on a signal.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=70b85919c6474a5da82753652fb34abb`
 
 ### What it says
 
@@ -5125,7 +5130,7 @@ Nothing, where the machine or the unit was stopped on purpose; otherwise start t
 
 ## login-not-serving
 
-**The login daemon could not serve.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=834be05a5a764337873421c7c3456f98`
+**The login daemon could not serve.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=834be05a5a764337873421c7c3456f98`
 
 ### What it says
 
@@ -5137,7 +5142,7 @@ Mend what the entry names and start the daemon's unit again; a list that does no
 
 ## login-attempts-unread
 
-**The failed attempts did not read, and every account waits an hour.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe6a15a32bd74ce89e56a7b68cb3c170`
+**The failed attempts did not read, and every account waits an hour.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=fe6a15a32bd74ce89e56a7b68cb3c170`
 
 ### What it says
 
@@ -5149,7 +5154,7 @@ Wait the hour, or log in through another way an administrator has. Where it come
 
 ## login-attempts-unread-unwritten
 
-**The failed attempts did not read, nor could they be written anew.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a30af160b3c040c18f3eaec90968c13c`
+**The failed attempts did not read, nor could they be written anew.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a30af160b3c040c18f3eaec90968c13c`
 
 ### What it says
 
@@ -5161,7 +5166,7 @@ Mend the daemon's state directory -- its disk, its room, its owner -- and start 
 
 ## login-connection-not-answered
 
-**A connection to the login daemon is not answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=181aa1b8e8cf4016a5dbc0766c42950b`
+**A connection to the login daemon is not answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=181aa1b8e8cf4016a5dbc0766c42950b`
 
 ### What it says
 
@@ -5173,7 +5178,7 @@ Nothing, where no program of the machine is meant to ask the daemon; many of the
 
 ## login-connection-answered
 
-**A connection to the login daemon is answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5cef48218fa34d24ba258cc7e506d901`
+**A connection to the login daemon is answered.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5cef48218fa34d24ba258cc7e506d901`
 
 ### What it says
 
@@ -5185,7 +5190,7 @@ Nothing: the entry records a connection answered.
 
 ## login-connections-full
 
-**A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
+**A connection to the login daemon is refused, every place taken.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cd5cb92b47e4494d9a4797aef6ca9b10`
 
 ### What it says
 
@@ -5197,7 +5202,7 @@ Nothing, where it passes; where it stays, lock screens or services that never cl
 
 ## login-attempt-not-counted
 
-**An attempt to log in is not made, as it could not be counted.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cdb1c4586a5b4931ae29c57394bad08d`
+**An attempt to log in is not made, as it could not be counted.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cdb1c4586a5b4931ae29c57394bad08d`
 
 ### What it says
 
@@ -5209,7 +5214,7 @@ Mend the daemon's state directory -- its disk, its room -- and log in again.
 
 ## login-attempt-not-settled
 
-**An attempt's verdict could not be kept.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5725eb037b148f7b850cdf96798d729`
+**An attempt's verdict could not be kept.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b5725eb037b148f7b850cdf96798d729`
 
 ### What it says
 
@@ -5221,7 +5226,7 @@ Mend the daemon's state directory -- its disk, its room.
 
 ## login-transactions-full
 
-**An authentication is not begun, as many run already.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d10d9387e9984a90bc64560d8d3fd7d0`
+**An authentication is not begun, as many run already.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d10d9387e9984a90bc64560d8d3fd7d0`
 
 ### What it says
 
@@ -5233,7 +5238,7 @@ Nothing, where it passes; where it stays, read the entries of the PAM modules be
 
 ## login-locked-out
 
-**An attempt to log in waits after failures in a row.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83ad9a000a8341558df4c8b6c611983a`
+**An attempt to log in waits after failures in a row.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=83ad9a000a8341558df4c8b6c611983a`
 
 ### What it says
 
@@ -5245,7 +5250,7 @@ Nothing, where the person mistyped and waits; where nobody of the machine tried,
 
 ## login-authenticated
 
-**A person was authenticated.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e9424f7b27cf4759a6b6d0303319d2bf`
+**A person was authenticated.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e9424f7b27cf4759a6b6d0303319d2bf`
 
 ### What it says
 
@@ -5257,7 +5262,7 @@ Nothing.
 
 ## login-guess-failed
 
-**An attempt to log in failed, and counts against the account.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=31180b407b7f487a9a9964ae8a3ad348`
+**An attempt to log in failed, and counts against the account.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=31180b407b7f487a9a9964ae8a3ad348`
 
 ### What it says
 
@@ -5269,7 +5274,7 @@ Nothing, where the person mistyped; many in a row on one account, that nobody of
 
 ## login-refused
 
-**An account may not log in now.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=137eb5408a1449e0a1fe3caafd4edf42`
+**An account may not log in now.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=137eb5408a1449e0a1fe3caafd4edf42`
 
 ### What it says
 
@@ -5281,7 +5286,7 @@ Where the person is to log in, an administrator renews the account in the projec
 
 ## login-failed-closed
 
-**An attempt to log in failed closed.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec384962883c4eef80652197a3d0268d`
+**An attempt to log in failed closed.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ec384962883c4eef80652197a3d0268d`
 
 ### What it says
 
@@ -5293,7 +5298,7 @@ Read the entries of the PAM modules before it, which say what they could not rea
 
 ## login-password-compromised
 
-**A person's password is on the list of compromised passwords.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=49e7bf546cd94891bb3aa80acdba1a3a`
+**A person's password is on the list of compromised passwords.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=49e7bf546cd94891bb3aa80acdba1a3a`
 
 ### What it says
 
@@ -5305,7 +5310,7 @@ Have the person change the password now.
 
 ## login-session-started
 
-**A person's session is started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f2c60e22bca84ccf88f3703ca4eb8be6`
+**A person's session is started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f2c60e22bca84ccf88f3703ca4eb8be6`
 
 ### What it says
 
@@ -5317,7 +5322,7 @@ Nothing.
 
 ## login-session-not-started
 
-**A person's session could not be started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5783681de764806bb130132e8e661ba`
+**A person's session could not be started.** · Said by `atomos-login` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d5783681de764806bb130132e8e661ba`
 
 ### What it says
 
@@ -5329,7 +5334,7 @@ Read the entries of systemd and of the person's session unit about it, mend what
 
 ## isolation-leak
 
-**A device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ddde7bb8294af65ab4d6ee38578b1b48`
+**A device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ddde7bb8294af65ab4d6ee38578b1b48`
 
 ### What it says
 
@@ -5341,7 +5346,7 @@ Keep the clients apart on the switch or access point the network runs over: prot
 
 ## isolation-leak-cleared
 
-**No device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=059dcaaaaa8465956cca1f5eaeeead94`
+**No device reaches this machine directly on a network kept apart.** · Said by `atomos-node` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=059dcaaaaa8465956cca1f5eaeeead94`
 
 ### What it says
 
@@ -5353,7 +5358,7 @@ Nothing, where the switch or access point was set to keep its ports apart. Where
 
 ## memory-error-counts-read-again
 
-**A memory controller's error counts can be read again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f16c96e426681fa8ce908d0d3759bcd8`
+**A memory controller's error counts can be read again.** · Said by `atomos-node-health` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f16c96e426681fa8ce908d0d3759bcd8`
 
 ### What it says
 
@@ -5365,7 +5370,7 @@ Nothing.
 
 ## memory-error-counts-reset
 
-**A memory controller's error counts were reset.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=82b02d40304f5204d5f3a9f6c4516fb5`
+**A memory controller's error counts were reset.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=82b02d40304f5204d5f3a9f6c4516fb5`
 
 ### What it says
 
@@ -5377,7 +5382,7 @@ Nothing, where an administrator reset them. Otherwise read the kernel's lines of
 
 ## memory-error-counts-unread
 
-**A memory controller's error counts cannot be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=70f8a52feebc804c7adf7a4bf902259a`
+**A memory controller's error counts cannot be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=70f8a52feebc804c7adf7a4bf902259a`
 
 ### What it says
 
@@ -5387,61 +5392,13 @@ The kernel's EDAC lists a memory controller whose counts of corrected and uncorr
 
 Read the kernel's lines of the controller and its EDAC driver around this entry; a driver that fails to read its hardware's counters says why there.
 
-## memory-errors-corrected
-
-**A memory controller corrected errors.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=12aabfc6ec7d4f5e6ae6b6a8c9e3df13`
-
-### What it says
-
-The kernel's EDAC counted more errors that a memory controller's error correction corrected: no data was lost, but memory that keeps needing correction is failing. ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts. The kernel takes a page that keeps failing out of use itself.
-
-### What to do
-
-Watch the count. Where it keeps rising, or one module holds most of it, replace that module at the next opportunity.
-
-## memory-errors-uncorrected
-
-**A memory controller met errors it could not correct.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=061ae4848683d2641a8ea5976d170079`
-
-### What it says
-
-The kernel's EDAC counted more errors that a memory controller could not correct: data in memory was wrong, and what held it may have failed or stopped the machine. ATOMOS_CONTROLLER names the controller, ATOMOS_UNCORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts.
-
-### What to do
-
-Replace the module the counts name as soon as possible, and read the kernel's machine-check lines around this entry for what was affected.
-
-## sensor-past-critical-limit
-
-**A sensor passed a critical limit.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ffd4634b80a03531cceee4767e1f59d1`
-
-### What it says
-
-A hardware monitor's driver raised a critical alarm -- a critical, lower critical or emergency mark, a fan's, a temperature's own -- or a temperature reached its critical mark: past it the hardware is in danger, and the machine may throttle or turn itself off. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm or the input; a temperature's entry has ATOMOS_READING and ATOMOS_LIMIT, in millidegrees Celsius. The limits are the driver's own.
-
-### What to do
-
-Look at the machine: its cooling, its fans, the air around it, its load. A fan that stopped or a heat sink that came loose is mended before the machine runs on.
-
-## sensor-past-limit
-
-**A sensor passed a limit.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=558d859eeb29ec855c23db633899fc14`
-
-### What it says
-
-A hardware monitor's driver raised an alarm that is not critical: a high or a low mark, a voltage's or a current's own alarm, a power cap, a chassis opened. ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip and ATOMOS_ATTRIBUTE the alarm. The limits are the driver's own.
-
-### What to do
-
-Look at what the alarm names; a voltage out of its range points at the power supply, a chassis opened at the machine's case.
-
 ## sensor-within-limit
 
-**A sensor is within its limit again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2c524adf569462f4cd016a5451122db7`
+**A sensor is within its limit again.** · Said by `atomos-node-health` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2c524adf569462f4cd016a5451122db7`
 
 ### What it says
 
-A sensor the health watch said past a limit is within it again: its driver's alarm is down, or its temperature below the mark. ATOMOS_DEVICE, ATOMOS_CHIP and ATOMOS_ATTRIBUTE name it as its entry did.
+A sensor the health watch said past a limit is within it again: its driver's alarm is down, or its temperature below the mark. ATOMOS_DEVICE, ATOMOS_CHIP, ATOMOS_ATTRIBUTE and ATOMOS_LABEL name it as its entry did.
 
 ### What to do
 
@@ -5449,7 +5406,7 @@ Nothing; where it keeps passing its limit and coming back, look at its cause as 
 
 ## sensors-within-limits
 
-**Every sensor is within its limits again.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=372e6b2e1c06ad25f4f8c1c6ac8cb5c4`
+**Every sensor is within its limits again.** · Said by `atomos-node-health` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=372e6b2e1c06ad25f4f8c1c6ac8cb5c4`
 
 ### What it says
 
@@ -5461,7 +5418,7 @@ Nothing.
 
 ## node-health-words-refused
 
-**The health watch was started with words it does not take.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e7f6dc9d4a1a479da40b25936aa0b018`
+**The health watch was started with words it does not take.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=e7f6dc9d4a1a479da40b25936aa0b018`
 
 ### What it says
 
@@ -5473,7 +5430,7 @@ Start it as its unit does. Where a unit of atomos's started it so, the image and
 
 ## node-health-stopped
 
-**The health watch stopped.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b17f2e7b27594982a31315b949e62d32`
+**The health watch stopped.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b17f2e7b27594982a31315b949e62d32`
 
 ### What it says
 
@@ -5485,7 +5442,7 @@ Mend what the entry names. Until then nothing says a temperature past its mark o
 
 ## node-health-moment-unread
 
-**What the health watch kept could not be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=30e5b603411a461f9e860962a70f54e9`
+**What the health watch kept could not be read.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=30e5b603411a461f9e860962a70f54e9`
 
 ### What it says
 
@@ -5497,7 +5454,7 @@ Nothing: the next entries say what stands.
 
 ## node-health-moment-not-kept
 
-**What the health watch saw could not be kept.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b3de53ba91174be28d57c87b45451b12`
+**What the health watch saw could not be kept.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b3de53ba91174be28d57c87b45451b12`
 
 ### What it says
 
@@ -5507,9 +5464,133 @@ The health watch could not keep what stands, for the reason the entry says; a re
 
 Where the machine's storage is full or read-only, mend that.
 
+## temperature-high
+
+**A part of the machine is too hot.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=69637b4b91d0343be9ef8a16a79c8626`
+
+### What it says
+
+A sensor reads a temperature at or past a mark its chip states: its high mark, past which the part should not run for long, or its critical mark or alarm, at which it is harmed. A mark below 1 degree Celsius is none: a chip that states nought states no mark, and a sensor without a mark is absent, never judged fine. In the journal, the health watch's line names the sensor by its chip and its label, else by its chip, its type and its channel, and gives the reading and the mark in degrees Celsius; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the input, ATOMOS_LABEL the sensor's label where it has one, ATOMOS_MARK the mark, and ATOMOS_READING and ATOMOS_LIMIT hold the reading and the mark in millidegrees Celsius.
+
+### What to do
+
+- warning: See that the machine's air can flow: vents free, fans turning, dust gone. The part slows itself to cool down until then.
+- fault: The part is at the temperature its maker says harms it, and the machine may switch itself off: give it air now, and look at its fans and its cooling.
+- unknown: The sensor could not be read: its driver's messages say why.
+
+## temperature-low
+
+**A part of the machine is too cold.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=cadcfc96d291899ec71fe54fb6d72519`
+
+### What it says
+
+A sensor reads a temperature at or below a low mark its chip states: its low mark, below which the part should not run, or its lower critical mark, at which it stops working or is harmed. A mark below -273 degrees Celsius is none, and a sensor without a low mark is absent, never judged fine. In the journal, the health watch's line names the sensor by its chip and its label, else by its chip, its type and its channel, and gives the reading and the mark in degrees Celsius; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the input, ATOMOS_LABEL the sensor's label where it has one, ATOMOS_MARK the mark, and ATOMOS_READING and ATOMOS_LIMIT hold the reading and the mark in millidegrees Celsius.
+
+### What to do
+
+- warning: Warm the machine's room, or move the machine where it is warmer: below its low mark the part runs outside what its maker promises.
+- fault: The part is at a temperature its maker says it stops working or is harmed at: switch the machine off until it is warmer, and see that it does not stand where it freezes.
+- unknown: The sensor could not be read: its driver's messages say why.
+
+## fan-alarm
+
+**A fan of the machine raised its alarm.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0108f64b9db33cdd5ab172f1b6d46dcf`
+
+### What it says
+
+A hardware monitor's chip raised the alarm of a fan: it turns too slowly, or stopped. A fan's alarm is critical by the kernel's interface, as a fan that stops is heat to come. In the journal, the health watch's line names the fan by its chip and its label, else by its chip, its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and ATOMOS_LABEL the sensor's label, where it has one.
+
+### What to do
+
+- warning, limit: A fan runs outside the speed its chip expects: see that it turns freely and that dust does not slow it.
+- fault, critical: A fan turns too slowly or stopped, and the heat it carries away stays: see that it turns, that nothing blocks it and that its cable is seated, and replace a fan that does not turn. Until then the parts it cools slow themselves, and the machine may switch itself off.
+- unknown: The monitor's alarm could not be read: its driver's messages say why.
+
+## voltage-alarm
+
+**A supply voltage of the machine is out of its limits.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6f8d5a00a1d07dc79f94901ffa8c3d2d`
+
+### What it says
+
+A hardware monitor's chip raised the alarm of a voltage it measures: the voltage is past a limit its chip states, or past its critical mark. In the journal, the health watch's line names the voltage by its chip and its label, else by its chip, its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and ATOMOS_LABEL the sensor's label, where it has one.
+
+### What to do
+
+- warning, limit: A voltage the machine's parts run on is outside its limits: see that the power supply is not overloaded and its cables are seated.
+- fault, critical: A voltage the machine's parts run on is past its critical mark, where they may stop or be harmed: see to the power supply and its cables, and replace a supply whose voltages stray.
+- unknown: The monitor's alarm could not be read: its driver's messages say why.
+
+## current-alarm
+
+**A current in the machine is out of its limits.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f0021c03891e1ddfc897987ef46e1d2a`
+
+### What it says
+
+A hardware monitor's chip raised the alarm of a current it measures: the current is past a limit its chip states, or past its critical mark. In the journal, the health watch's line names the current by its chip and its label, else by its chip, its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and ATOMOS_LABEL the sensor's label, where it has one.
+
+### What to do
+
+- warning, limit: A current is outside its limits: see what the part that draws it does, and whether a device added draws more than its supply gives.
+- fault, critical: A current is past its critical mark, where what carries it may be harmed: see what draws it -- a device added, a short -- and the power supply that gives it.
+- unknown: The monitor's alarm could not be read: its driver's messages say why.
+
+## intrusion-detected
+
+**The machine's case was opened.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=932d1d72f1ea36a4045bc4aa5c7d9d6a`
+
+### What it says
+
+A hardware monitor's chip raised the alarm of its case's intrusion switch: the machine's case was opened since the alarm was last cleared. In the journal, the health watch's line names the switch by its chip and its label, else by its chip, its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and ATOMOS_LABEL the sensor's label, where it has one.
+
+### What to do
+
+- warning, limit: The case was opened: find out who opened it and why. Where it was opened for a repair, nothing more is to be done; else see what was taken out or added inside.
+- fault, critical: The case was opened and its switch says it as critical: find out who opened it and what was done inside -- a part taken out or one added -- before the machine is trusted again.
+- unknown: The monitor's alarm could not be read: its driver's messages say why.
+
+## sensor-alarm
+
+**A hardware monitor raised an alarm.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=90946161902ea1e1fc7c4e4c828089b1`
+
+### What it says
+
+A hardware monitor's chip raised an alarm of a sensor no other entry of the catalogue names -- a temperature's own alarm or one of its marks, a power's, a humidity's: the reading is past a limit its chip states, or past its critical mark. In the journal, the health watch's line names the sensor by its chip and its label, else by its chip, its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and ATOMOS_LABEL the sensor's label, where it has one.
+
+### What to do
+
+- warning, limit: A part runs past a limit its chip states: see the machine's air and its load, and read its driver's messages for which part it is.
+- fault, critical: A part is past a mark its maker says harms it, or a temperature's own alarm says it is: give the machine air, see its fans and its supply, and read its driver's messages for which part it is.
+- unknown: The monitor's alarm could not be read: its driver's messages say why.
+
+## memory-errors-corrected
+
+**A memory controller corrected errors.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=12aabfc6ec7d4f5e6ae6b6a8c9e3df13`
+
+### What it says
+
+The kernel's EDAC counted errors that a memory controller's error correction corrected: no data was lost, but memory that keeps needing correction is failing. The kernel takes a page that keeps failing out of use itself. In the journal, ATOMOS_CONTROLLER names the controller, ATOMOS_CORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts.
+
+### What to do
+
+- warning: Watch the count. Where it keeps rising, or one module holds most of it, replace that module at the next opportunity.
+- unknown: The memory controller's counts could not be read: the health watch's messages say why.
+
+## memory-errors-uncorrected
+
+**A memory controller met errors it could not correct.** · Said by `atomos-node-health` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=061ae4848683d2641a8ea5976d170079`
+
+### What it says
+
+The kernel's EDAC counted errors that a memory controller could not correct: data in memory was wrong, and what held it may have failed or stopped the machine. In the journal, ATOMOS_CONTROLLER names the controller, ATOMOS_UNCORRECTED its count now and ATOMOS_ADDED the rise; each ATOMOS_MODULE names a module with errors, by its label and its place, and its counts.
+
+### What to do
+
+- fault: Replace the module the counts name as soon as possible, and read the kernel's machine-check lines of the controller for what was affected.
+- unknown: The memory controller's counts could not be read: the health watch's messages say why.
+
 ## notifications-serving
 
-**The notification daemon serves.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9e80cbd5380a4a3b90c02fb01f080f3a`
+**The notification daemon serves.** · Said by `atomos-notifications` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=9e80cbd5380a4a3b90c02fb01f080f3a`
 
 ### What it says
 
@@ -5521,7 +5602,7 @@ Nothing.
 
 ## notifications-stopping
 
-**The notification daemon stops.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8f7219a1a1dc46f6b53ca582d37f252d`
+**The notification daemon stops.** · Said by `atomos-notifications` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8f7219a1a1dc46f6b53ca582d37f252d`
 
 ### What it says
 
@@ -5533,7 +5614,7 @@ Nothing.
 
 ## notifications-not-served
 
-**The notification daemon ended failed.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b26fc9e1b9f54c3f8eebb1c2755649d3`
+**The notification daemon ended failed.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b26fc9e1b9f54c3f8eebb1c2755649d3`
 
 ### What it says
 
@@ -5545,7 +5626,7 @@ Where its bus went away, the session ended: nothing. Where another program owns 
 
 ## notifications-record-not-read
 
-**The notification daemon could not read its record.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b58238925b8456bbb8148dfba1b17ce`
+**The notification daemon could not read its record.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5b58238925b8456bbb8148dfba1b17ce`
 
 ### What it says
 
@@ -5557,7 +5638,7 @@ Nothing, where losing the last session's notifications is acceptable. Where the 
 
 ## notifications-record-not-written
 
-**The notification daemon could not write its record.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d52e9edf4b3e456890b2fa32111ca407`
+**The notification daemon could not write its record.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d52e9edf4b3e456890b2fa32111ca407`
 
 ### What it says
 
@@ -5569,7 +5650,7 @@ See whether the disk holding ~/.local/state has room and the directory atomos/no
 
 ## notifications-record-written-again
 
-**The notification daemon writes its record again.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=97de1fbcbd0349509b9041991590d20e`
+**The notification daemon writes its record again.** · Said by `atomos-notifications` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=97de1fbcbd0349509b9041991590d20e`
 
 ### What it says
 
@@ -5581,7 +5662,7 @@ Nothing.
 
 ## notification-refused
 
-**A notification was refused for its caller.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5931aa4934eb442b8f4a6a3b9045b980`
+**A notification was refused for its caller.** · Said by `atomos-notifications` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5931aa4934eb442b8f4a6a3b9045b980`
 
 ### What it says
 
@@ -5593,7 +5674,7 @@ Nothing, where the caller had ended. Where a program of the person's is refused 
 
 ## polkit-agent-registered
 
-**The polkit agent is registered for its session.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c5dfea648ab4dde8d836f557dab5f69`
+**The polkit agent is registered for its session.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9c5dfea648ab4dde8d836f557dab5f69`
 
 ### What it says
 
@@ -5605,7 +5686,7 @@ Nothing.
 
 ## polkit-agent-ended
 
-**The polkit agent could not serve its session and ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ff260b67c0b645029ddd5c8814aa8e85`
+**The polkit agent could not serve its session and ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ff260b67c0b645029ddd5c8814aa8e85`
 
 ### What it says
 
@@ -5617,7 +5698,7 @@ Where it was started outside a desktop session, start it in one. Otherwise see t
 
 ## polkit-agent-not-unregistered
 
-**The polkit agent ended without unregistering.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4d1f5f6ccc6d4a30873deec1f4900eec`
+**The polkit agent ended without unregistering.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4d1f5f6ccc6d4a30873deec1f4900eec`
 
 ### What it says
 
@@ -5629,7 +5710,7 @@ Nothing.
 
 ## polkit-agent-authority-left
 
-**polkitd left the system bus.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=177824cafc3d47aaa03ba3da7adffde7`
+**polkitd left the system bus.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=177824cafc3d47aaa03ba3da7adffde7`
 
 ### What it says
 
@@ -5641,7 +5722,7 @@ Nothing, where polkit was restarted on purpose or by an update. Otherwise read p
 
 ## polkit-agent-caller-refused
 
-**A call of the polkit agent by another than polkitd was refused.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2105ecc7d5064522865cb90a551fcb79`
+**A call of the polkit agent by another than polkitd was refused.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2105ecc7d5064522865cb90a551fcb79`
 
 ### What it says
 
@@ -5653,7 +5734,7 @@ Find the process behind the connection the entry names. Where it is polkitd, see
 
 ## polkit-agent-request-refused
 
-**A request for an authentication was refused unshown.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=312bff09e2b34c19aedb3d04d8324cce`
+**A request for an authentication was refused unshown.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=312bff09e2b34c19aedb3d04d8324cce`
 
 ### What it says
 
@@ -5665,7 +5746,7 @@ Where the process belongs to another session or to the system, nothing: that ses
 
 ## polkit-agent-authentication-asked
 
-**An authentication was asked of the person.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b471cf6b03844a29fc594075ee7f0ac`
+**An authentication was asked of the person.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4b471cf6b03844a29fc594075ee7f0ac`
 
 ### What it says
 
@@ -5677,7 +5758,7 @@ Nothing.
 
 ## polkit-agent-authentication-ended
 
-**An authentication ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a77b06c09ae04076908aecaa719faaf2`
+**An authentication ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a77b06c09ae04076908aecaa719faaf2`
 
 ### What it says
 
@@ -5689,7 +5770,7 @@ Nothing.
 
 ## polkit-agent-helper-unreached
 
-**polkit's authentication helper could not be reached.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=67d20789158943448d0432da271e17d7`
+**polkit's authentication helper could not be reached.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=67d20789158943448d0432da271e17d7`
 
 ### What it says
 
@@ -5701,7 +5782,7 @@ See that polkit's helper listens at its socket, /run/polkit/agent-helper.socket;
 
 ## polkit-agent-conversation-ended
 
-**A conversation with polkit's authentication helper ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42f30acb53ff4f6f992887d1f0b4e4ed`
+**A conversation with polkit's authentication helper ended.** · Said by `atomos-polkit-agent` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=42f30acb53ff4f6f992887d1f0b4e4ed`
 
 ### What it says
 
@@ -5713,7 +5794,7 @@ Nothing, where it happens now and then. Where every authentication ends so, read
 
 ## pool-member-passed-over
 
-**A partition marked as a pool's member was passed over.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a012e87076194b73a602fc08562cf018`
+**A partition marked as a pool's member was passed over.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a012e87076194b73a602fc08562cf018`
 
 ### What it says
 
@@ -5725,7 +5806,7 @@ Take out the disk the partition is on if it does not belong to the machine. Wher
 
 ## pool-member-external
 
-**A pool's member was taken from a disk anybody can take out.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=00d68cd797444dccb017f2549b7c7a46`
+**A pool's member was taken from a disk anybody can take out.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=00d68cd797444dccb017f2549b7c7a46`
 
 The build says the same state as the finding [`pool-on-external-disks`](../pool-on-external-disks.md).
 
@@ -5739,7 +5820,7 @@ Nothing, where the pool is meant to be on such a disk.
 
 ## pool-not-answered
 
-**A pool's members could not be settled.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb9912a3484947a0855d434b79b9624c`
+**A pool's members could not be settled.** · Said by `atomos-pools` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bb9912a3484947a0855d434b79b9624c`
 
 ### What it says
 
@@ -5751,7 +5832,7 @@ Mend what the entry names -- put the missing disk in, take the foreign one out -
 
 ## portal-ended
 
-**The portal ended.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dc4bb9998b694030a5d804998e04a168`
+**The portal ended.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dc4bb9998b694030a5d804998e04a168`
 
 ### What it says
 
@@ -5763,7 +5844,7 @@ Where another program holds org.freedesktop.portal.Desktop -- another portal fro
 
 ## portal-settings-not-served
 
-**The Settings portal is not served.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d361b4ec3d4484a919a86096548af39`
+**The Settings portal is not served.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0d361b4ec3d4484a919a86096548af39`
 
 ### What it says
 
@@ -5775,7 +5856,7 @@ The image lays the schemas: where they are missing or damaged, the image is -- u
 
 ## portal-settings-defaults
 
-**The person's settings are served as the schemas' defaults.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5cbd07b2a1e34cbeac76929b073140a7`
+**The person's settings are served as the schemas' defaults.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5cbd07b2a1e34cbeac76929b073140a7`
 
 ### What it says
 
@@ -5787,7 +5868,7 @@ See the profile the entry names -- DCONF_PROFILE, or /etc/dconf/profile/user -- 
 
 ## portal-settings-database-unread
 
-**A dconf database is read as empty.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c6fcdea996364b959bd7877d98a16e80`
+**A dconf database is read as empty.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c6fcdea996364b959bd7877d98a16e80`
 
 ### What it says
 
@@ -5799,7 +5880,7 @@ Where the person's own database, ~/.config/dconf/user, is damaged, move it aside
 
 ## portal-messages-let-go
 
-**Messages to the portal were let go while it waited.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=28c2ca54cb254ac1a615dbf181f41650`
+**Messages to the portal were let go while it waited.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=28c2ca54cb254ac1a615dbf181f41650`
 
 ### What it says
 
@@ -5811,7 +5892,7 @@ Nothing, where it happens now and then. Where it happens often, a program on the
 
 ## portal-trash-caller-unknown
 
-**A file was not trashed, as the caller could not be told.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6b74d6e4b6de4abd845f4a0f71aa900d`
+**A file was not trashed, as the caller could not be told.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6b74d6e4b6de4abd845f4a0f71aa900d`
 
 ### What it says
 
@@ -5823,7 +5904,7 @@ Start the app as the desktop starts it -- from the overview, or by its desktop f
 
 ## portal-file-trashed
 
-**A file was moved to the trash.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=510dcbb7b30f452fb13367a8a8a593b8`
+**A file was moved to the trash.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=510dcbb7b30f452fb13367a8a8a593b8`
 
 ### What it says
 
@@ -5835,7 +5916,7 @@ Nothing.
 
 ## portal-file-not-trashed
 
-**A file an app asked to be trashed was not.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9c9ac8e6f5ae43b6993fd47ce1f24bf0`
+**A file an app asked to be trashed was not.** · Said by `atomos-portal` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9c9ac8e6f5ae43b6993fd47ce1f24bf0`
 
 ### What it says
 
@@ -5847,7 +5928,7 @@ Where the trash is on another file system, delete the file instead, or move it t
 
 ## print-service-not-started
 
-**The print service could not start.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d1256620aad8481cb9d4387f8366858f`
+**The print service could not start.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d1256620aad8481cb9d4387f8366858f`
 
 ### What it says
 
@@ -5859,7 +5940,7 @@ Where a person started it by hand, nothing: it is started by its socket. Otherwi
 
 ## print-socket-lost
 
-**The print service lost its socket.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb4d847c122244eaa89a5091921ace3a`
+**The print service lost its socket.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bb4d847c122244eaa89a5091921ace3a`
 
 ### What it says
 
@@ -5871,7 +5952,7 @@ Nothing, where atomos-printd.socket was stopped on purpose. Otherwise see whethe
 
 ## print-connection-turned-away
 
-**A connection to the print service was turned away.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ce55b1c52f44ad3b226ffe93abc8732`
+**A connection to the print service was turned away.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9ce55b1c52f44ad3b226ffe93abc8732`
 
 ### What it says
 
@@ -5883,7 +5964,7 @@ Nothing, where it happens now and then: the program asks again. Where one accoun
 
 ## print-request-failed
 
-**A print request could not be answered.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=336bf6ce47cc4ee48a31a7d08246db85`
+**A print request could not be answered.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=336bf6ce47cc4ee48a31a7d08246db85`
 
 ### What it says
 
@@ -5895,7 +5976,7 @@ Read the cause. A document not kept is most often a full disk under /var/lib/ato
 
 ## print-directory-unread
 
-**The print service's printers or rights could not be read.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c664dc6dcbce40c69077609559078106`
+**The print service's printers or rights could not be read.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c664dc6dcbce40c69077609559078106`
 
 ### What it says
 
@@ -5907,7 +5988,7 @@ Read the cause, and the file it names: a file that does not read was written by 
 
 ## print-document-not-removed
 
-**A print job's document could not be removed.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d448df8fd8641a3ba1627d3cc5467d1`
+**A print job's document could not be removed.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6d448df8fd8641a3ba1627d3cc5467d1`
 
 ### What it says
 
@@ -5919,7 +6000,7 @@ Remove what is left in /var/lib/atomos-printd/jobs while the service is stopped,
 
 ## printers-not-browsed
 
-**The local network could not be asked for printers.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=722cfabebff64b158d026a391b4c5e13`
+**The local network could not be asked for printers.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=722cfabebff64b158d026a391b4c5e13`
 
 ### What it says
 
@@ -5931,7 +6012,7 @@ See whether the machine has a network that multicast DNS may be sent on. Nothing
 
 ## printer-key-changed
 
-**A printer showed another key than the one confirmed for it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8bd123c357444b41927aa318a8f0993d`
+**A printer showed another key than the one confirmed for it.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=8bd123c357444b41927aa318a8f0993d`
 
 ### What it says
 
@@ -5943,7 +6024,7 @@ Where the printer was reset or given a new certificate, confirm its new key in t
 
 ## print-job-taken
 
-**A print job was taken by its printer.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42d71e81ba0a404bbe788c07ded90c79`
+**A print job was taken by its printer.** · Said by `atomos-printd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=42d71e81ba0a404bbe788c07ded90c79`
 
 ### What it says
 
@@ -5955,7 +6036,7 @@ Nothing.
 
 ## print-job-waiting
 
-**A print job waits for its printer.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94236d5e0c134783b1b96d58080de4a8`
+**A print job waits for its printer.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=94236d5e0c134783b1b96d58080de4a8`
 
 ### What it says
 
@@ -5967,7 +6048,7 @@ Nothing, where the printer was off or busy. Where jobs for one printer wait ofte
 
 ## print-job-over
 
-**A print job is over.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=54d8771212564c3dbc493ce926fdc983`
+**A print job is over.** · Said by `atomos-printd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=54d8771212564c3dbc493ce926fdc983`
 
 ### What it says
 
@@ -5979,7 +6060,7 @@ Nothing, where it completed or was cancelled. Where it was aborted, the reason s
 
 ## realtime-granted
 
-**A thread is granted realtime scheduling.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=be2c922baf3e4cea9cf684af238f94d1`
+**A thread is granted realtime scheduling.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=be2c922baf3e4cea9cf684af238f94d1`
 
 ### What it says
 
@@ -5991,7 +6072,7 @@ Nothing.
 
 ## realtime-caller-not-entitled
 
-**Realtime scheduling refused to a program that may not ask.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0abda9cd06314c5ba9c65a3fdaef58ae`
+**Realtime scheduling refused to a program that may not ask.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=0abda9cd06314c5ba9c65a3fdaef58ae`
 
 ### What it says
 
@@ -6003,7 +6084,7 @@ Nothing, unless the program is one that should run realtime: then report it to a
 
 ## realtime-caller-away
 
-**Realtime scheduling refused to a session not at a seat's screen.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f7a54fb6a9b43aca9b7a2cef88a93e6`
+**Realtime scheduling refused to a session not at a seat's screen.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1f7a54fb6a9b43aca9b7a2cef88a93e6`
 
 ### What it says
 
@@ -6015,7 +6096,7 @@ Nothing: the session's sound and screen are served again once it is at the scree
 
 ## realtime-refused
 
-**A call for realtime scheduling is refused.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0acd3fe228e54d0488c2a5b53b253729`
+**A call for realtime scheduling is refused.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=0acd3fe228e54d0488c2a5b53b253729`
 
 ### What it says
 
@@ -6027,7 +6108,7 @@ Nothing, unless a program that should run realtime keeps being refused: then the
 
 ## realtime-calls-limited
 
-**Calls for realtime scheduling refused for their number.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f338f64fb28f4b118290ad9131914ed0`
+**Calls for realtime scheduling refused for their number.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f338f64fb28f4b118290ad9131914ed0`
 
 ### What it says
 
@@ -6039,7 +6120,7 @@ Nothing, unless it recurs: then see which of the user's programs asks in a loop.
 
 ## realtime-unguarded
 
-**No realtime scheduling is granted: nothing guards against starvation.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=61e65a6892724851bd2e1400d5734db4`
+**No realtime scheduling is granted: nothing guards against starvation.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=61e65a6892724851bd2e1400d5734db4`
 
 ### What it says
 
@@ -6051,7 +6132,7 @@ See whether the unit of atomos-realtime still holds CAP_SYS_NICE and may set rea
 
 ## realtime-starvation
 
-**Realtime threads starved the machine, and were demoted.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dba2d960880844f6b21e3ad36fa92d03`
+**Realtime threads starved the machine, and were demoted.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dba2d960880844f6b21e3ad36fa92d03`
 
 ### What it says
 
@@ -6063,7 +6144,7 @@ See which program held the threads the entry names -- a sound server or a compos
 
 ## realtime-not-demoted
 
-**A thread granted realtime scheduling could not be demoted.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bc285b72252949db84a81b9fc5c9071c`
+**A thread granted realtime scheduling could not be demoted.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bc285b72252949db84a81b9fc5c9071c`
 
 ### What it says
 
@@ -6075,7 +6156,7 @@ Stop the program that holds the thread; if the kernel keeps refusing, report it 
 
 ## realtime-service-failed
 
-**The grant of realtime scheduling failed.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4af653e8d09f4d33b0c93487245e4f61`
+**The grant of realtime scheduling failed.** · Said by `atomos-realtime` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4af653e8d09f4d33b0c93487245e4f61`
 
 ### What it says
 
@@ -6087,7 +6168,7 @@ Where another process owns org.freedesktop.RealtimeKit1, remove it: atomos's gra
 
 ## reflector-words-refused
 
-**The reflector was started with words it does not take.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8da914992e2748b4bf3ca8ae077a2934`
+**The reflector was started with words it does not take.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=8da914992e2748b4bf3ca8ae077a2934`
 
 ### What it says
 
@@ -6099,7 +6180,7 @@ Mend the unit or the command that started it; atomos's own units, atomos-reflect
 
 ## reflector-not-started
 
-**The reflector could not start.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b67c1ef96d0e4897aaee4203edc41a03`
+**The reflector could not start.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b67c1ef96d0e4897aaee4203edc41a03`
 
 ### What it says
 
@@ -6111,7 +6192,7 @@ Where the table is refused, build and install the image again; where a port is t
 
 ## reflector-card-absent
 
-**A network the reflector serves has no card.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14ba11599bec4b6e81108b0e52d440af`
+**A network the reflector serves has no card.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=14ba11599bec4b6e81108b0e52d440af`
 
 ### What it says
 
@@ -6123,7 +6204,7 @@ Nothing, where the network's card comes later, as a VLAN or a USB card may; othe
 
 ## reflection-in-force
 
-**What the reflector passes from one network into another.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dd651a51f47b43ff8562396a482d2e2f`
+**What the reflector passes from one network into another.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=dd651a51f47b43ff8562396a482d2e2f`
 
 ### What it says
 
@@ -6135,7 +6216,7 @@ Nothing. To reflect more or less, change which networks may reach which in the c
 
 ## reflector-loop-failed
 
-**The reflector's loop failed.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d29333475db4b40b4f6526f9e09eead`
+**The reflector's loop failed.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6d29333475db4b40b4f6526f9e09eead`
 
 ### What it says
 
@@ -6147,7 +6228,7 @@ Read the reason: a loop that fails again and again lacks a resource of the kerne
 
 ## reflector-cards-changed
 
-**A network's card changed, and the reflector starts again.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=96fe7a4fbd5f4b28beda748d711a1bd9`
+**A network's card changed, and the reflector starts again.** · Said by `atomos-reflect` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=96fe7a4fbd5f4b28beda748d711a1bd9`
 
 ### What it says
 
@@ -6159,7 +6240,7 @@ Nothing, unless it recurs every few seconds: then see why the card comes and goe
 
 ## reflector-counts
 
-**What the reflector heard and sent.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=38c546a213d94778bbceeb43f2337d18`
+**What the reflector heard and sent.** · Said by `atomos-reflect` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=38c546a213d94778bbceeb43f2337d18`
 
 ### What it says
 
@@ -6171,7 +6252,7 @@ Nothing. Many over a budget mean a client floods its network; many not sent, a c
 
 ## search-started-wrongly
 
-**The search service was started wrongly.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e439cb2c42f7498fb76b7238fe40abd5`
+**The search service was started wrongly.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=e439cb2c42f7498fb76b7238fe40abd5`
 
 ### What it says
 
@@ -6183,7 +6264,7 @@ Where the session's unit started it so, the image's unit and the program disagre
 
 ## search-not-serving
 
-**The search service ended for a failure.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c0ee121a36ba4648a7f30e5b0eb4738e`
+**The search service ended for a failure.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c0ee121a36ba4648a7f30e5b0eb4738e`
 
 ### What it says
 
@@ -6195,7 +6276,7 @@ Read the cause. Where it comes again at every start, the session lacks what the 
 
 ## search-serving
 
-**The search service serves the person's home.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f9fbc87f4d1a41cf8b4438c9cbfa37bf`
+**The search service serves the person's home.** · Said by `atomos-search` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f9fbc87f4d1a41cf8b4438c9cbfa37bf`
 
 ### What it says
 
@@ -6207,7 +6288,7 @@ Nothing.
 
 ## search-kept-index-unread
 
-**The search index kept at the last session was not read.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c384fe6bce742a983597e3e303b73a5`
+**The search index kept at the last session was not read.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5c384fe6bce742a983597e3e303b73a5`
 
 ### What it says
 
@@ -6219,7 +6300,7 @@ Nothing: the next index is written anew. Where it comes at every session, the fi
 
 ## search-feed-granted
 
-**The home's changes are followed by its feed.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71f1d498bd2341f19dc19a160f63ac16`
+**The home's changes are followed by its feed.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=71f1d498bd2341f19dc19a160f63ac16`
 
 ### What it says
 
@@ -6231,7 +6312,7 @@ Nothing.
 
 ## search-feed-not-granted
 
-**The home's changes are followed by the search service's own marks.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8f7d0d90104740ae80f6c76df4e055b8`
+**The home's changes are followed by the search service's own marks.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8f7d0d90104740ae80f6c76df4e055b8`
 
 ### What it says
 
@@ -6243,7 +6324,7 @@ Nothing, where the home is no home dataset. Where it is one, the privileged serv
 
 ## search-home-unfollowed
 
-**The home's changes are not followed.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=59787258a6484124849abba5e2e5c56d`
+**The home's changes are not followed.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=59787258a6484124849abba5e2e5c56d`
 
 ### What it says
 
@@ -6255,7 +6336,7 @@ Where the kernel refused the group for the person's limit of groups (`fs.fanotif
 
 ## search-home-walked
 
-**The search service walked the home.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dea34ff56b1e4ae089baa8ae1eeb8816`
+**The search service walked the home.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=dea34ff56b1e4ae089baa8ae1eeb8816`
 
 ### What it says
 
@@ -6267,7 +6348,7 @@ Nothing. Directories not listed are left out of the search: where one should be 
 
 ## search-changes-lost
 
-**Changes to the home were lost, and it is walked again.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6ba76995dd5b4c48ba333917210fe188`
+**Changes to the home were lost, and it is walked again.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6ba76995dd5b4c48ba333917210fe188`
 
 ### What it says
 
@@ -6279,7 +6360,7 @@ Nothing, where it is rare: a program wrote very many files at once. Where it com
 
 ## search-directories-unmarked
 
-**Directories of the home could not be marked.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8ec96c41475442c093209ecad37437db`
+**Directories of the home could not be marked.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8ec96c41475442c093209ecad37437db`
 
 ### What it says
 
@@ -6291,7 +6372,7 @@ Close a program that follows many files, or raise the limit of marks a person ho
 
 ## search-index-kept
 
-**The search index was kept for the next session.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8b55bbee74dc4ff4be0ec05f52a76d77`
+**The search index was kept for the next session.** · Said by `atomos-search` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8b55bbee74dc4ff4be0ec05f52a76d77`
 
 ### What it says
 
@@ -6303,7 +6384,7 @@ Nothing.
 
 ## search-index-not-kept
 
-**The search index could not be kept.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9364bde6ab574cfcbb543fbabd109455`
+**The search index could not be kept.** · Said by `atomos-search` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9364bde6ab574cfcbb543fbabd109455`
 
 ### What it says
 
@@ -6315,7 +6396,7 @@ Read the cause: a home that is full or read only is the person's to mend. Otherw
 
 ## search-feed-not-started
 
-**The search feed was started with an argument and ended.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6de4394318b64102b76b68defb538a48`
+**The search feed was started with an argument and ended.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=6de4394318b64102b76b68defb538a48`
 
 ### What it says
 
@@ -6327,7 +6408,7 @@ Nothing, where a person started it by hand: it is started by its socket. Where i
 
 ## search-feed-connection-not-served
 
-**The search feed did not serve its connection.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f4afdf0c66ff4f84b140721e738b8ef5`
+**The search feed did not serve its connection.** · Said by `atomos-search-feed` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f4afdf0c66ff4f84b140721e738b8ef5`
 
 ### What it says
 
@@ -6339,7 +6420,7 @@ Nothing, where the entry names a peer or a home the feed refuses by design. Wher
 
 ## secret-service-arguments-refused
 
-**The Secret Service was started with arguments it does not take.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fadc5fb25c7d4215971c91c03de7c643`
+**The Secret Service was started with arguments it does not take.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=fadc5fb25c7d4215971c91c03de7c643`
 
 ### What it says
 
@@ -6351,7 +6432,7 @@ Start it as its unit does, without arguments; where its unit was changed, give i
 
 ## secret-service-not-started
 
-**The person's Secret Service could not start.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0b85bf25be694f4f8def10e7d7a6313a`
+**The person's Secret Service could not start.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0b85bf25be694f4f8def10e7d7a6313a`
 
 ### What it says
 
@@ -6363,7 +6444,7 @@ Mend what the entry names -- a full or read-only home, a key or store that is no
 
 ## secret-service-serving
 
-**The person's Secret Service serves their secrets.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5b477ea469634d0286672843bea13922`
+**The person's Secret Service serves their secrets.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5b477ea469634d0286672843bea13922`
 
 ### What it says
 
@@ -6375,7 +6456,7 @@ Nothing.
 
 ## secret-service-ended
 
-**The person's Secret Service stopped serving.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=86d22dd272124e8ca7942df46676edfc`
+**The person's Secret Service stopped serving.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=86d22dd272124e8ca7942df46676edfc`
 
 ### What it says
 
@@ -6387,7 +6468,7 @@ Nothing, where the person logged out. Otherwise read the entries of the session 
 
 ## secret-service-connection-refused
 
-**A connection to the Secret Service's socket was refused.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c05576eefa52413494700e6e503e47ce`
+**A connection to the Secret Service's socket was refused.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c05576eefa52413494700e6e503e47ce`
 
 ### What it says
 
@@ -6399,7 +6480,7 @@ Nothing, where a program of the person's opened that many connections at once an
 
 ## secret-service-connection-not-authenticated
 
-**A connection to the Secret Service's socket did not authenticate.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7677af1c9a9648699342b22f71d331ac`
+**A connection to the Secret Service's socket did not authenticate.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7677af1c9a9648699342b22f71d331ac`
 
 ### What it says
 
@@ -6411,7 +6492,7 @@ Nothing, where it does not come again. Where it does, the program that connects 
 
 ## secret-service-change-undone
 
-**A change of the person's secrets could not be kept, and was undone.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e111f0a26af44e1a5a1f2657e9a2788`
+**A change of the person's secrets could not be kept, and was undone.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6e111f0a26af44e1a5a1f2657e9a2788`
 
 ### What it says
 
@@ -6423,7 +6504,7 @@ Make room in the person's home, or mend what the file system said, and have the 
 
 ## secret-service-secret-given
 
-**A secret of the person's was given to a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b92c82de40424b4ea687d6ac72689436`
+**A secret of the person's was given to a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b92c82de40424b4ea687d6ac72689436`
 
 ### What it says
 
@@ -6435,7 +6516,7 @@ Nothing, where the program is one the person keeps the secret for. Where it is n
 
 ## secret-service-secret-kept
 
-**A secret was kept for a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3ac4be189a2748b9accdff08de85b6cc`
+**A secret was kept for a program.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=3ac4be189a2748b9accdff08de85b6cc`
 
 ### What it says
 
@@ -6447,7 +6528,7 @@ Nothing, where the program is one the person keeps the secret for.
 
 ## secret-service-portal-refused
 
-**The Secret portal's back end refused a program that is not its front end.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=864fe0515b3f43d19be1b665f95b2881`
+**The Secret portal's back end refused a program that is not its front end.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=864fe0515b3f43d19be1b665f95b2881`
 
 ### What it says
 
@@ -6459,7 +6540,7 @@ Find the program by its unit: it asked for another app's secret past the portal,
 
 ## secret-service-portal-secret-made
 
-**The Secret portal made an app's secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d075c2d340ec423ead88939cb49a823a`
+**The Secret portal made an app's secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d075c2d340ec423ead88939cb49a823a`
 
 ### What it says
 
@@ -6471,7 +6552,7 @@ Nothing.
 
 ## secret-service-portal-secret-handed
 
-**The Secret portal handed an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e27289cea8eb4ff58b20f3cd8c5d21c0`
+**The Secret portal handed an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e27289cea8eb4ff58b20f3cd8c5d21c0`
 
 ### What it says
 
@@ -6483,7 +6564,7 @@ Nothing.
 
 ## secret-service-portal-secret-not-handed
 
-**The Secret portal could not hand an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e479cc6333d4906a56af1d3930dd741`
+**The Secret portal could not hand an app its secret.** · Said by `atomos-secret-service` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2e479cc6333d4906a56af1d3930dd741`
 
 ### What it says
 
@@ -6495,7 +6576,7 @@ Nothing, where the app asks again. Where it never gets its secret, start the app
 
 ## session-manager-serving
 
-**The session manager serves the person's session.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e35030cb93ac4e3db5759fe41ad59110`
+**The session manager serves the person's session.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e35030cb93ac4e3db5759fe41ad59110`
 
 ### What it says
 
@@ -6507,7 +6588,7 @@ Nothing.
 
 ## session-manager-ended
 
-**The session manager ended.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=560ddabfaeac498d9c3537acb824637b`
+**The session manager ended.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=560ddabfaeac498d9c3537acb824637b`
 
 ### What it says
 
@@ -6519,7 +6600,7 @@ Where another process holds org.gnome.SessionManager, end it: one session manage
 
 ## session-inhibition-held
 
-**An app's inhibition is held.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c18907822275400e87b83ed96e99d440`
+**An app's inhibition is held.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=c18907822275400e87b83ed96e99d440`
 
 ### What it says
 
@@ -6531,7 +6612,7 @@ Nothing.
 
 ## session-inhibition-refused
 
-**An app's inhibition was refused.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8d0fae913b74a2ab0a38227a6853ee6`
+**An app's inhibition was refused.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a8d0fae913b74a2ab0a38227a6853ee6`
 
 ### What it says
 
@@ -6543,7 +6624,7 @@ An app that asks again and again without giving back what it holds is at fault: 
 
 ## session-inhibition-not-forwarded
 
-**logind holds no inhibitor for an app's inhibition.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=42a85f39afc746669765d6c72c8fb16c`
+**logind holds no inhibitor for an app's inhibition.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=42a85f39afc746669765d6c72c8fb16c`
 
 ### What it says
 
@@ -6555,7 +6636,7 @@ Where logind's words name polkit, see that the machine's polkit allows the perso
 
 ## session-inhibition-released
 
-**An app's inhibition is let go.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d60a95deb79a4b7786eb280b7a0ddbcc`
+**An app's inhibition is let go.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d60a95deb79a4b7786eb280b7a0ddbcc`
 
 ### What it says
 
@@ -6567,7 +6648,7 @@ Nothing.
 
 ## session-end-asked
 
-**The person is asked about the session's end.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=578bd3a3332e4fcbbe23276ce242756b`
+**The person is asked about the session's end.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=578bd3a3332e4fcbbe23276ce242756b`
 
 ### What it says
 
@@ -6579,7 +6660,7 @@ Nothing.
 
 ## session-end-confirmed
 
-**The person confirmed the session's end.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=35aedc3bcf3c4390ae547535bac215e8`
+**The person confirmed the session's end.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=35aedc3bcf3c4390ae547535bac215e8`
 
 ### What it says
 
@@ -6591,7 +6672,7 @@ Nothing.
 
 ## session-end-not-confirmed
 
-**The session's end was not confirmed, and the session goes on.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e581768ff5f94dcb8a00f97690bbb8d2`
+**The session's end was not confirmed, and the session goes on.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=e581768ff5f94dcb8a00f97690bbb8d2`
 
 ### What it says
 
@@ -6603,7 +6684,7 @@ Nothing.
 
 ## session-end-dialog-not-closed
 
-**The shell's end-session dialog could not be closed.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4c8f88e11e4b444ab3e6c841a10cec1c`
+**The shell's end-session dialog could not be closed.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4c8f88e11e4b444ab3e6c841a10cec1c`
 
 ### What it says
 
@@ -6615,7 +6696,7 @@ Close the dialog. Where it stays, read the shell's entries just before this one.
 
 ## session-end-made
 
-**The session's end was asked of logind.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=912e29b806764df89441fdde217944fb`
+**The session's end was asked of logind.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=912e29b806764df89441fdde217944fb`
 
 ### What it says
 
@@ -6627,7 +6708,7 @@ Nothing.
 
 ## session-end-not-made
 
-**The session's end was not made.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d4658cccd7eb4b1bb52a9b712b0c070c`
+**The session's end was not made.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d4658cccd7eb4b1bb52a9b712b0c070c`
 
 ### What it says
 
@@ -6639,7 +6720,7 @@ Where busy apps hold the end off, end them or save their work, and ask again. Wh
 
 ## session-end-allowance-unknown
 
-**logind did not say whether the machine may end or sleep.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=83df028ef85140199e3eee7751ea693f`
+**logind did not say whether the machine may end or sleep.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=83df028ef85140199e3eee7751ea693f`
 
 ### What it says
 
@@ -6651,7 +6732,7 @@ Read logind's entries just before this one; where logind is running, the shell a
 
 ## session-action-word-unknown
 
-**logind answered with a word not known whether the machine may act.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b5f20f23bde445dac736da28a5506a0`
+**logind answered with a word not known whether the machine may act.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4b5f20f23bde445dac736da28a5506a0`
 
 ### What it says
 
@@ -6663,7 +6744,7 @@ Report the entry as a defect of atomos: logind's answers changed, and the sessio
 
 ## session-suspend-made
 
-**The machine's suspend was asked of logind.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=552dbefa766d4f0ba0ed49ba0ccacb4e`
+**The machine's suspend was asked of logind.** · Said by `atomos-session-manager` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=552dbefa766d4f0ba0ed49ba0ccacb4e`
 
 ### What it says
 
@@ -6675,7 +6756,7 @@ Nothing.
 
 ## session-suspend-not-made
 
-**The machine's suspend was not made.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=98ced2e10d2649a9847b0a79b44a355b`
+**The machine's suspend was not made.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=98ced2e10d2649a9847b0a79b44a355b`
 
 ### What it says
 
@@ -6687,7 +6768,7 @@ Where logind refused, its words say why: most often polkit does not allow the pe
 
 ## session-action-caller-refused
 
-**A call that asked the machine's suspend, power-off or restart was refused.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=60fdd2ebb75e405daaeae96097cbe289`
+**A call that asked the machine's suspend, power-off or restart was refused.** · Said by `atomos-session-manager` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=60fdd2ebb75e405daaeae96097cbe289`
 
 ### What it says
 
@@ -6699,7 +6780,7 @@ Nothing, where a program not meant to ask did. Where the shell's top bar was ref
 
 ## settingsd-not-started
 
-**The settings daemon could not start.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2fd6505c18c64d34920a0e6462c70d90`
+**The settings daemon could not start.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2fd6505c18c64d34920a0e6462c70d90`
 
 ### What it says
 
@@ -6711,7 +6792,7 @@ The session's manager starts it again with the session. Where another process ho
 
 ## settingsd-ended
 
-**The settings daemon failed and ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=296dadef26a343c4896bff6f0ba265b9`
+**The settings daemon failed and ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=296dadef26a343c4896bff6f0ba265b9`
 
 ### What it says
 
@@ -6723,7 +6804,7 @@ Nothing, where the session was ending. Otherwise systemd starts it again with th
 
 ## settingsd-serving
 
-**The settings daemon serves the session.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9975ebd547054ac990a4b28a5cae3c82`
+**The settings daemon serves the session.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=9975ebd547054ac990a4b28a5cae3c82`
 
 ### What it says
 
@@ -6735,7 +6816,7 @@ Nothing.
 
 ## settingsd-idle-phase-reached
 
-**The person's absence reached a phase.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=99a91052c58d41108f7d76c0aef3aa7b`
+**The person's absence reached a phase.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=99a91052c58d41108f7d76c0aef3aa7b`
 
 ### What it says
 
@@ -6747,7 +6828,7 @@ Nothing.
 
 ## settingsd-logind-read-again
 
-**The settings daemon read logind's state again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c79b7b808ea44c47a2d3c94949deaee1`
+**The settings daemon read logind's state again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c79b7b808ea44c47a2d3c94949deaee1`
 
 ### What it says
 
@@ -6759,7 +6840,7 @@ Nothing, where it is rare. Where it repeats, see which program floods the system
 
 ## settingsd-logind-moved
 
-**logind's name moved on the system bus.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5087c8f328e496eb81294212115d9b7`
+**logind's name moved on the system bus.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d5087c8f328e496eb81294212115d9b7`
 
 ### What it says
 
@@ -6771,7 +6852,7 @@ Nothing, where logind was restarted on purpose. Where it is held by nobody for l
 
 ## settingsd-inhibitors-changed
 
-**Inhibitors hold back the session's idleness or sleep.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a8949b34c295443f9cbf42e95491eae9`
+**Inhibitors hold back the session's idleness or sleep.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a8949b34c295443f9cbf42e95491eae9`
 
 ### What it says
 
@@ -6783,7 +6864,7 @@ Nothing. `systemd-inhibit --list` names the programs that hold them.
 
 ## settingsd-lid-moved
 
-**The lid closed or opened.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fbbe76b3565e4a938c03d12d61545a52`
+**The lid closed or opened.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=fbbe76b3565e4a938c03d12d61545a52`
 
 ### What it says
 
@@ -6795,7 +6876,7 @@ Nothing.
 
 ## settingsd-machine-woke
 
-**The machine woke, and the absence is counted again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e63a9af793f4f8ba9f23aa260480f9e`
+**The machine woke, and the absence is counted again.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=6e63a9af793f4f8ba9f23aa260480f9e`
 
 ### What it says
 
@@ -6807,7 +6888,7 @@ Nothing.
 
 ## settingsd-power-state-passed-over
 
-**A state of the power service was passed over.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=64d26d9a615044c2989c1cdb762147e2`
+**A state of the power service was passed over.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=64d26d9a615044c2989c1cdb762147e2`
 
 ### What it says
 
@@ -6819,7 +6900,7 @@ The power service and the settings daemon come with one image, so this is a defe
 
 ## settingsd-power-subscribed-again
 
-**The settings daemon subscribed to the power service again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3a6b6bf832a473badb15678907114e2`
+**The settings daemon subscribed to the power service again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a3a6b6bf832a473badb15678907114e2`
 
 ### What it says
 
@@ -6831,7 +6912,7 @@ Nothing, where the power service was restarted. Where the entries go on, read at
 
 ## settingsd-power-service-lost
 
-**The settings daemon lost the power service.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4505e2e1bf67443982aa88e8d045552c`
+**The settings daemon lost the power service.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4505e2e1bf67443982aa88e8d045552c`
 
 ### What it says
 
@@ -6843,7 +6924,7 @@ Read atomos-power's own entries, and see whether atomos-power.service runs; then
 
 ## settingsd-power-service-absent
 
-**The settings daemon found no power service.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b36aed0738e34c2c8b5efb3698838a4c`
+**The settings daemon found no power service.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b36aed0738e34c2c8b5efb3698838a4c`
 
 ### What it says
 
@@ -6855,7 +6936,7 @@ Nothing, where the machine has no power service. Otherwise see whether atomos-po
 
 ## settingsd-session-locking
 
-**The settings daemon locks the session.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d4e8f835d2224b2da5d7a27234893c9f`
+**The settings daemon locks the session.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d4e8f835d2224b2da5d7a27234893c9f`
 
 ### What it says
 
@@ -6867,7 +6948,7 @@ Nothing.
 
 ## settingsd-machine-suspending
 
-**The settings daemon suspends the machine.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d30377464045421291a5968b420046c2`
+**The settings daemon suspends the machine.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d30377464045421291a5968b420046c2`
 
 ### What it says
 
@@ -6879,7 +6960,7 @@ Nothing. Where the machine is not to sleep while a program works, that program h
 
 ## settingsd-delays-changed
 
-**The delays of an absence changed.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d5563b07941948edadd8cd5d5b6b26ec`
+**The delays of an absence changed.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d5563b07941948edadd8cd5d5b6b26ec`
 
 ### What it says
 
@@ -6891,7 +6972,7 @@ Nothing.
 
 ## settingsd-panel-level-not-set
 
-**logind did not set the panel's brightness.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7e58e9d9a91e4d33a69ebb39c4491046`
+**logind did not set the panel's brightness.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7e58e9d9a91e4d33a69ebb39c4491046`
 
 ### What it says
 
@@ -6903,7 +6984,7 @@ Where logind says the session is not active, nothing: the session in front sets 
 
 ## settingsd-call-refused
 
-**logind or the notification server refused a call.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1fc3a1290e724599b9d60347e15ca5c4`
+**logind or the notification server refused a call.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1fc3a1290e724599b9d60347e15ca5c4`
 
 ### What it says
 
@@ -6915,7 +6996,7 @@ Read the entries of logind or of the notification server just before this one. A
 
 ## settingsd-virtualisation-unknown
 
-**systemd did not say whether the machine is virtual.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e0c0a8d47c8646eab374a1eb49c2992f`
+**systemd did not say whether the machine is virtual.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e0c0a8d47c8646eab374a1eb49c2992f`
 
 ### What it says
 
@@ -6927,7 +7008,7 @@ Read systemd's entries just before this one; the daemon asks again when it start
 
 ## settingsd-inhibitors-unknown
 
-**logind did not list its inhibitors.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08a518ddd64a427dad7bb1bd5be1791d`
+**logind did not list its inhibitors.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=08a518ddd64a427dad7bb1bd5be1791d`
 
 ### What it says
 
@@ -6939,7 +7020,7 @@ Read logind's entries just before this one.
 
 ## settingsd-logind-unread
 
-**logind's state could not be read, so the session is locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=88ad3071d03246cf8514f2b52c692625`
+**logind's state could not be read, so the session is locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=88ad3071d03246cf8514f2b52c692625`
 
 ### What it says
 
@@ -6951,7 +7032,7 @@ Unlock the session. Where it repeats, read logind's entries just before this one
 
 ## settingsd-docked-unknown
 
-**logind did not say whether the machine is docked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe1105e883094b629232ee1374844467`
+**logind did not say whether the machine is docked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fe1105e883094b629232ee1374844467`
 
 ### What it says
 
@@ -6963,7 +7044,7 @@ Unlock the session. Where it repeats, read logind's entries just before this one
 
 ## settingsd-backlight-passed-over
 
-**A backlight was passed over.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d2703d6224424ed4a6d88eb5d6335a89`
+**A backlight was passed over.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d2703d6224424ed4a6d88eb5d6335a89`
 
 ### What it says
 
@@ -6975,7 +7056,7 @@ Nothing, where another backlight serves the panel. Where the panel's brightness 
 
 ## settingsd-panel-backlight-chosen
 
-**The panel's backlight was chosen.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43d3b891af714cbf91df32a73f3afaa8`
+**The panel's backlight was chosen.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=43d3b891af714cbf91df32a73f3afaa8`
 
 ### What it says
 
@@ -6987,7 +7068,7 @@ Nothing.
 
 ## settingsd-no-panel-backlight
 
-**The machine has no backlight the settings daemon can set.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7988dc3a1ef24ea3ad520b49f391adbb`
+**The machine has no backlight the settings daemon can set.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7988dc3a1ef24ea3ad520b49f391adbb`
 
 ### What it says
 
@@ -6999,7 +7080,7 @@ Nothing, where the display has no backlight of its own. On a laptop, see the pan
 
 ## settingsd-idleness-unwatched
 
-**The settings daemon cannot see the person's absence.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5db699cb0f334c7689dbfbce6aa56db7`
+**The settings daemon cannot see the person's absence.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5db699cb0f334c7689dbfbce6aa56db7`
 
 ### What it says
 
@@ -7011,7 +7092,7 @@ Nothing, where the daemon was started by hand: the session starts it with the co
 
 ## settingsd-bluetooth-served
 
-**Bluetooth is served to Settings and the shell.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=795c901f4ba6440a999263ee619ab94c`
+**Bluetooth is served to Settings and the shell.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=795c901f4ba6440a999263ee619ab94c`
 
 ### What it says
 
@@ -7023,7 +7104,7 @@ Nothing.
 
 ## settingsd-bluetooth-not-served
 
-**Bluetooth is not served.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1c1d38b78c945cd9abf39e5d00330c3`
+**Bluetooth is not served.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f1c1d38b78c945cd9abf39e5d00330c3`
 
 ### What it says
 
@@ -7035,7 +7116,7 @@ Where the runtime directory cannot be written, the session is broken: log out an
 
 ## settingsd-bluetooth-round-failed
 
-**A round of Bluetooth's client failed.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d975e4af6e84284a391394a8ec74862`
+**A round of Bluetooth's client failed.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0d975e4af6e84284a391394a8ec74862`
 
 ### What it says
 
@@ -7047,7 +7128,7 @@ Nothing, where it is rare. Where it repeats, read BlueZ's entries (bluetooth.ser
 
 ## settingsd-bluetooth-pairing-not-withdrawn
 
-**A pairing could not be withdrawn as the session was locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76dd816507f04e7095d05f223737f027`
+**A pairing could not be withdrawn as the session was locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=76dd816507f04e7095d05f223737f027`
 
 ### What it says
 
@@ -7059,7 +7140,7 @@ Where it repeats, read BlueZ's entries (bluetooth.service). `bluetoothctl show` 
 
 ## settingsd-bluetooth-pairing-withheld
 
-**Bluetooth pairs nothing while the session is locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2931a15106a14b6babb340cf69c1aa78`
+**Bluetooth pairs nothing while the session is locked.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2931a15106a14b6babb340cf69c1aa78`
 
 ### What it says
 
@@ -7071,7 +7152,7 @@ Nothing.
 
 ## settingsd-bluetooth-pairing-allowed
 
-**Bluetooth may pair again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=428969a7cca34472803c38bfbe50df6d`
+**Bluetooth may pair again.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=428969a7cca34472803c38bfbe50df6d`
 
 ### What it says
 
@@ -7083,7 +7164,7 @@ Nothing.
 
 ## settingsd-bluetooth-connection-not-taken
 
-**The Bluetooth service could not take a connection.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4a47d6dffd89443ba63f121978fc36d1`
+**The Bluetooth service could not take a connection.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4a47d6dffd89443ba63f121978fc36d1`
 
 ### What it says
 
@@ -7095,7 +7176,7 @@ Where it repeats, see what holds the settings daemon's descriptors (/proc/PID/fd
 
 ## settingsd-bluetooth-caller-unplaced
 
-**A Bluetooth caller's unit could not be read.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9254c62b270e481791f288beef1c913f`
+**A Bluetooth caller's unit could not be read.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=9254c62b270e481791f288beef1c913f`
 
 ### What it says
 
@@ -7107,7 +7188,7 @@ Nothing, where the caller is no Settings. Where Settings cannot pair, start it a
 
 ## settingsd-bluetooth-connection-refused
 
-**A connection to the Bluetooth service was refused.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=07b6fb05e0aa4c0b84696a4ddc11b3eb`
+**A connection to the Bluetooth service was refused.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=07b6fb05e0aa4c0b84696a4ddc11b3eb`
 
 ### What it says
 
@@ -7119,7 +7200,7 @@ Nothing, where the caller is not meant to use Bluetooth. Where the connections a
 
 ## settingsd-bluetooth-search-not-changed
 
-**A Bluetooth search could not be started or stopped.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7fd925cbda304099aa80d929c8169884`
+**A Bluetooth search could not be started or stopped.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7fd925cbda304099aa80d929c8169884`
 
 ### What it says
 
@@ -7131,7 +7212,7 @@ Switch the adapter off and on in Settings. Where it repeats, read BlueZ's entrie
 
 ## settingsd-bluetooth-connection-ended
 
-**A connection to the Bluetooth service was ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c76bf884d0874e72a413838c004619b5`
+**A connection to the Bluetooth service was ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c76bf884d0874e72a413838c004619b5`
 
 ### What it says
 
@@ -7143,7 +7224,7 @@ Nothing, where it is rare. Where it repeats for one caller, report the entry as 
 
 ## settingsd-sound-server-reached
 
-**The settings daemon speaks to the sound server.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f3860f06556e42e3804449dde83d9ec2`
+**The settings daemon speaks to the sound server.** · Said by `atomos-settingsd` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f3860f06556e42e3804449dde83d9ec2`
 
 ### What it says
 
@@ -7155,7 +7236,7 @@ Nothing.
 
 ## settingsd-sound-server-unreached
 
-**The settings daemon could not reach the sound server.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d1c015513a5a4064a49b73b1edb1d391`
+**The settings daemon could not reach the sound server.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d1c015513a5a4064a49b73b1edb1d391`
 
 ### What it says
 
@@ -7167,7 +7248,7 @@ Nothing, where the session is starting. Otherwise see whether the person's pipew
 
 ## settingsd-sound-session-ended
 
-**The settings daemon's session with the sound server ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7fd896b1232a4fe7982750d79817ed94`
+**The settings daemon's session with the sound server ended.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7fd896b1232a4fe7982750d79817ed94`
 
 ### What it says
 
@@ -7179,7 +7260,7 @@ Nothing, where the sound server was restarted. Where the entries go on, read the
 
 ## settingsd-sound-change-refused
 
-**The sound server refused a change.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c6cb77a3e576484794c368792ed02eb6`
+**The sound server refused a change.** · Said by `atomos-settingsd` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c6cb77a3e576484794c368792ed02eb6`
 
 ### What it says
 
@@ -7191,7 +7272,7 @@ Nothing, where the device had gone. Where it repeats, read the entries of the pe
 
 ## shell-component-not-started
 
-**A component of the shell could not start.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=af1b125f337b443e817bbd2d07e77241`
+**A component of the shell could not start.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=af1b125f337b443e817bbd2d07e77241`
 
 ### What it says
 
@@ -7203,7 +7284,7 @@ Where the compositor has ended, the session starts it again, and the component w
 
 ## shell-compositor-connection-lost
 
-**A component of the shell lost the compositor's connection.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c770fb1a2d07494d9031e204b8c05ed9`
+**A component of the shell lost the compositor's connection.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c770fb1a2d07494d9031e204b8c05ed9`
 
 ### What it says
 
@@ -7215,7 +7296,7 @@ Where the compositor ended, nothing: the session starts it again, and the compon
 
 ## shell-settings-not-own
 
-**A component of the shell was handed settings that are not the person's.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e2b25ff1295143189f2d44b17964522f`
+**A component of the shell was handed settings that are not the person's.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=e2b25ff1295143189f2d44b17964522f`
 
 ### What it says
 
@@ -7227,7 +7308,7 @@ Make ~/.config/dconf the person's own directory again -- remove a link laid in i
 
 ## shell-bus-not-reached
 
-**A component of the shell could not reach a bus.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=835cc8aa0a7545e68daff011bc601e7e`
+**A component of the shell could not reach a bus.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=835cc8aa0a7545e68daff011bc601e7e`
 
 ### What it says
 
@@ -7239,7 +7320,7 @@ See whether the bus the entry names runs -- the person's in her session, where D
 
 ## shell-request-not-sent
 
-**A request of the shell to the compositor was dropped.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6237f0d0a07e46d685b52154d5934886`
+**A request of the shell to the compositor was dropped.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6237f0d0a07e46d685b52154d5934886`
 
 ### What it says
 
@@ -7251,7 +7332,7 @@ An identifier holding a NUL comes from an app's or a desktop entry's defect: rep
 
 ## shell-caption-not-handed
 
-**A window's caption could not be handed to the compositor.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d096a0315adb40a197aeea27e43a357d`
+**A window's caption could not be handed to the compositor.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d096a0315adb40a197aeea27e43a357d`
 
 ### What it says
 
@@ -7263,7 +7344,7 @@ Where the machine is short of memory, free some. Otherwise report the entry as a
 
 ## shell-launcher-update-refused
 
-**An update of an app's launcher entry was refused.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a6433d47b71745bbbbacc9c33824b893`
+**An update of an app's launcher entry was refused.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a6433d47b71745bbbbacc9c33824b893`
 
 ### What it says
 
@@ -7275,7 +7356,7 @@ Nothing on this machine: the app that sent it says its updates wrongly. Where it
 
 ## shell-launcher-sender-untold
 
-**Who sent a launcher entry's update could not be told.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c70960d4a1d64b9d8d267e75414765f6`
+**Who sent a launcher entry's update could not be told.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c70960d4a1d64b9d8d267e75414765f6`
 
 ### What it says
 
@@ -7287,7 +7368,7 @@ Nothing, where the sender had ended. Where an app's count or progress never show
 
 ## shell-launcher-sender-known
 
-**A launcher entry's sender runs as an app.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45eb260ac6304da7915f5f597c5bcd4b`
+**A launcher entry's sender runs as an app.** · Said by `atomos-shell` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=45eb260ac6304da7915f5f597c5bcd4b`
 
 ### What it says
 
@@ -7299,7 +7380,7 @@ Nothing.
 
 ## shell-app-not-started
 
-**An app the person asked the shell for could not be started.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bdcd736181df4bd5b11c6a211abddbb8`
+**An app the person asked the shell for could not be started.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bdcd736181df4bd5b11c6a211abddbb8`
 
 ### What it says
 
@@ -7311,7 +7392,7 @@ Try the app again. Where it fails again, start it from a terminal to see why, an
 
 ## shell-provider-not-answered
 
-**A provider of the shell did not answer.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=704909963de248feade274bbf954fd74`
+**A provider of the shell did not answer.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=704909963de248feade274bbf954fd74`
 
 ### What it says
 
@@ -7323,7 +7404,7 @@ Nothing, where the provider was busy: the shell asks again at the next change or
 
 ## shell-provider-action-failed
 
-**What the person chose of a provider could not be done.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b050e8fcef064f7bb82649dbc3e619e6`
+**What the person chose of a provider could not be done.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b050e8fcef064f7bb82649dbc3e619e6`
 
 ### What it says
 
@@ -7335,7 +7416,7 @@ Try it again. Where the provider keeps refusing, report the entry as a defect of
 
 ## shell-name-not-owned
 
-**The shell does not own its name on the session bus.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b7253f6c4bf348d38a06e7ef9740bfb1`
+**The shell does not own its name on the session bus.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b7253f6c4bf348d38a06e7ef9740bfb1`
 
 ### What it says
 
@@ -7347,7 +7428,7 @@ Another process holding the name is a second shell or a program that pretends to
 
 ## shell-quick-setting-not-answered
 
-**An owner of a quick setting refused or did not answer.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad4404e604274645a143fffe244afc89`
+**An owner of a quick setting refused or did not answer.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ad4404e604274645a143fffe244afc89`
 
 ### What it says
 
@@ -7359,7 +7440,7 @@ Nothing, where the owner was ending or starting: the quick settings ask again as
 
 ## shell-keep-awake-not-held
 
-**Keeping the machine awake was asked, and nothing is held.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b15c32dd7e634971b44ef1ed473bb5e4`
+**Keeping the machine awake was asked, and nothing is held.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b15c32dd7e634971b44ef1ed473bb5e4`
 
 ### What it says
 
@@ -7371,7 +7452,7 @@ Turn Keep awake on again once the top bar has started; where it stays off, resta
 
 ## shell-clock-timer-failed
 
-**The top bar's clock timer could not be set or read.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=edcff495029742c89d425b6acee64ab5`
+**The top bar's clock timer could not be set or read.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=edcff495029742c89d425b6acee64ab5`
 
 ### What it says
 
@@ -7383,7 +7464,7 @@ Where the machine is short of memory, free some; otherwise report the entry as a
 
 ## shell-zone-not-followed
 
-**The top bar's clock does not follow the machine's zone.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5ab6bb02ad914ec5a13a0e76cacacf7b`
+**The top bar's clock does not follow the machine's zone.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5ab6bb02ad914ec5a13a0e76cacacf7b`
 
 ### What it says
 
@@ -7395,7 +7476,7 @@ See that /etc/localtime names a zone the machine carries; then restart the top b
 
 ## shell-power-menu-entries
 
-**The power menu offers the entries the entry names.** · Said by `atomos-shell` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2f49904cc3844c89bf9475fd2110057d`
+**The power menu offers the entries the entry names.** · Said by `atomos-shell` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=2f49904cc3844c89bf9475fd2110057d`
 
 ### What it says
 
@@ -7407,7 +7488,7 @@ Nothing: the entry records what the menu offered.
 
 ## sound-recorder-recording-failed
 
-**A recording failed.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dec987c8c8d945f18f0240bb67993e7b`
+**A recording failed.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dec987c8c8d945f18f0240bb67993e7b`
 
 ### What it says
 
@@ -7419,7 +7500,7 @@ See that the recordings' folder can be written and the disk has room, and that t
 
 ## sound-recorder-stream-not-ended
 
-**A recording's stream did not end in time.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f38b38c4f1444b789ba06bec5cef83a8`
+**A recording's stream did not end in time.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f38b38c4f1444b789ba06bec5cef83a8`
 
 ### What it says
 
@@ -7431,7 +7512,7 @@ Play the recording to see what it holds. Where it happens again, report the entr
 
 ## sound-recorder-recording-warned
 
-**GStreamer warned while a recording ran.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=655ae9836e304bbd9c4fab14e4c757c3`
+**GStreamer warned while a recording ran.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=655ae9836e304bbd9c4fab14e4c757c3`
 
 ### What it says
 
@@ -7443,7 +7524,7 @@ Nothing, where the recording sounds as it should. Otherwise report the entry, wi
 
 ## sound-recorder-playback-failed
 
-**A recording could not be played.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=04fc3e0f96994c3bbc7e278262d8f291`
+**A recording could not be played.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=04fc3e0f96994c3bbc7e278262d8f291`
 
 ### What it says
 
@@ -7455,7 +7536,7 @@ See that the file is still in the recordings' folder and that the session's soun
 
 ## sound-recorder-file-not-changed
 
-**A recording's file could not be renamed, exported or deleted.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f229a2ec4c4c4ac2ac2c6ff100ec45b0`
+**A recording's file could not be renamed, exported or deleted.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f229a2ec4c4c4ac2ac2c6ff100ec45b0`
 
 ### What it says
 
@@ -7467,7 +7548,7 @@ See that the recordings' folder, and the folder exported to, can be written and 
 
 ## sound-recorder-recordings-not-listed
 
-**The Sound Recorder could not list its recordings.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ab4e60c4381345c1944c58bbb3550697`
+**The Sound Recorder could not list its recordings.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ab4e60c4381345c1944c58bbb3550697`
 
 ### What it says
 
@@ -7479,7 +7560,7 @@ See that the recordings' folder can be read and written by the person, then open
 
 ## sound-recorder-duration-not-found
 
-**A recording's duration was not found.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b83bae3e2f24c59a90810aec7fca84a`
+**A recording's duration was not found.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4b83bae3e2f24c59a90810aec7fca84a`
 
 ### What it says
 
@@ -7491,7 +7572,7 @@ Nothing, where the file is no recording. Otherwise play it to see whether it is 
 
 ## sound-recorder-waveform-cache-not-read
 
-**A recording's waveform cache could not be read.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b9aa3da2ec804e348c2d37150c5e6e4d`
+**A recording's waveform cache could not be read.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b9aa3da2ec804e348c2d37150c5e6e4d`
 
 ### What it says
 
@@ -7503,7 +7584,7 @@ Nothing, where it is said once. Where it is said again, see that the cache folde
 
 ## sound-recorder-waveform-not-decoded
 
-**A recording's waveform could not be decoded.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5ca656a8e51a451896209617c0098872`
+**A recording's waveform could not be decoded.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5ca656a8e51a451896209617c0098872`
 
 ### What it says
 
@@ -7515,7 +7596,7 @@ Nothing, where the file is damaged or no recording. Where it plays and its wavef
 
 ## sound-recorder-waveform-cache-not-written
 
-**A recording's waveform cache could not be written, moved or deleted.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=40019a5f2a73403bb0d1b06fd0481452`
+**A recording's waveform cache could not be written, moved or deleted.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=40019a5f2a73403bb0d1b06fd0481452`
 
 ### What it says
 
@@ -7527,7 +7608,7 @@ See that the person's cache folder can be written and the disk has room.
 
 ## sound-recorder-level-not-measured
 
-**A microphone's level could not be measured.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=84c644f9db9f4c7cbac7afa031c06e63`
+**A microphone's level could not be measured.** · Said by `atomos-sound-recorder` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=84c644f9db9f4c7cbac7afa031c06e63`
 
 ### What it says
 
@@ -7539,7 +7620,7 @@ See that the microphone is connected and the session's sound server runs, then o
 
 ## system-monitor-system-unread
 
-**The System Monitor could not read the state of the machine.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f9e97e54dd9e494a9fac1235ec666438`
+**The System Monitor could not read the state of the machine.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f9e97e54dd9e494a9fac1235ec666438`
 
 ### What it says
 
@@ -7551,7 +7632,7 @@ See that /proc is mounted and /etc/passwd may be read. A file of the kernel's re
 
 ## system-monitor-process-unread
 
-**The System Monitor could not read a process's files.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0c7d37ebbe8e4e18b48329352ce50604`
+**The System Monitor could not read a process's files.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0c7d37ebbe8e4e18b48329352ce50604`
 
 ### What it says
 
@@ -7563,7 +7644,7 @@ Nothing, where the process is another account's: only its owner or the administr
 
 ## system-monitor-processes-omitted
 
-**The System Monitor lists fewer processes than run.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=786287fc7c16440eba70908130ccf2dd`
+**The System Monitor lists fewer processes than run.** · Said by `atomos-system-monitor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=786287fc7c16440eba70908130ccf2dd`
 
 ### What it says
 
@@ -7575,7 +7656,7 @@ Nothing, where the machine runs that many on purpose. Otherwise find what starts
 
 ## system-settings-not-shown
 
-**Settings could not show its window.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e61056673d494fb0accd5541f4d124ba`
+**Settings could not show its window.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e61056673d494fb0accd5541f4d124ba`
 
 ### What it says
 
@@ -7587,7 +7668,7 @@ The image lays the schemas with the app, so the image is damaged or incomplete: 
 
 ## system-settings-service-not-reached
 
-**A service a page of Settings shows could not be reached.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=814d321197ee47e2af1b4a55dcf6cdd8`
+**A service a page of Settings shows could not be reached.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=814d321197ee47e2af1b4a55dcf6cdd8`
 
 ### What it says
 
@@ -7599,7 +7680,7 @@ Where the service refuses the account, nothing: the setting is not the person's 
 
 ## system-settings-layouts-not-read
 
-**XKB's list of keyboard layouts could not be read.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a88b1ab92d6947e7845a9837db667b5e`
+**XKB's list of keyboard layouts could not be read.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a88b1ab92d6947e7845a9837db667b5e`
 
 ### What it says
 
@@ -7611,7 +7692,7 @@ The image lays the list with xkb-data, so the image is damaged: update it, or in
 
 ## system-settings-picture-not-read
 
-**The person's picture could not be read.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9939aff9b31542078e34385ff73f57d6`
+**The person's picture could not be read.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9939aff9b31542078e34385ff73f57d6`
 
 ### What it says
 
@@ -7623,7 +7704,7 @@ Choose the picture again, as a PNG or a JPEG of a reasonable size.
 
 ## system-settings-change-refused
 
-**A change made in Settings was refused.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5257725e147d48e6afd89df23b1aa4c4`
+**A change made in Settings was refused.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5257725e147d48e6afd89df23b1aa4c4`
 
 ### What it says
 
@@ -7635,7 +7716,7 @@ Where the service says the person may not, nothing: the setting is not theirs to
 
 ## system-settings-level-not-followed
 
-**Settings could not follow a sound device's level.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2e84e05a37cb4a4faf34c31171cd193e`
+**Settings could not follow a sound device's level.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2e84e05a37cb4a4faf34c31171cd193e`
 
 ### What it says
 
@@ -7647,7 +7728,7 @@ See whether the sound server runs and read its entries; open the page again once
 
 ## system-settings-level-followed
 
-**Settings follows a sound device's level.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ccd3397be0884ee88343acf35a6374d7`
+**Settings follows a sound device's level.** · Said by `atomos-system-settings` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=ccd3397be0884ee88343acf35a6374d7`
 
 ### What it says
 
@@ -7659,7 +7740,7 @@ Nothing: the entry records what the page shows.
 
 ## system-settings-speaker-test-not-played
 
-**The speaker test's sound could not be played.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ba419ef201745929c5ed6263d964c15`
+**The speaker test's sound could not be played.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9ba419ef201745929c5ed6263d964c15`
 
 ### What it says
 
@@ -7671,7 +7752,7 @@ See whether the sound server runs and the output is the one meant; then press th
 
 ## system-settings-speaker-test-played
 
-**The speaker test's sound played.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8fc9643814a943dc988ead9527233db6`
+**The speaker test's sound played.** · Said by `atomos-system-settings` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=8fc9643814a943dc988ead9527233db6`
 
 ### What it says
 
@@ -7683,7 +7764,7 @@ Nothing: the entry records what the page did.
 
 ## system-settings-panel-unknown
 
-**A page of Settings was asked for that it has not.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a473bef034a945589182eb94c142a6b4`
+**A page of Settings was asked for that it has not.** · Said by `atomos-system-settings` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a473bef034a945589182eb94c142a6b4`
 
 ### What it says
 
@@ -7695,7 +7776,7 @@ Nothing, where an older search result was activated. Where it repeats, the shell
 
 ## text-editor-document-not-read
 
-**A document could not be read into the Text Editor.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=78a1cb695a524f3d842339b7abcee0e9`
+**A document could not be read into the Text Editor.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=78a1cb695a524f3d842339b7abcee0e9`
 
 ### What it says
 
@@ -7707,7 +7788,7 @@ Where the file may not be read, see to its permissions; where its bytes are not 
 
 ## text-editor-document-not-saved
 
-**A document of the Text Editor could not be saved.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=45b0299102e243aa8a649763a877c08c`
+**A document of the Text Editor could not be saved.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=45b0299102e243aa8a649763a877c08c`
 
 ### What it says
 
@@ -7719,7 +7800,7 @@ See whether the file's folder may be written and its disk has room, then save ag
 
 ## text-editor-document-not-printed
 
-**A document of the Text Editor could not be printed.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e46df51398554a9580a1228e20b2b2b1`
+**A document of the Text Editor could not be printed.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e46df51398554a9580a1228e20b2b2b1`
 
 ### What it says
 
@@ -7731,7 +7812,7 @@ Read the cause: where the printer could not be reached, read the print service's
 
 ## text-editor-draft-not-written
 
-**A draft of the Text Editor could not be written.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4f64b9fc490641afacf2f7f990cbf2a1`
+**A draft of the Text Editor could not be written.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4f64b9fc490641afacf2f7f990cbf2a1`
 
 ### What it says
 
@@ -7743,7 +7824,7 @@ See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk
 
 ## text-editor-draft-not-deleted
 
-**A draft of the Text Editor could not be deleted.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3bb4e5a6a7bf4b659b5bf8e4c9dcb2ba`
+**A draft of the Text Editor could not be deleted.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3bb4e5a6a7bf4b659b5bf8e4c9dcb2ba`
 
 ### What it says
 
@@ -7755,7 +7836,7 @@ Nothing, where it happens once. Where it stays, see whether ~/.local/share/de.ts
 
 ## text-editor-draft-not-listed
 
-**A draft is not listed in the Text Editor's session.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a4569b691784f419a7d71c356fe18e9`
+**A draft is not listed in the Text Editor's session.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3a4569b691784f419a7d71c356fe18e9`
 
 ### What it says
 
@@ -7767,7 +7848,7 @@ Save or close documents with changes not saved, or delete drafts no longer neede
 
 ## text-editor-session-not-read
 
-**The Text Editor's session could not be read.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d67aaab27ef34b60aa4b69cef4304a66`
+**The Text Editor's session could not be read.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d67aaab27ef34b60aa4b69cef4304a66`
 
 ### What it says
 
@@ -7779,7 +7860,7 @@ Nothing is lost that the drafts directory holds. Where the entry names a cause o
 
 ## text-editor-session-not-set-aside
 
-**The Text Editor's refused session could not be set aside.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8d8d058495a44300b925b497fc5aa87e`
+**The Text Editor's refused session could not be set aside.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8d8d058495a44300b925b497fc5aa87e`
 
 ### What it says
 
@@ -7791,7 +7872,7 @@ See whether ~/.local/share/de.ts13.atomos.TextEditor may be written; move sessio
 
 ## text-editor-session-not-written
 
-**The Text Editor's session could not be written.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=471f1636fe0e415fbe70c17ec340125e`
+**The Text Editor's session could not be written.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=471f1636fe0e415fbe70c17ec340125e`
 
 ### What it says
 
@@ -7803,7 +7884,7 @@ See whether ~/.local/share/de.ts13.atomos.TextEditor may be written and its disk
 
 ## text-editor-ignore-rules-not-read
 
-**A .gitignore file was not taken by the Text Editor's folder pane.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3b5ad715d92b49749dc4fe78607c088e`
+**A .gitignore file was not taken by the Text Editor's folder pane.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3b5ad715d92b49749dc4fe78607c088e`
 
 ### What it says
 
@@ -7815,7 +7896,7 @@ Nothing, where the folder is shown as it is. A .gitignore Git itself reads and t
 
 ## text-editor-editorconfig-not-read
 
-**An .editorconfig file was not taken by the Text Editor.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b135cbbf9b004ca5a8a60df15990f39f`
+**An .editorconfig file was not taken by the Text Editor.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b135cbbf9b004ca5a8a60df15990f39f`
 
 ### What it says
 
@@ -7827,7 +7908,7 @@ Where the file may not be read, see to its permissions; a file EditorConfig's ow
 
 ## text-editor-folder-not-shown
 
-**The Text Editor could not show a folder in Files.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=09fbfbcf8a224da0aff418ab11ff1f23`
+**The Text Editor could not show a folder in Files.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=09fbfbcf8a224da0aff418ab11ff1f23`
 
 ### What it says
 
@@ -7839,7 +7920,7 @@ Read the file manager's entries (atomos-files): it may not start, or not serve t
 
 ## text-editor-font-not-chosen
 
-**The Text Editor's font dialog failed.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8a2f8aac5303456da00488baa7367713`
+**The Text Editor's font dialog failed.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8a2f8aac5303456da00488baa7367713`
 
 ### What it says
 
@@ -7851,7 +7932,7 @@ Choose the font again. Where it fails again, report the entry as a defect of ato
 
 ## text-editor-replacement-refused
 
-**The Text Editor could not replace a match.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9e7b6c10a34746c7870562d23fdbcffc`
+**The Text Editor could not replace a match.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9e7b6c10a34746c7870562d23fdbcffc`
 
 ### What it says
 
@@ -7863,7 +7944,7 @@ Mend the replacement -- a \1 names the expression's first group -- and replace a
 
 ## text-editor-privacy-settings-unread
 
-**The Text Editor could not open the desktop's privacy settings.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb8e2263dddb49f49e03a9983434647a`
+**The Text Editor could not open the desktop's privacy settings.** · Said by `atomos-text-editor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=bb8e2263dddb49f49e03a9983434647a`
 
 ### What it says
 
@@ -7875,7 +7956,7 @@ An image of the desktop installs the schema: where it is missing, update the ima
 
 ## clock-stepped
 
-**The clock was stepped.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=72f34bad63394be6bb7de4656310e479`
+**The clock was stepped.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=72f34bad63394be6bb7de4656310e479`
 
 ### What it says
 
@@ -7887,7 +7968,7 @@ Nothing: a machine whose clock started wrong -- a dead battery, a clock raised o
 
 ## clock-status-set
 
-**The clock's status was set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c00cc4501fdd43929ad68dcd51fadcdc`
+**The clock's status was set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=c00cc4501fdd43929ad68dcd51fadcdc`
 
 ### What it says
 
@@ -7899,7 +7980,7 @@ Nothing. A clock said unsynchronised again and again lost the servers that agree
 
 ## clock-raised
 
-**The clock was raised to the time saved.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8e2fa890f82d4b319ae2500ac319ea8f`
+**The clock was raised to the time saved.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=8e2fa890f82d4b319ae2500ac319ea8f`
 
 ### What it says
 
@@ -7911,7 +7992,7 @@ Nothing: the machine's clock did not keep time while it was off, and the next st
 
 ## clock-step-refused
 
-**A step of the clock was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fe3473f178144655a98ee89ddc38d1ff`
+**A step of the clock was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=fe3473f178144655a98ee89ddc38d1ff`
 
 ### What it says
 
@@ -7923,7 +8004,7 @@ A step refused after the clock was set is the steerer holding its bound (decisio
 
 ## clock-change-refused
 
-**A change of the clock was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=85939d64997b4c02bb7c7f5c6e6af1f8`
+**A change of the clock was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=85939d64997b4c02bb7c7f5c6e6af1f8`
 
 ### What it says
 
@@ -7935,7 +8016,7 @@ Nothing, where it stays one: the controller's next word asks again. Where it rep
 
 ## steering-request-failed
 
-**A request to the steerer could not be read or answered.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b6449f08fa1a4d8689686ebc10c22030`
+**A request to the steerer could not be read or answered.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b6449f08fa1a4d8689686ebc10c22030`
 
 ### What it says
 
@@ -7947,7 +8028,7 @@ Nothing, where it stays one: the synchronising process was stopped while it aske
 
 ## steering-peer-refused
 
-**A connection to the steerer from another user was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7861a699ef37482c9f5f7d1b4a0a3c6a`
+**A connection to the steerer from another user was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7861a699ef37482c9f5f7d1b4a0a3c6a`
 
 ### What it says
 
@@ -7959,7 +8040,7 @@ Find which process of that user connected, and why: no program of atomos does.
 
 ## steerer-unanswered
 
-**The steerer did not answer a change of the clock.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b2b3cbad914345d29d37db3be087c339`
+**The steerer did not answer a change of the clock.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b2b3cbad914345d29d37db3be087c339`
 
 ### What it says
 
@@ -7971,7 +8052,7 @@ See whether atomos-time-steer.service runs and what it said: systemctl status at
 
 ## steerer-not-asked
 
-**A change of the clock could not be asked of the steerer.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=18bd4ecf86cd4bc88658e8720b168606`
+**A change of the clock could not be asked of the steerer.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=18bd4ecf86cd4bc88658e8720b168606`
 
 ### What it says
 
@@ -7983,7 +8064,7 @@ See whether atomos-time-steer.service runs and what it said: systemctl status at
 
 ## time-configuration-unreadable
 
-**The time service's configuration could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=16e6b9e54abb4028abdfd02248597fc4`
+**The time service's configuration could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=16e6b9e54abb4028abdfd02248597fc4`
 
 ### What it says
 
@@ -7995,7 +8076,7 @@ The build writes both files: a machine whose files are not as its build wrote th
 
 ## time-configuration-checked
 
-**The time service's configuration was checked.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f886a1582cbc499492a755bcce06ad00`
+**The time service's configuration was checked.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=f886a1582cbc499492a755bcce06ad00`
 
 ### What it says
 
@@ -8007,7 +8088,7 @@ Nothing.
 
 ## time-service-not-started
 
-**A part of the time service could not start.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=08e1fdcb36cb4d46af7b53961c9942ca`
+**A part of the time service could not start.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=08e1fdcb36cb4d46af7b53961c9942ca`
 
 ### What it says
 
@@ -8019,7 +8100,7 @@ Read the unit's own entries and systemd's around it: a socket or a credential sy
 
 ## time-service-ended
 
-**A part of the time service ended on a failure.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a55066c8ed5455798eb33638f17f3fa`
+**A part of the time service ended on a failure.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3a55066c8ed5455798eb33638f17f3fa`
 
 ### What it says
 
@@ -8031,7 +8112,7 @@ systemd starts the server again (Restart=on-failure). The steerer starts once a 
 
 ## time-synchronisation-started
 
-**The clock is kept from its servers.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b27de7480b214a12b21e7149b946a96b`
+**The clock is kept from its servers.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=b27de7480b214a12b21e7149b946a96b`
 
 ### What it says
 
@@ -8043,7 +8124,7 @@ Nothing.
 
 ## clock-found-set
 
-**The clock was set before the time service started.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43da4663cf5148e09cff5545590adb19`
+**The clock was set before the time service started.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=43da4663cf5148e09cff5545590adb19`
 
 ### What it says
 
@@ -8055,7 +8136,7 @@ Nothing.
 
 ## nts-keys-agreed
 
-**Keys were agreed with a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=021282d74ac34177a0c26f63f1ff1186`
+**Keys were agreed with a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=021282d74ac34177a0c26f63f1ff1186`
 
 ### What it says
 
@@ -8067,7 +8148,7 @@ Nothing.
 
 ## nts-keys-not-agreed
 
-**No keys could be agreed with a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ea6f1eaeb5bf43fa8490e106af6a6fa4`
+**No keys could be agreed with a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ea6f1eaeb5bf43fa8490e106af6a6fa4`
 
 ### What it says
 
@@ -8079,7 +8160,7 @@ Where one server stays so, see that the machine reaches it on port 4460 and that
 
 ## nts-keys-agreed-again
 
-**Keys are agreed with a time server again.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2b48ad8e272b4f259ebc493276fbbdbb`
+**Keys are agreed with a time server again.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2b48ad8e272b4f259ebc493276fbbdbb`
 
 ### What it says
 
@@ -8091,7 +8172,7 @@ Nothing.
 
 ## server-certificate-provisional
 
-**A time server's certificate was judged before the clock is set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=930420a10aaf49de842daed633154b36`
+**A time server's certificate was judged before the clock is set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=930420a10aaf49de842daed633154b36`
 
 ### What it says
 
@@ -8103,7 +8184,7 @@ Nothing.
 
 ## server-certificate-lapsed
 
-**A time server's certificate ended before the clock's time.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d2b35e851d78435cb45d6201cac5c9c4`
+**A time server's certificate ended before the clock's time.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d2b35e851d78435cb45d6201cac5c9c4`
 
 ### What it says
 
@@ -8115,7 +8196,7 @@ Where the clock is right, the server's certificate has expired: its operator ren
 
 ## time-server-refused-client
 
-**A time server refused this machine.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ec3e00c3672a452db005bbc0d596d06d`
+**A time server refused this machine.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ec3e00c3672a452db005bbc0d596d06d`
 
 ### What it says
 
@@ -8127,7 +8208,7 @@ A server that refuses again and again does not serve this machine: name another 
 
 ## time-server-loop
 
-**A time server takes its time from this machine.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=88a4c80a5397420bb3d9b68b88bbc0b1`
+**A time server takes its time from this machine.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=88a4c80a5397420bb3d9b68b88bbc0b1`
 
 ### What it says
 
@@ -8139,7 +8220,7 @@ Name the server only one way round: a machine this one serves is no server of it
 
 ## time-request-failed
 
-**No request could be made of a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4c8baa55c9264f93b21d33f7048d5424`
+**No request could be made of a time server.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4c8baa55c9264f93b21d33f7048d5424`
 
 ### What it says
 
@@ -8151,7 +8232,7 @@ Nothing, where it stays one. Where it repeats, the machine's randomness or its c
 
 ## time-sockets-unpolled
 
-**The time servers' sockets could not be waited on.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=867f06c553c24a76b200f27c6a6d9fd5`
+**The time servers' sockets could not be waited on.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=867f06c553c24a76b200f27c6a6d9fd5`
 
 ### What it says
 
@@ -8163,7 +8244,7 @@ Nothing, where it stays one; where it repeats, the machine is out of memory.
 
 ## hypervisor-clock-unread
 
-**The hypervisor's clock could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=854af6250b284a45a3275c6a3cf36da3`
+**The hypervisor's clock could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=854af6250b284a45a3275c6a3cf36da3`
 
 ### What it says
 
@@ -8175,7 +8256,7 @@ Where the hypervisor offers no such clock, build the image without it; where it 
 
 ## hypervisor-clock-awaited
 
-**The hypervisor's clock is awaited.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5c4dcf059cb649c6a06d35ef70c640d1`
+**The hypervisor's clock is awaited.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=5c4dcf059cb649c6a06d35ef70c640d1`
 
 ### What it says
 
@@ -8187,7 +8268,7 @@ Nothing, where the clock is named soon after the boot. A wait that never ends is
 
 ## time-server-silent
 
-**A time server's last request had no answer.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b488eaedf9b5438b952ee958f5a659ac`
+**A time server's last request had no answer.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b488eaedf9b5438b952ee958f5a659ac`
 
 ### What it says
 
@@ -8199,7 +8280,7 @@ Nothing, where the server answers again. A server silent for long is unreachable
 
 ## time-status-unwritten
 
-**The time service's status could not be written.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0ae5199792b6436db29db063c43495bc`
+**The time service's status could not be written.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0ae5199792b6436db29db063c43495bc`
 
 ### What it says
 
@@ -8211,7 +8292,7 @@ Nothing, where it stays one; where it repeats, see why its runtime directory tak
 
 ## time-status-unreadable
 
-**The time service's status could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f338b3031be4e97b37da360d445bdf0`
+**The time service's status could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1f338b3031be4e97b37da360d445bdf0`
 
 ### What it says
 
@@ -8223,7 +8304,7 @@ See whether atomos-time.service runs: it writes the record as it starts and afte
 
 ## saved-time-failed
 
-**The time saved for the next boot could not be read or saved.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=dbd15d803ab24000963640c16fe1d9a3`
+**The time saved for the next boot could not be read or saved.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=dbd15d803ab24000963640c16fe1d9a3`
 
 ### What it says
 
@@ -8235,7 +8316,7 @@ See why /var/lib/systemd/timesync/clock cannot be read or written: it is a file 
 
 ## clock-synchronised
 
-**The clock is synchronised.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1100841ec1ab4ed897364bf63d96401e`
+**The clock is synchronised.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1100841ec1ab4ed897364bf63d96401e`
 
 ### What it says
 
@@ -8247,7 +8328,7 @@ Nothing.
 
 ## clock-not-synchronised
 
-**The clock is not synchronised yet.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2d518e514d92441a93b0cc213e9cf7c2`
+**The clock is not synchronised yet.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2d518e514d92441a93b0cc213e9cf7c2`
 
 ### What it says
 
@@ -8259,7 +8340,7 @@ Nothing.
 
 ## clock-state-unreadable
 
-**The kernel would not say how the clock stands.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a550a85937d44ec0ac0d426f11803068`
+**The kernel would not say how the clock stands.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a550a85937d44ec0ac0d426f11803068`
 
 ### What it says
 
@@ -8271,7 +8352,7 @@ Report it: the kernel answers these on every machine atomos runs on, so a refusa
 
 ## clock-changes-unwatched
 
-**The clock's changes could not be waited for.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5db0a645ead44a9a875ab70bb2d0749d`
+**The clock's changes could not be waited for.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5db0a645ead44a9a875ab70bb2d0749d`
 
 ### What it says
 
@@ -8283,7 +8364,7 @@ Report it, with the error the entry says.
 
 ## journal-file-removed
 
-**A file of the journal past its days was removed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8df5c043400e43caa21aa564ad6b2cd0`
+**A file of the journal past its days was removed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8df5c043400e43caa21aa564ad6b2cd0`
 
 ### What it says
 
@@ -8295,7 +8376,7 @@ Nothing.
 
 ## journal-file-not-removed
 
-**A file of the journal past its days could not be removed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=35000ad20da445baac6f9fb7c6af18f7`
+**A file of the journal past its days could not be removed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=35000ad20da445baac6f9fb7c6af18f7`
 
 ### What it says
 
@@ -8307,7 +8388,7 @@ See why the file cannot be removed: the retention runs as root, with the journal
 
 ## journal-files-held
 
-**Files of the journal past their days are kept.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=58aab82b55494c9096577a3ac49294fb`
+**Files of the journal past their days are kept.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=58aab82b55494c9096577a3ac49294fb`
 
 ### What it says
 
@@ -8319,7 +8400,7 @@ What the entry says to do. journald's own share of the disk removes the oldest o
 
 ## journal-retention-deferred
 
-**The journal is not judged by the clock in this run.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3a56f0e2ca3a4a6a864c84494d060798`
+**The journal is not judged by the clock in this run.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=3a56f0e2ca3a4a6a864c84494d060798`
 
 ### What it says
 
@@ -8331,7 +8412,7 @@ Nothing.
 
 ## running-boot-clock-set
 
-**The running boot's clock was set by the time service.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1a84c795cfad4a5e97e66e774c4a1ca0`
+**The running boot's clock was set by the time service.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=1a84c795cfad4a5e97e66e774c4a1ca0`
 
 ### What it says
 
@@ -8343,7 +8424,7 @@ Nothing.
 
 ## running-boot-undated
 
-**The running boot's clock is not recorded set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=db95127226c84696a0d5fe63a9a4b95b`
+**The running boot's clock is not recorded set.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=db95127226c84696a0d5fe63a9a4b95b`
 
 ### What it says
 
@@ -8355,7 +8436,7 @@ Nothing at the notice level, until the clock is set. At the warning level, see w
 
 ## journal-unread
 
-**A part of the journal could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4da7dc41821e411fbc4c825c836e7aec`
+**A part of the journal could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4da7dc41821e411fbc4c825c836e7aec`
 
 ### What it says
 
@@ -8367,7 +8448,7 @@ A damaged file is journald's to set aside; one that cannot be opened, see its pe
 
 ## machine-id-unreadable
 
-**The machine's ID could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c191de43456147b8b14b2ce54f653987`
+**The machine's ID could not be read.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c191de43456147b8b14b2ce54f653987`
 
 ### What it says
 
@@ -8379,7 +8460,7 @@ Every machine has its ID from its first boot: see why the file cannot be read.
 
 ## time-serving-started
 
-**The clock is served to the networks.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3be09c6e8b5c47b1a2a0ee991ad0e241`
+**The clock is served to the networks.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=3be09c6e8b5c47b1a2a0ee991ad0e241`
 
 ### What it says
 
@@ -8391,7 +8472,7 @@ Nothing.
 
 ## ntp-datagram-dropped
 
-**A datagram that is no NTP request was dropped.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d96cbfab88e04475a44c088761ae89fd`
+**A datagram that is no NTP request was dropped.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d96cbfab88e04475a44c088761ae89fd`
 
 ### What it says
 
@@ -8403,7 +8484,7 @@ Nothing: what the network sends is its own.
 
 ## nts-request-refused
 
-**A request over NTS was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7795d04a01884930b953b2f816f98d8b`
+**A request over NTS was refused.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7795d04a01884930b953b2f816f98d8b`
 
 ### What it says
 
@@ -8415,7 +8496,7 @@ Nothing: a client whose cookies outlived the server's keys agrees new ones by it
 
 ## nts-key-exchange-refused
 
-**An NTS key exchange was refused or failed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ad6eee15cdbb404c8a1cf6d3b2e7a929`
+**An NTS key exchange was refused or failed.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ad6eee15cdbb404c8a1cf6d3b2e7a929`
 
 ### What it says
 
@@ -8427,7 +8508,7 @@ Nothing, where it is a client's own: a client that fails every time speaks no NT
 
 ## nts-key-exchange-turned-away
 
-**An NTS key exchange was closed at once.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bc1b5671db9a4667bec8436d4b571fa8`
+**An NTS key exchange was closed at once.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=bc1b5671db9a4667bec8436d4b571fa8`
 
 ### What it says
 
@@ -8439,7 +8520,7 @@ Where it lasts, many clients agree keys at once, or one address holds its connec
 
 ## nts-connection-not-accepted
 
-**A connection for an NTS key exchange could not be accepted.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=76b1a065b918402ab81dfa105fa4e180`
+**A connection for an NTS key exchange could not be accepted.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=76b1a065b918402ab81dfa105fa4e180`
 
 ### What it says
 
@@ -8451,7 +8532,7 @@ Where it lasts, see what holds the server's descriptors or the machine's memory.
 
 ## ntp-answer-unsent
 
-**An answer to an NTP request could not be sent.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=47fa323b7d7843e397db937badee5f96`
+**An answer to an NTP request could not be sent.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=47fa323b7d7843e397db937badee5f96`
 
 ### What it says
 
@@ -8463,7 +8544,7 @@ Nothing, where it stays one; where it lasts, see the firewall and the route to t
 
 ## nts-cookie-keys-rotated
 
-**The keys NTS cookies are sealed under were turned over.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=70f1ed1b1c2945909a4cac16365ce83a`
+**The keys NTS cookies are sealed under were turned over.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=70f1ed1b1c2945909a4cac16365ce83a`
 
 ### What it says
 
@@ -8475,7 +8556,7 @@ Nothing.
 
 ## nts-cookie-keys-not-rotated
 
-**The keys NTS cookies are sealed under could not be turned over.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=bb2ad760caab45e3b8d58fa83064c6fb`
+**The keys NTS cookies are sealed under could not be turned over.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=bb2ad760caab45e3b8d58fa83064c6fb`
 
 ### What it says
 
@@ -8487,7 +8568,7 @@ Where it lasts, the machine's randomness fails: report it with the entry.
 
 ## steerer-account-unread
 
-**The steerer's account could not be read, and the journal was not judged.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=eb09b997a31f481aba7194efecb79003`
+**The steerer's account could not be read, and the journal was not judged.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=eb09b997a31f481aba7194efecb79003`
 
 ### What it says
 
@@ -8499,7 +8580,7 @@ The steerer's account is the image's: install the image as its build made it, or
 
 ## time-routes-unheard
 
-**The kernel's routes are heard no more, so servers wait their full waits.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a564f41975f945dbb474459b9577c2c1`
+**The kernel's routes are heard no more, so servers wait their full waits.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a564f41975f945dbb474459b9577c2c1`
 
 ### What it says
 
@@ -8511,7 +8592,7 @@ Nothing is lost but the speed of the first synchronisation after a network comes
 
 ## time-servers-asked-again
 
-**A route was made, and the servers waiting are asked again at once.** · Said by `atomos-time` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=608fe72ace0649439ea403dfedf62517`
+**A route was made, and the servers waiting are asked again at once.** · Said by `atomos-time` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=608fe72ace0649439ea403dfedf62517`
 
 ### What it says
 
@@ -8523,7 +8604,7 @@ Nothing.
 
 ## update-mode-unknown
 
-**The updater was started in no mode it has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b41815acf0d493fb0c84d675022ba7b`
+**The updater was started in no mode it has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=1b41815acf0d493fb0c84d675022ba7b`
 
 ### What it says
 
@@ -8535,7 +8616,7 @@ Start it as the entry says. Where a unit of atomos's started it so, the image an
 
 ## update-answer-not-written
 
-**The updater's answer could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c122013524f549ebbe9ce74ff286e443`
+**The updater's answer could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c122013524f549ebbe9ce74ff286e443`
 
 ### What it says
 
@@ -8547,7 +8628,7 @@ At the warning level nothing: the command that asked says the connection was cut
 
 ## update-connection-unusable
 
-**A push's connection could not be held.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2478fd0d27a24b1a831f02263fb3e47b`
+**A push's connection could not be held.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2478fd0d27a24b1a831f02263fb3e47b`
 
 ### What it says
 
@@ -8559,7 +8640,7 @@ Where the process ran out of descriptors, see what holds them; a program started
 
 ## hardware-unrecorded
 
-**The machine's hardware is not on record for the writer.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0d8840383c2b4f5492905973e211a4de`
+**The machine's hardware is not on record for the writer.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the hardware · `MESSAGE_ID=0d8840383c2b4f5492905973e211a4de`
 
 ### What it says
 
@@ -8571,7 +8652,7 @@ See the unit atomos-update-hardware.service and `atomos doctor` on the machine, 
 
 ## hardware-recorded
 
-**The machine's hardware is recorded for the writer.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b01c1cd2084c460eb1e9e54ec84494fe`
+**The machine's hardware is recorded for the writer.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=b01c1cd2084c460eb1e9e54ec84494fe`
 
 ### What it says
 
@@ -8583,7 +8664,7 @@ Nothing.
 
 ## secure-boot-off
 
-**Secure Boot is not enforced by the firmware.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2ca2d309854a4d2ea16787c312f1fe8e`
+**Secure Boot is not enforced by the firmware.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2ca2d309854a4d2ea16787c312f1fe8e`
 
 The build says the same state as the finding [`secure-boot-not-enforced`](../secure-boot-not-enforced.md).
 
@@ -8597,7 +8678,7 @@ Turn Secure Boot on in the firmware's setup, with the platform key enrolled.
 
 ## hardware-below-floor
 
-**The machine is short of the floor its configuration holds it to.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d64fb2ae682b4e02b15d81c840b2df11`
+**The machine is short of the floor its configuration holds it to.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the hardware · `MESSAGE_ID=d64fb2ae682b4e02b15d81c840b2df11`
 
 The build says the same state as the finding [`below-image-minimum`](../below-image-minimum.md).
 
@@ -8611,7 +8692,7 @@ Give the machine what it lacks, or run what it carries on another machine. Where
 
 ## update-recommends-more
 
-**An update recommends more than the machine has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d6557eefc97f41e7b17e1eda1357cc9c`
+**An update recommends more than the machine has.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the hardware · `MESSAGE_ID=d6557eefc97f41e7b17e1eda1357cc9c`
 
 ### What it says
 
@@ -8623,7 +8704,7 @@ Give the machine what the version recommends, or acknowledge the finding of that
 
 ## hardware-floor-unread
 
-**The floor the image carries could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c86a2a404c774caf82a20fc6bfba6b79`
+**The floor the image carries could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the hardware · `MESSAGE_ID=c86a2a404c774caf82a20fc6bfba6b79`
 
 ### What it says
 
@@ -8635,7 +8716,7 @@ The floor is signed with the image, so a floor that does not read is a fault of 
 
 ## restart-reasons-not-cleared
 
-**An earlier reason to start the machine again was not taken away.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a32fa824217645d3b153e6d4333c9595`
+**An earlier reason to start the machine again was not taken away.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a32fa824217645d3b153e6d4333c9595`
 
 ### What it says
 
@@ -8647,7 +8728,7 @@ See why /run/atomos-update-restart cannot be written; the unit that starts the m
 
 ## restart-reason-not-left
 
-**The machine is not started again.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=32b863f445804e64bf064b5fa106a389`
+**The machine is not started again.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=32b863f445804e64bf064b5fa106a389`
 
 ### What it says
 
@@ -8659,7 +8740,7 @@ See why /run/atomos-update-restart cannot be written, and start the machine agai
 
 ## trial-fall-back
 
-**A version on trial did not complete its boot.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1456637ab9f541139f9fbfc49ab033c5`
+**A version on trial did not complete its boot.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1456637ab9f541139f9fbfc49ab033c5`
 
 ### What it says
 
@@ -8671,7 +8752,7 @@ Read the entries of this boot before this one: the failed unit says why the vers
 
 ## trial-no-try-left
 
-**No version on the ESP has a try left.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=095091cb3eb04b53a7aca53d682a6bca`
+**No version on the ESP has a try left.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=095091cb3eb04b53a7aca53d682a6bca`
 
 ### What it says
 
@@ -8683,7 +8764,7 @@ A person decides: read why the boots failed, then choose a version from the boot
 
 ## trial-undecided
 
-**Whether the machine starts again is not decided.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f1743c146cef47db91c31486ed964025`
+**Whether the machine starts again is not decided.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f1743c146cef47db91c31486ed964025`
 
 ### What it says
 
@@ -8695,7 +8776,7 @@ See why the ESP or the firmware's variables do not read: the unit decides again 
 
 ## marked-good-unknown
 
-**Whether the version that runs is marked good is not known.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a3b3038c77184d6fb9136fbe5645969a`
+**Whether the version that runs is marked good is not known.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a3b3038c77184d6fb9136fbe5645969a`
 
 ### What it says
 
@@ -8707,7 +8788,7 @@ Mend what the entry names; the raise runs again at the next start.
 
 ## clock-state-unread
 
-**Whether the clock is set could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=240e447cb3984c20bf31200530282b13`
+**Whether the clock is set could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=240e447cb3984c20bf31200530282b13`
 
 ### What it says
 
@@ -8719,7 +8800,7 @@ See whether the unit's confinement grants reading the clock; it is a fault of th
 
 ## minimum-unread
 
-**The minimum version could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8cfd93f012254725aace458b77999e04`
+**The minimum version could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=8cfd93f012254725aace458b77999e04`
 
 ### What it says
 
@@ -8731,7 +8812,7 @@ Mend what the entry names -- the TPM out of reach, its owner authorization set b
 
 ## minimum-in-force
 
-**The version that runs is held to the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4dee7fa4e23d42acb3ac07506d9f7c0e`
+**The version that runs is held to the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4dee7fa4e23d42acb3ac07506d9f7c0e`
 
 ### What it says
 
@@ -8743,7 +8824,7 @@ Nothing.
 
 ## minimum-ahead-of-clock
 
-**The minimum version is ahead of the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1c8dc0a7edcc4068a69659dd5d49508f`
+**The minimum version is ahead of the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=1c8dc0a7edcc4068a69659dd5d49508f`
 
 ### What it says
 
@@ -8755,7 +8836,7 @@ Find what counted the TPM's counter ahead. Nothing lowers it: wait for its day, 
 
 ## minimum-raised
 
-**The minimum version is raised.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d500d8e7c7734d19bf538ad6c3c0c134`
+**The minimum version is raised.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d500d8e7c7734d19bf538ad6c3c0c134`
 
 ### What it says
 
@@ -8767,7 +8848,7 @@ Nothing.
 
 ## version-below-minimum
 
-**The version that runs is below the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=cdec99d93ceb4553b3d9a824247c3c54`
+**The version that runs is below the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=cdec99d93ceb4553b3d9a824247c3c54`
 
 ### What it says
 
@@ -8779,7 +8860,7 @@ Start a version of the minimum's day or later. Where the clock was not set, see 
 
 ## version-below-last-marked-good
 
-**The version that runs is below the last version marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=89866f2b681c4033aa759b455e021e1a`
+**The version that runs is below the last version marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=89866f2b681c4033aa759b455e021e1a`
 
 ### What it says
 
@@ -8791,7 +8872,7 @@ Start the version recorded or a later one. Where the record was taken away, the 
 
 ## version-undated
 
-**The version that runs is of no day the minimum takes.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=65ec10bb79124c1c88f9a39ddd9c2398`
+**The version that runs is of no day the minimum takes.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=65ec10bb79124c1c88f9a39ddd9c2398`
 
 ### What it says
 
@@ -8803,7 +8884,7 @@ Start a version a build named; set the build host's clock and build again where 
 
 ## admitted-by-its-moment
 
-**The version that runs passes by its own moment.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b56876ba9fc54def83fa9f933125b665`
+**The version that runs passes by its own moment.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b56876ba9fc54def83fa9f933125b665`
 
 ### What it says
 
@@ -8815,7 +8896,7 @@ Nothing, once the version is marked good; see the record's cause where it was ta
 
 ## marked-good-record-unread
 
-**The record of the last version marked good could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=664f071c20d14e5ba458dc9408a2c19e`
+**The record of the last version marked good could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=664f071c20d14e5ba458dc9408a2c19e`
 
 ### What it says
 
@@ -8827,7 +8908,7 @@ See whether another program's index is at the record's handle, or the TPM refuse
 
 ## marked-good-recorded
 
-**The version that runs is recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=103e4d834c8b478fab2b7d8629d68bf4`
+**The version that runs is recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=103e4d834c8b478fab2b7d8629d68bf4`
 
 ### What it says
 
@@ -8839,7 +8920,7 @@ Nothing.
 
 ## marked-good-asked
 
-**The version that runs is to be recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a4ff3e6d45684ae88dcdf3247c102108`
+**The version that runs is to be recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=a4ff3e6d45684ae88dcdf3247c102108`
 
 ### What it says
 
@@ -8851,7 +8932,7 @@ Nothing.
 
 ## marked-good-not-recorded
 
-**The version that runs is not recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b6d76b4b42af4208b7074c4d2b28cb92`
+**The version that runs is not recorded as the last marked good.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=b6d76b4b42af4208b7074c4d2b28cb92`
 
 ### What it says
 
@@ -8863,7 +8944,7 @@ Mend what the entry names; the next start marked good records it.
 
 ## brake-unread
 
-**What the velocity brake counts could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6e21eb1497594e499146fabd4e332482`
+**What the velocity brake counts could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=6e21eb1497594e499146fabd4e332482`
 
 ### What it says
 
@@ -8875,7 +8956,7 @@ Mend what the entry names; the writer puts a ledger that does not read aside at 
 
 ## brake-ledger-put-aside
 
-**The velocity brake's ledger was put aside.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=91065583789c43908fed98ce0c2f7df3`
+**The velocity brake's ledger was put aside.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=91065583789c43908fed98ce0c2f7df3`
 
 ### What it says
 
@@ -8887,7 +8968,7 @@ Approve what is to pass within the day with `atomos approve`, and find what chan
 
 ## brake-epoch-begun
 
-**The velocity brake begins an epoch.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=439e979e02a84d94a5ecea9f32cff1ce`
+**The velocity brake begins an epoch.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=439e979e02a84d94a5ecea9f32cff1ce`
 
 ### What it says
 
@@ -8899,7 +8980,7 @@ Approve what is to pass within the day with `atomos approve`, and find the cause
 
 ## brake-boot-unsensed
 
-**The velocity brake counts without the TPM's clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=281fb8a46bc944cda5b1c86bbe3c9ac5`
+**The velocity brake counts without the TPM's clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=281fb8a46bc944cda5b1c86bbe3c9ac5`
 
 ### What it says
 
@@ -8911,7 +8992,7 @@ See the unit that reads them before the writer, and the TPM's state.
 
 ## brake-ledger-unanchored
 
-**The velocity brake's ledger is not held to its anchor.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a3e80e2e35f410fa1ad3a80a5461c21`
+**The velocity brake's ledger is not held to its anchor.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=2a3e80e2e35f410fa1ad3a80a5461c21`
 
 ### What it says
 
@@ -8923,7 +9004,7 @@ See the brake's unit and the TPM's state; the next pass reads the anchor again.
 
 ## brake-passed-approved
 
-**An update passes the velocity brake approved.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b14c01c2c504cadae51283110c33040`
+**An update passes the velocity brake approved.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=4b14c01c2c504cadae51283110c33040`
 
 ### What it says
 
@@ -8935,7 +9016,7 @@ Nothing, where the approvers named meant it.
 
 ## recovery-key-approved
 
-**The recovery key approved an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=540ea79a86ab49beb711a3270fb864da`
+**The recovery key approved an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=540ea79a86ab49beb711a3270fb864da`
 
 ### What it says
 
@@ -8947,7 +9028,7 @@ Confirm with every administrator that the use was meant; where it was not, the p
 
 ## brake-half-limit
 
-**An update reaches half a limit of the velocity brake.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=035c81d133e2402a8fb9b94eac05d230`
+**An update reaches half a limit of the velocity brake.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=035c81d133e2402a8fb9b94eac05d230`
 
 ### What it says
 
@@ -8959,7 +9040,7 @@ Nothing, where the acts were meant; plan known bulk work as an approved plan.
 
 ## brake-blocked
 
-**The velocity brake blocks an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c720114562c94f4eaa5e876fc3dba2f1`
+**The velocity brake blocks an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=c720114562c94f4eaa5e876fc3dba2f1`
 
 ### What it says
 
@@ -8971,7 +9052,7 @@ Where the acts were meant, release them with `atomos approve` and the statement 
 
 ## brake-still-blocked
 
-**The velocity brake still blocks an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ce88898d096243d788daa726359cbf66`
+**The velocity brake still blocks an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=ce88898d096243d788daa726359cbf66`
 
 ### What it says
 
@@ -8983,7 +9064,7 @@ Where the acts were meant, release them with `atomos approve` and the statement 
 
 ## approval-not-releasing
 
-**An approval does not release an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=71294572161c4bd9a8c8c1e391f8ce25`
+**An approval does not release an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=71294572161c4bd9a8c8c1e391f8ce25`
 
 ### What it says
 
@@ -8995,7 +9076,7 @@ Have the approval signed as the brake's entry says, and push again.
 
 ## update-written
 
-**An update is written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ba3fc07ec93f4711b379102509d969fb`
+**An update is written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=ba3fc07ec93f4711b379102509d969fb`
 
 ### What it says
 
@@ -9007,7 +9088,7 @@ Nothing.
 
 ## esp-not-tidied
 
-**A file on the ESP was not taken away.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2b89cd38f2034dbf8624c7082fed81e0`
+**A file on the ESP was not taken away.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2b89cd38f2034dbf8624c7082fed81e0`
 
 ### What it says
 
@@ -9019,7 +9100,7 @@ See why the ESP refused; the next write tidies it again.
 
 ## update-signature-refused
 
-**An update is refused for its signature.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=24c94e0e9a464f04b3543b6374fe3f59`
+**An update is refused for its signature.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=24c94e0e9a464f04b3543b6374fe3f59`
 
 ### What it says
 
@@ -9031,7 +9112,7 @@ Publish the version with `atomos publish`, signed by an administrator the machin
 
 ## update-manifest-refused
 
-**An update is refused for its manifest.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=57443b8614954779818ed1ca31b8cc90`
+**An update is refused for its manifest.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=57443b8614954779818ed1ca31b8cc90`
 
 ### What it says
 
@@ -9043,7 +9124,7 @@ Publish the version again with `atomos publish` for this machine; set the build 
 
 ## update-below-minimum
 
-**An update is refused below the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5f25b4add4834e4f89f7f62bd43d0b32`
+**An update is refused below the minimum version.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5f25b4add4834e4f89f7f62bd43d0b32`
 
 ### What it says
 
@@ -9055,7 +9136,7 @@ Publish a version built on the minimum's day or later.
 
 ## update-older
 
-**An update is refused as older than the version that runs.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=48a37bfeb0c84954a584d1f5500839e9`
+**An update is refused as older than the version that runs.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=48a37bfeb0c84954a584d1f5500839e9`
 
 ### What it says
 
@@ -9067,7 +9148,7 @@ Publish a version newer than the one the machine runs.
 
 ## update-unsuited
 
-**An update is refused as it does not suit the machine.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c8858a80b7034defa8f19d1b932f2ab6`
+**An update is refused as it does not suit the machine.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=c8858a80b7034defa8f19d1b932f2ab6`
 
 ### What it says
 
@@ -9079,7 +9160,7 @@ Push the version it is taken from first, and mark it good; or give the machine w
 
 ## update-not-taken
 
-**A push is not taken.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5167f9a1c00e476e9065393972f58e67`
+**A push is not taken.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5167f9a1c00e476e9065393972f58e67`
 
 ### What it says
 
@@ -9091,7 +9172,7 @@ Mend what the entry names and push again; a version on trial is marked good once
 
 ## update-taken-up
 
-**A push took its system up where one cut short left it.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=95b6eb3d5896476c87c3794496aef703`
+**A push took its system up where one cut short left it.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=95b6eb3d5896476c87c3794496aef703`
 
 ### What it says
 
@@ -9103,7 +9184,7 @@ Nothing.
 
 ## update-not-taken-up
 
-**What a push cut short left could not be taken up.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ece1578f98804121aafe225bb0545c25`
+**What a push cut short left could not be taken up.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=ece1578f98804121aafe225bb0545c25`
 
 ### What it says
 
@@ -9115,7 +9196,7 @@ Where the bytes did not read back, see whether the disk is failing; otherwise no
 
 ## update-not-written
 
-**An update could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8502f0dd08bf496db9f3ba94770774cf`
+**An update could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=8502f0dd08bf496db9f3ba94770774cf`
 
 ### What it says
 
@@ -9127,7 +9208,7 @@ Mend what the entry names -- a failing disk, a full ESP -- and push again; where
 
 ## receiver-failed
 
-**The update's receiver could not serve a connection.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e2d675904c044f7a80aab4a3d1e43334`
+**The update's receiver could not serve a connection.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e2d675904c044f7a80aab4a3d1e43334`
 
 ### What it says
 
@@ -9139,7 +9220,7 @@ Mend what the entry names; where the receiver's key is missing, see that the mac
 
 ## receiver-refused-connection
 
-**The update's receiver refused a connection.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fc4e438e82dd439e92d05be965b1dad6`
+**The update's receiver refused a connection.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=fc4e438e82dd439e92d05be965b1dad6`
 
 ### What it says
 
@@ -9151,7 +9232,7 @@ Nothing for a stray connection. Where an administrator's push was refused, see t
 
 ## push-received
 
-**An administrator pushes an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=040158d2cee047168fe02ede43358c29`
+**An administrator pushes an update.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=040158d2cee047168fe02ede43358c29`
 
 ### What it says
 
@@ -9163,7 +9244,7 @@ Nothing.
 
 ## push-ended
 
-**A push ended.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1f4ac987d9f84ab3ba829a45ebfe04ed`
+**A push ended.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=1f4ac987d9f84ab3ba829a45ebfe04ed`
 
 ### What it says
 
@@ -9175,7 +9256,7 @@ Nothing; the writer's own entries say what was written or refused.
 
 ## report-cut-short
 
-**A report was cut short.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=3ae607a8e6184809bf38e6f72cd99b16`
+**A report was cut short.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=3ae607a8e6184809bf38e6f72cd99b16`
 
 ### What it says
 
@@ -9187,7 +9268,7 @@ Nothing; the command asks again.
 
 ## report-unread
 
-**The machine's report could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d13fc2a26e54141acc7e165d26526ad`
+**The machine's report could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6d13fc2a26e54141acc7e165d26526ad`
 
 ### What it says
 
@@ -9199,7 +9280,7 @@ Mend what the entry names; where the settings are missing, the machine is not on
 
 ## slot-link-unread
 
-**A device is linked to no slot.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=2a6bf3949c4e4fde823de95941ec0823`
+**A device is linked to no slot.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=2a6bf3949c4e4fde823de95941ec0823`
 
 ### What it says
 
@@ -9211,7 +9292,7 @@ Nothing, where the machine does not start from a slot; otherwise see the disk th
 
 ## unit-memory-peak
 
-**The most memory a unit held.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=69596718e1b3455e80f2933faa90733f`
+**The most memory a unit held.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=69596718e1b3455e80f2933faa90733f`
 
 ### What it says
 
@@ -9223,7 +9304,7 @@ Nothing: the entry is a reading. Where the number is above the part's share in m
 
 ## unit-memory-peak-unread
 
-**The most memory a unit held could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=94dcdcd49e0c445ebffc335b66e9d9e8`
+**The most memory a unit held could not be read.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=94dcdcd49e0c445ebffc335b66e9d9e8`
 
 ### What it says
 
@@ -9235,7 +9316,7 @@ See the unit's drop-ins for a setting that gives it a group namespace or a group
 
 ## update-clock-waited
 
-**The check of the minimum waited for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9ba72edbb6d745a6a9efcb5d0b54cbc9`
+**The check of the minimum waited for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9ba72edbb6d745a6a9efcb5d0b54cbc9`
 
 ### What it says
 
@@ -9247,7 +9328,7 @@ At the info level nothing. Otherwise see `atomos-time status`, which says why th
 
 ## update-clock-word-unknown
 
-**The updater was told of a clock it does not know.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d8a7e0daf6834d76bd772b8d4853f1ba`
+**The updater was told of a clock it does not know.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d8a7e0daf6834d76bd772b8d4853f1ba`
 
 ### What it says
 
@@ -9259,7 +9340,7 @@ The image and the program are of different builds: install the machine's image a
 
 ## minimum-raise-outstanding
 
-**The raise of the minimum version waits for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=298c5b730d9b4ac7a3901f8b0233ff57`
+**The raise of the minimum version waits for the clock.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=298c5b730d9b4ac7a3901f8b0233ff57`
 
 ### What it says
 
@@ -9271,7 +9352,7 @@ Where something can set the clock, see `atomos-time status`; the raise runs once
 
 ## brake-metrics-not-served
 
-**The velocity brake's metrics were not answered.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=8cb6a2a0e39e40e0bb0cdd8031d6bb32`
+**The velocity brake's metrics were not answered.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=8cb6a2a0e39e40e0bb0cdd8031d6bb32`
 
 ### What it says
 
@@ -9283,7 +9364,7 @@ Nothing where the reader was stopped; otherwise see the reader of the metrics, a
 
 ## push-refused-under-way
 
-**A push is refused while another is under way.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a30bf8442e4e4daeac130491f58bc60f`
+**A push is refused while another is under way.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a30bf8442e4e4daeac130491f58bc60f`
 
 ### What it says
 
@@ -9295,7 +9376,7 @@ Nothing: push again once the publication under way has ended. Where it never end
 
 ## update-quorum-standing-not-written
 
-**Where the admission or the rejoin stands could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=548c129898eb4f8f8cb81c545dc785a8`
+**Where the admission or the rejoin stands could not be written.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=548c129898eb4f8f8cb81c545dc785a8`
 
 ### What it says
 
@@ -9307,7 +9388,7 @@ See why the runtime directory could not be written: a full or read-only /run poi
 
 ## update-restart-not-admitted
 
-**A restart was not admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f383d379ff6442e0bbecd1eca2dd6fec`
+**A restart was not admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f383d379ff6442e0bbecd1eca2dd6fec`
 
 ### What it says
 
@@ -9319,7 +9400,7 @@ Do what the entry says: see the cluster's other servers and its etcd, or, where 
 
 ## update-quorum-risked
 
-**A restart went ahead with the cluster's quorum at risk.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1b4c9dcf1eb247c8ae29b26981e0f06f`
+**A restart went ahead with the cluster's quorum at risk.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1b4c9dcf1eb247c8ae29b26981e0f06f`
 
 ### What it says
 
@@ -9331,7 +9412,7 @@ Nothing where the risk was meant; otherwise see that the cluster's other servers
 
 ## update-restart-waits
 
-**A restart waits for the cluster's turn.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d070d0eddd234a6f840050d5ae657d32`
+**A restart waits for the cluster's turn.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d070d0eddd234a6f840050d5ae657d32`
 
 ### What it says
 
@@ -9343,7 +9424,7 @@ Nothing: the restart follows once the turn is had, within its bound.
 
 ## update-restart-admitted
 
-**A restart is admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a41ee4e4b9304f71ab95e06186bf1e86`
+**A restart is admitted by the cluster's quorum.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=a41ee4e4b9304f71ab95e06186bf1e86`
 
 ### What it says
 
@@ -9355,7 +9436,7 @@ Nothing: the entry marks the admission.
 
 ## update-turn-not-given-back
 
-**The cluster's turn was not given back.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2920a2e37bf42f5a7348a63661cd883`
+**The cluster's turn was not given back.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a2920a2e37bf42f5a7348a63661cd883`
 
 ### What it says
 
@@ -9367,7 +9448,7 @@ Nothing: the lease ends the turn. Where servers wait long, see the cluster's etc
 
 ## update-turn-renewal-waits
 
-**The renewal of the cluster's turn waits.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=c3df04c05fa64f32aa4bb42570cde69e`
+**The renewal of the cluster's turn waits.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=c3df04c05fa64f32aa4bb42570cde69e`
 
 ### What it says
 
@@ -9379,7 +9460,7 @@ Nothing.
 
 ## update-turn-renewed
 
-**The cluster's turn is renewed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d475038ac9d3499b9ff196d066e57100`
+**The cluster's turn is renewed.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=d475038ac9d3499b9ff196d066e57100`
 
 ### What it says
 
@@ -9391,7 +9472,7 @@ Nothing.
 
 ## update-turn-not-renewed
 
-**The cluster's turn was not renewed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=95188e530bd34807a6ef9906ef930966`
+**The cluster's turn was not renewed.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=95188e530bd34807a6ef9906ef930966`
 
 ### What it says
 
@@ -9403,7 +9484,7 @@ See the cluster's etcd on this server.
 
 ## update-rejoin-waits
 
-**The server waits to be back in the cluster.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4b47f7e1b4b740d2b0fe477c6b812414`
+**The server waits to be back in the cluster.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=4b47f7e1b4b740d2b0fe477c6b812414`
 
 ### What it says
 
@@ -9415,7 +9496,7 @@ Nothing.
 
 ## update-rejoined
 
-**The server is back in the cluster.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=14b986d579ba40858c34efcdd932226d`
+**The server is back in the cluster.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=14b986d579ba40858c34efcdd932226d`
 
 ### What it says
 
@@ -9427,7 +9508,7 @@ Nothing.
 
 ## update-rejoin-short
 
-**The cluster's quorum was not whole after a restart.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e8e795954bbd43e0a224949b9234da8b`
+**The cluster's quorum was not whole after a restart.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e8e795954bbd43e0a224949b9234da8b`
 
 ### What it says
 
@@ -9439,7 +9520,7 @@ Where the cluster's other servers run, see this server's etcd member and its k3s
 
 ## update-on-quorum-word-unread
 
-**The administrator's word on the cluster's quorum is not had.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4396504bbb164226a0dce5a086a98686`
+**The administrator's word on the cluster's quorum is not had.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4396504bbb164226a0dce5a086a98686`
 
 ### What it says
 
@@ -9451,7 +9532,7 @@ Nothing where no word was meant; otherwise push it again.
 
 ## update-brake-keep-days-refused
 
-**The days to keep the brake's ledger for are no number of days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7512fe4bd7264898b38529e3ab9f495c`
+**The days to keep the brake's ledger for are no number of days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=7512fe4bd7264898b38529e3ab9f495c`
 
 ### What it says
 
@@ -9463,7 +9544,7 @@ The unit that keeps the ledger takes the days from the configuration's retention
 
 ## update-brake-ledger-kept
 
-**The velocity brake's ledger is kept for its days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f39a257775ac40c79dc8664f6fbc7830`
+**The velocity brake's ledger is kept for its days.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=f39a257775ac40c79dc8664f6fbc7830`
 
 ### What it says
 
@@ -9475,7 +9556,7 @@ Nothing.
 
 ## update-brake-ledger-unauthenticated-kept
 
-**Entries of the brake's ledger past their days are kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=000cc781f25341df8eab1cdbcc45f909`
+**Entries of the brake's ledger past their days are kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=000cc781f25341df8eab1cdbcc45f909`
 
 ### What it says
 
@@ -9487,7 +9568,7 @@ Where the machine can set its clock, let it reach its time servers.
 
 ## update-brake-ledger-not-kept
 
-**The velocity brake's ledger could not be kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5a841e6707944c0f87dcd26293bc35db`
+**The velocity brake's ledger could not be kept.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=5a841e6707944c0f87dcd26293bc35db`
 
 ### What it says
 
@@ -9499,7 +9580,7 @@ See why the ESP or the TPM's clock could not be had.
 
 ## update-networks-misasked
 
-**The boot's check of the version's networks was asked wrongly.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f72959322ec14389a66110ee28d6416c`
+**The boot's check of the version's networks was asked wrongly.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: the run · `MESSAGE_ID=f72959322ec14389a66110ee28d6416c`
 
 ### What it says
 
@@ -9511,7 +9592,7 @@ The unit is written by the build from the machine's configuration: where it asks
 
 ## update-networks-unasked
 
-**NetworkManager could not be asked for the version's networks, and the boot's check fails.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=53e84ba92c7b465c9d0552d5ccb6058e`
+**NetworkManager could not be asked for the version's networks, and the boot's check fails.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=53e84ba92c7b465c9d0552d5ccb6058e`
 
 ### What it says
 
@@ -9523,7 +9604,7 @@ Read NetworkManager's entries and the bus's just before this one: a NetworkManag
 
 ## update-network-up
 
-**A network of the version is brought up on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=ef90bfbd72ba4b078b11219746a8c752`
+**A network of the version is brought up on its card.** · Said by `atomos-update` · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=ef90bfbd72ba4b078b11219746a8c752`
 
 ### What it says
 
@@ -9535,7 +9616,7 @@ Nothing.
 
 ## update-network-coming-up
 
-**A network of the version is being brought up on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=82be67159fb64d3a82f6d2d393bb9e75`
+**A network of the version is being brought up on its card.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=82be67159fb64d3a82f6d2d393bb9e75`
 
 ### What it says
 
@@ -9547,7 +9628,7 @@ Nothing.
 
 ## update-network-faulted
 
-**A network of the version is not brought up, a fault of the version or its configuration.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b5c51284d4d64a03bcc6640592c1c1fe`
+**A network of the version is not brought up, a fault of the version or its configuration.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b5c51284d4d64a03bcc6640592c1c1fe`
 
 ### What it says
 
@@ -9559,7 +9640,7 @@ Read the entry's reason against the machine's configuration of the network, and 
 
 ## update-network-absent
 
-**A network the machine is administered or updated on has no card here.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=4d60410c8a074bcd9a2b9f978bf30c31`
+**A network the machine is administered or updated on has no card here.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=4d60410c8a074bcd9a2b9f978bf30c31`
 
 ### What it says
 
@@ -9571,7 +9652,7 @@ See that the card is in the machine and seen by the kernel, or that the configur
 
 ## update-network-unreached
 
-**A network of the version is not up for a reason of the network's.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=5a87a81a65df4ff38ba29cc13a3aabd8`
+**A network of the version is not up for a reason of the network's.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=5a87a81a65df4ff38ba29cc13a3aabd8`
 
 ### What it says
 
@@ -9583,7 +9664,7 @@ See to the cable, the other end or the access point.
 
 ## update-networks-check-failed
 
-**The boot's check fails: NetworkManager does not bring up the version's networks.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=708e046679d843dbb2677cc4b1180e89`
+**The boot's check fails: NetworkManager does not bring up the version's networks.** · Said by `atomos-update` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=708e046679d843dbb2677cc4b1180e89`
 
 ### What it says
 
@@ -9595,7 +9676,7 @@ Read the networks' entries before this one, and mend the configuration they name
 
 ## weather-date-menu-not-served
 
-**The Weather's entry of the date menu could not be served.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=43d416a18b4b4d4592ca449ee2e88a10`
+**The Weather's entry of the date menu could not be served.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=43d416a18b4b4d4592ca449ee2e88a10`
 
 ### What it says
 
@@ -9607,7 +9688,7 @@ Start the Weather again. Where the entry says the object is already served, anot
 
 ## weather-date-menu-not-updated
 
-**A change of the Weather's date-menu entry could not be signalled.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d48c1ac24a444e0c97c6cde54595ceab`
+**A change of the Weather's date-menu entry could not be signalled.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=d48c1ac24a444e0c97c6cde54595ceab`
 
 ### What it says
 
@@ -9619,7 +9700,7 @@ Nothing, where it happens once: the next change is signalled again. Where it sta
 
 ## weather-places-unread
 
-**The Weather's table of places could not be read.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f95e16ca098c4830bb344cf8ac87d5e5`
+**The Weather's table of places could not be read.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f95e16ca098c4830bb344cf8ac87d5e5`
 
 ### What it says
 
@@ -9631,7 +9712,7 @@ Report the entry as a defect of atomos, with the version of the image; an update
 
 ## weather-kept-places-mended
 
-**Places kept in the Weather's setting were dropped or merged.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=b635889a532745eb92021e0c5623c0ad`
+**Places kept in the Weather's setting were dropped or merged.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=b635889a532745eb92021e0c5623c0ad`
 
 ### What it says
 
@@ -9643,7 +9724,7 @@ Nothing, unless a place the person kept is missing: add it again by its name.
 
 ## weather-place-not-kept
 
-**A place could not be added to the Weather's places.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7bbdc51b767f43df9b50e61f7b9694f5`
+**A place could not be added to the Weather's places.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7bbdc51b767f43df9b50e61f7b9694f5`
 
 ### What it says
 
@@ -9655,7 +9736,7 @@ Choose the place again from the Weather's own search. Where the entry names a pl
 
 ## weather-forecast-not-received
 
-**The Weather was given no forecast.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=1548cf5b6360430cb8bb2c8c5f42ac5c`
+**The Weather was given no forecast.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=1548cf5b6360430cb8bb2c8c5f42ac5c`
 
 ### What it says
 
@@ -9667,7 +9748,7 @@ Read the entries of atomos-forecasts at the same time: they say why MET Norway c
 
 ## weather-location-unknown
 
-**The Weather was told no current location.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0388433b3cad4074b7cd4ab661e3561e`
+**The Weather was told no current location.** · Said by `atomos-weather` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=0388433b3cad4074b7cd4ab661e3561e`
 
 ### What it says
 
@@ -9679,7 +9760,7 @@ Where the person wants the current location, see that the Weather is granted it 
 
 ## app-toolkit-not-started
 
-**A program of the desktop could not start GTK and ended.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=f41f70dc78ce4974befdc5062a11e5a9`
+**A program of the desktop could not start GTK and ended.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=f41f70dc78ce4974befdc5062a11e5a9`
 
 ### What it says
 
@@ -9691,7 +9772,7 @@ Where the program was started outside a session, start it in one. Within the ses
 
 ## app-translations-not-bound
 
-**An app's translations could not be bound, so it speaks English.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=01e2e6953b2f47d1b40ab9a3fcd1b821`
+**An app's translations could not be bound, so it speaks English.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=01e2e6953b2f47d1b40ab9a3fcd1b821`
 
 ### What it says
 
@@ -9703,7 +9784,7 @@ Where the C library was short of memory, see what holds the machine's memory, an
 
 ## app-conventions-not-read
 
-**An app writes numbers and dates as the C locale does.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9b922b2002d747f180e58270999e0bdc`
+**An app writes numbers and dates as the C locale does.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9b922b2002d747f180e58270999e0bdc`
 
 ### What it says
 
@@ -9715,7 +9796,7 @@ Where the locale is the person's choice, check that the image carries it (`local
 
 ## app-resources-not-registered
 
-**An app's resources could not be registered.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=e4158f1e252a4bf29042989055154104`
+**An app's resources could not be registered.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=e4158f1e252a4bf29042989055154104`
 
 ### What it says
 
@@ -9727,7 +9808,7 @@ The bundle is part of the program, so this is a defect of atomos or a damaged im
 
 ## app-setting-not-written
 
-**A setting of an app could not be written.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6d01f955dd674977b6b2d7b3ec293f3a`
+**A setting of an app could not be written.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6d01f955dd674977b6b2d7b3ec293f3a`
 
 ### What it says
 
@@ -9739,7 +9820,7 @@ See whether the person's dconf database (~/.config/dconf/user) can be written an
 
 ## app-search-provider-not-served
 
-**An app's search provider could not be served.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=887a23b4c9e44da582d1a7e2815b3d68`
+**An app's search provider could not be served.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=887a23b4c9e44da582d1a7e2815b3d68`
 
 ### What it says
 
@@ -9751,7 +9832,7 @@ Start the app again. Where the entry says the object is already served, another 
 
 ## app-file-action-not-offered
 
-**An app's action on files is not offered.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=75c72d3f246c454e95faa408dba739b1`
+**An app's action on files is not offered.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=75c72d3f246c454e95faa408dba739b1`
 
 ### What it says
 
@@ -9763,7 +9844,7 @@ Nothing, for the person. The declaration is the app's: an app the image lays is 
 
 ## app-file-action-not-run
 
-**An app's action on files did not run.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=93391f9c0f8a4b25a9955486bc0464b8`
+**An app's action on files did not run.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=93391f9c0f8a4b25a9955486bc0464b8`
 
 ### What it says
 
@@ -9775,7 +9856,7 @@ Where a file may not be read or written, see to its permissions, and choose the 
 
 ## app-work-panicked
 
-**An app's work on a worker thread panicked.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=27bdd1a1d71c4bb491426dfb59a99894`
+**An app's work on a worker thread panicked.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=27bdd1a1d71c4bb491426dfb59a99894`
 
 ### What it says
 
@@ -9787,7 +9868,7 @@ Report the entry, with what the app was asked to do, as a defect of atomos; doin
 
 ## app-help-not-shown
 
-**An app's page of the manual could not be opened.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=189e684cea98461297092c918629ef70`
+**An app's page of the manual could not be opened.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=189e684cea98461297092c918629ef70`
 
 ### What it says
 
@@ -9799,7 +9880,7 @@ Where the page is missing, the image lacks the manual: update it. Where it could
 
 ## app-command-left-out
 
-**A key's action was left out of an app's command search.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=a2b9658bfcfe41e6b40ded1f781b257d`
+**A key's action was left out of an app's command search.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=a2b9658bfcfe41e6b40ded1f781b257d`
 
 ### What it says
 
@@ -9811,7 +9892,7 @@ The key table is the app's own: this is a defect of atomos, which the desktop ki
 
 ## app-command-not-run
 
-**A command chosen in an app's command search could not be run.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=9f229f4667494a07bf2b73bdae07f356`
+**A command chosen in an app's command search could not be run.** · Said by every app of the atomos Desktop · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=9f229f4667494a07bf2b73bdae07f356`
 
 ### What it says
 
@@ -9823,7 +9904,7 @@ Run the command from its menu or by its key. Where that runs it, the search name
 
 ## access-decision
 
-**A request for access decided.** · Said by every mediator of access · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=d9f7be5b06ff4e8194f5934ced7b67e3`
+**A request for access decided.** · Said by every mediator of access · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: security · `MESSAGE_ID=d9f7be5b06ff4e8194f5934ced7b67e3`
 
 ### What it says
 
@@ -9835,7 +9916,7 @@ Nothing, where the decision was the one meant. Where a request was refused that 
 
 ## entries-left-out
 
-**Entries left out for their number.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10`
+**Entries left out for their number.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10`
 
 ### What it says
 
@@ -9847,7 +9928,7 @@ Read the entries of the same program just before this one: the first of the run 
 
 ## connection-not-accepted
 
-**A connection could not be accepted.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=16fd6dc839b944b29e0dcf109d8f44ce`
+**A connection could not be accepted.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=16fd6dc839b944b29e0dcf109d8f44ce`
 
 ### What it says
 
@@ -9859,7 +9940,7 @@ At the error level, see what holds the program's descriptors or the machine's me
 
 ## accepting-again
 
-**Connections are accepted again.** · Said by every program · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=32a5c580d53740aab5586ea36548716d`
+**Connections are accepted again.** · Said by every program · Kind: [information](../README.md#four-kinds) -- no finding, never acknowledged · About: the run · `MESSAGE_ID=32a5c580d53740aab5586ea36548716d`
 
 ### What it says
 
@@ -9871,7 +9952,7 @@ Nothing.
 
 ## gstreamer-not-started
 
-**GStreamer could not start.** · Said by every program on GStreamer · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=6a0525d5058d44ad9d26ade487873f30`
+**GStreamer could not start.** · Said by every program on GStreamer · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=6a0525d5058d44ad9d26ade487873f30`
 
 ### What it says
 
@@ -9883,7 +9964,7 @@ Read the cause. A registry under the person's cache that does not read is remove
 
 ## microphones-not-listed
 
-**The microphones could not be listed.** · Said by the Camera and the Sound Recorder · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=7004bd0482504a54b1f45f07a607642b`
+**The microphones could not be listed.** · Said by the Camera and the Sound Recorder · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · About: reliability · `MESSAGE_ID=7004bd0482504a54b1f45f07a607642b`
 
 ### What it says
 

@@ -480,12 +480,12 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     let (said, heard) = mpsc::channel::<String>();
     let said = Mutex::new(said);
     let say = move |_: atomos_journal::Priority,
-                    message: &'static atomos_journal::message::Message,
+                    message: &'static atomos_catalogue::Entry,
                     text: &str| {
         let _ = said
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
-            .send(format!("[{}] {text}", message.name));
+            .send(format!("[{}] {text}", message.id));
     };
     let home = opened(Path::new(SCRATCH));
     let asked = requested(Path::new(SCRATCH_SOCKET), &home);

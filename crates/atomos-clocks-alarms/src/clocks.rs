@@ -26,8 +26,6 @@ use std::time::Duration;
 use atomos_clocks_interface::files;
 use atomos_clocks_model::moment::Moment;
 use atomos_clocks_model::schedule::Reading;
-use atomos_journal::message::clocks_alarms::{ALARMS_CLOCKS_REFUSED, ALARMS_ZONE_NOT_FOLLOWED};
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_journal::{Journal, Priority};
 use atomos_system_clock::{Deadline, Event, Fault, SystemClock, Wall};
 use jiff::tz::TimeZone;
@@ -221,12 +219,14 @@ fn told(listener: &Listener) -> impl Fn(Event) + 'static {
 /// failed: a timer the kernel refused, the zone not followed, or the zone's
 /// reader's panic, as every app's work's.
 fn fault_said(journal: &mut dyn Journal, fault: &Fault) {
-    let (priority, message) = match fault {
-        Fault::Arm(_) | Fault::Read(_) => (Priority::Warning, &ALARMS_CLOCKS_REFUSED),
-        Fault::Unwatched(_) | Fault::Zone(_) => (Priority::Warning, &ALARMS_ZONE_NOT_FOLLOWED),
-        Fault::Panicked => (Priority::Error, &APP_WORK_PANICKED),
-    };
-    journal.say(priority, message, atomos_error::said(fault));
+    let said = atomos_error::said(fault);
+    match fault {
+        Fault::Arm(_) | Fault::Read(_) => {
+            crate::journal::clocks_refused(journal, Priority::Warning, said);
+        }
+        Fault::Unwatched(_) | Fault::Zone(_) => crate::journal::zone_not_followed(journal, said),
+        Fault::Panicked => atomos_journal::desktop::work_panicked(journal, said),
+    }
 }
 
 /// Tells `listener` what fired, outside any borrow of it.
@@ -418,10 +418,10 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                ALARMS_CLOCKS_REFUSED.name,
-                ALARMS_CLOCKS_REFUSED.name,
-                ALARMS_ZONE_NOT_FOLLOWED.name,
-                APP_WORK_PANICKED.name
+                ALARMS_CLOCKS_REFUSED.id,
+                ALARMS_CLOCKS_REFUSED.id,
+                ALARMS_ZONE_NOT_FOLLOWED.id,
+                APP_WORK_PANICKED.id
             ]
         );
         let cause = refused().to_string();

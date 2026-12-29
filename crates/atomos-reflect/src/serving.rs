@@ -30,7 +30,6 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_event_loop::{EventLoop, EventSource, Generic, PostAction, TimeoutAction, Timer};
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::Message;
 use atomos_journal::message::reflect::{
     REFLECTION_IN_FORCE, REFLECTOR_CARD_ABSENT, REFLECTOR_CARDS_CHANGED, REFLECTOR_COUNTS,
     REFLECTOR_LOOP_FAILED,
@@ -225,7 +224,7 @@ pub fn on_one_line(text: impl Display) -> String {
 #[derive(Debug)]
 struct Pending {
     priority: Priority,
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: String,
     fields: Vec<(FieldName, String)>,
     /// The line that said it.
@@ -762,7 +761,7 @@ impl State {
     fn defer(
         &mut self,
         priority: Priority,
-        message: &'static Message,
+        message: &'static atomos_catalogue::Entry,
         text: impl Display,
         fields: Vec<(FieldName, String)>,
     ) {
@@ -855,7 +854,7 @@ mod tests {
     /// `journal`, in order.
     fn values_of(
         journal: &Recording,
-        message: &atomos_journal::message::Message,
+        message: &atomos_catalogue::Entry,
         name: &atomos_journal::entry::FieldName,
     ) -> Vec<String> {
         journal

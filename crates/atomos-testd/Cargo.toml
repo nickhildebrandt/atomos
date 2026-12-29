@@ -27,6 +27,9 @@ kind = "own"
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.
 atomos-accounts = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # A service's code coverage in a coverage run (decision 0277 §9): V8's,
 # which Node.js writes, laid over the sources in the machine and answered
 # as LCOV, by the one crate of the kind of data.

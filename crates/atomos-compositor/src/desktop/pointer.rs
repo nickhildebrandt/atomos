@@ -31,8 +31,7 @@
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Format, Renderer, Texture};
-use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate};
@@ -278,14 +277,10 @@ impl Pointer {
             Ok(textures) => self.textures = textures,
             Err(error) => {
                 self.theme = None;
-                said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_IMAGE_NOT_DRAWN,
-                    format!(
-                        "the pointer's image could not be uploaded: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
+                said.push(crate::journal::image_not_drawn(format!(
+                    "the pointer's image could not be uploaded: {}",
+                    atomos_error::said(&error)
+                )));
             }
         }
     }
@@ -1315,8 +1310,8 @@ mod tests {
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "{said:?}");
         assert_eq!(
-            (said[0].0, said[0].1.name),
-            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.name)
+            (said[0].0, said[0].1.id),
+            (Priority::Warning, COMPOSITOR_IMAGE_NOT_DRAWN.id)
         );
         // The picture it names.
         assert!(said[0].2.contains("pointer's image"), "{said:?}");

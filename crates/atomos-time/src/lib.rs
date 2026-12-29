@@ -12,6 +12,7 @@
 //!   which the clock is raised to as the service starts.
 //! - [`lookup`]: a time server's addresses, asked with checking disabled.
 //! - [`hypervisor`]: the hypervisor's clock, read on a virtual machine.
+//! - [`journal`]: the messages more than one place says.
 //! - [`steered`]: the synchronising process's side of the steerer's socket.
 //! - [`synchronise`]: the clock kept, the process with the network.
 //! - [`serve`]: the network's NTS and NTP server, answering with the clock
@@ -26,6 +27,7 @@
 
 pub mod configuration;
 pub mod hypervisor;
+pub mod journal;
 pub mod kernel;
 pub mod key_exchange;
 pub mod lookup;

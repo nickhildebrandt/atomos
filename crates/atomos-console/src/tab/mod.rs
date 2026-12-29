@@ -35,9 +35,8 @@ use atomos_console_model::{paste, quoting, search, title};
 use atomos_desktop_kit::label;
 use atomos_journal::Priority;
 use atomos_journal::message::console::{
-    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LAUNCH_FAILED, CONSOLE_LINK_PATTERN_REFUSED,
-    CONSOLE_SEARCH_REFUSED, CONSOLE_SHELL_END_PASSED_OVER, CONSOLE_SHELL_NOT_INSPECTED,
-    CONSOLE_SHELL_NOT_STARTED,
+    CONSOLE_CLIPBOARD_UNREAD, CONSOLE_LINK_PATTERN_REFUSED, CONSOLE_SEARCH_REFUSED,
+    CONSOLE_SHELL_NOT_INSPECTED, CONSOLE_SHELL_NOT_STARTED,
 };
 use vte4::prelude::*;
 
@@ -253,16 +252,16 @@ impl Tab {
                         tab.imp().owner.replace(Some(owner));
                         tab.exited(code, status);
                     }
-                    Ok(_) => atomos_journal::say(
+                    Ok(_) => crate::journal::shell_end_passed_over(
+                        &mut atomos_journal::Process,
                         Priority::Notice,
-                        &CONSOLE_SHELL_END_PASSED_OVER,
                         format_args!(
                             "an end of a shell said by {sender}, not the service, is passed over"
                         ),
                     ),
-                    Err(error) => atomos_journal::say(
+                    Err(error) => crate::journal::shell_end_passed_over(
+                        &mut atomos_journal::Process,
                         Priority::Notice,
-                        &CONSOLE_SHELL_END_PASSED_OVER,
                         format_args!(
                             "an end of a shell said by {sender} was not checked: {}",
                             atomos_error::said(&error)
@@ -752,9 +751,9 @@ impl Tab {
                 if let Err(error) = launcher.launch_future(window.as_ref()).await
                     && !error.matches(gtk::DialogError::Dismissed)
                 {
-                    atomos_journal::say(
+                    crate::journal::launch_failed(
+                        &mut atomos_journal::Process,
                         Priority::Info,
-                        &CONSOLE_LAUNCH_FAILED,
                         format_args!("a link could not be opened: {}", atomos_error::said(&error)),
                     );
                     tab.toast(&translated(messages::LINK_FAILED, &[] as &[&str]));
@@ -777,9 +776,9 @@ impl Tab {
                 if let Err(error) = launcher.launch_future(window.as_ref()).await
                     && !error.matches(gtk::DialogError::Dismissed)
                 {
-                    atomos_journal::say(
+                    crate::journal::launch_failed(
+                        &mut atomos_journal::Process,
                         Priority::Info,
-                        &CONSOLE_LAUNCH_FAILED,
                         format_args!(
                             "a folder could not be shown: {}",
                             atomos_error::said(&error)

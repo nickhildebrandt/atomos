@@ -149,15 +149,19 @@ impl States {
 }
 
 /// A quantity with the marks its source states beside it: a sensor's
-/// reading, its own high and critical marks, and whether it raised its
-/// alarm.
+/// reading, its own warning and critical marks -- its high marks, or its
+/// low ones where the check it is judged by is worse lower
+/// ([`Marks::worse`]) -- and whether it raised its alarm.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Marked {
     /// The reading.
     pub value: Exact,
-    /// The mark at which it is too high, where the source states one.
-    pub high: Option<Exact>,
-    /// The mark at which it is critical, where the source states one.
+    /// The mark from which it is given a warning, where the source states
+    /// one: a high mark (`temp<N>_max`), or a low one (`temp<N>_min`).
+    pub warning: Option<Exact>,
+    /// The mark from which it is critical, where the source states one: a
+    /// critical mark (`temp<N>_crit`), or a lower critical one
+    /// (`temp<N>_lcrit`).
     pub critical: Option<Exact>,
     /// Whether the source raised its own alarm.
     pub alarm: bool,
@@ -173,11 +177,14 @@ pub struct Marks {
     pub unmarked: &'static str,
     /// The unit of the reading and its marks.
     pub measure: Measure,
+    /// Which way the reading is worse: up to its high marks, or down to
+    /// its low ones.
+    pub worse: Worse,
     /// The least a mark may be: a source's mark below it is none.
     pub least: Exact,
-    /// What to do at a warning: the reading at or above its high mark.
+    /// What to do at a warning: the reading at or past its warning mark.
     pub warning: &'static str,
-    /// What to do at a fault: the reading at or above its critical mark,
+    /// What to do at a fault: the reading at or past its critical mark,
     /// or the source's alarm raised.
     pub fault: &'static str,
     /// Readings with the verdict each must be given.
@@ -185,17 +192,22 @@ pub struct Marks {
 }
 
 impl Marks {
-    /// `marked` judged: a fault at or past its critical mark or with its
-    /// alarm, a warning at or past its high mark, fine below a mark it
-    /// states; unknown where it states no mark and raised no alarm, which
-    /// nothing says is fine.
+    /// `marked` judged: a fault at or past its critical mark -- at or
+    /// above it, or at or below it where lower is worse -- or with its
+    /// alarm, a warning at or past its warning mark, fine short of a mark
+    /// it states; unknown where it states no mark and raised no alarm,
+    /// which nothing says is fine.
     #[must_use]
     pub fn judge(&self, marked: &Marked) -> Verdict {
-        let reached =
-            |mark: Option<Exact>| self.mark(mark).is_some_and(|mark| marked.value >= mark);
+        let reached = |mark: Option<Exact>| {
+            self.mark(mark).is_some_and(|mark| match self.worse {
+                Worse::Higher => marked.value >= mark,
+                Worse::Lower => marked.value <= mark,
+            })
+        };
         if marked.alarm || reached(marked.critical) {
             Verdict::Fault
-        } else if reached(marked.high) {
+        } else if reached(marked.warning) {
             Verdict::Warning
         } else if self.is_marked(marked) {
             Verdict::Fine
@@ -208,7 +220,7 @@ impl Marks {
     /// raised its alarm: whether there is anything to judge it by.
     #[must_use]
     pub fn is_marked(&self, marked: &Marked) -> bool {
-        marked.alarm || self.mark(marked.high).is_some() || self.mark(marked.critical).is_some()
+        marked.alarm || self.mark(marked.warning).is_some() || self.mark(marked.critical).is_some()
     }
 
     /// `mark`, where it is one: at least [`Marks::least`].

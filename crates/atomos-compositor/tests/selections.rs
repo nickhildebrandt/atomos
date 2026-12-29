@@ -521,8 +521,8 @@ fn a_drag_follows_the_pointer_to_another_client_s_window_its_icon_drawn_and_drop
     assert!(said(
         &mut world,
         &[
-            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
-            (COMPOSITOR_DRAG_ENDED.name, "a drag was dropped"),
+            (COMPOSITOR_DRAG_STARTED.id, "a drag began"),
+            (COMPOSITOR_DRAG_ENDED.id, "a drag was dropped"),
         ]
     ));
     let (asked, read) = passed(
@@ -582,7 +582,7 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     );
     assert!(
         refused.iter().any(|(_, message, line)| {
-            *message == COMPOSITOR_DRAG_REFUSED.name && line.starts_with(&why)
+            *message == COMPOSITOR_DRAG_REFUSED.id && line.starts_with(&why)
         }),
         "{refused:?}"
     );
@@ -606,9 +606,9 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     assert!(said(
         &mut world,
         &[
-            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
+            (COMPOSITOR_DRAG_STARTED.id, "a drag began"),
             (
-                COMPOSITOR_DRAG_ENDED.name,
+                COMPOSITOR_DRAG_ENDED.id,
                 "a drag was cancelled, let go over no window"
             )
         ]
@@ -629,7 +629,7 @@ fn a_drag_for_a_press_let_go_is_refused_and_one_let_go_over_nothing_or_left_away
     assert!(said(
         &mut world,
         &[(
-            COMPOSITOR_DRAG_ENDED.name,
+            COMPOSITOR_DRAG_ENDED.id,
             "a drag was cancelled, its target took no type or no action"
         )]
     ));
@@ -757,8 +757,8 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
     assert!(said(
         &mut world,
         &[
-            (COMPOSITOR_DRAG_STARTED.name, "a drag began"),
-            (COMPOSITOR_DRAG_ENDED.name, "a drag ended: its source went")
+            (COMPOSITOR_DRAG_STARTED.id, "a drag began"),
+            (COMPOSITOR_DRAG_ENDED.id, "a drag ended: its source went")
         ]
     ));
     world.button(BTN_LEFT, false);
@@ -793,7 +793,7 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
     );
     assert!(
         refused.iter().any(|(_, message, line)| {
-            *message == COMPOSITOR_DRAG_REFUSED.name && line.starts_with(&why)
+            *message == COMPOSITOR_DRAG_REFUSED.id && line.starts_with(&why)
         }),
         "{refused:?}"
     );

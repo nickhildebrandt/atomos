@@ -7,15 +7,16 @@
 //! [`super::journal::CONNECTION_NOT_ACCEPTED`] and
 //! [`super::journal::ACCEPTING_AGAIN`]. No entry says where the machine is.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The service could not start serving its socket.
-    LOCATION_SERVICE_NOT_STARTED = Message {
-        id: 0xcd3c_535b_cebf_48b9_bcab_b4f8_933e_e1f1,
-        name: "location-service-not-started",
-        subject: "The location service could not start",
+    LOCATION_SERVICE_NOT_STARTED = {
+        id: "location-service-not-started",
+        message_id: 0xcd3c_535b_cebf_48b9_bcab_b4f8_933e_e1f1,
+        kind: Operational,
+        category: Reliability,
+        title: "The location service could not start",
         explanation: "atomos-location is started by systemd for its socket, \
                       reads the settings the build wrote, /etc/atomos/location, \
                       the key of a lookup service that needs one from the \
@@ -36,10 +37,12 @@ messages! {
     };
 
     /// The service started, with what its settings told it.
-    LOCATION_SERVICE_STARTED = Message {
-        id: 0x597b_902b_5aae_43fd_9dbc_2e54_170c_2cc8,
-        name: "location-service-started",
-        subject: "The location service started",
+    LOCATION_SERVICE_STARTED = {
+        id: "location-service-started",
+        message_id: 0x597b_902b_5aae_43fd_9dbc_2e54_170c_2cc8,
+        kind: Information,
+        category: Build,
+        title: "The location service started",
         explanation: "atomos-location read its settings and serves its socket. \
                       The entry says what the settings told it: the lookup \
                       service it asks, and at which address, or that it looks \
@@ -50,10 +53,12 @@ messages! {
     };
 
     /// The machine's kept offset did not read, and a new one was drawn.
-    LOCATION_OFFSET_DRAWN_AFRESH = Message {
-        id: 0xc092_bbe7_74cd_47f2_98c5_2bf8_2ccd_db36,
-        name: "location-offset-drawn-afresh",
-        subject: "The location service drew its offset afresh",
+    LOCATION_OFFSET_DRAWN_AFRESH = {
+        id: "location-offset-drawn-afresh",
+        message_id: 0xc092_bbe7_74cd_47f2_98c5_2bf8_2ccd_db36,
+        kind: Operational,
+        category: Security,
+        title: "The location service drew its offset afresh",
         explanation: "The location service coarsens the position it gives an \
                       application granted an approximate one by an offset of \
                       the machine's own, kept in its state directory and moved \
@@ -69,10 +74,12 @@ messages! {
     };
 
     /// The service's loop stopped before its idle time was over.
-    LOCATION_SERVICE_STOPPED = Message {
-        id: 0xc006_14b0_4071_4f95_9c68_6330_37c5_1a62,
-        name: "location-service-stopped",
-        subject: "The location service stopped with a failure",
+    LOCATION_SERVICE_STOPPED = {
+        id: "location-service-stopped",
+        message_id: 0xc006_14b0_4071_4f95_9c68_6330_37c5_1a62,
+        kind: Operational,
+        category: Reliability,
+        title: "The location service stopped with a failure",
         explanation: "The location service serves until nobody asked for a \
                       minute. It stopped before, for the reason the entry \
                       says: the pipe its lookups wake it by or its socket \
@@ -87,10 +94,12 @@ messages! {
     };
 
     /// A lookup was asked where no lookup service is set up.
-    LOCATION_LOOKUP_WITHOUT_SERVICE = Message {
-        id: 0x1e50_837f_a6ec_49f5_a190_07b6_f925_8a37,
-        name: "location-lookup-without-service",
-        subject: "A lookup was asked of no lookup service",
+    LOCATION_LOOKUP_WITHOUT_SERVICE = {
+        id: "location-lookup-without-service",
+        message_id: 0x1e50_837f_a6ec_49f5_a190_07b6_f925_8a37,
+        kind: Operational,
+        category: Reliability,
+        title: "A lookup was asked of no lookup service",
         explanation: "The location service asks a lookup service only where \
                       the project chose one, and refuses every session where \
                       it chose none. A lookup was asked all the same, with no \
@@ -103,10 +112,12 @@ messages! {
     };
 
     /// A lookup of where the machine is failed.
-    LOCATION_LOOKUP_FAILED = Message {
-        id: 0x58eb_c8a0_c0d2_4502_b008_3a8c_4e5e_ae03,
-        name: "location-lookup-failed",
-        subject: "A lookup of where the machine is failed",
+    LOCATION_LOOKUP_FAILED = {
+        id: "location-lookup-failed",
+        message_id: 0x58eb_c8a0_c0d2_4502_b008_3a8c_4e5e_ae03,
+        kind: Operational,
+        category: Reliability,
+        title: "A lookup of where the machine is failed",
         explanation: "The location service asked the lookup service the \
                       project chose where the access points around the \
                       machine, or its public address, are, and was given no \
@@ -120,10 +131,12 @@ messages! {
     };
 
     /// A caller that may not call was refused as it connected.
-    LOCATION_CALLER_REFUSED = Message {
-        id: 0x5447_34e8_99ef_4e53_9e8b_ef92_ecb9_aa94,
-        name: "location-caller-refused",
-        subject: "A caller of the location service was refused",
+    LOCATION_CALLER_REFUSED = {
+        id: "location-caller-refused",
+        message_id: 0x5447_34e8_99ef_4e53_9e8b_ef92_ecb9_aa94,
+        kind: Operational,
+        category: Security,
+        title: "A caller of the location service was refused",
         explanation: "Only a process of a logged-in person, in one of the \
                       units of that person's session the settings name as \
                       callers -- the location portal's and the shell's -- may \
@@ -141,10 +154,12 @@ messages! {
     };
 
     /// An application asks where the machine is: a session opened.
-    LOCATION_SESSION_STARTED = Message {
-        id: 0x6247_4b01_1c10_4652_b7d0_c070_c2ea_9bbf,
-        name: "location-session-started",
-        subject: "An application asks where the machine is",
+    LOCATION_SESSION_STARTED = {
+        id: "location-session-started",
+        message_id: 0x6247_4b01_1c10_4652_b7d0_c070_c2ea_9bbf,
+        kind: Operational,
+        category: Security,
+        title: "An application asks where the machine is",
         explanation: "The location portal opened a session of the location \
                       service for the application the entry names, which its \
                       person granted the machine's position: the service \
@@ -156,10 +171,12 @@ messages! {
     };
 
     /// A session was refused: nothing measures where the machine is.
-    LOCATION_SESSION_UNMEASURED = Message {
-        id: 0x1b2c_44a9_3674_4b1a_ac8d_c76a_fa13_b69f,
-        name: "location-session-unmeasured",
-        subject: "An application was told that nothing measures the position",
+    LOCATION_SESSION_UNMEASURED = {
+        id: "location-session-unmeasured",
+        message_id: 0x1b2c_44a9_3674_4b1a_ac8d_c76a_fa13_b69f,
+        kind: Operational,
+        category: Reliability,
+        title: "An application was told that nothing measures the position",
         explanation: "An application the entry names asked where the machine \
                       is, and the project chose no lookup service, so that \
                       nothing can measure it: the session was refused, and \

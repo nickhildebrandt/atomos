@@ -151,7 +151,8 @@ pub static CLOCK_OFFSET_MAGNITUDE: Threshold = Threshold {
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
         remedy: "See whether the machine reaches its time servers and whether they \
-                 authenticate: `atomos status time` names each and how it answers.",
+                 authenticate: the time service's messages, `journalctl -u \
+                 atomos-time.service`, name each and how it answers.",
     }),
     fault: Some(Bound {
         at: Exact::whole(1),
@@ -298,7 +299,7 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     warning: Some(Bound {
         at: Exact::whole(3),
         remedy: "The unit fails and is started again in a loop: its messages say why it \
-                 ends, `atomos logs` shows them.",
+                 ends, `journalctl -u <unit>` shows them.",
     }),
     fault: None,
     window: "the count over 5 min",
@@ -432,7 +433,7 @@ pub static DISK_LATENCY: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: "The disk is slow or overloaded: `lshardware disks` says its health, and the \
+        remedy: "The disk is slow or overloaded: `smartctl -H /dev/<disk>` says its health, and the \
                  Resource Monitor which apps and services read and write most.",
     }),
     fault: None,
@@ -502,7 +503,7 @@ pub static NETWORK_ERRORS: Threshold = Threshold {
     warning: Some(Bound {
         at: Exact::decimal(1, 2),
         remedy: "Look at the cable, the port and the link's speed and duplex at both ends: \
-                 `lsnetwork` shows the link's counters.",
+                 `ip -s link show <link>` shows the link's counters.",
     }),
     fault: None,
     window: "the average over 10 s",
@@ -512,6 +513,55 @@ pub static NETWORK_ERRORS: Threshold = Threshold {
         (Exact::decimal(99, 4), Fine),
         (Exact::decimal(1, 2), Warning),
         (Exact::whole(1), Warning),
+    ],
+};
+
+/// How many errors a memory controller corrected.
+pub static MEMORY_ERRORS_CORRECTED: Threshold = Threshold {
+    name: "memory-errors-corrected",
+    quantity: "the errors a memory controller corrected, as the kernel's EDAC counts them",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: Some(Bound {
+        at: Exact::whole(1),
+        remedy: "Watch the count. Where it keeps rising, or one module holds most of it, \
+                 replace that module at the next opportunity.",
+    }),
+    fault: None,
+    window: "since the controller's counts were last reset, by an administrator or at boot",
+    source: "the kernel's EDAC count of corrected errors (`ce_count`): any error at all is a \
+             warning, as a memory without faults corrects none (roadmap M7.16, the health \
+             watch's rule since hardwarewatch)",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Warning),
+        (Exact::whole(1_000), Warning),
+    ],
+};
+
+/// How many errors a memory controller could not correct.
+pub static MEMORY_ERRORS_UNCORRECTED: Threshold = Threshold {
+    name: "memory-errors-uncorrected",
+    quantity: "the errors a memory controller could not correct, as the kernel's EDAC counts \
+               them",
+    measure: Measure::Count,
+    worse: Worse::Higher,
+    notice: None,
+    warning: None,
+    fault: Some(Bound {
+        at: Exact::whole(1),
+        remedy: "Replace the module the counts name as soon as possible, and read the \
+                 kernel's machine-check lines of the controller for what was affected.",
+    }),
+    window: "since the controller's counts were last reset, by an administrator or at boot",
+    source: "the kernel's EDAC count of uncorrected errors (`ue_count`): any error at all is a \
+             fault, as each lost data (roadmap M7.16, the health watch's rule since \
+             hardwarewatch)",
+    vectors: &[
+        (Exact::whole(0), Fine),
+        (Exact::whole(1), Fault),
+        (Exact::whole(7), Fault),
     ],
 };
 
@@ -536,6 +586,8 @@ pub static THRESHOLDS: &[&Threshold] = &[
     &DISK_BUSY,
     &NETWORK_UTILISATION,
     &NETWORK_ERRORS,
+    &MEMORY_ERRORS_CORRECTED,
+    &MEMORY_ERRORS_UNCORRECTED,
 ];
 
 /// The row named `name`.

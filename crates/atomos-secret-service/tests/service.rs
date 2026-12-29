@@ -15,11 +15,11 @@ use std::num::NonZeroU32;
 use std::os::fd::OwnedFd;
 use std::rc::Rc;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_cryptography::secret_service::Exchange;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::entry::FieldName;
-use atomos_journal::message::Message as Catalogued;
 use atomos_journal::message::secret_service::{
     APP, COLLECTION as COLLECTION_FIELD, CONNECTION, LABEL, PROGRAM, SECRET_SERVICE_PORTAL_REFUSED,
     SECRET_SERVICE_PORTAL_SECRET_HANDED, SECRET_SERVICE_PORTAL_SECRET_MADE,

@@ -123,7 +123,7 @@ pub(crate) fn serving_after(
 
 /// The texts of the entries of `message` in `journal`, in order: what the
 /// portal said, read by its messages' identities (decision 0256).
-pub(crate) fn said(journal: &Recording, message: &atomos_journal::message::Message) -> Vec<String> {
+pub(crate) fn said(journal: &Recording, message: &atomos_catalogue::Entry) -> Vec<String> {
     journal
         .of(message)
         .into_iter()

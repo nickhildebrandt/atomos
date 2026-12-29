@@ -41,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_journal::entry::{Entry, FieldName};
-use atomos_journal::message::{Message, update};
+use atomos_journal::message::update;
 use atomos_journal::{Journal, Priority, Process, say};
 use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_peer::peak::{self, Peak};
@@ -396,9 +396,8 @@ const MEMORY_PEAK: FieldName = FieldName::new("ATOMOS_MEMORY_PEAK");
 /// leave out.
 fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal) {
     match read {
-        Ok(None) => journal.say(
-            Priority::Warning,
-            &update::UNIT_MEMORY_PEAK_UNREAD,
+        Ok(None) => crate::journal::unit_memory_peak_unread(
+            journal,
             "what its unit held at most could not be read: it runs in no group of its unit's \
              own -- a group namespace of its own, or a group below its unit's",
         ),
@@ -410,9 +409,8 @@ fn said_held(read: Result<Option<Peak>, peak::Error>, journal: &mut dyn Journal)
                     .with(&[(MEMORY_PEAK, &bytes)]),
             );
         }
-        Err(error) => journal.say(
-            Priority::Warning,
-            &update::UNIT_MEMORY_PEAK_UNREAD,
+        Err(error) => crate::journal::unit_memory_peak_unread(
+            journal,
             format_args!(
                 "what its unit held at most could not be read: {}",
                 atomos_error::said(&error)
@@ -439,15 +437,11 @@ fn started_by(starter: Starter) -> String {
 fn said_hardware(version: &str, hardware: &written::Hardware) {
     let held = &hardware.held;
     if let Some(unread) = &hardware.unread {
-        say(
-            Priority::Critical,
-            &update::HARDWARE_UNRECORDED,
-            format_args!(
-                "the machine's hardware was not read -- {unread} -- and {version} is held to \
+        crate::journal::hardware_unrecorded(format_args!(
+            "the machine's hardware was not read -- {unread} -- and {version} is held to \
                  nothing it has, which it asks nothing of: see the unit \
                  atomos-update-hardware.service and `atomos doctor`"
-            ),
-        );
+        ));
     }
     for shortfall in &held.shortfalls {
         say(
@@ -472,38 +466,26 @@ fn hardware(machine: &Machine) -> u8 {
     let read = match machine.record_hardware(&atomos_hardware::cpuid::Processor::detected()) {
         Ok(read) => read,
         Err(error) => {
-            say(
-                Priority::Critical,
-                &update::HARDWARE_UNRECORDED,
-                format_args!(
-                    "{}: nothing is recorded for the writer, which holds each version to \
+            crate::journal::hardware_unrecorded(format_args!(
+                "{}: nothing is recorded for the writer, which holds each version to \
                      nothing this machine has",
-                    atomos_error::said(&error)
-                ),
-            );
+                atomos_error::said(&error)
+            ));
             return 1;
         }
     };
-    say(
-        Priority::Info,
-        &update::HARDWARE_RECORDED,
-        format_args!(
-            "the machine has {} MiB of memory, {} processors, {} disks and {} wired ports, \
+    crate::journal::hardware_recorded(format_args!(
+        "the machine has {} MiB of memory, {} processors, {} disks and {} wired ports, \
              recorded for the writer",
-            read.memory >> 20,
-            read.cores,
-            read.disks.len(),
-            read.ports.len()
-        ),
-    );
+        read.memory >> 20,
+        read.cores,
+        read.disks.len(),
+        read.ports.len()
+    ));
     // Each disk as the record holds it: what the plan of the pools and a
     // person reading the journal see of it, fact by fact.
     for disk in &read.disks {
-        say(
-            Priority::Info,
-            &update::HARDWARE_RECORDED,
-            format_args!("recorded {}", disk.line()),
-        );
+        crate::journal::hardware_recorded(format_args!("recorded {}", disk.line()));
     }
     let mut held = true;
     if matches!(
@@ -582,11 +564,7 @@ fn trial(machine: &Machine) -> u8 {
 
     use crate::esp::Esp;
     if let Err(error) = machine.restart_cleared() {
-        say(
-            Priority::Error,
-            &update::RESTART_REASONS_NOT_CLEARED,
-            uncleared(&error),
-        );
+        crate::journal::restart_reasons_not_cleared(uncleared(&error));
         return 1;
     }
     let esp = Esp::at(&machine.path(crate::machine::ESP));
@@ -602,14 +580,10 @@ fn trial(machine: &Machine) -> u8 {
             const SAID: &str = "the version that runs is on trial, and its boot did not \
                                 complete: the machine starts again, a try counted off";
             if let Err(error) = machine.restart_for(Restart::Trial, SAID) {
-                say(
-                    Priority::Error,
-                    &update::RESTART_NOT_LEFT,
-                    format_args!(
-                        "{}, so the machine is not started again",
-                        atomos_error::said(&error)
-                    ),
-                );
+                crate::journal::restart_not_left(format_args!(
+                    "{}, so the machine is not started again",
+                    atomos_error::said(&error)
+                ));
                 return 1;
             }
             say(Priority::Warning, &update::TRIAL_FALL_BACK, SAID);
@@ -770,11 +744,7 @@ fn passed_the_brake(version: &str, braked: &crate::braked::Passed, journal: &mut
 /// decided.
 fn kept_said(kept: &crate::braked::Kept, journal: &mut dyn Journal) {
     if let Some(why) = &kept.unread {
-        journal.say(
-            Priority::Critical,
-            &update::BRAKE_LEDGER_PUT_ASIDE,
-            Unread(why),
-        );
+        crate::journal::brake_ledger_put_aside(journal, Priority::Critical, Unread(why));
     }
     for cause in &kept.epochs {
         journal.say(
@@ -789,7 +759,7 @@ fn kept_said(kept: &crate::braked::Kept, journal: &mut dyn Journal) {
         );
     }
     if let Some(why) = &kept.unsensed {
-        journal.say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
+        crate::journal::brake_unsensed(journal, Unsensed(why));
     }
     if let Some(why) = &kept.unanchored {
         journal.say(
@@ -914,7 +884,7 @@ fn braked(
         .map(|clocks| machine.reading(clocks))
         .map_err(Unbraked::Unclocked)?;
     if let Some(why) = sensing.unsensed.as_ref().filter(|_| warned) {
-        say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
+        crate::journal::brake_unsensed(&mut Process, Unsensed(why));
     }
     let ledger = crate::ledger::read(&machine.path(crate::machine::ESP))
         .map_err(Unbraked::Unopened)?
@@ -945,11 +915,7 @@ fn provided(
         // at error, that the replies are no reading -- this line, at debug,
         // says why; `ClockAnchored` says the clock.
         let (ledger, declared, sensing) = braked(machine, context, false).map_err(|error| {
-            say(
-                Priority::Debug,
-                &update::BRAKE_UNREAD,
-                atomos_error::said(&error),
-            );
+            crate::journal::brake_unread(Priority::Debug, atomos_error::said(&error));
             std::io::Error::other(error)
         })?;
         let names: Vec<String> = declared
@@ -988,11 +954,7 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
     let (ledger, declared, sensing) = match braked(machine, context, shown != Shown::Anchor) {
         Ok(read) => read,
         Err(error) => {
-            say(
-                Priority::Error,
-                &update::BRAKE_UNREAD,
-                atomos_error::said(&error),
-            );
+            crate::journal::brake_unread(Priority::Error, atomos_error::said(&error));
             return 1;
         }
     };
@@ -1011,9 +973,8 @@ fn brake(machine: &Machine, context: &Context, shown: Shown, output: &mut dyn Wr
     match output.write_all(text.as_bytes()) {
         Ok(()) => 0,
         Err(error) => {
-            say(
+            crate::journal::answer_not_written(
                 Priority::Error,
-                &update::ANSWER_NOT_WRITTEN,
                 format_args!(
                     "saying what the velocity brake counts: {}",
                     atomos_error::said(&error)
@@ -1051,7 +1012,7 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 .map(|clocks| machine.reading(clocks))
                 .map_err(|error| atomos_error::said(&Unbraked::Unclocked(error)))?;
             if let Some(why) = &sensing.unsensed {
-                say(Priority::Warning, &update::BRAKE_UNSENSED, Unsensed(why));
+                crate::journal::brake_unsensed(&mut Process, Unsensed(why));
             }
             let kept = crate::ledger::kept(
                 &machine.path(crate::machine::ESP),
@@ -1077,34 +1038,26 @@ fn brake_keep(machine: &Machine, context: &Context, days: &str, settable: bool) 
                 return 0;
             }
             if !settable {
-                say(
-                    Priority::Warning,
-                    &update::BRAKE_LEDGER_UNAUTHENTICATED_KEPT,
-                    format!(
-                        "{} entries of the velocity brake's ledger are past {days} days by a \
+                crate::journal::brake_ledger_unauthenticated_kept(format!(
+                    "{} entries of the velocity brake's ledger are past {days} days by a \
                          wall clock nothing on this machine can set, and are kept: the ESP \
                          keeps its brake's evidence without end",
-                        kept.unauthenticated
-                    ),
-                );
+                    kept.unauthenticated
+                ));
                 return 0;
             }
-            say(
-                Priority::Warning,
-                &update::BRAKE_LEDGER_UNAUTHENTICATED_KEPT,
-                format!(
-                    "{} entries of the velocity brake's ledger are past {days} days by a wall \
+            crate::journal::brake_ledger_unauthenticated_kept(format!(
+                "{} entries of the velocity brake's ledger are past {days} days by a wall \
                      clock NTS did not set, and are kept until an authenticated one says so: \
                      let the machine reach its time servers",
-                    kept.unauthenticated
-                ),
-            );
+                kept.unauthenticated
+            ));
             4
         }
         Ok(Err(unread)) => {
-            say(
+            crate::journal::brake_ledger_put_aside(
+                &mut Process,
                 Priority::Alert,
-                &update::BRAKE_LEDGER_PUT_ASIDE,
                 format!(
                     "the velocity brake's ledger on the ESP did not read ({}): it is put aside, a \
                      new one is begun with an epoch, and every act is held for a day",
@@ -1127,9 +1080,8 @@ fn slot_of(machine: &Machine, device: &str, output: &mut dyn Write) -> u8 {
     match machine.linked(device) {
         Ok(Some(link)) => {
             if let Err(error) = writeln!(output, "ATOMOS_SLOT={link}") {
-                say(
+                crate::journal::answer_not_written(
                     Priority::Error,
-                    &update::ANSWER_NOT_WRITTEN,
                     format_args!("saying {device}'s link: {error}"),
                 );
             }
@@ -1161,14 +1113,10 @@ fn clock_by(context: &Context, day: impl FnOnce(&Clocks) -> Day) -> Clock {
         Ok(clocks) if clocks.synchronised => Clock::Synchronised(day(&clocks)),
         Ok(_) => Clock::Unsynchronised,
         Err(error) => {
-            say(
-                Priority::Warning,
-                &update::CLOCK_STATE_UNREAD,
-                format_args!(
-                    "{}, and the clock is taken as not set",
-                    atomos_error::said(&Unbraked::Unclocked(error))
-                ),
-            );
+            crate::journal::clock_state_unread(format_args!(
+                "{}, and the clock is taken as not set",
+                atomos_error::said(&Unbraked::Unclocked(error))
+            ));
             Clock::Unsynchronised
         }
     }
@@ -1265,11 +1213,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     let (floor, running) = match held() {
         Ok(held) => held,
         Err(error) => {
-            say(
-                Priority::Error,
-                &update::MINIMUM_UNREAD,
-                atomos_error::said(&error),
-            );
+            crate::journal::minimum_unread(atomos_error::said(&error));
             return 1;
         }
     };
@@ -1295,9 +1239,8 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
     match verdict {
         Ok(Minimum::InForce(floor)) => {
             if let Err(unread) = &record {
-                say(
+                crate::journal::marked_good_record_unread(
                     Priority::Warning,
-                    &update::MARKED_GOOD_RECORD_UNREAD,
                     format_args!(
                         "{}: {running} is held to the minimum alone on this start",
                         atomos_error::said(unread)
@@ -1315,16 +1258,12 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
             0
         }
         Ok(Minimum::Ahead { day, tomorrow }) => {
-            say(
-                Priority::Critical,
-                &update::MINIMUM_AHEAD,
-                Ahead { day, tomorrow },
-            );
+            let ahead = crate::floor::Error::Ahead(Ahead { day, tomorrow });
+            say(Priority::Critical, not_held(&ahead), ahead);
             if let Proven::Lost(lost) = recorded {
                 if let Err(unread) = &record {
-                    say(
+                    crate::journal::marked_good_record_unread(
                         Priority::Warning,
-                        &update::MARKED_GOOD_RECORD_UNREAD,
                         atomos_error::said(unread),
                     );
                 }
@@ -1348,9 +1287,8 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
             | crate::floor::Error::Unrecorded { .. }),
         ) => {
             if let Err(unread) = &record {
-                say(
+                crate::journal::marked_good_record_unread(
                     Priority::Critical,
-                    &update::MARKED_GOOD_RECORD_UNREAD,
                     atomos_error::said(unread),
                 );
             }
@@ -1366,7 +1304,7 @@ fn floor_held(machine: &Machine, context: &Context, clock: &str) -> u8 {
 
 /// The message the version that runs is said with where `error` says why
 /// it is not held to the minimum, or the minimum not raised to it.
-fn not_held(error: &crate::floor::Error) -> &'static Message {
+fn not_held(error: &crate::floor::Error) -> &'static atomos_catalogue::Entry {
     match error {
         crate::floor::Error::Unversioned { .. } | crate::floor::Error::Future { .. } => {
             &update::VERSION_UNDATED
@@ -1392,11 +1330,7 @@ fn floor_recorded(machine: &Machine) -> u8 {
     let running = match machine.version() {
         Ok(version) => version,
         Err(error) => {
-            say(
-                Priority::Warning,
-                &update::MARKED_GOOD_NOT_RECORDED,
-                atomos_error::said(&error),
-            );
+            crate::journal::marked_good_not_recorded(atomos_error::said(&error));
             return 0;
         }
     };
@@ -1428,24 +1362,16 @@ fn said_recorded(
                 Proven::Of(other) => format!("it holds a record of {other}"),
                 Proven::Lost(lost) => lost.to_string(),
             };
-            say(
-                Priority::Warning,
-                &update::MARKED_GOOD_NOT_RECORDED,
-                format_args!(
-                    "{running} is not recorded as the last version marked good: a record of {day} \
+            crate::journal::marked_good_not_recorded(format_args!(
+                "{running} is not recorded as the last version marked good: a record of {day} \
                      was asked for, and read back from the TPM, {found}; the next start marked \
                      good writes it"
-                ),
-            );
+            ));
         }
-        Err(error) => say(
-            Priority::Warning,
-            &update::MARKED_GOOD_NOT_RECORDED,
-            format_args!(
-                "{}: whether {running} is recorded as the last version marked good is not known",
-                atomos_error::said(&error)
-            ),
-        ),
+        Err(error) => crate::journal::marked_good_not_recorded(format_args!(
+            "{}: whether {running} is recorded as the last version marked good is not known",
+            atomos_error::said(&error)
+        )),
     }
 }
 
@@ -1465,25 +1391,17 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     let running = match machine.version() {
         Ok(version) => version,
         Err(error) => {
-            say(
-                Priority::Warning,
-                &update::MARKED_GOOD_NOT_RECORDED,
-                atomos_error::said(&error),
-            );
+            crate::journal::marked_good_not_recorded(atomos_error::said(&error));
             return 0;
         }
     };
     let Some(built) = crate::floor::day_of(&running).filter(|built| *built <= today.days_later(1))
     else {
-        say(
-            Priority::Warning,
-            &update::MARKED_GOOD_NOT_RECORDED,
-            format_args!(
-                "{running} is of no day, or of one after tomorrow, {}: it is not recorded as \
+        crate::journal::marked_good_not_recorded(format_args!(
+            "{running} is of no day, or of one after tomorrow, {}: it is not recorded as \
                  the last version marked good, as the minimum is raised to no such version",
-                today.days_later(1)
-            ),
-        );
+            today.days_later(1)
+        ));
         return 0;
     };
     // A record not read, or another program's index, is never written: it
@@ -1492,14 +1410,10 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
     let recorded = match machine.proven() {
         Ok(recorded) => recorded,
         Err(error) => {
-            say(
-                Priority::Warning,
-                &update::MARKED_GOOD_NOT_RECORDED,
-                format_args!(
-                    "{}: {running} is not recorded as the last version marked good",
-                    atomos_error::said(&error)
-                ),
-            );
+            crate::journal::marked_good_not_recorded(format_args!(
+                "{}: {running} is not recorded as the last version marked good",
+                atomos_error::said(&error)
+            ));
             return 0;
         }
     };
@@ -1513,15 +1427,11 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
             ),
         ),
         Ok(false) => {}
-        Err(error) => say(
-            Priority::Warning,
-            &update::MARKED_GOOD_NOT_RECORDED,
-            format_args!(
-                "{}: a version is held to an earlier record while the minimum is ahead of the \
+        Err(error) => crate::journal::marked_good_not_recorded(format_args!(
+            "{}: a version is held to an earlier record while the minimum is ahead of the \
                  clock",
-                atomos_error::said(&error)
-            ),
-        ),
+            atomos_error::said(&error)
+        )),
     }
     0
 }
@@ -1586,18 +1496,14 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
     let (floor, running) = match read() {
         Ok(read) => read,
         Err(error) => {
-            say(
-                Priority::Error,
-                &update::MINIMUM_UNREAD,
-                atomos_error::said(&error),
-            );
+            crate::journal::minimum_unread(atomos_error::said(&error));
             return 1;
         }
     };
     let target = match crate::floor::target(floor, &running, today) {
         Ok(target) => target,
         Err(error @ crate::floor::Error::Ahead(_)) => {
-            say(Priority::Critical, &update::MINIMUM_AHEAD, error);
+            say(Priority::Critical, not_held(&error), error);
             return 1;
         }
         Err(error) => {
@@ -1624,9 +1530,8 @@ fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
 /// counter to: 0, and 1 where it could not be said.
 fn said_count(count: u64, output: &mut dyn Write) -> u8 {
     if let Err(error) = writeln!(output, "{count}") {
-        say(
+        crate::journal::answer_not_written(
             Priority::Error,
-            &update::ANSWER_NOT_WRITTEN,
             format_args!("saying the count the minimum is raised to: {error}"),
         );
         return 1;
@@ -1709,15 +1614,14 @@ pub fn take(
     let (verdict, status) = match machine.restart_cleared() {
         Err(error) => {
             let said = uncleared(&error);
-            say(Priority::Error, &update::RESTART_REASONS_NOT_CLEARED, &said);
+            crate::journal::restart_reasons_not_cleared(&said);
             (Verdict::Failed { said }, 1)
         }
         Ok(()) => taken(machine, context, slot, &pushed),
     };
     if let Err(error) = pushed.told(&verdict) {
-        say(
+        crate::journal::answer_not_written(
             Priority::Warning,
-            &update::ANSWER_NOT_WRITTEN,
             format_args!("telling the administrator's command what was done: {error}"),
         );
     }
@@ -1752,7 +1656,7 @@ fn taken(machine: &Machine, context: &Context, slot: &str, pushed: &Pushed) -> (
         // and the administrator's key's are days of the clock.
         Some(_) if clocks.as_ref().is_ok_and(|clocks| !clocks.synchronised) => {
             let said = UNSET_CLOCK.to_owned();
-            say(Priority::Notice, &update::UPDATE_NOT_TAKEN, &said);
+            say(Priority::Notice, not_taken(), &said);
             (Verdict::Refused { said }, REFUSED)
         }
         Some(slot) => {
@@ -1824,24 +1728,18 @@ fn restart_by_word(word: Result<Vec<u8>, std::io::Error>) -> Restart {
         Ok(Some(crate::push::OnQuorum::Risked)) => Restart::Risked,
         Ok(Some(crate::push::OnQuorum::Kept)) => Restart::Written,
         Ok(None) => {
-            say(
-                Priority::Warning,
-                &update::ON_QUORUM_WORD_UNREAD,
+            crate::journal::on_quorum_word_unread(
                 "the administrator's word on the cluster's quorum is none: the restart is \
                  admitted by the quorum",
             );
             Restart::Written
         }
         Err(error) => {
-            say(
-                Priority::Warning,
-                &update::ON_QUORUM_WORD_UNREAD,
-                format_args!(
-                    "the administrator's word on the cluster's quorum was not had -- {} -- so the \
+            crate::journal::on_quorum_word_unread(format_args!(
+                "the administrator's word on the cluster's quorum was not had -- {} -- so the \
                      restart is admitted by the quorum",
-                    atomos_error::said(&error)
-                ),
-            );
+                atomos_error::said(&error)
+            ));
             Restart::Written
         }
     }
@@ -1862,7 +1760,7 @@ fn restarted_into(machine: &Machine, version: String, restart: Restart) -> (Verd
                  it -- {} -- so it starts {version} at its next start alone",
                 atomos_error::said(&error)
             );
-            say(Priority::Error, &update::RESTART_NOT_LEFT, &said);
+            crate::journal::restart_not_left(&said);
             (Verdict::Failed { said }, 1)
         }
     }
@@ -1879,7 +1777,7 @@ pub const UNSET_CLOCK: &str = "the clock is not set by a source that proved who 
 /// pushed is not taken, or the connection it came over was cut, and what
 /// was written in part cleared or kept for the next push to take up -- and
 /// none where it is a failure of the machine's.
-fn refusal(error: &written::Error) -> Option<&'static Message> {
+fn refusal(error: &written::Error) -> Option<&'static atomos_catalogue::Entry> {
     use crate::judged::Refusal;
     Some(match error {
         written::Error::Refused(
@@ -1900,13 +1798,20 @@ fn refusal(error: &written::Error) -> Option<&'static Message> {
         | written::Error::OnTrial { .. }
         | written::Error::Nothing { .. }
         | written::Error::Pinned { .. }
-        | written::Error::Running { .. } => &update::UPDATE_NOT_TAKEN,
+        | written::Error::Running { .. } => not_taken(),
         // A beginning taken up, and then what any pass is: a connection
         // cut before a byte of the rest came is refused, a rest that is not
         // the manifest's a failure.
         written::Error::Resumed { source, .. } => return refusal(source),
         _ => return None,
     })
+}
+
+/// The message of an update not taken -- refused for a reason of its own
+/// ([`refusal`]), or for the clock no source set -- named here alone
+/// (C-WARNINGS-2).
+fn not_taken() -> &'static atomos_catalogue::Entry {
+    &update::UPDATE_NOT_TAKEN
 }
 
 /// The report not said to the connection it was asked over.
@@ -1963,11 +1868,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
             Err(error) => {
                 let unsaid = Unsaid(error);
                 let (priority, status) = atomos_journal::per_connection::ended(&unsaid);
-                say(
-                    priority,
-                    &update::ANSWER_NOT_WRITTEN,
-                    atomos_error::said(&unsaid),
-                );
+                crate::journal::answer_not_written(priority, atomos_error::said(&unsaid));
                 status
             }
         },
@@ -1987,9 +1888,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
 /// ([`crate::receive`]).
 fn receive(machine: &Machine, context: &Context) -> u8 {
     let Some(credentials) = &context.credentials else {
-        say(
-            Priority::Error,
-            &update::RECEIVER_FAILED,
+        crate::journal::receiver_failed(
             "the receiver was given no credentials, and its key is one: it is started by its \
              unit alone",
         );
@@ -2052,7 +1951,7 @@ mod tests {
         };
         let mut told = Recording::default();
         said_held(Ok(Some(peak)), &mut told);
-        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK.name]);
+        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK.id]);
         let held = &told.entries[0];
         assert_eq!(held.priority, Priority::Info);
         assert_eq!(
@@ -2067,7 +1966,7 @@ mod tests {
         // In no unit's own group: a warning, never a reading left out.
         let mut told = Recording::default();
         said_held(Ok(None), &mut told);
-        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.id]);
         assert_eq!(told.entries[0].priority, Priority::Warning);
         assert!(
             told.entries[0]
@@ -2082,7 +1981,7 @@ mod tests {
         };
         let mut told = Recording::default();
         said_held(Err(unread), &mut told);
-        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.name]);
+        assert_eq!(told.said(), [update::UNIT_MEMORY_PEAK_UNREAD.id]);
         assert_eq!(told.entries[0].priority, Priority::Warning);
         assert!(
             told.entries[0]
@@ -2163,7 +2062,7 @@ mod tests {
             .iter()
             .map(|entry| {
                 (
-                    entry.message.map_or("-", |message| message.name),
+                    entry.message.map_or("-", |message| message.id),
                     entry.priority,
                 )
             })
@@ -2200,9 +2099,9 @@ mod tests {
         assert_eq!(
             identities(&said),
             [
-                (update::BRAKE_UNSENSED.name, Priority::Warning),
-                (update::BRAKE_UNANCHORED.name, Priority::Warning),
-                (update::BRAKE_HALF_LIMIT.name, Priority::Warning),
+                (update::BRAKE_UNSENSED.id, Priority::Warning),
+                (update::BRAKE_UNANCHORED.id, Priority::Warning),
+                (update::BRAKE_HALF_LIMIT.id, Priority::Warning),
             ]
         );
         assert!(said.entries[0].text.contains("no clock"), "{said:?}");
@@ -2222,8 +2121,8 @@ mod tests {
         assert_eq!(
             identities(&said),
             [
-                (update::BRAKE_APPROVED.name, Priority::Warning),
-                (update::RECOVERY_KEY_APPROVED.name, Priority::Critical),
+                (update::BRAKE_APPROVED.id, Priority::Warning),
+                (update::RECOVERY_KEY_APPROVED.id, Priority::Critical),
             ]
         );
         assert!(
@@ -2244,7 +2143,7 @@ mod tests {
         };
         let mut said = Recording::default();
         passed_the_brake("20261216T0100Z", &approved, &mut said);
-        assert_eq!(said.said(), [update::BRAKE_APPROVED.name]);
+        assert_eq!(said.said(), [update::BRAKE_APPROVED.id]);
         let text = &said.entries[0].text;
         assert!(text.contains("nick") && text.contains("anna"), "{said:?}");
     }
@@ -2270,7 +2169,7 @@ mod tests {
         blocked_by_the_brake("20261216T0100Z", "nick", &blocked, &mut said);
         assert_eq!(
             identities(&said),
-            [(update::BRAKE_BLOCKED.name, Priority::Critical)]
+            [(update::BRAKE_BLOCKED.id, Priority::Critical)]
         );
         let text = &said.entries[0].text;
         for data in ["20261216T0100Z", "nick", &"ab".repeat(32)] {
@@ -2292,10 +2191,10 @@ mod tests {
         assert_eq!(
             identities(&said),
             [
-                (update::BRAKE_LEDGER_PUT_ASIDE.name, Priority::Critical),
-                (update::BRAKE_EPOCH.name, Priority::Critical),
-                (update::BRAKE_STILL_BLOCKED.name, Priority::Critical),
-                (update::APPROVAL_NOT_RELEASING.name, Priority::Warning),
+                (update::BRAKE_LEDGER_PUT_ASIDE.id, Priority::Critical),
+                (update::BRAKE_EPOCH.id, Priority::Critical),
+                (update::BRAKE_STILL_BLOCKED.id, Priority::Critical),
+                (update::APPROVAL_NOT_RELEASING.id, Priority::Warning),
             ]
         );
         assert!(said.entries[0].text.contains("not a ledger"), "{said:?}");

@@ -3,16 +3,17 @@
 //! The messages of atomos-pools, the helper that tells a pool's units
 //! which members to create the pool on or import it from.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// A partition marked as a member of a pool that the list on the ESP
     /// does not name was passed over, never read.
-    POOL_MEMBER_PASSED_OVER = Message {
-        id: 0xa012_e870_7619_4b73_a602_fc08_562c_f018,
-        name: "pool-member-passed-over",
-        subject: "A partition marked as a pool's member was passed over",
+    POOL_MEMBER_PASSED_OVER = {
+        id: "pool-member-passed-over",
+        message_id: 0xa012_e870_7619_4b73_a602_fc08_562c_f018,
+        kind: Operational,
+        category: Security,
+        title: "A partition marked as a pool's member was passed over",
         explanation: "A partition carries the mark of a member of one of the \
                       machine's pools, and the list of the machine's members \
                       on its ESP does not name it. A pool is created on and \
@@ -31,10 +32,12 @@ messages! {
 
     /// A member of a pool that says `external` was taken from a disk
     /// anybody can put in or take out.
-    POOL_MEMBER_EXTERNAL = Message {
-        id: 0x00d6_8cd7_9744_4dcc_b017_f254_9b7c_7a46,
-        name: "pool-member-external",
-        subject: "A pool's member was taken from a disk anybody can take out",
+    POOL_MEMBER_EXTERNAL = {
+        id: "pool-member-external",
+        message_id: 0x00d6_8cd7_9744_4dcc_b017_f254_9b7c_7a46,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's member was taken from a disk anybody can take out",
         explanation: "A member of the pool is on a disk on USB, an SD card or \
                       another way out of the machine, and the pool's \
                       configuration allows it: the member was taken as the \
@@ -47,10 +50,12 @@ messages! {
 
     /// The helper could not answer its unit: the pool is neither created
     /// nor imported, and the unit fails.
-    POOL_NOT_ANSWERED = Message {
-        id: 0xbb99_12a3_4849_47a0_855d_434b_79b9_624c,
-        name: "pool-not-answered",
-        subject: "A pool's members could not be settled",
+    POOL_NOT_ANSWERED = {
+        id: "pool-not-answered",
+        message_id: 0xbb99_12a3_4849_47a0_855d_434b_79b9_624c,
+        kind: Operational,
+        category: Reliability,
+        title: "A pool's members could not be settled",
         explanation: "The helper that tells a pool's units which partitions \
                       to create the pool on or import it from could not \
                       answer, and the unit that asked fails: the pool is \

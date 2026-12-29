@@ -40,11 +40,10 @@ use atomos_error::said;
 use atomos_ingress_definition::attachment::{Attachment, Protection, read};
 use atomos_ingress_definition::leases::{self, Held};
 use atomos_journal::Priority;
-use atomos_journal::message::ingress::{
-    INGRESS_ASKED_WRONGLY, LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD, LEASES_NOT_WATCHED,
-};
+use atomos_journal::message::ingress::{LEASE_HOLDERS_NOT_TOLD, LEASE_HOLDERS_TOLD};
 use atomos_journal::notify::Supervisor;
 
+use crate::journal;
 use crate::program::{Asked, Context};
 use crate::xdp::loader;
 
@@ -237,9 +236,8 @@ pub fn run<T: Table, W: Watch>(
             (until, beat) => until.or(beat),
         };
         if let Err(error) = watch.wait(longest) {
-            journal.say(
-                Priority::Error,
-                &LEASES_NOT_WATCHED,
+            journal::leases_not_watched(
+                journal,
                 format_args!(
                     "Kea's leases in {} cannot be watched any longer: {}",
                     context.kea.display(),
@@ -269,7 +267,7 @@ pub fn serve<T: Table>(
     let served = match asked(words) {
         Ok(served) => served,
         Err(why) => {
-            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, said(&why));
+            journal::asked_wrongly(journal, said(&why));
             return 2;
         }
     };
@@ -282,9 +280,8 @@ pub fn serve<T: Table>(
             rounds,
         ),
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &LEASES_NOT_WATCHED,
+            journal::leases_not_watched(
+                journal,
                 format_args!(
                     "Kea's leases in {} cannot be watched: {}",
                     context.kea.display(),

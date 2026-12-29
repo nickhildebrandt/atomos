@@ -31,6 +31,9 @@ path = "src/main.rs"
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # Argon2id timed where it runs, by the one password derivation atomos
 # has (decision 0001, M19.28's `capture kdf`): the harness links OpenSSL's
 # libcrypto and libssl for it (decision 0263, amended 2026-12-23).

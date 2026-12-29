@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! One entry of the journal, as a program of atomos says it: its
-//! [`Priority`], its message, the catalogue's [`Message`] it is an instance
-//! of where it is one, fields of its own, and the place in the source that
-//! said it -- the fields `systemd.journal-fields(7)` names, written as
+//! [`Priority`], its message, the catalogue's entry
+//! ([`atomos_catalogue::Entry`]) it is an instance of where it is one, fields
+//! of its own, and the place in the source that said it -- the fields `systemd.journal-fields(7)` names, written as
 //! journald's native protocol takes them, or as a line of text where no
 //! journal listens.
 //!
@@ -30,13 +30,31 @@
 //! The same text compiles within this crate -- its tests hold the two
 //! texts equal -- so the block above fails for the list's privacy and
 //! nothing else.
+//!
+//! `MESSAGE_ID` is written from the catalogue's entry alone, its
+//! [`message_id`](atomos_catalogue::Entry::message_id): it is no name a
+//! field of a program's own may have. Made in a `const`, it fails the build,
+//! as a name beginning with `_` does:
+//!
+//! ```compile_fail
+//! const ID: atomos_journal::entry::FieldName = atomos_journal::entry::FieldName::new("MESSAGE_ID");
+//! ```
+//!
+//! while its twin, a name a program may write, compiles:
+//!
+//! ```
+//! const ID: atomos_journal::entry::FieldName = atomos_journal::entry::FieldName::new("MESSAGE_IDS");
+//! ```
+//!
+//! and a name made at run time from a prefix and a thing of the run
+//! ([`FieldName::derived`]) that comes out as `MESSAGE_ID` is never written
+//! ([`Entry::native`]).
 
 use std::borrow::Cow;
 use std::fmt::Write as _;
 use std::panic::Location;
 
 use crate::Priority;
-use crate::message::Message;
 
 /// How many bytes of its message an entry carries at most: journald's own
 /// `LineMax=` for a line read from a stream, its default 48 KiB, so that a
@@ -49,7 +67,8 @@ pub const LONGEST_VALUE: usize = 48 * 1024;
 
 /// The name of a field of an entry's own: upper-case letters, digits and
 /// `_`, not starting with `_` (the fields journald adds itself) or a digit,
-/// at most 64 bytes (`systemd.journal-fields(7)`). Made in a `const`, a name
+/// at most 64 bytes (`systemd.journal-fields(7)`), and never `MESSAGE_ID`,
+/// which the catalogue's entry alone gives ([`Entry::new`]). Made in a `const`, a name
 /// that is none fails the build; made at run time, it is a programming
 /// error, said as one. A name for a thing of the program's run -- a
 /// measure, a part of a claim -- is [`FieldName::derived`] from a name of
@@ -68,7 +87,7 @@ impl FieldName {
     pub const fn new(name: &'static str) -> Self {
         assert!(
             is_field_name(name.as_bytes()),
-            "a journal field's name is upper-case letters, digits and `_`, at most 64, not starting with `_` or a digit"
+            "a journal field's name is upper-case letters, digits and `_`, at most 64, not starting with `_` or a digit, and not MESSAGE_ID"
         );
         Self(Cow::Borrowed(name))
     }
@@ -85,7 +104,9 @@ impl FieldName {
     /// `prefix` and `thing`, its ASCII letters and digits upper-cased and
     /// every other character `_`, cut at 64 bytes -- `ATOMOS_MEASURE_` and
     /// `resume-p95` make `ATOMOS_MEASURE_RESUME_P95`. A name, whatever
-    /// `thing` holds: `prefix` is one, and nothing it gains can unmake it.
+    /// `thing` holds: `prefix` is one, and nothing it gains can unmake it --
+    /// but where it comes out as `MESSAGE_ID`, a field the entry never
+    /// writes ([`Entry::native`]): that is the catalogue's alone.
     #[must_use]
     pub fn derived(prefix: &Self, thing: &str) -> Self {
         let mut name = prefix.word().to_owned();
@@ -108,15 +129,41 @@ impl FieldName {
     }
 }
 
-/// Whether `name` is a field's name a client may write.
+/// The field the catalogue's entry is named by, which no field of an
+/// entry's own may be (`systemd.journal-fields(7)`): written from
+/// [`atomos_catalogue::Entry::message_id`] alone.
+const MESSAGE_ID: &str = "MESSAGE_ID";
+
+/// Whether `name` is a field's name a program may write: a client's, and
+/// not [`MESSAGE_ID`].
 const fn is_field_name(name: &[u8]) -> bool {
     if name.is_empty() || name.len() > 64 || name[0] == b'_' || name[0].is_ascii_digit() {
+        return false;
+    }
+    if is_message_id(name) {
         return false;
     }
     let mut at = 0;
     while at < name.len() {
         let byte = name[at];
         if !(byte.is_ascii_uppercase() || byte.is_ascii_digit() || byte == b'_') {
+            return false;
+        }
+        at += 1;
+    }
+    true
+}
+
+/// Whether `name` is [`MESSAGE_ID`], compared byte for byte as a `const`
+/// can.
+const fn is_message_id(name: &[u8]) -> bool {
+    let reserved = MESSAGE_ID.as_bytes();
+    if name.len() != reserved.len() {
+        return false;
+    }
+    let mut at = 0;
+    while at < name.len() {
+        if name[at] != reserved[at] {
             return false;
         }
         at += 1;
@@ -198,8 +245,9 @@ pub struct Entry<'a> {
     pub priority: Priority,
     /// What it says, for a person: `MESSAGE`.
     pub message: &'a str,
-    /// The catalogue's message it is an instance of: `MESSAGE_ID`.
-    pub identity: Option<&'static Message>,
+    /// The catalogue's entry it is an instance of, whose identifier is its
+    /// `MESSAGE_ID`.
+    pub identity: Option<&'static atomos_catalogue::Entry>,
     /// Fields of its own, each a name and its value.
     pub fields: &'a [(FieldName, &'a str)],
     /// The line of the source that said it: `CODE_FILE`, `CODE_LINE` and
@@ -219,7 +267,11 @@ impl<'a> Entry<'a> {
     /// (CONTRIBUTING §5d rule 27).
     #[must_use]
     #[track_caller]
-    pub fn new(priority: Priority, identity: &'static Message, text: &'a str) -> Self {
+    pub fn new(
+        priority: Priority,
+        identity: &'static atomos_catalogue::Entry,
+        text: &'a str,
+    ) -> Self {
         Self {
             priority,
             message: text,
@@ -284,17 +336,19 @@ impl<'a> Entry<'a> {
     /// Every field the entry is said with, in the order it is said, each
     /// name and its value as the journal holds them
     /// (`systemd.journal-fields(7)`): `PRIORITY`, `MESSAGE_ID` where the
-    /// entry is an instance of the catalogue's message, `CODE_FILE`,
-    /// `CODE_LINE` and a library's `CODE_FUNC` where its [`Place`] names
-    /// them, the entry's own fields, and `MESSAGE`, cut at
+    /// entry is an instance of the catalogue's entry and that has one -- its
+    /// one source, a foreign entry's too, which a breaker that imitates
+    /// systemd says so --, `CODE_FILE`, `CODE_LINE` and a library's `CODE_FUNC`
+    /// where its [`Place`] names them, the entry's own fields but one a
+    /// derived name made `MESSAGE_ID`, and `MESSAGE`, cut at
     /// [`LONGEST_VALUE`]. Not `SYSLOG_IDENTIFIER`, which is the program's,
     /// not the entry's: the one list [`Entry::native`] writes.
     #[must_use]
     fn journal_fields(&self) -> Vec<(&str, Cow<'_, str>)> {
         let mut fields = Vec::with_capacity(self.fields.len() + 6);
         fields.push(("PRIORITY", Cow::Owned(self.priority.level().to_string())));
-        if let Some(message) = self.identity {
-            fields.push(("MESSAGE_ID", Cow::Owned(message.id())));
+        if let Some(id) = self.identity.and_then(|entry| entry.message_id) {
+            fields.push((MESSAGE_ID, Cow::Owned(id.to_string())));
         }
         if let Some(file) = self.place.file() {
             fields.push(("CODE_FILE", Cow::Borrowed(file)));
@@ -306,7 +360,9 @@ impl<'a> Entry<'a> {
             fields.push(("CODE_FUNC", Cow::Borrowed(function)));
         }
         for (name, value) in self.fields {
-            fields.push((name.word(), Cow::Borrowed(*value)));
+            if !is_message_id(name.word().as_bytes()) {
+                fields.push((name.word(), Cow::Borrowed(*value)));
+            }
         }
         fields.push(("MESSAGE", cut(self.message)));
         fields
@@ -359,8 +415,8 @@ impl<'a> Entry<'a> {
         let mut text = String::with_capacity(self.message.len() + 8);
         for (at, part) in cut(self.message).lines().enumerate() {
             let _ = match self.identity {
-                Some(message) if at == 0 => {
-                    writeln!(text, "<{level}>[{}] {part}", message.name)
+                Some(entry) if at == 0 => {
+                    writeln!(text, "<{level}>[{}] {part}", entry.id)
                 }
                 _ => writeln!(text, "<{level}>{part}"),
             };
@@ -536,14 +592,17 @@ mod tests {
         let fields = fields(&entry.native("atomos-test"));
         assert_eq!(
             value(&fields, "MESSAGE_ID"),
-            Some(ENTRIES_LEFT_OUT.id().as_bytes())
+            ENTRIES_LEFT_OUT
+                .message_id
+                .map(|id| id.to_string().into_bytes())
+                .as_deref()
         );
         assert_eq!(value(&fields, "UNIT"), Some(&b"a.service"[..]));
         // A value with a newline is said by its length, as it is.
         assert_eq!(value(&fields, "MESSAGE"), Some(&b"two\nlines"[..]));
         assert_eq!(
-            entry.identity.map(|message| message.name),
-            Some(ENTRIES_LEFT_OUT.name)
+            entry.identity.map(|catalogued| catalogued.id),
+            Some(ENTRIES_LEFT_OUT.id)
         );
     }
 
@@ -693,6 +752,73 @@ mod tests {
         assert_eq!(long.word().len(), 64);
         assert!(is_field_name(long.word().as_bytes()));
         assert_eq!(FieldName::derived(&MEASURE, "").word(), MEASURE.word());
+    }
+
+    /// Requirement: `MESSAGE_ID` comes from the catalogue's entry alone
+    /// (roadmap M0.613): no field of a program's own is
+    /// named so -- a library's is not taken, one made at run time is the
+    /// program's mistake, and one derived from a prefix and a thing of the
+    /// run that comes out so is never written, where the entry's own
+    /// identifier is. Technique: one case for each way a name is made, the
+    /// boundary names beside it. Oracle: the datagram read back as journald
+    /// reads it.
+    #[test]
+    fn message_id_is_written_from_the_catalogue_s_entry_alone() {
+        const PREFIX: FieldName = FieldName::new("MESSAGE_");
+        assert!(!is_field_name(b"MESSAGE_ID"));
+        for near in [
+            &b"MESSAGE_IDS"[..],
+            b"MESSAGE_I",
+            b"MESSAGE_IX",
+            b"MESSAGE",
+            b"ATOMOS_MESSAGE_ID",
+        ] {
+            assert!(is_field_name(near), "{}", String::from_utf8_lossy(near));
+        }
+        assert_eq!(FieldName::checked("MESSAGE_ID"), None);
+        let made = FieldName::derived(&PREFIX, "id");
+        assert_eq!(made.word(), "MESSAGE_ID");
+        let own = [(made, "forged"), (UNIT, "a.service")];
+        let said = fields(
+            &Entry::new(Priority::Info, &ENTRIES_LEFT_OUT, "said")
+                .with(&own)
+                .native("x"),
+        );
+        let ids: Vec<&[u8]> = said
+            .iter()
+            .filter(|(name, _)| name == "MESSAGE_ID")
+            .map(|(_, value)| value.as_slice())
+            .collect();
+        let id = ENTRIES_LEFT_OUT
+            .message_id
+            .map_or_else(String::new, |id| id.to_string());
+        assert_eq!(ids, [id.as_bytes()]);
+        assert_eq!(value(&said, "UNIT"), Some(&b"a.service"[..]));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "an entry of no catalogue's entry carries no MESSAGE_ID, whatever its fields"
+        )]
+        let plain = Entry::unidentified(Priority::Info, "said").with(&own);
+        assert_eq!(value(&fields(&plain.native("x")), "MESSAGE_ID"), None);
+        // A foreign entry, systemd's own, is said with its identifier too:
+        // a breaker that imitates the service manager writes it through the
+        // entry, never by a field of its own (brief coretech-r27 item 4;
+        // review onecatalogue 1, finding 2).
+        let foreign = Entry::new(
+            Priority::Info,
+            &atomos_catalogue::journal::systemd::UNIT_STARTED,
+            "said",
+        );
+        assert_eq!(
+            value(&fields(&foreign.native("x")), "MESSAGE_ID"),
+            Some(&b"39f53479d3a045ac8e11786248231fbf"[..])
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "a journal field's name")]
+    fn message_id_made_at_run_time_is_the_program_s_mistake() {
+        let _ = FieldName::new(String::from("MESSAGE_ID").leak());
     }
 
     #[test]

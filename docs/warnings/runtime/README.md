@@ -18,6 +18,14 @@ The checks a running machine judges itself by: entries of the one catalogue of f
 | [temperature-high](temperature-high.md) | A part of the machine is too hot | `hardware` | its source's own marks |
 | [unit-failed](unit-failed.md) | A system unit failed | `health.units.<unit>` | its source's states |
 | [unit-restarting](unit-restarting.md) | A system unit restarts in a loop | `health.units.<unit>` | the row `unit-restarts` |
+| [temperature-low](temperature-low.md) | A part of the machine is too cold | `hardware` | its source's own marks |
+| [fan-alarm](fan-alarm.md) | A fan of the machine raised its alarm | `hardware` | its source's states |
+| [voltage-alarm](voltage-alarm.md) | A supply voltage of the machine is out of its limits | `hardware` | its source's states |
+| [current-alarm](current-alarm.md) | A current in the machine is out of its limits | `hardware` | its source's states |
+| [intrusion-detected](intrusion-detected.md) | The machine's case was opened | `hardware` | its source's states |
+| [sensor-alarm](sensor-alarm.md) | A hardware monitor raised an alarm | `hardware` | its source's states |
+| [memory-errors-corrected](memory-errors-corrected.md) | A memory controller corrected errors | `hardware` | the row `memory-errors-corrected` |
+| [memory-errors-uncorrected](memory-errors-uncorrected.md) | A memory controller met errors it could not correct | `hardware` | the row `memory-errors-uncorrected` |
 
 ## The table of thresholds
 
@@ -44,3 +52,5 @@ The one table: each row the one place its numbers are written, in the quantity's
 | `disk-busy` | the share of time a disk had input or output in progress | ratio | higher | -- | 0.8 | -- | the average over 10 s | a figure's colour | the study statusview's monitor strand §5.4, after HostUnusualDiskIo; a figure's colour alone |
 | `network-utilisation` | the share of a link's speed used, either way, against the speed the network declares where it declares one, else the link's own | ratio | higher | -- | 0.8 | -- | the average over 10 s | a figure's colour | the study statusview's monitor strand §5.4, after HostUnusualNetworkThroughputIn and -Out; a figure's colour alone |
 | `network-errors` | the share of a link's packets received or sent with an error | ratio | higher | -- | 0.01 | -- | the average over 10 s | a figure's colour | the study statusview's monitor strand §5.4, after HostNetworkReceiveErrors and HostNetworkTransmitErrors; a figure's colour alone |
+| `memory-errors-corrected` | the errors a memory controller corrected, as the kernel's EDAC counts them | count | higher | -- | 1 | -- | since the controller's counts were last reset, by an administrator or at boot | [memory-errors-corrected](memory-errors-corrected.md) | the kernel's EDAC count of corrected errors (`ce_count`): any error at all is a warning, as a memory without faults corrects none (roadmap M7.16, the health watch's rule since hardwarewatch) |
+| `memory-errors-uncorrected` | the errors a memory controller could not correct, as the kernel's EDAC counts them | count | higher | -- | -- | 1 | since the controller's counts were last reset, by an administrator or at boot | [memory-errors-uncorrected](memory-errors-uncorrected.md) | the kernel's EDAC count of uncorrected errors (`ue_count`): any error at all is a fault, as each lost data (roadmap M7.16, the health watch's rule since hardwarewatch) |

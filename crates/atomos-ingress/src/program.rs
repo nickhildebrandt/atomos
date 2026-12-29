@@ -57,12 +57,12 @@ use atomos_ingress_definition::attachment::{Attachment, read};
 use atomos_ingress_definition::{layout, leases, protected};
 use atomos_journal::Priority;
 use atomos_journal::message::ingress::{
-    BOND_CARD_MISSING, BOND_NOT_WAITED, INGRESS_ASKED_WRONGLY, INGRESS_LOADED, INGRESS_NOT_LOADED,
-    INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED, NETWORK_DETACHED,
-    NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
+    BOND_CARD_MISSING, BOND_NOT_WAITED, INGRESS_LOADED, INGRESS_NOT_UNLOADED, INGRESS_UNLOADED,
+    NETWORK_ATTACHED, NETWORK_DETACHED, NETWORK_NOT_ATTACHED, NETWORK_NOT_DETACHED,
 };
 
 use crate::joined::{self, Links};
+use crate::journal;
 use crate::statement;
 use crate::xdp::{Mode, ports};
 
@@ -243,16 +243,12 @@ pub fn run<K: Kernel>(
             }
             Ok(attachment) => detach(&attachment, context, kernel, journal),
             Err(error) => {
-                journal.say(
-                    Priority::Error,
-                    &INGRESS_ASKED_WRONGLY,
-                    said(&Asked::from(error)),
-                );
+                journal::asked_wrongly(journal, said(&Asked::from(error)));
                 2
             }
         },
         _ => {
-            journal.say(Priority::Error, &INGRESS_ASKED_WRONGLY, Asked::Usage);
+            journal::asked_wrongly(journal, Asked::Usage);
             2
         }
     }
@@ -268,9 +264,8 @@ fn load<K: Kernel>(
     let object = match std::fs::read(&context.object) {
         Ok(object) => object,
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &INGRESS_NOT_LOADED,
+            journal::not_loaded(
+                journal,
                 format_args!(
                     "the ingress program at {} cannot be read: {}",
                     context.object.display(),
@@ -281,9 +276,8 @@ fn load<K: Kernel>(
         }
     };
     if let Err(error) = kernel.unload() {
-        journal.say(
-            Priority::Error,
-            &INGRESS_NOT_LOADED,
+        journal::not_loaded(
+            journal,
             format_args!(
                 "what an earlier load left pinned at {} cannot be taken away, and the program is \
                  not loaded again over it: {}",
@@ -306,9 +300,8 @@ fn load<K: Kernel>(
             0
         }
         Err(error) => {
-            journal.say(
-                Priority::Error,
-                &INGRESS_NOT_LOADED,
+            journal::not_loaded(
+                journal,
                 format_args!("the ingress program is not loaded: {}", said(&error)),
             );
             1
@@ -677,7 +670,6 @@ mod tests {
     use std::path::Path;
     use std::time::{Duration, Instant};
 
-    use atomos_journal::message::Message;
     use atomos_journal::message::ingress::{
         BOND_CARD_MISSING, BOND_NOT_WAITED, INGRESS_ASKED_WRONGLY, INGRESS_LOADED,
         INGRESS_NOT_LOADED, INGRESS_NOT_UNLOADED, INGRESS_UNLOADED, NETWORK_ATTACHED,
@@ -888,8 +880,8 @@ mod tests {
 
     /// The text of the one entry `journal` holds, asserted an instance of
     /// `message` said at `priority`: every run says one.
-    fn only(journal: &Recording, message: &Message, priority: Priority) -> String {
-        assert_eq!(journal.said(), [message.name], "{journal:?}");
+    fn only(journal: &Recording, message: &atomos_catalogue::Entry, priority: Priority) -> String {
+        assert_eq!(journal.said(), [message.id], "{journal:?}");
         assert_eq!(journal.entries[0].priority, priority, "{journal:?}");
         journal.entries[0].text.clone()
     }

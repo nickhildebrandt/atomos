@@ -111,7 +111,7 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
         session::turn(&mut event_loop, &mut session, Timeout::Answer.duration()).expect("a turn");
         let said = common::named(session.take_said());
         if said.iter().any(|(_, message, line)| {
-            *message == COMPOSITOR_CONNECTION_CLOSED_UNREAD.name && line == GREETER_ALONE
+            *message == COMPOSITOR_CONNECTION_CLOSED_UNREAD.id && line == GREETER_ALONE
         }) {
             break said;
         }
@@ -123,7 +123,7 @@ fn a_greeter_s_compositor_closes_a_connection_of_no_login_screen_s_unit_unread()
     assert!(
         said.contains(&(
             Priority::Notice,
-            COMPOSITOR_CONNECTION_CLOSED_UNREAD.name,
+            COMPOSITOR_CONNECTION_CLOSED_UNREAD.id,
             GREETER_ALONE.to_owned()
         )),
         "{said:?}"

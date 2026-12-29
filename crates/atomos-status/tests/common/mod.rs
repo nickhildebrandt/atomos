@@ -48,6 +48,8 @@ pub(crate) static ENTRY: Entry = Entry {
     title: "The tests' check",
     impact: None,
     check: Some(&CHECK),
+    message_id: None,
+    logged: None,
 };
 
 /// The tests' check: [`REMEDY`] is what to do at a warning and a fault,

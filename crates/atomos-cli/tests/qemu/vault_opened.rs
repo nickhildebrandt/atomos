@@ -424,7 +424,7 @@ fn ran_on_without_its_secrets(
     also: &[Laid],
 ) -> (Machine, String) {
     // The keyring's entry of its stopping, as its stream names it.
-    let stopped = format!("[{}] ", KEYRING_STOPPED.name);
+    let stopped = format!("[{}] ", KEYRING_STOPPED.id);
     let laid: Vec<Laid> = CLOCK_KEEPERS
         .iter()
         .map(|unit| {
@@ -561,7 +561,7 @@ fn a_machine_asks_for_its_vault_s_passphrase_until_it_is_the_one() {
     // there yet (the effect run of 2026-12-25).
     let said = said_times(&machine, question, 2, Timeout::Boot.duration());
     assert!(
-        said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.name))
+        said.contains(&format!("[{}] ", KEYRING_PASSPHRASE_REFUSED.id))
             && said.matches(question).count() >= 2,
         "a wrong passphrase was not asked again:\n{}",
         tail(&said)

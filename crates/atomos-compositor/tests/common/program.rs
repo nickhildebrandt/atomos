@@ -27,7 +27,7 @@ fn serving() -> String {
     format!(
         "<{}>[{}] serving ",
         Priority::Info.level(),
-        COMPOSITOR_SERVING.name
+        COMPOSITOR_SERVING.id
     )
 }
 

@@ -44,10 +44,7 @@
 use std::collections::BTreeMap;
 
 use atomos_journal::identity;
-use atomos_journal::message::Message;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED, NODE,
-};
+use atomos_journal::message::compositor::{Drawing, NODE};
 use atomos_node::journal::file::Entry;
 
 use crate::command::Settings;
@@ -102,7 +99,7 @@ impl Said {
 
     /// Whether it is an instance of `message`, by its field or its text
     /// ([`atomos_journal::identity`]).
-    fn is(&self, message: &Message) -> bool {
+    fn is(&self, message: &atomos_catalogue::Entry) -> bool {
         identity::is(&self.read(), message)
     }
 }
@@ -190,6 +187,25 @@ enum Drawn {
     Unsaid,
 }
 
+impl Drawn {
+    /// How a compositor draws once it said `drawing` -- of a render node
+    /// where `on_a_render_node` --, judged from how it drew before, `self`:
+    /// a node that failed rules the node out; software is how it draws
+    /// unless its node failed; the GPU counts only through a render node,
+    /// and only where nothing was said before. None where what it said is
+    /// no evidence: the GPU through no render node.
+    fn after(self, drawing: Drawing, on_a_render_node: bool) -> Option<Self> {
+        match drawing {
+            Drawing::RenderNodeFailed => Some(Self::NotOnTheNode),
+            Drawing::InSoftware if self == Self::NotOnTheNode => Some(self),
+            Drawing::InSoftware => Some(Self::InSoftware),
+            Drawing::OnTheGpu if !on_a_render_node => None,
+            Drawing::OnTheGpu if self == Self::Unsaid => Some(Self::OnTheNode),
+            Drawing::OnTheGpu => Some(self),
+        }
+    }
+}
+
 /// The claim judged from what the journal held of the compositors `pids`.
 #[must_use]
 pub fn judged(pids: &[u32], read: &Read) -> Record {
@@ -207,28 +223,19 @@ pub fn judged(pids: &[u32], read: &Read) -> Record {
             evidence.push(format!("process {pid} said: {text}"));
             continue;
         }
-        let named = if said.is(&COMPOSITOR_RENDER_NODE_FAILED) {
-            *how = Drawn::NotOnTheNode;
-            &COMPOSITOR_RENDER_NODE_FAILED
-        } else if said.is(&COMPOSITOR_DRAWS_IN_SOFTWARE) {
-            if *how != Drawn::NotOnTheNode {
-                *how = Drawn::InSoftware;
-            }
-            &COMPOSITOR_DRAWS_IN_SOFTWARE
-        } else if said.is(&COMPOSITOR_DRAWS_ON_THE_GPU)
-            && said
-                .node
-                .as_deref()
-                .is_some_and(|node| node.starts_with(RENDER_NODE))
-        {
-            if *how == Drawn::Unsaid {
-                *how = Drawn::OnTheNode;
-            }
-            &COMPOSITOR_DRAWS_ON_THE_GPU
-        } else {
+        let Some(drawing) = Drawing::said(|message| said.is(message)) else {
             continue;
         };
-        evidence.push(format!("process {pid} said [{}] {text}", named.name));
+        let on_a_render_node = said
+            .node
+            .as_deref()
+            .is_some_and(|node| node.starts_with(RENDER_NODE));
+        let Some(now) = how.after(drawing, on_a_render_node) else {
+            continue;
+        };
+        *how = now;
+        let id = drawing.message().id;
+        evidence.push(format!("process {pid} said [{id}] {text}"));
     }
     evidence.extend(read.unread.iter().cloned());
     let measures = vec![
@@ -307,7 +314,6 @@ fn record(verdict: Verdict, measures: Vec<Measure>, evidence: Vec<String>) -> Re
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::message::Message;
     use atomos_journal::message::compositor::{
         COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED,
         COMPOSITOR_SERVING,
@@ -325,7 +331,11 @@ mod tests {
     /// One entry: an instance of `message` -- none for a line of Mesa's --
     /// naming `node`, where it names one, and saying `text`.
     #[derive(Clone, Copy)]
-    struct Line(Option<&'static Message>, Option<&'static str>, &'static str);
+    struct Line(
+        Option<&'static atomos_catalogue::Entry>,
+        Option<&'static str>,
+        &'static str,
+    );
 
     /// The compositor's entry of how it draws on a GPU's driver, on `node`.
     const fn gpu(node: &'static str, text: &'static str) -> Line {
@@ -392,7 +402,7 @@ mod tests {
         let Line(message, node, text) = line;
         Said {
             pid,
-            message: message.map(Message::id),
+            message: message.map(atomos_journal::message::id),
             identifier: None,
             node: node.map(str::to_owned),
             text: text.to_owned(),
@@ -715,7 +725,7 @@ mod tests {
                     .into_iter()
                     .map(|(pid, message, node, text)| Said {
                         pid,
-                        message: messages[message].map(Message::id),
+                        message: messages[message].map(atomos_journal::message::id),
                         identifier: None,
                         node,
                         text,

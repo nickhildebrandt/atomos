@@ -41,6 +41,7 @@ pub mod administrators;
 pub mod braked;
 pub mod esp;
 pub mod floor;
+mod journal;
 pub mod judged;
 pub mod ledger;
 pub mod machine;

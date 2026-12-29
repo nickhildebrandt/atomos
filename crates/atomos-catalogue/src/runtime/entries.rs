@@ -9,14 +9,16 @@
 //! written from it.
 
 use super::rows;
-use super::{Check, Exact, Marked, Marks, Measure, Rule, State, States};
+use super::{Check, Exact, Marked, Marks, Measure, Rule, State, States, Worse};
+use crate::journal::MessageId;
 use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
 use crate::{Category, Entry, Kind, Known};
 
 /// What to do where a pool's state could not be read.
 const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported -- \
-                           `atomos status storage` names every pool -- and the machine's \
-                           messages say why its state was not read.";
+                           `journalctl -u atomos-pool-import-<pool>.service` says how its \
+                           import ended -- and the machine's messages say why its state was \
+                           not read.";
 
 /// A pool whose blocks take much of its capacity.
 pub static POOL_ROOM: Entry = Entry {
@@ -38,6 +40,8 @@ pub static POOL_ROOM: Entry = Entry {
                       room.",
         unreadable: POOL_UNREAD,
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A pool not wholly healthy.
@@ -67,8 +71,8 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Warning,
                     remedy: Some(
                         "The pool runs without its full redundancy: one more failure may \
-                         lose data. `atomos status storage.pool.<pool>` names the disk that is \
-                         missing or failing; \
+                         lose data. ZFS's event daemon names the disk that is missing or \
+                         failing in the journal, `journalctl -u zfs-zed.service`; \
                          where it is only disconnected, connect it again. How a failed disk \
                          is replaced on atomos is not decided yet (study diskreplace): until \
                          it is, keep the backup current and change nothing on the pool.",
@@ -79,9 +83,9 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Fault,
                     remedy: Some(
                         "The pool has lost more disks than its redundancy holds, and what it \
-                         holds cannot be read. Bring back the disks `atomos status \
-                         storage.pool.<pool>` names as missing; where they are lost, the data \
-                         comes back from its backup.",
+                         holds cannot be read. Bring back the disks ZFS's event daemon \
+                         names as missing, `journalctl -u zfs-zed.service`; where they are \
+                         lost, the data comes back from its backup.",
                     ),
                 },
                 State {
@@ -89,7 +93,8 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Fault,
                     remedy: Some(
                         "The pool's disks cannot be opened: see whether they are connected \
-                         and powered, as `atomos status storage.pool.<pool>` names them.",
+                         and powered, as ZFS's event daemon names them in the journal, \
+                         `journalctl -u zfs-zed.service`.",
                     ),
                 },
                 State {
@@ -122,9 +127,9 @@ pub static POOL_HEALTH: Entry = Entry {
                     ),
                 },
             ],
-            unlisted: "ZFS said a state of the pool this check does not know: `atomos status \
-                       storage.pool.<pool>` says it as ZFS does, and the pool is judged \
-                       unknown until atomos knows the word.",
+            unlisted: "ZFS said a state of the pool this check does not know: its event \
+                       daemon says it as ZFS does, `journalctl -u zfs-zed.service`, and the \
+                       pool is judged unknown until atomos knows the word.",
             vectors: &[
                 ("ONLINE", Fine),
                 ("DEGRADED", Warning),
@@ -142,6 +147,8 @@ pub static POOL_HEALTH: Entry = Entry {
                       removed or suspended where what it holds cannot be read or written.",
         unreadable: POOL_UNREAD,
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A file system of the machine's own state filling up.
@@ -164,6 +171,8 @@ pub static FILE_SYSTEM_ROOM: Entry = Entry {
         unreadable: "See whether the file system is mounted where the machine keeps its state; \
                      the machine's messages say why its room was not read.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A certificate a service shows ending soon.
@@ -187,6 +196,8 @@ pub static CERTIFICATE_EXPIRING: Entry = Entry {
         unreadable: "The certificate could not be read: see whether the service that shows it \
                      has it where its configuration says, and what its messages say.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A backup whose last good copy is late.
@@ -212,6 +223,8 @@ pub static BACKUP_LATE: Entry = Entry {
         unreadable: "The backup's record could not be read: the backup's messages say what \
                      its last attempt did.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A clock off its time sources.
@@ -235,6 +248,8 @@ pub static CLOCK_OFFSET: Entry = Entry {
         unreadable: "The time service's state could not be read: see whether it runs; the \
                      machine's messages say why.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// Memory short enough to stall the machine.
@@ -257,6 +272,8 @@ pub static MEMORY_PRESSURE: Entry = Entry {
         unreadable: "The kernel's pressure stall information could not be read: the kernel \
                      the machine runs may not provide it.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// Disks slow enough to stall the machine.
@@ -278,6 +295,8 @@ pub static IO_PRESSURE: Entry = Entry {
         unreadable: "The kernel's pressure stall information could not be read: the kernel \
                      the machine runs may not provide it.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A battery running low while the machine runs on it.
@@ -302,6 +321,8 @@ pub static BATTERY_LOW: Entry = Entry {
         unreadable: "The batteries' charge could not be read: the power service's messages say \
                      why.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A sensor at or past its own marks.
@@ -330,6 +351,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                        what is too hot for it: its reading is shown as a figure, never judged \
                        fine",
             measure: Measure::Celsius,
+            worse: Worse::Higher,
             least: Exact::whole(1),
             warning: "See that the machine's air can flow: vents free, fans turning, dust \
                       gone. The part slows itself to cool down until then.",
@@ -340,7 +362,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(70),
-                        high: Some(Exact::whole(80)),
+                        warning: Some(Exact::whole(80)),
                         critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
@@ -349,7 +371,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(80),
-                        high: Some(Exact::whole(80)),
+                        warning: Some(Exact::whole(80)),
                         critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
@@ -358,7 +380,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::decimal(999, 1),
-                        high: Some(Exact::whole(80)),
+                        warning: Some(Exact::whole(80)),
                         critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
@@ -367,7 +389,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(100),
-                        high: Some(Exact::whole(80)),
+                        warning: Some(Exact::whole(80)),
                         critical: Some(Exact::whole(100)),
                         alarm: false,
                     },
@@ -376,7 +398,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(50),
-                        high: Some(Exact::whole(80)),
+                        warning: Some(Exact::whole(80)),
                         critical: Some(Exact::whole(100)),
                         alarm: true,
                     },
@@ -385,7 +407,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(90),
-                        high: None,
+                        warning: None,
                         critical: None,
                         alarm: false,
                     },
@@ -394,7 +416,7 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                 (
                     Marked {
                         value: Exact::whole(90),
-                        high: Some(Exact::whole(0)),
+                        warning: Some(Exact::whole(0)),
                         critical: Some(Exact::whole(0)),
                         alarm: false,
                     },
@@ -406,9 +428,17 @@ pub static TEMPERATURE_HIGH: Entry = Entry {
                       high mark, past which the part should not run for long, or its \
                       critical mark or alarm, at which it is harmed. A mark below 1 degree \
                       Celsius is none: a chip that states nought states no mark, and a \
-                      sensor without a mark is absent, never judged fine.",
+                      sensor without a mark is absent, never judged fine. In the journal, \
+                      the health watch's line names the sensor by its chip and its label, else by its \
+                      chip, its type and its channel, and gives the reading and the mark in \
+                      degrees Celsius; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, \
+                      ATOMOS_ATTRIBUTE the input, ATOMOS_LABEL the sensor's label where it has \
+                      one, ATOMOS_MARK the mark, and ATOMOS_READING and ATOMOS_LIMIT hold the \
+                      reading and the mark in millidegrees Celsius.",
         unreadable: "The sensor could not be read: its driver's messages say why.",
     }),
+    message_id: Some(MessageId::new(0x6963_7b4b_91d0_343b_e9ef_8a16_a79c_8626)),
+    logged: None,
 };
 
 /// A system unit that failed.
@@ -466,13 +496,14 @@ pub static UNIT_FAILED: Entry = Entry {
                     word: "failed",
                     verdict: Fault,
                     remedy: Some(
-                        "The unit's messages say why it ended: `atomos logs` shows them. What \
+                        "The unit's messages say why it ended: `journalctl -u <unit>` shows \
+                         them. What \
                          depends on it stopped with it.",
                     ),
                 },
             ],
-            unlisted: "systemd said a state of the unit this check does not know: `atomos \
-                       status health.units.<unit>` says it as systemd does, and the unit is \
+            unlisted: "systemd said a state of the unit this check does not know: \
+                       `journalctl -u <unit>` shows what systemd said of it, and the unit is \
                        judged unknown until atomos knows the word.",
             vectors: &[
                 ("active", Fine),
@@ -492,6 +523,8 @@ pub static UNIT_FAILED: Entry = Entry {
         unreadable: "systemd's state of its units could not be read: the agent's messages say \
                      why.",
     }),
+    message_id: None,
+    logged: None,
 };
 
 /// A system unit restarted in a loop.
@@ -513,6 +546,491 @@ pub static UNIT_RESTARTING: Entry = Entry {
         unreadable: "systemd's count of the unit's restarts could not be read: the agent's \
                      messages say why.",
     }),
+    message_id: None,
+    logged: None,
+};
+
+/// A sensor at or below its own low marks.
+pub static TEMPERATURE_LOW: Entry = Entry {
+    id: "temperature-low",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("sensor, by its chip and its label"),
+    title: "A part of the machine is too cold",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "temperature_low",
+        inputs: &[
+            "node_hwmon_temp_celsius",
+            "node_hwmon_temp_min_celsius",
+            "node_hwmon_temp_lcrit_celsius",
+        ],
+        rule: Rule::Marks(&Marks {
+            because: "each sensor's chip states its own low marks -- the coldest it is made to \
+                      run at and the one it stops working or is harmed at -- which no table of \
+                      atomos's could know better",
+            unmarked: "its chip states no low mark of its own and raised no alarm, so nothing \
+                       says what is too cold for it: its reading is shown as a figure, never \
+                       judged fine",
+            measure: Measure::Celsius,
+            worse: Worse::Lower,
+            least: Exact::whole(-273),
+            warning: "Warm the machine's room, or move the machine where it is warmer: below \
+                      its low mark the part runs outside what its maker promises.",
+            fault: "The part is at a temperature its maker says it stops working or is harmed \
+                    at: switch the machine off until it is warmer, and see that it does not \
+                    stand where it freezes.",
+            vectors: &[
+                (
+                    Marked {
+                        value: Exact::whole(20),
+                        warning: Some(Exact::whole(5)),
+                        critical: Some(Exact::whole(0)),
+                        alarm: false,
+                    },
+                    Fine,
+                ),
+                (
+                    Marked {
+                        value: Exact::whole(5),
+                        warning: Some(Exact::whole(5)),
+                        critical: Some(Exact::whole(0)),
+                        alarm: false,
+                    },
+                    Warning,
+                ),
+                (
+                    Marked {
+                        value: Exact::whole(0),
+                        warning: Some(Exact::whole(5)),
+                        critical: Some(Exact::whole(0)),
+                        alarm: false,
+                    },
+                    Fault,
+                ),
+                (
+                    Marked {
+                        value: Exact::whole(-10),
+                        warning: None,
+                        critical: Some(Exact::whole(-5)),
+                        alarm: false,
+                    },
+                    Fault,
+                ),
+                (
+                    Marked {
+                        value: Exact::whole(20),
+                        warning: None,
+                        critical: None,
+                        alarm: false,
+                    },
+                    Unknown,
+                ),
+                (
+                    Marked {
+                        value: Exact::whole(-300),
+                        warning: None,
+                        critical: Some(Exact::whole(-274)),
+                        alarm: false,
+                    },
+                    Unknown,
+                ),
+            ],
+        }),
+        explanation: "A sensor reads a temperature at or below a low mark its chip states: its \
+                      low mark, below which the part should not run, or its lower critical \
+                      mark, at which it stops working or is harmed. A mark below -273 degrees \
+                      Celsius is none, and a sensor without a low mark is absent, never judged \
+                      fine. In the journal, the health \
+                      watch's line names the sensor by its chip and its label, else by its \
+                      chip, its type and its channel, and gives the reading and the mark in \
+                      degrees Celsius; ATOMOS_DEVICE names the monitor, ATOMOS_CHIP its chip, \
+                      ATOMOS_ATTRIBUTE the input, ATOMOS_LABEL the sensor's label where it has \
+                      one, ATOMOS_MARK the mark, and ATOMOS_READING and ATOMOS_LIMIT hold the \
+                      reading and the mark in millidegrees Celsius.",
+        unreadable: "The sensor could not be read: its driver's messages say why.",
+    }),
+    message_id: Some(MessageId::new(0xcadc_fc96_d291_899e_c71f_e54f_b6d7_2519)),
+    logged: None,
+};
+
+/// Why an alarm of a hardware monitor is judged by its name: the one
+/// reason every alarm's entry gives.
+const ALARM_NAMED: &str = "a hardware monitor's alarm is its chip's own judgement, and the \
+                           kernel's interface says by the alarm's name how much it matters -- \
+                           a critical, lower critical or emergency mark's, a fan's own and a \
+                           temperature's own critical, any other a limit's \
+                           (`Documentation/hwmon/sysfs-interface.rst`, read by \
+                           `atomos_hardware::hwmon::Severity`)";
+
+/// An alarm that is down: `0` in its attribute, as a reader of every alarm
+/// sees it (the alarm's metric at 0); the health watch
+/// says the raised ones alone.
+const ALARM_CLEAR: State = State {
+    word: "clear",
+    verdict: Fine,
+    remedy: None,
+};
+
+/// What to do where an alarm's name says neither: unknown, though raised.
+const ALARM_UNNAMED: &str = "The alarm's name says neither a critical mark nor a limit, which \
+                             the kernel's interface does not write: the health watch's entry, \
+                             `journalctl -u atomos-node-health.service`, names it as its \
+                             driver does, and it is judged unknown until atomos \
+                             knows the name.";
+
+/// What to do where a monitor's alarm could not be read.
+const ALARM_UNREAD: &str = "The monitor's alarm could not be read: its driver's messages say \
+                            why.";
+
+/// A fan's alarm, raised by its driver.
+pub static FAN_ALARM: Entry = Entry {
+    id: "fan-alarm",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("fan, by its chip and its label"),
+    title: "A fan of the machine raised its alarm",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "fan_alarm",
+        inputs: &["node_hwmon_fan_alarm"],
+        rule: Rule::States(&States {
+            because: ALARM_NAMED,
+            states: &[
+                ALARM_CLEAR,
+                State {
+                    word: "critical",
+                    verdict: Fault,
+                    remedy: Some(
+                        "A fan turns too slowly or stopped, and the heat it carries away \
+                         stays: see that it turns, that nothing blocks it and that its cable \
+                         is seated, and replace a fan that does not turn. Until then the parts \
+                         it cools slow themselves, and the machine may switch itself off.",
+                    ),
+                },
+                State {
+                    word: "limit",
+                    verdict: Warning,
+                    remedy: Some(
+                        "A fan runs outside the speed its chip expects: see that it turns \
+                         freely and that dust does not slow it.",
+                    ),
+                },
+            ],
+            unlisted: ALARM_UNNAMED,
+            vectors: &[
+                ("clear", Fine),
+                ("critical", Fault),
+                ("limit", Warning),
+                ("Critical", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A hardware monitor's chip raised the alarm of a fan: it turns too slowly, \
+                      or stopped. A fan's alarm is critical by the kernel's interface, as a fan \
+                      that stops is heat to come. In the journal, the health watch's \
+                      line names the fan by its chip and its label, else by its chip, \
+                      its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE \
+                      names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and \
+                      ATOMOS_LABEL the sensor's label, where it has one.",
+        unreadable: ALARM_UNREAD,
+    }),
+    message_id: Some(MessageId::new(0x0108_f64b_9db3_3cdd_5ab1_72f1_b6d4_6dcf)),
+    logged: None,
+};
+
+/// A supply voltage's alarm, raised by its driver.
+pub static VOLTAGE_ALARM: Entry = Entry {
+    id: "voltage-alarm",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("voltage, by its chip and its label"),
+    title: "A supply voltage of the machine is out of its limits",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "voltage_alarm",
+        inputs: &["node_hwmon_in_alarm"],
+        rule: Rule::States(&States {
+            because: ALARM_NAMED,
+            states: &[
+                ALARM_CLEAR,
+                State {
+                    word: "critical",
+                    verdict: Fault,
+                    remedy: Some(
+                        "A voltage the machine's parts run on is past its critical mark, where \
+                         they may stop or be harmed: see to the power supply and its cables, \
+                         and replace a supply whose voltages stray.",
+                    ),
+                },
+                State {
+                    word: "limit",
+                    verdict: Warning,
+                    remedy: Some(
+                        "A voltage the machine's parts run on is outside its limits: see that \
+                         the power supply is not overloaded and its cables are seated.",
+                    ),
+                },
+            ],
+            unlisted: ALARM_UNNAMED,
+            vectors: &[
+                ("clear", Fine),
+                ("critical", Fault),
+                ("limit", Warning),
+                ("Critical", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A hardware monitor's chip raised the alarm of a voltage it measures: the \
+                      voltage is past a limit its chip states, or past its critical mark. \
+                      In the journal, the health watch's \
+                      line names the voltage by its chip and its label, else by its chip, \
+                      its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE \
+                      names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and \
+                      ATOMOS_LABEL the sensor's label, where it has one.",
+        unreadable: ALARM_UNREAD,
+    }),
+    message_id: Some(MessageId::new(0x6f8d_5a00_a1d0_7dc7_9f94_901f_fa8c_3d2d)),
+    logged: None,
+};
+
+/// A supply current's alarm, raised by its driver.
+pub static CURRENT_ALARM: Entry = Entry {
+    id: "current-alarm",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("current, by its chip and its label"),
+    title: "A current in the machine is out of its limits",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "current_alarm",
+        inputs: &["node_hwmon_curr_alarm"],
+        rule: Rule::States(&States {
+            because: ALARM_NAMED,
+            states: &[
+                ALARM_CLEAR,
+                State {
+                    word: "critical",
+                    verdict: Fault,
+                    remedy: Some(
+                        "A current is past its critical mark, where what carries it may be \
+                         harmed: see what draws it -- a device added, a short -- and the power \
+                         supply that gives it.",
+                    ),
+                },
+                State {
+                    word: "limit",
+                    verdict: Warning,
+                    remedy: Some(
+                        "A current is outside its limits: see what the part that draws it \
+                         does, and whether a device added draws more than its supply gives.",
+                    ),
+                },
+            ],
+            unlisted: ALARM_UNNAMED,
+            vectors: &[
+                ("clear", Fine),
+                ("critical", Fault),
+                ("limit", Warning),
+                ("Critical", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A hardware monitor's chip raised the alarm of a current it measures: the \
+                      current is past a limit its chip states, or past its critical mark. \
+                      In the journal, the health watch's \
+                      line names the current by its chip and its label, else by its chip, \
+                      its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE \
+                      names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and \
+                      ATOMOS_LABEL the sensor's label, where it has one.",
+        unreadable: ALARM_UNREAD,
+    }),
+    message_id: Some(MessageId::new(0xf002_1c03_891e_1ddf_c897_987e_f46e_1d2a)),
+    logged: None,
+};
+
+/// A chassis opened, as its intrusion switch says.
+pub static INTRUSION_DETECTED: Entry = Entry {
+    id: "intrusion-detected",
+    category: Category::Security,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("intrusion switch, by its chip"),
+    title: "The machine's case was opened",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "intrusion_detected",
+        inputs: &["node_hwmon_intrusion_alarm"],
+        rule: Rule::States(&States {
+            because: ALARM_NAMED,
+            states: &[
+                ALARM_CLEAR,
+                State {
+                    word: "critical",
+                    verdict: Fault,
+                    remedy: Some(
+                        "The case was opened and its switch says it as critical: find out who \
+                         opened it and what was done inside -- a part taken out or one added \
+                         -- before the machine is trusted again.",
+                    ),
+                },
+                State {
+                    word: "limit",
+                    verdict: Warning,
+                    remedy: Some(
+                        "The case was opened: find out who opened it and why. Where it was \
+                         opened for a repair, nothing more is to be done; else see what was \
+                         taken out or added inside.",
+                    ),
+                },
+            ],
+            unlisted: ALARM_UNNAMED,
+            vectors: &[
+                ("clear", Fine),
+                ("critical", Fault),
+                ("limit", Warning),
+                ("Critical", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A hardware monitor's chip raised the alarm of its case's intrusion switch: \
+                      the machine's case was opened since the alarm was last cleared. \
+                      In the journal, the health watch's \
+                      line names the switch by its chip and its label, else by its chip, \
+                      its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE \
+                      names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and \
+                      ATOMOS_LABEL the sensor's label, where it has one.",
+        unreadable: ALARM_UNREAD,
+    }),
+    message_id: Some(MessageId::new(0x932d_1d72_f1ea_36a4_045b_c4aa_5c7d_9d6a)),
+    logged: None,
+};
+
+/// Any other alarm of a hardware monitor: a temperature's own, a power's,
+/// a humidity's.
+pub static SENSOR_ALARM: Entry = Entry {
+    id: "sensor-alarm",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("sensor, by its chip and its label"),
+    title: "A hardware monitor raised an alarm",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "sensor_alarm",
+        inputs: &[
+            "node_hwmon_temp_alarm",
+            "node_hwmon_temp_crit_alarm_celsius",
+            "node_hwmon_power_alarm",
+        ],
+        rule: Rule::States(&States {
+            because: ALARM_NAMED,
+            states: &[
+                ALARM_CLEAR,
+                State {
+                    word: "critical",
+                    verdict: Fault,
+                    remedy: Some(
+                        "A part is past a mark its maker says harms it, or a temperature's own \
+                         alarm says it is: give the machine air, see its fans and its supply, \
+                         and read its driver's messages for which part it is.",
+                    ),
+                },
+                State {
+                    word: "limit",
+                    verdict: Warning,
+                    remedy: Some(
+                        "A part runs past a limit its chip states: see the machine's air and \
+                         its load, and read its driver's messages for which part it is.",
+                    ),
+                },
+            ],
+            unlisted: ALARM_UNNAMED,
+            vectors: &[
+                ("clear", Fine),
+                ("critical", Fault),
+                ("limit", Warning),
+                ("Critical", Unknown),
+                ("", Unknown),
+            ],
+        }),
+        explanation: "A hardware monitor's chip raised an alarm of a sensor no other entry of \
+                      the catalogue names -- a temperature's own alarm or one of its marks, a \
+                      power's, a humidity's: the reading is past a limit its chip states, or \
+                      past its critical mark. In the journal, the health watch's \
+                      line names the sensor by its chip and its label, else by its chip, \
+                      its type and its channel, and the limit its alarm is of; ATOMOS_DEVICE \
+                      names the monitor, ATOMOS_CHIP its chip, ATOMOS_ATTRIBUTE the alarm and \
+                      ATOMOS_LABEL the sensor's label, where it has one.",
+        unreadable: ALARM_UNREAD,
+    }),
+    message_id: Some(MessageId::new(0x9094_6161_902e_a1e1_fc7c_4e4c_8280_89b1)),
+    logged: None,
+};
+
+/// A memory controller that corrected errors.
+pub static MEMORY_ERRORS_CORRECTED: Entry = Entry {
+    id: "memory-errors-corrected",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("memory controller"),
+    title: "A memory controller corrected errors",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "memory_errors_corrected",
+        inputs: &["node_edac_correctable_errors_total"],
+        rule: Rule::Bounds(&rows::MEMORY_ERRORS_CORRECTED),
+        explanation: "The kernel's EDAC counted errors that a memory controller's error \
+                      correction corrected: no data was lost, but memory that keeps needing \
+                      correction is failing. The kernel takes a page that keeps failing out of \
+                      use itself. In the journal, ATOMOS_CONTROLLER names the controller, \
+                      ATOMOS_CORRECTED its count now and ATOMOS_ADDED the rise; each \
+                      ATOMOS_MODULE names a module with errors, by its label and its place, \
+                      and its counts.",
+        unreadable: "The memory controller's counts could not be read: the health watch's \
+                     messages say why.",
+    }),
+    message_id: Some(MessageId::new(0x12aa_bfc6_ec7d_4f5e_6ae6_b6a8_c9e3_df13)),
+    logged: None,
+};
+
+/// A memory controller that met errors it could not correct.
+pub static MEMORY_ERRORS_UNCORRECTED: Entry = Entry {
+    id: "memory-errors-uncorrected",
+    category: Category::Reliability,
+    kind: Kind::Operational,
+    known: Known::Operation,
+    subject: Some("memory controller"),
+    title: "A memory controller met errors it could not correct",
+    impact: None,
+    check: Some(&Check {
+        item: "hardware",
+        evaluator: "memory_errors_uncorrected",
+        inputs: &["node_edac_uncorrectable_errors_total"],
+        rule: Rule::Bounds(&rows::MEMORY_ERRORS_UNCORRECTED),
+        explanation: "The kernel's EDAC counted errors that a memory controller could not \
+                      correct: data in memory was wrong, and what held it may have failed or \
+                      stopped the machine. In the journal, ATOMOS_CONTROLLER names the \
+                      controller, ATOMOS_UNCORRECTED its count now and ATOMOS_ADDED the rise; \
+                      each ATOMOS_MODULE names a module with errors, by its label and its \
+                      place, and its counts.",
+        unreadable: "The memory controller's counts could not be read: the health watch's \
+                     messages say why.",
+    }),
+    message_id: Some(MessageId::new(0x061a_e484_8683_d264_1a8e_a597_6d17_0079)),
+    logged: None,
 };
 
 /// Every runtime entry, in the order of their pages.
@@ -529,6 +1047,14 @@ pub static ENTRIES: &[&Entry] = &[
     &TEMPERATURE_HIGH,
     &UNIT_FAILED,
     &UNIT_RESTARTING,
+    &TEMPERATURE_LOW,
+    &FAN_ALARM,
+    &VOLTAGE_ALARM,
+    &CURRENT_ALARM,
+    &INTRUSION_DETECTED,
+    &SENSOR_ALARM,
+    &MEMORY_ERRORS_CORRECTED,
+    &MEMORY_ERRORS_UNCORRECTED,
 ];
 
 /// The runtime entry `id`.

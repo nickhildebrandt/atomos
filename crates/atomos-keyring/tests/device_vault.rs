@@ -422,7 +422,7 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
     let said = Recording {
         entries: heard.try_iter().collect(),
     };
-    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.name; 4], "{said:?}");
+    assert_eq!(said.said(), [KEYRING_ENTRY_NOT_KEPT.id; 4], "{said:?}");
     assert!(
         said.entries
             .iter()
@@ -463,12 +463,12 @@ fn given_and_refused(said: &Recording) {
     assert_eq!(
         said.said(),
         [
-            KEYRING_CREDENTIAL_GIVEN.name,
-            KEYRING_CREDENTIAL_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name,
-            KEYRING_CREDENTIAL_NOT_GIVEN.name
+            KEYRING_CREDENTIAL_GIVEN.id,
+            KEYRING_CREDENTIAL_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id,
+            KEYRING_CREDENTIAL_NOT_GIVEN.id
         ],
         "{said:?}"
     );
@@ -1535,7 +1535,7 @@ fn a_socket_that_takes_no_connection_ends_the_early_unit_with_what_it_said() {
     };
     let mut said = Recording::default();
     assert!(early::serve(&listener, giving, std::time::Instant::now(), &mut said).is_ok());
-    assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.name]);
+    assert_eq!(said.said(), [KEYRING_EARLY_NOT_ASKED_FOR.id]);
     assert_eq!(said.entries[0].priority, Priority::Warning);
     assert!(
         said.entries[0].text.starts_with("the early key sealed "),
@@ -1599,9 +1599,9 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
     let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, Periods::Short);
     assert_eq!(
         said.iter()
-            .map(|&(priority, message, _)| (priority, message.name))
+            .map(|&(priority, message, _)| (priority, message.id))
             .collect::<Vec<_>>(),
-        [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.name)]
+        [(Priority::Info, KEYRING_INTERMEDIATE_ISSUED.id)]
     );
     assert!(!first.holds_a_kept_one() && first.watched());
     let loud = |said: Vec<Said>| -> Vec<Said> {

@@ -7,15 +7,16 @@
 //! its icons, its settings, its search provider -- is
 //! [`super::desktop`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The Weather's entry of the shell's date menu could not be served.
-    WEATHER_DATE_MENU_NOT_SERVED = Message {
-        id: 0x43d4_16a1_8b4b_4d45_92ca_449e_e2e8_8a10,
-        name: "weather-date-menu-not-served",
-        subject: "The Weather's entry of the date menu could not be served",
+    WEATHER_DATE_MENU_NOT_SERVED = {
+        id: "weather-date-menu-not-served",
+        message_id: 0x43d4_16a1_8b4b_4d45_92ca_449e_e2e8_8a10,
+        kind: Operational,
+        category: Reliability,
+        title: "The Weather's entry of the date menu could not be served",
         explanation: "The Weather serves its entry of the shell's date menu -- \
                       the weather of the place shown, beside the calendar -- \
                       as an object on the session bus as it starts. The object \
@@ -30,10 +31,12 @@ messages! {
 
     /// A change of the Weather's date-menu entry could not be signalled to
     /// the shell.
-    WEATHER_DATE_MENU_NOT_UPDATED = Message {
-        id: 0xd48c_1ac2_4a44_4e0c_97c6_cde5_4595_ceab,
-        name: "weather-date-menu-not-updated",
-        subject: "A change of the Weather's date-menu entry could not be signalled",
+    WEATHER_DATE_MENU_NOT_UPDATED = {
+        id: "weather-date-menu-not-updated",
+        message_id: 0xd48c_1ac2_4a44_4e0c_97c6_cde5_4595_ceab,
+        kind: Operational,
+        category: Reliability,
+        title: "A change of the Weather's date-menu entry could not be signalled",
         explanation: "The Weather tells the shell by a signal on the session \
                       bus each time its entry of the date menu changes. The \
                       signal could not be sent, for the reason the entry says: \
@@ -47,10 +50,12 @@ messages! {
     };
 
     /// The table of places the Weather is built with could not be read.
-    WEATHER_PLACES_UNREAD = Message {
-        id: 0xf95e_16ca_098c_4830_bb34_4cf8_ac87_d5e5,
-        name: "weather-places-unread",
-        subject: "The Weather's table of places could not be read",
+    WEATHER_PLACES_UNREAD = {
+        id: "weather-places-unread",
+        message_id: 0xf95e_16ca_098c_4830_bb34_4cf8_ac87_d5e5,
+        kind: Operational,
+        category: Reliability,
+        title: "The Weather's table of places could not be read",
         explanation: "The Weather carries the table of the world's places -- \
                       their names, positions and time zones -- built into the \
                       program, and reads it the first time a place is looked \
@@ -65,10 +70,12 @@ messages! {
 
     /// Places of the Weather's setting were dropped or merged as it was
     /// read.
-    WEATHER_KEPT_PLACES_MENDED = Message {
-        id: 0xb635_889a_5327_45eb_9202_1e0c_5623_c0ad,
-        name: "weather-kept-places-mended",
-        subject: "Places kept in the Weather's setting were dropped or merged",
+    WEATHER_KEPT_PLACES_MENDED = {
+        id: "weather-kept-places-mended",
+        message_id: 0xb635_889a_5327_45eb_9202_1e0c_5623_c0ad,
+        kind: Operational,
+        category: Reliability,
+        title: "Places kept in the Weather's setting were dropped or merged",
         explanation: "The Weather keeps its person's places in the setting \
                       places, each by the identifier of the table of places. \
                       As it read the setting, it found identifiers the table \
@@ -84,10 +91,12 @@ messages! {
     };
 
     /// A place the person chose could not be kept.
-    WEATHER_PLACE_NOT_KEPT = Message {
-        id: 0x7bbd_c51b_767f_43df_9b50_e61f_7b96_94f5,
-        name: "weather-place-not-kept",
-        subject: "A place could not be added to the Weather's places",
+    WEATHER_PLACE_NOT_KEPT = {
+        id: "weather-place-not-kept",
+        message_id: 0x7bbd_c51b_767f_43df_9b50_e61f_7b96_94f5,
+        kind: Operational,
+        category: Reliability,
+        title: "A place could not be added to the Weather's places",
         explanation: "The person chose a place to keep, and it was not added, \
                       for the reason the entry says: the identifier it came \
                       with names no place of the table with a position -- a \
@@ -101,10 +110,12 @@ messages! {
     };
 
     /// No forecast came from the forecast service for the place shown.
-    WEATHER_FORECAST_NOT_RECEIVED = Message {
-        id: 0x1548_cf5b_6360_430c_b8bb_2c8c_5f42_ac5c,
-        name: "weather-forecast-not-received",
-        subject: "The Weather was given no forecast",
+    WEATHER_FORECAST_NOT_RECEIVED = {
+        id: "weather-forecast-not-received",
+        message_id: 0x1548_cf5b_6360_430c_b8bb_2c8c_5f42_ac5c,
+        kind: Operational,
+        category: Reliability,
+        title: "The Weather was given no forecast",
         explanation: "The Weather asks the machine's forecast service, \
                       atomos-forecasts, for the forecast of the place it \
                       shows, and was given none, for the reason the entry \
@@ -120,10 +131,12 @@ messages! {
     };
 
     /// The current location could not be had from the location portal.
-    WEATHER_LOCATION_UNKNOWN = Message {
-        id: 0x0388_433b_3cad_4074_b7cd_4ab6_61e3_561e,
-        name: "weather-location-unknown",
-        subject: "The Weather was told no current location",
+    WEATHER_LOCATION_UNKNOWN = {
+        id: "weather-location-unknown",
+        message_id: 0x0388_433b_3cad_4074_b7cd_4ab6_61e3_561e,
+        kind: Operational,
+        category: Reliability,
+        title: "The Weather was told no current location",
         explanation: "The Weather shows the weather where the machine is when \
                       its person turned the current location on, and asks the \
                       location portal for it. None came, for the reason the \

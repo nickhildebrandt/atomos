@@ -16,10 +16,13 @@
 use std::time::{Duration, SystemTime};
 
 use super::entries::{
-    BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, FILE_SYSTEM_ROOM, IO_PRESSURE,
-    MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, TEMPERATURE_HIGH, UNIT_FAILED, UNIT_RESTARTING,
+    BACKUP_LATE, BATTERY_LOW, CERTIFICATE_EXPIRING, CLOCK_OFFSET, CURRENT_ALARM, FAN_ALARM,
+    FILE_SYSTEM_ROOM, INTRUSION_DETECTED, IO_PRESSURE, MEMORY_ERRORS_CORRECTED,
+    MEMORY_ERRORS_UNCORRECTED, MEMORY_PRESSURE, POOL_HEALTH, POOL_ROOM, SENSOR_ALARM,
+    TEMPERATURE_HIGH, TEMPERATURE_LOW, UNIT_FAILED, UNIT_RESTARTING, VOLTAGE_ALARM,
 };
 use super::{Exact, Judged, Marked, Observed};
+use crate::Entry;
 use crate::status::Verdict;
 
 /// A share as a reading: unknown where there is none, or where the part
@@ -182,6 +185,89 @@ pub fn temperature_high(sensor: &str, marked: Option<Marked>) -> Option<Judged> 
     (marked.is_none() || judged.verdict != Verdict::Unknown).then_some(judged)
 }
 
+/// `temperature-low`: the sensor `sensor`, its reading and its low marks
+/// -- its low mark as the warning mark, its lower critical mark as the
+/// critical one. None where the sensor states no low mark and raised no
+/// alarm: absent, as nothing says what is too cold for it -- never judged
+/// fine.
+#[must_use]
+pub fn temperature_low(sensor: &str, marked: Option<Marked>) -> Option<Judged> {
+    let observed = marked.map_or(Observed::Unreadable, Observed::Marked);
+    let judged = Judged::of(&TEMPERATURE_LOW, Some(sensor), &observed);
+    // A reading the marks judge unknown is one that states no mark.
+    (marked.is_none() || judged.verdict != Verdict::Unknown).then_some(judged)
+}
+
+/// An alarm of a hardware monitor, judged by the entry `entry` of its
+/// sensor: `named` its word -- `clear` where it is down (`0` in its
+/// attribute, a metric of it at 0), else, raised, the word its name is
+/// read as, `critical` or `limit` (`atomos_hardware::hwmon::Severity`) --,
+/// none where it could not be read.
+fn alarm(entry: &'static Entry, sensor: &str, named: Option<&str>) -> Judged {
+    let observed = named.map_or(Observed::Unreadable, Observed::State);
+    Judged::of(entry, Some(sensor), &observed)
+}
+
+/// `fan-alarm`: the fan `fan`, whose alarm its driver keeps, named
+/// `named`.
+#[must_use]
+pub fn fan_alarm(fan: &str, named: Option<&str>) -> Judged {
+    alarm(&FAN_ALARM, fan, named)
+}
+
+/// `voltage-alarm`: the voltage `voltage`, whose alarm its driver keeps,
+/// named `named`.
+#[must_use]
+pub fn voltage_alarm(voltage: &str, named: Option<&str>) -> Judged {
+    alarm(&VOLTAGE_ALARM, voltage, named)
+}
+
+/// `current-alarm`: the current `current`, whose alarm its driver keeps,
+/// named `named`.
+#[must_use]
+pub fn current_alarm(current: &str, named: Option<&str>) -> Judged {
+    alarm(&CURRENT_ALARM, current, named)
+}
+
+/// `intrusion-detected`: the intrusion switch `switch`, whose alarm its
+/// driver keeps, named `named`.
+#[must_use]
+pub fn intrusion_detected(switch: &str, named: Option<&str>) -> Judged {
+    alarm(&INTRUSION_DETECTED, switch, named)
+}
+
+/// `sensor-alarm`: the sensor `sensor` of no other alarm's entry, whose
+/// alarm its driver keeps, named `named`.
+#[must_use]
+pub fn sensor_alarm(sensor: &str, named: Option<&str>) -> Judged {
+    alarm(&SENSOR_ALARM, sensor, named)
+}
+
+/// A count as a reading: one past what the catalogue's exact numbers hold
+/// -- which no counter of the kernel's reaches -- read as the most they
+/// hold, so that it is past every row's bound, as the count is, and never
+/// judged less for being large.
+fn count(count: u64) -> Observed<'static> {
+    Observed::Exact(Exact::whole(i64::try_from(count).unwrap_or(i64::MAX)))
+}
+
+/// `memory-errors-corrected`: the memory controller `controller`, which
+/// counted `corrected` errors it corrected since its counts were reset.
+#[must_use]
+pub fn memory_errors_corrected(controller: &str, corrected: Option<u64>) -> Judged {
+    let observed = corrected.map_or(Observed::Unreadable, count);
+    Judged::of(&MEMORY_ERRORS_CORRECTED, Some(controller), &observed)
+}
+
+/// `memory-errors-uncorrected`: the memory controller `controller`, which
+/// counted `uncorrected` errors it could not correct since its counts were
+/// reset.
+#[must_use]
+pub fn memory_errors_uncorrected(controller: &str, uncorrected: Option<u64>) -> Judged {
+    let observed = uncorrected.map_or(Observed::Unreadable, count);
+    Judged::of(&MEMORY_ERRORS_UNCORRECTED, Some(controller), &observed)
+}
+
 /// `unit-failed`: the unit `unit` in the active state systemd names
 /// `state`.
 #[must_use]
@@ -205,9 +291,10 @@ mod tests {
     use std::time::{Duration, SystemTime};
 
     use super::{
-        backup_late, battery_low, certificate_expiring, clock_offset, file_system_room,
-        io_pressure, memory_pressure, pool_health, pool_room, temperature_high, unit_failed,
-        unit_restarting,
+        backup_late, battery_low, certificate_expiring, clock_offset, current_alarm, fan_alarm,
+        file_system_room, intrusion_detected, io_pressure, memory_errors_corrected,
+        memory_errors_uncorrected, memory_pressure, pool_health, pool_room, sensor_alarm,
+        temperature_high, temperature_low, unit_failed, unit_restarting, voltage_alarm,
     };
     use crate::runtime::Marked;
     use crate::runtime::entries::{ENTRIES, TEMPERATURE_HIGH, entry};
@@ -419,7 +506,7 @@ mod tests {
         // alarm but no mark is judged by the alarm.
         let marked = |value: i64, alarm: bool| Marked {
             value: Exact::whole(value),
-            high: Some(Exact::whole(80)),
+            warning: Some(Exact::whole(80)),
             critical: Some(Exact::whole(100)),
             alarm,
         };
@@ -435,7 +522,7 @@ mod tests {
         assert_eq!(verdict(marked(20, true)), Some(Fault));
         let unmarked = |alarm: bool, mark: Option<i64>| Marked {
             value: Exact::whole(90),
-            high: mark.map(Exact::whole),
+            warning: mark.map(Exact::whole),
             critical: mark.map(Exact::whole),
             alarm,
         };
@@ -452,6 +539,81 @@ mod tests {
         assert_eq!(absent, Some(marks.unmarked));
         assert_ne!(absent, Some(check.unreadable));
         assert_eq!(check.remedy(&Observed::Unreadable), Some(check.unreadable));
+    }
+
+    /// Verifies: REQ-OBSERVE-372. Technique: partition. Oracle:
+    /// specification -- the health watch's judgements of the hardware as
+    /// hardwarewatch made them (roadmap M7.16), now the catalogue's.
+    #[test]
+    fn the_hardware_s_alarms_low_marks_and_memory_errors_are_judged_by_their_entries() {
+        // Each alarm by the word its name is read as, under the hardware's
+        // one line, each of its own entry; an alarm that could not be read
+        // is unknown with what to do then.
+        for (judged, id) in [
+            (fan_alarm("nct6775, fan 1", Some("critical")), "fan-alarm"),
+            (
+                voltage_alarm("nct6775, voltage 0", Some("critical")),
+                "voltage-alarm",
+            ),
+            (
+                current_alarm("ina3221, current 1", Some("critical")),
+                "current-alarm",
+            ),
+            (
+                intrusion_detected("nct6775, intrusion 0", Some("critical")),
+                "intrusion-detected",
+            ),
+            (
+                sensor_alarm("k10temp, temperature 1", Some("critical")),
+                "sensor-alarm",
+            ),
+        ] {
+            assert_eq!(said(&judged), (id, Some("hardware".to_owned()), Fault));
+        }
+        assert_eq!(voltage_alarm("in0", Some("limit")).verdict, Warning);
+        let unread = intrusion_detected("intrusion0", None);
+        assert_eq!(
+            (unread.verdict, unread.remedy),
+            (Unknown, unread.entry.check.map(|check| check.unreadable))
+        );
+        // Too cold by the lower critical mark; a sensor without a low mark
+        // is absent, never fine.
+        let cold = |value: i64, critical: Option<i64>| Marked {
+            value: Exact::whole(value),
+            warning: None,
+            critical: critical.map(Exact::whole),
+            alarm: false,
+        };
+        assert_eq!(
+            temperature_low("k10temp, temperature 1", Some(cold(-10, Some(-5))))
+                .map(|judged| said(&judged)),
+            Some(("temperature-low", Some("hardware".to_owned()), Fault))
+        );
+        assert_eq!(
+            temperature_low("s", Some(cold(20, Some(-5)))).map(|judged| judged.verdict),
+            Some(Fine)
+        );
+        assert_eq!(temperature_low("s", Some(cold(20, None))), None);
+        assert_eq!(
+            temperature_low("s", None).map(|judged| judged.verdict),
+            Some(Unknown)
+        );
+        // Any error counted: corrected a warning, uncorrected a fault; a
+        // count past what an exact number holds is past every bound, judged
+        // as any other count past them -- never less (review onecatalogue
+        // 1, finding 9).
+        assert_eq!(memory_errors_corrected("mc0", Some(0)).verdict, Fine);
+        assert_eq!(memory_errors_corrected("mc0", Some(3)).verdict, Warning);
+        assert_eq!(memory_errors_uncorrected("mc0", Some(1)).verdict, Fault);
+        assert_eq!(
+            memory_errors_uncorrected("mc0", Some(u64::MAX)).verdict,
+            Fault
+        );
+        assert_eq!(
+            memory_errors_corrected("mc0", Some(u64::MAX)).verdict,
+            Warning
+        );
+        assert_eq!(memory_errors_corrected("mc0", None).verdict, Unknown);
     }
 
     /// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle:
@@ -486,6 +648,8 @@ mod tests {
             title: "A finding",
             impact: None,
             check: None,
+            message_id: None,
+            logged: None,
         };
         let judged = Judged::of(&BUILT, None, &crate::runtime::Observed::Unreadable);
         assert_eq!((judged.verdict, judged.item()), (Unknown, None));
@@ -513,6 +677,14 @@ mod tests {
             temperature_high("s", None).expect("an unread sensor is judged"),
             unit_failed("kea.service", None),
             unit_restarting("kea.service", None),
+            temperature_low("s", None).expect("an unread sensor is judged"),
+            fan_alarm("s", None),
+            voltage_alarm("s", None),
+            current_alarm("s", None),
+            intrusion_detected("s", None),
+            sensor_alarm("s", None),
+            memory_errors_corrected("mc0", None),
+            memory_errors_uncorrected("mc0", None),
         ];
         let evaluated: std::collections::BTreeSet<&str> =
             unread.iter().map(|judged| judged.entry.id).collect();

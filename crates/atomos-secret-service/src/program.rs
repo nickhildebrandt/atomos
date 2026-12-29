@@ -63,8 +63,7 @@ use atomos_error::said;
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::secret_service::{
     SECRET_SERVICE_CHANGE_UNDONE, SECRET_SERVICE_CONNECTION_NOT_AUTHENTICATED,
-    SECRET_SERVICE_CONNECTION_REFUSED, SECRET_SERVICE_ENDED, SECRET_SERVICE_NOT_STARTED,
-    SECRET_SERVICE_SERVING,
+    SECRET_SERVICE_CONNECTION_REFUSED, SECRET_SERVICE_ENDED, SECRET_SERVICE_SERVING,
 };
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -291,12 +290,11 @@ pub fn serve(places: &Places, processes: &Path, journal: &mut dyn Journal) -> u8
     // The session bus gone is how the provider ends at the session's end,
     // and a loop that cannot wait ends it too; anything else kept it from
     // starting.
-    let message = if matches!(why, Error::Gone(_) | Error::Unwaited(_)) {
-        &SECRET_SERVICE_ENDED
+    if matches!(why, Error::Gone(_) | Error::Unwaited(_)) {
+        journal.say(Priority::Error, &SECRET_SERVICE_ENDED, said(&why));
     } else {
-        &SECRET_SERVICE_NOT_STARTED
-    };
-    journal.say(Priority::Error, message, said(&why));
+        crate::journal::not_started(journal, said(&why));
+    }
     1
 }
 

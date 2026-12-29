@@ -12,6 +12,7 @@ use std::sync::mpsc;
 use std::thread::JoinHandle;
 use std::time::Duration;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_console_host::inspect::Kernel;
 use atomos_console_host::service::{self, Settings};
 use atomos_console_model::interface;
@@ -20,7 +21,6 @@ use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_journal::message::Message as Catalogued;
 use atomos_journal::{Recorded, Recording, Sending};
 use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;

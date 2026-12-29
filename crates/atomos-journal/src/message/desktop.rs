@@ -10,16 +10,17 @@
 //! app does. The entry's `SYSLOG_IDENTIFIER` names the program; what only
 //! one program says is a message of that program's own.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// GTK and libadwaita could not start, and the program ended before it
     /// showed anything.
-    APP_TOOLKIT_NOT_STARTED = Message {
-        id: 0xf41f_70dc_78ce_4974_befd_c506_2a11_e5a9,
-        name: "app-toolkit-not-started",
-        subject: "A program of the desktop could not start GTK and ended",
+    APP_TOOLKIT_NOT_STARTED = {
+        id: "app-toolkit-not-started",
+        message_id: 0xf41f_70dc_78ce_4974_befd_c506_2a11_e5a9,
+        kind: Operational,
+        category: Reliability,
+        title: "A program of the desktop could not start GTK and ended",
         explanation: "A program of the atomos Desktop draws with GTK and \
                       libadwaita, which could not start: most often no \
                       display server was reachable -- no WAYLAND_DISPLAY, or \
@@ -35,10 +36,12 @@ messages! {
 
     /// An app's messages could not be bound to its translations, and stay
     /// in English.
-    APP_TRANSLATIONS_NOT_BOUND = Message {
-        id: 0x01e2_e695_3b2f_47d1_b40a_b9a3_fcd1_b821,
-        name: "app-translations-not-bound",
-        subject: "An app's translations could not be bound, so it speaks English",
+    APP_TRANSLATIONS_NOT_BOUND = {
+        id: "app-translations-not-bound",
+        message_id: 0x01e2_e695_3b2f_47d1_b40a_b9a3_fcd1_b821,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's translations could not be bound, so it speaks English",
         explanation: "An app, or a service of the desktop that speaks to its \
                       person -- the alarms --, binds its messages to the \
                       catalogues of its translations as it starts, from the \
@@ -56,10 +59,12 @@ messages! {
 
     /// The locale's conventions could not be read, and the app writes
     /// numbers and dates as the C locale does.
-    APP_CONVENTIONS_NOT_READ = Message {
-        id: 0x9b92_2b20_02d7_47f1_80e5_8270_999e_0bdc,
-        name: "app-conventions-not-read",
-        subject: "An app writes numbers and dates as the C locale does",
+    APP_CONVENTIONS_NOT_READ = {
+        id: "app-conventions-not-read",
+        message_id: 0x9b92_2b20_02d7_47f1_80e5_8270_999e_0bdc,
+        kind: Operational,
+        category: Reliability,
+        title: "An app writes numbers and dates as the C locale does",
         explanation: "An app reads once, at its first number or date, how \
                       the locale its environment names writes them -- the \
                       decimal mark, the grouping, the first day of the \
@@ -77,10 +82,12 @@ messages! {
 
     /// An app's own resources -- its icons, its sounds, its data -- could
     /// not be registered, and it goes on without them.
-    APP_RESOURCES_NOT_REGISTERED = Message {
-        id: 0xe415_8f1e_252a_4bf2_9042_9890_5515_4104,
-        name: "app-resources-not-registered",
-        subject: "An app's resources could not be registered",
+    APP_RESOURCES_NOT_REGISTERED = {
+        id: "app-resources-not-registered",
+        message_id: 0xe415_8f1e_252a_4bf2_9042_9890_5515_4104,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's resources could not be registered",
         explanation: "An app carries its own icons, and some their sounds or \
                       data -- the Text Editor its languages' definitions and \
                       its printing scheme --, as a resource bundle built into \
@@ -97,10 +104,12 @@ messages! {
 
     /// A setting an app changed for its person could not be written, and
     /// is lost when the app ends.
-    APP_SETTING_NOT_WRITTEN = Message {
-        id: 0x6d01_f955_dd67_4977_b6b2_d7b3_ec29_3f3a,
-        name: "app-setting-not-written",
-        subject: "A setting of an app could not be written",
+    APP_SETTING_NOT_WRITTEN = {
+        id: "app-setting-not-written",
+        message_id: 0x6d01_f955_dd67_4977_b6b2_d7b3_ec29_3f3a,
+        kind: Operational,
+        category: Reliability,
+        title: "A setting of an app could not be written",
         explanation: "An app keeps what its person chose -- a view, a \
                       format, a device -- in the session's settings \
                       (GSettings, dconf). One could not be written, for the \
@@ -119,10 +128,12 @@ messages! {
 
     /// An app could not serve its search provider, and the shell's search
     /// finds nothing of it.
-    APP_SEARCH_PROVIDER_NOT_SERVED = Message {
-        id: 0x887a_23b4_c9e4_4da5_82d1_a7e2_815b_3d68,
-        name: "app-search-provider-not-served",
-        subject: "An app's search provider could not be served",
+    APP_SEARCH_PROVIDER_NOT_SERVED = {
+        id: "app-search-provider-not-served",
+        message_id: 0x887a_23b4_c9e4_4da5_82d1_a7e2_815b_3d68,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's search provider could not be served",
         explanation: "An app that offers results to the shell's search \
                       serves the interface org.gnome.Shell.SearchProvider2 on \
                       the session bus. It could not be registered there, for \
@@ -137,10 +148,12 @@ messages! {
 
     /// An app's declaration of actions on files, or one of its actions, is
     /// not offered.
-    APP_FILE_ACTION_NOT_OFFERED = Message {
-        id: 0x75c7_2d3f_246c_454e_95fa_a408_dba7_39b1,
-        name: "app-file-action-not-offered",
-        subject: "An app's action on files is not offered",
+    APP_FILE_ACTION_NOT_OFFERED = {
+        id: "app-file-action-not-offered",
+        message_id: 0x75c7_2d3f_246c_454e_95fa_a408_dba7_39b1,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's action on files is not offered",
         explanation: "An app may declare actions on files in its desktop \
                       entry (Implements=, decision 0329), which Files offers \
                       in its context menus and the Text Editor in its main \
@@ -160,10 +173,12 @@ messages! {
     };
 
     /// An app's action on files the person chose did not run.
-    APP_FILE_ACTION_NOT_RUN = Message {
-        id: 0x9339_1f9c_0f8a_4b25_a995_5486_bc04_64b8,
-        name: "app-file-action-not-run",
-        subject: "An app's action on files did not run",
+    APP_FILE_ACTION_NOT_RUN = {
+        id: "app-file-action-not-run",
+        message_id: 0x9339_1f9c_0f8a_4b25_a995_5486_bc04_64b8,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's action on files did not run",
         explanation: "The person chose another app's action on files -- in a \
                       context menu of Files, or on the file the Text Editor \
                       shows -- and the app could not be asked to run it, for \
@@ -180,10 +195,12 @@ messages! {
 
     /// Work an app ran on a worker thread panicked: what it was to bring
     /// is not shown.
-    APP_WORK_PANICKED = Message {
-        id: 0x27bd_d1a1_d71c_4bb4_9142_6dfb_59a9_9894,
-        name: "app-work-panicked",
-        subject: "An app's work on a worker thread panicked",
+    APP_WORK_PANICKED = {
+        id: "app-work-panicked",
+        message_id: 0x27bd_d1a1_d71c_4bb4_9142_6dfb_59a9_9894,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's work on a worker thread panicked",
         explanation: "An app runs its long work -- a search, a listing, a \
                       decoding -- on a worker thread, so that its window \
                       answers meanwhile. That work panicked -- the entry \
@@ -198,10 +215,12 @@ messages! {
     };
 
     /// The page of the manual an app's Help opens could not be opened.
-    APP_HELP_NOT_SHOWN = Message {
-        id: 0x189e_684c_ea98_4612_9709_2c91_8629_ef70,
-        name: "app-help-not-shown",
-        subject: "An app's page of the manual could not be opened",
+    APP_HELP_NOT_SHOWN = {
+        id: "app-help-not-shown",
+        message_id: 0x189e_684c_ea98_4612_9709_2c91_8629_ef70,
+        kind: Operational,
+        category: Reliability,
+        title: "An app's page of the manual could not be opened",
         explanation: "An app's Help opens its page of the atomos Manual, \
                       which a desktop's image lays as HTML, in the default \
                       browser. The page is not on the machine, or nothing \
@@ -215,10 +234,12 @@ messages! {
 
     /// A key's action could not be read as an action's name, and the
     /// command search leaves it out.
-    APP_COMMAND_LEFT_OUT = Message {
-        id: 0xa2b9_658b_fcfe_41e6_b40d_ed1f_781b_257d,
-        name: "app-command-left-out",
-        subject: "A key's action was left out of an app's command search",
+    APP_COMMAND_LEFT_OUT = {
+        id: "app-command-left-out",
+        message_id: 0xa2b9_658b_fcfe_41e6_b40d_ed1f_781b_257d,
+        kind: Operational,
+        category: Reliability,
+        title: "A key's action was left out of an app's command search",
         explanation: "An app's command search lists the actions its keys \
                       run, each by its detailed name. One key names an \
                       action that does not read as one -- the entry says \
@@ -232,10 +253,12 @@ messages! {
 
     /// A command the person chose in an app's command search could not be
     /// run.
-    APP_COMMAND_NOT_RUN = Message {
-        id: 0x9f22_9f46_6749_4a07_bf2b_73bd_ae07_f356,
-        name: "app-command-not-run",
-        subject: "A command chosen in an app's command search could not be run",
+    APP_COMMAND_NOT_RUN = {
+        id: "app-command-not-run",
+        message_id: 0x9f22_9f46_6749_4a07_bf2b_73bd_ae07_f356,
+        kind: Operational,
+        category: Reliability,
+        title: "A command chosen in an app's command search could not be run",
         explanation: "The person chose a command in an app's command \
                       search, and the action it names could not be activated \
                       from the window the search was opened over -- the \
