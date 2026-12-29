@@ -82,16 +82,16 @@ build:
         checked: whether to build static libraries
         records: "no"
 profile:
-  # Tuning row (M24.55): its project's release as it is; no measurement
-  # has been made for it -- owed to 05-benchcommand, gmp being one of the
-  # line's hot libraries. Its configure chooses the flags for the CPU it
-  # is told, haswell (the build switch above, never the build machine's:
-  # config.guess is not run where --build is given, and --disable-fat
-  # keeps the one CPU's code): -O2 -pedantic -fomit-frame-pointer and
-  # -m64 -mtune=haswell -march=haswell, of which the machine options are
-  # the line's level's and no recipe's (configure.ac:1957-1958,
-  # configure.ac:2049, configure.ac:2390); a CFLAGS given takes the place
-  # of the whole choice (configure.ac:2259).
+  # Tuning row (M24.55): its project's release as it is; no measurement has
+  # been made for it -- owed to M24.55, an A/B of `cargo xtask bench
+  # command`, gmp being one of the line's hot libraries. Its configure
+  # chooses the flags for the CPU it is told, haswell (the build switch
+  # above, never the build machine's: config.guess is not run where --build
+  # is given, and --disable-fat keeps the one CPU's code): -O2 -pedantic
+  # -fomit-frame-pointer and -m64 -mtune=haswell -march=haswell, of which
+  # the machine options are the line's level's and no recipe's
+  # (configure.ac:1957-1958, configure.ac:2049, configure.ac:2390); a CFLAGS
+  # given takes the place of the whole choice (configure.ac:2259).
   kept: "its project's release flags for its CPU, taken as they are but for the machine options the line's level sets; no measurement has been made for this recipe"
   # The flags its project's configuration sets for its release where the
   # environment names none, which the line's CFLAGS replace whole.
