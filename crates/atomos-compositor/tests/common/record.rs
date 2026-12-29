@@ -12,6 +12,10 @@ use atomos_syscall::fs::{MemfdFlags, SealFlags};
 /// A record holding `byte`, as a compositor stores it and systemd keeps
 /// it: one byte of a memfd sealed against growing, shrinking and further
 /// seals.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a record as the compositor stores it, sealed against no write (decision 0365)"
+)]
 pub(crate) fn holding(byte: u8) -> File {
     let record = File::from(
         atomos_syscall::fs::memfd_create(c"atomos-compositor-lock", MemfdFlags::ALLOW_SEALING)

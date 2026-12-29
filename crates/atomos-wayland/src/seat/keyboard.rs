@@ -14,7 +14,6 @@ use std::os::fd::AsFd;
 use std::os::unix::fs::FileExt as _;
 use std::sync::{Arc, Mutex};
 
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use atomos_wayland_protocols::wayland::server::wl_keyboard::{
     self, KeyState, KeymapFormat, WlKeyboard,
 };
@@ -53,21 +52,13 @@ impl KeymapFile {
                 ),
             ));
         }
-        // Within the bound, the size and its NUL fit the protocol's number.
-        let size = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
-        let file = File::from(atomos_syscall::fs::memfd_create(
-            "atomos-keymap",
-            MemfdFlags::ALLOW_SEALING,
-        )?);
-        // Written at its places, so that the file's offset, which every
-        // client's descriptor shares, stays at its start.
-        file.write_all_at(text.as_bytes(), 0)?;
         // xkbcommon reads the text as a C string: the NUL is part of it.
-        file.write_all_at(&[0], u64::from(size) - 1)?;
-        atomos_syscall::fs::fcntl_add_seals(
-            &file,
-            SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE | SealFlags::SEAL,
-        )?;
+        let mut bytes = Vec::with_capacity(text.len() + 1);
+        bytes.extend_from_slice(text.as_bytes());
+        bytes.push(0);
+        // Within the bound, the size and its NUL fit the protocol's number.
+        let size = u32::try_from(bytes.len()).unwrap_or(u32::MAX);
+        let file = atomos_syscall::fs::memfd_sealed("atomos-keymap", &bytes)?;
         Ok(Self { file, size })
     }
 

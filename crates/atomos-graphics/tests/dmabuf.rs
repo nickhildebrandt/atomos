@@ -34,6 +34,10 @@ struct Shared {
 }
 
 /// A buffer of `bytes`, written at the start of whole pages.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
+)]
 fn shared(bytes: &[u8]) -> Shared {
     let pages = u64::try_from(bytes.len().div_ceil(4096).max(1) * 4096).expect("a size");
     let memory = File::from(

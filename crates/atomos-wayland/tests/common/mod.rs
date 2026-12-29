@@ -109,6 +109,10 @@ pub(crate) const PAGE: u64 = 4096;
 /// A DMA-BUF of one page of memory, made by `/dev/udmabuf` -- which the
 /// test machines give the person the tests run as -- as a client without a
 /// GPU of its own makes one.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
+)]
 pub(crate) fn udmabuf_page() -> OwnedFd {
     let pages = memory(PAGE);
     atomos_syscall::fs::fcntl_add_seals(&pages, SealFlags::SHRINK).expect("sealed");

@@ -4,10 +4,8 @@
 //! the file `zwp_linux_dmabuf_feedback_v1.format_table` hands its clients.
 
 use std::fs::File;
-use std::io;
-use std::os::unix::fs::FileExt as _;
 
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::fs::{Unsealed, memfd_sealed};
 
 /// A DRM format and the modifier of its layout, as one row of the table
 /// names them.
@@ -38,8 +36,8 @@ pub enum Untabled {
     #[error("{0} formats and modifiers, where a table holds at most 65536")]
     TooMany(usize),
     /// The table's file could not be made, written or sealed.
-    #[error("the format table's file could not be made")]
-    File(#[source] io::Error),
+    #[error("the format table could not be handed over in sealed memory")]
+    File(#[source] Unsealed),
 }
 
 /// The table: its rows, each once and in order, and the memfd that holds
@@ -78,7 +76,8 @@ impl FormatTable {
                 row
             })
             .collect();
-        let file = sealed(&rows).map_err(Untabled::File)?;
+        // What each client maps read-only.
+        let file = memfd_sealed("atomos-dmabuf-formats", &rows).map_err(Untabled::File)?;
         Ok(Self { formats, file })
     }
 
@@ -113,23 +112,6 @@ impl FormatTable {
             .flat_map(|index| u16::try_from(index).unwrap_or(u16::MAX).to_ne_bytes())
             .collect()
     }
-}
-
-/// A memfd holding `rows`, sealed against every change: what each client
-/// maps read-only.
-fn sealed(rows: &[u8]) -> Result<File, std::io::Error> {
-    let file = File::from(atomos_syscall::fs::memfd_create(
-        "atomos-dmabuf-formats",
-        MemfdFlags::ALLOW_SEALING,
-    )?);
-    // Written at its place, so that the file's offset, which every
-    // client's descriptor shares, stays at its start.
-    file.write_all_at(rows, 0)?;
-    atomos_syscall::fs::fcntl_add_seals(
-        &file,
-        SealFlags::SHRINK | SealFlags::GROW | SealFlags::WRITE | SealFlags::SEAL,
-    )?;
-    Ok(file)
 }
 
 #[cfg(test)]

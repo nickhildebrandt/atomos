@@ -333,6 +333,21 @@ disallowed-methods = [
     { path = "atomos_modulekit::recipes::OpenZfs::build", reason = "builds OpenZFS's recipe in the build facility: the OpenZFS module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::recipes::XdpIngress::build", reason = "builds the XDP program's recipe in the build facility: the ingress module alone (§15.11)", allow-invalid = true },
     { path = "atomos_modulekit::sandbox::Cache::made", reason = "runs the image's seven cache builders over the tree it is given: the engine's stage that makes the image's caches alone (§15.18)", allow-invalid = true },
+    # A memory file holding given bytes, sealed against every change, is made
+    # by atomos_syscall::fs::memfd_sealed alone (archreview-r113 R113-8): made
+    # open to sealing and never executable, written by position so that the offset every holder
+    # shares stays at its start, then sealed with fs::SEALS. Seals are added by
+    # hand only where the memory file is no such copy: the lock's record,
+    # written in place and so sealed against no write (decision 0365); the
+    # picture's frame, which the program seals after its helper filled it
+    # (decision 0247); a page udmabuf takes and a client's pool, each sealed
+    # against shrinking alone (the Wayland shm test, the compositor's fuzz
+    # driver); and the seals' own tests. The function is defined at this path,
+    # in the module `fs` itself: Clippy resolves a re-export in the crates that
+    # depend on atomos-syscall but not inside it (measured, sealedmemfd,
+    # 2026-12-29), so a definition elsewhere, named here by its re-export, would
+    # leave atomos-syscall's own code unrefused.
+    { path = "atomos_syscall::fs::fcntl_add_seals", reason = "bytes are put in a sealed memory file by atomos_syscall::fs::memfd_sealed, written once (archreview-r113 R113-8); seals by hand only where the file is no such copy: the lock's record (decision 0365), a frame the helper filled (decision 0247), udmabuf's pages and a client's pool, sealed against shrinking alone", allow-invalid = true },
 ]
 
 disallowed-types = [

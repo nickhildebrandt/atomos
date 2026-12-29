@@ -33,8 +33,9 @@
 //! further seals before it is handed over: what systemd holds is what was
 //! written.
 
+use std::ffi::CStr;
 use std::fs::File;
-use std::io::{self, Read as _, Seek as _, Write as _};
+use std::io::{self, Read as _, Seek as _};
 use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
@@ -42,7 +43,6 @@ use std::str::FromStr;
 use atomos_ip_address::Prefix;
 use atomos_journal::notify::notify_with;
 use atomos_network_plan::InterfaceName;
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
 use serde::{Deserialize, Serialize};
 
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
@@ -55,6 +55,9 @@ pub const NAMES: [&str; 2] = ["model-a", "model-b"];
 
 /// The longest memfd taken up, in bytes.
 pub const LONGEST: u64 = 64 * 1024 * 1024;
+
+/// The name a stored memfd is made with, which `/proc` shows.
+const MEMFD_NAME: &CStr = c"atomos-network-manager-model";
 
 /// What a restart keeps: the model, and what of the persons' profiles is no
 /// profile's file -- the links joined and the open checkpoint.
@@ -237,25 +240,6 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
     Ok(layers)
 }
 
-/// `bytes` in a memfd sealed against any change.
-///
-/// # Errors
-///
-/// Where it cannot be made, written or sealed.
-pub fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
-    let memfd = atomos_syscall::fs::memfd_create(
-        c"atomos-network-manager-model",
-        MemfdFlags::ALLOW_SEALING,
-    )?;
-    let mut file = File::from(memfd);
-    file.write_all(bytes)?;
-    atomos_syscall::fs::fcntl_add_seals(
-        &file,
-        SealFlags::WRITE | SealFlags::GROW | SealFlags::SHRINK | SealFlags::SEAL,
-    )?;
-    Ok(OwnedFd::from(file))
-}
-
 /// What the descriptor `memfd` holds, [`LONGEST`] bytes at most.
 fn contents(memfd: OwnedFd) -> Result<Vec<u8>, Error> {
     let mut file = File::from(memfd);
@@ -379,7 +363,7 @@ impl Store {
         let Some(socket) = self.socket.as_deref().filter(|socket| !socket.is_empty()) else {
             return Ok(());
         };
-        let memfd = sealed(bytes)?;
+        let memfd = atomos_syscall::fs::memfd_sealed(MEMFD_NAME, bytes)?;
         let (name, older) = (NAMES[self.next], NAMES[1 - self.next]);
         let removed = |name: &str| {
             notify_with(

@@ -55,7 +55,9 @@ use std::time::{Duration, Instant};
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_metadata::Record;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+use atomos_syscall::fs::{
+    MemfdFlags, SEALS, Unsealed, fcntl_add_seals, memfd_create, memfd_sealed,
+};
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::time::Timespec;
@@ -72,13 +74,6 @@ pub const PROGRAM: &str = atomos_programs::PICTURE_LOADER.path;
 /// The name a frame's memory file is given, which `/proc` shows.
 const MEMORY_NAME: &str = "atomos-picture-frame";
 
-/// The seals the program gives a frame's memory once its pixels are in
-/// it: no write, no growth, no shrinking, and no seal added or taken after.
-const SEALS: SealFlags = SealFlags::WRITE
-    .union(SealFlags::GROW)
-    .union(SealFlags::SHRINK)
-    .union(SealFlags::SEAL);
-
 /// A frame that could not be had.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -88,7 +83,7 @@ pub enum Error {
     File(#[source] launch::Input),
     /// The picture's bytes could not be copied into a sealed memory file.
     #[error("the picture could not be copied for the decode helper")]
-    Copy(#[source] io::Error),
+    Copy(#[source] Unsealed),
     /// The channel could not be made, written or read.
     #[error("the decode helper's channel failed")]
     Channel(#[source] io::Error),
@@ -281,7 +276,8 @@ impl Loader {
     /// [`Error::Copy`] before anything is started; [`Error::Channel`] and
     /// [`Error::Start`].
     pub fn start_copied(program: &Path, picture: &[u8]) -> Result<Self, Error> {
-        Self::started(program, &sealed_copy(picture)?)
+        let copy = memfd_sealed("picture", picture).map_err(Error::Copy)?;
+        Self::started(program, &copy)
     }
 
     /// The helper at `program` started on `image`, which it reads from its
@@ -577,7 +573,13 @@ fn sent(sent: Result<usize, Errno>) -> Result<(), Stop> {
 }
 
 /// `memory`, holding the frame of `header`: sealed by the program against
-/// every change, and exactly the frame's bytes long.
+/// every change -- the seals of every memory file atomos hands to be read
+/// ([`SEALS`]), added here by the receiving side, since the helper filled
+/// it -- and exactly the frame's bytes long.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the receiving side seals what the helper filled, then reads its length (decision 0247)"
+)]
 fn sealed(memory: File, header: &Header) -> Result<File, Error> {
     // The program made the memory open to sealing and gave it no seal:
     // only the helper can have made the kernel refuse these.
@@ -595,32 +597,6 @@ fn sealed(memory: File, header: &Header) -> Result<File, Error> {
     Ok(memory)
 }
 
-/// `picture` copied into a memory file sealed against writing, growing,
-/// shrinking and further seals, its offset at its start: what
-/// [`Loader::start_copied`] hands the helper.
-fn sealed_copy(picture: &[u8]) -> Result<File, Error> {
-    copy_file()
-        .and_then(|copy| filled(copy, picture))
-        .map_err(Error::Copy)
-}
-
-/// A memory file that takes seals, closed across an exec.
-fn copy_file() -> Result<File, io::Error> {
-    Ok(File::from(memfd_create(
-        "picture",
-        MemfdFlags::ALLOW_SEALING,
-    )?))
-}
-
-/// `copy` holding `picture` and sealed: one step of the copy, refused
-/// alike whether the writing or the sealing fails.
-fn filled(copy: File, picture: &[u8]) -> Result<File, io::Error> {
-    // Written by position, so that the helper reads it from its start.
-    copy.write_all_at(picture, 0)?;
-    fcntl_add_seals(&copy, SEALS)?;
-    Ok(copy)
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::Write as _;
@@ -630,7 +606,7 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_metadata::Record;
-    use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+    use atomos_syscall::fs::{MemfdFlags, SealFlags, Unsealed, fcntl_add_seals, memfd_create};
     use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
     use atomos_syscall::process::ChildStatus;
     use atomos_syscall::seccomp::{Action, Instruction, SystemCall, seccomp_set_mode_filter};
@@ -639,10 +615,7 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{
-        Breach, Error, Exchange, Frame, Loader, Stop, filled, launch, looked_again, sealed_copy,
-        sent,
-    };
+    use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again, sent};
     use crate::protocol::{
         Colour, Format, Header, LONGEST_MESSAGE, MAXIMUM_IMAGE_BYTES, Malformed, MemoryFormat,
         Message, Refusal, Request, Space,
@@ -731,6 +704,10 @@ mod tests {
 
     /// As [`exchanged`], each of `calls` unsupported on the program's side
     /// ([`answered_where_unsupported`]).
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a helper of the test's seals the memory it filled, as a breaching helper would"
+    )]
     fn exchanged_where_unsupported(
         calls: &[&str],
         request: Request,
@@ -1261,48 +1238,6 @@ mod tests {
     }
 
     #[test]
-    fn a_sealed_copy_holds_the_bytes_from_its_start_and_refuses_every_change() {
-        let picture: Vec<u8> = (0..=255).cycle().take(5000).collect();
-        let mut copy = sealed_copy(&picture).expect("a copy");
-        // Read from its offset, as the helper reads descriptor 0.
-        let mut read = Vec::new();
-        std::io::Read::read_to_end(&mut copy, &mut read).expect("read");
-        assert_eq!(read, picture);
-        assert_eq!(
-            atomos_syscall::fs::fcntl_get_seals(&copy).expect("its seals"),
-            sealed()
-        );
-        assert_eq!(
-            copy.write_all_at(b"x", 0)
-                .map_err(|error| error.raw_os_error()),
-            Err(Some(Errno::PERM.raw_os_error()))
-        );
-        assert_eq!(
-            copy.set_len(1).map_err(|error| error.raw_os_error()),
-            Err(Some(Errno::PERM.raw_os_error()))
-        );
-        assert_eq!(fcntl_add_seals(&copy, SealFlags::WRITE), Err(Errno::PERM));
-    }
-
-    #[test]
-    fn a_file_that_takes_no_seals_is_refused_as_a_copy() {
-        // A memory file made without leave to seal is written, and then
-        // refuses the seals: the kernel sealed it against seals at birth.
-        let file =
-            std::fs::File::from(memfd_create("unsealable", MemfdFlags::empty()).expect("a file"));
-        let mut kept = file.try_clone().expect("a second descriptor");
-        assert_eq!(
-            filled(file, b"picture")
-                .err()
-                .and_then(|error| error.raw_os_error()),
-            Some(Errno::PERM.raw_os_error())
-        );
-        let mut read = Vec::new();
-        std::io::Read::read_to_end(&mut kept, &mut read).expect("read");
-        assert_eq!(read, b"picture");
-    }
-
-    #[test]
     fn bytes_are_copied_and_sealed_before_the_helper_is_started() {
         // No helper at the path: the copy was made and sealed, and the
         // start is what failed.
@@ -1343,7 +1278,7 @@ mod tests {
             );
         }
         assert_eq!(
-            Error::Copy(std::io::Error::other("full")).to_string(),
+            Error::Copy(Unsealed::Written(std::io::Error::from(Errno::NOSPC))).to_string(),
             "the picture could not be copied for the decode helper"
         );
         assert_eq!(

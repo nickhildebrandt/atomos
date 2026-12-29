@@ -124,6 +124,10 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shared {
 /// One page of memory and a DMA-BUF of it made by `/dev/udmabuf` -- which
 /// the test machines give the group `kvm` the tests run in -- every pixel
 /// `pixel` (ARGB8888, as DRM counts it: its bytes blue, green, red, alpha).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "udmabuf takes a memory file sealed against shrinking and refuses one sealed against writing (drivers/dma-buf/udmabuf.c)"
+)]
 fn shared_page(pixel: u32) -> (File, OwnedFd) {
     let pages = File::from(
         atomos_syscall::fs::memfd_create("atomos-compositor-dmabuf", MemfdFlags::ALLOW_SEALING)

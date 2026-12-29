@@ -156,6 +156,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/fs/copy_file_range.rs` -> `src/fs/descriptor.rs`
 - `rustix:src/fs/fadvise.rs` -> `src/fs/descriptor.rs`
 - `rustix:src/fs/fcntl.rs` -> `src/fs/descriptor.rs`
+- `rustix:src/fs/fcntl.rs` -> `src/fs/mod.rs` -- `fcntl_add_seals` and `fcntl_get_seals`, at the path the owner table refuses the first by
 - `rustix:src/fs/fd.rs` -> `src/fs/descriptor.rs` -- `seek`, `fallocate`, `syncfs`
 - `rustix:src/fs/fd.rs` -> `src/fs/status.rs` -- `fstat`, `fstatfs`, `fstatvfs`
 - `rustix:src/fs/inotify.rs` -> `src/fs/inotify.rs`
@@ -205,6 +206,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/fs/fanotify.rs` -- rustix has no fanotify(7)
 - own -> `src/fs/handed.rs` -- a place a unit was handed, judged by the object mounted there
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`
+- own -> `src/fs/sealed.rs` -- a memory file holding given bytes, sealed against every change, made once; rustix has none
 - own -> `src/landlock.rs` -- rustix has no Landlock (decision 0139)
 - own -> `src/lib.rs`
 - own -> `src/malformed.rs` -- the one refusal of bytes the kernel writes that are not what it writes, for every reader of this crate that takes records apart by safe code

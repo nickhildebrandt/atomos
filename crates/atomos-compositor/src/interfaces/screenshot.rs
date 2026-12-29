@@ -28,14 +28,12 @@
 //! `width * height * 4` bytes. Every picture is flashed
 //! ([`crate::capture`]); gnome-shell's `flash` argument is not offered.
 
-use std::fs::File;
-use std::io::{self, Seek as _, Write as _};
 use std::os::fd::OwnedFd;
 
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
 use atomos_namespace::ReverseDomainName;
-use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::fs::Unsealed;
 use atomos_wayland::geometry::{Point, Rectangle, Size};
 
 use crate::capture::{Asked, Picture};
@@ -119,7 +117,10 @@ pub fn asked(member: &str, signature: &str, body: &[Value]) -> Result<Asked, Err
 /// When the memory file cannot be made, written or sealed, or the answer
 /// made.
 pub fn answer(call: &Message, picture: &Picture) -> Result<Message, Unanswerable> {
-    let pixels = sealed(&picture.pixels).map_err(Unanswerable::Sealed)?;
+    let pixels = OwnedFd::from(
+        atomos_syscall::fs::memfd_sealed("atomos-compositor-picture", &picture.pixels)
+            .map_err(Unanswerable::Sealed)?,
+    );
     let body = vec![
         Value::Uint32(picture.width),
         Value::Uint32(picture.height),
@@ -133,28 +134,11 @@ pub fn answer(call: &Message, picture: &Picture) -> Result<Message, Unanswerable
 #[derive(Debug, thiserror::Error)]
 pub enum Unanswerable {
     /// The memory file could not be made, written or sealed.
-    #[error("the picture's memory file could not be made")]
-    Sealed(#[source] io::Error),
+    #[error("the picture could not be handed over in sealed memory")]
+    Sealed(#[source] Unsealed),
     /// The answer could not be made.
     #[error("the answer could not be made")]
     Message(#[from] message::Error),
-}
-
-/// A memory file that holds `bytes`, read from its start, sealed against
-/// any change and any further seal.
-fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
-    let mut file = File::from(atomos_syscall::fs::memfd_create(
-        "atomos-compositor-picture",
-        MemfdFlags::ALLOW_SEALING,
-    )?);
-    file.write_all(bytes)?;
-    // The caller's descriptor shares this one's offset.
-    file.rewind()?;
-    atomos_syscall::fs::fcntl_add_seals(
-        &file,
-        SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL,
-    )?;
-    Ok(OwnedFd::from(file))
 }
 
 #[cfg(test)]
@@ -246,7 +230,11 @@ mod tests {
         let [descriptor] = <[_; 1]>::try_from(fds).expect("one descriptor");
         assert_eq!(
             atomos_syscall::fs::fcntl_get_seals(&descriptor),
-            Ok(SealFlags::WRITE | SealFlags::SHRINK | SealFlags::GROW | SealFlags::SEAL)
+            Ok(SealFlags::WRITE
+                | SealFlags::SHRINK
+                | SealFlags::GROW
+                | SealFlags::SEAL
+                | SealFlags::EXEC)
         );
         let mut file = File::from(descriptor);
         let mut read = Vec::new();
