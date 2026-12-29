@@ -39,9 +39,17 @@ Each cache has one maker, in this order:
    `glib-compile-schemas`, `gio-querymodules`, `update-mime-database` and
    `gdk-pixbuf-query-loaders`, each by its path in the image with the
    arguments its type fixes, in the build sandbox under their grant, over
-   the tree at the times it ships with. The tree is compared before and
-   after: a path none of those that ran declares stops the build, naming
-   it. Which builder writes what, and how it runs, is on [the build
+   the tree at the times it ships with. Each writes its own cache and
+   nothing else: its grant names what it writes, and it runs in a
+   programs' process of its own whose Landlock domain lets it write
+   beneath the directories its cache is in alone -- or, where one is not
+   there yet, the deepest directory above it -- so that the kernel refuses
+   it a file in any other directory of the tree, and a builder that stops
+   at the refusal stops the build, named. Within its directories the
+   comparison holds it: the tree is compared before and after, and a path
+   none of those that ran declares, or one of what a builder builds from,
+   stops the build, naming it and the builders whose directories hold it.
+   Which builder writes what, and how it runs, is on [the build
    sandbox's page](sandbox.md). The linker's auxiliary cache, which records
    the sandbox's inode numbers, is taken out again; a file or a link in the
    place of its directory, `/var/cache/ldconfig`, stops the build, naming
