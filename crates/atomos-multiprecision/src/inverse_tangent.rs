@@ -63,11 +63,7 @@
 //! Infinities and NaN keep MPC's special values, ISO C99's Annex G.
 
 use crate::raw::{self, ComplexPart};
-use crate::{Complex, Float};
-
-/// The bits the loop works with beyond the precision asked, at its first
-/// round.
-const GUARD_BITS: u32 = 32;
+use crate::{Complex, Float, GUARD_BITS};
 
 /// Whether `z` lies beyond the unit strip of its function, its edges
 /// included: both parts finite, and the part `across` from the angle's --

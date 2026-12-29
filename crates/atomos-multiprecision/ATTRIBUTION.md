@@ -506,3 +506,5 @@ why (CONTRIBUTING §5d rule 47); the units are those of
 - own -> `src/hyperbola.rs` -- the inverse sine and its kin on the unit hyperbola, where MPC's loop never ends: their closed forms
 - own -> `src/inverse_tangent.rs` -- the angle of the inverse tangent and its hyperbolic kin beyond the unit strip, which MPC misrounds: half an argument by MPFR in a loop of Ziv's
 - own -> `src/lib.rs`
+- own -> `src/logarithm.rs` -- the real part of the complex logarithm, `ln |z|`, by a loop of Ziv's, where MPC misrounds it
+- own -> `src/power.rs` -- the complex powers whose modulus lies far beyond the exponent range or far below it, where MPC's loop never ends below it
