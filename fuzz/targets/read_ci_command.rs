@@ -8,7 +8,8 @@
 //! fix -- asked by `--fix` with the lint stage at most -- its arguments the
 //! commit stage's alone, a list of gaps written by the coverage stage named
 //! alone and in no tier, or a usage error; `setup`'s is whether to look and
-//! the stages to set up for, never none, or a usage error; a scope of
+//! the stages `--for` names, never none where it is given, or a usage
+//! error; a scope of
 //! `--for` names stages or is refused; `frametrace`'s is a command of the
 //! harness whose judges are given a trace at least and whose trigger has a
 //! name a mark can carry, or a usage error; `fold`'s merges some path or
@@ -74,8 +75,8 @@ fn exercise(data: &[u8]) {
         }
         Ok(Command::List) | Err(_) => {}
     }
-    if let Ok((_, stages)) = read_setup(&words) {
-        assert!(!stages.is_empty(), "a setup is for some stage");
+    if let Ok((_, Some(stages))) = read_setup(&words) {
+        assert!(!stages.is_empty(), "a --for names some stage");
     }
     if let Some(first) = words.first()
         && let Ok(stages) = scope(first)
