@@ -1968,6 +1968,12 @@ fn the_release_tier_asks_each_of_the_guarding_gateway_s_claims_once_and_disturbs
 
 // --- the flagship, bound ----------------------------------------------------
 
+/// Verifies: REQ-IMAGE-365, REQ-IMAGE-366, among every claim the flagship
+/// makes. Technique: scenario on a booted machine -- the image as dpkg's
+/// filters left it, each claim asked and then broken and mended. Oracle:
+/// the claims' own answers: no file below the manuals' directories and no
+/// `man`, `nft --help` printing its usage, the firewall's licence a file
+/// that holds something; each failing while broken.
 #[test]
 fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // The flagship example as an operator tests it, its file server booted
@@ -2072,6 +2078,17 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
             "{claim} did not hold:\n{said}"
         );
     }
+    // No manual on the machine, its programs' help their `--help` and each
+    // package's licence beside them (D-20261227-2253-5): held, and each
+    // broken -- the manual's by a page laid where none may be -- and mended.
+    broken_and_mended(
+        &said,
+        &[
+            "help:no_manual",
+            "help:answered/nft",
+            "help:licence_kept/nftables",
+        ],
+    );
     assert!(
         !said.contains("the ISP's password") && !said.contains(PASSPHRASE),
         "a secret was said"

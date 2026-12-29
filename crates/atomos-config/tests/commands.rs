@@ -47,7 +47,6 @@ const PROGRAMS: &[(&str, &str)] = &[
     ("iw", "iw"),
     ("journalctl", "systemd"),
     ("locale", "libc-bin"),
-    ("man", "man-db"),
     ("nft", "nftables"),
     ("nmcli", "network-manager"),
     ("ping", "iputils-ping"),

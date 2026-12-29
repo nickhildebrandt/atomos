@@ -1766,8 +1766,7 @@ with why, where the backup's accounts open it until 00-backupzfsright),
 `storage:zfs_device_kind` (a character device; each broken by the daemon's
 breaker of its kind), and what OpenZFS
 ships for a person at the console ([zfs](zfs.md#what-it-ships-and-what-it-leaves-out),
-Q-055, R-108): `storage:manual` (`man -w zpool zfsprops`, broken by a page
-moved aside), `storage:compatibility` (a pool on a file of memory made with
+R-108): `storage:compatibility` (a pool on a file of memory made with
 `-o compatibility=openzfs-2.4`, the feature set every pool is created with,
 broken by `compatibility.d` moved aside) and
 `storage:status_scripts` (`zpool status -c upath` on such a pool, run as root

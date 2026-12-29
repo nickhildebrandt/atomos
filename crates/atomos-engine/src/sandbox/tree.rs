@@ -190,8 +190,9 @@ pub fn materialise(image: &Rootfs, root: &Path) -> Result<Manifest, io::Error> {
     fs::create_dir_all(root)?;
     // The one directory that is not one of the image's paths, so nothing else
     // gives it a mode: an image's root is 0755, whatever the builder's umask
-    // made it. Under 077 it was 0700, and a maintainer script that dropped to
-    // its own account -- mandb, as `man` -- could not reach its own library.
+    // made it. Under 077 it was 0700, and every maintainer script that drops
+    // to its own account could not reach its own library: man-db's `mandb`,
+    // as `man`, was the one that showed it.
     #[expect(
         clippy::disallowed_methods,
         reason = "the image's tree: the image's root gets mode 0755 as it is written"
