@@ -114,7 +114,9 @@ atomos_png::read	read_png	-	a PNG file a person opens
 atomos_jpeg::Jpeg::read	decode_jpeg	-	a JPEG file a person opens, and one inside a PDF
 atomos_colour::Profile::read	read_icc_profile	-	an ICC profile a picture or a document carries
 atomos_font::read	read_font	-	a font a document carries, or a person installs
-atomos_image::authenticode::signed	read_authenticode	-	a signed UKI or boot loader a person names on atomos install's command line, handed unchanged to this reader by Vouching::vouches_for, its first call
+atomos_image::authenticode::signed	read_authenticode	-	a signed UKI or boot loader a person names on atomos install's command line, handed unchanged to this reader by Vouching::vouched, its first call
+atomos_image::read::from_reader	read_image	-	an image file a person names on `atomos test`'s or `atomos install --image`'s command line -- a UKI, the raw disk, a qcow2 or a VMDK descriptor -- which atomos_image::read::image opens and hands to this reader whole: its first reader where no db certificate checks the UKI's signature, and read again by its name after Vouching::vouched where one does; the UKI it reads out of the file goes on unchanged to uki::carried
+atomos_image::uki::carried	read_uki	read_image	a UKI a person names on `atomos installer`'s command line, whose command line its description of the build reads first where no db certificate checks its signature, and after Vouching::vouched where one does; the UKI read::from_reader reads out of an image, and an update's once the signed manifest's SHA-256 holds; read_image reaches it through carried_in, with the input as it came
 atomos_archive_read::zip::read	read_zip	-	a ZIP archive a person opens
 atomos_archive_read::tar::Reader::next_member	read_tar	-	a tar archive a person opens, a registry's layer, Debian's package
 atomos_watch::archive::read	read_upstream_archive	-	a crate's `.crate` downloaded from crates.io and a Git revision's archive of a forge's repository, read in memory by the upstream watch before anything of either is trusted
