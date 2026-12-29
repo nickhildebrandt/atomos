@@ -190,8 +190,12 @@ accounts joining each other's groups are a circle, refused before the build.
 an account nobody can log in to, and `users:shell` still holds, because it reads
 `/etc/passwd`. Install the shell under `packages`.
 
-**A private key pasted by mistake** is refused by name rather than as a
-malformed public key, with the advice to treat it as compromised.
+**A private key pasted by mistake** is refused by its kind (an OpenSSH key, an
+RSA key, an age identity and so on) rather than as a malformed public key, with
+the advice to treat it as compromised. The judgement is atomos's one judgement
+of a private key, the one the image's audit refuses by: a line that only names
+the words `PRIVATE KEY` holds no key, and is refused as the malformed public key
+it is.
 
 ## Example
 

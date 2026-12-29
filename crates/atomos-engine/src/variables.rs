@@ -375,8 +375,8 @@ pub enum Error {
     /// literal's and a command's value is written whole into the record
     /// ([`written`]).
     #[error(
-        "the variable {name:?}, from {from}, holds a private key -- a PEM, OpenSSH or OpenPGP \
-         block that begins one: a literal's and a command's value is written whole into the record \
+        "the variable {name:?}, from {from}, holds a private key ({kind}): a literal's and a \
+         command's value is written whole into the record \
          the image carries and every version published of it keeps, and a key is not. A key \
          belongs in the project's vault, `atomos vault set <entry>`, named where it is used as \
          `vault:<entry>`"
@@ -386,6 +386,8 @@ pub enum Error {
         name: String,
         /// Where its value came from.
         from: String,
+        /// The kind of the first key the value holds.
+        kind: atomos_secret_patterns::Kind,
     },
 }
 
@@ -449,10 +451,13 @@ pub fn resolve(
             error: Box::new(error),
         };
         let filled = filled_as(name, &variable.value, beside, recorded).map_err(unresolved)?;
-        if filled.sha256.is_none() && keyed(&filled.value) {
+        if filled.sha256.is_none()
+            && let Some(kind) = keyed(&filled.value)
+        {
             return Err(unresolved(Error::Keyed {
                 name: name.clone(),
                 from: filled.from,
+                kind,
             }));
         }
         let (said, took) = (filled.said(), started.elapsed());
@@ -523,24 +528,17 @@ fn recorded_as<'r>(
     Ok(then)
 }
 
-/// Whether `value` holds a private key, PEM's, OpenSSH's or OpenPGP's:
-/// text with a `-----BEGIN <kind> PRIVATE KEY-----` block in it -- PKCS
-/// #8's, an RSA, EC or DSA key's, an encrypted one's, OpenSSH's -- or
-/// OpenPGP's armour of a secret key, `-----BEGIN PGP PRIVATE KEY
-/// BLOCK-----` (RFC 9580 §6.2), anywhere in a list or a table too.
-fn keyed(value: &Datum) -> bool {
-    const BEGIN: &str = "-----BEGIN ";
+/// The kind of the first private key `value` holds, in the order a list
+/// and a table hold their values; `None` where it holds none: a text the
+/// one judgement of one takes for a key's
+/// ([`atomos_secret_patterns::private_key()`]) -- an armour whose label ends
+/// `PRIVATE KEY`, OpenPGP's secret key, an age identity, `PuTTY`'s key file.
+fn keyed(value: &Datum) -> Option<atomos_secret_patterns::Kind> {
     match value {
-        Datum::Text(text) => text.match_indices(BEGIN).any(|(at, _)| {
-            let label = &text[at + BEGIN.len()..];
-            label.find("-----").is_some_and(|end| {
-                let label = &label[..end];
-                label.ends_with("PRIVATE KEY") || label == "PGP PRIVATE KEY BLOCK"
-            })
-        }),
-        Datum::List(values) => values.iter().any(keyed),
-        Datum::Table(values) => values.values().any(keyed),
-        Datum::Number(_) | Datum::Decimal(_) | Datum::Truth(_) => false,
+        Datum::Text(text) => atomos_secret_patterns::private_key(text.as_bytes()),
+        Datum::List(values) => values.iter().find_map(keyed),
+        Datum::Table(values) => values.values().find_map(keyed),
+        Datum::Number(_) | Datum::Decimal(_) | Datum::Truth(_) => None,
     }
 }
 
@@ -1087,46 +1085,56 @@ mod tests {
     }
 
     /// Verifies: REQ-BUILD-717. Technique: equivalence partitioning over the
-    /// armour a text holds -- each private key's PEM label, OpenSSH's,
-    /// OpenPGP's secret key; a public key, a certificate, OpenPGP's public
-    /// key, an SSH public key, a label cut short -- and over where it is: in
-    /// text, in a table in a list. Oracle: RFC 7468 §10, OpenSSH's
-    /// `PROTOCOL.key`, RFC 9580 §6.2 -- a private key's block is known
-    /// wherever it is, and nothing else is taken for one.
+    /// key a text holds -- each private key's PEM label, OpenSSH's,
+    /// OpenPGP's secret key, an age identity; a public key, a certificate,
+    /// OpenPGP's public key, an SSH public key, a label cut short -- and over
+    /// where it is: in text, in a table in a list, after another key. Oracle:
+    /// RFC 7468 §10, OpenSSH's `PROTOCOL.key`, RFC 9580 §6.2, age's format --
+    /// a private key is known wherever in the value it is, by its kind, the
+    /// first one's where there are two, and nothing else is taken for one
+    /// (what in a text counts as a key: `atomos_secret_patterns`'s tests).
     #[test]
     fn a_private_key_s_form_is_known_wherever_it_is_and_a_public_one_is_not() {
         use atomos_config::schema::variables::Datum;
+        use atomos_secret_patterns::Kind;
         let text = |text: &str| Datum::Text(text.to_owned());
-        for label in [
-            "PRIVATE KEY",
-            "RSA PRIVATE KEY",
-            "EC PRIVATE KEY",
-            "DSA PRIVATE KEY",
-            "ENCRYPTED PRIVATE KEY",
-            "OPENSSH PRIVATE KEY",
-            "PGP PRIVATE KEY BLOCK",
+        let armour = |label: &str| {
+            let (begin, end) = ("-----BEGIN", "-----END");
+            format!("before\n{begin} {label}-----\nAAAA\n{end} {label}-----\n")
+        };
+        let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+        for (key, kind) in [
+            (armour("PRIVATE KEY"), Kind::Pkcs8),
+            (armour("RSA PRIVATE KEY"), Kind::Rsa),
+            (armour("EC PRIVATE KEY"), Kind::Ec),
+            (armour("DSA PRIVATE KEY"), Kind::Dsa),
+            (armour("ENCRYPTED PRIVATE KEY"), Kind::EncryptedPkcs8),
+            (armour("OPENSSH PRIVATE KEY"), Kind::OpenSsh),
+            (armour("PGP PRIVATE KEY BLOCK"), Kind::OpenPgp),
+            (format!("key = \"{age}\""), Kind::Age),
         ] {
-            let block = format!("before\n-----BEGIN {label}-----\nAAAA\n-----END {label}-----\n");
-            assert!(super::keyed(&text(&block)), "{label}");
-            assert!(
+            assert_eq!(super::keyed(&text(&key)), Some(kind), "{key}");
+            assert_eq!(
                 super::keyed(&Datum::List(vec![
                     Datum::Number(1),
-                    Datum::Table([("key".to_owned(), text(&block))].into()),
+                    Datum::Table([("key".to_owned(), text(&key))].into()),
+                    text(&armour("PRIVATE KEY")),
                 ])),
-                "{label}, in a table in a list"
+                Some(kind),
+                "{key}, in a table in a list, before another key"
             );
         }
         for not in [
-            "-----BEGIN PUBLIC KEY-----\nAAAA\n-----END PUBLIC KEY-----",
-            "-----BEGIN CERTIFICATE-----\nAAAA\n-----END CERTIFICATE-----",
-            "-----BEGIN PGP PUBLIC KEY BLOCK-----\nAAAA\n-----END PGP PUBLIC KEY BLOCK-----",
-            "ssh-ed25519 AAAA somebody",
-            "-----BEGIN PRIVATE KEY",
-            "PRIVATE KEY-----",
+            armour("PUBLIC KEY"),
+            armour("CERTIFICATE"),
+            armour("PGP PUBLIC KEY BLOCK"),
+            "ssh-ed25519 AAAA somebody".to_owned(),
+            ["-----BEGIN ", "PRIVATE KEY"].concat(),
+            ["PRIVATE KEY", "-----"].concat(),
         ] {
-            assert!(!super::keyed(&text(not)), "{not}");
+            assert_eq!(super::keyed(&text(&not)), None, "{not}");
         }
-        assert!(!super::keyed(&Datum::Truth(true)));
-        assert!(!super::keyed(&Datum::Decimal(1.5)));
+        assert_eq!(super::keyed(&Datum::Truth(true)), None);
+        assert_eq!(super::keyed(&Datum::Decimal(1.5)), None);
     }
 }

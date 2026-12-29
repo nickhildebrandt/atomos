@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld"
+description = "What reads as a secret: whether a text holds a private key, the one judgement of it both sides ask; and, behind its feature, the secrets scan of one file (decision 0059) and the one redaction of evidence, each finding withheld"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -15,16 +15,28 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Each form of a private key found in a text by its first bytes, a
+# vectorised search linear in the text, whatever it holds.
+memchr = { workspace = true }
 # The scan's expressions, each written as Python's `re` matched it, the
-# look-arounds the crate lacks as tests of the character beside a match.
-regex = { workspace = true }
+# look-arounds the crate lacks as tests of the character beside a match:
+# behind the feature `scan`, which the driver and the test kit enable, so
+# that a program asking whether a text holds a private key links none of
+# it.
+regex = { optional = true, workspace = true }
 
 [dev-dependencies]
+# The crate's own tests, the scan's among them: a test run of this crate
+# alone runs every one.
+atomos-secret-patterns = { features = ["scan"], workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 # Any bytes scanned, and whatever is withheld scanned again: nothing found.
 proptest = { workspace = true }
+
+[features]
+scan = ["dep:regex"]
 
 [lints]
 workspace = true
