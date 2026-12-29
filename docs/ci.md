@@ -2543,7 +2543,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); beside them each condition `ci/watched-conditions.tsv` declares -- a roadmap row's work that waits for what a browser ships, read from chromestatus.com, Mozilla's Bugzilla and its product details -- a work item once a browser ships it; a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=00/24:00`, cron `0 */24 * * *`) | the network to crates.io, the upstreams' Git hosts, chromestatus.com, bugzilla.mozilla.org and product-details.mozilla.org; `curl`, Git, GNU tar and `sha256sum`; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2693,6 +2693,34 @@ it was last read, stale past two days, and fails the run (decision 0147). It
 fetches with `curl`, Git, `tar` and `sha256sum` through the driver's one
 module that starts programs, as the toolchain's snapshot does, until a
 fetch of the product's own reaches the driver (decision 0200).
+
+Beside the upstreams the watch keeps the conditions
+`ci/watched-conditions.tsv` declares (roadmap M24.85): work of a roadmap
+row that waits for what a browser ships -- the internal CA moves to ML-DSA
+once browsers verify its certificates (M4.31) -- each row a source that
+says it, read as every source is: a chromestatus.com entry of Chrome's
+feature, which Chrome ships once it is enabled by default and the first
+milestone the entry names has reached the stable channel by chromestatus's
+schedule; a chromestatus search, while no entry is known to be the
+feature, each entry it lists that no row judges an item to judge (record
+it as the row's entry, or as judged not to be it, `chromestatus judged
+<id> <name>`, under the name the search lists it by; an entry judged under
+one name and listed under another is judged again, as chromestatus edits
+its entries in place; the item closes once judged, or once no search lists
+it); and a bug of
+Mozilla's Bugzilla, asked for the fields the watch reads alone, which
+Firefox ships once it is resolved fixed in a release Mozilla's product
+details list. A browser that ships it is a routine item of the row, due a
+week after the release came out (the intake's rule for a project that
+ships only in its newest release); while none ships, nothing is said but
+the sources' reading and the entries to judge. The item is withdrawn where the browser takes it
+back, and closed where the list declares the browser's condition no more
+-- the row's work done, its block deletes its lines. A source that no
+longer says it, or says what the watch cannot judge -- an entry gone,
+deleted, answered under another id or enabled with no milestone, a bug
+resolved a duplicate or otherwise than fixed, or fixed in no release it
+names -- is said unread, with what to record instead, and fails the run:
+the watch says it and follows nothing by itself.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.
