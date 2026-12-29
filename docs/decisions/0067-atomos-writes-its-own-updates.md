@@ -41,7 +41,9 @@ the stick; with a plane nothing is pushed and no receiver listens); roadmap
 M4.326 (2026-12-31: the ESP the machine runs with is the one on the disk of
 its verified slot, a second carrier of its GUID never mounted, read or
 written; attack-r42-1);
-D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
+D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN);
+[0306](0306-image-native-packs.md) (2026-12-29: a version's run lists,
+roadmap M9.74)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -593,6 +595,12 @@ D-20261230-0009 (the owner, 2026-12-30: no machine has a start PIN)
 > stays, valid in an administrator-signed assignment only (decision 0449
 > item 2). Below, where a version "is pushed into the same writer", this
 > is what changed; the writer, its checks and its order of writing stand.
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): a version's manifest will name the
+> runs and packs its slot is composed of, and the writer take the runs it
+> already has from its running slot; roadmap M9.74 (pieceupdate) carries
+> that change, and amends this record in its words when it is built.
 
 ## Context
 

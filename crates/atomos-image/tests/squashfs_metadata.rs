@@ -162,7 +162,7 @@ fn the_position_of_the_next_record_is_available_before_writing_it() {
     // and several of them need the address before the bytes exist.
     let zstd = Zstd::default();
     let mut writer = Writer::new();
-    let before = writer.position();
+    let before = writer.position().unwrap();
     let actual = writer.push(b"record", &zstd).unwrap();
     assert_eq!(before, actual);
 }
