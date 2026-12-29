@@ -98,8 +98,8 @@
 //!   fails it in its last lines;
 //! - `cargo xtask fold rows|locks|numbers|derived <path>...`, the same as
 //!   Git's merge driver runs it (`--driver %O %A %B %P`), `fold check
-//!   --onto <stack> <commit>` and `fold check --base <base> <pin>` -- a
-//!   batch folded ([`crate::fold`]);
+//!   --onto <stack> <commit>` and `fold check --base <base> <pin> [--twin
+//!   <commit>=<twin>]...` -- a batch folded ([`crate::fold`]);
 //! - `cargo xtask derive [--check]` -- every file derived where a tree is
 //!   put together written again from the tree ([`crate::derive`]);
 //! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
