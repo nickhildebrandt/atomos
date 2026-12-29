@@ -9,8 +9,9 @@
 
 use atomos_base_line::BASE;
 use atomos_recipe::checks::{Log, ran};
-use atomos_recipe::effective::{Effective, Format, Refused, Requested, held};
+use atomos_recipe::effective::{Effective, Format, Refused, Requested, held, held_to};
 use atomos_recipe::options::{Untaken, option, taken};
+use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::symbols;
 use atomos_recipe::system::Build;
 
@@ -1424,6 +1425,214 @@ fn the_system_s_openssl_cnf_activates_no_provider() {
     );
 }
 
+/// Requirement: FFmpeg's three builds took every switch their recipes ask,
+/// their whole component set, their licence and the compilers the plan
+/// gives them among them, and a build that took a component its list does
+/// not name (one of libavdevice's among them), another licence, another
+/// compiler or stripped its libraries is refused naming the switch
+/// (decision 0399, points 4 and 9; the brief ffmpegrecipe's licence and
+/// component tests; the block's review of 2026-12-29, finding 2).
+/// Technique: integration over the records FFmpeg 9.1's configure wrote
+/// with the recipes' switches (ffmpegrecipe lab, atomos-build20,
+/// 2026-12-29), and one change to each. Oracle: the records themselves.
+#[test]
+fn ffmpeg_s_records_hold_every_switch_its_components_and_its_licence() {
+    for (name, file) in [
+        ("ffmpeg", "ffmpeg/royalty-free-records"),
+        ("ffmpeg-pool", "ffmpeg/pool-records"),
+        ("ffmpeg-corpus", "ffmpeg/corpus-records"),
+    ] {
+        let build = line_build(name);
+        let effective = line_held(&build, &record(file)).expect("taken as asked");
+        assert!(effective.entries.contains_key("components"), "{name}");
+        assert_eq!(
+            effective
+                .entries
+                .get("define FFMPEG_LICENSE")
+                .map(String::as_str),
+            Some("\"LGPL version 2.1 or later\""),
+            "{name}"
+        );
+        let text = record(file);
+        let gpl = text.replacen(
+            "#define FFMPEG_LICENSE \"LGPL version 2.1 or later\"",
+            "#define FFMPEG_LICENSE \"GPL version 2 or later\"",
+            1,
+        );
+        assert_ne!(
+            gpl, text,
+            "the record names the licence as configure writes it"
+        );
+        assert_eq!(
+            differences(line_held(&build, &gpl)),
+            [
+                "licence: requested \"LGPL version 2.1 or later\", effective \"GPL version 2 \
+                 or later\""
+            ],
+            "{name}"
+        );
+    }
+    // The plan's own hold: the compilers it gives configure as options
+    // too, held to the make fragment's CC and CXX.
+    let recipe = line_recipe("ffmpeg");
+    let Some(Step::Hold { format, asked, .. }) = plan(&recipe, &BASE)
+        .steps
+        .into_iter()
+        .find(|step| matches!(step, Step::Hold { .. }))
+    else {
+        panic!("a hold");
+    };
+    let text = record("ffmpeg/royalty-free-records");
+    let effective = held_to(format, &asked, &text).expect("taken as asked");
+    assert_eq!(
+        effective.entries.get("output CC").map(String::as_str),
+        Some("clang")
+    );
+    for (wanted, took, says) in [
+        (
+            "CC=clang",
+            "CC=gcc",
+            "--cc=clang: requested clang, effective gcc",
+        ),
+        (
+            "CXX=clang++",
+            "CXX=g++",
+            "--cxx=clang++: requested clang++, effective g++",
+        ),
+    ] {
+        let other = text.replacen(&format!("\n{wanted}\n"), &format!("\n{took}\n"), 1);
+        assert_ne!(other, text, "the record names {wanted}");
+        assert_eq!(differences(held_to(format, &asked, &other)), [says]);
+    }
+    let build = line_build("ffmpeg");
+    let h264 = text.replacen(
+        "#define CONFIG_H264_DECODER 0",
+        "#define CONFIG_H264_DECODER 1",
+        1,
+    );
+    assert_ne!(h264, text, "the record names the H.264 decoder");
+    let refused = differences(line_held(&build, &h264));
+    assert_eq!(refused.len(), 1);
+    assert!(
+        refused[0].starts_with("--disable-everything: requested bsf aac_adtstoasc")
+            && refused[0].contains("decoder gif, decoder h264, decoder hdr"),
+        "{}",
+        refused[0]
+    );
+    let stripped = text.replacen("STRIPTYPE=nostrip", "STRIPTYPE=direct", 1);
+    assert_ne!(stripped, text, "the record names the stripping");
+    assert_eq!(
+        differences(line_held(&build, &stripped)),
+        ["--disable-stripping: requested nostrip, effective direct"]
+    );
+    // A device of libavdevice's, a class no list names, breaks the set.
+    let device = text.replacen(
+        "#define CONFIG_V4L2_INDEV 0",
+        "#define CONFIG_V4L2_INDEV 1",
+        1,
+    );
+    assert_ne!(device, text, "the record names the V4L2 device");
+    let refused = differences(line_held(&build, &device));
+    assert_eq!(refused.len(), 1);
+    assert!(
+        refused[0].ends_with(", CONFIG_V4L2_INDEV"),
+        "{}",
+        refused[0]
+    );
+}
+
+/// Requirement: the corpus's 10-bit Kvazaar is given `KVZ_BIT_DEPTH=10`
+/// in `CPPFLAGS` by its plan, and its build took it -- with its archive
+/// alone and its program named apart -- as its recipe asks, and a build
+/// that took no such definition is refused naming it (the coordinator's
+/// ruling of 2026-12-29 on the block ffmpegrecipe's review, point 1).
+/// Technique: integration over the log Kvazaar 2.3.2's configure wrote
+/// with the plan's switches and `CPPFLAGS` (ffmpegrecipe lab,
+/// atomos-build20, 2026-12-29), and one change. Oracle: the log itself.
+#[test]
+fn the_ten_bit_kvazaar_s_log_holds_its_definition_its_archive_and_its_program_s_name() {
+    let recipe = line_recipe("kvazaar-main10");
+    let planned = plan(&recipe, &BASE);
+    assert!(
+        (planned.environment.iter())
+            .any(|(name, value)| name == "CPPFLAGS" && value == "-DKVZ_BIT_DEPTH=10"),
+        "{:?}",
+        planned.environment
+    );
+    let Some(Step::Hold { format, asked, .. }) =
+        (planned.steps.into_iter()).find(|step| matches!(step, Step::Hold { .. }))
+    else {
+        panic!("a hold");
+    };
+    let text = record("kvazaar-main10/config.log");
+    let effective = held_to(format, &asked, &text).expect("taken as asked");
+    for (key, value) in [
+        ("output CPPFLAGS", "-DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 "),
+        ("output program_transform_name", "s&$$&-main10&"),
+        ("checked whether to build shared libraries", "no"),
+    ] {
+        assert_eq!(
+            effective.entries.get(key).map(String::as_str),
+            Some(value),
+            "{key}"
+        );
+    }
+    let eight = text.replacen(
+        "CPPFLAGS='-DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 '",
+        "CPPFLAGS='-DKVZ_DLL_EXPORTS '",
+        1,
+    );
+    assert_ne!(eight, text, "the log keeps CPPFLAGS");
+    let refused = differences(held_to(format, &asked, &eight));
+    assert_eq!(refused.len(), 1);
+    assert!(
+        refused[0].starts_with("CPPFLAGS=-DKVZ_BIT_DEPTH=10: requested -DKVZ_DLL_EXPORTS"),
+        "{}",
+        refused[0]
+    );
+}
+
+/// Requirement: libvpx's build took every switch its recipe asks -- the
+/// VP9 encoder alone, with high bit depth (D-20261222-2339; decision
+/// 0399) -- and its examples, tools and documents, which its header does
+/// not record, are held to the targets its make fragment builds.
+/// Technique: integration over the record libvpx 1.17.0's configure wrote
+/// with the recipe's switches (ffmpegrecipe lab, atomos-build20,
+/// 2026-12-29), and the examples' target added. Oracle: the record.
+#[test]
+fn libvpx_s_record_holds_every_switch_and_builds_its_library_alone() {
+    let build = line_build("libvpx");
+    let text = record("libvpx/configure-records");
+    let effective = line_held(&build, &text).expect("taken as asked");
+    for (key, value) in [
+        ("define CONFIG_VP9_ENCODER", "1"),
+        ("define CONFIG_VP9_DECODER", "0"),
+        ("define CONFIG_VP8", "0"),
+        ("define CONFIG_VP9_HIGHBITDEPTH", "1"),
+        ("output ALL_TARGETS", "libs"),
+    ] {
+        assert_eq!(
+            effective.entries.get(key).map(String::as_str),
+            Some(value),
+            "{key}"
+        );
+    }
+    let examples = text.replacen(
+        "ALL_TARGETS += libs",
+        "ALL_TARGETS += libs\nALL_TARGETS += examples",
+        1,
+    );
+    assert_ne!(examples, text, "the record names its targets");
+    assert_eq!(
+        differences(line_held(&build, &examples)),
+        [
+            "--disable-examples: requested libs, effective libs examples",
+            "--disable-tools: requested libs, effective libs examples",
+            "--disable-docs: requested libs, effective libs examples",
+        ]
+    );
+}
+
 /// Requirement: every record is read as its own format, and the fuzz
 /// targets start from these real records (CONTRIBUTING section 7: a fuzz
 /// target for every parser). Technique: the corpus held to the fixtures,
@@ -1458,6 +1667,16 @@ fn the_record_fuzz_targets_seeds_are_the_real_records() {
             Format::Go,
         ),
         ("read_gn_arguments", "gn-arguments", Format::Gn),
+        (
+            "read_configure_records",
+            "ffmpeg/pool-records",
+            Format::Components,
+        ),
+        (
+            "read_configure_records",
+            "libvpx/configure-records",
+            Format::Components,
+        ),
     ] {
         let text = record(file);
         format

@@ -172,6 +172,7 @@
 pub mod artefact;
 pub mod checks;
 pub mod compiler;
+pub mod components;
 pub mod effective;
 pub mod input;
 pub mod key;
@@ -529,6 +530,26 @@ pub enum Refused {
         /// The name it says.
         said: String,
     },
+    /// A recipe whose build names a component list it is not read with.
+    #[error("{name}: its build names the component list {list}, which it is not read with")]
+    Unlisted {
+        /// The recipe's file.
+        name: String,
+        /// The list.
+        list: String,
+    },
+    /// A component list of the line that is no list.
+    #[error(transparent)]
+    ComponentList(#[from] components::Refused),
+    /// A recipe whose components its list does not hold.
+    #[error("{name}: its components are refused")]
+    Components {
+        /// The recipe's file.
+        name: String,
+        /// Why.
+        #[source]
+        cause: system::Unbuildable,
+    },
     /// The toolchain names what the line's recipes cannot build.
     #[error("toolchain: the toolchain is refused")]
     Toolchain(#[source] toolchain::Unplanned),
@@ -567,16 +588,54 @@ pub enum Refused {
     },
 }
 
-/// The recipe `text`, from the file named `name`.
+/// The recipe `text`, from the file named `name`: one whose build names no
+/// component list ([`read_with`] reads one that does).
 ///
 /// # Errors
 ///
-/// [`Refused`], at the line and column of what is not a recipe.
+/// [`Refused`], at the line and column of what is not a recipe; and
+/// [`Refused::Unlisted`], a recipe whose build names a component list.
 pub fn read(name: &str, text: &str) -> Result<Recipe, Refused> {
-    atomos_yaml::read(text).map_err(|cause| Refused::Read {
+    read_with(name, text, &[])
+}
+
+/// The recipe `text`, from the file named `name`, its build's components
+/// -- where it names a component list -- taken from that list among
+/// `lists`, each by its file's name: made switches of its build, and the
+/// build's whole set held to its record ([`system::Configure`]).
+///
+/// # Errors
+///
+/// [`Refused`], at the line and column of what is not a recipe;
+/// [`Refused::Unlisted`], a list `lists` does not hold; and
+/// [`Refused::Components`], a build the list does not name.
+pub fn read_with(
+    name: &str,
+    text: &str,
+    lists: &[(&str, &components::ComponentList)],
+) -> Result<Recipe, Refused> {
+    let mut recipe: Recipe = atomos_yaml::read(text).map_err(|cause| Refused::Read {
         name: name.to_owned(),
         cause: Box::new(cause),
-    })
+    })?;
+    let Some(listed) = recipe.build.unlisted() else {
+        return Ok(recipe);
+    };
+    let list = listed.list.to_string();
+    let Some((_, components)) = lists.iter().find(|(named, _)| *named == list) else {
+        return Err(Refused::Unlisted {
+            name: name.to_owned(),
+            list,
+        });
+    };
+    recipe
+        .build
+        .listed(components)
+        .map_err(|cause| Refused::Components {
+            name: name.to_owned(),
+            cause,
+        })?;
+    Ok(recipe)
 }
 
 /// Where a recipe installs into: one layout for the whole line, as every

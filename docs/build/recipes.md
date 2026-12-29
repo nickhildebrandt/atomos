@@ -32,7 +32,7 @@ verify(source, …)   held to what the build   golden: tests/fixtures/      what
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size -- or, for a branch's `commit`, its content -- and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
-| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go` or `gn` -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
+| `build` | The build system's kind -- `autotools`, `meson`, `cmake`, `make`, `makefile`, `cargo`, `kernel`, `headers` (the kernel's `make headers_install`, which takes no switch), `go`, `gn` or `configure` (a configure script of FFmpeg's design: FFmpeg's, libvpx's; [below](#ffmpeg-and-its-codecs)) -- and its switches as typed data, each with its `reason` (below). An autotools build of the [toolchain](toolchain.md) also says how its project builds it: `apart` (configured in a directory of its own), its `baseline` option (GCC's `--with-arch`, the line's level as the value), releases `beside` it (GCC's GMP, MPFR and MPC), the `autoconf` of a `configure` older than 2.70 (GMP's too), and `unread`, why its record is not held. A `cmake` build may name the `directory` of the release its project is configured in (LLVM's runtimes, `runtimes`) and take a `variable`, `-DN=V`, a plain variable of its `CMakeLists.txt` the project's documentation names (llvm-libgcc's `LLVM_LIBGCC_EXPLICIT_OPT_IN`), which CMake's cache records `UNINITIALIZED`. |
 | `profile` | Its tuning row -- `kept`, why its project's release configuration stands without a departure, or its departures, each with its measurement -- the flags of that release where its build system has no option for them (`release`), and upstream constraints (below). A recipe without a tuning row does not parse. |
 | `inputs` | The other recipes of the line it is built from, each `link: <recipe>` or `run: <recipe>` with `verified_in`, where the release's own build asks for it ([below](#its-inputs)); none where it builds from its release and the environment alone. |
 | `outputs` | Every file, link and directory it installs, each with its mode and, where it is not root's, its owner: `runtime` what an image ships, `development` what only other recipes build against; and `left_out`, each path the build installs that no image lays, with its reason. No mode is set-user-ID or set-group-ID and no output declares `capabilities`: no file of an image raises a privilege ([decision 0325](../decisions/0325-no-file-of-an-image-raises-a-privilege.md)), and what needs the privilege is given a service of its own whose manifest grants the capability it needs. |
@@ -56,6 +56,7 @@ switch is a value of its own kind (`enable`, `disable`, `with`, `without`,
 | kernel | `CONFIG_X=y` | `# CONFIG_X is not set` | `CONFIG_X=v` for a module (`m`) or a number, `CONFIG_X="v"` for every other value, as Kconfig writes a string | -- |
 | go | the build tag `x`; `cgo`: `CGO_ENABLED=1` | `cgo` only: `CGO_ENABLED=0` | `-X x=v`, a string its link sets | -- |
 | gn | the argument `x=true` | `x=false` | `x="v"`, a string in GN's quotes; a boolean is an enable's or a disable's | -- |
+| configure (FFmpeg's design) | `--enable-x`, with `value: v` `--enable-x=v` | `--disable-x` | `--x=v` | -- |
 
 A string option that a project reads as "nothing" -- systemd's
 `dns-servers`, no fallback server at all; its `sbat-distro`, no SBAT entry
@@ -201,7 +202,15 @@ empty the files GNU automake requires and the release lacks (`NEWS`) --
 the build refused where the release has one, so that no file of the
 release is changed -- then runs `autoreconf --force --install --verbose`
 in the source before configure, so that nothing generated comes from
-anywhere but the line's toolchain. A `configure` made by Thomas Dickey's
+anywhere but the line's toolchain. A release that takes a setting by a C
+definition alone, with no option of its `configure` (Kvazaar's bit
+depth), is given it in `CPPFLAGS` (`definitions: {definitions:
+[-DNAME=VALUE], records: "...", verified_in: [...]}`): each a `-DNAME` or
+`-DNAME=VALUE` and nothing else, so that no flag of the profile's is
+written in a recipe, and the build held to the value of `CPPFLAGS`
+configure's log keeps (`records`, to which a project's `configure.ac` may
+add its own -- Kvazaar puts `-DKVZ_DLL_EXPORTS` first), each definition a
+word of it. A `configure` made by Thomas Dickey's
 autoconf says so (`dickey: {verified_in: [...]}`, ncurses's): it has no
 `--enable-option-checking`, so the plan holds the script, before it runs,
 to taking every switch asked (below).
@@ -348,6 +357,7 @@ real builds wrote ("What was read back", below).
 | makefile | GNU make's data base, as `make --print-data-base --dry-run` prints it with the recipe's variables for a target the plan defines empty (`--eval='atomos-record: ;'`), captured into `/effective/make-database` before anything is built | its variable, of origin `command line` with its value -- and each of the Makefile's directory variables with the layout's directory: an `override` directive of the Makefile, which takes the place of a value the command line gives, is refused there. Make takes a variable the Makefile never reads without a word, so each variable's citation is where the Makefile reads it | `LC_ALL=C` in the environment: make names a variable's origin in its locale's language |
 | cmake | `/build/CMakeCache.txt` | its cache entry's value, of a type the project declared (one given on the command line alone stays `UNINITIALIZED`: no option of the project, what a `variable` switch alone is held to; one of type `INTERNAL` or `STATIC` is hidden from the user and not taken -- `cmake_dependent_option` keeps a value given for an option whose dependency is unmet so, and builds with the forced one) | `--warn-uninitialized` |
 | cargo | what `cargo tree --prefix none --format '{p}\t{f}'` prints, captured into `/effective/cargo-tree` | the root's features | -- |
+| configure (FFmpeg's design) | the files of `/build` the recipe names (`records`: FFmpeg's `config.h`, `config_components.h` and `ffbuild/config.mak`; libvpx's `vpx_config.h`), captured by `tail -v -n +1` into `/effective/configure-records`: every `#define` of a header as `define X`, every plain `X=v` of a make fragment as `output X` | the definition the script writes for the switch's option, `CONFIG_X` `1` on and `0` off (each `-` an `_`: FFmpeg's `print_config`, `configure:890-915@n9.1`), or the definition or make variable it names (`define:`, `output:`) with the text it `records` -- a `set`'s always (`--build-suffix=_pool`, `define: BUILDSUF`, `records: '"_pool"'`); with a component list, `disable: everything` is held to the entry `components`, every component its header of components (`config_components.h`, `configure:8676-8688@n9.1`) defines as `1` (`CONFIG_<NAME>_<CLASS>`; an option of `config.h` named like one, `CONFIG_FRAME_THREAD_ENCODER`, is none), said as `<class> <name>, ...` -- exactly the list's set for the build; and the licence the header records (`licence:`, FFmpeg's `FFMPEG_LICENSE`) | the script refuses an option it does not know (`die_unknown`); `--cc` and `--cxx` with the recipe's compilers where it reads no `CC` (`compiler:`) |
 | go | what `go version -m` prints of every program built, captured into `/effective/go-build-information` after the build: the record the go command embeds in each program; and what `go tool nm` prints of each, `/effective/go-symbols-<name>` | `CGO_ENABLED`, each build tag, each string `-ldflags` has the link set (`-X`) -- and the variable each string names, a data symbol of one of the programs: Go's record keeps `-ldflags` as given, and Go's linker ignores a string that names no variable without a word | `CGO_ENABLED` from the recipe's `cgo` switch, which every Go recipe has: Go's own default is whether the host has a C compiler |
 | gn | what `gn args out/Release --list --json` prints, captured into `/effective/gn-arguments` after `gn gen`: every argument the build files declare, with the value the build takes -- the one it is given, else its default -- as GN writes it | its argument's value; an argument the build files declare not is absent | `is_official_build=true`, Google's release configuration, and `use_siso=false`, ninja the executor: siso's default reads the build directory's state (`build/toolchain/siso.gni:5-21@159.0.8154.112`); and what the release configuration implies, held as the recipe writes it (`implied`). Only what is asked is kept: much of the rest -- the links run at once, by the host's memory -- is the host's |
 
@@ -450,9 +460,10 @@ Each record and log atomos reads is a parser, with a fuzz target each
 (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
 `read_dickey_log`, `read_openssl_options`, `read_make_database`,
 `read_cmake_cache`, `read_cargo_tree`, `read_go_build_information`,
-`read_go_symbols`, `read_meson_log`) seeded from the
-real records below, and so is the reading of the options a `configure`
-script takes (`judge_configure_options`); cargo tree's answer has one reader,
+`read_go_symbols`, `read_meson_log`, `read_configure_records`) seeded
+from the real records below, and so are the reading of the options a
+`configure` script takes (`judge_configure_options`) and of a component
+list (`read_component_list`); cargo tree's answer has one reader,
 `atomos_cargo::tree`, the CI's resolved features and the recipe alike.
 
 **Who reads them.** The effective switches are read by later steps of the
@@ -948,6 +959,7 @@ golden holds ([the toolchain](toolchain.md)).
 | `headers` | `unpack*` `run` |
 | `go` | `unpack*` `run+` `capture+` `hold` `install*` `link*` `separate-debug` |
 | `gn` | `run` `capture` `capture?` `hold` `run` `install*` `link*` `separate-debug` |
+| `configure` | `run` `capture` `hold` `run` `run` `separate-debug` |
 
 An autotools build's first `create` and `run` bootstrap a tag without
 its generated build (`bootstrap`: the files it lacks made empty, then
@@ -966,6 +978,9 @@ holds both, then installs and links what it declares. A GN build runs
 the release's `gn gen` into `out/Release`, captures GN's record of every
 argument, holds it, runs the release's ninja of its targets, then installs
 and links what it declares ([Chromium](#chromium)).
+A `configure` build runs `/source/configure` in `/build`, captures the files
+it records what it took in, holds them, then runs make and make's install
+there.
 
 ### Its inputs
 
@@ -2079,6 +2094,110 @@ and DTS not at all (`:74`, `:85`). Nothing beside the browser is needed
 but the graphics drivers: VA-API (`use_vaapi`, `media/gpu/args.gni:17`)
 for hardware decoding and encoding, through the line's libva and Mesa.
 
+## FFmpeg and its codecs
+
+atomos Media's codecs are FFmpeg 9.1's libraries, built by atomos from
+FFmpeg's signed release (decision 0399, point 4; roadmap M24.23): every
+component off (`disable: everything`), and only those of one list on, in
+three builds of the one release, each a recipe of its own --
+**`ffmpeg`**, royalty-free, in every image with atomos Media;
+**`ffmpeg-pool`**, which adds H.264's, HEVC's and AAC's decoders, parsers,
+encoders and VA-API accelerations under library names of its own
+(`--build-suffix=_pool`: `libavcodec_pool.so.63`), only where the project
+file says `proprietary: true` (decision 0118; point 8 of 0399); and
+**`ffmpeg-corpus`**, which adds the BSD-licensed encoders, libswscale and
+the `ffmpeg` program that the test kit's corpus generator needs, carried by
+no image. Each is one build for every image (decision 0318). libswscale
+is not built for an image (0399 as amended 2026-12-27, the coordinator's
+ruling (a)); no program, no network and no libavdevice either.
+
+**The `configure` kind.** FFmpeg's `configure` is a script of its own --
+libvpx's is "based in part on" it -- not GNU's: it takes
+`--enable-x[=v]`, `--disable-x` and `--x=v`, refuses an option it does not
+know, configures in a directory apart from the source, and writes what it
+decided as `#define CONFIG_X 1` or `0` for every option into its headers,
+and `X=yes` or `!X=yes` into its make fragment. Those files are its
+record: the plan captures them after the heading `tail -v` gives each, and
+holds every switch to its definition there ([the effective
+switches](#the-effective-switches)). FFmpeg reads no `CC` from the
+environment, so its recipe says `compiler:` and the plan passes `--cc` and
+`--cxx`, held to the `CC` and `CXX` its make fragment writes
+(`configure:8476-8477@n9.1`), so that a script that took another compiler
+fails the build; it takes `CFLAGS` and `LDFLAGS` and adds its own `-O3` after
+them, so its optimisation is its release's option, as meson's and CMake's
+are. Its licence is held too: `FFMPEG_LICENSE` must be `"LGPL version 2.1
+or later"`, which a GPL or non-free component would turn to another
+(`configure:4825-4835@n9.1`) -- the recipe's own check that no x264,
+x265 or libpostproc creeps in. iconv is off (`disable: iconv`, held as
+`CONFIG_ICONV 0`), which configure would otherwise take from the C library
+on its own (`configure:4779-4781`): glibc's loads its converters with
+`dlopen` at run time, inside a worker whose Landlock domain grants no
+paths, and Matroska's and MP4's text tracks are UTF-8 by their formats.
+A recipe read without its list plans a hold that fails: `disable:
+everything` is held to a set no list says, never passed over.
+
+**The component list** is one file, `data/components/ffmpeg.yaml`
+(`atomos_recipe::components`): every component of every build, of one
+class each -- `decoder`, `encoder`, `parser`, `bsf`, `hwaccel`,
+`demuxer`, `muxer`, `filter` or `protocol` -- with the build it is
+carried `from` (each build carries what every smaller one does), the
+`purpose` that needs it (point 4: "each component added names the purpose
+that needs it"), its reason and where FFmpeg defines it. A component the
+script turns on itself because another needs it (configure's `_select`
+lists: the VP9 decoder's `vp9_superframe_split` bitstream filter, the
+Theora decoder's `vp3`, the MP4 muxer's `mov` and `ac3` parser) is listed
+`selected`: not passed, and held all the same. A recipe names its list and
+build (`components: {list: ffmpeg, build: pool}`) and is read with the
+line's lists (`atomos_recipe::read_with`; `read` refuses it): each
+component becomes a switch, `--enable-<class>=<name>`, and `disable:
+everything` is held to the build's whole set, so that a component the list
+does not name is never built. atomos-media-codec's table of what it binds
+is compared with the same list (`atomos_base_line::component_lists`): one
+list, read by both. `buffer`, `buffersink`, `abuffer` and `abuffersink`
+are libavfilter's own and no component (`configure:8804-8808`).
+
+**The libraries it links**, each a recipe from its release, unpatched and
+linked dynamically: dav1d 1.6.0 (AV1 in software, `-Denable_tools=false`),
+libopus 1.6.1, libvorbis 1.3.7 with libogg 1.3.6, LAME 4.1 (its hardening
+off: its own `_FORTIFY_SOURCE=2` would lower the line's 3), libvpx 1.17.0
+(the VP9 encoder alone, built with high bit depth for every build: an
+export keeps a picture's depth, so VP9's profile 2 is needed), SVT-AV1
+4.3.0, libva and libdrm (Mesa's block), and zlib-rs's `libz.so.1`, the
+line's one zlib (decision 0300, point 3), which the OpenEXR decoder needs;
+and for the corpus build alone OpenH264 2.7.0, Kvazaar 2.3.2 and
+libtheora 1.2.0. FFmpeg's own FLAC encoder writes FLAC; libFLAC is built
+by no one: at compression level 8 its files are 0.04 to 0.38 % larger
+than libFLAC's level 8 ([measurement 0514](../measurements/0514-ffmpeg-s-flac-encoder-against-libflac.md)).
+FFmpeg's own test suite, FATE, is not run: a foreign project's suite is
+not run for what atomos only builds (D-20261225-0414-8).
+
+What the lab showed (ffmpegrecipe, 2026-12-29, atomos-build20, Clang
+23.1.8): every build's configure says `License: LGPL version 2.1 or
+later`; the royalty-free and pool builds built twice at one path give the
+same bytes (176 files each); each build's `config_components.h` holds
+exactly its list's set (98, 111 and 150 components); a WavPack file the
+corpus build's own `wavpack` encoder wrote decodes to its end and after a
+seek at 7.5, 12.25 and 29.0 s sample for sample equal to its source.
+
+**The corpus's Main 10 HEVC.** Kvazaar's bit depth is fixed when it is
+compiled (`KVZ_BIT_DEPTH`, 8 unless defined: `src/kvazaar.h:90-91`), and
+FFmpeg 9.1's `libkvazaar` encoder takes 8-bit 4:2:0 alone, so the corpus
+writes its 10-bit HEVC with a second build of Kvazaar, `kvazaar-main10`:
+the encoder's own program, built with `-DKVZ_BIT_DEPTH=10` in `CPPFLAGS`
+(the autotools `definitions` above), its library linked into it
+statically -- a 10-bit `libkvazaar.so.7` would carry the 8-bit one's
+soname -- and named apart (`--program-suffix=-main10`). It is test
+material on the build VMs and on no image. The corpus build of FFmpeg
+feeds it raw pictures and reads its bare stream back through the `hevc`
+demuxer (the corpus's alone). In the lab a lossless Main 10 stream of
+eight 352x288 pictures read back to the byte, and a lossy one to every
+picture; the interlaced source, field-coded (`--source-scan-type tff` or
+`bff`), read back lossless field for field where its GOP has no B-frames
+(`--gop 0`, or the low-delay `lp-g4d3t1`). Kvazaar 2.3.2's default GOP of
+8 writes a field-coded stream without its parameter sets and first intra
+picture, which no decoder opens: the corpus generator names a GOP for its
+field-coded files.
+
 ## The base laid from the recipes
 
 An image of the line is laid from what its recipes built, as data
@@ -2253,7 +2372,9 @@ of 2026-12-27: libglvnd is built with Mesa (M24.17), tpm2-tss with the
 system recipes (M24.19), libinput and libxkbcommon by M24.22, which the
 GNOME stack left for the own interface library (D-20261226-1736); GLib,
 GTK, libadwaita, GtkSourceView and cairo, pango, gdk-pixbuf and graphene
-beneath GTK are `replaced` in the list.
+beneath GTK are `replaced` in the list. GStreamer's core and base set are
+`replaced` by decision 0399 since 2026-12-29: atomos Media takes their
+place, and no recipe builds GStreamer, gst-plugins-rs or orc.
 
 ## Caveats
 

@@ -108,8 +108,8 @@ use super::options;
 use super::outputs::{Kind, Outputs};
 use super::profile::{CMAKE_RELEASE, GN_PLANNED, Language, MESON_RELEASE, Phase};
 use super::system::{
-    Autotools, Build, Configuration, DirectoryVariable, Kernel, Makefile, ReleasePath, Switch,
-    Targets, Toggle,
+    Autotools, Build, Configuration, Configure, DirectoryVariable, Kernel, Makefile, ReleasePath,
+    Switch, Targets, Toggle,
 };
 use super::value::Word;
 use super::{Line, Recipe};
@@ -242,6 +242,7 @@ impl Record {
             Build::Headers(_) => return None,
             Build::Go(_) => format!("{EFFECTIVE}/go-build-information"),
             Build::Gn(_) => format!("{EFFECTIVE}/gn-arguments"),
+            Build::Configure(_) => format!("{EFFECTIVE}/configure-records"),
         };
         let format = Format::of(build)?;
         let log = Log::of(build).map(|log| Logged {
@@ -789,7 +790,14 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
         })
         .collect();
     steps.extend(match &recipe.build {
-        Build::Autotools(autotools) => configured(&given, autotools),
+        Build::Autotools(autotools) => {
+            // A setting its release takes by a C definition alone, given
+            // where configure and the Makefiles it writes take definitions.
+            if let Some(definitions) = autotools.definitions() {
+                environment.push(("CPPFLAGS".to_owned(), definitions.flags()));
+            }
+            configured(&given, autotools)
+        }
         Build::Meson(_) => meson(&given),
         Build::Cmake(build) => {
             environment.push(("DESTDIR".to_owned(), DESTINATION.to_owned()));
@@ -819,6 +827,7 @@ pub fn placed(recipe: &Recipe, line: &Line, placement: &Placement<'_>) -> Plan {
             environment.push(("PYTHONDONTWRITEBYTECODE".to_owned(), "1".to_owned()));
             gn_steps(&given, gn)
         }
+        Build::Configure(configure) => configured_own(&given, configure),
     });
     // Only what goes into the destination is the recipe's outputs: a pass
     // of the toolchain for its tools or its sysroot installs elsewhere and
@@ -1008,6 +1017,12 @@ impl Given<'_> {
         asked.extend(
             (self.placement.switches.iter()).filter_map(|switch| switch.held().ok().cloned()),
         );
+        // The compilers a configure of FFmpeg's design is given as its own
+        // options, held to what its make fragment says it took.
+        if let Build::Configure(configure) = &self.recipe.build {
+            let compiler = &self.recipe.compiler;
+            asked.extend(configure.compilers(compiler.c(), compiler.cxx()));
+        }
         Some(Step::Hold {
             record: record.path.clone(),
             format,
@@ -1142,6 +1157,50 @@ fn configured(given: &Given<'_>, autotools: &Autotools) -> Vec<Step> {
         Some("install"),
         given.destdir(),
     ));
+    steps
+}
+
+/// A configure script of FFmpeg's design, run in the build directory apart
+/// from the source with the line's directories -- and the recipe's
+/// compilers where it takes them as its options -- and the switches; its
+/// records captured, each after its heading (`tail -v -n +1`), and held;
+/// make, and make's install into the destination.
+fn configured_own(given: &Given<'_>, configure: &Configure) -> Vec<Step> {
+    let layout = &given.line.layout;
+    let mut first = vec![
+        format!("{SOURCE}/configure"),
+        format!("--prefix={}", layout.prefix),
+        format!("--libdir={}", layout.libraries),
+    ];
+    let compiler = &given.recipe.compiler;
+    first.extend(
+        (configure
+            .compilers(compiler.c(), compiler.cxx())
+            .into_iter())
+        .map(|asked| asked.switch),
+    );
+    first.extend(given.switches.iter().map(|switch| (*switch).to_owned()));
+    let mut tail = vec![
+        "tail".to_owned(),
+        "-v".to_owned(),
+        "-n".to_owned(),
+        "+1".to_owned(),
+    ];
+    tail.extend(configure.records().iter().map(ToString::to_string));
+    let mut steps = vec![
+        Step::Run {
+            directory: BUILD.to_owned(),
+            command: first,
+        },
+        Step::Capture {
+            directory: BUILD.to_owned(),
+            command: tail,
+            into: given.record_path(),
+        },
+    ];
+    steps.extend(given.hold());
+    steps.push(made_by(BUILD, None, None, None));
+    steps.push(made_by(BUILD, None, Some("install"), given.destdir()));
     steps
 }
 

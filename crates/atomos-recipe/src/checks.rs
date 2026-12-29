@@ -60,7 +60,8 @@ impl Log {
             | Build::Cargo(_)
             | Build::Headers(_)
             | Build::Go(_)
-            | Build::Gn(_) => None,
+            | Build::Gn(_)
+            | Build::Configure(_) => None,
         }
     }
 }

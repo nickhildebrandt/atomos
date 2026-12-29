@@ -1,0 +1,787 @@
+# The component list of FFmpeg 9.1's three builds (decision 0399, point 4:
+# "each component added names the purpose that needs it"): the one list
+# the recipes ffmpeg, ffmpeg-pool and ffmpeg-corpus pass to configure
+# one by one after --disable-everything, and the table atomos-media-codec's
+# binding is compared with. Each build carries what every smaller one does:
+# royalty-free in every image with atomos Media, pool only where
+# proprietary: true (point 8), corpus for the test kit's corpus generator
+# alone, never in an image. A component configure turns on itself, because
+# another needs it, is listed as selected: not passed, and held all the same,
+# so that the list is every part a build carries and nothing else. Every
+# name is 9.1's, as configure --list-<class>s prints it and the line cited
+# defines it (n9.1); the evidence build's config_components.h of each build
+# holds exactly the list's set (ffmpegrecipe lab, 2026-12-29).
+builds: [royalty-free, pool, corpus]
+components:
+  - bsf: aac_adtstoasc
+    from: royalty-free
+    selected: true
+    purpose: "the Matroska and MP4 muxers, which select it"
+    reason: {upstream: ["configure:3936", "configure:3944"]}
+    verified_in: ["libavcodec/bitstream_filters.c:27"]
+  - bsf: pgs_frame_merge
+    from: royalty-free
+    selected: true
+    purpose: "the Matroska muxer, which selects it"
+    reason: {upstream: ["configure:3936"]}
+    verified_in: ["libavcodec/bitstream_filters.c:65"]
+  - bsf: vp9_superframe
+    from: royalty-free
+    selected: true
+    purpose: "the Matroska and MP4 muxers, which select it"
+    reason: {upstream: ["configure:3936", "configure:3944"]}
+    verified_in: ["libavcodec/bitstream_filters.c:78"]
+  - bsf: vp9_superframe_split
+    from: royalty-free
+    selected: true
+    purpose: "the VP9 decoder, which selects it"
+    reason: {upstream: ["configure:3313"]}
+    verified_in: ["libavcodec/bitstream_filters.c:79"]
+  - decoder: alac
+    from: royalty-free
+    purpose: "Apple Lossless playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:437"]
+  - decoder: ass
+    from: royalty-free
+    purpose: "embedded ASS subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:725"]
+  - decoder: av1
+    from: royalty-free
+    purpose: "AV1 playback on the graphics card, through VA-API (FFmpeg's own decoder takes no software path)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:859"]
+  - decoder: dds
+    from: royalty-free
+    purpose: "DDS pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:92"]
+  - decoder: exr
+    from: royalty-free
+    purpose: "OpenEXR pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:118"]
+  - decoder: flac
+    from: royalty-free
+    purpose: "FLAC playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:477"]
+  - decoder: gif
+    from: royalty-free
+    purpose: "GIF pictures, still and animated"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:142"]
+  - decoder: hdr
+    from: royalty-free
+    purpose: "Radiance HDR pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:488"]
+  - decoder: libdav1d
+    from: royalty-free
+    purpose: "AV1 playback in software, by dav1d"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:785"]
+  - decoder: movtext
+    from: royalty-free
+    purpose: "embedded MP4 text subtitles (tx3g)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:734"]
+  - decoder: mp3
+    from: royalty-free
+    purpose: "MP3 playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:506"]
+  - decoder: mp3float
+    from: royalty-free
+    purpose: "MP3 playback in floating point, the sample format the player mixes in"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:505"]
+  - decoder: opus
+    from: royalty-free
+    purpose: "Opus playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:518"]
+  - decoder: pam
+    from: royalty-free
+    purpose: "PAM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:248"]
+  - decoder: pbm
+    from: royalty-free
+    purpose: "PBM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:250"]
+  - decoder: pcm_f32le
+    from: royalty-free
+    purpose: "PCM playback, 32-bit floating point (WAV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:572"]
+  - decoder: pcm_s16le
+    from: royalty-free
+    purpose: "PCM playback, 16-bit (WAV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:589"]
+  - decoder: pcm_s24le
+    from: royalty-free
+    purpose: "PCM playback, 24-bit (WAV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:597"]
+  - decoder: pcm_s32le
+    from: royalty-free
+    purpose: "PCM playback, 32-bit (WAV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:603"]
+  - decoder: pcm_u8
+    from: royalty-free
+    purpose: "PCM playback, 8-bit (WAV)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:612"]
+  - decoder: pfm
+    from: royalty-free
+    purpose: "PFM pictures (floating point)"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:256"]
+  - decoder: pgm
+    from: royalty-free
+    purpose: "PGM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:258"]
+  - decoder: phm
+    from: royalty-free
+    purpose: "PHM pictures (half floating point)"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:263"]
+  - decoder: ppm
+    from: royalty-free
+    purpose: "PPM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:270"]
+  - decoder: qoi
+    from: royalty-free
+    purpose: "QOI pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:282"]
+  - decoder: ssa
+    from: royalty-free
+    purpose: "embedded SSA subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:723"]
+  - decoder: subrip
+    from: royalty-free
+    purpose: "embedded SubRip subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:744"]
+  - decoder: targa
+    from: royalty-free
+    purpose: "TGA pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:337"]
+  - decoder: theora
+    from: royalty-free
+    purpose: "Theora playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:340"]
+  - decoder: vorbis
+    from: royalty-free
+    purpose: "Vorbis playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:544"]
+  - decoder: vp3
+    from: royalty-free
+    selected: true
+    purpose: "the Theora decoder, which is VP3's"
+    reason: {upstream: ["configure:3284"]}
+    verified_in: ["libavcodec/allcodecs.c:372"]
+  - decoder: vp8
+    from: royalty-free
+    purpose: "VP8 playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:379"]
+  - decoder: vp9
+    from: royalty-free
+    purpose: "VP9 playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:382"]
+  - decoder: wavpack
+    from: royalty-free
+    purpose: "WavPack playback (libwavpack is built by no one)"
+    reason: {row: M24.23}
+    verified_in: ["libavcodec/allcodecs.c:547"]
+  - decoder: webvtt
+    from: royalty-free
+    purpose: "embedded WebVTT subtitles"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:752"]
+  - decoder: xbm
+    from: royalty-free
+    purpose: "XBM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:405"]
+  - decoder: xpm
+    from: royalty-free
+    purpose: "XPM pictures"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:409"]
+  - demuxer: aac
+    from: royalty-free
+    purpose: "AAC files (ADTS) recognised, so that the royalty-free build names the codec it lacks"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:35"]
+  - demuxer: flac
+    from: royalty-free
+    purpose: "FLAC files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:174"]
+  - demuxer: gif
+    from: royalty-free
+    purpose: "GIF files, still and animated"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:199"]
+  - demuxer: image2pipe
+    from: royalty-free
+    purpose: "TGA files, which have no probe of their own"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:233"]
+  - demuxer: image_dds_pipe
+    from: royalty-free
+    purpose: "DDS files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:551"]
+  - demuxer: image_exr_pipe
+    from: royalty-free
+    purpose: "OpenEXR files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:553"]
+  - demuxer: image_hdr_pipe
+    from: royalty-free
+    purpose: "Radiance HDR files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:556"]
+  - demuxer: image_pam_pipe
+    from: royalty-free
+    purpose: "PAM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:562"]
+  - demuxer: image_pbm_pipe
+    from: royalty-free
+    purpose: "PBM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:563"]
+  - demuxer: image_pfm_pipe
+    from: royalty-free
+    purpose: "PFM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:565"]
+  - demuxer: image_pgm_pipe
+    from: royalty-free
+    purpose: "PGM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:567"]
+  - demuxer: image_phm_pipe
+    from: royalty-free
+    purpose: "PHM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:569"]
+  - demuxer: image_ppm_pipe
+    from: royalty-free
+    purpose: "PPM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:573"]
+  - demuxer: image_qoi_pipe
+    from: royalty-free
+    purpose: "QOI files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:576"]
+  - demuxer: image_xbm_pipe
+    from: royalty-free
+    purpose: "XBM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:584"]
+  - demuxer: image_xpm_pipe
+    from: royalty-free
+    purpose: "XPM files, by their own probe"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:585"]
+  - demuxer: matroska
+    from: royalty-free
+    purpose: "Matroska and WebM files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:279"]
+  - demuxer: mov
+    from: royalty-free
+    purpose: "MP4 and MOV files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:296"]
+  - demuxer: mp3
+    from: royalty-free
+    purpose: "MP3 files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:299"]
+  - demuxer: mpegts
+    from: royalty-free
+    purpose: "MPEG-TS files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:312"]
+  - demuxer: ogg
+    from: royalty-free
+    purpose: "Ogg files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:345"]
+  - demuxer: wav
+    from: royalty-free
+    purpose: "WAV files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:518"]
+  - demuxer: wv
+    from: royalty-free
+    purpose: "WavPack files"
+    reason: {row: M24.23}
+    verified_in: ["libavformat/allformats.c:537"]
+  - encoder: av1_vaapi
+    from: royalty-free
+    purpose: "AV1 export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:870"]
+  - encoder: flac
+    from: royalty-free
+    purpose: "FLAC recording: FFmpeg's own encoder, libFLAC built by no one"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:476"]
+  - encoder: gif
+    from: royalty-free
+    purpose: "animated GIF written from a video"
+    reason: {decision: "0421"}
+    verified_in: ["libavcodec/allcodecs.c:141"]
+  - encoder: libmp3lame
+    from: royalty-free
+    purpose: "MP3 recording"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:802"]
+  - encoder: libopus
+    from: royalty-free
+    purpose: "Opus recording and export"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:809"]
+  - encoder: libsvtav1
+    from: royalty-free
+    purpose: "AV1 export in software"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:816"]
+  - encoder: libvorbis
+    from: royalty-free
+    purpose: "Vorbis recording"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:823"]
+  - encoder: libvpx_vp9
+    from: royalty-free
+    purpose: "VP9 export, 8 and 10 bits"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:827"]
+  - encoder: vp9_vaapi
+    from: royalty-free
+    purpose: "VP9 export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:930"]
+  - filter: bwdif
+    from: royalty-free
+    purpose: "interlaced video made progressive in software, a source stage of the converter"
+    reason: {decision: "0399"}
+    verified_in: ["libavfilter/allfilters.c:205"]
+  - filter: deinterlace_vaapi
+    from: royalty-free
+    purpose: "interlaced video made progressive on the graphics card, a source stage of the converter"
+    reason: {decision: "0399"}
+    verified_in: ["libavfilter/allfilters.c:256"]
+  - filter: format
+    from: royalty-free
+    purpose: "a filter graph's pixel format fixed"
+    reason: {decision: "0399"}
+    verified_in: ["libavfilter/allfilters.c:299"]
+  - filter: palettegen
+    from: royalty-free
+    purpose: "an animated GIF's palette"
+    reason: {decision: "0421"}
+    verified_in: ["libavfilter/allfilters.c:409"]
+  - filter: paletteuse
+    from: royalty-free
+    purpose: "an animated GIF's frames mapped to its palette"
+    reason: {decision: "0421"}
+    verified_in: ["libavfilter/allfilters.c:410"]
+  - hwaccel: av1_vaapi
+    from: royalty-free
+    purpose: "AV1 playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:29"]
+  - hwaccel: vp8_vaapi
+    from: royalty-free
+    purpose: "VP8 playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:91"]
+  - hwaccel: vp9_vaapi
+    from: royalty-free
+    purpose: "VP9 playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:98"]
+  - muxer: flac
+    from: royalty-free
+    purpose: "FLAC recordings"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:175"]
+  - muxer: gif
+    from: royalty-free
+    purpose: "animated GIF files: the GIF encoder's frames need the GIF muxer's header and loop"
+    reason: {decision: "0421"}
+    verified_in: ["libavformat/allformats.c:200"]
+  - muxer: matroska
+    from: royalty-free
+    purpose: "Matroska export"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:280"]
+  - muxer: mov
+    from: royalty-free
+    selected: true
+    purpose: "the MP4 muxer, which is MOV's"
+    reason: {upstream: ["configure:3948"]}
+    verified_in: ["libavformat/allformats.c:297"]
+  - muxer: mp3
+    from: royalty-free
+    purpose: "MP3 recordings"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:300"]
+  - muxer: mp4
+    from: royalty-free
+    purpose: "MP4 export, fragmented"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:301"]
+  - muxer: ogg
+    from: royalty-free
+    purpose: "Ogg recordings (Opus, Vorbis)"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:346"]
+  - muxer: webm
+    from: royalty-free
+    purpose: "WebM export"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:521"]
+  - parser: ac3
+    from: royalty-free
+    selected: true
+    purpose: "the MP4 muxer, which selects it"
+    reason: {upstream: ["configure:3944"]}
+    verified_in: ["libavcodec/parsers.c:26"]
+  - parser: av1
+    from: royalty-free
+    purpose: "AV1 frames split as the decoders take them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:31"]
+  - parser: flac
+    from: royalty-free
+    purpose: "FLAC frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:49"]
+  - parser: mpegaudio
+    from: royalty-free
+    purpose: "MP3 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:70"]
+  - parser: opus
+    from: royalty-free
+    purpose: "Opus packets split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:72"]
+  - parser: vorbis
+    from: royalty-free
+    purpose: "Vorbis packets split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:84"]
+  - parser: vp3
+    from: royalty-free
+    purpose: "Theora frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:85"]
+  - parser: vp8
+    from: royalty-free
+    purpose: "VP8 frames split as the decoder takes them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:86"]
+  - parser: vp9
+    from: royalty-free
+    purpose: "VP9 frames split as the decoder takes them"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:87"]
+  - decoder: aac
+    from: pool
+    purpose: "AAC playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:427"]
+  - decoder: aac_latm
+    from: pool
+    purpose: "AAC in LATM playback (MPEG-TS broadcasts)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:429"]
+  - decoder: h264
+    from: pool
+    purpose: "H.264 playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:151"]
+  - decoder: hevc
+    from: pool
+    purpose: "HEVC playback"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:161"]
+  - encoder: aac
+    from: pool
+    purpose: "AAC export: FFmpeg's own encoder"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:426"]
+  - encoder: h264_vaapi
+    from: pool
+    purpose: "H.264 export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:884"]
+  - encoder: hevc_vaapi
+    from: pool
+    purpose: "HEVC export on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:899"]
+  - hwaccel: h264_vaapi
+    from: pool
+    purpose: "H.264 playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:43"]
+  - hwaccel: hevc_vaapi
+    from: pool
+    purpose: "HEVC playback on the graphics card"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/hwaccels.h:53"]
+  - parser: aac
+    from: pool
+    purpose: "AAC frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:24"]
+  - parser: aac_latm
+    from: pool
+    purpose: "AAC in LATM split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:25"]
+  - parser: h264
+    from: pool
+    purpose: "H.264 frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:58"]
+  - parser: hevc
+    from: pool
+    purpose: "HEVC frames split"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/parsers.c:59"]
+  - bsf: h264_mp4toannexb
+    from: corpus
+    selected: true
+    purpose: "the MPEG-TS muxer, which selects it"
+    reason: {upstream: ["configure:3950"]}
+    verified_in: ["libavcodec/bitstream_filters.c:46"]
+  - bsf: hevc_mp4toannexb
+    from: corpus
+    selected: true
+    purpose: "the MPEG-TS muxer, which selects it"
+    reason: {upstream: ["configure:3950"]}
+    verified_in: ["libavcodec/bitstream_filters.c:50"]
+  - bsf: vvc_mp4toannexb
+    from: corpus
+    selected: true
+    purpose: "the MPEG-TS muxer, which selects it"
+    reason: {upstream: ["configure:3950"]}
+    verified_in: ["libavcodec/bitstream_filters.c:81"]
+  - decoder: rawvideo
+    from: corpus
+    purpose: "the corpus's raw pictures read as sources"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:292"]
+  - demuxer: hevc
+    from: corpus
+    purpose: "the corpus's Main 10 HEVC, which the 10-bit Kvazaar program writes as a bare stream, read to be put in its containers"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:215"]
+  - demuxer: pcm_f32le
+    from: corpus
+    purpose: "the corpus's raw sound read as sources, floating point"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:365"]
+  - demuxer: pcm_s16le
+    from: corpus
+    purpose: "the corpus's raw sound read as sources"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:377"]
+  - demuxer: rawvideo
+    from: corpus
+    purpose: "the corpus's raw pictures read as sources"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:406"]
+  - encoder: libkvazaar
+    from: corpus
+    purpose: "the corpus's HEVC files (BSD, Kvazaar)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:902"]
+  - encoder: libopenh264
+    from: corpus
+    purpose: "the corpus's H.264 files (BSD, OpenH264)"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:872"]
+  - encoder: libtheora
+    from: corpus
+    purpose: "the corpus's Theora files"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:819"]
+  - encoder: pcm_f32le
+    from: corpus
+    purpose: "the corpus's PCM files, floating point"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:571"]
+  - encoder: pcm_s16le
+    from: corpus
+    purpose: "the corpus's PCM files, 16-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:588"]
+  - encoder: rawvideo
+    from: corpus
+    purpose: "the corpus's raw pictures written as references"
+    reason: {decision: "0399"}
+    verified_in: ["libavcodec/allcodecs.c:291"]
+  - encoder: wavpack
+    from: corpus
+    purpose: "the corpus's WavPack files"
+    reason: {row: M24.23}
+    verified_in: ["libavcodec/allcodecs.c:546"]
+  - filter: aformat
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:51"]
+  - filter: alphamerge
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:182"]
+  - filter: anull
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:70"]
+  - filter: aresample
+    from: corpus
+    purpose: "the corpus's sound resampled"
+    reason: {decision: "0399"}
+    verified_in: ["libavfilter/allfilters.c:79"]
+  - filter: atrim
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:107"]
+  - filter: crop
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:240"]
+  - filter: hflip
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:320"]
+  - filter: "null"
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:394"]
+  - filter: rotate
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:444"]
+  - filter: scale
+    from: corpus
+    purpose: "the corpus's sources scaled and converted (libswscale, the corpus alone)"
+    reason: {decision: "0399"}
+    verified_in: ["libavfilter/allfilters.c:446"]
+  - filter: transpose
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:517"]
+  - filter: trim
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:523"]
+  - filter: vflip
+    from: corpus
+    selected: true
+    purpose: "the ffmpeg program, which selects it"
+    reason: {upstream: ["configure:4360-4362"]}
+    verified_in: ["libavfilter/allfilters.c:534"]
+  - muxer: adts
+    from: corpus
+    purpose: "the corpus's AAC files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:47"]
+  - muxer: latm
+    from: corpus
+    selected: true
+    purpose: "the MPEG-TS muxer, which selects it"
+    reason: {upstream: ["configure:3950"]}
+    verified_in: ["libavformat/allformats.c:263"]
+  - muxer: mpegts
+    from: corpus
+    purpose: "the corpus's MPEG-TS files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:313"]
+  - muxer: "null"
+    from: corpus
+    purpose: "the corpus's decodes measured without a file"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:338"]
+  - muxer: pcm_f32le
+    from: corpus
+    purpose: "the corpus's references written raw, floating point"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:366"]
+  - muxer: pcm_s16le
+    from: corpus
+    purpose: "the corpus's references written raw, 16-bit"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:378"]
+  - muxer: rawvideo
+    from: corpus
+    purpose: "the corpus's references written raw"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:407"]
+  - muxer: wav
+    from: corpus
+    purpose: "the corpus's WAV files"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/allformats.c:519"]
+  - muxer: wv
+    from: corpus
+    purpose: "the corpus's WavPack files"
+    reason: {row: M24.23}
+    verified_in: ["libavformat/allformats.c:538"]
+  - protocol: file
+    from: corpus
+    purpose: "the corpus's files read and written by the ffmpeg program"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/protocols.c:38"]
+  - protocol: pipe
+    from: corpus
+    purpose: "the corpus's sources piped into the ffmpeg program"
+    reason: {decision: "0399"}
+    verified_in: ["libavformat/protocols.c:49"]

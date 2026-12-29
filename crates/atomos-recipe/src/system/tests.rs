@@ -1727,12 +1727,6 @@ fn a_makefile_reads_the_line_s_directories_from_the_variables_it_names() {
 /// specification.
 #[test]
 fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
-    let switch = |kind: &str, written: &str| {
-        build(&format!(
-            "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
-             M24.18}}\n"
-        ))
-    };
     // At the switch's own line: what no kind takes.
     let variables = format!(
         "makefile:\n{DIRECTORIES}  install:\n    targets: [install]\n    verified_in: [a:1]\n"
@@ -1799,7 +1793,25 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
         let refused = switch(kind, written).expect_err(written);
         assert_eq!(at(&refused, says), 1, "{written}");
     }
-    // What each takes passes.
+}
+
+/// A build of `kind` with the one switch `written`, cited and reasoned.
+fn switch(kind: &str, written: &str) -> Result<Build, atomos_yaml::Error> {
+    build(&format!(
+        "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
+         M24.18}}\n"
+    ))
+}
+
+/// What each build system takes of a switch's name passes, as
+/// [`a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is`]
+/// refuses what none or its own does not take (the review of recipekinds,
+/// finding 5).
+///
+/// Verifies: 0300, D-20261224-0025. Technique: partition, the valid
+/// classes. Oracle: specification.
+#[test]
+fn a_switch_s_name_each_build_system_takes_passes() {
     for (kind, written) in [
         ("autotools:\n", "enable: c++\n      conditional: CXX"),
         (
@@ -1836,12 +1848,6 @@ fn a_switch_s_name_reaches_its_command_line_as_the_one_name_it_is() {
 /// specification.
 #[test]
 fn a_variable_s_name_is_held_to_its_own_tool_s_grammar() {
-    let switch = |kind: &str, written: &str| {
-        build(&format!(
-            "{kind}  switches:\n    - {written}\n      verified_in: [a:1]\n      reason: {{row: \
-             M24.18}}\n"
-        ))
-    };
     let variables = format!(
         "makefile:\n{DIRECTORIES}  install:\n    targets: [install]\n    verified_in: [a:1]\n"
     );
@@ -2411,4 +2417,78 @@ fn a_gn_build_holds_a_target_s_link_to_flags_named_as_gn_gives_them() {
     }
     let why = said("//chrome:chrome", "[]");
     assert!(why.contains("held to one flag at least"), "{why}");
+}
+
+/// An autotools build given the C definitions `definitions`, held to the
+/// `CPPFLAGS` `records`.
+fn defined_autotools(definitions: &str, records: &str) -> Result<Build, atomos_yaml::Error> {
+    build(&format!(
+        "autotools:\n  definitions:\n    definitions: {definitions}\n    records: '{records}'\n    \
+         verified_in: [src/kvazaar.h:90-91]\n"
+    ))
+}
+
+/// Requirement: an autotools build whose release takes a setting by a C
+/// definition alone is given the definitions in `CPPFLAGS` and held to the
+/// value configure's log keeps of `CPPFLAGS`, each definition a word of it
+/// -- Kvazaar's `KVZ_BIT_DEPTH`, which no option of its `configure` sets
+/// (the coordinator's ruling of 2026-12-29 on the block ffmpegrecipe's
+/// review, point 1: a 10-bit Kvazaar for the corpus); what is no
+/// definition, none, or one the value does not hold, is refused.
+/// Technique: one reading, one breaker per refusal. Oracle: Kvazaar
+/// 2.3.2's `configure.ac:104`, which puts `-DKVZ_DLL_EXPORTS` first.
+#[test]
+fn an_autotools_build_is_given_its_definitions_and_held_to_the_cppflags_its_log_keeps() {
+    let built = defined_autotools(
+        "[-DKVZ_BIT_DEPTH=10]",
+        "-DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 ",
+    )
+    .expect("an autotools build");
+    let Build::Autotools(autotools) = &built else {
+        panic!("autotools");
+    };
+    let definitions = autotools.definitions().expect("its definitions");
+    assert_eq!(definitions.flags(), "-DKVZ_BIT_DEPTH=10");
+    let requested = definitions.requested();
+    assert_eq!(requested.switch, "CPPFLAGS=-DKVZ_BIT_DEPTH=10");
+    assert_eq!(requested.key, "output CPPFLAGS");
+    assert_eq!(
+        requested.value.as_deref(),
+        Some("-DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 ")
+    );
+    assert_eq!(
+        crate::effective::Requested::all(&built, &crate::LAYOUT),
+        [requested]
+    );
+    let two = defined_autotools("[-DA, -DB=1]", "-DA -DB=1").expect("two");
+    let Build::Autotools(two) = &two else {
+        panic!("autotools");
+    };
+    assert_eq!(
+        two.definitions().map(super::Preprocessor::flags).as_deref(),
+        Some("-DA -DB=1")
+    );
+    let none = build("autotools: {}\n").expect("none");
+    let Build::Autotools(none) = &none else {
+        panic!("autotools");
+    };
+    assert!(none.definitions().is_none());
+    for (definitions, records, says) in [
+        ("[-O3]", "-O3", "is a definition, -DNAME or -DNAME=VALUE"),
+        ("[]", "", "is a definition, -DNAME or -DNAME=VALUE"),
+        (
+            "[-DKVZ_BIT_DEPTH=10]",
+            "-DKVZ_BIT_DEPTH=8",
+            "-DKVZ_BIT_DEPTH=10: each definition given in CPPFLAGS is a word of the value",
+        ),
+        (
+            "[-DA]",
+            "-DAB",
+            "-DA: each definition given in CPPFLAGS is a word of the value",
+        ),
+    ] {
+        let refused =
+            atomos_error::said(&defined_autotools(definitions, records).expect_err("refused"));
+        assert!(refused.contains(says), "{definitions}: {refused}");
+    }
 }

@@ -679,6 +679,32 @@ output development file /usr/share/aclocal/libcurl.m4 0644
 output development file /usr/bin/curl-config 0755
 output development file /usr/bin/wcurl 0755
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== dav1d 1.6.0 (1.6.0, meson build)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Denable_tools=false -- meson_options.txt:13-16@1.6.0 tools/meson.build:42-45,107-120@1.6.0 -- row M24.23 -- held: enable_tools false
+switch -Denable_tests=false -- meson_options.txt:23-26@1.6.0 tests/meson.build:29-32@1.6.0 -- decision D-20261225-0414-8 -- held: enable_tests false
+environment SOURCE_DATE_EPOCH=1798267012
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Denable_tools=false -Denable_tests=false
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    enable_tools false
+    enable_tests false
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libdav1d.so.7.0.0 0644
+output runtime link /usr/lib/libdav1d.so.7 -> libdav1d.so.7.0.0
+output development directory /usr/include/dav1d
+output development link /usr/lib/libdav1d.so -> libdav1d.so.7
+output development file /usr/lib/pkgconfig/dav1d.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == elfutils 0.197 (elfutils-0.197, autotools build)
 tuning: departs -- remove -fstrict-flex-arrays=3 add -fstrict-flex-arrays=2 by measurement 0468
 release flags -O2 -- configure:5475,5481@elfutils-0.197 config/eu.am:132@elfutils-0.197
@@ -779,6 +805,944 @@ output development directory /usr/lib/cmake/expat-2.11.0
 output development file /usr/share/doc/expat/AUTHORS 0644
 output development file /usr/share/doc/expat/changelog 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== ffmpeg-corpus 9.1 (n9.1, configure build)
+tuning: kept -- its project's release: FFmpeg's configure and its -O3; no measurement has been made for this recipe
+switch --disable-everything -- configure:148@n9.1 configure:4698-4700@n9.1 -- decision 0399 -- held: components bsf aac_adtstoasc, bsf h264_mp4toannexb, bsf hevc_mp4toannexb, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, bsf vvc_mp4toannexb, decoder aac, decoder aac_latm, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder h264, decoder hdr, decoder hevc, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder rawvideo, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer hevc, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer pcm_f32le, demuxer pcm_s16le, demuxer rawvideo, demuxer wav, demuxer wv, encoder aac, encoder av1_vaapi, encoder flac, encoder gif, encoder h264_vaapi, encoder hevc_vaapi, encoder libkvazaar, encoder libmp3lame, encoder libopenh264, encoder libopus, encoder libsvtav1, encoder libtheora, encoder libvorbis, encoder libvpx_vp9, encoder pcm_f32le, encoder pcm_s16le, encoder rawvideo, encoder vp9_vaapi, encoder wavpack, filter aformat, filter alphamerge, filter anull, filter aresample, filter atrim, filter bwdif, filter crop, filter deinterlace_vaapi, filter format, filter hflip, filter null, filter palettegen, filter paletteuse, filter rotate, filter scale, filter transpose, filter trim, filter vflip, hwaccel av1_vaapi, hwaccel h264_vaapi, hwaccel hevc_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer adts, muxer flac, muxer gif, muxer latm, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer mpegts, muxer null, muxer ogg, muxer pcm_f32le, muxer pcm_s16le, muxer rawvideo, muxer wav, muxer webm, muxer wv, parser aac, parser aac_latm, parser ac3, parser av1, parser flac, parser h264, parser hevc, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9, protocol file, protocol pipe
+switch --enable-shared -- configure:106@n9.1 configure:2197@n9.1 -- decision 0300 -- held: define CONFIG_SHARED 1
+switch --disable-static -- configure:105@n9.1 configure:2199@n9.1 -- decision 0300 -- held: define CONFIG_STATIC 0
+switch --disable-stripping -- configure:510@n9.1 configure:2818@n9.1 configure:8447@n9.1 configure:8501@n9.1 -- row M24.23 -- held: output STRIPTYPE nostrip
+switch --disable-doc -- configure:123@n9.1 configure:2183@n9.1 -- decision D-20261223-0309 -- held: define CONFIG_DOC 0
+switch --disable-network -- configure:139@n9.1 configure:2235@n9.1 -- decision 0399 -- held: define CONFIG_NETWORK 0
+switch --disable-autodetect -- configure:113@n9.1 configure:2251@n9.1 -- decision 0399 -- held: define CONFIG_AUTODETECT 0
+switch --disable-avdevice -- configure:130@n9.1 configure:2206@n9.1 -- decision 0399 -- held: define CONFIG_AVDEVICE 0
+switch --enable-swscale -- configure:134@n9.1 configure:2208@n9.1 -- decision 0399 -- held: define CONFIG_SWSCALE 1
+switch --enable-ffmpeg -- configure:118@n9.1 configure:2224@n9.1 -- decision 0399 -- held: define CONFIG_FFMPEG 1
+switch --disable-ffprobe -- configure:120@n9.1 configure:2223@n9.1 -- decision 0399 -- held: define CONFIG_FFPROBE 0
+switch --disable-ffplay -- configure:119@n9.1 configure:2222@n9.1 -- decision 0399 -- held: define CONFIG_FFPLAY 0
+switch --enable-libdav1d -- configure:229@n9.1 configure:2063@n9.1 configure:7242@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D 1
+switch --enable-vaapi -- configure:369@n9.1 configure:2155@n9.1 configure:7639-7650@n9.1 -- decision 0399 -- held: define CONFIG_VAAPI 1
+switch --enable-libdrm -- configure:361@n9.1 configure:2152@n9.1 configure:7245@n9.1 -- decision 0399 -- held: define CONFIG_LIBDRM 1
+switch --enable-zlib -- configure:349@n9.1 configure:2002@n9.1 configure:7172-7175@n9.1 -- decision 0421 -- held: define CONFIG_ZLIB 1
+switch --disable-iconv -- configure:214@n9.1 configure:1988@n9.1 configure:4779-4781@n9.1 configure:7816-7819@n9.1 -- row M24.23 -- held: define CONFIG_ICONV 0
+switch --enable-libopus -- configure:267@n9.1 configure:2091@n9.1 configure:7332@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS 1
+switch --enable-libvorbis -- configure:300@n9.1 configure:2119@n9.1 configure:7378@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS 1
+switch --enable-libmp3lame -- configure:254@n9.1 configure:2081@n9.1 configure:7307@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME 1
+switch --enable-libvpx -- configure:302@n9.1 configure:2120@n9.1 configure:7383@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX 1
+switch --enable-libsvtav1 -- configure:285@n9.1 configure:2108@n9.1 configure:7358@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1 1
+switch --enable-libopenh264 -- configure:261@n9.1 configure:2087@n9.1 configure:7324@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPENH264 1
+switch --enable-libkvazaar -- configure:249@n9.1 configure:2077@n9.1 configure:7268@n9.1 -- decision 0399 -- held: define CONFIG_LIBKVAZAAR 1
+switch --enable-libtheora -- configure:290@n9.1 configure:2112@n9.1 configure:7362@n9.1 -- decision 0399 -- held: define CONFIG_LIBTHEORA 1
+switch --build-suffix=_corpus -- configure:435@n9.1 configure:8543@n9.1 configure:8631@n9.1 -- decision 0399 -- held: define BUILDSUF "_corpus"
+switch --enable-decoder=alac -- libavcodec/allcodecs.c:437@n9.1 -- decision 0399 -- held: define CONFIG_ALAC_DECODER 1
+switch --enable-decoder=ass -- libavcodec/allcodecs.c:725@n9.1 -- decision 0399 -- held: define CONFIG_ASS_DECODER 1
+switch --enable-decoder=av1 -- libavcodec/allcodecs.c:859@n9.1 -- decision 0399 -- held: define CONFIG_AV1_DECODER 1
+switch --enable-decoder=dds -- libavcodec/allcodecs.c:92@n9.1 -- decision 0421 -- held: define CONFIG_DDS_DECODER 1
+switch --enable-decoder=exr -- libavcodec/allcodecs.c:118@n9.1 -- decision 0421 -- held: define CONFIG_EXR_DECODER 1
+switch --enable-decoder=flac -- libavcodec/allcodecs.c:477@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DECODER 1
+switch --enable-decoder=gif -- libavcodec/allcodecs.c:142@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DECODER 1
+switch --enable-decoder=hdr -- libavcodec/allcodecs.c:488@n9.1 -- decision 0421 -- held: define CONFIG_HDR_DECODER 1
+switch --enable-decoder=libdav1d -- libavcodec/allcodecs.c:785@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D_DECODER 1
+switch --enable-decoder=movtext -- libavcodec/allcodecs.c:734@n9.1 -- decision 0399 -- held: define CONFIG_MOVTEXT_DECODER 1
+switch --enable-decoder=mp3 -- libavcodec/allcodecs.c:506@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DECODER 1
+switch --enable-decoder=mp3float -- libavcodec/allcodecs.c:505@n9.1 -- decision 0399 -- held: define CONFIG_MP3FLOAT_DECODER 1
+switch --enable-decoder=opus -- libavcodec/allcodecs.c:518@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_DECODER 1
+switch --enable-decoder=pam -- libavcodec/allcodecs.c:248@n9.1 -- decision 0421 -- held: define CONFIG_PAM_DECODER 1
+switch --enable-decoder=pbm -- libavcodec/allcodecs.c:250@n9.1 -- decision 0421 -- held: define CONFIG_PBM_DECODER 1
+switch --enable-decoder=pcm_f32le -- libavcodec/allcodecs.c:572@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_DECODER 1
+switch --enable-decoder=pcm_s16le -- libavcodec/allcodecs.c:589@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_DECODER 1
+switch --enable-decoder=pcm_s24le -- libavcodec/allcodecs.c:597@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S24LE_DECODER 1
+switch --enable-decoder=pcm_s32le -- libavcodec/allcodecs.c:603@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S32LE_DECODER 1
+switch --enable-decoder=pcm_u8 -- libavcodec/allcodecs.c:612@n9.1 -- decision 0399 -- held: define CONFIG_PCM_U8_DECODER 1
+switch --enable-decoder=pfm -- libavcodec/allcodecs.c:256@n9.1 -- decision 0421 -- held: define CONFIG_PFM_DECODER 1
+switch --enable-decoder=pgm -- libavcodec/allcodecs.c:258@n9.1 -- decision 0421 -- held: define CONFIG_PGM_DECODER 1
+switch --enable-decoder=phm -- libavcodec/allcodecs.c:263@n9.1 -- decision 0421 -- held: define CONFIG_PHM_DECODER 1
+switch --enable-decoder=ppm -- libavcodec/allcodecs.c:270@n9.1 -- decision 0421 -- held: define CONFIG_PPM_DECODER 1
+switch --enable-decoder=qoi -- libavcodec/allcodecs.c:282@n9.1 -- decision 0421 -- held: define CONFIG_QOI_DECODER 1
+switch --enable-decoder=ssa -- libavcodec/allcodecs.c:723@n9.1 -- decision 0399 -- held: define CONFIG_SSA_DECODER 1
+switch --enable-decoder=subrip -- libavcodec/allcodecs.c:744@n9.1 -- decision 0399 -- held: define CONFIG_SUBRIP_DECODER 1
+switch --enable-decoder=targa -- libavcodec/allcodecs.c:337@n9.1 -- decision 0421 -- held: define CONFIG_TARGA_DECODER 1
+switch --enable-decoder=theora -- libavcodec/allcodecs.c:340@n9.1 -- decision 0399 -- held: define CONFIG_THEORA_DECODER 1
+switch --enable-decoder=vorbis -- libavcodec/allcodecs.c:544@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_DECODER 1
+switch --enable-decoder=vp8 -- libavcodec/allcodecs.c:379@n9.1 -- decision 0399 -- held: define CONFIG_VP8_DECODER 1
+switch --enable-decoder=vp9 -- libavcodec/allcodecs.c:382@n9.1 -- decision 0399 -- held: define CONFIG_VP9_DECODER 1
+switch --enable-decoder=wavpack -- libavcodec/allcodecs.c:547@n9.1 -- row M24.23 -- held: define CONFIG_WAVPACK_DECODER 1
+switch --enable-decoder=webvtt -- libavcodec/allcodecs.c:752@n9.1 -- decision 0399 -- held: define CONFIG_WEBVTT_DECODER 1
+switch --enable-decoder=xbm -- libavcodec/allcodecs.c:405@n9.1 -- decision 0421 -- held: define CONFIG_XBM_DECODER 1
+switch --enable-decoder=xpm -- libavcodec/allcodecs.c:409@n9.1 -- decision 0421 -- held: define CONFIG_XPM_DECODER 1
+switch --enable-demuxer=aac -- libavformat/allformats.c:35@n9.1 -- decision 0399 -- held: define CONFIG_AAC_DEMUXER 1
+switch --enable-demuxer=flac -- libavformat/allformats.c:174@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DEMUXER 1
+switch --enable-demuxer=gif -- libavformat/allformats.c:199@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DEMUXER 1
+switch --enable-demuxer=image2pipe -- libavformat/allformats.c:233@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE2PIPE_DEMUXER 1
+switch --enable-demuxer=image_dds_pipe -- libavformat/allformats.c:551@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+switch --enable-demuxer=image_exr_pipe -- libavformat/allformats.c:553@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_hdr_pipe -- libavformat/allformats.c:556@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pam_pipe -- libavformat/allformats.c:562@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pbm_pipe -- libavformat/allformats.c:563@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pfm_pipe -- libavformat/allformats.c:565@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pgm_pipe -- libavformat/allformats.c:567@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_phm_pipe -- libavformat/allformats.c:569@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_ppm_pipe -- libavformat/allformats.c:573@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_qoi_pipe -- libavformat/allformats.c:576@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xbm_pipe -- libavformat/allformats.c:584@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xpm_pipe -- libavformat/allformats.c:585@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+switch --enable-demuxer=matroska -- libavformat/allformats.c:279@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_DEMUXER 1
+switch --enable-demuxer=mov -- libavformat/allformats.c:296@n9.1 -- decision 0399 -- held: define CONFIG_MOV_DEMUXER 1
+switch --enable-demuxer=mp3 -- libavformat/allformats.c:299@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DEMUXER 1
+switch --enable-demuxer=mpegts -- libavformat/allformats.c:312@n9.1 -- decision 0399 -- held: define CONFIG_MPEGTS_DEMUXER 1
+switch --enable-demuxer=ogg -- libavformat/allformats.c:345@n9.1 -- decision 0399 -- held: define CONFIG_OGG_DEMUXER 1
+switch --enable-demuxer=wav -- libavformat/allformats.c:518@n9.1 -- decision 0399 -- held: define CONFIG_WAV_DEMUXER 1
+switch --enable-demuxer=wv -- libavformat/allformats.c:537@n9.1 -- row M24.23 -- held: define CONFIG_WV_DEMUXER 1
+switch --enable-encoder=av1_vaapi -- libavcodec/allcodecs.c:870@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_ENCODER 1
+switch --enable-encoder=flac -- libavcodec/allcodecs.c:476@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_ENCODER 1
+switch --enable-encoder=gif -- libavcodec/allcodecs.c:141@n9.1 -- decision 0421 -- held: define CONFIG_GIF_ENCODER 1
+switch --enable-encoder=libmp3lame -- libavcodec/allcodecs.c:802@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME_ENCODER 1
+switch --enable-encoder=libopus -- libavcodec/allcodecs.c:809@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS_ENCODER 1
+switch --enable-encoder=libsvtav1 -- libavcodec/allcodecs.c:816@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1_ENCODER 1
+switch --enable-encoder=libvorbis -- libavcodec/allcodecs.c:823@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS_ENCODER 1
+switch --enable-encoder=libvpx_vp9 -- libavcodec/allcodecs.c:827@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX_VP9_ENCODER 1
+switch --enable-encoder=vp9_vaapi -- libavcodec/allcodecs.c:930@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_ENCODER 1
+switch --enable-filter=bwdif -- libavfilter/allfilters.c:205@n9.1 -- decision 0399 -- held: define CONFIG_BWDIF_FILTER 1
+switch --enable-filter=deinterlace_vaapi -- libavfilter/allfilters.c:256@n9.1 -- decision 0399 -- held: define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+switch --enable-filter=format -- libavfilter/allfilters.c:299@n9.1 -- decision 0399 -- held: define CONFIG_FORMAT_FILTER 1
+switch --enable-filter=palettegen -- libavfilter/allfilters.c:409@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEGEN_FILTER 1
+switch --enable-filter=paletteuse -- libavfilter/allfilters.c:410@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEUSE_FILTER 1
+switch --enable-hwaccel=av1_vaapi -- libavcodec/hwaccels.h:29@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp8_vaapi -- libavcodec/hwaccels.h:91@n9.1 -- decision 0399 -- held: define CONFIG_VP8_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp9_vaapi -- libavcodec/hwaccels.h:98@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_HWACCEL 1
+switch --enable-muxer=flac -- libavformat/allformats.c:175@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_MUXER 1
+switch --enable-muxer=gif -- libavformat/allformats.c:200@n9.1 -- decision 0421 -- held: define CONFIG_GIF_MUXER 1
+switch --enable-muxer=matroska -- libavformat/allformats.c:280@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_MUXER 1
+switch --enable-muxer=mp3 -- libavformat/allformats.c:300@n9.1 -- decision 0399 -- held: define CONFIG_MP3_MUXER 1
+switch --enable-muxer=mp4 -- libavformat/allformats.c:301@n9.1 -- decision 0399 -- held: define CONFIG_MP4_MUXER 1
+switch --enable-muxer=ogg -- libavformat/allformats.c:346@n9.1 -- decision 0399 -- held: define CONFIG_OGG_MUXER 1
+switch --enable-muxer=webm -- libavformat/allformats.c:521@n9.1 -- decision 0399 -- held: define CONFIG_WEBM_MUXER 1
+switch --enable-parser=av1 -- libavcodec/parsers.c:31@n9.1 -- decision 0399 -- held: define CONFIG_AV1_PARSER 1
+switch --enable-parser=flac -- libavcodec/parsers.c:49@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_PARSER 1
+switch --enable-parser=mpegaudio -- libavcodec/parsers.c:70@n9.1 -- decision 0399 -- held: define CONFIG_MPEGAUDIO_PARSER 1
+switch --enable-parser=opus -- libavcodec/parsers.c:72@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_PARSER 1
+switch --enable-parser=vorbis -- libavcodec/parsers.c:84@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_PARSER 1
+switch --enable-parser=vp3 -- libavcodec/parsers.c:85@n9.1 -- decision 0399 -- held: define CONFIG_VP3_PARSER 1
+switch --enable-parser=vp8 -- libavcodec/parsers.c:86@n9.1 -- decision 0399 -- held: define CONFIG_VP8_PARSER 1
+switch --enable-parser=vp9 -- libavcodec/parsers.c:87@n9.1 -- decision 0399 -- held: define CONFIG_VP9_PARSER 1
+switch --enable-decoder=aac -- libavcodec/allcodecs.c:427@n9.1 -- decision 0399 -- held: define CONFIG_AAC_DECODER 1
+switch --enable-decoder=aac_latm -- libavcodec/allcodecs.c:429@n9.1 -- decision 0399 -- held: define CONFIG_AAC_LATM_DECODER 1
+switch --enable-decoder=h264 -- libavcodec/allcodecs.c:151@n9.1 -- decision 0399 -- held: define CONFIG_H264_DECODER 1
+switch --enable-decoder=hevc -- libavcodec/allcodecs.c:161@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_DECODER 1
+switch --enable-encoder=aac -- libavcodec/allcodecs.c:426@n9.1 -- decision 0399 -- held: define CONFIG_AAC_ENCODER 1
+switch --enable-encoder=h264_vaapi -- libavcodec/allcodecs.c:884@n9.1 -- decision 0399 -- held: define CONFIG_H264_VAAPI_ENCODER 1
+switch --enable-encoder=hevc_vaapi -- libavcodec/allcodecs.c:899@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_VAAPI_ENCODER 1
+switch --enable-hwaccel=h264_vaapi -- libavcodec/hwaccels.h:43@n9.1 -- decision 0399 -- held: define CONFIG_H264_VAAPI_HWACCEL 1
+switch --enable-hwaccel=hevc_vaapi -- libavcodec/hwaccels.h:53@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_VAAPI_HWACCEL 1
+switch --enable-parser=aac -- libavcodec/parsers.c:24@n9.1 -- decision 0399 -- held: define CONFIG_AAC_PARSER 1
+switch --enable-parser=aac_latm -- libavcodec/parsers.c:25@n9.1 -- decision 0399 -- held: define CONFIG_AAC_LATM_PARSER 1
+switch --enable-parser=h264 -- libavcodec/parsers.c:58@n9.1 -- decision 0399 -- held: define CONFIG_H264_PARSER 1
+switch --enable-parser=hevc -- libavcodec/parsers.c:59@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_PARSER 1
+switch --enable-decoder=rawvideo -- libavcodec/allcodecs.c:292@n9.1 -- decision 0399 -- held: define CONFIG_RAWVIDEO_DECODER 1
+switch --enable-demuxer=hevc -- libavformat/allformats.c:215@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_DEMUXER 1
+switch --enable-demuxer=pcm_f32le -- libavformat/allformats.c:365@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_DEMUXER 1
+switch --enable-demuxer=pcm_s16le -- libavformat/allformats.c:377@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_DEMUXER 1
+switch --enable-demuxer=rawvideo -- libavformat/allformats.c:406@n9.1 -- decision 0399 -- held: define CONFIG_RAWVIDEO_DEMUXER 1
+switch --enable-encoder=libkvazaar -- libavcodec/allcodecs.c:902@n9.1 -- decision 0399 -- held: define CONFIG_LIBKVAZAAR_ENCODER 1
+switch --enable-encoder=libopenh264 -- libavcodec/allcodecs.c:872@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPENH264_ENCODER 1
+switch --enable-encoder=libtheora -- libavcodec/allcodecs.c:819@n9.1 -- decision 0399 -- held: define CONFIG_LIBTHEORA_ENCODER 1
+switch --enable-encoder=pcm_f32le -- libavcodec/allcodecs.c:571@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_ENCODER 1
+switch --enable-encoder=pcm_s16le -- libavcodec/allcodecs.c:588@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_ENCODER 1
+switch --enable-encoder=rawvideo -- libavcodec/allcodecs.c:291@n9.1 -- decision 0399 -- held: define CONFIG_RAWVIDEO_ENCODER 1
+switch --enable-encoder=wavpack -- libavcodec/allcodecs.c:546@n9.1 -- row M24.23 -- held: define CONFIG_WAVPACK_ENCODER 1
+switch --enable-filter=aresample -- libavfilter/allfilters.c:79@n9.1 -- decision 0399 -- held: define CONFIG_ARESAMPLE_FILTER 1
+switch --enable-filter=scale -- libavfilter/allfilters.c:446@n9.1 -- decision 0399 -- held: define CONFIG_SCALE_FILTER 1
+switch --enable-muxer=adts -- libavformat/allformats.c:47@n9.1 -- decision 0399 -- held: define CONFIG_ADTS_MUXER 1
+switch --enable-muxer=mpegts -- libavformat/allformats.c:313@n9.1 -- decision 0399 -- held: define CONFIG_MPEGTS_MUXER 1
+switch --enable-muxer=null -- libavformat/allformats.c:338@n9.1 -- decision 0399 -- held: define CONFIG_NULL_MUXER 1
+switch --enable-muxer=pcm_f32le -- libavformat/allformats.c:366@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_MUXER 1
+switch --enable-muxer=pcm_s16le -- libavformat/allformats.c:378@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_MUXER 1
+switch --enable-muxer=rawvideo -- libavformat/allformats.c:407@n9.1 -- decision 0399 -- held: define CONFIG_RAWVIDEO_MUXER 1
+switch --enable-muxer=wav -- libavformat/allformats.c:519@n9.1 -- decision 0399 -- held: define CONFIG_WAV_MUXER 1
+switch --enable-muxer=wv -- libavformat/allformats.c:538@n9.1 -- row M24.23 -- held: define CONFIG_WV_MUXER 1
+switch --enable-protocol=file -- libavformat/protocols.c:38@n9.1 -- decision 0399 -- held: define CONFIG_FILE_PROTOCOL 1
+switch --enable-protocol=pipe -- libavformat/protocols.c:49@n9.1 -- decision 0399 -- held: define CONFIG_PIPE_PROTOCOL 1
+environment SOURCE_DATE_EPOCH=1795133900
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include -I/inputs/openh264/usr/include -I/inputs/kvazaar/usr/include -I/inputs/libtheora/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib -L/inputs/openh264/usr/lib -L/inputs/kvazaar/usr/lib -L/inputs/libtheora/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig:/inputs/openh264/usr/lib/pkgconfig:/inputs/openh264/usr/share/pkgconfig:/inputs/kvazaar/usr/lib/pkgconfig:/inputs/kvazaar/usr/share/pkgconfig:/inputs/libtheora/usr/lib/pkgconfig:/inputs/libtheora/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr:/inputs/openh264/usr:/inputs/kvazaar/usr:/inputs/libtheora/usr
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --enable-swscale --enable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --enable-libopenh264 --enable-libkvazaar --enable-libtheora --build-suffix=_corpus --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9 --enable-decoder=aac --enable-decoder=aac_latm --enable-decoder=h264 --enable-decoder=hevc --enable-encoder=aac --enable-encoder=h264_vaapi --enable-encoder=hevc_vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-parser=aac --enable-parser=aac_latm --enable-parser=h264 --enable-parser=hevc --enable-decoder=rawvideo --enable-demuxer=hevc --enable-demuxer=pcm_f32le --enable-demuxer=pcm_s16le --enable-demuxer=rawvideo --enable-encoder=libkvazaar --enable-encoder=libopenh264 --enable-encoder=libtheora --enable-encoder=pcm_f32le --enable-encoder=pcm_s16le --enable-encoder=rawvideo --enable-encoder=wavpack --enable-filter=aresample --enable-filter=scale --enable-muxer=adts --enable-muxer=mpegts --enable-muxer=null --enable-muxer=pcm_f32le --enable-muxer=pcm_s16le --enable-muxer=rawvideo --enable-muxer=wav --enable-muxer=wv --enable-protocol=file --enable-protocol=pipe
+capture in /build: tail -v -n +1 config.h config_components.h ffbuild/config.mak into /effective/configure-records
+hold /effective/configure-records, configure's headers and make fragments with its components, to the switches asked, and keep what it took as /effective/switches:
+    define FFMPEG_LICENSE "LGPL version 2.1 or later"
+    components bsf aac_adtstoasc, bsf h264_mp4toannexb, bsf hevc_mp4toannexb, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, bsf vvc_mp4toannexb, decoder aac, decoder aac_latm, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder h264, decoder hdr, decoder hevc, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder rawvideo, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer hevc, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer pcm_f32le, demuxer pcm_s16le, demuxer rawvideo, demuxer wav, demuxer wv, encoder aac, encoder av1_vaapi, encoder flac, encoder gif, encoder h264_vaapi, encoder hevc_vaapi, encoder libkvazaar, encoder libmp3lame, encoder libopenh264, encoder libopus, encoder libsvtav1, encoder libtheora, encoder libvorbis, encoder libvpx_vp9, encoder pcm_f32le, encoder pcm_s16le, encoder rawvideo, encoder vp9_vaapi, encoder wavpack, filter aformat, filter alphamerge, filter anull, filter aresample, filter atrim, filter bwdif, filter crop, filter deinterlace_vaapi, filter format, filter hflip, filter null, filter palettegen, filter paletteuse, filter rotate, filter scale, filter transpose, filter trim, filter vflip, hwaccel av1_vaapi, hwaccel h264_vaapi, hwaccel hevc_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer adts, muxer flac, muxer gif, muxer latm, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer mpegts, muxer null, muxer ogg, muxer pcm_f32le, muxer pcm_s16le, muxer rawvideo, muxer wav, muxer webm, muxer wv, parser aac, parser aac_latm, parser ac3, parser av1, parser flac, parser h264, parser hevc, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9, protocol file, protocol pipe
+    define CONFIG_SHARED 1
+    define CONFIG_STATIC 0
+    output STRIPTYPE nostrip
+    define CONFIG_DOC 0
+    define CONFIG_NETWORK 0
+    define CONFIG_AUTODETECT 0
+    define CONFIG_AVDEVICE 0
+    define CONFIG_SWSCALE 1
+    define CONFIG_FFMPEG 1
+    define CONFIG_FFPROBE 0
+    define CONFIG_FFPLAY 0
+    define CONFIG_LIBDAV1D 1
+    define CONFIG_VAAPI 1
+    define CONFIG_LIBDRM 1
+    define CONFIG_ZLIB 1
+    define CONFIG_ICONV 0
+    define CONFIG_LIBOPUS 1
+    define CONFIG_LIBVORBIS 1
+    define CONFIG_LIBMP3LAME 1
+    define CONFIG_LIBVPX 1
+    define CONFIG_LIBSVTAV1 1
+    define CONFIG_LIBOPENH264 1
+    define CONFIG_LIBKVAZAAR 1
+    define CONFIG_LIBTHEORA 1
+    define BUILDSUF "_corpus"
+    define CONFIG_ALAC_DECODER 1
+    define CONFIG_ASS_DECODER 1
+    define CONFIG_AV1_DECODER 1
+    define CONFIG_DDS_DECODER 1
+    define CONFIG_EXR_DECODER 1
+    define CONFIG_FLAC_DECODER 1
+    define CONFIG_GIF_DECODER 1
+    define CONFIG_HDR_DECODER 1
+    define CONFIG_LIBDAV1D_DECODER 1
+    define CONFIG_MOVTEXT_DECODER 1
+    define CONFIG_MP3_DECODER 1
+    define CONFIG_MP3FLOAT_DECODER 1
+    define CONFIG_OPUS_DECODER 1
+    define CONFIG_PAM_DECODER 1
+    define CONFIG_PBM_DECODER 1
+    define CONFIG_PCM_F32LE_DECODER 1
+    define CONFIG_PCM_S16LE_DECODER 1
+    define CONFIG_PCM_S24LE_DECODER 1
+    define CONFIG_PCM_S32LE_DECODER 1
+    define CONFIG_PCM_U8_DECODER 1
+    define CONFIG_PFM_DECODER 1
+    define CONFIG_PGM_DECODER 1
+    define CONFIG_PHM_DECODER 1
+    define CONFIG_PPM_DECODER 1
+    define CONFIG_QOI_DECODER 1
+    define CONFIG_SSA_DECODER 1
+    define CONFIG_SUBRIP_DECODER 1
+    define CONFIG_TARGA_DECODER 1
+    define CONFIG_THEORA_DECODER 1
+    define CONFIG_VORBIS_DECODER 1
+    define CONFIG_VP8_DECODER 1
+    define CONFIG_VP9_DECODER 1
+    define CONFIG_WAVPACK_DECODER 1
+    define CONFIG_WEBVTT_DECODER 1
+    define CONFIG_XBM_DECODER 1
+    define CONFIG_XPM_DECODER 1
+    define CONFIG_AAC_DEMUXER 1
+    define CONFIG_FLAC_DEMUXER 1
+    define CONFIG_GIF_DEMUXER 1
+    define CONFIG_IMAGE2PIPE_DEMUXER 1
+    define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+    define CONFIG_MATROSKA_DEMUXER 1
+    define CONFIG_MOV_DEMUXER 1
+    define CONFIG_MP3_DEMUXER 1
+    define CONFIG_MPEGTS_DEMUXER 1
+    define CONFIG_OGG_DEMUXER 1
+    define CONFIG_WAV_DEMUXER 1
+    define CONFIG_WV_DEMUXER 1
+    define CONFIG_AV1_VAAPI_ENCODER 1
+    define CONFIG_FLAC_ENCODER 1
+    define CONFIG_GIF_ENCODER 1
+    define CONFIG_LIBMP3LAME_ENCODER 1
+    define CONFIG_LIBOPUS_ENCODER 1
+    define CONFIG_LIBSVTAV1_ENCODER 1
+    define CONFIG_LIBVORBIS_ENCODER 1
+    define CONFIG_LIBVPX_VP9_ENCODER 1
+    define CONFIG_VP9_VAAPI_ENCODER 1
+    define CONFIG_BWDIF_FILTER 1
+    define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+    define CONFIG_FORMAT_FILTER 1
+    define CONFIG_PALETTEGEN_FILTER 1
+    define CONFIG_PALETTEUSE_FILTER 1
+    define CONFIG_AV1_VAAPI_HWACCEL 1
+    define CONFIG_VP8_VAAPI_HWACCEL 1
+    define CONFIG_VP9_VAAPI_HWACCEL 1
+    define CONFIG_FLAC_MUXER 1
+    define CONFIG_GIF_MUXER 1
+    define CONFIG_MATROSKA_MUXER 1
+    define CONFIG_MP3_MUXER 1
+    define CONFIG_MP4_MUXER 1
+    define CONFIG_OGG_MUXER 1
+    define CONFIG_WEBM_MUXER 1
+    define CONFIG_AV1_PARSER 1
+    define CONFIG_FLAC_PARSER 1
+    define CONFIG_MPEGAUDIO_PARSER 1
+    define CONFIG_OPUS_PARSER 1
+    define CONFIG_VORBIS_PARSER 1
+    define CONFIG_VP3_PARSER 1
+    define CONFIG_VP8_PARSER 1
+    define CONFIG_VP9_PARSER 1
+    define CONFIG_AAC_DECODER 1
+    define CONFIG_AAC_LATM_DECODER 1
+    define CONFIG_H264_DECODER 1
+    define CONFIG_HEVC_DECODER 1
+    define CONFIG_AAC_ENCODER 1
+    define CONFIG_H264_VAAPI_ENCODER 1
+    define CONFIG_HEVC_VAAPI_ENCODER 1
+    define CONFIG_H264_VAAPI_HWACCEL 1
+    define CONFIG_HEVC_VAAPI_HWACCEL 1
+    define CONFIG_AAC_PARSER 1
+    define CONFIG_AAC_LATM_PARSER 1
+    define CONFIG_H264_PARSER 1
+    define CONFIG_HEVC_PARSER 1
+    define CONFIG_RAWVIDEO_DECODER 1
+    define CONFIG_HEVC_DEMUXER 1
+    define CONFIG_PCM_F32LE_DEMUXER 1
+    define CONFIG_PCM_S16LE_DEMUXER 1
+    define CONFIG_RAWVIDEO_DEMUXER 1
+    define CONFIG_LIBKVAZAAR_ENCODER 1
+    define CONFIG_LIBOPENH264_ENCODER 1
+    define CONFIG_LIBTHEORA_ENCODER 1
+    define CONFIG_PCM_F32LE_ENCODER 1
+    define CONFIG_PCM_S16LE_ENCODER 1
+    define CONFIG_RAWVIDEO_ENCODER 1
+    define CONFIG_WAVPACK_ENCODER 1
+    define CONFIG_ARESAMPLE_FILTER 1
+    define CONFIG_SCALE_FILTER 1
+    define CONFIG_ADTS_MUXER 1
+    define CONFIG_MPEGTS_MUXER 1
+    define CONFIG_NULL_MUXER 1
+    define CONFIG_PCM_F32LE_MUXER 1
+    define CONFIG_PCM_S16LE_MUXER 1
+    define CONFIG_RAWVIDEO_MUXER 1
+    define CONFIG_WAV_MUXER 1
+    define CONFIG_WV_MUXER 1
+    define CONFIG_FILE_PROTOCOL 1
+    define CONFIG_PIPE_PROTOCOL 1
+    output CC clang
+    output CXX clang++
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/ffmpeg 0755
+output runtime link /usr/lib/libavcodec_corpus.so.63 -> libavcodec_corpus.so.63.24.100
+output runtime file /usr/lib/libavcodec_corpus.so.63.24.100 0644
+output runtime link /usr/lib/libavfilter_corpus.so.12 -> libavfilter_corpus.so.12.8.100
+output runtime file /usr/lib/libavfilter_corpus.so.12.8.100 0644
+output runtime link /usr/lib/libavformat_corpus.so.63 -> libavformat_corpus.so.63.16.100
+output runtime file /usr/lib/libavformat_corpus.so.63.16.100 0644
+output runtime link /usr/lib/libavutil_corpus.so.61 -> libavutil_corpus.so.61.19.100
+output runtime file /usr/lib/libavutil_corpus.so.61.19.100 0644
+output runtime link /usr/lib/libswresample_corpus.so.7 -> libswresample_corpus.so.7.6.100
+output runtime file /usr/lib/libswresample_corpus.so.7.6.100 0644
+output runtime link /usr/lib/libswscale_corpus.so.10 -> libswscale_corpus.so.10.5.100
+output runtime file /usr/lib/libswscale_corpus.so.10.5.100 0644
+output runtime file /usr/share/ffmpeg/ffprobe.xsd 0644
+output runtime file /usr/share/ffmpeg/libvpx-1080p.ffpreset 0644
+output runtime file /usr/share/ffmpeg/libvpx-1080p50_60.ffpreset 0644
+output runtime file /usr/share/ffmpeg/libvpx-360p.ffpreset 0644
+output runtime file /usr/share/ffmpeg/libvpx-720p.ffpreset 0644
+output runtime file /usr/share/ffmpeg/libvpx-720p50_60.ffpreset 0644
+output development directory /usr/include/libavcodec
+output development directory /usr/include/libavfilter
+output development directory /usr/include/libavformat
+output development directory /usr/include/libavutil
+output development directory /usr/include/libswresample
+output development directory /usr/include/libswscale
+output development link /usr/lib/libavcodec_corpus.so -> libavcodec_corpus.so.63.24.100
+output development link /usr/lib/libavfilter_corpus.so -> libavfilter_corpus.so.12.8.100
+output development link /usr/lib/libavformat_corpus.so -> libavformat_corpus.so.63.16.100
+output development link /usr/lib/libavutil_corpus.so -> libavutil_corpus.so.61.19.100
+output development link /usr/lib/libswresample_corpus.so -> libswresample_corpus.so.7.6.100
+output development link /usr/lib/libswscale_corpus.so -> libswscale_corpus.so.10.5.100
+output development file /usr/lib/pkgconfig/libavcodec_corpus.pc 0644
+output development file /usr/lib/pkgconfig/libavfilter_corpus.pc 0644
+output development file /usr/lib/pkgconfig/libavformat_corpus.pc 0644
+output development file /usr/lib/pkgconfig/libavutil_corpus.pc 0644
+output development file /usr/lib/pkgconfig/libswresample_corpus.pc 0644
+output development file /usr/lib/pkgconfig/libswscale_corpus.pc 0644
+output development directory /usr/share/ffmpeg/examples
+effective /effective/switches read from /effective/configure-records, configure's headers and make fragments with its components
+== ffmpeg-pool 9.1 (n9.1, configure build)
+tuning: kept -- its project's release: FFmpeg's configure and its -O3; no measurement has been made for this recipe
+switch --disable-everything -- configure:148@n9.1 configure:4698-4700@n9.1 -- decision 0399 -- held: components bsf aac_adtstoasc, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, decoder aac, decoder aac_latm, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder h264, decoder hdr, decoder hevc, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer wav, demuxer wv, encoder aac, encoder av1_vaapi, encoder flac, encoder gif, encoder h264_vaapi, encoder hevc_vaapi, encoder libmp3lame, encoder libopus, encoder libsvtav1, encoder libvorbis, encoder libvpx_vp9, encoder vp9_vaapi, filter bwdif, filter deinterlace_vaapi, filter format, filter palettegen, filter paletteuse, hwaccel av1_vaapi, hwaccel h264_vaapi, hwaccel hevc_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer flac, muxer gif, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer ogg, muxer webm, parser aac, parser aac_latm, parser ac3, parser av1, parser flac, parser h264, parser hevc, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9
+switch --enable-shared -- configure:106@n9.1 configure:2197@n9.1 -- decision 0300 -- held: define CONFIG_SHARED 1
+switch --disable-static -- configure:105@n9.1 configure:2199@n9.1 -- decision 0300 -- held: define CONFIG_STATIC 0
+switch --disable-stripping -- configure:510@n9.1 configure:2818@n9.1 configure:8447@n9.1 configure:8501@n9.1 -- row M24.23 -- held: output STRIPTYPE nostrip
+switch --disable-doc -- configure:123@n9.1 configure:2183@n9.1 -- decision D-20261223-0309 -- held: define CONFIG_DOC 0
+switch --disable-network -- configure:139@n9.1 configure:2235@n9.1 -- decision 0399 -- held: define CONFIG_NETWORK 0
+switch --disable-autodetect -- configure:113@n9.1 configure:2251@n9.1 -- decision 0399 -- held: define CONFIG_AUTODETECT 0
+switch --disable-avdevice -- configure:130@n9.1 configure:2206@n9.1 -- decision 0399 -- held: define CONFIG_AVDEVICE 0
+switch --disable-swscale -- configure:134@n9.1 configure:2208@n9.1 -- decision 0399 -- held: define CONFIG_SWSCALE 0
+switch --disable-ffmpeg -- configure:118@n9.1 configure:2224@n9.1 -- decision 0399 -- held: define CONFIG_FFMPEG 0
+switch --disable-ffprobe -- configure:120@n9.1 configure:2223@n9.1 -- decision 0399 -- held: define CONFIG_FFPROBE 0
+switch --disable-ffplay -- configure:119@n9.1 configure:2222@n9.1 -- decision 0399 -- held: define CONFIG_FFPLAY 0
+switch --enable-libdav1d -- configure:229@n9.1 configure:2063@n9.1 configure:7242@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D 1
+switch --enable-vaapi -- configure:369@n9.1 configure:2155@n9.1 configure:7639-7650@n9.1 -- decision 0399 -- held: define CONFIG_VAAPI 1
+switch --enable-libdrm -- configure:361@n9.1 configure:2152@n9.1 configure:7245@n9.1 -- decision 0399 -- held: define CONFIG_LIBDRM 1
+switch --enable-zlib -- configure:349@n9.1 configure:2002@n9.1 configure:7172-7175@n9.1 -- decision 0421 -- held: define CONFIG_ZLIB 1
+switch --disable-iconv -- configure:214@n9.1 configure:1988@n9.1 configure:4779-4781@n9.1 configure:7816-7819@n9.1 -- row M24.23 -- held: define CONFIG_ICONV 0
+switch --enable-libopus -- configure:267@n9.1 configure:2091@n9.1 configure:7332@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS 1
+switch --enable-libvorbis -- configure:300@n9.1 configure:2119@n9.1 configure:7378@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS 1
+switch --enable-libmp3lame -- configure:254@n9.1 configure:2081@n9.1 configure:7307@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME 1
+switch --enable-libvpx -- configure:302@n9.1 configure:2120@n9.1 configure:7383@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX 1
+switch --enable-libsvtav1 -- configure:285@n9.1 configure:2108@n9.1 configure:7358@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1 1
+switch --build-suffix=_pool -- configure:435@n9.1 configure:8543@n9.1 configure:8631@n9.1 -- decision 0399 -- held: define BUILDSUF "_pool"
+switch --enable-decoder=alac -- libavcodec/allcodecs.c:437@n9.1 -- decision 0399 -- held: define CONFIG_ALAC_DECODER 1
+switch --enable-decoder=ass -- libavcodec/allcodecs.c:725@n9.1 -- decision 0399 -- held: define CONFIG_ASS_DECODER 1
+switch --enable-decoder=av1 -- libavcodec/allcodecs.c:859@n9.1 -- decision 0399 -- held: define CONFIG_AV1_DECODER 1
+switch --enable-decoder=dds -- libavcodec/allcodecs.c:92@n9.1 -- decision 0421 -- held: define CONFIG_DDS_DECODER 1
+switch --enable-decoder=exr -- libavcodec/allcodecs.c:118@n9.1 -- decision 0421 -- held: define CONFIG_EXR_DECODER 1
+switch --enable-decoder=flac -- libavcodec/allcodecs.c:477@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DECODER 1
+switch --enable-decoder=gif -- libavcodec/allcodecs.c:142@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DECODER 1
+switch --enable-decoder=hdr -- libavcodec/allcodecs.c:488@n9.1 -- decision 0421 -- held: define CONFIG_HDR_DECODER 1
+switch --enable-decoder=libdav1d -- libavcodec/allcodecs.c:785@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D_DECODER 1
+switch --enable-decoder=movtext -- libavcodec/allcodecs.c:734@n9.1 -- decision 0399 -- held: define CONFIG_MOVTEXT_DECODER 1
+switch --enable-decoder=mp3 -- libavcodec/allcodecs.c:506@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DECODER 1
+switch --enable-decoder=mp3float -- libavcodec/allcodecs.c:505@n9.1 -- decision 0399 -- held: define CONFIG_MP3FLOAT_DECODER 1
+switch --enable-decoder=opus -- libavcodec/allcodecs.c:518@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_DECODER 1
+switch --enable-decoder=pam -- libavcodec/allcodecs.c:248@n9.1 -- decision 0421 -- held: define CONFIG_PAM_DECODER 1
+switch --enable-decoder=pbm -- libavcodec/allcodecs.c:250@n9.1 -- decision 0421 -- held: define CONFIG_PBM_DECODER 1
+switch --enable-decoder=pcm_f32le -- libavcodec/allcodecs.c:572@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_DECODER 1
+switch --enable-decoder=pcm_s16le -- libavcodec/allcodecs.c:589@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_DECODER 1
+switch --enable-decoder=pcm_s24le -- libavcodec/allcodecs.c:597@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S24LE_DECODER 1
+switch --enable-decoder=pcm_s32le -- libavcodec/allcodecs.c:603@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S32LE_DECODER 1
+switch --enable-decoder=pcm_u8 -- libavcodec/allcodecs.c:612@n9.1 -- decision 0399 -- held: define CONFIG_PCM_U8_DECODER 1
+switch --enable-decoder=pfm -- libavcodec/allcodecs.c:256@n9.1 -- decision 0421 -- held: define CONFIG_PFM_DECODER 1
+switch --enable-decoder=pgm -- libavcodec/allcodecs.c:258@n9.1 -- decision 0421 -- held: define CONFIG_PGM_DECODER 1
+switch --enable-decoder=phm -- libavcodec/allcodecs.c:263@n9.1 -- decision 0421 -- held: define CONFIG_PHM_DECODER 1
+switch --enable-decoder=ppm -- libavcodec/allcodecs.c:270@n9.1 -- decision 0421 -- held: define CONFIG_PPM_DECODER 1
+switch --enable-decoder=qoi -- libavcodec/allcodecs.c:282@n9.1 -- decision 0421 -- held: define CONFIG_QOI_DECODER 1
+switch --enable-decoder=ssa -- libavcodec/allcodecs.c:723@n9.1 -- decision 0399 -- held: define CONFIG_SSA_DECODER 1
+switch --enable-decoder=subrip -- libavcodec/allcodecs.c:744@n9.1 -- decision 0399 -- held: define CONFIG_SUBRIP_DECODER 1
+switch --enable-decoder=targa -- libavcodec/allcodecs.c:337@n9.1 -- decision 0421 -- held: define CONFIG_TARGA_DECODER 1
+switch --enable-decoder=theora -- libavcodec/allcodecs.c:340@n9.1 -- decision 0399 -- held: define CONFIG_THEORA_DECODER 1
+switch --enable-decoder=vorbis -- libavcodec/allcodecs.c:544@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_DECODER 1
+switch --enable-decoder=vp8 -- libavcodec/allcodecs.c:379@n9.1 -- decision 0399 -- held: define CONFIG_VP8_DECODER 1
+switch --enable-decoder=vp9 -- libavcodec/allcodecs.c:382@n9.1 -- decision 0399 -- held: define CONFIG_VP9_DECODER 1
+switch --enable-decoder=wavpack -- libavcodec/allcodecs.c:547@n9.1 -- row M24.23 -- held: define CONFIG_WAVPACK_DECODER 1
+switch --enable-decoder=webvtt -- libavcodec/allcodecs.c:752@n9.1 -- decision 0399 -- held: define CONFIG_WEBVTT_DECODER 1
+switch --enable-decoder=xbm -- libavcodec/allcodecs.c:405@n9.1 -- decision 0421 -- held: define CONFIG_XBM_DECODER 1
+switch --enable-decoder=xpm -- libavcodec/allcodecs.c:409@n9.1 -- decision 0421 -- held: define CONFIG_XPM_DECODER 1
+switch --enable-demuxer=aac -- libavformat/allformats.c:35@n9.1 -- decision 0399 -- held: define CONFIG_AAC_DEMUXER 1
+switch --enable-demuxer=flac -- libavformat/allformats.c:174@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DEMUXER 1
+switch --enable-demuxer=gif -- libavformat/allformats.c:199@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DEMUXER 1
+switch --enable-demuxer=image2pipe -- libavformat/allformats.c:233@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE2PIPE_DEMUXER 1
+switch --enable-demuxer=image_dds_pipe -- libavformat/allformats.c:551@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+switch --enable-demuxer=image_exr_pipe -- libavformat/allformats.c:553@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_hdr_pipe -- libavformat/allformats.c:556@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pam_pipe -- libavformat/allformats.c:562@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pbm_pipe -- libavformat/allformats.c:563@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pfm_pipe -- libavformat/allformats.c:565@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pgm_pipe -- libavformat/allformats.c:567@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_phm_pipe -- libavformat/allformats.c:569@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_ppm_pipe -- libavformat/allformats.c:573@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_qoi_pipe -- libavformat/allformats.c:576@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xbm_pipe -- libavformat/allformats.c:584@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xpm_pipe -- libavformat/allformats.c:585@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+switch --enable-demuxer=matroska -- libavformat/allformats.c:279@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_DEMUXER 1
+switch --enable-demuxer=mov -- libavformat/allformats.c:296@n9.1 -- decision 0399 -- held: define CONFIG_MOV_DEMUXER 1
+switch --enable-demuxer=mp3 -- libavformat/allformats.c:299@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DEMUXER 1
+switch --enable-demuxer=mpegts -- libavformat/allformats.c:312@n9.1 -- decision 0399 -- held: define CONFIG_MPEGTS_DEMUXER 1
+switch --enable-demuxer=ogg -- libavformat/allformats.c:345@n9.1 -- decision 0399 -- held: define CONFIG_OGG_DEMUXER 1
+switch --enable-demuxer=wav -- libavformat/allformats.c:518@n9.1 -- decision 0399 -- held: define CONFIG_WAV_DEMUXER 1
+switch --enable-demuxer=wv -- libavformat/allformats.c:537@n9.1 -- row M24.23 -- held: define CONFIG_WV_DEMUXER 1
+switch --enable-encoder=av1_vaapi -- libavcodec/allcodecs.c:870@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_ENCODER 1
+switch --enable-encoder=flac -- libavcodec/allcodecs.c:476@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_ENCODER 1
+switch --enable-encoder=gif -- libavcodec/allcodecs.c:141@n9.1 -- decision 0421 -- held: define CONFIG_GIF_ENCODER 1
+switch --enable-encoder=libmp3lame -- libavcodec/allcodecs.c:802@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME_ENCODER 1
+switch --enable-encoder=libopus -- libavcodec/allcodecs.c:809@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS_ENCODER 1
+switch --enable-encoder=libsvtav1 -- libavcodec/allcodecs.c:816@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1_ENCODER 1
+switch --enable-encoder=libvorbis -- libavcodec/allcodecs.c:823@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS_ENCODER 1
+switch --enable-encoder=libvpx_vp9 -- libavcodec/allcodecs.c:827@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX_VP9_ENCODER 1
+switch --enable-encoder=vp9_vaapi -- libavcodec/allcodecs.c:930@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_ENCODER 1
+switch --enable-filter=bwdif -- libavfilter/allfilters.c:205@n9.1 -- decision 0399 -- held: define CONFIG_BWDIF_FILTER 1
+switch --enable-filter=deinterlace_vaapi -- libavfilter/allfilters.c:256@n9.1 -- decision 0399 -- held: define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+switch --enable-filter=format -- libavfilter/allfilters.c:299@n9.1 -- decision 0399 -- held: define CONFIG_FORMAT_FILTER 1
+switch --enable-filter=palettegen -- libavfilter/allfilters.c:409@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEGEN_FILTER 1
+switch --enable-filter=paletteuse -- libavfilter/allfilters.c:410@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEUSE_FILTER 1
+switch --enable-hwaccel=av1_vaapi -- libavcodec/hwaccels.h:29@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp8_vaapi -- libavcodec/hwaccels.h:91@n9.1 -- decision 0399 -- held: define CONFIG_VP8_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp9_vaapi -- libavcodec/hwaccels.h:98@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_HWACCEL 1
+switch --enable-muxer=flac -- libavformat/allformats.c:175@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_MUXER 1
+switch --enable-muxer=gif -- libavformat/allformats.c:200@n9.1 -- decision 0421 -- held: define CONFIG_GIF_MUXER 1
+switch --enable-muxer=matroska -- libavformat/allformats.c:280@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_MUXER 1
+switch --enable-muxer=mp3 -- libavformat/allformats.c:300@n9.1 -- decision 0399 -- held: define CONFIG_MP3_MUXER 1
+switch --enable-muxer=mp4 -- libavformat/allformats.c:301@n9.1 -- decision 0399 -- held: define CONFIG_MP4_MUXER 1
+switch --enable-muxer=ogg -- libavformat/allformats.c:346@n9.1 -- decision 0399 -- held: define CONFIG_OGG_MUXER 1
+switch --enable-muxer=webm -- libavformat/allformats.c:521@n9.1 -- decision 0399 -- held: define CONFIG_WEBM_MUXER 1
+switch --enable-parser=av1 -- libavcodec/parsers.c:31@n9.1 -- decision 0399 -- held: define CONFIG_AV1_PARSER 1
+switch --enable-parser=flac -- libavcodec/parsers.c:49@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_PARSER 1
+switch --enable-parser=mpegaudio -- libavcodec/parsers.c:70@n9.1 -- decision 0399 -- held: define CONFIG_MPEGAUDIO_PARSER 1
+switch --enable-parser=opus -- libavcodec/parsers.c:72@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_PARSER 1
+switch --enable-parser=vorbis -- libavcodec/parsers.c:84@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_PARSER 1
+switch --enable-parser=vp3 -- libavcodec/parsers.c:85@n9.1 -- decision 0399 -- held: define CONFIG_VP3_PARSER 1
+switch --enable-parser=vp8 -- libavcodec/parsers.c:86@n9.1 -- decision 0399 -- held: define CONFIG_VP8_PARSER 1
+switch --enable-parser=vp9 -- libavcodec/parsers.c:87@n9.1 -- decision 0399 -- held: define CONFIG_VP9_PARSER 1
+switch --enable-decoder=aac -- libavcodec/allcodecs.c:427@n9.1 -- decision 0399 -- held: define CONFIG_AAC_DECODER 1
+switch --enable-decoder=aac_latm -- libavcodec/allcodecs.c:429@n9.1 -- decision 0399 -- held: define CONFIG_AAC_LATM_DECODER 1
+switch --enable-decoder=h264 -- libavcodec/allcodecs.c:151@n9.1 -- decision 0399 -- held: define CONFIG_H264_DECODER 1
+switch --enable-decoder=hevc -- libavcodec/allcodecs.c:161@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_DECODER 1
+switch --enable-encoder=aac -- libavcodec/allcodecs.c:426@n9.1 -- decision 0399 -- held: define CONFIG_AAC_ENCODER 1
+switch --enable-encoder=h264_vaapi -- libavcodec/allcodecs.c:884@n9.1 -- decision 0399 -- held: define CONFIG_H264_VAAPI_ENCODER 1
+switch --enable-encoder=hevc_vaapi -- libavcodec/allcodecs.c:899@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_VAAPI_ENCODER 1
+switch --enable-hwaccel=h264_vaapi -- libavcodec/hwaccels.h:43@n9.1 -- decision 0399 -- held: define CONFIG_H264_VAAPI_HWACCEL 1
+switch --enable-hwaccel=hevc_vaapi -- libavcodec/hwaccels.h:53@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_VAAPI_HWACCEL 1
+switch --enable-parser=aac -- libavcodec/parsers.c:24@n9.1 -- decision 0399 -- held: define CONFIG_AAC_PARSER 1
+switch --enable-parser=aac_latm -- libavcodec/parsers.c:25@n9.1 -- decision 0399 -- held: define CONFIG_AAC_LATM_PARSER 1
+switch --enable-parser=h264 -- libavcodec/parsers.c:58@n9.1 -- decision 0399 -- held: define CONFIG_H264_PARSER 1
+switch --enable-parser=hevc -- libavcodec/parsers.c:59@n9.1 -- decision 0399 -- held: define CONFIG_HEVC_PARSER 1
+environment SOURCE_DATE_EPOCH=1795133900
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --disable-swscale --disable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --build-suffix=_pool --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9 --enable-decoder=aac --enable-decoder=aac_latm --enable-decoder=h264 --enable-decoder=hevc --enable-encoder=aac --enable-encoder=h264_vaapi --enable-encoder=hevc_vaapi --enable-hwaccel=h264_vaapi --enable-hwaccel=hevc_vaapi --enable-parser=aac --enable-parser=aac_latm --enable-parser=h264 --enable-parser=hevc
+capture in /build: tail -v -n +1 config.h config_components.h ffbuild/config.mak into /effective/configure-records
+hold /effective/configure-records, configure's headers and make fragments with its components, to the switches asked, and keep what it took as /effective/switches:
+    define FFMPEG_LICENSE "LGPL version 2.1 or later"
+    components bsf aac_adtstoasc, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, decoder aac, decoder aac_latm, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder h264, decoder hdr, decoder hevc, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer wav, demuxer wv, encoder aac, encoder av1_vaapi, encoder flac, encoder gif, encoder h264_vaapi, encoder hevc_vaapi, encoder libmp3lame, encoder libopus, encoder libsvtav1, encoder libvorbis, encoder libvpx_vp9, encoder vp9_vaapi, filter bwdif, filter deinterlace_vaapi, filter format, filter palettegen, filter paletteuse, hwaccel av1_vaapi, hwaccel h264_vaapi, hwaccel hevc_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer flac, muxer gif, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer ogg, muxer webm, parser aac, parser aac_latm, parser ac3, parser av1, parser flac, parser h264, parser hevc, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9
+    define CONFIG_SHARED 1
+    define CONFIG_STATIC 0
+    output STRIPTYPE nostrip
+    define CONFIG_DOC 0
+    define CONFIG_NETWORK 0
+    define CONFIG_AUTODETECT 0
+    define CONFIG_AVDEVICE 0
+    define CONFIG_SWSCALE 0
+    define CONFIG_FFMPEG 0
+    define CONFIG_FFPROBE 0
+    define CONFIG_FFPLAY 0
+    define CONFIG_LIBDAV1D 1
+    define CONFIG_VAAPI 1
+    define CONFIG_LIBDRM 1
+    define CONFIG_ZLIB 1
+    define CONFIG_ICONV 0
+    define CONFIG_LIBOPUS 1
+    define CONFIG_LIBVORBIS 1
+    define CONFIG_LIBMP3LAME 1
+    define CONFIG_LIBVPX 1
+    define CONFIG_LIBSVTAV1 1
+    define BUILDSUF "_pool"
+    define CONFIG_ALAC_DECODER 1
+    define CONFIG_ASS_DECODER 1
+    define CONFIG_AV1_DECODER 1
+    define CONFIG_DDS_DECODER 1
+    define CONFIG_EXR_DECODER 1
+    define CONFIG_FLAC_DECODER 1
+    define CONFIG_GIF_DECODER 1
+    define CONFIG_HDR_DECODER 1
+    define CONFIG_LIBDAV1D_DECODER 1
+    define CONFIG_MOVTEXT_DECODER 1
+    define CONFIG_MP3_DECODER 1
+    define CONFIG_MP3FLOAT_DECODER 1
+    define CONFIG_OPUS_DECODER 1
+    define CONFIG_PAM_DECODER 1
+    define CONFIG_PBM_DECODER 1
+    define CONFIG_PCM_F32LE_DECODER 1
+    define CONFIG_PCM_S16LE_DECODER 1
+    define CONFIG_PCM_S24LE_DECODER 1
+    define CONFIG_PCM_S32LE_DECODER 1
+    define CONFIG_PCM_U8_DECODER 1
+    define CONFIG_PFM_DECODER 1
+    define CONFIG_PGM_DECODER 1
+    define CONFIG_PHM_DECODER 1
+    define CONFIG_PPM_DECODER 1
+    define CONFIG_QOI_DECODER 1
+    define CONFIG_SSA_DECODER 1
+    define CONFIG_SUBRIP_DECODER 1
+    define CONFIG_TARGA_DECODER 1
+    define CONFIG_THEORA_DECODER 1
+    define CONFIG_VORBIS_DECODER 1
+    define CONFIG_VP8_DECODER 1
+    define CONFIG_VP9_DECODER 1
+    define CONFIG_WAVPACK_DECODER 1
+    define CONFIG_WEBVTT_DECODER 1
+    define CONFIG_XBM_DECODER 1
+    define CONFIG_XPM_DECODER 1
+    define CONFIG_AAC_DEMUXER 1
+    define CONFIG_FLAC_DEMUXER 1
+    define CONFIG_GIF_DEMUXER 1
+    define CONFIG_IMAGE2PIPE_DEMUXER 1
+    define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+    define CONFIG_MATROSKA_DEMUXER 1
+    define CONFIG_MOV_DEMUXER 1
+    define CONFIG_MP3_DEMUXER 1
+    define CONFIG_MPEGTS_DEMUXER 1
+    define CONFIG_OGG_DEMUXER 1
+    define CONFIG_WAV_DEMUXER 1
+    define CONFIG_WV_DEMUXER 1
+    define CONFIG_AV1_VAAPI_ENCODER 1
+    define CONFIG_FLAC_ENCODER 1
+    define CONFIG_GIF_ENCODER 1
+    define CONFIG_LIBMP3LAME_ENCODER 1
+    define CONFIG_LIBOPUS_ENCODER 1
+    define CONFIG_LIBSVTAV1_ENCODER 1
+    define CONFIG_LIBVORBIS_ENCODER 1
+    define CONFIG_LIBVPX_VP9_ENCODER 1
+    define CONFIG_VP9_VAAPI_ENCODER 1
+    define CONFIG_BWDIF_FILTER 1
+    define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+    define CONFIG_FORMAT_FILTER 1
+    define CONFIG_PALETTEGEN_FILTER 1
+    define CONFIG_PALETTEUSE_FILTER 1
+    define CONFIG_AV1_VAAPI_HWACCEL 1
+    define CONFIG_VP8_VAAPI_HWACCEL 1
+    define CONFIG_VP9_VAAPI_HWACCEL 1
+    define CONFIG_FLAC_MUXER 1
+    define CONFIG_GIF_MUXER 1
+    define CONFIG_MATROSKA_MUXER 1
+    define CONFIG_MP3_MUXER 1
+    define CONFIG_MP4_MUXER 1
+    define CONFIG_OGG_MUXER 1
+    define CONFIG_WEBM_MUXER 1
+    define CONFIG_AV1_PARSER 1
+    define CONFIG_FLAC_PARSER 1
+    define CONFIG_MPEGAUDIO_PARSER 1
+    define CONFIG_OPUS_PARSER 1
+    define CONFIG_VORBIS_PARSER 1
+    define CONFIG_VP3_PARSER 1
+    define CONFIG_VP8_PARSER 1
+    define CONFIG_VP9_PARSER 1
+    define CONFIG_AAC_DECODER 1
+    define CONFIG_AAC_LATM_DECODER 1
+    define CONFIG_H264_DECODER 1
+    define CONFIG_HEVC_DECODER 1
+    define CONFIG_AAC_ENCODER 1
+    define CONFIG_H264_VAAPI_ENCODER 1
+    define CONFIG_HEVC_VAAPI_ENCODER 1
+    define CONFIG_H264_VAAPI_HWACCEL 1
+    define CONFIG_HEVC_VAAPI_HWACCEL 1
+    define CONFIG_AAC_PARSER 1
+    define CONFIG_AAC_LATM_PARSER 1
+    define CONFIG_H264_PARSER 1
+    define CONFIG_HEVC_PARSER 1
+    output CC clang
+    output CXX clang++
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime link /usr/lib/libavcodec_pool.so.63 -> libavcodec_pool.so.63.24.100
+output runtime file /usr/lib/libavcodec_pool.so.63.24.100 0644
+output runtime link /usr/lib/libavfilter_pool.so.12 -> libavfilter_pool.so.12.8.100
+output runtime file /usr/lib/libavfilter_pool.so.12.8.100 0644
+output runtime link /usr/lib/libavformat_pool.so.63 -> libavformat_pool.so.63.16.100
+output runtime file /usr/lib/libavformat_pool.so.63.16.100 0644
+output runtime link /usr/lib/libavutil_pool.so.61 -> libavutil_pool.so.61.19.100
+output runtime file /usr/lib/libavutil_pool.so.61.19.100 0644
+output runtime link /usr/lib/libswresample_pool.so.7 -> libswresample_pool.so.7.6.100
+output runtime file /usr/lib/libswresample_pool.so.7.6.100 0644
+output development directory /usr/include/libavcodec
+output development directory /usr/include/libavfilter
+output development directory /usr/include/libavformat
+output development directory /usr/include/libavutil
+output development directory /usr/include/libswresample
+output development link /usr/lib/libavcodec_pool.so -> libavcodec_pool.so.63.24.100
+output development link /usr/lib/libavfilter_pool.so -> libavfilter_pool.so.12.8.100
+output development link /usr/lib/libavformat_pool.so -> libavformat_pool.so.63.16.100
+output development link /usr/lib/libavutil_pool.so -> libavutil_pool.so.61.19.100
+output development link /usr/lib/libswresample_pool.so -> libswresample_pool.so.7.6.100
+output development file /usr/lib/pkgconfig/libavcodec_pool.pc 0644
+output development file /usr/lib/pkgconfig/libavfilter_pool.pc 0644
+output development file /usr/lib/pkgconfig/libavformat_pool.pc 0644
+output development file /usr/lib/pkgconfig/libavutil_pool.pc 0644
+output development file /usr/lib/pkgconfig/libswresample_pool.pc 0644
+output development directory /usr/share/ffmpeg/examples
+effective /effective/switches read from /effective/configure-records, configure's headers and make fragments with its components
+== ffmpeg 9.1 (n9.1, configure build)
+tuning: kept -- its project's release: FFmpeg's configure and its -O3; no measurement has been made for this recipe
+switch --disable-everything -- configure:148@n9.1 configure:4698-4700@n9.1 -- decision 0399 -- held: components bsf aac_adtstoasc, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder hdr, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer wav, demuxer wv, encoder av1_vaapi, encoder flac, encoder gif, encoder libmp3lame, encoder libopus, encoder libsvtav1, encoder libvorbis, encoder libvpx_vp9, encoder vp9_vaapi, filter bwdif, filter deinterlace_vaapi, filter format, filter palettegen, filter paletteuse, hwaccel av1_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer flac, muxer gif, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer ogg, muxer webm, parser ac3, parser av1, parser flac, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9
+switch --enable-shared -- configure:106@n9.1 configure:2197@n9.1 -- decision 0300 -- held: define CONFIG_SHARED 1
+switch --disable-static -- configure:105@n9.1 configure:2199@n9.1 -- decision 0300 -- held: define CONFIG_STATIC 0
+switch --disable-stripping -- configure:510@n9.1 configure:2818@n9.1 configure:8447@n9.1 configure:8501@n9.1 -- row M24.23 -- held: output STRIPTYPE nostrip
+switch --disable-doc -- configure:123@n9.1 configure:2183@n9.1 -- decision D-20261223-0309 -- held: define CONFIG_DOC 0
+switch --disable-network -- configure:139@n9.1 configure:2235@n9.1 -- decision 0399 -- held: define CONFIG_NETWORK 0
+switch --disable-autodetect -- configure:113@n9.1 configure:2251@n9.1 -- decision 0399 -- held: define CONFIG_AUTODETECT 0
+switch --disable-avdevice -- configure:130@n9.1 configure:2206@n9.1 -- decision 0399 -- held: define CONFIG_AVDEVICE 0
+switch --disable-swscale -- configure:134@n9.1 configure:2208@n9.1 -- decision 0399 -- held: define CONFIG_SWSCALE 0
+switch --disable-ffmpeg -- configure:118@n9.1 configure:2224@n9.1 -- decision 0399 -- held: define CONFIG_FFMPEG 0
+switch --disable-ffprobe -- configure:120@n9.1 configure:2223@n9.1 -- decision 0399 -- held: define CONFIG_FFPROBE 0
+switch --disable-ffplay -- configure:119@n9.1 configure:2222@n9.1 -- decision 0399 -- held: define CONFIG_FFPLAY 0
+switch --enable-libdav1d -- configure:229@n9.1 configure:2063@n9.1 configure:7242@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D 1
+switch --enable-vaapi -- configure:369@n9.1 configure:2155@n9.1 configure:7639-7650@n9.1 -- decision 0399 -- held: define CONFIG_VAAPI 1
+switch --enable-libdrm -- configure:361@n9.1 configure:2152@n9.1 configure:7245@n9.1 -- decision 0399 -- held: define CONFIG_LIBDRM 1
+switch --enable-zlib -- configure:349@n9.1 configure:2002@n9.1 configure:7172-7175@n9.1 -- decision 0421 -- held: define CONFIG_ZLIB 1
+switch --disable-iconv -- configure:214@n9.1 configure:1988@n9.1 configure:4779-4781@n9.1 configure:7816-7819@n9.1 -- row M24.23 -- held: define CONFIG_ICONV 0
+switch --enable-libopus -- configure:267@n9.1 configure:2091@n9.1 configure:7332@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS 1
+switch --enable-libvorbis -- configure:300@n9.1 configure:2119@n9.1 configure:7378@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS 1
+switch --enable-libmp3lame -- configure:254@n9.1 configure:2081@n9.1 configure:7307@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME 1
+switch --enable-libvpx -- configure:302@n9.1 configure:2120@n9.1 configure:7383@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX 1
+switch --enable-libsvtav1 -- configure:285@n9.1 configure:2108@n9.1 configure:7358@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1 1
+switch --enable-decoder=alac -- libavcodec/allcodecs.c:437@n9.1 -- decision 0399 -- held: define CONFIG_ALAC_DECODER 1
+switch --enable-decoder=ass -- libavcodec/allcodecs.c:725@n9.1 -- decision 0399 -- held: define CONFIG_ASS_DECODER 1
+switch --enable-decoder=av1 -- libavcodec/allcodecs.c:859@n9.1 -- decision 0399 -- held: define CONFIG_AV1_DECODER 1
+switch --enable-decoder=dds -- libavcodec/allcodecs.c:92@n9.1 -- decision 0421 -- held: define CONFIG_DDS_DECODER 1
+switch --enable-decoder=exr -- libavcodec/allcodecs.c:118@n9.1 -- decision 0421 -- held: define CONFIG_EXR_DECODER 1
+switch --enable-decoder=flac -- libavcodec/allcodecs.c:477@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DECODER 1
+switch --enable-decoder=gif -- libavcodec/allcodecs.c:142@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DECODER 1
+switch --enable-decoder=hdr -- libavcodec/allcodecs.c:488@n9.1 -- decision 0421 -- held: define CONFIG_HDR_DECODER 1
+switch --enable-decoder=libdav1d -- libavcodec/allcodecs.c:785@n9.1 -- decision 0399 -- held: define CONFIG_LIBDAV1D_DECODER 1
+switch --enable-decoder=movtext -- libavcodec/allcodecs.c:734@n9.1 -- decision 0399 -- held: define CONFIG_MOVTEXT_DECODER 1
+switch --enable-decoder=mp3 -- libavcodec/allcodecs.c:506@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DECODER 1
+switch --enable-decoder=mp3float -- libavcodec/allcodecs.c:505@n9.1 -- decision 0399 -- held: define CONFIG_MP3FLOAT_DECODER 1
+switch --enable-decoder=opus -- libavcodec/allcodecs.c:518@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_DECODER 1
+switch --enable-decoder=pam -- libavcodec/allcodecs.c:248@n9.1 -- decision 0421 -- held: define CONFIG_PAM_DECODER 1
+switch --enable-decoder=pbm -- libavcodec/allcodecs.c:250@n9.1 -- decision 0421 -- held: define CONFIG_PBM_DECODER 1
+switch --enable-decoder=pcm_f32le -- libavcodec/allcodecs.c:572@n9.1 -- decision 0399 -- held: define CONFIG_PCM_F32LE_DECODER 1
+switch --enable-decoder=pcm_s16le -- libavcodec/allcodecs.c:589@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S16LE_DECODER 1
+switch --enable-decoder=pcm_s24le -- libavcodec/allcodecs.c:597@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S24LE_DECODER 1
+switch --enable-decoder=pcm_s32le -- libavcodec/allcodecs.c:603@n9.1 -- decision 0399 -- held: define CONFIG_PCM_S32LE_DECODER 1
+switch --enable-decoder=pcm_u8 -- libavcodec/allcodecs.c:612@n9.1 -- decision 0399 -- held: define CONFIG_PCM_U8_DECODER 1
+switch --enable-decoder=pfm -- libavcodec/allcodecs.c:256@n9.1 -- decision 0421 -- held: define CONFIG_PFM_DECODER 1
+switch --enable-decoder=pgm -- libavcodec/allcodecs.c:258@n9.1 -- decision 0421 -- held: define CONFIG_PGM_DECODER 1
+switch --enable-decoder=phm -- libavcodec/allcodecs.c:263@n9.1 -- decision 0421 -- held: define CONFIG_PHM_DECODER 1
+switch --enable-decoder=ppm -- libavcodec/allcodecs.c:270@n9.1 -- decision 0421 -- held: define CONFIG_PPM_DECODER 1
+switch --enable-decoder=qoi -- libavcodec/allcodecs.c:282@n9.1 -- decision 0421 -- held: define CONFIG_QOI_DECODER 1
+switch --enable-decoder=ssa -- libavcodec/allcodecs.c:723@n9.1 -- decision 0399 -- held: define CONFIG_SSA_DECODER 1
+switch --enable-decoder=subrip -- libavcodec/allcodecs.c:744@n9.1 -- decision 0399 -- held: define CONFIG_SUBRIP_DECODER 1
+switch --enable-decoder=targa -- libavcodec/allcodecs.c:337@n9.1 -- decision 0421 -- held: define CONFIG_TARGA_DECODER 1
+switch --enable-decoder=theora -- libavcodec/allcodecs.c:340@n9.1 -- decision 0399 -- held: define CONFIG_THEORA_DECODER 1
+switch --enable-decoder=vorbis -- libavcodec/allcodecs.c:544@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_DECODER 1
+switch --enable-decoder=vp8 -- libavcodec/allcodecs.c:379@n9.1 -- decision 0399 -- held: define CONFIG_VP8_DECODER 1
+switch --enable-decoder=vp9 -- libavcodec/allcodecs.c:382@n9.1 -- decision 0399 -- held: define CONFIG_VP9_DECODER 1
+switch --enable-decoder=wavpack -- libavcodec/allcodecs.c:547@n9.1 -- row M24.23 -- held: define CONFIG_WAVPACK_DECODER 1
+switch --enable-decoder=webvtt -- libavcodec/allcodecs.c:752@n9.1 -- decision 0399 -- held: define CONFIG_WEBVTT_DECODER 1
+switch --enable-decoder=xbm -- libavcodec/allcodecs.c:405@n9.1 -- decision 0421 -- held: define CONFIG_XBM_DECODER 1
+switch --enable-decoder=xpm -- libavcodec/allcodecs.c:409@n9.1 -- decision 0421 -- held: define CONFIG_XPM_DECODER 1
+switch --enable-demuxer=aac -- libavformat/allformats.c:35@n9.1 -- decision 0399 -- held: define CONFIG_AAC_DEMUXER 1
+switch --enable-demuxer=flac -- libavformat/allformats.c:174@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_DEMUXER 1
+switch --enable-demuxer=gif -- libavformat/allformats.c:199@n9.1 -- decision 0421 -- held: define CONFIG_GIF_DEMUXER 1
+switch --enable-demuxer=image2pipe -- libavformat/allformats.c:233@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE2PIPE_DEMUXER 1
+switch --enable-demuxer=image_dds_pipe -- libavformat/allformats.c:551@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+switch --enable-demuxer=image_exr_pipe -- libavformat/allformats.c:553@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_hdr_pipe -- libavformat/allformats.c:556@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pam_pipe -- libavformat/allformats.c:562@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pbm_pipe -- libavformat/allformats.c:563@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pfm_pipe -- libavformat/allformats.c:565@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_pgm_pipe -- libavformat/allformats.c:567@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_phm_pipe -- libavformat/allformats.c:569@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_ppm_pipe -- libavformat/allformats.c:573@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_qoi_pipe -- libavformat/allformats.c:576@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xbm_pipe -- libavformat/allformats.c:584@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+switch --enable-demuxer=image_xpm_pipe -- libavformat/allformats.c:585@n9.1 -- decision 0421 -- held: define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+switch --enable-demuxer=matroska -- libavformat/allformats.c:279@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_DEMUXER 1
+switch --enable-demuxer=mov -- libavformat/allformats.c:296@n9.1 -- decision 0399 -- held: define CONFIG_MOV_DEMUXER 1
+switch --enable-demuxer=mp3 -- libavformat/allformats.c:299@n9.1 -- decision 0399 -- held: define CONFIG_MP3_DEMUXER 1
+switch --enable-demuxer=mpegts -- libavformat/allformats.c:312@n9.1 -- decision 0399 -- held: define CONFIG_MPEGTS_DEMUXER 1
+switch --enable-demuxer=ogg -- libavformat/allformats.c:345@n9.1 -- decision 0399 -- held: define CONFIG_OGG_DEMUXER 1
+switch --enable-demuxer=wav -- libavformat/allformats.c:518@n9.1 -- decision 0399 -- held: define CONFIG_WAV_DEMUXER 1
+switch --enable-demuxer=wv -- libavformat/allformats.c:537@n9.1 -- row M24.23 -- held: define CONFIG_WV_DEMUXER 1
+switch --enable-encoder=av1_vaapi -- libavcodec/allcodecs.c:870@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_ENCODER 1
+switch --enable-encoder=flac -- libavcodec/allcodecs.c:476@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_ENCODER 1
+switch --enable-encoder=gif -- libavcodec/allcodecs.c:141@n9.1 -- decision 0421 -- held: define CONFIG_GIF_ENCODER 1
+switch --enable-encoder=libmp3lame -- libavcodec/allcodecs.c:802@n9.1 -- decision 0399 -- held: define CONFIG_LIBMP3LAME_ENCODER 1
+switch --enable-encoder=libopus -- libavcodec/allcodecs.c:809@n9.1 -- decision 0399 -- held: define CONFIG_LIBOPUS_ENCODER 1
+switch --enable-encoder=libsvtav1 -- libavcodec/allcodecs.c:816@n9.1 -- decision 0399 -- held: define CONFIG_LIBSVTAV1_ENCODER 1
+switch --enable-encoder=libvorbis -- libavcodec/allcodecs.c:823@n9.1 -- decision 0399 -- held: define CONFIG_LIBVORBIS_ENCODER 1
+switch --enable-encoder=libvpx_vp9 -- libavcodec/allcodecs.c:827@n9.1 -- decision 0399 -- held: define CONFIG_LIBVPX_VP9_ENCODER 1
+switch --enable-encoder=vp9_vaapi -- libavcodec/allcodecs.c:930@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_ENCODER 1
+switch --enable-filter=bwdif -- libavfilter/allfilters.c:205@n9.1 -- decision 0399 -- held: define CONFIG_BWDIF_FILTER 1
+switch --enable-filter=deinterlace_vaapi -- libavfilter/allfilters.c:256@n9.1 -- decision 0399 -- held: define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+switch --enable-filter=format -- libavfilter/allfilters.c:299@n9.1 -- decision 0399 -- held: define CONFIG_FORMAT_FILTER 1
+switch --enable-filter=palettegen -- libavfilter/allfilters.c:409@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEGEN_FILTER 1
+switch --enable-filter=paletteuse -- libavfilter/allfilters.c:410@n9.1 -- decision 0421 -- held: define CONFIG_PALETTEUSE_FILTER 1
+switch --enable-hwaccel=av1_vaapi -- libavcodec/hwaccels.h:29@n9.1 -- decision 0399 -- held: define CONFIG_AV1_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp8_vaapi -- libavcodec/hwaccels.h:91@n9.1 -- decision 0399 -- held: define CONFIG_VP8_VAAPI_HWACCEL 1
+switch --enable-hwaccel=vp9_vaapi -- libavcodec/hwaccels.h:98@n9.1 -- decision 0399 -- held: define CONFIG_VP9_VAAPI_HWACCEL 1
+switch --enable-muxer=flac -- libavformat/allformats.c:175@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_MUXER 1
+switch --enable-muxer=gif -- libavformat/allformats.c:200@n9.1 -- decision 0421 -- held: define CONFIG_GIF_MUXER 1
+switch --enable-muxer=matroska -- libavformat/allformats.c:280@n9.1 -- decision 0399 -- held: define CONFIG_MATROSKA_MUXER 1
+switch --enable-muxer=mp3 -- libavformat/allformats.c:300@n9.1 -- decision 0399 -- held: define CONFIG_MP3_MUXER 1
+switch --enable-muxer=mp4 -- libavformat/allformats.c:301@n9.1 -- decision 0399 -- held: define CONFIG_MP4_MUXER 1
+switch --enable-muxer=ogg -- libavformat/allformats.c:346@n9.1 -- decision 0399 -- held: define CONFIG_OGG_MUXER 1
+switch --enable-muxer=webm -- libavformat/allformats.c:521@n9.1 -- decision 0399 -- held: define CONFIG_WEBM_MUXER 1
+switch --enable-parser=av1 -- libavcodec/parsers.c:31@n9.1 -- decision 0399 -- held: define CONFIG_AV1_PARSER 1
+switch --enable-parser=flac -- libavcodec/parsers.c:49@n9.1 -- decision 0399 -- held: define CONFIG_FLAC_PARSER 1
+switch --enable-parser=mpegaudio -- libavcodec/parsers.c:70@n9.1 -- decision 0399 -- held: define CONFIG_MPEGAUDIO_PARSER 1
+switch --enable-parser=opus -- libavcodec/parsers.c:72@n9.1 -- decision 0399 -- held: define CONFIG_OPUS_PARSER 1
+switch --enable-parser=vorbis -- libavcodec/parsers.c:84@n9.1 -- decision 0399 -- held: define CONFIG_VORBIS_PARSER 1
+switch --enable-parser=vp3 -- libavcodec/parsers.c:85@n9.1 -- decision 0399 -- held: define CONFIG_VP3_PARSER 1
+switch --enable-parser=vp8 -- libavcodec/parsers.c:86@n9.1 -- decision 0399 -- held: define CONFIG_VP8_PARSER 1
+switch --enable-parser=vp9 -- libavcodec/parsers.c:87@n9.1 -- decision 0399 -- held: define CONFIG_VP9_PARSER 1
+environment SOURCE_DATE_EPOCH=1795133900
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/dav1d/usr/include -I/inputs/opus/usr/include -I/inputs/libvorbis/usr/include -I/inputs/lame/usr/include -I/inputs/libvpx/usr/include -I/inputs/svt-av1/usr/include -I/inputs/libva/usr/include -I/inputs/libdrm/usr/include -I/inputs/zlib-rs/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/dav1d/usr/lib -L/inputs/opus/usr/lib -L/inputs/libvorbis/usr/lib -L/inputs/lame/usr/lib -L/inputs/libvpx/usr/lib -L/inputs/svt-av1/usr/lib -L/inputs/libva/usr/lib -L/inputs/libdrm/usr/lib -L/inputs/zlib-rs/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/dav1d/usr/lib/pkgconfig:/inputs/dav1d/usr/share/pkgconfig:/inputs/opus/usr/lib/pkgconfig:/inputs/opus/usr/share/pkgconfig:/inputs/libvorbis/usr/lib/pkgconfig:/inputs/libvorbis/usr/share/pkgconfig:/inputs/lame/usr/lib/pkgconfig:/inputs/lame/usr/share/pkgconfig:/inputs/libvpx/usr/lib/pkgconfig:/inputs/libvpx/usr/share/pkgconfig:/inputs/svt-av1/usr/lib/pkgconfig:/inputs/svt-av1/usr/share/pkgconfig:/inputs/libva/usr/lib/pkgconfig:/inputs/libva/usr/share/pkgconfig:/inputs/libdrm/usr/lib/pkgconfig:/inputs/libdrm/usr/share/pkgconfig:/inputs/zlib-rs/usr/lib/pkgconfig:/inputs/zlib-rs/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/dav1d/usr:/inputs/opus/usr:/inputs/libvorbis/usr:/inputs/lame/usr:/inputs/libvpx/usr:/inputs/svt-av1/usr:/inputs/libva/usr:/inputs/libdrm/usr:/inputs/zlib-rs/usr
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --cc=clang --cxx=clang++ --disable-everything --enable-shared --disable-static --disable-stripping --disable-doc --disable-network --disable-autodetect --disable-avdevice --disable-swscale --disable-ffmpeg --disable-ffprobe --disable-ffplay --enable-libdav1d --enable-vaapi --enable-libdrm --enable-zlib --disable-iconv --enable-libopus --enable-libvorbis --enable-libmp3lame --enable-libvpx --enable-libsvtav1 --enable-decoder=alac --enable-decoder=ass --enable-decoder=av1 --enable-decoder=dds --enable-decoder=exr --enable-decoder=flac --enable-decoder=gif --enable-decoder=hdr --enable-decoder=libdav1d --enable-decoder=movtext --enable-decoder=mp3 --enable-decoder=mp3float --enable-decoder=opus --enable-decoder=pam --enable-decoder=pbm --enable-decoder=pcm_f32le --enable-decoder=pcm_s16le --enable-decoder=pcm_s24le --enable-decoder=pcm_s32le --enable-decoder=pcm_u8 --enable-decoder=pfm --enable-decoder=pgm --enable-decoder=phm --enable-decoder=ppm --enable-decoder=qoi --enable-decoder=ssa --enable-decoder=subrip --enable-decoder=targa --enable-decoder=theora --enable-decoder=vorbis --enable-decoder=vp8 --enable-decoder=vp9 --enable-decoder=wavpack --enable-decoder=webvtt --enable-decoder=xbm --enable-decoder=xpm --enable-demuxer=aac --enable-demuxer=flac --enable-demuxer=gif --enable-demuxer=image2pipe --enable-demuxer=image_dds_pipe --enable-demuxer=image_exr_pipe --enable-demuxer=image_hdr_pipe --enable-demuxer=image_pam_pipe --enable-demuxer=image_pbm_pipe --enable-demuxer=image_pfm_pipe --enable-demuxer=image_pgm_pipe --enable-demuxer=image_phm_pipe --enable-demuxer=image_ppm_pipe --enable-demuxer=image_qoi_pipe --enable-demuxer=image_xbm_pipe --enable-demuxer=image_xpm_pipe --enable-demuxer=matroska --enable-demuxer=mov --enable-demuxer=mp3 --enable-demuxer=mpegts --enable-demuxer=ogg --enable-demuxer=wav --enable-demuxer=wv --enable-encoder=av1_vaapi --enable-encoder=flac --enable-encoder=gif --enable-encoder=libmp3lame --enable-encoder=libopus --enable-encoder=libsvtav1 --enable-encoder=libvorbis --enable-encoder=libvpx_vp9 --enable-encoder=vp9_vaapi --enable-filter=bwdif --enable-filter=deinterlace_vaapi --enable-filter=format --enable-filter=palettegen --enable-filter=paletteuse --enable-hwaccel=av1_vaapi --enable-hwaccel=vp8_vaapi --enable-hwaccel=vp9_vaapi --enable-muxer=flac --enable-muxer=gif --enable-muxer=matroska --enable-muxer=mp3 --enable-muxer=mp4 --enable-muxer=ogg --enable-muxer=webm --enable-parser=av1 --enable-parser=flac --enable-parser=mpegaudio --enable-parser=opus --enable-parser=vorbis --enable-parser=vp3 --enable-parser=vp8 --enable-parser=vp9
+capture in /build: tail -v -n +1 config.h config_components.h ffbuild/config.mak into /effective/configure-records
+hold /effective/configure-records, configure's headers and make fragments with its components, to the switches asked, and keep what it took as /effective/switches:
+    define FFMPEG_LICENSE "LGPL version 2.1 or later"
+    components bsf aac_adtstoasc, bsf pgs_frame_merge, bsf vp9_superframe, bsf vp9_superframe_split, decoder alac, decoder ass, decoder av1, decoder dds, decoder exr, decoder flac, decoder gif, decoder hdr, decoder libdav1d, decoder movtext, decoder mp3, decoder mp3float, decoder opus, decoder pam, decoder pbm, decoder pcm_f32le, decoder pcm_s16le, decoder pcm_s24le, decoder pcm_s32le, decoder pcm_u8, decoder pfm, decoder pgm, decoder phm, decoder ppm, decoder qoi, decoder ssa, decoder subrip, decoder targa, decoder theora, decoder vorbis, decoder vp3, decoder vp8, decoder vp9, decoder wavpack, decoder webvtt, decoder xbm, decoder xpm, demuxer aac, demuxer flac, demuxer gif, demuxer image2pipe, demuxer image_dds_pipe, demuxer image_exr_pipe, demuxer image_hdr_pipe, demuxer image_pam_pipe, demuxer image_pbm_pipe, demuxer image_pfm_pipe, demuxer image_pgm_pipe, demuxer image_phm_pipe, demuxer image_ppm_pipe, demuxer image_qoi_pipe, demuxer image_xbm_pipe, demuxer image_xpm_pipe, demuxer matroska, demuxer mov, demuxer mp3, demuxer mpegts, demuxer ogg, demuxer wav, demuxer wv, encoder av1_vaapi, encoder flac, encoder gif, encoder libmp3lame, encoder libopus, encoder libsvtav1, encoder libvorbis, encoder libvpx_vp9, encoder vp9_vaapi, filter bwdif, filter deinterlace_vaapi, filter format, filter palettegen, filter paletteuse, hwaccel av1_vaapi, hwaccel vp8_vaapi, hwaccel vp9_vaapi, muxer flac, muxer gif, muxer matroska, muxer mov, muxer mp3, muxer mp4, muxer ogg, muxer webm, parser ac3, parser av1, parser flac, parser mpegaudio, parser opus, parser vorbis, parser vp3, parser vp8, parser vp9
+    define CONFIG_SHARED 1
+    define CONFIG_STATIC 0
+    output STRIPTYPE nostrip
+    define CONFIG_DOC 0
+    define CONFIG_NETWORK 0
+    define CONFIG_AUTODETECT 0
+    define CONFIG_AVDEVICE 0
+    define CONFIG_SWSCALE 0
+    define CONFIG_FFMPEG 0
+    define CONFIG_FFPROBE 0
+    define CONFIG_FFPLAY 0
+    define CONFIG_LIBDAV1D 1
+    define CONFIG_VAAPI 1
+    define CONFIG_LIBDRM 1
+    define CONFIG_ZLIB 1
+    define CONFIG_ICONV 0
+    define CONFIG_LIBOPUS 1
+    define CONFIG_LIBVORBIS 1
+    define CONFIG_LIBMP3LAME 1
+    define CONFIG_LIBVPX 1
+    define CONFIG_LIBSVTAV1 1
+    define CONFIG_ALAC_DECODER 1
+    define CONFIG_ASS_DECODER 1
+    define CONFIG_AV1_DECODER 1
+    define CONFIG_DDS_DECODER 1
+    define CONFIG_EXR_DECODER 1
+    define CONFIG_FLAC_DECODER 1
+    define CONFIG_GIF_DECODER 1
+    define CONFIG_HDR_DECODER 1
+    define CONFIG_LIBDAV1D_DECODER 1
+    define CONFIG_MOVTEXT_DECODER 1
+    define CONFIG_MP3_DECODER 1
+    define CONFIG_MP3FLOAT_DECODER 1
+    define CONFIG_OPUS_DECODER 1
+    define CONFIG_PAM_DECODER 1
+    define CONFIG_PBM_DECODER 1
+    define CONFIG_PCM_F32LE_DECODER 1
+    define CONFIG_PCM_S16LE_DECODER 1
+    define CONFIG_PCM_S24LE_DECODER 1
+    define CONFIG_PCM_S32LE_DECODER 1
+    define CONFIG_PCM_U8_DECODER 1
+    define CONFIG_PFM_DECODER 1
+    define CONFIG_PGM_DECODER 1
+    define CONFIG_PHM_DECODER 1
+    define CONFIG_PPM_DECODER 1
+    define CONFIG_QOI_DECODER 1
+    define CONFIG_SSA_DECODER 1
+    define CONFIG_SUBRIP_DECODER 1
+    define CONFIG_TARGA_DECODER 1
+    define CONFIG_THEORA_DECODER 1
+    define CONFIG_VORBIS_DECODER 1
+    define CONFIG_VP8_DECODER 1
+    define CONFIG_VP9_DECODER 1
+    define CONFIG_WAVPACK_DECODER 1
+    define CONFIG_WEBVTT_DECODER 1
+    define CONFIG_XBM_DECODER 1
+    define CONFIG_XPM_DECODER 1
+    define CONFIG_AAC_DEMUXER 1
+    define CONFIG_FLAC_DEMUXER 1
+    define CONFIG_GIF_DEMUXER 1
+    define CONFIG_IMAGE2PIPE_DEMUXER 1
+    define CONFIG_IMAGE_DDS_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_EXR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_HDR_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PAM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PFM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PGM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PHM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_PPM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_QOI_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XBM_PIPE_DEMUXER 1
+    define CONFIG_IMAGE_XPM_PIPE_DEMUXER 1
+    define CONFIG_MATROSKA_DEMUXER 1
+    define CONFIG_MOV_DEMUXER 1
+    define CONFIG_MP3_DEMUXER 1
+    define CONFIG_MPEGTS_DEMUXER 1
+    define CONFIG_OGG_DEMUXER 1
+    define CONFIG_WAV_DEMUXER 1
+    define CONFIG_WV_DEMUXER 1
+    define CONFIG_AV1_VAAPI_ENCODER 1
+    define CONFIG_FLAC_ENCODER 1
+    define CONFIG_GIF_ENCODER 1
+    define CONFIG_LIBMP3LAME_ENCODER 1
+    define CONFIG_LIBOPUS_ENCODER 1
+    define CONFIG_LIBSVTAV1_ENCODER 1
+    define CONFIG_LIBVORBIS_ENCODER 1
+    define CONFIG_LIBVPX_VP9_ENCODER 1
+    define CONFIG_VP9_VAAPI_ENCODER 1
+    define CONFIG_BWDIF_FILTER 1
+    define CONFIG_DEINTERLACE_VAAPI_FILTER 1
+    define CONFIG_FORMAT_FILTER 1
+    define CONFIG_PALETTEGEN_FILTER 1
+    define CONFIG_PALETTEUSE_FILTER 1
+    define CONFIG_AV1_VAAPI_HWACCEL 1
+    define CONFIG_VP8_VAAPI_HWACCEL 1
+    define CONFIG_VP9_VAAPI_HWACCEL 1
+    define CONFIG_FLAC_MUXER 1
+    define CONFIG_GIF_MUXER 1
+    define CONFIG_MATROSKA_MUXER 1
+    define CONFIG_MP3_MUXER 1
+    define CONFIG_MP4_MUXER 1
+    define CONFIG_OGG_MUXER 1
+    define CONFIG_WEBM_MUXER 1
+    define CONFIG_AV1_PARSER 1
+    define CONFIG_FLAC_PARSER 1
+    define CONFIG_MPEGAUDIO_PARSER 1
+    define CONFIG_OPUS_PARSER 1
+    define CONFIG_VORBIS_PARSER 1
+    define CONFIG_VP3_PARSER 1
+    define CONFIG_VP8_PARSER 1
+    define CONFIG_VP9_PARSER 1
+    output CC clang
+    output CXX clang++
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime link /usr/lib/libavcodec.so.63 -> libavcodec.so.63.24.100
+output runtime file /usr/lib/libavcodec.so.63.24.100 0644
+output runtime link /usr/lib/libavfilter.so.12 -> libavfilter.so.12.8.100
+output runtime file /usr/lib/libavfilter.so.12.8.100 0644
+output runtime link /usr/lib/libavformat.so.63 -> libavformat.so.63.16.100
+output runtime file /usr/lib/libavformat.so.63.16.100 0644
+output runtime link /usr/lib/libavutil.so.61 -> libavutil.so.61.19.100
+output runtime file /usr/lib/libavutil.so.61.19.100 0644
+output runtime link /usr/lib/libswresample.so.7 -> libswresample.so.7.6.100
+output runtime file /usr/lib/libswresample.so.7.6.100 0644
+output development directory /usr/include/libavcodec
+output development directory /usr/include/libavfilter
+output development directory /usr/include/libavformat
+output development directory /usr/include/libavutil
+output development directory /usr/include/libswresample
+output development link /usr/lib/libavcodec.so -> libavcodec.so.63.24.100
+output development link /usr/lib/libavfilter.so -> libavfilter.so.12.8.100
+output development link /usr/lib/libavformat.so -> libavformat.so.63.16.100
+output development link /usr/lib/libavutil.so -> libavutil.so.61.19.100
+output development link /usr/lib/libswresample.so -> libswresample.so.7.6.100
+output development file /usr/lib/pkgconfig/libavcodec.pc 0644
+output development file /usr/lib/pkgconfig/libavfilter.pc 0644
+output development file /usr/lib/pkgconfig/libavformat.pc 0644
+output development file /usr/lib/pkgconfig/libavutil.pc 0644
+output development file /usr/lib/pkgconfig/libswresample.pc 0644
+output development directory /usr/share/ffmpeg/examples
+effective /effective/switches read from /effective/configure-records, configure's headers and make fragments with its components
 == gmp 6.3.0 (gmp-6.3.0, autotools build)
 tuning: kept -- its project's release flags for its CPU, taken as they are but for the machine options the line's level sets; no measurement has been made for this recipe
 release flags -O2 -pedantic -fomit-frame-pointer -- configure.ac:221-225@gmp-6.3.0 configure.ac:468-469@gmp-6.3.0 configure.ac:1720-1723@gmp-6.3.0 configure.ac:2259@gmp-6.3.0
@@ -1051,6 +2015,96 @@ output left out /usr/share/consoletrans
 output left out /usr/share/unimaps
 output left out /usr/share/man
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== kvazaar-main10 2.3.2 (v2.3.2, autotools build)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement has been made for this recipe
+release flags -O2 -- configure:4771-4784@v2.3.2
+switch --disable-shared -- configure.ac:46@v2.3.2 m4/ltoptions.m4:161-192@v2.3.2 -- row M24.23 -- held: checked whether to build shared libraries no
+switch --program-suffix=-main10 -- configure:871@v2.3.2 configure:1106-1111@v2.3.2 configure:3350-3355@v2.3.2 -- row M24.23 -- held: output program_transform_name s&$$&-main10&
+environment SOURCE_DATE_EPOCH=1758105707
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+environment CPPFLAGS=-DKVZ_BIT_DEPTH=10
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-shared --program-suffix=-main10
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    output CPPFLAGS -DKVZ_DLL_EXPORTS -DKVZ_BIT_DEPTH=10 
+    checked whether to build shared libraries no
+    output program_transform_name s&$$&-main10&
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/bin/kvazaar-main10 0755
+output development file /usr/include/kvazaar.h 0644
+output development file /usr/lib/libkvazaar.a 0644
+output development file /usr/lib/libkvazaar.la 0644
+output development file /usr/lib/pkgconfig/kvazaar.pc 0644
+output development directory /usr/share/doc/kvazaar
+output development file /usr/share/man/man1/kvazaar-main10.1 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== kvazaar 2.3.2 (v2.3.2, autotools build)
+tuning: kept -- its project's release: Autoconf's -O2; no measurement has been made for this recipe
+release flags -O2 -- configure:4771-4784@v2.3.2
+switch --disable-static -- configure.ac:46@v2.3.2 m4/ltoptions.m4:215-246@v2.3.2 -- row M24.23 -- held: checked whether to build static libraries no
+environment SOURCE_DATE_EPOCH=1758105707
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    checked whether to build static libraries no
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libkvazaar.so.7.5.0 0644
+output runtime link /usr/lib/libkvazaar.so.7 -> libkvazaar.so.7.5.0
+output development file /usr/bin/kvazaar 0755
+output development file /usr/include/kvazaar.h 0644
+output development link /usr/lib/libkvazaar.so -> libkvazaar.so.7.5.0
+output development file /usr/lib/libkvazaar.la 0644
+output development file /usr/lib/pkgconfig/kvazaar.pc 0644
+output development directory /usr/share/doc/kvazaar
+output development file /usr/share/man/man1/kvazaar.1 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== lame 4.1 (4.1, autotools build)
+tuning: kept -- its project's release: its configure's own -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition; no measurement has been made for this recipe
+release flags -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -- configure.ac:1075-1102@4.1 configure.ac:1370@4.1
+switch --disable-frontend -- configure.ac:733-744@4.1 -- row M24.23 -- held: conditional WITH_LAME_FRONTEND false
+switch --disable-decoder -- configure.ac:692-731@4.1 libmp3lame/mpglib_interface.c:48-58@4.1 -- row M24.23 -- held: define HAVE_MPG123 not defined
+switch --disable-unit-tests -- configure.ac:1630-1644@4.1 -- decision D-20261225-0414-8 -- held: conditional ENABLE_UNIT_TESTS false
+switch --disable-hardening -- configure.ac:1038-1042@4.1 configure.ac:1118-1167@4.1 -- row M24.23 -- held: output LDFLAGS -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+switch --disable-static -- configure.ac:66@4.1 m4/ltoptions.m4:214-245@4.1 -- row M24.23 -- held: checked whether to build static libraries no
+environment SOURCE_DATE_EPOCH=1796820700
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O3 -fomit-frame-pointer -ffast-math -fno-semantic-interposition -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-frontend --disable-decoder --disable-unit-tests --disable-hardening --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional WITH_LAME_FRONTEND false
+    define HAVE_MPG123 not defined
+    conditional ENABLE_UNIT_TESTS false
+    output LDFLAGS -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+    checked whether to build static libraries no
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libmp3lame.so.0.0.0 0644
+output runtime link /usr/lib/libmp3lame.so.0 -> libmp3lame.so.0.0.0
+output development file /usr/include/lame/lame.h 0644
+output development link /usr/lib/libmp3lame.so -> libmp3lame.so.0.0.0
+output development file /usr/lib/libmp3lame.la 0644
+output development file /usr/lib/pkgconfig/lame.pc 0644
+output development directory /usr/share/doc/lame
+output development file /usr/share/man/man1/lame.1 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == libbz2-rs 0.2.8 (v0.2.8, cargo build)
 tuning: kept -- the workspace's release profile; no measurement is named for it
 environment SOURCE_DATE_EPOCH=1797362862
@@ -1316,6 +2370,32 @@ output development file /usr/lib/pkgconfig/glesv2.pc 0644
 output development file /usr/lib/pkgconfig/libglvnd.pc 0644
 output development file /usr/lib/pkgconfig/opengl.pc 0644
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+== libogg 1.3.6 (v1.3.6, autotools build)
+tuning: kept -- its project's release: its configure's own -O2 -ffast-math -fsigned-char, taken as they are; no measurement has been made for this recipe
+release flags -O2 -ffast-math -fsigned-char -- configure.ac:26-27@v1.3.6 configure.ac:45-50@v1.3.6 configure.ac:69@v1.3.6 configure:13656@v1.3.6 configure:13676-13679@v1.3.6 configure:13699@v1.3.6
+switch --disable-static -- configure.ac:5@v1.3.6 m4/ltoptions.m4:214-245@v1.3.6 -- row M24.23 -- held: checked whether to build static libraries no
+environment SOURCE_DATE_EPOCH=1750089751
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -ffast-math -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    checked whether to build static libraries no
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libogg.so.0.8.6 0644
+output runtime link /usr/lib/libogg.so.0 -> libogg.so.0.8.6
+output development directory /usr/include/ogg
+output development link /usr/lib/libogg.so -> libogg.so.0.8.6
+output development file /usr/lib/libogg.la 0644
+output development file /usr/lib/pkgconfig/ogg.pc 0644
+output development file /usr/share/aclocal/ogg.m4 0644
+output development directory /usr/share/doc/libogg
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == libpsl 0.23.3 (0.23.3, meson build)
 tuning: kept -- its project's release: meson's buildtype release; no measurement is named for it
 switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
@@ -1414,6 +2494,48 @@ output development file /usr/share/man/man3/seccomp_syscall_resolve_num_arch.3 0
 output development file /usr/share/man/man3/seccomp_transaction_start.3 0644
 output development file /usr/share/man/man3/seccomp_version.3 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== libtheora 1.2.0 (v1.2.0, autotools build)
+tuning: kept -- its project's release: its configure's own -O for every compiler but GCC, Clang among them, taken as it is; no measurement has been made for this recipe
+release flags -O -- configure.ac:180-209@v1.2.0 configure:14758-14768@v1.2.0 configure:14785-14790@v1.2.0 configure:14802@v1.2.0
+switch --disable-examples -- configure.ac:568-572@v1.2.0 Makefile.am:6-12@v1.2.0 -- row M24.23 -- held: conditional THEORA_ENABLE_EXAMPLES false
+switch --disable-spec -- configure.ac:100-154@v1.2.0 doc/spec/Makefile.am:10-12@v1.2.0 doc/spec/Makefile.am:31@v1.2.0 -- decision D-20261223-0309 -- held: conditional BUILD_SPEC false
+switch --disable-doc -- configure.ac:81-98@v1.2.0 doc/Makefile.am:13-21@v1.2.0 -- decision D-20261223-0309 -- held: conditional HAVE_DOXYGEN false
+switch --disable-static -- configure.ac:76@v1.2.0 m4/ltoptions.m4:214-245@v1.2.0 -- row M24.23 -- held: checked whether to build static libraries no
+environment SOURCE_DATE_EPOCH=1743228496
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libogg/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libogg/usr/lib/pkgconfig:/inputs/libogg/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libogg/usr
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-examples --disable-spec --disable-doc --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional THEORA_ENABLE_EXAMPLES false
+    conditional BUILD_SPEC false
+    conditional HAVE_DOXYGEN false
+    checked whether to build static libraries no
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libtheoradec.so.2.1.1 0644
+output runtime link /usr/lib/libtheoradec.so.2 -> libtheoradec.so.2.1.1
+output runtime file /usr/lib/libtheoraenc.so.2.2.1 0644
+output runtime link /usr/lib/libtheoraenc.so.2 -> libtheoraenc.so.2.2.1
+output runtime file /usr/lib/libtheora.so.1.4.1 0644
+output runtime link /usr/lib/libtheora.so.1 -> libtheora.so.1.4.1
+output development directory /usr/include/theora
+output development link /usr/lib/libtheoradec.so -> libtheoradec.so.2.1.1
+output development link /usr/lib/libtheoraenc.so -> libtheoraenc.so.2.2.1
+output development link /usr/lib/libtheora.so -> libtheora.so.1.4.1
+output development file /usr/lib/libtheoradec.la 0644
+output development file /usr/lib/libtheoraenc.la 0644
+output development file /usr/lib/libtheora.la 0644
+output development file /usr/lib/pkgconfig/theora.pc 0644
+output development file /usr/lib/pkgconfig/theoradec.pc 0644
+output development file /usr/lib/pkgconfig/theoraenc.pc 0644
+output development directory /usr/share/doc/libtheora
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == libtirpc 1.3.8 (libtirpc-1-3-8, autotools build)
 tuning: kept -- its project's release: Autoconf's -O2; no measurement is named for it
 release flags -O2 -- configure:4420,4426@libtirpc-1-3-8
@@ -1505,6 +2627,95 @@ output development link /usr/lib/libva-drm.so -> libva-drm.so.2
 output development file /usr/lib/pkgconfig/libva.pc 0644
 output development file /usr/lib/pkgconfig/libva-drm.pc 0644
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+== libvorbis 1.3.7 (v1.3.7, autotools build)
+tuning: kept -- its project's release: its configure's own -O3 -ffast-math -D_REENTRANT -fsigned-char, taken as they are; no measurement has been made for this recipe
+release flags -O3 -ffast-math -D_REENTRANT -fsigned-char -- configure.ac:107-108@v1.3.7 configure.ac:128-129@v1.3.7 configure.ac:187-190@v1.3.7 configure.ac:221@v1.3.7 configure:12692@v1.3.7 configure:12809-12811@v1.3.7 configure:12884@v1.3.7
+switch --disable-docs -- configure.ac:70-94@v1.3.7 doc/Makefile.am:81-86@v1.3.7 doc/Makefile.am:102-119@v1.3.7 -- decision D-20261223-0309 -- held: conditional BUILD_DOCS false
+switch --disable-examples -- configure.ac:96-99@v1.3.7 Makefile.am:9-11@v1.3.7 -- row M24.23 -- held: conditional BUILD_EXAMPLES false
+switch --disable-static -- configure.ac:67@v1.3.7 m4/ltoptions.m4:214-245@v1.3.7 -- row M24.23 -- held: checked whether to build static libraries no
+environment SOURCE_DATE_EPOCH=1593844377
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
+environment CXXFLAGS=-march=x86-64-v3 -O3 -ffast-math -D_REENTRANT -fsigned-char -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections -I/inputs/libogg/usr/include
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -L/inputs/libogg/usr/lib
+environment PKG_CONFIG_LIBDIR=/inputs/libogg/usr/lib/pkgconfig:/inputs/libogg/usr/share/pkgconfig
+environment CMAKE_PREFIX_PATH=/inputs/libogg/usr
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-docs --disable-examples --disable-static
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional BUILD_DOCS false
+    conditional BUILD_EXAMPLES false
+    checked whether to build static libraries no
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libvorbis.so.0.4.9 0644
+output runtime link /usr/lib/libvorbis.so.0 -> libvorbis.so.0.4.9
+output runtime file /usr/lib/libvorbisenc.so.2.0.12 0644
+output runtime link /usr/lib/libvorbisenc.so.2 -> libvorbisenc.so.2.0.12
+output runtime file /usr/lib/libvorbisfile.so.3.3.8 0644
+output runtime link /usr/lib/libvorbisfile.so.3 -> libvorbisfile.so.3.3.8
+output development directory /usr/include/vorbis
+output development link /usr/lib/libvorbis.so -> libvorbis.so.0.4.9
+output development link /usr/lib/libvorbisenc.so -> libvorbisenc.so.2.0.12
+output development link /usr/lib/libvorbisfile.so -> libvorbisfile.so.3.3.8
+output development file /usr/lib/libvorbis.la 0644
+output development file /usr/lib/libvorbisenc.la 0644
+output development file /usr/lib/libvorbisfile.la 0644
+output development file /usr/lib/pkgconfig/vorbis.pc 0644
+output development file /usr/lib/pkgconfig/vorbisenc.pc 0644
+output development file /usr/lib/pkgconfig/vorbisfile.pc 0644
+output development file /usr/share/aclocal/vorbis.m4 0644
+output development directory /usr/share/doc/libvorbis-1.3.7
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== libvpx 1.17.0 (v1.17.0, configure build)
+tuning: kept -- its project's release: libvpx's configure and its -O3; no measurement has been made for this recipe
+switch --enable-shared -- configure:55@v1.17.0 configure:356@v1.17.0 configure:421@v1.17.0 libs.mk:384-386@v1.17.0 -- row M24.23 -- held: define CONFIG_SHARED 1
+switch --disable-static -- configure:56@v1.17.0 configure:237@v1.17.0 configure:357@v1.17.0 configure:422@v1.17.0 libs.mk:192@v1.17.0 -- row M24.23 -- held: define CONFIG_STATIC 0
+switch --disable-examples -- configure:24@v1.17.0 configure:191-196@v1.17.0 configure:399@v1.17.0 build/make/configure.sh:514-526@v1.17.0 -- row M24.23 -- held: output ALL_TARGETS libs
+switch --disable-tools -- configure:25@v1.17.0 configure:191-196@v1.17.0 configure:400@v1.17.0 build/make/configure.sh:514-526@v1.17.0 -- row M24.23 -- held: output ALL_TARGETS libs
+switch --disable-docs -- configure:26@v1.17.0 configure:191-196@v1.17.0 configure:401@v1.17.0 build/make/configure.sh:514-526@v1.17.0 -- decision D-20261223-0309 -- held: output ALL_TARGETS libs
+switch --disable-unit-tests -- configure:27@v1.17.0 configure:361@v1.17.0 configure:425@v1.17.0 configure:814-816@v1.17.0 libs.mk:474@v1.17.0 -- decision D-20261225-0414-8 -- held: define CONFIG_UNIT_TESTS 0
+switch --disable-vp8 -- configure:41@v1.17.0 configure:245-254@v1.17.0 configure:348@v1.17.0 configure:415@v1.17.0 configure:457-458@v1.17.0 build/make/configure.sh:215-219@v1.17.0 libs.mk:61@v1.17.0 libs.mk:71@v1.17.0 -- decision 0399 -- held: define CONFIG_VP8 0
+switch --disable-vp9-decoder -- configure:245-250@v1.17.0 configure:347@v1.17.0 configure:414@v1.17.0 configure:457-458@v1.17.0 libs.mk:120@v1.17.0 -- decision D-20261222-2339 -- held: define CONFIG_VP9_DECODER 0
+switch --enable-vp9-highbitdepth -- configure:37@v1.17.0 configure:370@v1.17.0 configure:435@v1.17.0 vp9/vp9_cx_iface.c:365-369@v1.17.0 -- decision 0399 -- held: define CONFIG_VP9_HIGHBITDEPTH 1
+environment SOURCE_DATE_EPOCH=1787323272
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /build: /source/configure --prefix=/usr --libdir=/usr/lib --enable-shared --disable-static --disable-examples --disable-tools --disable-docs --disable-unit-tests --disable-vp8 --disable-vp9-decoder --enable-vp9-highbitdepth
+capture in /build: tail -v -n +1 vpx_config.h config.mk into /effective/configure-records
+hold /effective/configure-records, configure's headers and make fragments, to the switches asked, and keep what it took as /effective/switches:
+    define CONFIG_SHARED 1
+    define CONFIG_STATIC 0
+    output ALL_TARGETS libs
+    output ALL_TARGETS libs
+    output ALL_TARGETS libs
+    define CONFIG_UNIT_TESTS 0
+    define CONFIG_VP8 0
+    define CONFIG_VP9_DECODER 0
+    define CONFIG_VP9_HIGHBITDEPTH 1
+run in /build: make
+run in /build: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libvpx.so.12.1.0 0644
+output runtime link /usr/lib/libvpx.so.12 -> libvpx.so.12.1.0
+output development file /usr/include/vpx/vp8.h 0644
+output development file /usr/include/vpx/vp8cx.h 0644
+output development file /usr/include/vpx/vpx_codec.h 0644
+output development file /usr/include/vpx/vpx_encoder.h 0644
+output development file /usr/include/vpx/vpx_ext_ratectrl.h 0644
+output development file /usr/include/vpx/vpx_frame_buffer.h 0644
+output development file /usr/include/vpx/vpx_image.h 0644
+output development file /usr/include/vpx/vpx_integer.h 0644
+output development file /usr/include/vpx/vpx_tpl.h 0644
+output development link /usr/lib/libvpx.so -> libvpx.so.12.1.0
+output development link /usr/lib/libvpx.so.12.1 -> libvpx.so.12.1.0
+output development file /usr/lib/pkgconfig/vpx.pc 0644
+effective /effective/switches read from /effective/configure-records, configure's headers and make fragments
 == libxcrypt 4.5.2 (v4.5.2, autotools build)
 tuning: kept -- its project's release flags, Autoconf's -O2, taken as they are; no measurement has been made for this recipe
 release flags -O2 -- configure:4674,4680@v4.5.2
@@ -2486,6 +3697,30 @@ output development file /usr/lib/pkgconfig/panelw.pc 0644
 output development file /usr/lib/pkgconfig/menuw.pc 0644
 output development file /usr/lib/pkgconfig/formw.pc 0644
 effective /effective/switches read from /source/config.log, Dickey autoconf's config.log
+== openh264 2.7.0 (v2.7.0, meson build)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Dtests=disabled -- meson_options.txt:1@v2.7.0 meson.build:202@v2.7.0 -- decision D-20261225-0414-8 -- held: tests disabled
+environment SOURCE_DATE_EPOCH=1792655395
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dtests=disabled
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    tests disabled
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libopenh264.so.2.7.0 0644
+output runtime link /usr/lib/libopenh264.so.8 -> libopenh264.so.2.7.0
+output development directory /usr/include/wels
+output development link /usr/lib/libopenh264.so -> libopenh264.so.8
+output development file /usr/lib/pkgconfig/openh264.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == openssl 3.5.10 (openssl-3.5.10, make build)
 tuning: kept -- its project's release: its Configure's -O3; its first measurement (row 4) is not taken, and nothing departs without one
 release flags -O3 -- Configurations/10-main.conf:679-685,705-706,888-889@openssl-3.5.10 Configure:1463-1496@openssl-3.5.10
@@ -2591,6 +3826,34 @@ output development file /usr/lib/pkgconfig/libcrypto.pc 0644
 output development file /usr/lib/pkgconfig/libssl.pc 0644
 output development file /usr/lib/pkgconfig/openssl.pc 0644
 effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
+== opus 1.6.1 (v1.6.1, meson build)
+tuning: kept -- its project's release: meson's buildtype release; no measurement has been made for this recipe
+switch -Dintrinsics=enabled -- meson_options.txt:8@v1.6.1 meson.build:389-391,503-551,627-629@v1.6.1 celt/meson.build:19-31@v1.6.1 -- row M24.23 -- held: intrinsics enabled
+switch -Drtcd=enabled -- meson_options.txt:6@v1.6.1 meson.build:553-615,631-646@v1.6.1 celt/meson.build:15-17@v1.6.1 -- row M24.23 -- held: rtcd enabled
+switch -Dtests=disabled -- meson_options.txt:23@v1.6.1 meson.build:672-676@v1.6.1 -- decision D-20261225-0414-8 -- held: tests disabled
+environment SOURCE_DATE_EPOCH=1768341728
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment PKG_CONFIG_LIBDIR=
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=release --wrap-mode=nodownload -Dauto_features=disabled -Dintrinsics=enabled -Drtcd=enabled -Dtests=disabled
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    buildtype release
+    auto_features disabled
+    intrinsics enabled
+    rtcd enabled
+    tests disabled
+run in /source: meson compile -C /build
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libopus.so.0.11.1 0644
+output runtime link /usr/lib/libopus.so.0 -> libopus.so.0.11.1
+output development directory /usr/include/opus
+output development link /usr/lib/libopus.so -> libopus.so.0
+output development file /usr/lib/pkgconfig/opus.pc 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == pcre2 10.50 (pcre2-10.50, cmake build)
 tuning: kept -- its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:348@pcre2-10.50 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
@@ -2839,6 +4102,36 @@ output development file /usr/lib/libSPIRV-Tools-shared.so 0644
 output development file /usr/lib/libSPIRV-Tools.a 0644
 output development file /usr/lib/pkgconfig/SPIRV-Tools-shared.pc 0644
 output development file /usr/lib/pkgconfig/SPIRV-Tools.pc 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== svt-av1 4.3.0 (v4.3.0, cmake build)
+tuning: kept -- its project's release: CMake's Release, its own default, with its own LTO; no measurement has been made for this recipe
+switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:262-265@v4.3.0 Source/Lib/CMakeLists.txt:29@v4.3.0 -- row M24.23 -- held: BUILD_SHARED_LIBS ON
+switch -DBUILD_APPS=OFF -- CMakeLists.txt:304@v4.3.0 CMakeLists.txt:707@v4.3.0 -- row M24.23 -- held: BUILD_APPS OFF
+switch -DBUILD_TESTING=OFF -- CMakeLists.txt:267-275@v4.3.0 CMakeLists.txt:783@v4.3.0 -- decision D-20261225-0414-8 -- held: BUILD_TESTING OFF
+environment SOURCE_DATE_EPOCH=1793604323
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment ASMFLAGS=-march=x86-64-v3 -g -D_FORTIFY_SOURCE=3 -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment PKG_CONFIG_LIBDIR=
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=Release -DCMAKE_FIND_USE_CMAKE_SYSTEM_PATH=OFF -DBUILD_SHARED_LIBS=ON -DBUILD_APPS=OFF -DBUILD_TESTING=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    CMAKE_BUILD_TYPE Release
+    BUILD_SHARED_LIBS ON
+    BUILD_APPS OFF
+    BUILD_TESTING OFF
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libSvtAv1Enc.so.4.3.0 0644
+output runtime link /usr/lib/libSvtAv1Enc.so.4 -> libSvtAv1Enc.so.4.3.0
+output development directory /usr/include/svt-av1
+output development link /usr/lib/libSvtAv1Enc.so -> libSvtAv1Enc.so.4
+output development directory /usr/lib/cmake/SVT-AV1
+output development file /usr/lib/pkgconfig/SvtAv1Enc.pc 0644
 effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == systemd 263 (v263, meson build)
 tuning: kept -- its project's release: meson's buildtype release and its mode release; its first measurement (row 12, LTO) is not taken, and nothing departs without one

@@ -77,12 +77,13 @@ use std::path::Path;
 
 use atomos_graph::{Builder, Relation, Strength};
 use atomos_hardware::level::BASELINE;
+use atomos_recipe::components::{self, ComponentList};
 use atomos_recipe::list::{self, ModuleRecipe, RecipeList};
 use atomos_recipe::profile::PROFILE;
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{self, Toolchain};
 use atomos_recipe::value::Sha256;
-use atomos_recipe::{Layout, Line, Recipe, Refused, read};
+use atomos_recipe::{Layout, Line, Recipe, Refused, read_with};
 
 /// The base line: the baseline, the build profile and the layout.
 pub const BASE: Line = Line {
@@ -98,16 +99,32 @@ pub const BASE: Line = Line {
 };
 
 /// Every image recipe's file, by its name.
-const RECIPES: [(&str, &str); 41] = [
+const RECIPES: [(&str, &str); 55] = [
     ("brotli", include_str!("../data/recipes/brotli.yaml")),
     ("chromium", include_str!("../data/recipes/chromium.yaml")),
     ("curl", include_str!("../data/recipes/curl.yaml")),
+    ("dav1d", include_str!("../data/recipes/dav1d.yaml")),
     ("elfutils", include_str!("../data/recipes/elfutils.yaml")),
     ("expat", include_str!("../data/recipes/expat.yaml")),
+    (
+        "ffmpeg-corpus",
+        include_str!("../data/recipes/ffmpeg-corpus.yaml"),
+    ),
+    (
+        "ffmpeg-pool",
+        include_str!("../data/recipes/ffmpeg-pool.yaml"),
+    ),
+    ("ffmpeg", include_str!("../data/recipes/ffmpeg.yaml")),
     ("gmp", include_str!("../data/recipes/gmp.yaml")),
     ("jemalloc", include_str!("../data/recipes/jemalloc.yaml")),
     ("k3s", include_str!("../data/recipes/k3s.yaml")),
     ("kbd", include_str!("../data/recipes/kbd.yaml")),
+    (
+        "kvazaar-main10",
+        include_str!("../data/recipes/kvazaar-main10.yaml"),
+    ),
+    ("kvazaar", include_str!("../data/recipes/kvazaar.yaml")),
+    ("lame", include_str!("../data/recipes/lame.yaml")),
     ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
     ("libcap-ng", include_str!("../data/recipes/libcap-ng.yaml")),
     ("libcap", include_str!("../data/recipes/libcap.yaml")),
@@ -115,13 +132,17 @@ const RECIPES: [(&str, &str); 41] = [
     ("libffi", include_str!("../data/recipes/libffi.yaml")),
     ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
     ("libglvnd", include_str!("../data/recipes/libglvnd.yaml")),
+    ("libogg", include_str!("../data/recipes/libogg.yaml")),
     ("libpsl", include_str!("../data/recipes/libpsl.yaml")),
     (
         "libseccomp",
         include_str!("../data/recipes/libseccomp.yaml"),
     ),
+    ("libtheora", include_str!("../data/recipes/libtheora.yaml")),
     ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
     ("libva", include_str!("../data/recipes/libva.yaml")),
+    ("libvorbis", include_str!("../data/recipes/libvorbis.yaml")),
+    ("libvpx", include_str!("../data/recipes/libvpx.yaml")),
     ("libxcrypt", include_str!("../data/recipes/libxcrypt.yaml")),
     ("linux", include_str!("../data/recipes/linux.yaml")),
     ("lz4", include_str!("../data/recipes/lz4.yaml")),
@@ -129,7 +150,9 @@ const RECIPES: [(&str, &str); 41] = [
     ("mesa", include_str!("../data/recipes/mesa.yaml")),
     ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("ncurses", include_str!("../data/recipes/ncurses.yaml")),
+    ("openh264", include_str!("../data/recipes/openh264.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
+    ("opus", include_str!("../data/recipes/opus.yaml")),
     ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
     (
         "spirv-headers",
@@ -143,6 +166,7 @@ const RECIPES: [(&str, &str); 41] = [
         "spirv-tools",
         include_str!("../data/recipes/spirv-tools.yaml"),
     ),
+    ("svt-av1", include_str!("../data/recipes/svt-av1.yaml")),
     ("systemd", include_str!("../data/recipes/systemd.yaml")),
     (
         "util-linux",
@@ -188,6 +212,11 @@ const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
 /// The recipe list, as `data/list.yaml` says it.
 const LIST: &str = include_str!("../data/list.yaml");
 
+/// Every component list the recipes name, by its name -- its file's in
+/// `data/components/`, without `.yaml` ([`atomos_recipe::components`]).
+const COMPONENT_LISTS: [(&str, &str); 1] =
+    [("ffmpeg", include_str!("../data/components/ffmpeg.yaml"))];
+
 /// How many libraries the programs of atomos's that ship need of which
 /// the list's sources provide, but no recipe of the line ships yet -- a
 /// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
@@ -211,12 +240,13 @@ const LIST: &str = include_str!("../data/list.yaml");
 pub const UNBUILT: usize = 21;
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 27] = [
+const KEYS: [(&str, &[u8]); 30] = [
     ("binutils.asc", include_bytes!("../data/keys/binutils.asc")),
     ("curl.asc", include_bytes!("../data/keys/curl.asc")),
     ("elfutils.asc", include_bytes!("../data/keys/elfutils.asc")),
     ("emersion.asc", include_bytes!("../data/keys/emersion.asc")),
     ("expat.asc", include_bytes!("../data/keys/expat.asc")),
+    ("ffmpeg.asc", include_bytes!("../data/keys/ffmpeg.asc")),
     ("gcc.asc", include_bytes!("../data/keys/gcc.asc")),
     ("gmp.asc", include_bytes!("../data/keys/gmp.asc")),
     (
@@ -231,6 +261,11 @@ const KEYS: [(&str, &[u8]); 27] = [
         include_bytes!("../data/keys/libseccomp.asc"),
     ),
     ("libva.asc", include_bytes!("../data/keys/libva.asc")),
+    (
+        "libvorbis.asc",
+        include_bytes!("../data/keys/libvorbis.asc"),
+    ),
+    ("libvpx.asc", include_bytes!("../data/keys/libvpx.asc")),
     (
         "libxcrypt.asc",
         include_bytes!("../data/keys/libxcrypt.asc"),
@@ -257,10 +292,14 @@ const KEYS: [(&str, &[u8]); 27] = [
 ];
 
 /// Every tag object the recipes name, by its file's name.
-const TAGS: [(&str, &[u8]); 3] = [
+const TAGS: [(&str, &[u8]); 4] = [
     (
         "libbz2-rs-v0.2.8.tag",
         include_bytes!("../data/tags/libbz2-rs-v0.2.8.tag"),
+    ),
+    (
+        "libvpx-v1.17.0.tag",
+        include_bytes!("../data/tags/libvpx-v1.17.0.tag"),
     ),
     (
         "systemd-v263.tag",
@@ -340,13 +379,32 @@ pub fn toolchain_recipes() -> Result<Vec<Recipe>, Refused> {
     named(&TOOLCHAIN_RECIPES)
 }
 
-/// The recipes `files` -- each its file's name and text -- each held to
-/// the name of its file, and their inputs to the line ([`built_in_order`]).
+/// Every component list of the line, each by its name: the one list of
+/// what a build of FFmpeg carries, which its recipes pass to its configure
+/// and the code that binds the build compares its own table with (decision
+/// 0399, point 4).
+///
+/// # Errors
+///
+/// [`components::Refused`], for the first file that is no list.
+pub fn component_lists() -> Result<Vec<(&'static str, ComponentList)>, components::Refused> {
+    COMPONENT_LISTS
+        .iter()
+        .map(|(name, text)| Ok((*name, components::read(name, text)?)))
+        .collect()
+}
+
+/// The recipes `files` -- each its file's name and text, read with the
+/// line's component lists -- each held to the name of its file, and their
+/// inputs to the line ([`built_in_order`]).
 fn named(files: &[(&str, &str)]) -> Result<Vec<Recipe>, Refused> {
+    let lists = component_lists()?;
+    let lists: Vec<(&str, &ComponentList)> =
+        lists.iter().map(|(name, list)| (*name, list)).collect();
     let recipes = files
         .iter()
         .map(|(name, text)| {
-            let recipe = read(name, text)?;
+            let recipe = read_with(name, text, &lists)?;
             if recipe.name.as_str() == *name {
                 Ok(recipe)
             } else {
@@ -454,10 +512,11 @@ pub fn tag(file: &str) -> Option<&'static [u8]> {
         .map(|(_, bytes)| *bytes)
 }
 
-/// The names of the files of each of the line's three compiled places:
-/// what the data directory must hold there, no more and no less.
+/// The names of the files of each of the line's four compiled places --
+/// `recipes`, `keys`, `tags` and `components`: what the data directory
+/// must hold there, no more and no less.
 #[must_use]
-pub fn files() -> [Vec<String>; 3] {
+pub fn files() -> [Vec<String>; 4] {
     [
         {
             let mut names: Vec<String> = (RECIPES.iter().chain(&TOOLCHAIN_RECIPES))
@@ -468,6 +527,10 @@ pub fn files() -> [Vec<String>; 3] {
         },
         KEYS.iter().map(|(name, _)| (*name).to_owned()).collect(),
         TAGS.iter().map(|(name, _)| (*name).to_owned()).collect(),
+        COMPONENT_LISTS
+            .iter()
+            .map(|(name, _)| format!("{name}.yaml"))
+            .collect(),
     ]
 }
 

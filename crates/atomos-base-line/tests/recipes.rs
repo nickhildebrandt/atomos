@@ -68,9 +68,14 @@ fn the_line_is_its_data_files_each_a_recipe_whose_keys_it_carries() {
         listed.sort();
         listed
     };
-    let [recipes, keys, tags] = atomos_base_line::files();
+    let [recipes, keys, tags, components] = atomos_base_line::files();
     let compiled_recipes = recipes.len();
-    for (place, compiled) in [("recipes", recipes), ("keys", keys), ("tags", tags)] {
+    for (place, compiled) in [
+        ("recipes", recipes),
+        ("keys", keys),
+        ("tags", tags),
+        ("components", components),
+    ] {
         assert_eq!(compiled, listed(place), "data/{place}");
     }
     let mut configurations = Vec::new();
@@ -471,20 +476,26 @@ proptest! {
             digest[flip] ^= 1;
             let repinned = written.replacen(&pinned, &hex::encode(digest), 1);
             prop_assert_ne!(&repinned, &written);
-            let repinned = read(recipe.name.as_str(), &repinned).expect("a recipe");
+            let repinned = reread(recipe.name.as_str(), &repinned);
             prop_assert_ne!(base, key(&repinned, &BASE, &environment, &protocol));
         }
         // A switch dropped from the recipe as written, where it sets one --
-        // any but a Go build's cgo, which every Go build says.
+        // any but a Go build's cgo, which every Go build says, and a
+        // component build's `disable: everything`, which its list asks.
         let blocks: Vec<(usize, usize)> = switch_blocks(&written)
             .into_iter()
-            .filter(|&(from, _)| written.lines().nth(from) != Some("      - enable: cgo"))
+            .filter(|&(from, _)| {
+                !matches!(
+                    written.lines().nth(from),
+                    Some("      - enable: cgo" | "      - disable: everything")
+                )
+            })
             .collect();
         if !blocks.is_empty() {
             let (from, to) = blocks[drop_switch % blocks.len()];
             let lines: Vec<&str> = written.lines().collect();
             let dropped = [&lines[..from], &lines[to..]].concat().join("\n") + "\n";
-            let switched = read(recipe.name.as_str(), &dropped).expect("a recipe");
+            let switched = reread(recipe.name.as_str(), &dropped);
             prop_assert_ne!(base, key(&switched, &BASE, &environment, &protocol));
         }
         // The baseline is framed into every key as its word; with one level
@@ -516,7 +527,7 @@ proptest! {
             })
             .collect();
         prop_assert_eq!(reasoned != written, !blocks.is_empty());
-        let reasoned = read(recipe.name.as_str(), &reasoned).expect("a recipe");
+        let reasoned = reread(recipe.name.as_str(), &reasoned);
         prop_assert_eq!(base, key(&reasoned, &BASE, &environment, &protocol));
     }
 
@@ -1463,6 +1474,15 @@ fn util_linux_built_by(build: &str) -> String {
     format!("{}build:\n{build}{}", &text[..start], &text[end..])
 }
 
+/// The line's recipe `name` read again from `text`, with the line's
+/// component lists, as the line reads it.
+fn reread(name: &str, text: &str) -> Recipe {
+    let lists = atomos_base_line::component_lists().expect("the line's lists");
+    let lists: Vec<(&str, &atomos_recipe::components::ComponentList)> =
+        lists.iter().map(|(list, read)| (*list, read)).collect();
+    atomos_recipe::read_with(name, text, &lists).expect("a recipe")
+}
+
 /// The line `refused` is reported at, after it says `says`.
 fn refused_at(refused: &Refused, says: &str) -> u64 {
     assert!(
@@ -1477,7 +1497,10 @@ fn refused_at(refused: &Refused, says: &str) -> u64 {
         | Refused::Unlined(_)
         | Refused::Cyclic(_)
         | Refused::Configuration { .. }
-        | Refused::ConfigurationUnread { .. } => 0,
+        | Refused::ConfigurationUnread { .. }
+        | Refused::Unlisted { .. }
+        | Refused::ComponentList(_)
+        | Refused::Components { .. } => 0,
     }
 }
 
@@ -2228,6 +2251,7 @@ fn every_recipe_s_plan_is_its_kind_s_build_steps_alone() {
             "autotools",
             "cargo",
             "cmake",
+            "configure",
             "gn",
             "go",
             "headers",
@@ -2801,7 +2825,8 @@ fn elfutils_departs_from_the_profile_only_for_the_release_that_needs_it() {
 /// project's own signature where it signs, as `gpg --list-packets` read it
 /// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
 /// signed tag) and on 2026-12-26 (Mesa's `.sig`, elfutils', libdrm's,
-/// Wayland's, wayland-protocols'), and its announcement where it signs
+/// Wayland's, wayland-protocols'), on 2026-12-29 (FFmpeg's, libvorbis'
+/// and libvpx's), and its announcement where it signs
 /// nothing (`announced`: the commit of a lightweight tag, SPIRV's and the
 /// Vulkan loader's; the annotated tag's own date, the Vulkan headers'; the
 /// publication of Chromium's file, its `Last-Modified` read on 2026-12-29).
@@ -2833,12 +2858,19 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("brotli".to_owned(), 1_792_610_854),
             ("chromium".to_owned(), 1_797_550_856),
             ("curl".to_owned(), 1_796_798_847),
+            ("dav1d".to_owned(), 1_798_267_012),
             ("elfutils".to_owned(), 1_792_454_242),
             ("expat".to_owned(), 1_795_456_668),
+            ("ffmpeg-corpus".to_owned(), 1_795_133_900),
+            ("ffmpeg-pool".to_owned(), 1_795_133_900),
+            ("ffmpeg".to_owned(), 1_795_133_900),
             ("gmp".to_owned(), 1_690_719_513),
             ("jemalloc".to_owned(), 1_789_669_890),
             ("k3s".to_owned(), 1_796_935_379),
             ("kbd".to_owned(), 1_779_694_828),
+            ("kvazaar-main10".to_owned(), 1_758_105_707),
+            ("kvazaar".to_owned(), 1_758_105_707),
+            ("lame".to_owned(), 1_796_820_700),
             ("libbz2-rs".to_owned(), 1_797_362_862),
             ("libcap-ng".to_owned(), 1_796_143_491),
             ("libcap".to_owned(), 1_775_412_590),
@@ -2846,10 +2878,14 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("libffi".to_owned(), 1_796_390_073),
             ("libgcrypt".to_owned(), 1_796_652_645),
             ("libglvnd".to_owned(), 1_797_013_151),
+            ("libogg".to_owned(), 1_750_089_751),
             ("libpsl".to_owned(), 1_786_727_419),
             ("libseccomp".to_owned(), 1_795_206_333),
+            ("libtheora".to_owned(), 1_743_228_496),
             ("libtirpc".to_owned(), 1_789_309_279),
             ("libva".to_owned(), 1_783_498_558),
+            ("libvorbis".to_owned(), 1_593_844_377),
+            ("libvpx".to_owned(), 1_787_323_272),
             ("libxcrypt".to_owned(), 1_762_795_951),
             ("linux".to_owned(), 1_797_684_761),
             ("lz4".to_owned(), 1_794_289_748),
@@ -2857,11 +2893,14 @@ fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
             ("mesa".to_owned(), 1_797_891_068),
             ("mpfr".to_owned(), 1_742_462_545),
             ("ncurses".to_owned(), 1_767_174_573),
+            ("openh264".to_owned(), 1_792_655_395),
             ("openssl".to_owned(), 1_796_135_136),
+            ("opus".to_owned(), 1_768_341_728),
             ("pcre2".to_owned(), 1_797_328_417),
             ("spirv-headers".to_owned(), 1_795_209_277),
             ("spirv-llvm-translator".to_owned(), 1_795_700_379),
             ("spirv-tools".to_owned(), 1_795_533_365),
+            ("svt-av1".to_owned(), 1_793_604_323),
             ("systemd".to_owned(), 1_797_518_573),
             ("util-linux".to_owned(), 1_789_987_631),
             ("vulkan-headers".to_owned(), 1_797_565_990),
