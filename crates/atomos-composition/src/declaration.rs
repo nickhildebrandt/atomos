@@ -434,7 +434,7 @@ impl Resource {
                 derived.owner(&file.owner);
                 match &file.content {
                     Content::Lines(lines) => lines.iter().for_each(|line| derived.value(line)),
-                    Content::Structured { .. } | Content::Template { .. } => {}
+                    Content::Structured { .. } | Content::Template { .. } | Content::Laid(_) => {}
                     Content::Project(path) => derived.read(Read::Project(path.clone())),
                     Content::Download(name) => derived.read(Read::Pin(name.clone())),
                 }
@@ -755,6 +755,22 @@ impl Declared {
             self.provenance.canonical()
         )
     }
+}
+
+/// A resource observed in what a program action left (decision 0326 point
+/// 14, roadmap M15.95): read off the action's layer by the engine's
+/// lifting, with the action's own provenance -- the module instance that
+/// declared the command -- and never realised again. It takes part as a
+/// declaration does where a resource is judged -- its claims, one writer
+/// for every object, the expectations, the bill of materials -- and is
+/// apart from one by its type, so that nothing realises it by mistake: a
+/// file's bytes it carries by their digest alone ([`crate::resource::Content::Laid`]).
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Observed {
+    /// The resource.
+    pub resource: Resource,
+    /// The action's provenance.
+    pub provenance: Provenance,
 }
 
 /// The declarations of a machine, each once, in the catalogue's order.

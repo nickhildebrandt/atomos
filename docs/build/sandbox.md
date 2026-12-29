@@ -698,6 +698,63 @@ and of the kept tree brought up to date from it, and one over a real package ins
 or of what was installed raises a privilege and the programs that have a
 caller -- `mount`, `umount`, `unix_chkpwd` -- are there.
 
+## What an action left, lifted
+
+What a program action changed -- a project's command (roadmap M3.147),
+whose layer the upper layer above is -- is not taken into the tree as
+bytes. It is **lifted** (`atomos_engine::lifting`, roadmap M15.95,
+[decision 0326](../decisions/0326-a-project-s-build-time-commands.md)
+points 13, 14 and 18) into what the rest of atomos reasons about, in one
+pass over the layer and by one table. Every name of a file is read with
+the file's bytes -- the reader gives them to the first name alone, and a
+key under a second name of a dropped log is a key all the same:
+
+| Found in the layer | Lifted as | Then |
+| --- | --- | --- |
+| a copy-up that changed nothing -- the same content, mode, owner and attributes as below | nothing | the overlay copies up every directory above a path written |
+| logs, caches (the image's own among them), a machine's identity, Python's bytecode in a `__pycache__` stamped with a time, what `/run`, `/tmp`, `/dev`, `/proc` and `/sys` hold | nothing | dropped by its class and counted in the summary; bytecode based on its source's hash, and bytecode beside the sources, is kept; a granted secret's bytes in one still fail the action (decision 0326 point 9) |
+| a private key, a keystore, an SSH host key, a granted secret's bytes (raw, base64, hexadecimal) | -- | refused: [generated-secret](../warnings/generated-secret.md); a granted secret's bytes are looked for first, so a dropped log or a path naming the build machine that holds them fails as the secret |
+| a path naming the build machine's kernel release, but for the image's own kernel | -- | refused: [build-host-leaked](../warnings/build-host-leaked.md) |
+| cron's tables and periodic directories, init scripts and their run-level links, `/etc/rc.local` | -- | held, not kept: [cron-or-init-script](../warnings/cron-or-init-script.md) |
+| an activation point or a trust anchor of the closed list | `File` or `Link`, as anything else below | held until acknowledged for its path and bytes -- a link's for its target and the bytes of the file it leads to, the layer's or the tree's, and refused where it leads to no file, or through a link --: [activation-point-laid](../warnings/activation-point-laid.md), and laid only as anything else is -- within the claim, by an owner the accounts know; a kernel parameter naming a program the kernel runs as root (`core_pattern`, `modprobe`, `poweroff_cmd`, `hotplug`, by a glob over them too) and the service manager's own configuration, which have typed forms, refused, the refusal saying how a project declares what it meant |
+| dpkg's database, apt's sources and keyrings | -- | refused: an action never installs a package |
+| a link that starts, names or masks a unit | -- | taken back (Q-398): [enablement-taken-back](../warnings/enablement-taken-back.md) |
+| `/etc/passwd` and `/etc/group` changed | each account and group made or changed, a contribution to the accounts' aggregate, its identifier the owner's to give | each taken away a claim on it; the shadow files and the tools' backups are the accounts' owner's to write |
+| a unit, a unit's, a daemon's or a udev link's drop-in -- in `/etc`, `/usr/local/lib` or `/usr/lib` | `Unit`, `DropIn` | rendered again by the unit writer; a program run, a directory of `ExecSearchPath=` or a library of `Environment=` in a place a booted machine writes refused, however spelt or quoted |
+| `sysctl.d`, `modules-load.d`, `modprobe.d`'s `options` and `blacklist`, `tmpfiles.d`'s `d` lines -- each in `/etc`, `/usr/local/lib` or `/usr/lib` | `Sysctl`, `KernelModule`, `Tmpfiles` | rendered again by their writers; a directory made at boot every account may write held: [world-writable-laid](../warnings/world-writable-laid.md); a file there not in its kind's form, or a link where such a file or its directory lives, refused |
+| anything else, within what the action claims (or anywhere, granted the tree) | `File` (its bytes by digest), `Directory`, `Link`, owned by name -- a link too | kept as laid; a path every account may write held: [world-writable-laid](../warnings/world-writable-laid.md); outside the claim, an owner no account is, a link at or above a place of the closed list or back out of a name by `..`, or a link, a search path, the loader's search path or a user's unit reaching into `/var`, `/home`, `/srv`, `/tmp`, `/run` or a pool -- by a specifier of systemd's too --, refused: [landed-out-of-place](../warnings/landed-out-of-place.md), [owner-not-allocated](../warnings/owner-not-allocated.md) |
+| a whiteout of a path the tree held | a claim on the path | nothing is deleted at random (Q-519); outside what the action claims, refused like bytes laid there, naming the path and the command: [landed-out-of-place](../warnings/landed-out-of-place.md); of what the package step owns, refused; of what the image never keeps, nothing |
+
+Every resource lifted carries the action's provenance and is an observed
+one (`atomos_composition::Observed`): it takes part in claims, one writer,
+the expectations and the bill of materials as a declaration does, and is
+never realised again. Every refusal is said at once, with what was found
+beside it, and what was lifted is
+said in one line -- `made 1 account, 2 units and 41 files under
+/opt/example; took back 1 enablement; dropped 3 logs` -- the action's entry
+in the build record and the risk analysis.
+
+The closed list is `atomos_engine::lifting::places::Point`, kept there
+alone: systemd's generators, a drop-in for every unit of a type
+(`service.d/`), systemd-tmpfiles' configuration beyond a directory made, a
+udev rule that runs a program or starts a unit (`RUN`, `PROGRAM`,
+`IMPORT{program}`, each of which runs one, udev(7), the units
+`SYSTEMD_WANTS` names, systemd.device(5), and `IMPORT{file}`, whose file
+may name them), modprobe's `install` and `remove` (both run a
+command, modprobe.d(5)), a bus's activation files, the kernel parameters
+that name a program the kernel runs as root (`core_pattern`, `modprobe`,
+`poweroff_cmd`, `hotplug`), the service manager's own configuration
+(`system.conf`, `user.conf` and their drop-ins, whose
+`DefaultEnvironment=` reaches every service), the binary formats of
+binfmt.d(5), the loader's preload list and search path, PAM, the name service switch with
+its modules, sudo's configuration, polkit's actions and rules, the stores
+of trusted certificate authorities, and dpkg's and apt's configuration
+(decision 0326 point 13, amended 2026-12-29). Lifting reads a command's
+layer; a recipe's outputs pass the same classifier with M24.3.
+Set-user-ID and set-group-ID bits and file capabilities never reach the
+layer lifting reads: the reader takes them off, path by path
+([no privilege raised](#no-privilege-raised)).
+
 ## It takes its tree away again, killed or not
 
 The tree is kept from one run to the next, and when the build ends the sandbox
