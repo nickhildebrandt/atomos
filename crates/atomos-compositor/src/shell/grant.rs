@@ -115,6 +115,15 @@ fn granted_by(served: Served) -> Vec<HandedRole> {
     }
 }
 
+/// Whether a compositor that serves `served` grants `role` to a unit: the
+/// one fact by which the session knows what it has -- the lock role's unit
+/// among a desktop's parts is what makes the session lock itself
+/// (`session::locking`).
+#[must_use]
+pub fn grants(served: Served, role: HandedRole) -> bool {
+    granted_by(served).contains(&role)
+}
+
 /// The role whose unit `placement` is, where it is directly in user
 /// `uid`'s session slice and the role is one a compositor that serves
 /// `served` grants: a total function of the unit's name, and never the
@@ -249,7 +258,7 @@ mod tests {
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{GREETER_ALONE, HandedRole, Served, access, role_of, unit_of};
+    use super::{GREETER_ALONE, HandedRole, Served, access, grants, role_of, unit_of};
 
     fn placed(slices: &[&str], unit: &str) -> Placement {
         Placement {
@@ -330,6 +339,28 @@ mod tests {
             HandedRole::InputMethod,
         ] {
             assert_eq!(unit_of(role), None, "{role:?}");
+        }
+    }
+
+    /// Verifies: R22.34. Technique: partition. Oracle: specification.
+    ///
+    /// What a compositor grants is what a unit is granted by it: a
+    /// desktop's, each of the shell's parts and the clipboard history; a
+    /// greeter's, the greeter alone; the lock no compositor's yet, until
+    /// the lock screen's unit has it (roadmap M22.109).
+    #[test]
+    fn a_compositor_grants_the_roles_its_units_are_granted_by_it() {
+        for (role, desktop, greeter) in [
+            (HandedRole::Panel, true, false),
+            (HandedRole::Overview, true, false),
+            (HandedRole::Switcher, true, false),
+            (HandedRole::CloseDialog, true, false),
+            (HandedRole::ClipboardHistory, true, false),
+            (HandedRole::Greeter, false, true),
+            (HandedRole::Lock, false, false),
+        ] {
+            assert_eq!(grants(Served::Desktop, role), desktop, "{role:?}");
+            assert_eq!(grants(Served::Greeter, role), greeter, "{role:?}");
         }
     }
 

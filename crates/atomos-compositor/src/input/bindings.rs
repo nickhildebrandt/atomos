@@ -21,6 +21,7 @@
 //! | Super+Page Down, Super+Alt+Right, Ctrl+Alt+Right | the workspace to the right | `switch-to-workspace-right` |
 //! | Super+Home, Super+End | the first workspace, the last | `switch-to-workspace-1`, `-last` |
 //! | each of these with Shift | move the window there, and follow it | `move-to-workspace-*` |
+//! | Super+L | lock the screen | `screensaver` (the media keys') |
 //!
 //! The switchers' keys with Shift go the other way. The Super key pressed
 //! and let go alone opens or leaves the activities overview (`overlay-key`);
@@ -73,6 +74,8 @@ pub enum Action {
     },
     /// Switches to the virtual terminal of this number.
     SwitchToTerminal(u32),
+    /// Locks the screen: the session's own lock (`session::locking`).
+    Lock,
     /// Acts on the focused window.
     Window(WindowAction),
     /// Shows a workspace; with `carry`, the focused window is moved there
@@ -169,6 +172,10 @@ pub fn binding(code: u32, symbol: Keysym, held: Held) -> Option<Action> {
         && (xkb::keysyms::KEY_F1..=xkb::keysyms::KEY_F12).contains(&raw)
     {
         return Some(Action::SwitchToTerminal(raw - xkb::keysyms::KEY_F1 + 1));
+    }
+    let super_alone = held.logo && !held.alt && !held.control && !held.shift;
+    if super_alone && raw == xkb::keysyms::KEY_l {
+        return Some(Action::Lock);
     }
     window_binding(raw, held).or_else(|| workspace_binding(raw, held))
 }
@@ -361,6 +368,31 @@ mod tests {
         };
         assert_eq!(binding(0, symbol(xkb::keysyms::KEY_Up), control), None);
         assert_eq!(binding(0, symbol(xkb::keysyms::KEY_a), SUPER), None);
+    }
+
+    /// Verifies: R22.36. Technique: partition. Oracle: specification.
+    ///
+    /// Super+L locks, as gnome-settings-daemon's `screensaver` key binds
+    /// it; L with any other modifier, or alone, is the client's.
+    #[test]
+    fn super_l_locks_the_screen() {
+        let l = symbol(xkb::keysyms::KEY_l);
+        assert_eq!(binding(38, l, SUPER), Some(Action::Lock));
+        for held in [
+            Held::default(),
+            ALT,
+            Held {
+                shift: true,
+                ..SUPER
+            },
+            Held {
+                control: true,
+                ..SUPER
+            },
+            Held { alt: true, ..SUPER },
+        ] {
+            assert_eq!(binding(38, l, held), None, "{held:?}");
+        }
     }
 
     #[test]

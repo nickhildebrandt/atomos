@@ -276,6 +276,19 @@ impl LogindStandIn {
         self.logind.change(|state| state.sessions[0].foreign = true);
     }
 
+    /// A sleep begun, its word not yet said: an inhibitor of sleep is
+    /// refused from now on, as logind refuses one while a sleep runs, before
+    /// the compositor reads `PrepareForSleep(true)`.
+    pub(crate) fn sleep_unsaid(&self) {
+        self.logind.change(|state| state.sleeping = true);
+    }
+
+    /// Whether logind holds the session locked: the last `LockedHint` it
+    /// took.
+    pub(crate) fn locked_hint(&self) -> bool {
+        self.logind.state().sessions[0].locked_hint
+    }
+
     /// How many inhibitors were handed out, and how many of them the
     /// compositor still holds.
     pub(crate) fn inhibitors(&self) -> (usize, usize) {

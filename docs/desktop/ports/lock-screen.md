@@ -16,12 +16,25 @@ this page is the record of what was planned.
 
 **What exists.** The first slice built the compositor's side of logind
 (`logind.rs`: the lock, the unlock and sleep read, the inhibitor, the
-hint) and the policy of when to lock and unlock (`screen_lock`). Every
-other part named below -- the session lock of M22.5 (`desktop::lock`),
-the session acting on the policy, the lock screen
-(`atomos-shell-model::lock`, `atomos-shell`'s `lock_screen`, `login` and
-`session_lock`) and their tests -- comes with the integration, roadmap
-M22.109, and is not yet in the repository.
+hint) and the policy of when to lock and unlock (`screen_lock`); the
+session lock of M22.5 (`desktop::lock`) holds the protocol's side. The
+compositor's half of the integration (roadmap M22.109, the block
+lockwiring, 2026-12-29) has the session carry out the policy's acts
+(`session::locking`): it locks itself on logind's `Lock`, before sleep
+and on Super+L, holds the `delay` inhibitor and tells `LockedHint` only
+once a lock frame was presented on every output, and says and refuses
+logind's `Unlock`; it does so only in a session that grants the lock
+role (`shell::grant::grants`), which no image does until the lock
+screen's unit has the role -- the block lockclient1, in the train that
+also carries the unlock (10-loginforms) and the views (uilockview,
+uipromptview) -- so that until then the lock engages in tests alone.
+A lock client's lock is held by the session as its own as well, and its
+client's unlock ends its own lock alone; where the person is
+authenticated while a lock client's lock still holds the screen, the
+session waits for that lock to let go -- locked, and logind told so --
+and unlocks then (rules R22.36 as amended 2026-12-29). Still to come with
+them: the lock screen itself, a program of
+its own crate, and the unlock through the protected dialog.
 
 ## 1. Architecture
 
@@ -31,8 +44,8 @@ what each part may know and do:
 
 | Part | Where | What it does |
 |---|---|---|
-| The lock itself | `atomos-compositor`: `desktop::lock` (the protocol, M22.5; to come) and `screen_lock` (when, and what logind is told) | engages at once on logind's `Lock`, before sleep and on Super+L; draws nothing of the session and gives it no input while locked; tells logind `LockedHint`; holds the sleep inhibitor until a lock frame flipped |
-| The lock screen | `atomos-shell lock`, a shell component (`atomos-shell-model::lock`, `atomos-shell`'s `lock_screen`; with M22.109) | the clock, the prompt, the conversation with the login daemon; unlocks through `ext_session_lock_v1` once the daemon said yes |
+| The lock itself | `atomos-compositor`: `desktop::lock` (the protocol, M22.5, and the session's own hold), `screen_lock` (when, and what logind is told) and `session::locking` (its acts carried out) | engages at once on logind's `Lock`, before sleep and on Super+L; draws nothing of the session and gives it no input while locked; tells logind `LockedHint`; holds the sleep inhibitor until a lock frame flipped; unlocks once the person was authenticated and no lock client's lock holds it |
+| The lock screen | `atomos-shell lock`, a shell component (`atomos-shell-model::lock`, `atomos-shell`'s `lock_screen`; with M22.109) | the clock, the prompt, the conversation with the login daemon; unlocks its own lock through `ext_session_lock_v1` once the daemon said yes; the screen unlocks once the compositor's own hold has ended too (R22.36) |
 | The password's check | `atomos-login`, the login daemon (M22.16) | PAM, the lockout; answers only the leader of the person's desktop session -- the compositor, judged by its pidfd -- which connects and hands the connected socket to the lock screen it starts, as it hands its Wayland socket (SE-17); a lock screen that connects itself is closed unanswered |
 
 The lock screen knows nothing of the desktop: its role is to see the
@@ -103,14 +116,18 @@ serves on the daemon's own connection alone (M22.71).
   authenticated by the daemon's first answer: the first key unlocks.
 - **Unlocking.** Only the daemon's word that the person is authenticated,
   for the conversation under way, unlocks; the lock screen then calls
-  `unlock_and_destroy` and ends.
+  `unlock_and_destroy` and ends. *Amended 2026-12-29 (R22.36):* the word
+  is given through the protected dialog, on which the compositor ends its
+  own hold of the lock (`Session::person_authenticated`); the lock
+  screen's `unlock_and_destroy` ends its own lock alone, and the screen
+  unlocks once neither holds it.
 
 ## 4. Improvements
 
 | # | Kind | Upstream | Here |
 |---|---|---|---|
 | F1 | fix | the sleep inhibitor goes when the shield's fade ends in the scene (`_setActive`, after `_lockScreenShown`), not when a frame without the session is on the screen, so a machine may sleep, and wake, showing the session (CVE-2016-1000002's class); `LockedHint` is set at once in `lock()` (`_setLocked`), before any frame of the lock is drawn: a false "locked" | both wait for the page flip of a frame drawn since the lock engaged on every lit output, or for nothing when no output is lit (SE-20, SE-22) |
-| F2 | fix | logind's `Unlock` unlocks the screen (`screenShield.js:149`); logind lets every process of the session's person call `UnlockSession` without polkit, so any of them unlocks without the password | said and refused; only the lock screen unlocks, after the daemon's yes (R22.36) |
+| F2 | fix | logind's `Unlock` unlocks the screen (`screenShield.js:149`); logind lets every process of the session's person call `UnlockSession` without polkit, so any of them unlocks without the password | said and refused; only the daemon's word through the protected dialog unlocks (R22.36) |
 | F3 | fix | the lock is raised by gnome-shell's JavaScript, whose garbage collector pauses for up to 200 ms; a sleep waits for it; 48.7 does not lock at all when an app holds a grab ("Unable to lock", dropped in `main`) | the compositor engages the lock itself; a sleep waits for one frame, not for a program to start (R22.48: 200 ms) |
 | F4 | fix | the entry keeps its text across some turns of the conversation | emptied on every turn: a failure, a second question, a turn to the clock, an unlock (SE-24) |
 | F5 | fix | a verdict that arrives after a cancel is taken | let go: each reply belongs to the conversation it was asked in |
@@ -154,6 +171,8 @@ The tests of the integration (M22.109), with the code they test:
 | model `lock` property test | 1 | only the daemon unlocks, and every turn empties the entry |
 | shell `login` unit tests | 5 | the requests' wire form; a step read, and one of another shape; the daemon's errors; a connection closed unanswered, and the next one |
 | compositor lock tests | L1, L4, L5, L7, L12 | as above |
+| compositor `tests/screen_lock.rs` (built 2026-12-29) | 14, and 1 property (12 cases of up to 7 steps) | L12: logind's `Lock` locks, the hint and the inhibitor's release only after a lock frame; L7: a sleep locks within 200 ms of the session's time and waits for the frame; Super+L; logind's `Unlock` said and refused; an unlock during a sleep, and one as a sleep begins unread; a session started as a sleep runs; an inhibitor and a hint logind refuses; a session away from the front; a session come back locked holds the lock as its own, an authentication waiting for a lock client's lock; a lock client's lock held by the session until the person is authenticated, and a sleep that gives a waiting authentication up; a session without a seat locks and unlocks; only a session granting the lock role locks, a kiosk's and a greeter's made so after their lock was kept giving it up, and each other says once why it is not locked; the property: no frame from the sleep on shows a window until an unlock after the wake |
+| compositor `tests/heads.rs` (built 2026-12-29) | 1 | L7 on two monitors: sleep let go and the hint told only once the second monitor's lock frame flipped, the first answering a hidden window's frames meanwhile |
 
 ## 6. Settings schema and command line
 
