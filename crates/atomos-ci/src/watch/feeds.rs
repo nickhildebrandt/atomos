@@ -259,6 +259,21 @@ pub struct Advisory {
     pub summary: String,
     /// Whether GitHub withdrew it.
     pub withdrawn: bool,
+    /// What it says is vulnerable, a package each, as GitHub wrote it.
+    pub affected: Vec<Affected>,
+}
+
+/// What an advisory says of one package: the versions vulnerable and the
+/// versions that fix it, each as GitHub wrote it, where it wrote one.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Deserialize)]
+pub struct Affected {
+    /// The versions vulnerable, as constraints a comma joins (`>= 3.0, <
+    /// 3.7.2`).
+    #[serde(default, rename = "vulnerable_version_range")]
+    pub range: Option<String>,
+    /// The versions that fix it.
+    #[serde(default, rename = "patched_versions")]
+    pub patched: Option<String>,
 }
 
 /// An advisory of GitHub's answer, the fields the watch reads of it.
@@ -272,6 +287,8 @@ struct Served {
     published_at: Option<String>,
     #[serde(default)]
     withdrawn_at: Option<String>,
+    #[serde(default)]
+    vulnerabilities: Option<Vec<Affected>>,
 }
 
 /// The advisories in `bytes`, GitHub's answer to "list repository security
@@ -303,6 +320,7 @@ pub fn advisories(bytes: &[u8]) -> Result<Vec<Advisory>, Unreadable> {
             // A line of the items file: what GitHub wrote, on one line.
             summary: one.summary.split_whitespace().collect::<Vec<_>>().join(" "),
             withdrawn: one.withdrawn_at.is_some(),
+            affected: one.vulnerabilities.unwrap_or_default(),
         });
     }
     Ok(read)
@@ -364,8 +382,8 @@ mod tests {
     use jiff::civil::date;
 
     use super::{
-        Advisory, Commit, Entry, MAX_FEED, Tag, Unreadable, advisories, commits, index, is_commit,
-        is_ghsa, tags,
+        Advisory, Affected, Commit, Entry, MAX_FEED, Tag, Unreadable, advisories, commits, index,
+        is_commit, is_ghsa, tags,
     };
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
@@ -540,7 +558,9 @@ mod tests {
         let served = br#"[
             {"ghsa_id": "GHSA-ab12-cd34-ef56", "cve_id": null, "summary": "Command injection\n in  a completion",
              "severity": "high", "published_at": "2026-12-27T10:00:00Z", "withdrawn_at": null,
-             "vulnerabilities": [{"package": {"ecosystem": "other", "name": "fish"}}]},
+             "vulnerabilities": [{"package": {"ecosystem": "other", "name": "fish"},
+                                  "vulnerable_version_range": ">= 4.0.0, < 4.10.1",
+                                  "patched_versions": "4.10.1", "vulnerable_functions": []}]},
             {"ghsa_id": "GHSA-0000-1111-2222", "summary": "gone", "severity": "low",
              "published_at": "2026-12-01T00:00:00Z", "withdrawn_at": "2026-12-02T00:00:00Z"},
             {"ghsa_id": "GHSA-zz99-yy88-xx77", "published_at": "2026-12-28T23:59:59Z"}
@@ -554,6 +574,10 @@ mod tests {
                     severity: Some("high".to_owned()),
                     summary: "Command injection in a completion".to_owned(),
                     withdrawn: false,
+                    affected: vec![Affected {
+                        range: Some(">= 4.0.0, < 4.10.1".to_owned()),
+                        patched: Some("4.10.1".to_owned()),
+                    }],
                 },
                 Advisory {
                     id: "GHSA-0000-1111-2222".to_owned(),
@@ -561,6 +585,7 @@ mod tests {
                     severity: Some("low".to_owned()),
                     summary: "gone".to_owned(),
                     withdrawn: true,
+                    affected: Vec::new(),
                 },
                 Advisory {
                     id: "GHSA-zz99-yy88-xx77".to_owned(),
@@ -568,6 +593,7 @@ mod tests {
                     severity: None,
                     summary: String::new(),
                     withdrawn: false,
+                    affected: Vec::new(),
                 },
             ])
         );

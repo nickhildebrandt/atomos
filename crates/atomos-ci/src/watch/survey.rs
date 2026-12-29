@@ -75,6 +75,10 @@ pub struct Watched {
     /// Of generated code, the commands `ci/generated.tsv` names for the
     /// crates' files: what generates them anew.
     pub generators: Vec<String>,
+    /// Of code that follows a Git commit, the release its manifest names
+    /// as published nearest below it (`published`), which its advisories
+    /// are judged from.
+    pub published: Option<String>,
 }
 
 impl Watched {
@@ -1209,6 +1213,7 @@ mod tests {
                 .collect(),
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
+            published: None,
         }
     }
 
@@ -1778,6 +1783,7 @@ mod tests {
                 .collect(),
             units: units.iter().map(|unit| (*unit).to_owned()).collect(),
             generators: Vec::new(),
+            published: None,
         }
     }
 
