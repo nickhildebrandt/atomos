@@ -315,6 +315,13 @@ method	atomos_syscall::net::sendmsg_to	crates/atomos-journal/src/notify.rs,crate
 method	std::os::unix::net::UnixDatagram::connect	ci/datagram-senders.tsv:path	everywhere	a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)
 method	std::os::unix::net::UnixDatagram::connect_addr	ci/datagram-senders.tsv:path	everywhere	a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a socket connected to send its datagrams there, or a datagram sent by the system call itself, is a row of ci/datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)
 method	atomos_syscall::net::sendto	ci/raw-datagram-senders.tsv:path	where-depended	a datagram to a named socket of the machine -- the service manager's readiness and its watchdog's beats among them -- is sent by atomos-journal's notify module; a sender by the system call itself is a row of ci/raw-datagram-senders.tsv with why (ci/technologies.tsv: service readiness and the watchdog)
+# CONTRIBUTING.md §3's clause on the Console's host-spawn service: the
+# service manager starts a transient unit -- a program the image did not
+# install as a unit -- for the person's shell alone, from the host service's
+# shell.rs, through the client's one typed call (C-PROCESS-3); the client's
+# recorded tests ask it of a real manager. The method's name itself is an
+# owned spelling of the client's (ci/technologies.tsv, C-SPELLINGS-1).
+method	atomos_systemd_client::manager::start_transient_unit	crates/atomos-console-host/src/shell.rs,crates/atomos-systemd-client/tests/recorded.rs	where-depended	a transient unit is the person's shell alone, started by the Console's host service (CONTRIBUTING.md §3, C-PROCESS-3); this row replaces C-PROCESS-3's own scan, which allowed the call in these two files alone, and grants nothing new (the coordinator, 2027-01-01) (ci/technologies.tsv: the service manager's methods)
 # §5d rule 38: a socket given a timeout is read through
 # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
 # never by hand. The one module and the sockets it cannot take say why
