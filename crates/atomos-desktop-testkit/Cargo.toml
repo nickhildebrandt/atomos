@@ -52,6 +52,9 @@ atomos-gettext = { workspace = true }
 # tests' process says anything, and each entry kept in the journal's own
 # recording for a test to wait for (decision 0256).
 atomos-journal = { workspace = true }
+# The process's one display, made where a desktop test program starts, and
+# its run answered through it as every test program's (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).

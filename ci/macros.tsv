@@ -58,7 +58,6 @@ crates/atomos-objects/src/name.rs	1	repetition: text() and Display for each vali
 crates/atomos-objects/src/serial.rs	1	repetition: serde's Serialize and Deserialize for each validated text of the vocabulary, written as its text and read by its own read
 crates/atomos-openssl/src/raw/foreign.rs	3	repetition: an OpenSSL type's owner and borrowed form, declared alike for each type -- plain, borrowed only, and with a type parameter (adopted from rust-openssl and foreign-types, decision 0261)
 crates/atomos-openssl/src/raw/macros.rs	6	repetition: the DER and PEM readers and writers, one body for each type over its own OpenSSL function (adopted from rust-openssl, decision 0261)
-crates/atomos-output/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-quic/src/frame/mod.rs	1	repetition: each frame type of RFC 9000 section 19 written once, its constant and its name made from the one list
 crates/atomos-quic/src/transport_error.rs	1	repetition: each transport error code of RFC 9000 section 20 written once, its constant, constructor, name and description made from the one list
 crates/atomos-status/src/table.rs	1	repetition: each row of the table of items a static of its own and every one of them in ALL, written once so that no row can be missing from either
