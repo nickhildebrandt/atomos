@@ -112,13 +112,18 @@ pub(crate) trait Units {
     /// Why it was not asked.
     fn stopped(&mut self, unit: &str) -> Result<bool, String>;
 
-    /// What the run `invocation` of a unit said at the journal's error
-    /// level or above, a message each.
+    /// What `unit` said after `cursor` ([`Units::cursor`]) at the journal's
+    /// error level or above, a message each -- its run started after the
+    /// cursor: its own lines, systemd's about it, and the lines of no unit
+    /// that may be its own (`journal::said_since`), never read by the run's
+    /// invocation, which a stream journald takes up once the run has ended
+    /// does not carry (measurement 0523), and a line of another user's program that ended may lack
+    /// with its unit (decision 0256 §1).
     ///
     /// # Errors
     ///
     /// Why the journal was not read.
-    fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String>;
+    fn erred(&mut self, unit: &str, cursor: &str) -> Result<Vec<String>, String>;
 
     /// The runs of the cards' units from now on refused by the kernel
     /// where `refused` -- the pin of a card's link refused, the links'
@@ -212,20 +217,6 @@ impl Held {
                 )
             })
     }
-}
-
-/// The cursor `journalctl --show-cursor` `printed`, after the journal's
-/// lines, to read the journal after.
-///
-/// # Errors
-///
-/// None printed.
-pub(crate) fn cursor_in(printed: &str) -> Result<String, String> {
-    printed
-        .lines()
-        .find_map(|line| line.strip_prefix("-- cursor: "))
-        .map(str::to_owned)
-        .ok_or_else(|| "the journal said no cursor".to_owned())
 }
 
 /// The unit of the machine's own a process runs in, as the one reader of
@@ -356,7 +347,7 @@ pub(crate) fn answered(checked: Result<String, String>) -> crate::answer::Answer
 pub(crate) mod tests {
     use std::collections::BTreeMap;
 
-    use super::{Held, Units, answered, cursor_in, kea_of, machine_s_unit, undisturbed, within};
+    use super::{Held, Units, answered, kea_of, machine_s_unit, undisturbed, within};
     use crate::answer::Answer;
     use stand::{AT_ONCE, Looks, Machine, PATIENT};
 
@@ -443,7 +434,9 @@ pub(crate) mod tests {
             /// The units stopped, a look at a time: stopped where none is
             /// given.
             pub(crate) stopped: BTreeMap<String, Looks<Result<bool, String>>>,
-            /// What each run said at the error level, by its invocation.
+            /// What each unit said at the error level after a cursor, by
+            /// `<unit> after <cursor>`, a cursor as [`Units::cursor`] hands it
+            /// out.
             pub(crate) erred: BTreeMap<String, Result<Vec<String>, String>>,
             /// The processes of the machine's own units of atomos's.
             pub(crate) processes: Option<Result<Vec<Process>, String>>,
@@ -453,6 +446,10 @@ pub(crate) mod tests {
             /// What was looked for in a Kea's journal, as `<network>:
             /// <needle>`.
             pub(crate) looked: Vec<String>,
+            /// The cursors handed out, each `s=<n>`: the journal's end after
+            /// the `n` acts asked before it, so that a read after it says
+            /// which acts it follows.
+            pub(crate) cursors: Vec<String>,
         }
 
         impl Units for Machine {
@@ -507,9 +504,9 @@ pub(crate) mod tests {
                     .unwrap_or(Ok(true))
             }
 
-            fn erred(&mut self, invocation: &str) -> Result<Vec<String>, String> {
+            fn erred(&mut self, unit: &str, cursor: &str) -> Result<Vec<String>, String> {
                 self.erred
-                    .get(invocation)
+                    .get(&format!("{unit} after {cursor}"))
                     .cloned()
                     .unwrap_or_else(|| Ok(Vec::new()))
             }
@@ -547,11 +544,16 @@ pub(crate) mod tests {
                 if self.refusing == Some("cursor") {
                     return Err("no journal".to_owned());
                 }
-                Ok("here".to_owned())
+                let cursor = format!("s={}", self.asked.len());
+                self.cursors.push(cursor.clone());
+                Ok(cursor)
             }
 
             fn logged(&mut self, network: &str, after: &str, needle: &str) -> Result<bool, String> {
-                assert_eq!(after, "here", "the cursor the stand-in gave");
+                assert!(
+                    self.cursors.iter().any(|cursor| cursor == after),
+                    "{after}: no cursor the stand-in gave"
+                );
                 self.looked.push(format!("{network}: {needle}"));
                 self.logs.next().unwrap_or(Ok(true))
             }
@@ -641,7 +643,8 @@ pub(crate) mod tests {
         assert_eq!(machine.said(), Ok(Vec::new()));
         assert_eq!(machine.active_since("x.service"), Ok(None));
         assert_eq!(machine.ended("x.service"), Ok(None));
-        assert_eq!(machine.erred("a"), Ok(Vec::new()));
+        assert_eq!(machine.cursor(), Ok("s=0".to_owned()));
+        assert_eq!(machine.erred("x.service", "s=0"), Ok(Vec::new()));
         assert_eq!(machine.stopped("x.service"), Ok(true));
         assert_eq!(machine.refusing(false), Ok(()));
         assert_eq!(machine.asked, ["accept"]);
@@ -726,18 +729,5 @@ pub(crate) mod tests {
             Held::at("lan", 67).expect_err("no address"),
             "lan is no address"
         );
-    }
-
-    #[test]
-    fn the_cursor_is_the_line_journalctl_prints_after_the_journal_s() {
-        assert_eq!(
-            cursor_in("-- cursor: s=1a;i=2b\n").as_deref(),
-            Ok("s=1a;i=2b")
-        );
-        assert_eq!(
-            cursor_in("Dec 24 a line\n-- cursor: s=3\n").as_deref(),
-            Ok("s=3")
-        );
-        assert_eq!(cursor_in(""), Err("the journal said no cursor".to_owned()));
     }
 }

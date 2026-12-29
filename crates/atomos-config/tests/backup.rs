@@ -620,10 +620,24 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
             asked = at.join("asked").display(),
         );
         atomos_testkit::executable::write(at.join("systemctl"), fake, 0o755);
+        // The test daemon's cursor, taken before the start: recorded, and a
+        // cursor answered.
+        let daemon = format!(
+            "#!/bin/sh\n\
+             echo \"testd $*\" >> {asked}\n\
+             echo 's=1;i=2'\n",
+            asked = at.join("asked").display(),
+        );
+        atomos_testkit::executable::write(at.join("atomos-testd"), daemon, 0o755);
         let out = atomos_testkit::run::command("/bin/sh")
             .args([
                 "-c",
-                &argv[2].replace("/run/", &format!("{}/run/", at.display())),
+                &argv[2]
+                    .replace("/run/", &format!("{}/run/", at.display()))
+                    .replace(
+                        atomos_config::expectations::reading::TESTD,
+                        &at.join("atomos-testd").display().to_string(),
+                    ),
             ])
             .env(
                 "PATH",
@@ -636,10 +650,17 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
             .output()
             .expect("sh runs");
         let asked = std::fs::read_to_string(at.join("asked")).unwrap_or_default();
+        // A reset is asked only once the journal's cursor was taken, so that
+        // the run's lines are read after it.
+        let reset = asked
+            .split_once("testd journal-cursor\n")
+            .is_some_and(|(_, after)| {
+                after.contains("reset-failed atomos-backup-pull-files.service")
+            });
         (
             out.status.success(),
             String::from_utf8_lossy(&out.stderr).into_owned(),
-            asked.contains("reset-failed atomos-backup-pull-files.service"),
+            reset,
             at.join("run/atomos-pulled-files").exists(),
         )
     };

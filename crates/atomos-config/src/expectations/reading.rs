@@ -130,6 +130,37 @@ pub fn cursor() -> String {
     format!("{TESTD} journal-cursor")
 }
 
+/// journalctl's matches of what the processes of `unit` said after the
+/// cursor a script took before it started the unit, in its variable
+/// `cursor` (`cursor=$(...)`, [`cursor`]): a run's lines, however late
+/// journald reads them from its stream, and none of a run before.
+///
+/// Never the run's invocation (`_SYSTEMD_INVOCATION_ID=`): a program writes
+/// its last lines on its stream as it ends, and a stream journald takes up
+/// only once the run has ended carries its unit and no invocation, or the
+/// next run's ([measurement 0523], decision 0256 §1; the repository's rule
+/// C-JOURNAL-1); what a stream taken up while the run lasted carries after
+/// it ended was not measured. A program that says its lines by datagram is read by its
+/// identifier instead, which comes with the datagram: its unit journald
+/// reads from the sender's `/proc`, which a process that has ended no
+/// longer has.
+///
+/// The unit of a stream is sure for a unit run as root, whose stream's
+/// header names it; for another user's, journald reads it from the sender's
+/// `/proc` at the stream's first line, and 2 and 12 lines of 1000 came
+/// without it ([measurement 0431]). No match of journalctl's asks for a line
+/// of no unit, and the identifier as an alternative would take another
+/// run's lines of the same program and user; the test daemon's
+/// `journal::said_since` weighs those lines, and roadmap M0.206 makes a
+/// program wait until journald has its lines.
+///
+/// [measurement 0523]: ../../../../docs/measurements/0523-a-run-s-invocation-once-it-has-ended.md
+/// [measurement 0431]: ../../../../docs/measurements/0431-a-short-program-s-lines-and-their-unit.md
+#[must_use]
+pub fn run_of(unit: &str) -> String {
+    format!("_SYSTEMD_UNIT={unit} --after-cursor=\"$cursor\"")
+}
+
 #[cfg(test)]
 mod tests {
     use super::reads_the_journal;
@@ -138,7 +169,7 @@ mod tests {
     fn a_script_that_runs_journalctl_to_read_is_found_however_it_names_it() {
         for script in [
             "journalctl --boot --unit=unbound.service | grep -qF 'rpz: applied'",
-            "said=$(journalctl --quiet --output=cat \"_SYSTEMD_INVOCATION_ID=$run\")",
+            "said=$(journalctl --quiet --output=cat _SYSTEMD_UNIT=x.service --after-cursor=\"$c\")",
             "/usr/bin/journalctl -b -o cat",
             "echo x | systemd-cat -t claim && journalctl --sync && journalctl --boot | grep x",
             "{ journalctl -b; }",

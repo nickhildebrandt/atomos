@@ -80,7 +80,12 @@ fn seen(unit: &str, record: &Path, asking: &Asking<'_>) -> Answer {
             .as_deref()
             .map_err(Clone::clone)
             .and_then(|cursor| {
-                crate::journal::said_since(asking.journal, unit, cursor, crate::answer::PATIENCE)
+                crate::journal::said_since(
+                    asking.journal,
+                    unit,
+                    (cursor, None),
+                    crate::answer::PATIENCE,
+                )
             })
             .map_or_else(
                 |why| format!("its journal was not read: {why}"),
