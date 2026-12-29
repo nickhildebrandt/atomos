@@ -24,6 +24,10 @@ atomos-json = { workspace = true }
 # A refused node named by its Normalized Path (RFC 9535), as atomos names
 # a node of a JSON document everywhere (decision 0288).
 atomos-jsonpath = { workspace = true }
+# A link's address and an authority found in text read by the one reader of
+# URI references and of an authority (RFC 3986), the project's hosts judged
+# on top.
+atomos-uri = { workspace = true }
 # A uid's digits, the workspace's one writer of hexadecimal (decision 0053).
 hex = { workspace = true }
 # The typed files written by derive, and a dashboard file read into a tree

@@ -36,6 +36,9 @@ atomos-packet = { workspace = true }
 # The Public Suffix List's one reader, whose suffixes a lease refuses as
 # search domains (roadmap M21.8).
 atomos-publicsuffix = { workspace = true }
+# The captive portal's API read by the one reader of URI references (RFC
+# 3986).
+atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

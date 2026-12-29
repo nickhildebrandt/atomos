@@ -18,6 +18,7 @@ use std::path::Path;
 use atomos_device_simulator::{Arrived, Came, Connection};
 use atomos_http::server as machine;
 use atomos_http::{Fields, Framing, Limits, MessageLimits, Request, Response, Scheme, StatusLine};
+use atomos_uri::{Authority, Host, Reference};
 
 use crate::provider::Https;
 
@@ -122,35 +123,35 @@ pub(crate) fn answered_once(
 }
 
 /// A page's URL, read for where it is asked.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Page<'a> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Page {
     /// Whether it is `https://`.
     pub(crate) https: bool,
-    /// The host the request names: the name the machine is asked for.
-    pub(crate) host: &'a str,
+    /// The host the request names: the name the machine is asked for, in
+    /// lower case, or an IPv4 address.
+    pub(crate) host: String,
     /// The port: the URL's, or its scheme's.
     pub(crate) port: u16,
 }
 
-impl<'a> Page<'a> {
-    /// The page `url` names, where it names one: `http://` or `https://`,
-    /// a host of letters, digits, dots and hyphens, and a port where it is
-    /// not the scheme's.
-    pub(crate) fn of(url: &'a str) -> Option<Self> {
-        let (https, rest) = match url.strip_prefix("https://") {
-            Some(rest) => (true, rest),
-            None => (false, url.strip_prefix("http://")?),
+impl Page {
+    /// The page `url` names, where it names one, read by atomos-uri's one
+    /// reader of URI references: `http://` or `https://`, a host of
+    /// letters, digits, dots and hyphens or an IPv4 address, no user, and
+    /// a port where it is not the scheme's, never 0.
+    pub(crate) fn of(url: &str) -> Option<Self> {
+        let reference = Reference::read(url).ok()?;
+        let https = reference.scheme() == Some("https");
+        let authority = reference.authority().filter(|authority| {
+            (https || reference.scheme() == Some("http")) && authority.userinfo().is_none()
+        })?;
+        let host = match authority.host()? {
+            Host::Name(name) if !name.as_str().contains('_') => name.to_string(),
+            Host::V4(address) => address.to_string(),
+            _ => return None,
         };
-        let authority = &rest[..rest.find(['/', '?', '#']).unwrap_or(rest.len())];
-        let (host, port) = match authority.rsplit_once(':') {
-            Some((host, port)) => (host, port.parse::<u16>().ok().filter(|port| *port > 0)?),
-            None => (authority, if https { 443 } else { 80 }),
-        };
-        let named = !host.is_empty()
-            && host
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b".-".contains(&byte));
-        named.then_some(Self { https, host, port })
+        let port = authority.port().unwrap_or(if https { 443 } else { 80 });
+        (port > 0).then_some(Self { https, host, port })
     }
 }
 
@@ -240,13 +241,17 @@ pub(crate) fn answer(pages: &[Stood], stream: impl Read + Write) -> Result<(), s
         } else {
             ""
         };
+        // The `Host` field's host, without its port: an IPv6 address in
+        // its brackets, as a page's line names it.
         let host = request
             .fields()
             .text("host")
-            .map_or_default(|host| host.rsplit_once(':').map_or(host, |(name, _)| name));
+            .and_then(|host| Authority::read(host).ok())
+            .and_then(|authority| authority.host().map(ToString::to_string))
+            .unwrap_or_default();
         let found = pages
             .iter()
-            .find(|page| page.host.eq_ignore_ascii_case(host) && page.path == asked);
+            .find(|page| page.host.eq_ignore_ascii_case(&host) && page.path == asked);
         Ok(found.map_or((404, "nothing here".to_owned()), |page| {
             (page.status, page.contains.clone())
         }))
@@ -469,6 +474,19 @@ mod tests {
     }
 
     #[test]
+    fn a_page_of_an_ipv6_address_is_answered_by_the_host_without_its_port() {
+        let page = Stood {
+            host: "[2001:db8::1]".to_owned(),
+            ..status()
+        };
+        let mut exchange =
+            Exchange::of(b"GET /health?full=1 HTTP/1.1\r\nHost: [2001:DB8:0::1]:8443\r\n\r\n");
+        answer(&[page], &mut exchange).expect("answered");
+        let answered = String::from_utf8_lossy(&exchange.answered);
+        assert!(answered.starts_with("HTTP/1.1 200 OK\r\n"), "{answered}");
+    }
+
+    #[test]
     fn a_request_that_cannot_be_read_is_said_and_never_answered() {
         let mut broken = Exchange {
             asked: Broken,
@@ -485,26 +503,39 @@ mod tests {
             Page::of("https://wiki.example.org/health?full"),
             Some(Page {
                 https: true,
-                host: "wiki.example.org",
+                host: "wiki.example.org".to_owned(),
                 port: 443
             })
         );
         assert_eq!(
-            Page::of("http://web.gateway.example:8080"),
+            Page::of("HTTP://Web.Gateway.example:8080"),
             Some(Page {
                 https: false,
-                host: "web.gateway.example",
+                host: "web.gateway.example".to_owned(),
                 port: 8080
+            })
+        );
+        assert_eq!(
+            Page::of("http://192.0.2.7:/"),
+            Some(Page {
+                https: false,
+                host: "192.0.2.7".to_owned(),
+                port: 80
             })
         );
         for not_one in [
             "ftp://wiki.example.org/",
             "wiki.example.org",
+            "http:wiki.example.org",
             "http://:8080/",
             "http://wiki.example.org:0/",
             "http://wiki.example.org:http/",
             "http://user@wiki.example.org/",
             "http://wiki example/",
+            "http://wiki_1.example/",
+            // An IPv6 literal, read as one whatever its port: no host a
+            // name or an IPv4 address.
+            "http://[2001:db8::1]:8080/",
         ] {
             assert_eq!(Page::of(not_one), None, "{not_one}");
         }

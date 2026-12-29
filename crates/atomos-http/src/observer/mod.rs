@@ -523,12 +523,11 @@ pub struct Observer {
     next: u64,
 }
 
-/// The host a `Host` field or an authority names: lower-case, without its
-/// port and without white space.
+/// The host a `Host` field or an authority names, as a server cuts it
+/// from whatever came: lower-case, without its port and without white
+/// space.
 pub(crate) fn host(authority: &[u8]) -> Vec<u8> {
-    crate::authority::parts(crate::grammar::trimmed(authority))
-        .host
-        .to_ascii_lowercase()
+    uri::authority_host(crate::grammar::trimmed(authority)).to_ascii_lowercase()
 }
 
 impl Observer {

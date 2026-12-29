@@ -12,7 +12,8 @@
 //! (the study httpcore, section 8: one canonical request).
 
 use std::fmt;
-use std::net::{Ipv4Addr, Ipv6Addr};
+
+use atomos_uri::{Component, Fault, Host, Reference};
 
 /// The scheme a connection speaks: `http` over TCP, `https` over TLS.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -45,7 +46,7 @@ impl Scheme {
 }
 
 /// Why a request names no authority a server may take.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Hostless {
     /// No `Host` field: every request of HTTP/1.1 carries one (RFC 9112
     /// section 3.2).
@@ -61,12 +62,17 @@ pub enum Hostless {
     /// is asked.
     #[error("the authority holds user information, which RFC 9110 section 4.2.4 refuses")]
     Userinfo,
-    /// An authority that is no `host [ ":" port ]`: an empty host or label,
-    /// a byte a host's name does not hold, an IPv4 address not written as
-    /// four decimal numbers, an IP literal that is no IPv6 address, or a
-    /// port that is no number up to 65535.
+    /// An authority with an empty host, which RFC 9110 section 4.2.1 has a
+    /// recipient refuse.
+    #[error("the authority names no host, which RFC 9110 section 4.2.1 refuses")]
+    Empty,
+    /// An authority that is no `host [ ":" port ]` as atomos-uri's one
+    /// reader reads it ([`atomos_uri::Authority`]): a byte a host's name
+    /// does not hold, an IPv4 address not written as four decimal numbers,
+    /// an IP literal that is no IPv6 address, a port that is no number up
+    /// to 65535.
     #[error("the authority is no host and port (RFC 3986 section 3.2)")]
-    Malformed,
+    Malformed(#[source] atomos_uri::Error),
     /// A request target that is none of the four forms, or one its method
     /// does not take: the authority form for `CONNECT` alone, the asterisk
     /// for `OPTIONS` alone, a scheme other than `http` and `https`, a
@@ -75,12 +81,14 @@ pub enum Hostless {
     Form,
 }
 
-/// An authority as a server and a proxy judge it: its host in lower case,
-/// without a trailing dot, an IPv6 literal in its brackets as RFC 5952
-/// writes it, and its port where it is not the scheme's own.
+/// An authority as a server and a proxy judge it: atomos-uri's one
+/// reading of `host [ ":" port ]` ([`atomos_uri::Authority`]) -- its host
+/// in lower case, without a trailing dot, an IPv6 literal in its brackets
+/// as RFC 5952 writes it -- with HTTP's rules on top: no user information,
+/// a host, and its port where it is not the scheme's own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Authority {
-    host: String,
+    host: Host,
     port: Option<u16>,
 }
 
@@ -90,8 +98,9 @@ impl Authority {
     ///
     /// # Errors
     ///
-    /// [`Hostless::Userinfo`] for user information, [`Hostless::Malformed`]
-    /// for anything else that is no host and port.
+    /// [`Hostless::Userinfo`] for user information, [`Hostless::Empty`] for
+    /// no host, [`Hostless::Malformed`] with atomos-uri's refusal for
+    /// anything else that is no host and port.
     pub fn read(bytes: &[u8], scheme: Scheme) -> Result<Self, Hostless> {
         let written = Self::written(bytes)?;
         Ok(Self {
@@ -102,40 +111,35 @@ impl Authority {
 
     /// The authority `bytes` writes, its host made canonical and its port
     /// kept as written: a tunnel's target, which no scheme's port is
-    /// implied in (RFC 9110 section 9.3.6).
+    /// implied in (RFC 9110 section 9.3.6). A byte outside ASCII, which no
+    /// authority holds, is refused where it stands.
     fn written(bytes: &[u8]) -> Result<Self, Hostless> {
-        let parts = parts(bytes);
-        if parts.userinfo.is_some() {
+        // A byte outside ASCII is refused before anything is read, where it
+        // stands, by the fault of the component it stands in; no byte is
+        // read in its place.
+        if let Some((at, &byte)) = bytes.iter().enumerate().find(|(_, byte)| !byte.is_ascii()) {
+            return Err(Hostless::Malformed(outside_ascii(bytes, at, byte)));
+        }
+        let text: String = bytes.iter().map(|&byte| char::from(byte)).collect();
+        let read = atomos_uri::Authority::read(&text).map_err(Hostless::Malformed)?;
+        Self::judged(&read)
+    }
+
+    /// `read` held to HTTP's rules: no user information, a host.
+    fn judged(read: &atomos_uri::Authority) -> Result<Self, Hostless> {
+        if read.userinfo().is_some() {
             return Err(Hostless::Userinfo);
         }
-        if parts.malformed {
-            return Err(Hostless::Malformed);
-        }
-        let host = match parts
-            .host
-            .strip_prefix(b"[")
-            .and_then(|literal| literal.strip_suffix(b"]"))
-        {
-            Some(literal) => {
-                let address = std::str::from_utf8(literal)
-                    .ok()
-                    .and_then(|text| text.parse::<Ipv6Addr>().ok())
-                    .ok_or(Hostless::Malformed)?;
-                format!("[{address}]")
-            }
-            None => named(parts.host)?,
-        };
-        let port = match parts.port {
-            None | Some([]) => None,
-            Some(digits) => Some(number(digits)?),
-        };
-        Ok(Self { host, port })
+        Ok(Self {
+            host: read.host().cloned().ok_or(Hostless::Empty)?,
+            port: read.port(),
+        })
     }
 
     /// The host: a name in lower case without its trailing dot, an IPv4
-    /// address, or an IPv6 literal in its brackets.
+    /// address, or an IPv6 address.
     #[must_use]
-    pub fn host(&self) -> &str {
+    pub fn host(&self) -> &Host {
         &self.host
     }
 
@@ -153,128 +157,9 @@ impl fmt::Display for Authority {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self.port {
             Some(port) => write!(formatter, "{}:{port}", self.host),
-            None => formatter.write_str(&self.host),
+            None => write!(formatter, "{}", self.host),
         }
     }
-}
-
-/// An authority cut into its parts (RFC 3986 section 3.2), as both of the
-/// crate's readers take them: the strict one judges them, the observer
-/// reads the host of whatever came.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Parts<'input> {
-    /// The user information, before the last `@`.
-    pub(crate) userinfo: Option<&'input [u8]>,
-    /// The host: an IP literal with its brackets, or what stands before
-    /// the last colon.
-    pub(crate) host: &'input [u8],
-    /// The port, after the host's colon.
-    pub(crate) port: Option<&'input [u8]>,
-    /// An IP literal that does not close, or bytes after it that are no
-    /// port.
-    pub(crate) malformed: bool,
-}
-
-/// The parts of the authority `bytes`.
-pub(crate) fn parts(bytes: &[u8]) -> Parts<'_> {
-    let (userinfo, rest) = match bytes.iter().rposition(|&byte| byte == b'@') {
-        Some(at) => (Some(&bytes[..at]), &bytes[at + 1..]),
-        None => (None, bytes),
-    };
-    let mut parts = Parts {
-        userinfo,
-        host: rest,
-        port: None,
-        malformed: false,
-    };
-    if rest.first() == Some(&b'[') {
-        let Some(close) = rest.iter().position(|&byte| byte == b']') else {
-            parts.malformed = true;
-            return parts;
-        };
-        let (host, after) = rest.split_at(close + 1);
-        parts.host = host;
-        match after {
-            [] => {}
-            [b':', digits @ ..] => parts.port = Some(digits),
-            _ => parts.malformed = true,
-        }
-    } else if let Some(colon) = rest.iter().rposition(|&byte| byte == b':') {
-        parts.host = &rest[..colon];
-        parts.port = Some(&rest[colon + 1..]);
-    }
-    parts
-}
-
-/// The scheme and authority an absolute-form target begins with (RFC 9112
-/// section 3.2.2), and where its path begins; none where it is of another
-/// form. The strict reader takes `http` and `https` of it alone, the
-/// observer every scheme.
-pub(crate) fn absolute(target: &[u8]) -> Option<(&[u8], &[u8], usize)> {
-    let colon = target.iter().position(|&byte| byte == b':')?;
-    let scheme = &target[..colon];
-    let schemed = !scheme.is_empty()
-        && scheme
-            .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(byte));
-    if !schemed || !target[colon..].starts_with(b"://") {
-        return None;
-    }
-    let rest = &target[colon + 3..];
-    let end = rest
-        .iter()
-        .position(|&byte| matches!(byte, b'/' | b'?' | b'#'))
-        .unwrap_or(rest.len());
-    Some((scheme, &rest[..end], colon + 3 + end))
-}
-
-/// The registered name or IPv4 address `name` writes (RFC 3986 section
-/// 3.2.2), in lower case, its one trailing dot dropped: a name of labels
-/// of letters, digits, `-` and `_` -- no percent-encoding, no other
-/// character RFC 3986 lets a name hold and no resolver looks up, no empty
-/// label -- and an address only as four decimal numbers without leading
-/// zeros. What a resolver reads as an address written otherwise (`127.1`,
-/// `2130706433`, `0x7f.0.0.1`, `0177.0.0.1`) is refused, so that a list of
-/// hosts judged by this value cannot be passed by another spelling of one.
-fn named(name: &[u8]) -> Result<String, Hostless> {
-    let name = name.strip_suffix(b".").unwrap_or(name);
-    let labelled = name.split(|&byte| byte == b'.').all(|label| {
-        !label.is_empty()
-            && label
-                .iter()
-                .all(|&byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_')
-    });
-    if !labelled {
-        return Err(Hostless::Malformed);
-    }
-    // Every byte is ASCII now.
-    let name = String::from_utf8_lossy(name).to_ascii_lowercase();
-    // A name whose last label is a number, decimal or hexadecimal, is an
-    // address to a resolver (the URL Standard's "ends in a number").
-    let last = name.rsplit('.').next().unwrap_or_default();
-    let numeric = last.bytes().all(|byte| byte.is_ascii_digit())
-        || last
-            .strip_prefix("0x")
-            .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    if numeric
-        && !name
-            .parse::<Ipv4Addr>()
-            .is_ok_and(|address| address.to_string() == name)
-    {
-        return Err(Hostless::Malformed);
-    }
-    Ok(name)
-}
-
-/// The port `digits` writes, up to 65535.
-fn number(digits: &[u8]) -> Result<u16, Hostless> {
-    if digits.len() > 5 || !digits.iter().all(u8::is_ascii_digit) {
-        return Err(Hostless::Malformed);
-    }
-    std::str::from_utf8(digits)
-        .ok()
-        .and_then(|text| text.parse().ok())
-        .ok_or(Hostless::Malformed)
 }
 
 /// A request target's form (RFC 9112 section 3.2).
@@ -304,7 +189,10 @@ pub enum Target {
 impl Target {
     /// The form `target` takes asked by `method`: whatever the
     /// connection's scheme, which an absolute form names for itself and a
-    /// tunnel's target has none of.
+    /// tunnel's target has none of. The absolute form is read as a URI
+    /// reference and the authority form as an authority by atomos-uri's
+    /// one reader ([`atomos_uri::Reference`], [`atomos_uri::Authority`]);
+    /// which forms there are and which method takes which is HTTP's.
     ///
     /// # Errors
     ///
@@ -317,16 +205,14 @@ impl Target {
         }
         if method == "CONNECT" {
             // host:port, the port required (RFC 9110 section 9.3.6).
-            // The port's colon is after an IPv6 literal's bracket, never
-            // one of the literal's own.
-            let colon = target.rfind(':').ok_or(Hostless::Form)?;
-            if target.starts_with('/')
-                || colon + 1 == target.len()
-                || target.rfind(']').is_some_and(|close| close > colon)
-            {
+            if target.starts_with('/') {
                 return Err(Hostless::Form);
             }
-            return Authority::written(target.as_bytes()).map(Self::Authority);
+            let authority = Authority::written(target.as_bytes())?;
+            return match authority.port {
+                Some(_) => Ok(Self::Authority(authority)),
+                None => Err(Hostless::Form),
+            };
         }
         if target == "*" {
             return if method == "OPTIONS" {
@@ -338,15 +224,25 @@ impl Target {
         if target.starts_with('/') {
             return Ok(Self::Origin);
         }
-        let (scheme, authority, path) = absolute(target.as_bytes()).ok_or(Hostless::Form)?;
-        let scheme = if scheme.eq_ignore_ascii_case(b"http") {
-            Scheme::Http
-        } else if scheme.eq_ignore_ascii_case(b"https") {
-            Scheme::Https
-        } else {
-            return Err(Hostless::Form);
+        let reference = Reference::read(target).map_err(|error| match error.component() {
+            Component::Userinfo | Component::Host | Component::Port => Hostless::Malformed(error),
+            _ => Hostless::Form,
+        })?;
+        let scheme = match reference.scheme() {
+            Some("http") => Scheme::Http,
+            Some("https") => Scheme::Https,
+            _ => return Err(Hostless::Form),
         };
-        let authority = Authority::read(authority, scheme)?;
+        let read = reference.authority().ok_or(Hostless::Form)?;
+        let judged = Authority::judged(read)?;
+        let authority = Authority {
+            port: judged.port.filter(|&port| port != scheme.port()),
+            ..judged
+        };
+        // The path and query are kept as written, so they end the target.
+        let path = target.len()
+            - reference.path().len()
+            - reference.query().map_or(0, |query| query.len() + 1);
         Ok(Self::Absolute {
             scheme,
             authority,
@@ -355,76 +251,72 @@ impl Target {
     }
 }
 
+/// The refusal of the byte `byte` outside ASCII at `at` in the authority
+/// `bytes`, by atomos-uri's fault for its component: the user information
+/// before the first `@`, which names no byte of it; an IP literal's
+/// brackets and what follows its `]`; a name; the port after a name's `:`.
+fn outside_ascii(bytes: &[u8], at: usize, byte: u8) -> atomos_uri::Error {
+    let userinfo_end = bytes.iter().position(|&each| each == b'@');
+    let host = userinfo_end.map_or(0, |end| end + 1);
+    let rest = bytes.get(host..).unwrap_or_default();
+    let place = |of: u8| {
+        rest.iter()
+            .position(|&each| each == of)
+            .map(|place| host + place)
+    };
+    let fault = if userinfo_end.is_some_and(|end| at < end) {
+        Fault::Credential
+    } else if rest.first() == Some(&b'[') {
+        match place(b']') {
+            Some(close) if at == close + 1 => Fault::AfterLiteral(byte),
+            Some(close) if at > close => Fault::Byte {
+                component: Component::Port,
+                byte,
+            },
+            _ => Fault::Byte {
+                component: Component::Host,
+                byte,
+            },
+        }
+    } else if place(b':').is_some_and(|colon| at > colon) {
+        Fault::Byte {
+            component: Component::Port,
+            byte,
+        }
+    } else {
+        Fault::LabelByte(byte)
+    };
+    atomos_uri::Error { fault, offset: at }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Authority, Hostless, Scheme, Target, absolute, parts};
+    use super::{Authority, Component, Fault, Hostless, Scheme, Target};
 
     fn read(text: &str) -> Result<Authority, Hostless> {
         Authority::read(text.as_bytes(), Scheme::Https)
     }
 
+    // The reading of a host and a port is atomos-uri's, its tables there
+    // (crates/atomos-uri/src/authority.rs); here HTTP's rules on top.
     #[test]
-    fn an_authority_and_an_absolute_target_are_cut_into_their_parts() {
-        // Partition: a name with a port, user information, an IP literal
-        // with a port, unclosed, followed by what is no port; a target of
-        // the absolute form, of another scheme, of none.
-        let cut = |bytes| {
-            let parts = parts(bytes);
-            (parts.userinfo, parts.host, parts.port, parts.malformed)
-        };
-        assert_eq!(
-            cut(b"a.test:80"),
-            (None, &b"a.test"[..], Some(&b"80"[..]), false)
-        );
-        assert_eq!(
-            cut(b"u:p@a.test"),
-            (Some(&b"u:p"[..]), &b"a.test"[..], None, false)
-        );
-        assert_eq!(
-            cut(b"[::1]:8"),
-            (None, &b"[::1]"[..], Some(&b"8"[..]), false)
-        );
-        assert_eq!(cut(b"[::1"), (None, &b"[::1"[..], None, true));
-        assert_eq!(cut(b"[::1]x"), (None, &b"[::1]"[..], None, true));
-        assert_eq!(
-            absolute(b"http://a.test:80/x?y"),
-            Some((&b"http"[..], &b"a.test:80"[..], 16))
-        );
-        assert_eq!(
-            absolute(b"git+ssh://h#f"),
-            Some((&b"git+ssh"[..], &b"h"[..], 11))
-        );
-        assert_eq!(absolute(b"/a:b"), None);
-        assert_eq!(absolute(b"http:/a"), None);
-        assert_eq!(absolute(b"://a"), None);
-        assert_eq!(absolute(b"/"), None);
-    }
-
-    #[test]
-    fn an_authority_is_made_canonical_once() {
-        // Equivalence classes of RFC 3986 section 6.2.2 and RFC 9110
-        // section 4.2.3: case, a trailing dot, the scheme's own port, an
-        // empty port, an IPv6 literal written two ways.
+    fn an_authority_drops_its_scheme_s_port_alone() {
         for (written, canonical) in [
             ("Example.TEST", "example.test"),
-            ("example.test.", "example.test"),
             ("example.test:443", "example.test"),
             ("example.test:", "example.test"),
             ("example.test:8443", "example.test:8443"),
-            ("192.0.2.1:80", "192.0.2.1:80"),
-            ("[2001:DB8:0:0::1]", "[2001:db8::1]"),
-            ("[2001:db8::1]:443", "[2001:db8::1]"),
+            ("[2001:DB8:0:0::1]:443", "[2001:db8::1]"),
             ("[::1]:8080", "[::1]:8080"),
-            ("A_b-1.Test", "a_b-1.test"),
-            ("10.0.0.255", "10.0.0.255"),
-            ("1.test", "1.test"),
-            ("0xg.test", "0xg.test"),
         ] {
             let authority = read(written).expect(written);
             assert_eq!(authority.to_string(), canonical, "{written}");
         }
         let plain = Authority::read(b"example.test:80", Scheme::Http).expect("an authority");
-        assert_eq!((plain.host(), plain.port()), ("example.test", None));
+        assert_eq!(
+            (plain.host().to_string(), plain.port()),
+            ("example.test".to_owned(), None)
+        );
         let other = read("example.test:80").expect("an authority");
         assert_eq!(other.port(), Some(80));
         assert_eq!(Scheme::Https.word(), "https");
@@ -432,38 +324,64 @@ mod tests {
     }
 
     #[test]
-    fn an_authority_that_is_no_host_and_port_is_refused() {
+    fn an_authority_that_is_no_host_and_port_is_refused_with_its_cause() {
         for (written, why) in [
             ("user@example.test", Hostless::Userinfo),
             ("example.test@evil.test", Hostless::Userinfo),
-            ("", Hostless::Malformed),
-            (".", Hostless::Malformed),
-            (":443", Hostless::Malformed),
-            ("exa mple.test", Hostless::Malformed),
-            ("exa/mple.test", Hostless::Malformed),
-            ("example.test:65536", Hostless::Malformed),
-            ("example.test:123456", Hostless::Malformed),
-            ("example.test:44x", Hostless::Malformed),
-            ("a%2Db.test", Hostless::Malformed),
-            ("a%2.test", Hostless::Malformed),
-            ("a!b.test", Hostless::Malformed),
-            ("a..test", Hostless::Malformed),
-            ("example.test..", Hostless::Malformed),
-            ("127.1", Hostless::Malformed),
-            ("2130706433", Hostless::Malformed),
-            ("0x7f.0.0.1", Hostless::Malformed),
-            ("0177.0.0.1", Hostless::Malformed),
-            ("127.0.0.0x1", Hostless::Malformed),
-            ("1.2.3.4.5", Hostless::Malformed),
-            ("256.0.0.1", Hostless::Malformed),
-            ("a.0x", Hostless::Malformed),
-            ("[2001:db8::1", Hostless::Malformed),
-            ("[not-an-address]", Hostless::Malformed),
-            ("[::1]x", Hostless::Malformed),
-            ("[v1.fe80::a+en1]", Hostless::Malformed),
+            ("", Hostless::Empty),
+            (":443", Hostless::Empty),
         ] {
             assert_eq!(read(written), Err(why), "{written:?}");
         }
+        for (written, fault) in [
+            ("exa mple.test", Fault::LabelByte(b' ')),
+            ("example.test:65536", Fault::Port("65536".to_owned())),
+            ("127.1", Fault::Numeric("127.1".to_owned())),
+            ("::1:443", Fault::Unbracketed("::1:443".to_owned())),
+            (
+                "[v1.fe80::a+en1]",
+                Fault::Literal("[v1.fe80::a+en1]".to_owned()),
+            ),
+            ("a\u{e9}", Fault::LabelByte(0xc3)),
+        ] {
+            let Err(Hostless::Malformed(error)) = read(written) else {
+                panic!("{written:?} reads");
+            };
+            assert_eq!(error.fault, fault, "{written:?}");
+        }
+        // A byte outside ASCII is refused before anything is read, where it
+        // stands, by its component's fault, and never read as another.
+        let port = |byte| Fault::Byte {
+            component: Component::Port,
+            byte,
+        };
+        let host = |byte| Fault::Byte {
+            component: Component::Host,
+            byte,
+        };
+        for (written, fault, offset) in [
+            (&b"a\xffb"[..], Fault::LabelByte(0xff), 1),
+            (b"u@h\xc3\xa9", Fault::LabelByte(0xc3), 3),
+            (b"[::1]\xff", Fault::AfterLiteral(0xff), 5),
+            (b"\xff@h", Fault::Credential, 0),
+            (b"h:4\xff", port(0xff), 3),
+            (b"[::1]:8\xff", port(0xff), 7),
+            (b"[::\xff]", host(0xff), 3),
+            (b"[::1\xff", host(0xff), 4),
+        ] {
+            let Err(Hostless::Malformed(error)) = Authority::read(written, Scheme::Https) else {
+                panic!("{written:?} reads");
+            };
+            assert_eq!((error.fault, error.offset), (fault, offset), "{written:?}");
+        }
+        let Err(why) = read("h:x") else {
+            panic!("a port that is no number reads");
+        };
+        assert_eq!(
+            atomos_error::said(&why),
+            "the authority is no host and port (RFC 3986 section 3.2): the port \"x\" is no \
+             number from 0 to 65535, at byte 2"
+        );
     }
 
     #[test]
@@ -503,6 +421,14 @@ mod tests {
                 "{refused}"
             );
         }
+        assert_eq!(
+            Target::read("CONNECT", "u@example.test:443"),
+            Err(Hostless::Userinfo)
+        );
+        assert!(matches!(
+            Target::read("CONNECT", "::1:443"),
+            Err(Hostless::Malformed(_))
+        ));
         let absolute = Target::read("GET", "HTTP://Example.TEST:80/a?b");
         assert_eq!(
             absolute,
@@ -520,7 +446,13 @@ mod tests {
                 path: 20,
             })
         );
-        for refused in ["ftp://example.test/", "example.test/a", "/a#b", "http:/x"] {
+        for refused in [
+            "ftp://example.test/",
+            "example.test/a",
+            "/a#b",
+            "http:/x",
+            "http://h/a b",
+        ] {
             assert_eq!(
                 Target::read("GET", refused),
                 Err(Hostless::Form),
@@ -531,15 +463,24 @@ mod tests {
             Target::read("GET", "http://u@example.test/"),
             Err(Hostless::Userinfo)
         );
+        assert_eq!(Target::read("GET", "http:///a"), Err(Hostless::Empty));
+        assert!(matches!(
+            Target::read("GET", "http://[::1/a"),
+            Err(Hostless::Malformed(_))
+        ));
     }
 
     #[test]
     fn every_refusal_names_its_rule() {
+        let malformed = Target::read("GET", "http://127.1/")
+            .err()
+            .unwrap_or(Hostless::Missing);
         for why in [
             Hostless::Missing,
             Hostless::Repeated,
             Hostless::Userinfo,
-            Hostless::Malformed,
+            Hostless::Empty,
+            malformed,
             Hostless::Form,
         ] {
             let said = why.to_string();

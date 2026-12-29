@@ -12,63 +12,45 @@
 //! a request asks; and so is a trailing slash, since the job's pages are
 //! asked for below it.
 
+use atomos_uri::Reference;
+
 use crate::Malformed;
 
 /// The job's address, from `header`, the `Location` the scanner answered
-/// with, and `base`, the address the job was posted below.
+/// with, and `base`, the address the job was posted below: both read by
+/// atomos-uri's one reader of URI references, the `Location` resolved
+/// against the base (RFC 3986 section 5.2), its dot segments removed, and
+/// its path and query joined to the base's scheme and authority.
 ///
 /// # Errors
 ///
-/// [`Malformed::Location`] where `header` is empty, holds a byte outside
-/// printable ASCII -- a space or a control among them -- or has no path
-/// beginning with '/'; [`Malformed::Base`] where `base` is no `http` or
-/// `https` address.
+/// [`Malformed::Location`] where `header` is empty, is no URI reference --
+/// a space or a control among its bytes -- or is neither an absolute path
+/// nor an address with an authority; [`Malformed::Base`] where `base` is
+/// no `http` or `https` address with a host.
 pub fn read(base: &str, header: &str) -> Result<String, Malformed> {
-    let origin = origin(base).ok_or(Malformed::Base)?;
-    let header = header.trim_matches([' ', '\t']);
-    if header.is_empty() || !header.bytes().all(|byte| byte.is_ascii_graphic()) {
+    let base = Reference::read(base).map_err(|_| Malformed::Base)?;
+    let origin = match (base.scheme(), base.authority()) {
+        (Some(scheme @ ("http" | "https")), Some(authority)) if authority.host().is_some() => {
+            format!("{scheme}://{authority}")
+        }
+        _ => return Err(Malformed::Base),
+    };
+    let location =
+        Reference::read(header.trim_matches([' ', '\t'])).map_err(|_| Malformed::Location)?;
+    if !location.path().starts_with('/')
+        || (location.scheme().is_some() && location.authority().is_none())
+    {
         return Err(Malformed::Location);
     }
-    let header = header.split_once('#').map_or(header, |(kept, _)| kept);
-    let path = match header.split_once("//") {
-        // An absolute address, or one relative to the scheme: its
-        // authority dropped, up to its path.
-        Some((scheme, rest)) if scheme.is_empty() || is_scheme(scheme) => {
-            rest.find('/').map(|path| &rest[path..])
-        }
-        _ => header.starts_with('/').then_some(header),
-    }
-    .ok_or(Malformed::Location)?;
-    let (path, query) = path
-        .split_once('?')
-        .map_or((path, ""), |(path, query)| (path, query));
-    let path = path.trim_end_matches('/');
+    let target = base.resolve(&location).ok_or(Malformed::Location)?;
+    let path = target.path().trim_end_matches('/');
     let path = if path.is_empty() { "/" } else { path };
-    let query = if query.is_empty() {
-        String::new()
-    } else {
-        format!("?{query}")
+    let query = match target.query() {
+        Some(query) if !query.is_empty() => format!("?{query}"),
+        _ => String::new(),
     };
     Ok(format!("{origin}{path}{query}"))
-}
-
-/// The scheme, host and port of `base`, an `http` or `https` address.
-fn origin(base: &str) -> Option<&str> {
-    let rest = base
-        .strip_prefix("http://")
-        .or_else(|| base.strip_prefix("https://"))?;
-    let authority = rest.find('/').unwrap_or(rest.len());
-    (authority > 0).then(|| &base[..base.len() - rest.len() + authority])
-}
-
-/// Whether `text`, before an address's `//`, is a scheme and its colon.
-fn is_scheme(text: &str) -> bool {
-    text.strip_suffix(':').is_some_and(|scheme| {
-        scheme.starts_with(|first: char| first.is_ascii_alphabetic())
-            && scheme
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"+-.".contains(&byte))
-    })
 }
 
 /// `location` with `step` added to its path, before its query: the address

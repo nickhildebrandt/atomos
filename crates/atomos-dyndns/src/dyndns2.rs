@@ -76,10 +76,15 @@ pub enum Outcome {
     Later(Duration, &'static str),
 }
 
-/// The update's URL.
+/// The update's URL: `server` and the query of `hostname` and `myip`, in
+/// that order, written by the one writer of a query, every byte of a value
+/// but the unreserved characters escaped (RFC 3986).
 #[must_use]
 pub fn url(server: &str, domain: &str, address: Ipv4Addr) -> String {
-    format!("{server}?hostname={domain}&myip={address}")
+    let mut query = atomos_uri::Query::default();
+    query.push("hostname", domain);
+    query.push("myip", address.to_string());
+    format!("{server}?{query}")
 }
 
 /// What the provider's answer means: its first word.
@@ -188,6 +193,21 @@ mod tests {
                 Ipv4Addr::new(203, 0, 113, 7)
             ),
             "https://dyndns.example.net/nic/update?hostname=office.example.com&myip=203.0.113.7"
+        );
+    }
+
+    #[test]
+    fn a_domain_holding_a_query_s_own_bytes_is_written_escaped() {
+        // Partition: `&`, `=`, a space and `+`, each of which a query
+        // would otherwise read as its own. Oracle: RFC 3986 sections 2.1
+        // and 3.4.
+        assert_eq!(
+            url(
+                "https://dyndns.example.net/nic/update",
+                "a&b=c d+e",
+                Ipv4Addr::new(203, 0, 113, 7)
+            ),
+            "https://dyndns.example.net/nic/update?hostname=a%26b%3Dc%20d%2Be&myip=203.0.113.7"
         );
     }
 

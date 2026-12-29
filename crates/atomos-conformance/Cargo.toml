@@ -44,6 +44,9 @@ atomos-tsv = { workspace = true }
 # reads a unit file by the one reader of unit files, which the hardening
 # rules find a unit's writer by (C-HARDENING-2): a leaf.
 atomos-unit-file = { workspace = true }
+# The address an attribution says a mend was offered at, read by the one
+# reader of URI references (RFC 3986): a leaf.
+atomos-uri = { workspace = true }
 # The desktop's interface definitions, for the signals they bind on a search
 # entry (R23.4), and its schemas, whose keys the table of the desktop's
 # settings is held to (R1.8), read by atomos's one XML reader (decision

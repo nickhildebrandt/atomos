@@ -70,7 +70,9 @@ atomos-syscall-process = { workspace = true }
 # The resolver told to read its zones again over its control socket, by
 # atomos's own client (decision 0313).
 atomos-unbound-control = { workspace = true }
-# A TAXII query's value percent-encoded by the one encoder (decision 0366).
+# A TAXII collection's URL read by the one reader of URI references (RFC
+# 3986), and a query's value percent-encoded by the one encoder (decision
+# 0366).
 atomos-uri = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }

@@ -65,6 +65,7 @@
 //! a class's devices, which would share one certificate, wait for the
 //! device key each TPM makes for itself (M18.10).
 
+use atomos_uri::{Authority, Fault, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -115,45 +116,43 @@ pub struct Telemetry {
     pub authority: Option<Spanned<String>>,
 }
 
-/// The host of a receiver's address `to`: between `https://` and its port
-/// or path -- an IPv6 literal in its brackets whole.
+/// The host of a receiver's address `to`, as atomos-uri's one reader of
+/// URI references reads it: a name in lower case, or an address, an IPv6
+/// one in its brackets; `to` whole where it is no URI with a host, which
+/// the check refuses.
 #[must_use]
-pub fn host_of(to: &str) -> &str {
-    let host = to
-        .strip_prefix("https://")
-        .unwrap_or(to)
-        .split(['/', '?'])
-        .next()
-        .unwrap_or_default();
-    if host.starts_with('[') {
-        return host.split_inclusive(']').next().unwrap_or(host);
-    }
-    host.rsplit_once(':').map_or(host, |(host, _)| host)
+pub fn host_of(to: &str) -> String {
+    Reference::read(to)
+        .ok()
+        .and_then(|reference| {
+            reference
+                .authority()
+                .and_then(Authority::host)
+                .map(ToString::to_string)
+        })
+        .unwrap_or_else(|| to.to_owned())
 }
 
-/// Whether `host` is an address, however it is written: an IPv6 literal
-/// in brackets, or an IPv4 address in any form a resolver reads as one --
-/// a host whose last label is a number, decimal or `0x` hexadecimal, as
-/// the URL standard and `inet_aton` read `10.2`, `167772674` and `0xa.0.2.2`
-/// (WHATWG URL, "ends in a number").
-fn an_address(host: &str) -> bool {
-    let last = host
-        .trim_end_matches('.')
-        .rsplit('.')
-        .next()
-        .unwrap_or_default();
-    let number = !last.is_empty() && last.bytes().all(|byte| byte.is_ascii_digit());
-    let hexadecimal = last
-        .strip_prefix("0x")
-        .or_else(|| last.strip_prefix("0X"))
-        .is_some_and(|digits| digits.bytes().all(|byte| byte.is_ascii_hexdigit()));
-    host.starts_with('[') || number || hexadecimal
+/// Whether `to` names its receiver by an address, however it is written:
+/// an IPv4 address, an IPv6 literal, or a host whose last label is a
+/// number, decimal or `0x` hexadecimal, which a resolver reads as an
+/// address (`10.2`, `167772674`, `0xa.0.2.2`; WHATWG URL, "ends in a
+/// number") and atomos-uri therefore refuses as a name, or an IPv6 address
+/// written without its brackets.
+fn by_address(to: &str) -> bool {
+    match Reference::read(to) {
+        Ok(reference) => reference
+            .authority()
+            .and_then(Authority::host)
+            .is_some_and(|host| host.address().is_some()),
+        Err(error) => matches!(error.fault, Fault::Numeric(_) | Fault::Unbracketed(_)),
+    }
 }
 
 impl Telemetry {
     /// The receiver's host, as `to` names it ([`host_of`]).
     #[must_use]
-    pub fn host(&self) -> &str {
+    pub fn host(&self) -> String {
         host_of(&self.to.value)
     }
 
@@ -322,11 +321,11 @@ pub fn providers(config: &Config) -> Vec<Provider> {
 /// # Errors
 ///
 /// [`Error::Invalid`] at `to`, where it names the receiver by an address,
-/// however written ([`an_address`]), or is no `https://` address of a
+/// however written ([`by_address`]), or is no `https://` address of a
 /// receiver.
 pub(crate) fn validate(path: &str, block: &Spanned<Telemetry>) -> Result<(), Error> {
     let to = &block.value.to;
-    if an_address(block.value.host()) {
+    if by_address(&to.value) {
         return Err(crate::error::Invalid {
             path: path.to_owned(),
             location: at(to),
@@ -453,6 +452,35 @@ pub(crate) fn validate_receiver(
                     )
                 },
             )
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{by_address, host_of};
+
+    /// Requirement: the receiver's host is its URL's, an IPv6 literal read
+    /// as one host, and a receiver named by an address however written is
+    /// one. Technique: partition, a name, an IPv4 address, an IPv6 literal
+    /// with a port and without, one without brackets, a number, and a text
+    /// that is no URL. Oracle: RFC 3986 section 3.2.2.
+    #[test]
+    fn a_receiver_s_host_is_read_whole_and_an_address_is_one_however_written() {
+        for (to, host, address) in [
+            ("https://Logs.Example:8443/v1", "logs.example", false),
+            ("https://198.51.100.7/v1", "198.51.100.7", true),
+            ("https://[2001:db8::7]:8443/v1", "[2001:db8::7]", true),
+            ("https://[2001:db8::7]/v1", "[2001:db8::7]", true),
+            ("https://2001:db8::7/v1", "https://2001:db8::7/v1", true),
+            ("https://10.2/v1", "https://10.2/v1", true),
+            ("no address", "no address", false),
+        ] {
+            assert_eq!(
+                (host_of(to), by_address(to)),
+                (host.to_owned(), address),
+                "{to}"
+            );
         }
     }
 }

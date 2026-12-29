@@ -40,7 +40,7 @@ pub(crate) enum Expected {
 
 /// Why a field block is a malformed message (RFC 9113 section 8.1.1): a
 /// stream error of `PROTOCOL_ERROR` (API-1116), the connection kept.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
     /// A pseudo-header field after a regular one, twice, of a name RFC 9113
     /// does not define, or in a message that does not take it.

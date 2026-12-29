@@ -171,7 +171,6 @@ fn holds(bytes: &[u8], part: &[u8]) -> bool {
 fn refused(input: &[u8], why: server::Refused, status: u16, read: &[&str]) {
     let served = serve(input);
     let lossy = String::from_utf8_lossy(input);
-    assert_eq!(served.ending, Ending::Refused(why), "{lossy:?}");
     assert_eq!(served.requests, read, "{lossy:?}");
     assert_eq!(why.status(), status, "{}", said(&why));
     let answer = why.answer();
@@ -181,6 +180,7 @@ fn refused(input: &[u8], why: server::Refused, status: u16, read: &[&str]) {
         "{:?}",
         String::from_utf8_lossy(&answer)
     );
+    assert_eq!(served.ending, Ending::Refused(why), "{lossy:?}");
 }
 
 /// `input` served whole, every request in `read` read and the server
@@ -830,20 +830,23 @@ fn a_head_is_refused_the_moment_it_outgrows_its_limit_however_slowly_it_comes() 
     let target_refused = server::Refused::Line { most: 64 };
     assert_eq!(
         trickled(&endless_target, limits),
-        Fed::Refused(65, target_refused)
+        Fed::Refused(65, target_refused.clone())
     );
     assert_eq!(target_refused.status(), 414);
     let crowded = [&start[..], &b"A: 1\r\n".repeat(20)].concat();
     let crowd_refused = server::Refused::Head(Error::Crowded { most: 8 });
     assert_eq!(
         trickled(&crowded, limits),
-        Fed::Refused(start.len() + 9 * 6, crowd_refused)
+        Fed::Refused(start.len() + 9 * 6, crowd_refused.clone())
     );
     assert_eq!(crowd_refused.status(), 431);
     let padding = [&b"X-Pad: "[..], &[b'a'; 50], b"\r\n"].concat();
     let large = [&start[..], &padding.repeat(8)].concat();
     let large_refused = server::Refused::Head(Error::Large { most: 256 });
-    assert_eq!(trickled(&large, limits), Fed::Refused(256, large_refused));
+    assert_eq!(
+        trickled(&large, limits),
+        Fed::Refused(256, large_refused.clone())
+    );
     assert_eq!(large_refused.status(), 431);
 
     // The breaker: a head at every limit, sent as slowly, is waited for to

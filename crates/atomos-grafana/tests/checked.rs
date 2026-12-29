@@ -469,7 +469,7 @@ fn each_refused_panel_list_and_option_is_refused_at_its_node() {
 fn each_address_a_browser_reads_otherwise_is_refused_at_its_node() {
     each_classic_case_refused(vec![
         // Hosts a browser reads otherwise than their letters: an escaped
-        // dot, an ideographic full stop, an underscore, a user.
+        // dot, an ideographic full stop, an underscore, an address, a user.
         Case {
             pointer: "/links/0/url",
             value: json!("https://home.example.org%2Eevil.example/"),
@@ -486,6 +486,14 @@ fn each_address_a_browser_reads_otherwise_is_refused_at_its_node() {
             pointer: "/panels/0/description",
             value: json!("see [docs](https://home.example.org_.evil.example/)"),
             place: "$['panels'][0]['description']",
+            refusal: |refusal| matches!(refusal, Refusal::ForeignAddress { .. }),
+        },
+        // A host that is an IPv6 address, read as one: no name of the
+        // project's.
+        Case {
+            pointer: "/links/0/url",
+            value: json!("https://[2001:db8::1]/"),
+            place: "$['links'][0]['url']",
             refusal: |refusal| matches!(refusal, Refusal::ForeignAddress { .. }),
         },
         // A variable's value in a link's address: one written in the file,
@@ -1092,8 +1100,9 @@ fn text_that_only_looks_like_an_address_and_v2_s_other_spellings_are_accepted() 
 
 /// Verifies: REQ-APPOBS-6. Technique: partition. Oracle: specification.
 /// Addresses a file may hold. An address relative to Grafana's page, one to a host under the
-/// project's domain over HTTPS, a path with a doubled slash and a query's own string are admitted;
-/// without a domain, no absolute address is.
+/// project's domain over HTTPS -- its port empty or a number, its path holding what a browser
+/// escapes -- a path with a doubled slash and a query's own string are admitted; without a
+/// domain, no absolute address is.
 #[test]
 fn addresses_of_grafana_s_own_page_and_of_the_project_s_hosts_are_admitted() {
     for url in [
@@ -1105,6 +1114,7 @@ fn addresses_of_grafana_s_own_page_and_of_the_project_s_hosts_are_admitted() {
         "d/${room}?from=${__from}",
         "https://example.org/",
         "https://HOME.example.org:8443/lovelace?x=${__value.raw}",
+        "https://home.example.org:/a|b",
         "//home.example.org/",
         "/a//b",
     ] {

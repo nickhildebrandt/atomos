@@ -51,6 +51,9 @@ atomos-setting-lines = { workspace = true }
 # The netlink socket: atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The update's query written by the one writer of a query, its values
+# percent-encoded (RFC 3986, decision 0366).
+atomos-uri = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

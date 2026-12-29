@@ -41,6 +41,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_uri::Reference;
 use serde::Deserialize;
 
 use crate::codes::{self, Documented};
@@ -399,11 +400,16 @@ fn is_file(value: &str) -> bool {
     })
 }
 
-/// An address on the web, fetched over TLS, of printable ASCII alone.
+/// An address on the web, fetched over TLS: an `https` URI of a host, read
+/// by the one reader of URI references (RFC 3986), which holds printable
+/// ASCII alone.
 fn is_url(value: &str) -> bool {
-    value
-        .strip_prefix("https://")
-        .is_some_and(|rest| !rest.is_empty() && rest.bytes().all(|byte| byte.is_ascii_graphic()))
+    Reference::read(value).is_ok_and(|url| {
+        url.scheme() == Some("https")
+            && url
+                .authority()
+                .is_some_and(|authority| authority.host().is_some())
+    })
 }
 
 /// Sixty-four lower-case hexadecimal digits.
@@ -504,6 +510,20 @@ mod tests {
         }
     }
 
+    /// Partition: a host by name and an IPv6 address in its brackets, read
+    /// by RFC 3986's grammar.
+    #[test]
+    fn a_files_address_is_an_https_uri_of_a_host_an_ipv6_address_among_them() {
+        for url in ["https://example.test/c", "'https://[2001:db8::1]:8443/c'"] {
+            let text = pins(
+                "s3.json",
+                &format!("  - file: a.json\n    url: {url}\n    sha256: {SHA}\n"),
+                "",
+            );
+            assert!(read(&text).is_ok(), "{url}");
+        }
+    }
+
     #[test]
     fn pins_of_every_field_are_read_as_written() {
         let read = read(&pins(
@@ -544,6 +564,18 @@ mod tests {
             ),
             (
                 pins("s3.json", &codes("a.json", "https://a b", SHA), served),
+                "url",
+            ),
+            (
+                pins("s3.json", &codes("a.json", "https://x/%zz", SHA), served),
+                "url",
+            ),
+            (
+                pins(
+                    "s3.json",
+                    &codes("a.json", "'https://[2001:db8::1/c'", SHA),
+                    served,
+                ),
                 "url",
             ),
             (

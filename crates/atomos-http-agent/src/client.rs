@@ -239,11 +239,7 @@ impl Address {
             query if query.starts_with('?') => format!("/{query}"),
             path => path.to_owned(),
         };
-        let host = authority
-            .host()
-            .trim_start_matches('[')
-            .trim_end_matches(']')
-            .to_owned();
+        let host = authority.host().bare();
         Some(Self {
             secure: scheme == Speech::Https,
             port: authority.port().unwrap_or(scheme.port()),

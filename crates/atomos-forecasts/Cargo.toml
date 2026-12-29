@@ -60,6 +60,9 @@ atomos-syscall = { workspace = true }
 # file and the state replaced whole, the one way
 # (atomos_syscall_process::replacement::Replacement).
 atomos-syscall-process = { workspace = true }
+# MET's query written by the one writer of a query (RFC 3986, decision
+# 0366).
+atomos-uri = { workspace = true }
 # A call read and a reply sent, on atomos's own Varlink (decision 0136; one
 # protocol for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }

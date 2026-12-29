@@ -1083,6 +1083,23 @@ fn a_collection_s_feed_line_names_its_url_and_the_world_serves_it_there() {
         ),
         "{page}"
     );
+    // An IPv6 literal is read as one host, never split at its colons, and
+    // is no collection's (IPv6 is off on every atomos machine, Q-570): the
+    // world serves no page at any part of it.
+    let fed = super::Fed {
+        feed: atomos_feeds::feed::Feed::Collection,
+        entry: Some("cti".to_owned()),
+        collection: Some(
+            "https://[2001:db8::1]:8443/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/"
+                .to_owned(),
+        ),
+    };
+    let page = fed.page("");
+    assert_eq!(fed.host(), "");
+    assert!(
+        !page.contains("taxii2") && !page.contains("8443") && !page.contains("db8"),
+        "{page}"
+    );
 }
 
 #[test]

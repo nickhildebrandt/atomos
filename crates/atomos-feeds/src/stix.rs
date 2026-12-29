@@ -479,6 +479,13 @@ fn routed(address: IpAddr) -> Option<Observable> {
 /// of a code forge's, a file of a cloud drive's -- would refuse every other
 /// page of it with the one, and is passed over (the coordinator's ruling on
 /// the review of 2026-12-23).
+///
+/// Read here, not by atomos-uri's one reader of URI references: an
+/// indicator is a hostile URL, and its host is the one a browser would
+/// reach -- read as the WHATWG URL standard reads it, a backslash ending
+/// the authority as a slash does -- where atomos-uri reads RFC 3986
+/// strictly and refuses the backslash; decision 0366 refused the WHATWG
+/// reading for atomos-uri.
 fn host(value: &str) -> Option<Observable> {
     let (scheme, rest) = value.split_once("://")?;
     if scheme.is_empty()

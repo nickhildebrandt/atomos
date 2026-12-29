@@ -779,11 +779,12 @@ impl ProjectPath {
 }
 
 /// An `https` URL: `https://`, a host -- without credentials, which never
-/// stand in a URL -- and a path, all of graphic ASCII, at most 2,048 bytes.
-/// Only `https`: what atomos fetches or asks is authenticated and
-/// encrypted.
+/// stand in a URL -- and a path, at most 2,048 bytes, read by atomos-uri's
+/// one reader of URI references (RFC 3986) and held as it writes it: its
+/// scheme and host in lower case, an empty port dropped. Only `https`:
+/// what atomos fetches or asks is authenticated and encrypted.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct HttpsUrl(String);
+pub struct HttpsUrl(String, usize);
 
 text_of!(HttpsUrl);
 
@@ -792,34 +793,39 @@ impl HttpsUrl {
     ///
     /// # Errors
     ///
-    /// [`Invalid`] for a text that is not `https://` and a host, holds a
-    /// character beyond graphic ASCII, names credentials, or is longer than
-    /// 2,048 bytes.
+    /// [`Invalid`] for a text longer than 2,048 bytes, one that is no URI
+    /// -- a character beyond graphic ASCII among its bytes -- one whose
+    /// scheme is not `https`, one that names no host, and one that names
+    /// credentials. Its `why` is static, so atomos-uri's own refusal is
+    /// not said with it.
     pub fn read(text: &str) -> Result<Self, Invalid> {
         let refused = refusal(text, "https URL");
-        let Some(rest) = text.strip_prefix("https://") else {
+        if text.len() > 2048 {
+            return Err(refused("it is longer than 2,048 bytes"));
+        }
+        let reference = atomos_uri::Reference::read(text)
+            .map_err(|_| refused("it is no URI by RFC 3986's grammar"))?;
+        if reference.scheme() != Some("https") {
             return Err(refused("it does not start with https://"));
+        }
+        let Some(authority) = reference
+            .authority()
+            .filter(|authority| authority.host().is_some())
+        else {
+            return Err(refused("it names no host"));
         };
-        if text.len() > 2048 || !text.bytes().all(|byte| byte.is_ascii_graphic()) {
-            return Err(refused(
-                "it is longer than 2,048 bytes or holds a character beyond graphic ASCII",
-            ));
+        if authority.userinfo().is_some() {
+            return Err(refused("it names credentials"));
         }
-        let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-        if authority.is_empty() || authority.contains('@') {
-            return Err(refused("it names no host, or names credentials"));
-        }
-        Ok(Self(text.to_owned()))
+        let host_end = "https://".len() + authority.to_string().len();
+        Ok(Self(reference.to_string(), host_end))
     }
 
-    /// Its host, with its port where it names one.
+    /// Its host, with its port where it names one: an IPv6 address in
+    /// brackets.
     #[must_use]
     pub fn host(&self) -> &str {
-        self.0
-            .trim_start_matches("https://")
-            .split(['/', '?', '#'])
-            .next()
-            .unwrap_or_default()
+        &self.0["https://".len()..self.1]
     }
 }
 
@@ -1379,22 +1385,48 @@ mod tests {
     fn an_https_url_names_a_host_and_no_credentials() {
         // Partition and boundary. Oracle: RFC 3986's authority, and the
         // rule that only https is fetched.
-        for (text, host) in [
-            ("https://deb.example/x?y#z", "deb.example"),
-            ("https://example:8443", "example:8443"),
+        for (text, held, host) in [
+            (
+                "https://deb.example/x?y#z",
+                "https://deb.example/x?y#z",
+                "deb.example",
+            ),
+            (
+                "https://example:8443",
+                "https://example:8443",
+                "example:8443",
+            ),
+            (
+                "HTTPS://Deb.Example.:/x",
+                "https://deb.example/x",
+                "deb.example",
+            ),
+            // An IPv6 literal, read as one: its colons are no port's.
+            (
+                "https://[2001:DB8::1]:8443/x",
+                "https://[2001:db8::1]:8443/x",
+                "[2001:db8::1]:8443",
+            ),
         ] {
             let url = HttpsUrl::read(text)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            assert_eq!((url.text(), url.host()), (text, host));
+            assert_eq!((url.text(), url.host()), (held, host));
         }
         let cases = [
             ("http://x", "it does not start with https://"),
-            ("https://", "it names no host, or names credentials"),
-            ("https:///x", "it names no host, or names credentials"),
-            ("https://a:b@x/", "it names no host, or names credentials"),
+            ("//x/a", "it does not start with https://"),
+            ("https:x", "it names no host"),
+            ("https://", "it names no host"),
+            ("https:///x", "it names no host"),
+            ("https://a:b@x/", "it names credentials"),
+            ("https://x/a b", "it is no URI by RFC 3986's grammar"),
             (
-                "https://x/a b",
-                "it is longer than 2,048 bytes or holds a character beyond graphic ASCII",
+                "https://[2001:db8::1/x",
+                "it is no URI by RFC 3986's grammar",
+            ),
+            (
+                "https://2001:db8::1/x",
+                "it is no URI by RFC 3986's grammar",
             ),
         ];
         for (text, why) in cases {
@@ -1406,6 +1438,9 @@ mod tests {
         }
         let longest = format!("https://x/{}", "p".repeat(2038));
         assert!(HttpsUrl::read(&longest).is_ok());
-        assert!(HttpsUrl::read(&format!("{longest}p")).is_err());
+        assert_eq!(
+            HttpsUrl::read(&format!("{longest}p")).map_err(|error| error.why),
+            Err("it is longer than 2,048 bytes")
+        );
     }
 }

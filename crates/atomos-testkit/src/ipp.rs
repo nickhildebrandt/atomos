@@ -617,10 +617,14 @@ fn operated(held: &mut Shared, asked: &Asked, request: u32) -> Vec<u8> {
     }
     // Third, as `targeted` found it, and another printer's where it names
     // another resource: a printer is reached by any of its names and
-    // addresses, and judges the path alone, as CUPS's ippeveprinter does.
+    // addresses, and judges the path alone, as CUPS's ippeveprinter does --
+    // the path of a URI with an authority, read by atomos-uri's one reader
+    // of URI references.
     let resource = |uri: &String| {
-        uri.split_once("://")
-            .and_then(|(_, rest)| rest.find('/').map(|at| rest[at..].to_owned()))
+        atomos_uri::Reference::read(uri)
+            .ok()
+            .filter(|reference| reference.authority().is_some())
+            .map(|reference| reference.path().to_owned())
     };
     let named = asked
         .operation_values("printer-uri")
@@ -1170,6 +1174,19 @@ mod tests {
             ))),
             0x0000
         );
+        // An IPv6 literal, read as one, is another address of it; a path
+        // without an authority, or a URI that is none, names no printer.
+        for (other, answered) in [
+            ("ipps://[::1]:631/ipp/print", 0x0000),
+            ("/ipp/print", 0x0406),
+            ("ipps://[::1:631/ipp/print", 0x0406),
+        ] {
+            assert_eq!(
+                status(&ipp(&request(0x000B, other, &[], b""))),
+                answered,
+                "{other}"
+            );
+        }
         assert_eq!(status(&ipp(&request(0x0010, &uri, &[], b""))), 0x0501);
         let mut unaddressed = Written::answer(0x000B, 9).ended();
         assert_eq!(status(&ipp(&unaddressed)), 0x0400);
@@ -1185,10 +1202,12 @@ mod tests {
             posted(&printer, "/ipp/print", "GET", b"").0,
             "HTTP/1.1 405 Said"
         );
-        assert_eq!(printer.requests().len(), 11);
+        assert_eq!(printer.requests().len(), 14);
         assert_eq!(
             printer.operations(),
-            [0x000B, 0x000B, 0x000B, 0x0010, 0x000B, 0x000B]
+            [
+                0x000B, 0x000B, 0x000B, 0x000B, 0x000B, 0x000B, 0x0010, 0x000B, 0x000B
+            ]
         );
     }
 
