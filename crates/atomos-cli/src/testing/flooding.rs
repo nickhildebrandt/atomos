@@ -6,22 +6,16 @@
 //! table -- the rise held to a [`FLOOD_SHARE`]th of the table, what the
 //! proxy's thresholds keep a flood below every one of them to. The prober
 //! sees what answers a flood; only the machine sees what it kept. Each
-//! daemon is asked through what tells it a line and waits for its answer
-//! ([`Told`]), which a machine under QEMU does and a test's stand-in does
-//! too.
+//! daemon is asked on its line ([`Asked`]), as a machine under QEMU is and
+//! a test's scripted one is too.
 
-use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::{Error, bail};
 use atomos_config::filtering::FLOOD_SHARE;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
 
-/// What tells a daemon a line and waits, as long as it is patient, for the
-/// first line it says after that the third recognises -- that line, or why
-/// none came.
-pub(crate) type Told<'a> =
-    &'a mut dyn FnMut(&str, Duration, &dyn Fn(&str) -> bool) -> Result<String, Error>;
+use super::qemu::Asked;
 
 /// How long the machine's daemon has to say how full its table is.
 pub(crate) const COUNTING: Duration = Duration::from_secs(15);
@@ -61,31 +55,32 @@ fn tracked(line: &str) -> Result<(u64, u64), Error> {
     }
 }
 
-/// Each claim of `ids` the prober `held` -- by id, with its origin --
-/// asked of `prober` again, between two counts of `image`'s table: the
-/// prober's line for each that no longer held, and one of the prober's
-/// kind, failed, for each whose flood left more in the table than it may.
-/// The lines are the prober's answers from then on, as a claim is answered
-/// by its last line.
+/// Each claim of `ids` the prober held, as it said in `prober_said`, asked
+/// of `prober` again, between two counts of `image`'s table: the prober's
+/// line for each that no longer held, and one of the prober's kind, failed,
+/// for each whose flood left more in the table than it may. The lines are
+/// the prober's answers from then on, as a claim is answered by its last
+/// line.
 ///
 /// # Errors
 ///
 /// A daemon that could not be told, or said nothing in time.
 pub(crate) fn counted(
-    (image, prober): (Told<'_>, Told<'_>),
+    (image, prober): (&mut dyn Asked, &mut dyn Asked),
     ids: &[String],
-    held: &BTreeMap<String, String>,
+    prober_said: &str,
 ) -> Result<String, Error> {
+    let held = super::report::held(prober_said, Speaker::Prober);
     let mut out = String::new();
     for id in ids {
         let Some(origin) = held.get(id) else {
             continue;
         };
-        let before = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
-        let asked = prober(&format!("ask {id}"), FLOODING, &|line: &str| {
+        let before = tracked(&image.told("tracked", COUNTING, &said_tracked)?)?;
+        let asked = prober.told(&format!("ask {id}"), FLOODING, &|line: &str| {
             super::report::answered(line, Speaker::Prober).is_some_and(|claim| claim.id == *id)
         })?;
-        let after = tracked(&image("tracked", COUNTING, &said_tracked)?)?;
+        let after = tracked(&image.told("tracked", COUNTING, &said_tracked)?)?;
         if super::report::answered(&asked, Speaker::Prober)
             .is_some_and(|claim| claim.given != super::report::Given::Held)
         {
@@ -125,53 +120,23 @@ fn overfilled((before, _): (u64, u64), (after, most): (u64, u64)) -> Option<Stri
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-    use std::collections::{BTreeMap, VecDeque};
-    use std::time::Duration;
+    use std::fmt::Write as _;
 
     use anyhow::Error;
 
     use super::{COUNTING, FLOODING, counted, flooded, overfilled, tracked};
+    use crate::testing::disturbing::tests::Scripted;
 
-    /// A daemon that answers what it is told from a script, in order, and
-    /// keeps what it was told.
-    struct Scripted {
-        answers: RefCell<VecDeque<&'static str>>,
-        told: RefCell<Vec<String>>,
-    }
-
-    impl Scripted {
-        fn new(answers: &[&'static str]) -> Self {
-            Self {
-                answers: RefCell::new(answers.iter().copied().collect()),
-                told: RefCell::new(Vec::new()),
-            }
-        }
-
-        /// Told `line`: the next answer of the script, which `answered`
-        /// recognises -- the machine's count at once, the prober's flood
-        /// within its own patience.
-        fn told(
-            &self,
-            line: &str,
-            patience: Duration,
-            answered: &dyn Fn(&str) -> bool,
-        ) -> Result<String, Error> {
-            let wanted = if line == "tracked" {
+    /// A daemon that answers what it is told from `answers`, in order: the
+    /// machine's count at once, the prober's flood within its own patience.
+    fn scripted(answers: &[&str]) -> Scripted {
+        Scripted::saying(answers).within(|line| {
+            if line == "tracked" {
                 COUNTING
             } else {
                 FLOODING
-            };
-            assert_eq!(patience, wanted, "{line}");
-            self.told.borrow_mut().push(line.to_owned());
-            let answer = self
-                .answers
-                .borrow_mut()
-                .pop_front()
-                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))?;
-            assert!(answered(answer), "{answer:?} is no answer to {line:?}");
-            Ok(answer.to_owned())
-        }
+            }
+        })
     }
 
     const CLAIMS: &str = "firewall:synproxy/fibre/22\t4\tnetworks.internet:9\tsynproxied\tfibre\t\
@@ -181,27 +146,22 @@ mod tests {
                           firewall:synproxy/lte/22\t4\tnetworks.internet:14\tsynproxied\tlte\t\
                           tcp/22\t7\n";
 
-    fn held(ids: &[&str]) -> BTreeMap<String, String> {
-        ids.iter()
-            .map(|id| ((*id).to_owned(), "networks.internet:9".to_owned()))
-            .collect()
+    /// What the prober said of its round where it held each of `ids`.
+    fn held(ids: &[&str]) -> String {
+        ids.iter().fold(String::new(), |mut said, id| {
+            let _ = writeln!(said, "TESTD probed ok {id} [networks.internet:9]");
+            said
+        })
     }
 
-    /// What `counted` says of `held`, the machine and the prober answering
-    /// from their scripts.
+    /// What `counted` says of what the prober said, `prober_said`, the
+    /// machine and the prober answering from their scripts.
     fn asked(
-        image: &Scripted,
-        prober: &Scripted,
-        held: &BTreeMap<String, String>,
+        image: &mut Scripted,
+        prober: &mut Scripted,
+        prober_said: &str,
     ) -> Result<String, Error> {
-        counted(
-            (
-                &mut |line, patience, answered| image.told(line, patience, answered),
-                &mut |line, patience, answered| prober.told(line, patience, answered),
-            ),
-            &flooded(CLAIMS),
-            held,
-        )
+        counted((image, prober), &flooded(CLAIMS), prober_said)
     }
 
     #[test]
@@ -215,25 +175,35 @@ mod tests {
 
     #[test]
     fn a_flood_the_table_held_says_nothing_more() {
-        let image = Scripted::new(&[
+        let mut image = scripted(&[
             "[ 30.1] atomos-testd[1]: TESTD tracked 212 167772\r",
             "TESTD tracked 1200 167772",
         ]);
-        let prober =
-            Scripted::new(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
-        let said = asked(&image, &prober, &held(&["firewall:synproxy/fibre/22"])).expect("asked");
+        let mut prober =
+            scripted(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
+        let said = asked(
+            &mut image,
+            &mut prober,
+            &held(&["firewall:synproxy/fibre/22"]),
+        )
+        .expect("asked");
         assert_eq!(said, "");
-        assert_eq!(*image.told.borrow(), ["tracked", "tracked"]);
+        assert_eq!(image.done, ["tracked", "tracked"]);
         // The claim the prober did not hold is not asked again.
-        assert_eq!(*prober.told.borrow(), ["ask firewall:synproxy/fibre/22"]);
+        assert_eq!(prober.done, ["ask firewall:synproxy/fibre/22"]);
     }
 
     #[test]
     fn a_flood_that_filled_the_table_fails_its_claim_saying_how_much() {
-        let image = Scripted::new(&["TESTD tracked 212 167772", "TESTD tracked 31000 167772"]);
-        let prober =
-            Scripted::new(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
-        let said = asked(&image, &prober, &held(&["firewall:synproxy/fibre/22"])).expect("asked");
+        let mut image = scripted(&["TESTD tracked 212 167772", "TESTD tracked 31000 167772"]);
+        let mut prober =
+            scripted(&["TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]"]);
+        let said = asked(
+            &mut image,
+            &mut prober,
+            &held(&["firewall:synproxy/fibre/22"]),
+        )
+        .expect("asked");
         assert_eq!(
             said,
             "TESTD probed failed firewall:synproxy/fibre/22 [networks.internet:9]\tthe flood \
@@ -244,11 +214,16 @@ mod tests {
 
     #[test]
     fn a_flood_the_prober_no_longer_holds_is_said_as_it_said_it() {
-        let image = Scripted::new(&["TESTD tracked 212 167772", "TESTD tracked 300 167772"]);
-        let prober = Scripted::new(&[
+        let mut image = scripted(&["TESTD tracked 212 167772", "TESTD tracked 300 167772"]);
+        let mut prober = scripted(&[
             "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK\r",
         ]);
-        let said = asked(&image, &prober, &held(&["firewall:synproxy/lte/22"])).expect("asked");
+        let said = asked(
+            &mut image,
+            &mut prober,
+            &held(&["firewall:synproxy/lte/22"]),
+        )
+        .expect("asked");
         assert_eq!(
             said,
             "TESTD probed failed firewall:synproxy/lte/22 [networks.internet:14]\tno SYN-ACK\n"
@@ -257,10 +232,14 @@ mod tests {
 
     #[test]
     fn a_table_the_machine_cannot_say_is_an_error() {
-        let image = Scripted::new(&["TESTD tracked failed\tno such file"]);
-        let prober = Scripted::new(&[]);
-        let error =
-            asked(&image, &prober, &held(&["firewall:synproxy/fibre/22"])).expect_err("no count");
+        let mut image = scripted(&["TESTD tracked failed\tno such file"]);
+        let mut prober = scripted(&[]);
+        let error = asked(
+            &mut image,
+            &mut prober,
+            &held(&["firewall:synproxy/fibre/22"]),
+        )
+        .expect_err("no count");
         let said = atomos_error::said(error.as_ref());
         assert!(
             said.contains("could not say how full its table is"),

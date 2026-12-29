@@ -72,6 +72,11 @@ const BITTEN: &[&str] = &[
     "reflect:one_way/dmz/private",
     "reflect:ssdp/dmz/private",
     "reflect:rate/dmz",
+    // A lease's name the prober's client keeps, answered still once the
+    // gateway reloaded its resolver (decision 0076): broken by the service
+    // that names the leases deaf to the reload systemd propagates, asked of
+    // both machines in turn while it is.
+    "networks:lease_names_reloaded/private",
 ];
 
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),
