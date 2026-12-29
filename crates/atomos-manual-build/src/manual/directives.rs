@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The lines a page names what the build draws into it with --
-//! `{{#diagram <name>}}`, `{{#picture <id>}}` -- read by one reader: a line
-//! of its own, outside any fenced code block, each made the figure it
-//! names, and each named once on a page.
+//! `{{#diagram <name>}}`, `{{#picture <id>}}`, `{{#release checks}}` -- read
+//! by one reader: a line of its own, outside any fenced code block, each
+//! made what it names, and each named once on a page.
 
 use std::collections::BTreeSet;
 

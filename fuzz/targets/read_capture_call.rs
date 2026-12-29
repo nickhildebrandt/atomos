@@ -12,7 +12,11 @@
 //! many as the sockets, each named once and not empty, their prefixes
 //! read; a call that does not read is refused naming its parameter, and a
 //! call written by `capture_call` from what was read reads the same again.
-//! Never a panic.
+//! Never a panic. `MOST_NETWORKS` is 64; the reconciler is the Network
+//! Manager's.
+//!
+//! Its seeds are a call of two networks, one with a policy of overlap, and
+//! a call with a prefix that does not read.
 //!
 //! Checksums: none.
 

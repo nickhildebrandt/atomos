@@ -76,7 +76,7 @@ pub fn documented() -> String {
         );
     }
     text.push_str(
-        "\n### Another scale: how a machine stands\n\nThe verdicts of `atomos status` \
+        "\n### Another scale: how a machine stands\n\nThe verdicts of a machine's status \
          ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a \
          machine's live state, never a check asked: no word above is one of them.\n\n| \
          Verdict | What it means |\n| --- | --- |\n",

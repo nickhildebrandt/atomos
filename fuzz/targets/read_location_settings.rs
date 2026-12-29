@@ -11,6 +11,9 @@
 //! names no lookup service -- no project chooses that nobody is asked
 //! (decision 0274, D-20261222-2231).
 //!
+//! The settings come from the build, which writes them, or from whoever
+//! can change the image.
+//!
 //! Checksums: none.
 
 use atomos_location::settings::Settings;

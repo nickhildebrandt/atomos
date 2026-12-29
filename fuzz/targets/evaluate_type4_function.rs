@@ -17,6 +17,7 @@
 //! ends in outputs or a PostScript error, the fuel and one where it runs
 //! out of fuel, and nothing where the budget refused the work. A function
 //! dropped gives back every byte it held of the budget it was read on.
+//! The functions are those of any PDF a person opens or prints.
 //!
 //! Dictionary: `fuzz/dict/postscript.dict`, PostScript's delimiters and the
 //! operators of CMaps and Type 4 functions, given to AFL with `-x`.

@@ -9,6 +9,13 @@
 //! and parameters, or refused, never a panic. What a reader hands on is no
 //! longer than what was answered.
 //!
+//! A response is read whole by the size its header says, then by its
+//! command's reader: `TPM2_CreatePrimary`, `Create`, `Load`,
+//! `LoadExternal`, `Sign`, `VerifySignature`, `StartAuthSession`,
+//! `PolicyGetDigest`, `Unseal` or `GetCapability`. The answers are the
+//! TPM's, which a machine's other system shares. Its seed is a
+//! `TPM2_CreatePrimary` answer.
+//!
 //! Checksums: none.
 
 use atomos_hardware_harness::tpm::commands::{

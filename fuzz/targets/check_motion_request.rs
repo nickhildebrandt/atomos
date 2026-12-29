@@ -10,12 +10,16 @@
 //! table's five, an offset only for a move and none but a move's, each
 //! within 8192 pixels, nanoseconds below a second and a time within the
 //! clock's microseconds; a time read is written back as the numbers it
-//! was read from, but for the nanoseconds below a microsecond.
+//! was read from, but for the nanoseconds below a microsecond. A refusal
+//! is `invalid_motion`, `invalid_offset` or `invalid_time`.
 //!
 //! The input is read as the motion's number, the start's seconds high and
 //! low, its nanoseconds, each a little-endian `u32`, then the offset's x
 //! and y, each a little-endian `i32`; an input that is shorter reads zeros
 //! for the rest.
+//!
+//! Its seeds are a caret from the first frame, a move at a time, an
+//! unknown motion, a second of nanoseconds, and the largest numbers.
 //!
 //! Checksums: none.
 

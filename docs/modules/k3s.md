@@ -375,7 +375,7 @@ machines:
 - **A member that lost its data** -- its disk replaced -- is refused under
   its old name, as the cluster holds its node's password and its etcd
   member: remove it first (`k3s kubectl delete node <name>`), then start
-  it; `atomos machine replace` will do it (M19.38).
+  it; a replacement of the machine with its disks carried will do it (M19.38).
 - **A founder that lost its data while every other member is down** founds
   a second cluster: replace a server with the others up.
 

@@ -25,7 +25,12 @@
 //! records a campaign only for a target's name and a revision; and
 //! `bench`'s is a comparison with an even count of rounds from six to
 //! fifty, none but known scenarios and a seed's room of whole gibibytes up
-//! to a tebibyte, or a usage error.
+//! to a tebibyte, or a usage error. `bench`'s comparison is of two
+//! versions.
+//!
+//! Its seeds are the commit-msg hook's command line, a scoped setup, the
+//! coverage stage asked to write its list of gaps, a QEMU suite's `judge`,
+//! the advisories' check given a checkout and a campaign's `record`.
 //!
 //! Checksums: none.
 

@@ -8,7 +8,10 @@
 //! written again as the very line it was read from -- the grammar has one
 //! writing of each -- and read back as itself; a refusal said in words;
 //! and every scope's admission of it judged without a panic, a resumption
-//! admitted in a copy's scope at another site alone (REQ-BACKUP-186).
+//! admitted in a copy's scope at another site alone (REQ-BACKUP-186). Its
+//! seeds are each request, a volume's send, a GUID of zero and a request
+//! the endpoint does not answer; whoever sends it is the hub, or a machine
+//! fetching its own backups back.
 //!
 //! Checksums: none.
 

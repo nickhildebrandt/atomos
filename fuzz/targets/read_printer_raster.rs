@@ -8,7 +8,8 @@
 //! and read as the same pixels -- the writer and the reader, written apart,
 //! held to each other from the reader's side. Its seeds are streams of
 //! each type in both formats, a page of repeated lines, Apple Raster's
-//! code 128, and the standard's own samples.
+//! code 128, and the standard's own samples. The stream is a test's
+//! printer's, and what `atomos-printer-raster` writes into it.
 //!
 //! Checksums: none.
 
