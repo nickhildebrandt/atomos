@@ -20,7 +20,10 @@
 //! creation wrote and never committed are cleared and the pool created
 //! again, and a pool committed whose GUID was not kept is this machine's
 //! (`made`) and kept then: a kill at any instant is such a cut, and so
-//! finished (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`).
+//! finished (`a_creation_killed_between_any_two_of_its_steps_is_finished_by_the_next_start`;
+//! on a real disk under OpenZFS, the creation's process killed after each
+//! of its acts,
+//! `a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start`).
 //! A stop is held off where systemd waits for it. The program is the first
 //! process of a PID namespace of its own (`PrivatePIDs=yes`), which takes
 //! no `SIGTERM` it does not ask for, so the act holds it off from its start

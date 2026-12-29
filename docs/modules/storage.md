@@ -568,9 +568,16 @@ any instant, which the next start finishes as above -- until systemd 263,
 which hands the process over as its own child (roadmap M24.79).
 The model's tests cut one short between each two of its steps, within
 the marking and the unmarking after each write, and between a mirror's
-members, on a machine of stand-ins (the disks and sysfs as files); a first
-start cut short on a machine, through ZFS's libraries, is no test's yet
-([REQ-ZFS](../specification/zfs.md)).
+members, on a machine of stand-ins (the disks and sysfs as files); and on a
+real disk, a partition of the pooled machine's scratch disk under OpenZFS
+itself, a creation run in a process of its own is killed by `SIGKILL` after
+each of its acts -- each write of the clearing, the marking and the
+unmarking, `zpool create`, the GUID kept -- and the next start finishes it,
+the pool committed kept, never created again, and imported unforced with
+its record whole
+(`a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start`,
+run where ZFS is by `a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force`;
+[REQ-ZFS](../specification/zfs.md)).
 
 ### Imported, with a time limit, never forced
 

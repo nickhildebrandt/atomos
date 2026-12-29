@@ -1459,4 +1459,394 @@ pub(crate) mod tests {
         zpool(&["labelclear", "-f", &member.display().to_string()]);
         emptied(device, places);
     }
+
+    /// A pool's creation on a real disk killed -- `SIGKILL`, the test's, of
+    /// the process that ran it -- between each two of its acts, and the
+    /// next start finishing it (roadmap M24.79: Debian's systemd 257 may
+    /// kill the creating unit's program at any instant of a stop).
+    mod killed {
+        use std::io::{BufRead as _, BufReader, Seek as _, SeekFrom};
+        use std::os::unix::process::ExitStatusExt as _;
+        use std::path::{Path, PathBuf};
+        use std::process::Stdio;
+
+        use atomos_zfs_model::vdev::{Top, Tree};
+
+        use super::super::{Holding, Step, clearing, label_places, marking, unmarking, written};
+        use super::{SCRATCH, emptied, places_of, written_on, zpool};
+        use crate::datasets::{PROPERTY, Record};
+        use crate::tests::cut_short;
+        use crate::{Machine, Pool, Seen, Verdict};
+
+        /// What names the test alone among its program's: the killed
+        /// creation is this program run for it alone.
+        const NAME: &str = "labels::tests::killed::a_creation_on_a_real_disk_killed_between";
+
+        /// The variable the creation the test kills is started with: how
+        /// many of its acts it does before it waits to be killed, its
+        /// member's device, and the record its GUID is kept in, a tab
+        /// between.
+        const KILLED_AFTER: &str = "ATOMOS_POOLS_KILLED_AFTER";
+
+        /// The pool the test creates, on a partition of a scratch disk.
+        const POOL: &str = "atomos-scratch-killed";
+
+        /// What the creation says once it did its acts, then waiting to be
+        /// killed.
+        const DONE: &str = "atomos-scratch-killed: acts done, waiting for the kill";
+
+        /// How many acts a creation on one member does, in the creating
+        /// unit's order (`atomos-pools`'s `acted/create.rs`): the clearing
+        /// of what a creation cut short left, a write at a time (three
+        /// steps of four); the marking (four writes); `zpool create`; the
+        /// unmarking (four writes); the GUID kept.
+        const ACTS: usize = 12 + 4 + 1 + 4 + 1;
+
+        /// The acts after which the pool is created: the clearing's and the
+        /// marking's writes, and `zpool create`.
+        const CREATED_AFTER: usize = 12 + 4 + 1;
+
+        /// What the next start made of a creation killed.
+        #[derive(Debug, PartialEq, Eq)]
+        enum Started {
+            /// The GUID was kept: nothing done.
+            Recorded(u64),
+            /// The pool committed, not kept: its markers taken away and its
+            /// GUID kept.
+            Made(u64),
+            /// Nothing committed: what the cut left cleared, the member
+            /// marked, and the pool created and kept.
+            Created(u64),
+        }
+
+        /// The machine the test creates on: this one's disks and host ID,
+        /// the GUIDs kept in `record`.
+        fn machine(record: &Path) -> Machine {
+            Machine {
+                record: record.to_owned(),
+                ..Machine::this()
+            }
+        }
+
+        /// How large the device at `device` is.
+        fn size(device: &Path) -> u64 {
+            std::fs::File::open(device)
+                .and_then(|mut file| file.seek(SeekFrom::End(0)))
+                .expect("its size")
+        }
+
+        /// The four places of the device at `device`, noughts.
+        fn cleared_away(device: &Path) {
+            emptied(device, label_places(size(device)).expect("room for four"));
+        }
+
+        /// The GUID of [`POOL`], imported, as ZFS says it.
+        fn guid() -> u64 {
+            let (read, said) = zpool(&["get", "-H", "-p", "-o", "value", "guid", POOL]);
+            assert!(read, "{said}");
+            said.trim().parse().expect("a GUID")
+        }
+
+        /// The first `left` writes of `steps` -- whole steps, and the last
+        /// one cut where `left` ends -- written on `device` as a creation
+        /// writes them, found `holding`; `left` lessened by them. Whether
+        /// each of the steps was written whole.
+        fn wrote(device: &Path, holding: Holding, steps: &[Step], left: &mut usize) -> bool {
+            let mut cut: Vec<Step> = Vec::new();
+            for step in steps {
+                if *left == 0 {
+                    break;
+                }
+                let taken: Step = step.iter().take(*left).cloned().collect();
+                *left -= taken.len();
+                cut.push(taken);
+            }
+            if !cut.is_empty() {
+                written(device, holding, &cut).expect("written");
+            }
+            cut.iter().map(Vec::len).sum::<usize>() == steps.iter().map(Vec::len).sum::<usize>()
+        }
+
+        /// [`POOL`] created on the member `device` of `machine` as the act
+        /// creates it: its block shift its disk's, the member looked at
+        /// once more, and its root carrying the record of its datasets.
+        fn created(machine: &Machine, device: &str) {
+            let tree = Tree {
+                top: vec![Top::Partition(device.to_owned())],
+            };
+            let shift = crate::ashift(machine, &tree).expect("its block shift");
+            crate::readied(machine, &tree).expect("as the marking left it");
+            let record = Record::begun(POOL).written();
+            let (made, said) = zpool(&[
+                "create",
+                "-o",
+                "cachefile=none",
+                "-o",
+                &format!("ashift={shift}"),
+                "-m",
+                "none",
+                "-O",
+                &format!("{PROPERTY}={record}"),
+                POOL,
+                device,
+            ]);
+            assert!(made, "{said}");
+        }
+
+        /// The first `acts` acts of a creation on the member `device` of
+        /// `machine`, which holds what a creation cut short left.
+        fn acted(acts: usize, device: &str, machine: &Machine) {
+            let path = Path::new(device);
+            let places = label_places(size(path)).expect("room for four");
+            let mut left = acts;
+            if !wrote(path, Holding::Unfinished, &clearing(places), &mut left)
+                || !wrote(path, Holding::Nothing, &[marking(places)], &mut left)
+                || left == 0
+            {
+                return;
+            }
+            created(machine, device);
+            left -= 1;
+            if !wrote(path, Holding::Markers, &[unmarking(places)], &mut left) || left == 0 {
+                return;
+            }
+            crate::kept(machine, POOL, guid()).expect("kept");
+        }
+
+        /// The creation run by this program, asked by [`KILLED_AFTER`]: its
+        /// acts done, it says so and waits for its kill, which ends it.
+        fn killed_here(asked: &str) {
+            let mut fields = asked.split('\t');
+            let (Some(acts), Some(device), Some(record)) =
+                (fields.next(), fields.next(), fields.next())
+            else {
+                panic!("{KILLED_AFTER} asks for no creation: {asked:?}");
+            };
+            acted(
+                acts.parse().expect("a number of acts"),
+                device,
+                &machine(Path::new(record)),
+            );
+            println!("{DONE}");
+            // Killed here: nothing is ever written to it.
+            let mut nothing = String::new();
+            let _ = std::io::stdin().read_line(&mut nothing);
+            panic!("the creation was never killed");
+        }
+
+        /// A creation on the member `device` started by this program, run
+        /// to its first `acts` acts and killed there by `SIGKILL`, its
+        /// GUID kept in `record`.
+        fn killed_after(acts: usize, device: &str, record: &Path) {
+            let program = std::env::current_exe().expect("this test's program");
+            let mut child = atomos_testkit::run::command(program)
+                .args([NAME, "--test-threads=1", "--nocapture"])
+                .env(
+                    KILLED_AFTER,
+                    format!("{acts}\t{device}\t{}", record.display()),
+                )
+                .stdin(Stdio::piped())
+                .stdout(Stdio::piped())
+                .spawn()
+                .expect("the creation started");
+            // Each of its acts is bounded by its own wait (`zpool`'s): it
+            // says it is done, or ends. The harness writes the test's name
+            // before what the test says, on the same line.
+            let said = child.stdout.take().expect("its output");
+            let done = BufReader::new(said)
+                .lines()
+                .map_while(Result::ok)
+                .any(|line| line.ends_with(DONE));
+            let killed = child.kill();
+            let ended = child.wait().expect("reaped");
+            assert!(done, "the creation did not do its {acts} acts: {ended}");
+            killed.expect("killed");
+            assert_eq!(ended.signal(), Some(9), "{ended}");
+        }
+
+        /// The next start's creation of [`POOL`] on the member `device` of
+        /// `machine`, whose host ID is `hostid`, as `decided` and the act
+        /// go on from their look at the members, which reads what each
+        /// holds as this one does (`content_of`): nothing where the GUID is
+        /// kept; a pool committed kept, its markers taken away; else what a
+        /// cut left cleared, the member marked, and the pool created and
+        /// kept. The pool a killed creation left imported is let go first,
+        /// as the machine's stop lets it go.
+        fn started(machine: &Machine, device: &str, hostid: u32) -> Started {
+            if zpool(&["list", POOL]).0 {
+                let (exported, said) = zpool(&["export", POOL]);
+                assert!(exported, "{said}");
+            }
+            if let Some(guid) = crate::record::recorded(&machine.record, POOL).expect("read") {
+                return Started::Recorded(guid);
+            }
+            let name = device.trim_start_matches("/dev/");
+            let bytes = size(Path::new(device));
+            let mut seen = vec![Seen {
+                number: 1,
+                device: name.to_owned(),
+                bytes,
+                content: crate::content_of(Path::new(device), bytes).expect("its labels"),
+            }];
+            let pool = Pool {
+                name: POOL.to_owned(),
+                disks: 1,
+                survives: 0,
+                external: false,
+            };
+            match crate::verdict(&pool, hostid, &seen) {
+                Verdict::Create(tree) => {
+                    crate::cleared(machine, &mut seen).expect("cleared");
+                    super::super::each(machine, &seen, (Holding::Nothing, marking))
+                        .expect("marked");
+                    assert_eq!(tree.devices(), [device]);
+                    created(machine, device);
+                    let guid = guid();
+                    crate::committed(machine, POOL, &tree, || Ok::<_, std::io::Error>(guid))
+                        .expect("committed");
+                    Started::Created(guid)
+                }
+                Verdict::Made(guid) => {
+                    super::super::each(machine, &seen, (Holding::Markers, unmarking))
+                        .expect("unmarked");
+                    crate::kept(machine, POOL, guid).expect("kept");
+                    Started::Made(guid)
+                }
+                other => panic!("the next start found the creation killed so: {other:?}"),
+            }
+        }
+
+        /// That [`POOL`] on the member `device` is whole, its GUID `kept`:
+        /// no marker left at its places; imported, never forced, by that
+        /// GUID; and its root's record of its datasets the one it was
+        /// created with.
+        fn whole(device: &str, kept: u64) {
+            let path = Path::new(device);
+            let places = label_places(size(path)).expect("room for four");
+            for (at, label) in places.iter().zip(places_of(path, places)) {
+                assert!(
+                    label[..super::super::SECTOR].iter().all(|byte| *byte == 0),
+                    "a marker left at {at}"
+                );
+            }
+            if !zpool(&["list", POOL]).0 {
+                let (imported, said) =
+                    zpool(&["import", "-d", device, "-N", "-o", "cachefile=none", POOL]);
+                assert!(imported, "{said}");
+            }
+            assert_eq!(guid(), kept);
+            let made = atomos_testkit::run::Run::new("zfs")
+                .args(["get", "-H", "-o", "value", PROPERTY, POOL])
+                .timeout(atomos_testkit::timeout::Timeout::Scenario)
+                .output()
+                .expect("zfs get");
+            assert_eq!(
+                String::from_utf8_lossy(&made.stdout).trim(),
+                Record::begun(POOL).written()
+            );
+        }
+
+        /// The member `device` holding what a creation cut short left, and
+        /// nothing else at its places; no GUID kept in `record`.
+        fn as_a_cut_left_it(device: &str, record: &Path) {
+            if zpool(&["list", POOL]).0 {
+                let (destroyed, said) = zpool(&["destroy", POOL]);
+                assert!(destroyed, "{said}");
+            }
+            let path = Path::new(device);
+            let bytes = size(path);
+            emptied(path, label_places(bytes).expect("room for four"));
+            for (at, label) in cut_short(bytes, 4) {
+                written_on(path, at, &label);
+            }
+            let _ = std::fs::remove_file(record);
+        }
+
+        /// Verifies: REQ-ZFS-2. Technique: state transition on a real disk
+        /// of the pooled machine's, through OpenZFS itself: a creation on a
+        /// partition run in a process of its own and killed by `SIGKILL`
+        /// after each of its acts -- each write of the clearing, the
+        /// marking and the unmarking, `zpool create`, the GUID kept --
+        /// started on a member holding what a creation cut short left.
+        /// Oracle: specification (decision 0054, Q-370): the next start
+        /// finishes it -- creates again what is not committed, keeps the
+        /// GUID of what is, never creating it again, nothing of it lost --
+        /// and the start after finds it recorded; the pool imports, never
+        /// forced, of the GUID kept, its root's record whole. On a machine
+        /// without scratch disks it returns at once, having asked nothing,
+        /// once it held that ZFS is not there.
+        #[test]
+        fn a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start() {
+            if let Some(asked) = std::env::var_os(KILLED_AFTER) {
+                killed_here(&asked.to_string_lossy());
+                return;
+            }
+            let Some(handed) = std::env::var_os(SCRATCH) else {
+                assert!(
+                    !Path::new("/dev/zfs").exists(),
+                    "this machine has ZFS: hand scratch disks, which nothing keeps, in {SCRATCH}"
+                );
+                return;
+            };
+            let handed = handed.to_string_lossy().into_owned();
+            let disk = handed
+                .split(' ')
+                .nth(1)
+                .expect("a second scratch disk")
+                .to_owned();
+            // A partition of its own, as a member is: `zpool create` lays
+            // one out on a whole disk, and its pool is destroyed again.
+            cleared_away(Path::new(&disk));
+            let parted = "atomos-scratch-parted";
+            let (made, said) = zpool(&[
+                "create",
+                "-o",
+                "cachefile=none",
+                "-m",
+                "none",
+                parted,
+                &disk,
+            ]);
+            assert!(made, "{said}");
+            let (destroyed, said) = zpool(&["destroy", parted]);
+            assert!(destroyed, "{said}");
+            let device: PathBuf =
+                std::fs::canonicalize(format!("{disk}-part1")).expect("its first partition");
+            let device = device.display().to_string();
+            let directory = tempfile::tempdir().expect("the ESP's stand-in");
+            let record = directory.path().join("pools.id");
+            let machine = machine(&record);
+            let hostid = crate::hostid(&machine).expect("this machine's host ID");
+            for acts in 0..=ACTS {
+                as_a_cut_left_it(&device, &record);
+                killed_after(acts, &device, &record);
+                let made = zpool(&["list", POOL]).0.then(guid);
+                let next = started(&machine, &device, hostid);
+                let committed = (CREATED_AFTER..ACTS).contains(&acts);
+                let guid = match (&next, made) {
+                    (Started::Created(guid), None) if acts < CREATED_AFTER => *guid,
+                    (Started::Made(guid), Some(made)) if committed => {
+                        assert_eq!(*guid, made, "created again after {acts} acts");
+                        made
+                    }
+                    (Started::Recorded(guid), Some(made)) if acts == ACTS => {
+                        assert_eq!(*guid, made, "another GUID kept after {acts} acts");
+                        made
+                    }
+                    (next, made) => {
+                        panic!("after {acts} acts, the next start: {next:?} ({made:?})")
+                    }
+                };
+                assert_eq!(
+                    started(&machine, &device, hostid),
+                    Started::Recorded(guid),
+                    "the start after the next, {acts} acts killed"
+                );
+                whole(&device, guid);
+            }
+            as_a_cut_left_it(&device, &record);
+            cleared_away(Path::new(&device));
+            cleared_away(Path::new(&disk));
+        }
+    }
 }

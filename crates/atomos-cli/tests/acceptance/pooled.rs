@@ -464,21 +464,30 @@ fn binding_held_where_zfs_is(at: &Path, port: u16, root: &Path) {
         "atomos-zfs's tests on pools of their own did not pass where /dev/zfs is:\n{said}"
     );
     // The pools' own look before every write, on a real disk: nothing
-    // written on it since it was looked at is ever written over.
+    // written on it since it was looked at is ever written over. And a
+    // creation on a real disk killed between any two of its acts -- each
+    // write of its labels, `zpool create`, the GUID kept -- finished by the
+    // next start, nothing of it lost (roadmap M24.79).
     let looked = handed_tests(at, "atomos-pools-model", &["--lib"], "atomos_pools_model");
-    let real =
-        "labels::tests::a_real_disk_holding_anything_since_it_was_looked_at_is_never_written_over";
+    let real = [
+        "labels::tests::a_real_disk_holding_anything_since_it_was_looked_at_is_never_written_over",
+        "labels::tests::killed::\
+         a_creation_on_a_real_disk_killed_between_any_two_acts_is_finished_by_the_next_start",
+    ];
     let (ran, said) = run_where_zfs_is(
         (port, root),
         &looked,
         &format!("ATOMOS_ZFS_SCRATCH='{}' ", scratch_named()),
-        &format!("--exact {real}"),
+        &format!("--exact {}", real.join(" ")),
     );
     assert!(
         ran && said.contains("ZFS DEVICE")
-            && said.contains(&format!("test {real} ... ok"))
-            && said.contains("test result: ok. 1 passed"),
-        "the pools' look before a write did not hold on a real disk:\n{said}"
+            && real
+                .iter()
+                .all(|test| said.contains(&format!("test {test} ... ok")))
+            && said.contains("test result: ok. 2 passed"),
+        "the pools' look before a write, or a creation killed and finished, did not hold on a \
+         real disk:\n{said}"
     );
 }
 
