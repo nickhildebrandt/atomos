@@ -19,6 +19,10 @@ kind = "own"
 # (roadmap M11.8), derived rather than drawn (§13): SHA-256, the policy's
 # (decision 0074).
 atomos-cryptography = { workspace = true }
+# The project's one name rule, which every name the settings bind is held
+# to as the image's configuration holds the names it gives: DNS's leaf,
+# no crate of the configuration's (decision 0271, Q-054).
+atomos-dns = { workspace = true }
 # The network plan's refusal said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The prefixes and families the plan's addresses are said in (decision

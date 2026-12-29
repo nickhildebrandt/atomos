@@ -414,7 +414,10 @@ pub fn read(input: &[u8]) -> Result<Table, Error> {
 
 /// Every check a read table passes.
 fn held_together(table: &Table) -> Result<(), Error> {
-    if matches!(table.search_port, 0 | crate::ssdp::PORT | crate::mdns::PORT) {
+    if matches!(
+        table.search_port,
+        0 | crate::ssdp::PORT | atomos_mdns::browse::PORT
+    ) {
         return Err(Error::SearchPort(table.search_port));
     }
     let mut names = BTreeSet::new();

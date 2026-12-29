@@ -43,8 +43,9 @@ use crate::{Error, Fault};
 /// The header, before the first question.
 pub const HEADER: usize = 12;
 
-/// The most bytes a message may have: what a two-byte length says.
-pub(crate) const LONGEST: usize = 65_535;
+/// The most bytes a message may have: what a two-byte length says, over
+/// UDP and over a stream alike (RFC 1035 section 4.2).
+pub const LONGEST: usize = 65_535;
 
 /// A record's type: an IPv4 address.
 pub const TYPE_A: u16 = 1;
@@ -114,9 +115,9 @@ pub const RCODE_NOTZONE: u8 = 10;
 
 /// The obsolete and experimental types of RFC 1035 whose data is one name
 /// that may be compressed: MD, MF, MB, MG and MR.
-const ONE_NAME_TYPES: [u16; 5] = [3, 4, 7, 8, 9];
+pub(crate) const ONE_NAME_TYPES: [u16; 5] = [3, 4, 7, 8, 9];
 /// RFC 1035's MINFO, whose data is two names that may be compressed.
-const TYPE_MINFO: u16 = 14;
+pub(crate) const TYPE_MINFO: u16 = 14;
 
 /// A one-bit flag of the header (RFC 1035 section 4.1.1, RFC 4035 section
 /// 3.2).
@@ -422,6 +423,65 @@ impl Message {
         }
         bounded(out)
     }
+
+    /// The reply to `query`, nothing in it yet: the query's id and its
+    /// questions, the response bit set, and the query's operation, its wish
+    /// for recursion (RFC 1035 section 4.1.1: RD "is copied into the
+    /// response") and its checking disabled (RFC 4035 section 3.2.2: the CD
+    /// bit copied) -- every other flag, the response code and every record
+    /// the caller's to set.
+    #[must_use]
+    pub fn reply_to(query: &Self) -> Self {
+        let flags = Flags::default()
+            .with(Flag::Response, true)
+            .with_opcode(query.flags.opcode())
+            .with(
+                Flag::RecursionDesired,
+                query.flags.has(Flag::RecursionDesired),
+            )
+            .with(
+                Flag::CheckingDisabled,
+                query.flags.has(Flag::CheckingDisabled),
+            );
+        Self {
+            id: query.id,
+            flags,
+            questions: query.questions.clone(),
+            ..Self::default()
+        }
+    }
+}
+
+/// A message's header (RFC 1035 section 4.1.1): its id, its flags and how
+/// many questions and records each section holds -- what is read of a
+/// message whose rest does not read, a response cut short within a record
+/// where its server ran out of room, or bytes that are no message at all.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Header {
+    /// Its identifier.
+    pub id: u16,
+    /// Its flags, operation and response code.
+    pub flags: Flags,
+    /// How many questions, answers, authority and additional records it
+    /// says follow.
+    pub counts: [u16; 4],
+}
+
+/// The header of the message `input` begins with, whatever follows it.
+///
+/// # Errors
+///
+/// [`Fault::HeaderCutShort`] where `input` is shorter than a header.
+pub fn header(input: &[u8]) -> Result<Header, Error> {
+    let bytes = input
+        .get(..HEADER)
+        .ok_or(Error::new(0, Fault::HeaderCutShort))?;
+    let word = |at: usize| u16::from_be_bytes([bytes[at], bytes[at + 1]]);
+    Ok(Header {
+        id: word(0),
+        flags: Flags::from_bits(word(2)),
+        counts: [word(4), word(6), word(8), word(10)],
+    })
 }
 
 /// `out`, where it is no longer than a message may be.
@@ -572,21 +632,11 @@ enum Ending {
 /// The message, or its prefix, `input` is -- ending as `ending` says --
 /// and where its last record read begins: where it has none, its end.
 fn walked(input: &[u8], ending: Ending) -> Result<(Prefix, usize), Error> {
-    if input.len() < HEADER {
-        return Err(Error::new(0, Fault::HeaderCutShort));
-    }
+    let Header { id, flags, counts } = header(input)?;
     if input.len() > LONGEST {
         return Err(Error::new(LONGEST, Fault::MessageTooLong));
     }
-    let mut cursor = Cursor { input, at: 0 };
-    let id = cursor.word()?;
-    let flags = Flags::from_bits(cursor.word()?);
-    let counts = [
-        cursor.word()?,
-        cursor.word()?,
-        cursor.word()?,
-        cursor.word()?,
-    ];
+    let mut cursor = Cursor { input, at: HEADER };
     let mut message = Message {
         id,
         flags,

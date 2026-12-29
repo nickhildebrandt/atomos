@@ -2226,7 +2226,8 @@ fn pods_to_their_member(config: &Config) -> String {
             out,
             "\t\t# And to its resolver, which the kubelet tells them of.\n\
              \t\tiifname \"{PODS_BRIDGE}\" ip saddr {POD_RANGE} ip daddr {address} meta l4proto \
-             {{ tcp, udp }} th dport 53 accept"
+             {{ tcp, udp }} th dport {} accept",
+            atomos_dns::PORT
         );
     }
     out
