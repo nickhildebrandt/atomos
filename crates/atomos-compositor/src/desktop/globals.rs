@@ -2,8 +2,10 @@
 
 //! The globals the desktop makes on its display, each where its place in
 //! the order of the display's globals is kept: those every client sees,
-//! and those made after every other.
+//! those made after every other, and those of the atomos user interface
+//! library.
 
+use atomos_wayland::alpha_modifier::AlphaModifierState;
 use atomos_wayland::clipboard_history::ClipboardHistoryState;
 use atomos_wayland::commit_timing::CommitTimingState;
 use atomos_wayland::compositor::CompositorState;
@@ -11,11 +13,13 @@ use atomos_wayland::data_control::DataControlState;
 use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::fifo::FifoState;
 use atomos_wayland::fractional_scale::FractionalScaleState;
+use atomos_wayland::motion::MotionState;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{PointerGesturesState, SeatState};
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shm::ShmState;
+use atomos_wayland::single_pixel_buffer::SinglePixelBufferState;
 use atomos_wayland::tearing_control::TearingControlState;
 use atomos_wayland::toplevel_tag::ToplevelTagState;
 use atomos_wayland::viewporter::ViewporterState;
@@ -71,5 +75,14 @@ impl Desktop {
         // before them, which keep their places.
         let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
         let _sessions = SessionManagementState::global::<Self>(display);
+    }
+    /// A layer of one colour, the factor a surface is drawn at, and the
+    /// desktop's motions run on an app's layers while it sleeps: public
+    /// globals the atomos user interface library uses (decision 0393), made
+    /// on `display` in this order, and the motions' state.
+    pub(super) fn library_globals(display: &DisplayHandle) -> MotionState {
+        let _single_pixel_buffer = SinglePixelBufferState::new::<Self>(display).global();
+        let _alpha_modifier = AlphaModifierState::new::<Self>(display).global();
+        MotionState::new::<Self>(display)
     }
 }

@@ -137,3 +137,17 @@ protocols:
     upstream: wayland-protocols
     path: staging/xdg-session-management/xdg-session-management-v1.xml
     sha256: fc12e79b701eada415795279fb51d189eef628c3a2014f1e9c31e4204b595e65
+  - module: single_pixel_buffer
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/single-pixel-buffer/single-pixel-buffer-v1.xml
+    sha256: 4c2cc1355b06a2d2fe68ccb1cf4b72cca51e1ba21c5d3e0c404f577f40d1301e
+  - module: alpha_modifier
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: staging/alpha-modifier/alpha-modifier-v1.xml
+    sha256: f0b4a43b9e48783fafdb46319fa72b34a41afd932f8613d7cadaf7203f2ffa35
+  - module: atomos_motion
+    sides: [server, client]
+    path: atomos-motion-v1.xml
+    sha256: 48a4fcf117e9584a666f47d6abe6cb05785b1743172057ed3379e82d7ed95382
