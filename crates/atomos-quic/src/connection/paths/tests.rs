@@ -24,35 +24,25 @@ mod reset {
         let remote = SocketAddr::from(([203, 0, 113, 1], 4433));
         let mut path = PathData::new(remote, true, None, 0, now, &config);
         let mtu = path.current_mtu();
-        let window = path.congestion.window();
 
         for _ in 0..1000 {
-            if path
-                .pacing
-                .delay(path.rtt.get(), mtu.into(), mtu, window, now)
-                .is_some()
-            {
+            let pacing = path.congestion.pacing(&path.rtt);
+            if path.pacing.delay(pacing, mtu.into(), now).is_some() {
                 break;
             }
             path.pacing.on_transmit(mtu);
         }
+        let pacing = path.congestion.pacing(&path.rtt);
         assert!(
-            path.pacing
-                .delay(path.rtt.get(), mtu.into(), mtu, window, now)
-                .is_some(),
+            path.pacing.delay(pacing, mtu.into(), now).is_some(),
             "a pacer whose burst is spent delays the next datagram"
         );
 
         path.reset(now, &config);
 
+        let pacing = path.congestion.pacing(&path.rtt);
         assert_eq!(
-            path.pacing.delay(
-                path.rtt.get(),
-                path.current_mtu().into(),
-                path.current_mtu(),
-                path.congestion.window(),
-                now
-            ),
+            path.pacing.delay(pacing, path.current_mtu().into(), now),
             None
         );
     }
@@ -65,6 +55,7 @@ mod packets_and_paths {
     use crate::connection::paths::PathData;
     use crate::connection::spaces::{PacketSpace, SentPacket, ThinRetransmits};
     use crate::frame::StreamMetaVec;
+    use crate::packet::SpaceId;
     use crate::{Duration, Instant, TransportConfig};
 
     /// A packet of `size` bytes sent on the path of `generation`, at `now`,
@@ -74,6 +65,7 @@ mod packets_and_paths {
             path_generation: generation,
             time_sent: now,
             size,
+            delivery: None,
             ack_eliciting,
             largest_acked: None,
             retransmits: ThinRetransmits::default(),
@@ -121,18 +113,48 @@ mod packets_and_paths {
         let remote = SocketAddr::from(([203, 0, 113, 1], 4433));
         let mut path = PathData::new(remote, false, None, 0, now, &config);
         let mut space = PacketSpace::new(now);
-        path.sent(0, sent_on(0, 10, true, now), &mut space);
+        path.sent(SpaceId::Data, 0, sent_on(0, 10, true, now), &mut space);
         for number in 1..=1_001 {
-            path.sent(number, sent_on(0, 10, false, now), &mut space);
+            path.sent(
+                SpaceId::Data,
+                number,
+                sent_on(0, 10, false, now),
+                &mut space,
+            );
         }
         assert_eq!(path.in_flight.bytes, 1_002 * 10);
-        path.sent(1_002, sent_on(0, 10, false, now), &mut space);
+        path.sent(SpaceId::Data, 1_002, sent_on(0, 10, false, now), &mut space);
         assert_eq!(path.in_flight.bytes, 1_002 * 10, "one packet was forgotten");
         assert_eq!(path.in_flight.ack_eliciting, 1);
 
         assert!(!path.remove_in_flight(&sent_on(7, 10, true, now)));
         assert_eq!(path.in_flight.bytes, 1_002 * 10);
         assert_eq!(path.in_flight.ack_eliciting, 1);
+    }
+
+    /// Verifies: REQ-QUIC-6, REQ-QUIC-17. Technique: partition. Oracle: specification.
+    ///
+    /// A packet counts towards the congestion control of the path it was
+    /// sent on while it is in flight: the path marks it as it takes it, and
+    /// it is that path's alone -- an acknowledgement alone is not in flight,
+    /// and a path after it, moved to, counts none of the packets before.
+    #[test]
+    fn a_packet_counts_towards_the_path_it_was_sent_on_while_in_flight() {
+        let now = Instant::now();
+        let config = TransportConfig::default();
+        let remote = SocketAddr::from(([203, 0, 113, 1], 4433));
+        let mut path = PathData::new(remote, false, None, 0, now, &config);
+        let mut space = PacketSpace::new(now);
+        path.sent(SpaceId::Data, 0, sent_on(0, 10, true, now), &mut space);
+        path.sent(SpaceId::Data, 1, sent_on(0, 0, false, now), &mut space);
+
+        let in_flight = space.take(0).expect("the space keeps what was sent");
+        assert!(path.mark_of(&in_flight).is_some());
+        let acknowledgement = space.take(1).expect("the space keeps what was sent");
+        assert_eq!(path.mark_of(&acknowledgement), None);
+
+        let moved = PathData::from_previous(remote, &path, 1, now);
+        assert_eq!(moved.mark_of(&in_flight), None);
     }
 }
 
