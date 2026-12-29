@@ -14,6 +14,10 @@ acknowledge:
   - warning: unbuilt-tpm-staging
     digest: f0497097dcf73a1dcb9363601be08c2c627c178effd449d57e16ba26a8aba753
     because: atomos Setup seals the vault to the TPM once it is built; until then the image is built and tested
+  - warning: conflict-displacement
+    subject: path:/etc/motd
+    digest: 5456a00814eecda5b0df93687d8b277a9833721925ce6fd165b45c68612565cf
+    because: the office greets an SSH login with its own words, its notice of use among them
 
 keyboard: de
 locale: de_DE.UTF-8

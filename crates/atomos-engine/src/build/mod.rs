@@ -1320,6 +1320,7 @@ fn the_record(
         warnings: recorded_warnings(said),
         containers: (assembled.containers.as_ref())
             .map(|packed| manifest::Containers::of(packed, delivery.crates)),
+        conflicts: atomos_config::conflicts::recorded(config, &assembled.report.taken_over),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
     .writing()
@@ -2055,27 +2056,32 @@ fn held_ahead(
 /// a named mirror behind; the lock list behind the archive and the indexes
 /// unread; the record's; the steps kept under an unchecked state; what the
 /// packages' scripts enabled; each process a program left running in the
-/// sandbox (`left`); and each directory laying the packages made below a
-/// link that names nothing.
+/// sandbox (`left`); each directory laying the packages made below a
+/// link that names nothing; and each file of atomos's a copy took over, a
+/// conflict held until acknowledged (decision 0276, CD-F1 (a)).
 fn warned(
     (config, registry): (&Config, &Registry),
-    (supply, reach): (&crate::supply::Supply, &reach::Reach),
+    (upstream, passed_over, reach): (&Asked, &[crate::mirror::PassedOver], &reach::Reach),
     (behind, unread, left): (Option<Warning>, Option<Warning>, Vec<Warning>),
     recorded: Option<&crate::recorded::Recorded>,
     (plan, report, rootfs): (&plan::Plan, &run::Report, &Rootfs),
 ) -> Result<Vec<Warning>, Error> {
     Ok(atomos_config::warnings::of_the_configuration(config)
         .into_iter()
-        .chain(supply.upstream.warning())
-        .chain(crate::mirror::passed_over_warning(&supply.passed_over))
-        .chain(reach.behind(&supply.upstream))
+        .chain(upstream.warning())
+        .chain(crate::mirror::passed_over_warning(passed_over))
+        .chain(reach.behind(upstream))
         .chain(behind)
         .chain(unread)
         .chain(crate::recorded::warning(recorded))
-        .chain(unchecked(plan, report, &supply.upstream))
+        .chain(unchecked(plan, report, upstream))
         .chain(crate::disabled::notices(config, plan, registry, rootfs)?)
         .chain(left)
         .chain(crate::bootstrap::implied(&report.implied))
+        .chain(atomos_config::conflicts::of_the_build(
+            config,
+            &report.taken_over,
+        ))
         .collect())
 }
 
@@ -2252,7 +2258,7 @@ fn assembled(
 
     let said = (supply.behind.take(), supply.unread.take(), left);
     let built = (&plan, &report, &rootfs);
-    let reached = (&supply, &reach);
+    let reached = (&supply.upstream, supply.passed_over.as_slice(), &reach);
     let warnings: Vec<Warning> =
         warned((config, registry), reached, said, recorded.as_ref(), built)?
             .into_iter()

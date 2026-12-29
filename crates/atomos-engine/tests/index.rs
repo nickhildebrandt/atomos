@@ -285,6 +285,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             services: answered_on(),
             hardware_configuration: atomos_hardware::fitness::Configuration::default(),
             vault_entries: Vec::new(),
+            conflicts: atomos_config::conflicts::Recorded::default(),
         }
     }
 }

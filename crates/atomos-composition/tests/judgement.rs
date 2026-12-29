@@ -1318,3 +1318,55 @@ fn the_judgement_of_a_full_image_s_claims_is_measured() {
         times[20]
     );
 }
+
+/// Verifies: REQ-RESOURCE-77 (the record's words of a judgement). Technique:
+/// exhaustive over each enumeration. Oracle: invariant (one word, one sense:
+/// a record read back names each variant by a word no other variant has,
+/// lower-case and hyphenated as the record's keys are).
+#[test]
+fn each_party_liveness_outcome_and_way_out_has_a_word_of_its_own() {
+    let words: Vec<Vec<&str>> = vec![
+        [Party::Person, Party::Atomos].map(Party::word).to_vec(),
+        [
+            Liveness::Dormant,
+            Liveness::Present,
+            Liveness::AtBoot,
+            Liveness::Activatable,
+            Liveness::Running,
+        ]
+        .map(Liveness::word)
+        .to_vec(),
+        [
+            Outcome::Contradiction,
+            Outcome::Displacement,
+            Outcome::Unknown,
+            Outcome::DormantConflict,
+        ]
+        .map(Outcome::word)
+        .to_vec(),
+        [
+            Resolution::GiveUp,
+            Resolution::Rebind,
+            Resolution::StandDown,
+            Resolution::Share,
+            Resolution::Acknowledge,
+        ]
+        .map(Resolution::word)
+        .to_vec(),
+    ];
+    for of_one in words {
+        let distinct: BTreeSet<&str> = of_one.iter().copied().collect();
+        assert_eq!(distinct.len(), of_one.len(), "{of_one:?}");
+        for word in of_one {
+            assert!(
+                !word.is_empty()
+                    && word.split('-').all(|part| {
+                        !part.is_empty() && part.bytes().all(|byte| byte.is_ascii_lowercase())
+                    }),
+                "{word}"
+            );
+        }
+    }
+    assert_eq!(Outcome::DormantConflict.word(), "dormant-conflict");
+    assert_eq!(Liveness::AtBoot.word(), "at-boot");
+}
