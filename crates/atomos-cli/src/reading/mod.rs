@@ -1951,8 +1951,8 @@ thread_local! {
 
 /// What this thread's reads found beside the files they read
 /// ([`finished_beside`]), to be said once among the reading's reminders
-/// ([`recovery_warnings`]): a command reads its configuration on one
-/// thread.
+/// ([`recovery_warnings`]): what a thread a command started for a machine
+/// found is handed to the command's ([`Reads`]).
 #[derive(Default)]
 struct Noted {
     /// The files writes cut short by a crash were finished with.
@@ -1965,6 +1965,38 @@ struct Noted {
 thread_local! {
     /// What this thread's reads found ([`Noted`]).
     static NOTED: std::cell::RefCell<Noted> = std::cell::RefCell::new(Noted::default());
+}
+
+/// What one thread's reads kept -- the texts read ([`as_read`]) and what
+/// was found beside them ([`finished_beside`]) -- taken from the thread
+/// that read them, to be handed to the thread that started it: a project's
+/// machines are read and built on threads of their own
+/// ([`crate::together`]), and their refusals are shown and their reminders
+/// said on the command's.
+#[derive(Default)]
+pub(crate) struct Reads {
+    read: std::collections::BTreeMap<String, String>,
+    noted: Noted,
+}
+
+impl Reads {
+    /// Everything this thread's reads kept, taken from it.
+    pub(crate) fn taken() -> Self {
+        Self {
+            read: READ.with_borrow_mut(std::mem::take),
+            noted: NOTED.with_borrow_mut(std::mem::take),
+        }
+    }
+
+    /// Handed to this thread: kept as if it had read them itself, a text it
+    /// read of the same file replaced by this, the later read.
+    pub(crate) fn handed_in(self) {
+        READ.with_borrow_mut(|read| read.extend(self.read));
+        NOTED.with_borrow_mut(|noted| {
+            noted.finished.extend(self.noted.finished);
+            noted.foreign.extend(self.noted.foreign);
+        });
+    }
 }
 
 /// Every write of several files that a crash cut short beside `path`

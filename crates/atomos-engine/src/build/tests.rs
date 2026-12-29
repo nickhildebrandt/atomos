@@ -1306,3 +1306,42 @@ fn every_image_carries_atomos_init_in_its_root_root_s_alone_to_run() {
         "{refused:?}"
     );
 }
+
+/// Verifies: REQ-BUILD-741. Technique: state-transition. Oracle: specification.
+///
+/// A machine at its image's first action after another machine of the run
+/// failed before it said anything: the verdict is not started, and the build
+/// says it by its place after the steps and what it would have done.
+#[test]
+fn an_image_s_action_after_another_machine_failed_is_said_not_started() {
+    let run = crate::actions::Run::new(
+        2,
+        crate::actions::Budget {
+            cores: 2,
+            memory_bytes: u64::MAX,
+        },
+    );
+    let seat = run.seat(0);
+    // The other machine failed before it said its actions.
+    drop(run.seat(1));
+    let expected = crate::actions::Expectations::default();
+    let after = crate::build::AFTER.map(|(phase, _)| (None, expected.of_phase(phase)));
+    seat.said(crate::actions::Said {
+        actions: after.to_vec(),
+        tree_bytes: 0,
+        packed: Some(crate::build::PACKED),
+    });
+    let beside = crate::run::Beside {
+        seat: &seat,
+        expected: &expected,
+    };
+    let stopped = crate::build::image_action(Some(beside), 0, crate::build::VERDICT);
+    let Err(crate::build::Error::Run(stopped)) = stopped else {
+        panic!("started after a failure");
+    };
+    assert!(
+        matches!(&*stopped, crate::run::Error::Stopped { position: 1, total: 3, summary } if summary == "make the tree ready and judge it"),
+        "{}",
+        atomos_error::said(&*stopped)
+    );
+}

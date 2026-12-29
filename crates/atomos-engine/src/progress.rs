@@ -159,7 +159,7 @@ pub enum Kind {
 impl Kind {
     /// The phase's word, as a timeline names it.
     #[must_use]
-    pub fn phase(self) -> &'static str {
+    pub const fn phase(self) -> &'static str {
         match self {
             Self::Check => "check",
             Self::Fetch => "fetch",

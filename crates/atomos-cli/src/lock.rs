@@ -19,6 +19,7 @@
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
+use std::sync::{Mutex, PoisonError};
 
 use anyhow::{Context as _, Error};
 use atomos_engine::lock::{Changes, DownloadChanges, Lock, Locking, Mode};
@@ -73,6 +74,8 @@ pub(crate) struct Taking {
     pub(crate) lock: Lock,
     /// How the build takes it.
     pub(crate) mode: Mode,
+    /// Whose it is: what writes it anew, where it cannot be read.
+    pub(crate) whose: Whose,
 }
 
 impl Taking {
@@ -180,6 +183,7 @@ pub(crate) fn taken(
             written_to: None,
             lock: lock.clone(),
             mode: Mode::Kept,
+            whose: Whose::Project,
         },
         Taken::Held => Taking {
             lock: read_from(&path, Whose::Project)?.with_context(|| {
@@ -191,6 +195,7 @@ pub(crate) fn taken(
             })?,
             written_to: None,
             mode: Mode::Held,
+            whose: Whose::Project,
         },
         Taken::Kept => kept_at(path, Whose::Project)?,
         Taken::Own(_) => kept_at(path, Whose::Prober)?,
@@ -209,6 +214,7 @@ fn kept_at(path: PathBuf, whose: Whose) -> Result<Taking, Error> {
         lock: read_from(&path, whose)?.unwrap_or_default(),
         written_to: Some(path),
         mode: Mode::Kept,
+        whose,
     })
 }
 
@@ -223,21 +229,41 @@ pub(crate) fn write(path: &Path, lock: &Lock) -> Result<(), Error> {
     placing.place()
 }
 
+/// One build at a time puts its image into a lock list this process keeps:
+/// it reads the list as it is then, puts its own image in and writes it
+/// back -- so that machines built at once (roadmap M15.50), each of which
+/// began from the list as it was when they all began, each add their own
+/// image and take no other's away.
+static UPDATING: Mutex<()> = Mutex::new(());
+
 /// What a build that keeps the lock list does with it once the image is
-/// built: the lock list the build left, `left`, written back where it is
-/// kept when it is another than it was. Answers what changed.
+/// built: what the lock list the build left, `left`, says of its image
+/// `image` put into the lock list as it is kept now, and written back where
+/// it is kept when that is another than it was. Answers what changed.
 ///
 /// # Errors
 ///
-/// Where it cannot be written.
-pub(crate) fn kept(taking: &Taking, left: Option<&Lock>) -> Result<Changes, Error> {
+/// Where it cannot be read or written; and where the lock list kept now
+/// names another state of the archive than the image was built from -- one
+/// built at the same time heard the archive after it had moved.
+pub(crate) fn kept(taking: &Taking, image: &str, left: Option<&Lock>) -> Result<Changes, Error> {
     let (Some(path), Some(left)) = (&taking.written_to, left) else {
         return Ok(Changes::default());
     };
-    let left = left.clone().settled(&taking.lock);
-    let changes = taking.lock.changes(&left);
+    let _updating = UPDATING.lock().unwrap_or_else(PoisonError::into_inner);
+    let now = read_from(path, taking.whose)?.unwrap_or_default();
+    let left = left.clone().settled(&now);
+    let Some(updated) = now.clone().with_image_of(image, &left) else {
+        anyhow::bail!(
+            "the lock list {} names another state of Debian's archive than {image} was built \
+             from: a machine built at the same time heard the archive after it had moved -- build \
+             again, and every machine is built from the state it names",
+            path.display()
+        );
+    };
+    let changes = now.changes(&updated);
     if !changes.is_empty() {
-        write(path, &left)?;
+        write(path, &updated)?;
     }
     Ok(changes)
 }
@@ -272,12 +298,12 @@ pub(crate) fn planned<'a>(
 pub(crate) fn updated(
     route: &Route,
     planned: Option<(&Taking, &Path, usize)>,
-    left: Option<&Lock>,
+    (image, left): (&str, Option<&Lock>),
 ) -> Result<Option<Summary>, Error> {
     let Some((taking, path, step)) = planned else {
         return Ok(None);
     };
-    let changes = route.run(step, || kept(taking, left))?;
+    let changes = route.run(step, || kept(taking, image, left))?;
     Ok((!changes.is_empty()).then(|| said(path, &changes)))
 }
 
@@ -443,7 +469,7 @@ pub(crate) fn command(what: &Pins, yes: bool, output: &Output) -> Result<ExitCod
             inputs,
             Wanted::WhatShips,
             (output, asking),
-            Afterwards::Untold,
+            (Afterwards::Untold, None),
         )
     })
 }
@@ -726,6 +752,7 @@ mod tests {
                 written_to: Some(path.clone()),
                 lock: Lock::default(),
                 mode: Mode::Kept,
+                whose: Whose::Project,
             })
         );
         let refused = taken(&machine(at), Taken::Held, false)
@@ -793,6 +820,7 @@ mod tests {
                 written_to: Some(path.clone()),
                 lock: Lock::default(),
                 mode: Mode::Kept,
+                whose: Whose::Prober,
             }
         );
         write(&path, &pinned_vim()).expect("written back");
@@ -880,27 +908,128 @@ mod tests {
             written_to: Some(path.clone()),
             lock: pinned_vim(),
             mode: Mode::Kept,
+            whose: Whose::Project,
         };
         // As it was: nothing written.
-        assert!(kept(&taking, Some(&pinned_vim())).expect("kept").is_empty());
-        assert!(!path.exists());
+        write(&path, &pinned_vim()).expect("as the build began");
+        let began = std::fs::read(&path).expect("read");
+        assert!(
+            kept(&taking, "gw", Some(&pinned_vim()))
+                .expect("kept")
+                .is_empty()
+        );
+        assert_eq!(std::fs::read(&path).expect("read"), began);
         // A newer vim: written, and said.
         let mut left = pinned_vim();
         left.pin("gw", vec![vim("2:9.2", &[])]);
-        let changes = kept(&taking, Some(&left)).expect("kept");
+        let changes = kept(&taking, "gw", Some(&left)).expect("kept");
         assert_eq!(changes.upgraded.len(), 1);
         assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
         // Nothing to write where nothing was left, or nowhere to write it.
-        assert!(kept(&taking, None).expect("kept").is_empty());
+        assert!(kept(&taking, "gw", None).expect("kept").is_empty());
         let held = Taking {
             written_to: None,
             ..taking
         };
         assert!(
-            kept(&held, Some(&Lock::default()))
+            kept(&held, "gw", Some(&Lock::default()))
                 .expect("kept")
                 .is_empty()
         );
+    }
+
+    /// Verifies: REQ-BUILD-744. Technique: state-transition. Oracle: specification.
+    ///
+    /// Two machines of a project built at once, each from the lock list as
+    /// it was when both began, each writing it back as its build ends: the
+    /// list holds what each installs and downloads, and neither takes the
+    /// other's away.
+    #[test]
+    fn machines_built_at_once_each_put_their_own_image_into_the_lock_list() {
+        let temporary = directory();
+        let path = temporary.path().join("atomos.project.lock");
+        let taking = Taking {
+            written_to: Some(path.clone()),
+            lock: Lock::default(),
+            mode: Mode::Kept,
+            whose: Whose::Project,
+        };
+        let built = |image: &str, version: &str| {
+            let download = dbip("dbip-city-lite", "2026-12", "3", &[image]);
+            let mut left = Lock::default().downloading(vec![download]);
+            left.pin(image, vec![vim(version, &[])]);
+            left
+        };
+        let (gw, files) = (built("gw", "2:9.1"), built("files", "2:9.2"));
+        assert_eq!(kept(&taking, "gw", Some(&gw)).expect("kept").added.len(), 1);
+        assert_eq!(
+            kept(&taking, "files", Some(&files))
+                .expect("kept")
+                .added
+                .len(),
+            1
+        );
+        let both = read_from(&path, Whose::Project)
+            .expect("read")
+            .expect("written");
+        let versions = |image| {
+            (both.pinned_for(image))
+                .map(|package| package.version.clone())
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(versions("gw"), ["2:9.1"]);
+        assert_eq!(versions("files"), ["2:9.2"]);
+        let downloaded = both.download("dbip-city-lite").expect("pinned");
+        assert_eq!(downloaded.images, ["files", "gw"].map(str::to_owned).into());
+    }
+
+    /// Verifies: REQ-BUILD-744. Technique: state-transition. Oracle: specification.
+    ///
+    /// Machines built from the state the lock list names by the time each
+    /// is written back: each its own image, the state once; one built from
+    /// another -- one built beside it heard the archive after it had moved --
+    /// refused, naming why, and the list as the others left it.
+    #[test]
+    fn an_image_built_from_another_state_than_the_lock_list_names_now_is_refused() {
+        let temporary = directory();
+        let path = temporary.path().join("atomos.project.lock");
+        let taking = Taking {
+            written_to: Some(path.clone()),
+            lock: Lock::default(),
+            mode: Mode::Kept,
+            whose: Whose::Project,
+        };
+        let of_state = |image: &str, date: u64| {
+            let release = atomos_engine::upstream::ReleaseFile {
+                path: "debian/dists/trixie/InRelease".to_owned(),
+                date,
+                indexes: vec![atomos_engine::upstream::Named {
+                    path: format!("main/binary-amd64/Packages.{date}"),
+                    sha256: Some("2".repeat(64)),
+                    size: Some(1),
+                }],
+                snapshot: None,
+            };
+            let mut left = Lock::of(vec![release], Vec::new());
+            left.pin(image, vec![vim("2:9.1", &[])]);
+            left
+        };
+        // Two of the same state: each its own, the state once.
+        kept(&taking, "gw", Some(&of_state("gw", 1))).expect("kept");
+        kept(&taking, "files", Some(&of_state("files", 1))).expect("kept");
+        let both = read_from(&path, Whose::Project).expect("read");
+        let both = both.expect("written");
+        assert_eq!(both.state(), of_state("gw", 1).state());
+        assert_eq!(both.pinned_for("files").count(), 1);
+        assert_eq!(both.pinned_for("gw").count(), 1);
+        let refused = kept(&taking, "laptop", Some(&of_state("laptop", 2)))
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            refused.contains("names another state of Debian's archive than laptop was built from"),
+            "{refused}"
+        );
+        assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(both));
     }
 
     /// DB-IP's file `name` of `month`, its SHA-256 a run of `digit`,
@@ -1155,7 +1284,9 @@ mod tests {
             written_to: Some(path.clone()),
             lock: pinned_vim(),
             mode: Mode::Kept,
+            whose: Whose::Project,
         };
+        write(&path, &pinned_vim()).expect("as the build began");
         let held = Taking {
             written_to: None,
             ..taking.clone()
@@ -1169,7 +1300,7 @@ mod tests {
         // A newer vim: written, and said.
         let mut left = pinned_vim();
         left.pin("gw", vec![vim("2:9.2", &[])]);
-        let summary = updated(&route, Some(step), Some(&left))
+        let summary = updated(&route, Some(step), ("gw", Some(&left)))
             .expect("updated")
             .expect("said");
         assert_eq!(
@@ -1180,7 +1311,7 @@ mod tests {
             )
         );
         assert_eq!(read_from(&path, Whose::Project).expect("read"), Some(left));
-        assert_eq!(updated(&route, None, None).expect("nothing"), None);
+        assert_eq!(updated(&route, None, ("gw", None)).expect("nothing"), None);
         // Taken by `atomos build`: with --locked held, else kept.
         assert!(matches!(Taken::of(true), Taken::Held));
         assert!(matches!(Taken::of(false), Taken::Kept));

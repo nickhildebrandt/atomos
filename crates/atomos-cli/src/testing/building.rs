@@ -131,7 +131,7 @@ where
         crate::program::Inputs<'_>,
         Wanted,
         (&Output, &crate::vault::Asking),
-        Afterwards,
+        (Afterwards, Option<&atomos_engine::actions::Seat<'_>>),
     ) -> Result<crate::build::Made, Error>,
 {
     let _held = Lease::taken(
@@ -152,7 +152,7 @@ where
             inputs,
             Wanted::WhatShips,
             asked,
-            Afterwards::Untold,
+            (Afterwards::Untold, None),
         )
     })
     .context("building the prober")
@@ -1740,12 +1740,16 @@ pub(super) mod tests {
                   inputs: crate::program::Inputs<'_>,
                   wanted: crate::program::Wanted,
                   _: (&atomos_output::Output, &crate::vault::Asking),
-                  afterwards: crate::build::Afterwards| {
+                  (afterwards, seat): (
+                crate::build::Afterwards,
+                Option<&atomos_engine::actions::Seat<'_>>,
+            )| {
                 assert_eq!(machine.place().file(), named);
                 assert_eq!(machine.settings(), None, "no settings bind the prober");
                 assert!(matches!(inputs.lock, crate::lock::Taken::Own(path) if path == listed));
                 assert!(matches!(wanted, crate::program::Wanted::WhatShips));
                 assert!(matches!(afterwards, crate::build::Afterwards::Untold));
+                assert!(seat.is_none(), "built alone");
                 // The test's cache held under the prober's record meanwhile.
                 assert_eq!(
                     std::fs::read_dir(root.join(atomos_cache::lease::DIRECTORY))
