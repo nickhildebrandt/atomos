@@ -8,10 +8,13 @@
 //! one, the controllers one hands down, and what the kernel accounts to
 //! one -- the one reader of `cpu.stat` ([`cpu_stat`]), `memory.peak`
 //! ([`memory_peak`]) and `memory.stat` ([`memory_stat`]) in atomos, and of
-//! what a group has left of its bound ([`Group::memory_left`], [`bounded`])
-//! (the coordinator's rulings of 2026-12-23 and 2026-12-27 and
-//! cioneworld's of 2026-12-24: every crate that reads them reads them
-//! here, the CI's driver among them, which links no atomos-syscall). The
+//! what a group has left of its bound ([`Group::memory_left`], [`bounded`],
+//! [`least_left`], [`tightest`]), the one way the CI's driver,
+//! atomos-hardware and the build engine read the memory free for programs
+//! beside `MemAvailable` (the coordinator's rulings of 2026-12-23 and of
+//! 2026-12-27 and cioneworld's of 2026-12-24: every crate that reads them
+//! reads them here, the CI's driver among them, which links no
+//! atomos-syscall). The
 //! CI's driver still makes, moves and watches its tests' groups by its
 //! own `control_groups` module: the two are merged onto this one by block
 //! cirust7, item 8 (the coordinator's ruling of 2026-12-24), until which
@@ -234,6 +237,67 @@ pub fn bounded(mount: &Path, group: &str) -> Result<Vec<(Group, u64)>, Error> {
         if path == mount || !path.pop() || !path.starts_with(mount) {
             return Ok(bounded);
         }
+    }
+}
+
+/// A bounded group and what it has left of its bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Left {
+    /// The group.
+    pub group: Group,
+    /// Its bound, `memory.max`, in bytes.
+    pub bound: u64,
+    /// What it may take more, in bytes: its bound less what it holds
+    /// ([`Group::memory_held`]), nought where it holds more.
+    pub left: u64,
+}
+
+/// Of the groups `bounded` -- each with its bound, as [`bounded`] gives
+/// them, the nearest first -- the one that has the least left, the nearest
+/// of those that tie: the room every process beneath them all has. None
+/// where there is no group.
+///
+/// # Errors
+///
+/// Those of [`Group::memory_held`]: what a bounded group holds that cannot
+/// be read is never taken for nothing.
+pub fn least_left(bounded: impl IntoIterator<Item = (Group, u64)>) -> Result<Option<Left>, Error> {
+    let mut least: Option<Left> = None;
+    for (group, bound) in bounded {
+        let left = bound.saturating_sub(group.memory_held()?);
+        if least.as_ref().is_none_or(|least| left < least.left) {
+            least = Some(Left { group, bound, left });
+        }
+    }
+    Ok(least)
+}
+
+/// The bounded group that holds a process tightest, in the hierarchy
+/// mounted at `mount`, of those on the path its list of groups `list` --
+/// the text of `/proc/<pid>/cgroup` -- names: [`least_left`] of
+/// [`bounded`], the memory free for programs it starts that the machine's
+/// `MemAvailable` ([`crate::meminfo`]) is held to besides. None where the
+/// list names no group of the unified hierarchy (cgroup v1 alone, or no
+/// list), where the mount does not show the group (a process in a
+/// container without cgroupfs), where the group is outside the process's
+/// control-group namespace (its path climbs, `..`), and where no group on
+/// its path is bounded: the machine's then holds.
+///
+/// # Errors
+///
+/// Those of [`bounded`] but [`Error::Climbs`], and of [`least_left`]: a
+/// bound that is there and cannot be read is never taken for none.
+pub fn tightest(mount: &Path, list: &str) -> Result<Option<Left>, Error> {
+    let Some(group) = listed_group(list) else {
+        return Ok(None);
+    };
+    if !mount.join(group.trim_start_matches('/')).is_dir() {
+        return Ok(None);
+    }
+    match bounded(mount, group) {
+        Ok(bounded) => least_left(bounded),
+        Err(Error::Climbs { .. }) => Ok(None),
+        Err(error) => Err(error),
     }
 }
 
@@ -473,7 +537,7 @@ mod tests {
     //! The group's own files held on a stand-in directory, laid as the
     //! kernel lays them; the kernel's own are `tests/own.rs`'s claims.
 
-    use super::{Error, Group, Hierarchy, bounded, listed_group};
+    use super::{Error, Group, Hierarchy, Left, bounded, least_left, listed_group, tightest};
 
     /// Verifies: REQ-SYSCALL-7. Technique: partition. Oracle: specification
     /// (cgroups(7): the unified hierarchy's line of a process's list).
@@ -989,6 +1053,109 @@ mod tests {
                 )
             );
         }
+    }
+
+    /// A `memory.stat` of nothing the kernel takes back at once.
+    const NOTHING_CACHED: &str = "active_file 0\ninactive_file 0\nslab_reclaimable 0\n";
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition (no group; the group
+    /// above with less left; the nearest with less left; a tie; what one
+    /// holds unread). Oracle: specification (cgroup-v2.rst, "memory.max":
+    /// a group's processes are held to every bound above them): the room
+    /// is the least any of the bounded groups has left, the nearest of
+    /// those that tie, and a holding unread is named, never taken for none.
+    #[test]
+    fn the_room_beneath_bounded_groups_is_the_least_any_has_left() {
+        let at = tempfile::tempdir().expect("a directory");
+        let near = Group::at(at.path().join("near"));
+        let far = Group::at(at.path().join("far"));
+        memory(near.path(), "4000", 1000, NOTHING_CACHED);
+        memory(far.path(), "9000", 7000, NOTHING_CACHED);
+        assert_eq!(
+            least_left(Vec::<(Group, u64)>::new()).expect("nothing to read"),
+            None
+        );
+        let both = || [(near.clone(), 4000), (far.clone(), 9000)];
+        assert_eq!(
+            least_left(both()).expect("read"),
+            Some(Left {
+                group: far.clone(),
+                bound: 9000,
+                left: 2000,
+            }),
+            "the group above leaves less"
+        );
+        memory(far.path(), "9000", 5000, NOTHING_CACHED);
+        assert_eq!(
+            least_left(both()).expect("read"),
+            Some(Left {
+                group: near.clone(),
+                bound: 4000,
+                left: 3000,
+            })
+        );
+        memory(far.path(), "9000", 6000, NOTHING_CACHED);
+        assert_eq!(
+            least_left(both()).expect("read").map(|least| least.group),
+            Some(near.clone()),
+            "of two that tie, the nearest"
+        );
+        std::fs::remove_file(far.path().join("memory.current")).expect("removed");
+        assert!(matches!(
+            least_left(both()),
+            Err(Error::Io { path, .. }) if path == far.path().join("memory.current")
+        ));
+    }
+
+    /// Verifies: REQ-SYSCALL-7. Technique: partition (a list naming a
+    /// group below two bounds; no line `0::`; no list; a group the mount
+    /// does not show; one that climbs or names `.`; the root; a bound or a
+    /// holding unread). Oracle: specification (cgroups(7): a process's
+    /// list and its namespace's view; cgroup-v2.rst, "memory.max"): the
+    /// group that holds the process tightest, none where none on its path
+    /// can be seen to bound it, an error where one that bounds cannot be
+    /// read.
+    #[test]
+    fn a_process_is_held_tightest_by_the_bounded_group_on_its_path_with_least_left() {
+        let at = tempfile::tempdir().expect("a directory");
+        let mount = at.path().join("groups");
+        let user = mount.join("user.slice");
+        let build = user.join("build.scope");
+        laid(&mount, None);
+        laid(&user, Some("2500000"));
+        laid(&build, Some("3000000"));
+        memory(&user, "2500000", 1_500_000, NOTHING_CACHED);
+        memory(&build, "3000000", 1_000_000, NOTHING_CACHED);
+        let listed = "1:name=systemd:/x\n0::/user.slice/build.scope\n";
+        assert_eq!(
+            tightest(&mount, listed).expect("read"),
+            Some(Left {
+                group: Group::at(&user),
+                bound: 2_500_000,
+                left: 1_000_000,
+            })
+        );
+        for unseen in [
+            "",
+            "12:memory:/user.slice\n",
+            "0::/not/here\n",
+            "0::/../groups/user.slice\n",
+            "0::/user.slice/./build.scope\n",
+            "0::/\n",
+        ] {
+            assert_eq!(tightest(&mount, unseen).expect("read"), None, "{unseen:?}");
+        }
+        std::fs::remove_file(user.join("memory.max")).expect("removed");
+        assert!(matches!(
+            tightest(&mount, listed),
+            Err(Error::Io { path, .. }) if path == user.join("memory.max")
+        ));
+        std::fs::write(user.join("memory.max"), "2500000\n").expect("written");
+        std::fs::remove_file(user.join("memory.current")).expect("removed");
+        assert!(matches!(
+            tightest(&mount, listed),
+            Err(Error::Io { path, .. }) if path == user.join("memory.current")
+        ));
     }
 
     /// One group's state, as a property case lays it.
