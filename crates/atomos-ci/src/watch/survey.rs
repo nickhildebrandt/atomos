@@ -1303,7 +1303,7 @@ mod tests {
     fn digest(bytes: &[u8]) -> String {
         format!(
             "{:064x}",
-            atomos_crc::fnv::hash(bytes, atomos_crc::fnv::START)
+            atomos_checksum::fnv::hash(bytes, atomos_checksum::fnv::START)
         )
     }
 

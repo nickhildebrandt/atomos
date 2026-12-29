@@ -69,7 +69,7 @@ use crate::release::compare::{self, Agreed, Disagreement};
 use crate::release::evidence;
 use crate::release::held::{self, Held};
 use crate::release::provenance::{self, Release, Side, Statement, Unattested};
-use crate::release::sums::{Digest, Malformed, Sums};
+use crate::release::sums::{Malformed, Sums};
 use crate::repository;
 
 /// One half of the hybrid release key (F34): its name in a signature's
@@ -384,7 +384,7 @@ pub fn sign(exchange: &Path, credentials: &Path) -> Result<Answer, Error> {
         .create(&answer)
         .map_err(unwritten(&answer))?;
     let outcome = released_request(&signing).and_then(|release| {
-        let files = checks::published(&release, sha256)?;
+        let files = checks::published(&release);
         let signatures = signed_with(&files[..2], credentials)?;
         Ok((files, signatures))
     });
@@ -420,20 +420,6 @@ fn released_request(signing: &Path) -> Result<Release, Refusal> {
         return Err(Refusal::NoCommit);
     }
     release(&signing.join(BUILD), commit)
-}
-
-/// The SHA-256 of `bytes`, as `openssl` sums them.
-fn sha256(bytes: &[u8]) -> Result<Digest, Refusal> {
-    let said = openssl(
-        "sum a statement",
-        &["dgst".as_ref(), "-sha256".as_ref(), "-r".as_ref()],
-        bytes.to_vec(),
-    )?;
-    let said = String::from_utf8_lossy(&said);
-    Digest::of_text(said.get(..64).unwrap_or_default()).ok_or(Refusal::Openssl {
-        what: "sum a statement".to_owned(),
-        said: said.trim().to_owned(),
-    })
 }
 
 /// Each of `documents` -- its name and bytes -- signed with each half in
@@ -534,10 +520,7 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
         return Ok(Outcome::Held(held));
     }
     // What the answer must hold, written here from the same inputs.
-    let expected = match checks::published(&release, sha256) {
-        Ok(expected) => expected,
-        Err(refusal) => return Ok(Outcome::Refused(refusal)),
-    };
+    let expected = checks::published(&release);
     let answer = asked.exchange.join(ANSWER);
     removed(&answer)?;
     let part = asked.exchange.join(format!("{REQUEST}.part"));

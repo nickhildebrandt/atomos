@@ -16,7 +16,7 @@
 //!
 //! A leaf, depending on nothing of this project but two other leaves: the
 //! one reader of tab-separated values, `atomos-tsv`, which the resolved
-//! features are read and written by, and the one FNV-1a, `atomos-crc`'s,
+//! features are read and written by, and the one FNV-1a, `atomos-checksum`'s,
 //! which their inputs are hashed by (the architecture review's R9-4;
 //! roadmap M0.296): the cache epochs' crate, `atomos-epoch`, reads the
 //! resolved features with it, and the CI's driver -- the resolved features'
