@@ -90,6 +90,11 @@
 //!   M3.167) -- where two holders' claims meet, what follows
 //!   ([`Outcome`]: a contradiction, a displacement, an unknown, a dormant
 //!   conflict), once for each root cause, in both directions.
+//! - [`surfaces`]: the directories the kernel is set by at boot --
+//!   `sysctl.d`, `modules-load.d`, `modprobe.d` -- read as their own
+//!   readers read them: the files each applies and in which order, what
+//!   each line says, and the claims of what takes effect (decision 0276
+//!   points 2 and 3; roadmap M3.164).
 
 #![forbid(unsafe_code)]
 
@@ -120,6 +125,7 @@ mod reason;
 mod record;
 mod resolution;
 pub mod resource;
+pub mod surfaces;
 mod term;
 pub mod undeclared;
 

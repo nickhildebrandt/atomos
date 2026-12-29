@@ -1,0 +1,8 @@
+options bonding max_bonds=0 \
+  miimon=100
+install dccp /bin/false
+alias char-major-10-200 tun
+blacklist pcspkr
+softdep vfat pre: ccm post: nls_utf8
+weakdep i915 ttm
+remove zfs /bin/true

@@ -1206,6 +1206,7 @@ fn each_aggregate_holds_the_objects_its_contributions_can_be_at() {
         Aggregate::Pam,
         Aggregate::Nsswitch,
         Aggregate::UnboundFragments,
+        Aggregate::BusPolicy,
     ] {
         assert!(!aggregate.holds(&object("account:kea")));
     }
@@ -1604,6 +1605,7 @@ fn aggregates() -> impl Strategy<Value = Aggregate> {
         Just(Aggregate::Pam),
         Just(Aggregate::Nsswitch),
         Just(Aggregate::UnboundFragments),
+        Just(Aggregate::BusPolicy),
     ]
 }
 
@@ -1658,7 +1660,7 @@ fn grants() -> impl Strategy<Value = Grants> {
 
 /// An object of every variant of every namespace, every aggregate among
 /// them.
-const OBJECTS: [&str; 36] = [
+const OBJECTS: [&str; 37] = [
     "path:/",
     "path:/etc/a",
     "path:/lib/a",
@@ -1695,6 +1697,7 @@ const OBJECTS: [&str; 36] = [
     "aggregate:pam",
     "aggregate:nsswitch",
     "aggregate:unbound-fragments",
+    "aggregate:bus-policy",
 ];
 
 fn sysctl(text: &str) -> SysctlKey {
