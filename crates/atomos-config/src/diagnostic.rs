@@ -88,6 +88,59 @@ pub struct Place {
     pub note: Option<String>,
 }
 
+impl Place {
+    /// Where it is, as every place is said ([`At`]).
+    #[must_use]
+    pub fn at(&self) -> At<'_> {
+        At::of(&self.path, self.location)
+    }
+}
+
+/// A place in a file as atomos says every place -- a refusal's, and where a
+/// listing says a thing is written -- in the form compilers say theirs in
+/// (the GNU Coding Standards, "Formatting Error Messages"; rustc's `-->`
+/// line): `path:line:column`, `path:line` where the column is not known,
+/// and the path alone where the line is not either. A column is known only
+/// on a line: the constructors make no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct At<'a> {
+    /// The file, as the command names it.
+    path: &'a str,
+    /// Its line, and the column on it, where they are known.
+    line: Option<(u64, Option<u64>)>,
+}
+
+impl<'a> At<'a> {
+    /// The file `path`, at `location` where it is known.
+    #[must_use]
+    pub fn of(path: &'a str, location: Option<Location>) -> Self {
+        Self {
+            path,
+            line: location.map(|location| (location.line, Some(location.column))),
+        }
+    }
+
+    /// The line `line` of the file `path`, its column not known.
+    #[must_use]
+    pub const fn line(path: &'a str, line: u64) -> Self {
+        Self {
+            path,
+            line: Some((line, None)),
+        }
+    }
+}
+
+impl std::fmt::Display for At<'_> {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str(self.path)?;
+        match self.line {
+            Some((line, Some(column))) => write!(formatter, ":{line}:{column}"),
+            Some((line, None)) => write!(formatter, ":{line}"),
+            None => Ok(()),
+        }
+    }
+}
+
 /// The fields a secret is referred to in (`vault:<entry>`): their values
 /// are shown as a secret's whatever is written there. `atomos-config`'s
 /// test `tests/schema_fields.rs` holds the list to the schema's walk: every field
@@ -156,10 +209,7 @@ impl Diagnostic {
     pub fn rendered(&self, source: &dyn Fn(&str) -> Option<String>) -> atomos_output::Diagnostic {
         let mut shown = atomos_output::Diagnostic::new(self.message.clone());
         for (index, place) in self.primary.iter().chain(&self.related).enumerate() {
-            let at = place.location.map_or_else(String::new, |location| {
-                format!(":{}:{}", location.line, location.column)
-            });
-            let at = format!("{}{at}", place.path);
+            let at = place.at().to_string();
             if index == 0 {
                 shown.place(at);
             } else {
@@ -225,7 +275,7 @@ impl Diagnostic {
 mod tests {
     use atomos_yaml::excerpt::Mask;
 
-    use super::{Diagnostic, Place, shown};
+    use super::{At, Diagnostic, Place, shown};
     use crate::error::Location;
 
     /// The predicate's table: every kind of place a value may stand at.
@@ -348,5 +398,23 @@ mod tests {
             alone.rendered(&source("")).laid_out(None),
             Vec::<String>::new()
         );
+    }
+
+    /// Verifies: REQ-CONFIG-708. Technique: partition -- a line and its column, a line alone,
+    /// neither. Oracle: the GNU Coding Standards' form, by hand.
+    ///
+    /// Every place is said in the one form, as much of it as is known.
+    #[test]
+    fn a_place_is_said_as_its_file_its_line_and_its_column_as_far_as_each_is_known() {
+        let location = Location { line: 4, column: 9 };
+        assert_eq!(At::of("gw.yaml", Some(location)).to_string(), "gw.yaml:4:9");
+        assert_eq!(At::line("gw.yaml", 4).to_string(), "gw.yaml:4");
+        assert_eq!(At::of("gw.yaml", None).to_string(), "gw.yaml");
+        let place = Place {
+            path: "gw.yaml".to_owned(),
+            location: Some(location),
+            note: None,
+        };
+        assert_eq!(place.at(), At::of("gw.yaml", Some(location)));
     }
 }
