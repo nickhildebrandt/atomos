@@ -125,11 +125,17 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         weather, files where none is), lid, camera, sound, wifi, idle-memory,
         idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
-        45), storm, seal-opening (how this start opened what the TPM seals: run once after
-        each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
-        --samples MiB, and read back past the cache), and rollback, which judges a trial
-        reboot --rollback left on the machine and takes it away; the firmware's and the
-        TPM's: boot-authority, unlock-policy, tpm-parameters
+        45), app-starts (each app's start alone on the GPU, phase by phase, recorded;
+        --samples: the starts counted of each app cold and warm, 15, at most 45),
+        app-starts-uncached (the same with Mesa's shader cache off, set in the
+        person's manager for the run alone), app-searches (five apps opened by
+        name through the search, what it started before Return; --samples: the
+        starts counted of each, 5, at most 15), storm, seal-opening (how this start
+        opened what the TPM seals: run once after each start), restore-rate (a scratch
+        file of /srv/work written for --seconds, at most --samples MiB, and read back
+        past the cache), and rollback, which judges a trial reboot --rollback left on
+        the machine and takes it away; the firmware's and the TPM's: boot-authority,
+        unlock-policy, tpm-parameters
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -153,7 +159,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 32] = [
+pub const CLAIMS: [&str; 35] = [
     "suspend",
     "power",
     "thermal",
@@ -183,6 +189,9 @@ pub const CLAIMS: [&str; 32] = [
     "idle-blanked",
     "attack-surface",
     "app-memory",
+    "app-starts",
+    "app-starts-uncached",
+    "app-searches",
     "storm",
     "seal-opening",
     "restore-rate",
@@ -219,6 +228,31 @@ const FIRST_STARTS: u32 = 15;
 /// expected. A single start that hangs is ended by the harness's own
 /// bounds (100 s a job, 90 s to draw and settle).
 const START: u64 = 30;
+
+/// The claims that start each app of the kit, cold and warm, until each
+/// series counted its starts or took twice as many.
+const APP_STARTS: [&str; 2] = ["app-starts", "app-starts-uncached"];
+
+/// The starts `app-starts` counts of each series where `--samples` says
+/// none, and the most it counts: the harness's own default and bound.
+const COUNTED_STARTS: (u32, u32) = (15, 45);
+
+/// How long one start of `app-starts` is given, the run's starts taken
+/// together: its unit started and stopped, its first window shown and its
+/// trace read -- seconds on the test laptop, so ten times the one or two
+/// expected. A single start that hangs is ended by the harness's own
+/// bounds (100 s a job, 30 s to show its first window).
+const TIMED_START: u64 = 20;
+
+/// The claim that opens five apps by name through the search.
+const APP_SEARCHES: &str = "app-searches";
+
+/// The apps `app-searches` opens.
+const SEARCHED_APPS: u64 = 5;
+
+/// The starts `app-searches` counts of each app where `--samples` says
+/// none, and the most it counts: the harness's own default and bound.
+const COUNTED_SEARCHES: (u32, u32) = (5, 15);
 
 /// The claims that resize Files' window a step a refresh: theirs is
 /// [`resize_within`].
@@ -366,8 +400,9 @@ impl Numbers {
     }
 
     /// How long `claim` given these numbers may run: `app-memory` ten
-    /// minutes and thirty seconds for each start its series may take, every
-    /// other claim [`Numbers::within`].
+    /// minutes and thirty seconds for each start its series may take,
+    /// `app-starts` ten minutes and twenty seconds for each, twice the
+    /// starts it counts; every other claim [`Numbers::within`].
     #[must_use]
     pub fn within_for(&self, claim: &str) -> Duration {
         if claim == APP_MEMORY {
@@ -377,6 +412,14 @@ impl Numbers {
                     .clamp(FIRST_STARTS, MOST_STARTS),
             );
             Duration::from_secs(600 + APP_SERIES * most * START)
+        } else if APP_STARTS.contains(&claim) {
+            let (counted, most) = COUNTED_STARTS;
+            let counted = u64::from(self.samples.unwrap_or(counted).clamp(1, most));
+            Duration::from_secs(600 + APP_SERIES * 2 * counted * TIMED_START)
+        } else if claim == APP_SEARCHES {
+            let (counted, most) = COUNTED_SEARCHES;
+            let counted = u64::from(self.samples.unwrap_or(counted).clamp(1, most));
+            Duration::from_secs(600 + SEARCHED_APPS * 2 * counted * TIMED_START)
         } else {
             self.within()
         }
@@ -509,7 +552,7 @@ pub enum Error {
     AppUntaken(&'static str),
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, clicks, overview, window-switcher, files-resize, files-resize-reference, typed-at-once, clicked-at-once, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, app-starts, app-starts-uncached, app-searches, boot-authority, unlock-policy, tpm-parameters, storm, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.
@@ -1234,12 +1277,17 @@ fn asked_of(
     let named = format!("--unit={unit}");
     let output = format!("--property=StandardOutput=file:{standard_output}");
     let errors = format!("--property=StandardError=file:{standard_error}");
+    // What a claim sets up in tracefs is bound to its unit's life, not to
+    // the claim's orderly end: once the unit stopped, whatever stopped it
+    // -- a kill among them --, the harness takes away what its run left.
+    let swept = format!("--property=ExecStopPost={PROGRAM} sweep");
     let options = numbers.options();
     let mut words = vec![
         "systemd-run",
         "--quiet",
         named.as_str(),
         "--property=RemainAfterExit=yes",
+        swept.as_str(),
         output.as_str(),
         errors.as_str(),
         PROGRAM,
@@ -2478,6 +2526,40 @@ mod tests {
         };
         // Fewer than rule 45's first look are raised to it.
         assert_eq!(few.within_for("app-memory").as_secs(), 600 + 20 * 15 * 30);
+        // app-starts: 600 s, and 20 s for each of twenty series' starts,
+        // twice the fifteen it counts by default or the three asked, never
+        // more than forty-five.
+        assert_eq!(
+            Numbers::default().within_for("app-starts").as_secs(),
+            600 + 20 * 2 * 15 * 20
+        );
+        assert_eq!(
+            few.within_for("app-starts").as_secs(),
+            600 + 20 * 2 * 3 * 20
+        );
+        assert_eq!(
+            sampled.within_for("app-starts").as_secs(),
+            600 + 20 * 2 * 45 * 20
+        );
+        assert_eq!(
+            sampled.within_for("app-starts-uncached"),
+            sampled.within_for("app-starts")
+        );
+        // app-searches: 600 s, and 20 s for each of five apps' starts, twice
+        // the five it counts by default or the three asked, never more than
+        // fifteen.
+        assert_eq!(
+            Numbers::default().within_for("app-searches").as_secs(),
+            600 + 5 * 2 * 5 * 20
+        );
+        assert_eq!(
+            few.within_for("app-searches").as_secs(),
+            600 + 5 * 2 * 3 * 20
+        );
+        assert_eq!(
+            sampled.within_for("app-searches").as_secs(),
+            600 + 5 * 2 * 15 * 20
+        );
         assert_eq!(long.within_for("suspend"), long.within());
     }
 
