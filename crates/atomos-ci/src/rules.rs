@@ -1210,7 +1210,7 @@ mod tests {
             ),
             (
                 atomos_conformance::formats::TABLE,
-                "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n"
+                "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n"
                     .to_owned(),
             ),
             (

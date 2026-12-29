@@ -1485,7 +1485,7 @@ fn generating_repository() -> Repository {
         ("ci/generated.tsv", REGISTRY),
         (
             "ci/tools.tsv",
-            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
              device\t/dev/null\t-\tall\tci/host-setup.sh\tthe one need\n",
         ),
         ("tests/golden/answer.txt", "old\n"),

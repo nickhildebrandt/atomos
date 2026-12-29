@@ -202,6 +202,13 @@ method	std::io::stderr	crates/atomos-archive-manager-model/src/reading/session.r
 # ci/journal-unidentified.tsv, which only shrinks: atomos-journal's tests of
 # it and the listed programs' one say each.
 method	atomos_journal::entry::Entry::unidentified	ci/journal-unidentified.tsv:path,crates/atomos-journal/src/entry.rs,crates/atomos-journal/src/recording.rs,crates/atomos-journal/src/system.rs	where-depended	a journal entry is an instance of a message of the journal's catalogue (CONTRIBUTING.md §5d rule 27, decision 0256): free text is a debt of ci/journal-unidentified.tsv, which only shrinks
+# CONTRIBUTING.md §3's clause on the Console's host-spawn service: the
+# service manager starts a transient unit -- a program the image did not
+# install as a unit -- for the person's shell alone, from the host service's
+# shell.rs, through the client's one typed call (C-PROCESS-3); the client's
+# recorded tests ask it of a real manager. The method's name itself is an
+# owned spelling of the client's (ci/formats.tsv, C-SPELLINGS-1).
+method	atomos_systemd_client::manager::start_transient_unit	crates/atomos-console-host/src/shell.rs,crates/atomos-systemd-client/tests/recorded.rs	where-depended	a transient unit is the person's shell alone, started by the Console's host service (CONTRIBUTING.md §3, C-PROCESS-3)
 # §5d rule 38: a socket given a timeout is read through
 # atomos_cryptography::tls::Uninterrupted, which sets it read by read;
 # never by hand. The one module and the sockets it cannot take say why

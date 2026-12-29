@@ -41,7 +41,25 @@
 #    a member's `Type.field`, a `json!` document's `"member"`, a member a
 #    reader compares as `.field` --, which C-FORMATS-3 lets keep a number
 #    in a first line or a member, refusing every other (§13a);
-# 10. why: the decision.
+# 10. `spellings:` the spellings of the format -- a name, a path, a line --
+#     its owner alone writes, comma-separated, each `<kind> <text>`: `path`,
+#     a file a literal of Rust code is, which code opens (`*` one component
+#     of it); `command`, a program and its verb, as Rust code or a data
+#     file's script starts it; `word`, a name written in a string or as a
+#     word of the product's code or its data; `line`, a line of a string of
+#     the product's code or of its data that is the text alone. The rule
+#     over the owned spellings, C-SPELLINGS-1, refuses each outside the
+#     owner's module -- the one its `through:` item lies in -- and the
+#     files of `beside:` (CONTRIBUTING §7a rule 19);
+# 11. `beside:` the files beside the owner that write those spellings too,
+#     comma-separated, each one that does, or it leaves the row;
+# 12. `through:` the owner's public function, constant, static or type, by
+#     its path, that every other place spells them through (C-SPELLINGS-2):
+#     one for the row's spellings, one per interface (decision 0412 point
+#     10 as the coordinator read it, 2026-12-29); its module is the owner;
+# 13. `unreached:` why no construction reaches them: the data no type
+#     reaches that they are written in (decision 0412 point 10);
+# 14. why: the decision.
 #
 # The table holds the formats a decision gives one owner; a format not yet
 # here is no format without one, and is added with its decision.
@@ -51,7 +69,7 @@
 # whose built code takes a library beside the owner is a debt of
 # ci/format-dependents.tsv, never a row here.
 # kind: data
-# columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	[standard:]	[versions:]	why
+# columns:	format	owner	access	libraries	fuzz	[foreign:]	[tests:]	[standard:]	[versions:]	[spellings:]	[beside:]	[through:]	[unreached:]	why
 # subjects:	owner: crate
 PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-ccitt,atomos-document-scanner,atomos-jbig2,atomos-jpeg2000,atomos-openraster,atomos-pdf-lab,atomos-qr	decision 0247: the decode helper decodes a picture in a confined process of its own
 JPEG	atomos-jpeg	reads	zune-jpeg	decode_jpeg	decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other
@@ -86,7 +104,7 @@ a person's record	atomos-tpm	reads and writes	-	read_person_record	decision 0316
 WebP	atomos-manual-build	writes	image-webp	-	decision 0070: the manual's pictures
 PO catalogues	atomos-gettext	reads and writes	-	read_po_catalogue	decision 0105: one reader of a PO file, and an MO writer
 the journal's files	atomos-journal	reads	-	read_journal_entries	decision 0122 item 1: one reader of journald's file format
-the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	CONTRIBUTING.md §5d rule 28: the mount table read in atomos-mounts alone
+the kernel's mount table	atomos-mounts	reads	-	read_mountinfo	spellings: path /proc/mounts,path /proc/*/mountinfo,path /proc/*/mounts	through: atomos_mounts::table	unreached: a program opens the table by its path, a string the kernel names, which no type of atomos's reaches until atomos-mounts holds it	CONTRIBUTING.md §5d rule 28: the mount table read in atomos-mounts alone
 the toolchain's pin	atomos-toolchain-file	reads	-	read_toolchain_file	decision 0200 and REQ-CI-590: the workspace's one reader of rust-toolchain.toml
 the roadmap	atomos-roadmap	reads	-	read_roadmap	REQ-CI-6096 and roadmap M0.498: the workspace's one reader of docs/planning/roadmap.md, for the repository's rules and the manual's build
 MET's forecast answer	atomos-forecasts	reads	-	read_forecasts_answer	decision 0206: MET's answer has one reader, the service's
@@ -118,7 +136,7 @@ the canonical term	atomos-composition	reads and writes	-	read_catalogue,read_eff
 a machine's declared cryptographic exceptions	atomos-cryptography	reads and writes	-	read_cryptographic_exceptions	decision 0066 as amended by D-20261227-2253-12: atomos-cryptography reads and writes /etc/atomos/cryptographic-exceptions, which every client of the machine's applies
 the form encoding (application/x-www-form-urlencoded)	atomos-uri	reads	-	read_form_urlencoded	standard: the WHATWG URL Standard's application/x-www-form-urlencoded parsing (section 5.1)	D-20261226-2153 (each core technology exists once) and the coordinator's ruling on coretech-r18 N1-12: atomos-uri reads a form's body and a request's query on its one percent decoder, a `+` a space there alone, for the web guard and every server (roadmap M5.223)
 multipart/form-data	atomos-http	reads	-	read_multipart_form_data	standard: RFC 7578 on RFC 2046 section 5.1	D-20261226-2153 (each core technology exists once) and the coordinator's ruling on coretech-r18 N1-12: atomos-http, the one HTTP library, reads a multipart body over a stream for the web guard and every server (roadmap M5.223)
-systemd's unit files	atomos-unit-file	reads and writes	-	read_unit_file,read_unit_presets	standard: systemd 257's systemd.syntax(7) and systemd.unit(5)	decision 0200 as amended 2026-12-28 (roadmap M3.340): units, drop-ins and the managers' configuration read and written once, by atomos-unit-file, a leaf the repository's rules link too
+systemd's unit files	atomos-unit-file	reads and writes	-	read_unit_file,read_unit_presets	standard: systemd 257's systemd.syntax(7) and systemd.unit(5)	spellings: line [Unit],line [Service],line [Socket],line [Timer],line [Path],line [Mount],line [Automount],line [Swap],line [Slice],line [Scope],line [Install]	beside: crates/atomos-config/src/expectations/unit_files.rs,crates/atomos-engine/src/deliver.rs,crates/atomos-exchange-rates/data/atomos-exchange-rates-fetch.service,crates/atomos-exchange-rates/data/atomos-exchange-rates-fetch.timer,crates/atomos-exchange-rates/data/atomos-exchange-rates.socket,crates/atomos-exchange-rates/data/atomos-exchange-rates@.service,crates/atomos-forecasts/data/atomos-forecasts.service,crates/atomos-forecasts/data/atomos-forecasts.socket,crates/atomos-forecasts/data/atomos-forecasts.timer,crates/atomos-instance-listener/data/atomos-instance-listener.service,crates/atomos-instance-listener/data/atomos-instance-listener.socket,crates/atomos-printd/data/atomos-printd.service,crates/atomos-printd/data/atomos-printd.socket,crates/atomos-program-manifest/data/systemd-configuration-items.txt,crates/atomos-test-image/src/layer.rs	through: atomos_unit_file::written::Unit	unreached: a unit's file is text systemd reads, which atomos-unit-file's typed form writes and the unit module alone renders (C-HARDENING-2); a string of Rust or a file of a crate's data that holds a section's header alone on a line writes a unit beside it, which no type reaches	decision 0200 as amended 2026-12-28 (roadmap M3.340): units, drop-ins and the managers' configuration read and written once, by atomos-unit-file, a leaf the repository's rules link too; and CONTRIBUTING.md §12 and §5a: the unit module alone renders a unit through that form (C-HARDENING-2), the baseline in every one (decision 0323); beside it the claims' breakers' drop-ins, the delivery's drop-in of a measured image (roadmap M0.101), the test daemon's unit of a test image's layer (roadmap M3.259), the eleven units four programs package in their data -- each a unit a crate ships written by hand, the rule's first inventory as the tree it landed on held them (the coordinator's ruling of 2026-12-30), which end with roadmap M4.301, the unit module rendering them, each file and its entry here deleted then --, and systemd's own table of its directives the program manifest reads
 key files	atomos-desktop-entry	reads and writes	-	read_key_file,read_exec_line	standard: the Desktop Entry Specification's key file, as GLib's GKeyFile reads it	decision 0342: the freedesktop.org key file -- a desktop entry, mimeapps.list, a trash's information -- read and written once, by atomos-desktop-entry; a dialect apart from systemd's unit files, with no continued line and a key's locale
 URI references	atomos-uri	reads and writes	-	read_uri_reference,read_percent,read_file_uri	standard: RFC 3986 (URI references, their authority, query and percent-encoding) and RFC 8089 (the file URI)	decisions 0366 (amended 2026-12-29) and 0405 point 7, D-20261226-2153 (each core technology exists once): atomos-uri reads, normalises, resolves and writes every URI reference, its authority -- a configuration's host:port and HTTP's target and Host among them -- and query, and percent-encodes, so that no crate splits an address by hand
 deflate	atomos-archive-decoder	reads	flate2	decode_deflate	foreign: png	standard: RFC 1951 (deflate), RFC 1950 (zlib) and RFC 1952 (gzip)	decisions 0114 and 0135 as amended 2026-12-24, roadmap M4.80 and M0.317: every compressed stream decoded by the one bounded decoder, each format family a feature of its own
@@ -134,3 +152,4 @@ Brotli written	atomos-archive-encoder	writes	brotli	-	standard: RFC 7932	decisio
 LZW	atomos-archive-decoder	reads	-	decode_lzw	standard: Welch's LZW (1984), as ISO 32000-2 section 7.4.4.2 parameterises it for LZWDecode	decision 0254 and roadmap M0.317 (coretech-r4): pdf-syntax's LZW, the one LZW, parameterised by what its formats differ in
 PDF	atomos-pdf-write	writes	-	apply_pdf_overlay	decision 0254 section 6: the one PDF writer, every object of every file atomos writes as PDF written and proven by it
 SELinux's Common Intermediate Language (CIL), as atomos prints its policy	atomos-selinux-policy	reads and writes	-	read_selinux_policy	standard: the CIL reference of SELinux userspace 3.12.2 (secilc/docs), the part atomos writes	D-20261229-2247 and simpler-r31 E1 (roadmap M4.311): atomos's policy is a typed model printed as one CIL text, read back from that text alone; secilc reads it only as the oracle
+the service manager's methods	atomos-systemd-client	writes	-	-	spellings: word StartTransientUnit	through: atomos_systemd_client::manager::start_transient_unit	unreached: a method is the name a D-Bus call carries, a string the client's typed function writes; a string or a word elsewhere asks the manager by a message of its own making, which no type reaches	decision 0150 and roadmap M22.302: one typed client of systemd's service manager, the one crate that names org.freedesktop.systemd1; CONTRIBUTING.md §3's clause on the host-spawn service (C-PROCESS-3)
