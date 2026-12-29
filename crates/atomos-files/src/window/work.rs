@@ -244,6 +244,8 @@ impl Window {
                 let total = paths.len();
                 let mut trashed = Vec::with_capacity(total);
                 for path in &paths {
+                    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data:
+                    // on seeing it the work only returns what it did.
                     if cancel.load(Ordering::Relaxed) {
                         return Finished::short(trashed, String::new());
                     }
@@ -298,6 +300,8 @@ impl Window {
                     .iter()
                     .filter(|entry| paths.contains(&entry.file))
                 {
+                    // Ordering: Relaxed -- a cancel flag that is only polled and publishes no data:
+                    // on seeing it the work only returns what it did.
                     if cancel.load(Ordering::Relaxed) {
                         return Finished::short(restored, String::new());
                     }
@@ -410,6 +414,8 @@ impl Window {
                         .iter()
                         .filter(|entry| paths.contains(&entry.file))
                     {
+                        // Ordering: Relaxed -- a cancel flag that is only polled and publishes no
+                        // data: on seeing it the work only returns what it did.
                         if cancel.load(Ordering::Relaxed) {
                             return Finished::short((), String::new());
                         }
@@ -751,6 +757,8 @@ impl Window {
         D: FnOnce(Option<Window>, T) + 'static,
     {
         let cancel = Arc::new(AtomicBool::new(false));
+        // Ordering: Relaxed -- a cancel flag that publishes no data: the work that polls it
+        // only stops, reading nothing written here before it.
         operation.cancellable().connect_cancelled(glib::clone!(
             #[strong]
             cancel,
@@ -784,6 +792,9 @@ impl Window {
             let window = window.upgrade();
             match &finished.failure {
                 None => operation.finish(),
+                // Ordering: Relaxed -- the flag publishes no data, and where the work saw it
+                // set, its load happens before this one through the work's join, so this sees
+                // it too.
                 Some(_) if cancel.load(Ordering::Relaxed) => operation.cancelled(),
                 Some(why) => {
                     operation.fail(why);

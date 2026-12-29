@@ -39,11 +39,15 @@ static WEIGHING: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::
 /// Every program from here on started through [`ITSELF`] as [`WEIGHED`], at
 /// [`WEIGHT`].
 pub(crate) fn weighing() {
+    // Ordering: Relaxed -- set once on the main thread before it starts any thread or program: a
+    // thread's spawn orders it before every later load; it publishes no data.
     WEIGHING.store(true, std::sync::atomic::Ordering::Relaxed);
 }
 
 /// Whether this process was told to weigh what it starts ([`weighing`]).
 fn weighs() -> bool {
+    // Ordering: Relaxed -- the flag is set before any thread is spawned, which orders it before
+    // this load; it publishes no data.
     WEIGHING.load(std::sync::atomic::Ordering::Relaxed)
 }
 

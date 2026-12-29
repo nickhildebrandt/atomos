@@ -82,6 +82,8 @@ impl Counts {
     /// The counts as they are now.
     #[must_use]
     pub fn read(&self) -> Snapshot {
+        // Ordering: Relaxed -- each count is a statistic whose own value is all that is read;
+        // it publishes no other data, and the counts are not read as one moment's.
         let read = |count: &AtomicU64| count.load(Ordering::Relaxed);
         Snapshot {
             held: read(&self.held),
@@ -108,6 +110,8 @@ impl Counts {
 
     /// A connection no longer held.
     pub(crate) fn closed(&self) {
+        // Ordering: Relaxed -- a statistic written by its thread alone, publishing no other
+        // data; a reader takes its own value.
         self.held.fetch_sub(1, Ordering::Relaxed);
     }
 
@@ -132,6 +136,8 @@ impl Counts {
         add(&self.turns, 1);
         add(&self.unwaited, u64::from(unwaited));
         add(&self.events, events);
+        // Ordering: Relaxed -- a statistic written by its thread alone, publishing no other
+        // data; a reader takes its own value.
         self.most_events.fetch_max(events, Ordering::Relaxed);
     }
 
@@ -159,6 +165,8 @@ impl Counts {
 /// `count` added to `counter`: the thread's own count, which no other
 /// writes -- a load and a store, rather than a locked add.
 fn add(counter: &AtomicU64, count: u64) {
+    // Ordering: Relaxed -- the load reads the thread's own last store, as any ordering would;
+    // the store is a statistic that publishes no other data, which a reader takes alone.
     counter.store(
         counter.load(Ordering::Relaxed).wrapping_add(count),
         Ordering::Relaxed,

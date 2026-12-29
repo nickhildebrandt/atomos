@@ -90,6 +90,8 @@ impl Default for SourceView {
             vim: PhantomData,
             command_bar_text: PhantomData,
             command_text: PhantomData,
+            // Ordering: Relaxed -- a count that only makes each view's class name its own; the
+            // read-modify-write alone yields distinct values, and nothing is published through it.
             class_name: format!("document-view-{}", VIEWS.fetch_add(1, Ordering::Relaxed)),
             provider: gtk::CssProvider::new(),
             vim_input: RefCell::new(None),
