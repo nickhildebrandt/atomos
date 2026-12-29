@@ -27,9 +27,6 @@ atomos-secret = { workspace = true }
 # Netlink's messages and the route family's (decisions 0121, 0312).
 netlink-packet-core = { workspace = true }
 netlink-packet-route = { workspace = true }
-# The sockets' diagnostics of the internet's and the Unix family (decision
-# 0312 §4): every socket of a network namespace, read by `diagnostics`.
-netlink-packet-sock-diag = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -42,8 +39,9 @@ atomos-syscall-process = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
-# The numbers of the controller's and nf_tables' messages and families
-# held to the kernel's as the C library's headers say them.
+# The numbers of the controller's, nf_tables' and the sockets' diagnostics'
+# messages and families held to the kernel's as the C library's headers say
+# them.
 libc = { workspace = true }
 # nl80211's commands, attributes, interface types and extended features
 # held to the kernel's own header (`linux/nl80211.h`).
