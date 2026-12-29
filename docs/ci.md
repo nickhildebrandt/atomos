@@ -2718,14 +2718,17 @@ after the commit it was packaged from; a Git tag by the repository's tags; a Git
 branch that change a file followed or whose subject names the upstream
 (`hayro-syntax: ...`); a generated crate's upstream by its newest tag,
 its item naming the commands `ci/generated.tsv` names for the crate's
-files; and of an adopted upstream followed at a release tag of a
-repository on GitHub, the security advisories GitHub publishes for it (its
-REST API's published ones, one page of a hundred), each one in force
-published since the release followed an urgent item due the day it was
-published, closed once it is withdrawn or the crate follows a newer
-release -- the day of the release unknown, the source is unread (fish's,
-the atomos Shell's, roadmap M24.47); an upstream followed at a commit is
-read by its commits, as above. At the version
+files; and of an adopted upstream on GitHub, the security advisories
+GitHub publishes for its repository (its REST API's published ones, one
+page of a hundred), each that may concern the code followed an urgent item
+due the day it was published (fish's, the atomos Shell's, roadmap M24.47):
+an advisory is passed over only where the version followed -- a release,
+or from the release a commit followed names as published below it upward
+-- lies provably outside every range it names as vulnerable, or wholly at
+or past its one fix where it names no range; a range or version that does
+not read keeps it. Such an item closes only once the crate's advisories
+were read whole and it is no longer among them, or no crate follows the
+upstream any more. At the version
 followed, the records are held to the upstream both
 ways -- each kept file as it is there, each unit recorded there, and of a
 crate (found by its manifest, at the root or a member of a workspace such
