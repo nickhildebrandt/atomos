@@ -17,10 +17,11 @@
 //! accounts. A contact is taken by its duty, which `atomos validate` warns
 //! of where it, or its mail address, looks like a person's name.
 //!
-//! The ledger's, the key register's, the device directory's, the plane's
-//! observations' and the compliance mappings' collectors join here with
-//! their sources (LED, KEY, DIR, OBS, MAP), each with its part in
-//! `atomos-doc-model`.
+//! The compliance mappings' collector (MAP) is its own module,
+//! `super::mappings`, called here in the table of contents' order. The
+//! ledger's, the key register's, the device directory's and the plane's
+//! observations' collectors join here with their sources (LED, KEY, DIR,
+//! OBS), each with its part in `atomos-doc-model`.
 
 use std::collections::BTreeMap;
 
@@ -96,6 +97,7 @@ pub(crate) fn document(sources: &Sources) -> Result<Document, Error> {
         system_context(sources.project)?,
         protection_matrix(sources.machines)?,
         risk_analysis(sources.machines, &administrators(sources.project))?,
+        super::mappings::compliance_mappings(sources.project, sources.machines)?,
     ];
     parts.extend(software_inventory(sources.bills, sources.machines)?);
     parts.push(test_evidence(sources.machines)?);

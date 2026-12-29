@@ -23,7 +23,7 @@ const PUBLISHED: [(Theme, u8); 4] = [
 fn control(row: &Row) -> Control {
     match row.requirement {
         Requirement::AnnexA(control) => control,
-        Requirement::Grundschutz(requirement) => panic!("{requirement:?} among Annex A's rows"),
+        other => panic!("{other:?} among Annex A's rows"),
     }
 }
 
@@ -137,6 +137,9 @@ fn only_the_published_order_of_the_controls_compiles() {
             how: "",
             decisions: &[],
             claims: &[],
+            rules: &[],
+            code: &[],
+            tests: &[],
         }),
     };
     for broken in [
@@ -155,9 +158,9 @@ fn only_the_published_order_of_the_controls_compiles() {
 
 /// Verifies: REQ-COMPLIANCE-11. Technique: partition (each framework).
 /// Oracle: specification -- decision 0088: the mapping says where a clause
-/// was read only by its title; Annex A's controls were mapped from their
-/// published titles, Grundschutz++'s requirements from the catalogue's
-/// text.
+/// was read only by its title; Annex A's controls and IEC 62443's
+/// requirements were mapped from their published titles, Grundschutz++'s
+/// requirements from the catalogue's text and NIS2's from the Directive's.
 ///
 /// Class: P.
 #[test]
@@ -168,6 +171,12 @@ fn every_annex_a_row_says_its_control_was_read_by_its_title_alone() {
     }
     assert_eq!(
         Framework::ALL.map(Framework::reading),
-        [Reading::TitleOnly, Reading::Text]
+        [
+            Reading::TitleOnly,
+            Reading::Text,
+            Reading::TitleOnly,
+            Reading::TitleOnly,
+            Reading::Text
+        ]
     );
 }
