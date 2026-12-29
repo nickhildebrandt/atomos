@@ -139,6 +139,14 @@ pub struct Manifest {
     /// which reads the record and no configuration, judges a machine by as
     /// the installer does (decision 0099 as amended 2026-12-24).
     pub hardware_configuration: atomos_hardware::fitness::Configuration,
+    /// What the configuration and atomos claim beside each other, and every
+    /// conflict between what the person adds and what atomos holds the
+    /// build said, the files of atomos's a copy took over among them
+    /// (decision 0276, Consequences; roadmap M3.169): for `doctor`, the
+    /// publication's plan and the fleet. Each conflict's acknowledgement is
+    /// its finding's in `warnings`, by its identifier and subject, bound to
+    /// the digest of its facts.
+    pub conflicts: atomos_config::conflicts::Recorded,
 }
 
 /// One port a service of the image answers on, on one network: an opening
@@ -300,6 +308,12 @@ pub struct Warning {
     /// The configuration's reason, where it acknowledged it (Q-225).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub acknowledged: Option<String>,
+    /// The digest of the facts it was raised for, which its acknowledgement
+    /// is bound to (`atomos_config::warnings::Warning::digest`; CD-F4 (a)):
+    /// written where it has facts, a held finding of the configuration's or
+    /// the tree's.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub digest: Option<String>,
     /// Said without holding the build, though its entry is one a build is
     /// held by (`atomos_config::warnings::Warning::said_alone`):
     /// `unbuilt-tpm-staging` where a passphrase or the hypervisor opens the
@@ -317,6 +331,7 @@ impl Warning {
             text: said.warning.text.clone(),
             subject: said.warning.subject.clone(),
             acknowledged: said.because.clone(),
+            digest: said.warning.digest(),
             said_alone: said.warning.said_alone,
         }
     }
@@ -801,6 +816,7 @@ impl Manifest {
             hardware_warnings: atomos_config::requirements::acknowledged(config),
             services: services(config),
             hardware_configuration: atomos_config::requirements::configuration(config),
+            conflicts: atomos_config::conflicts::Recorded::default(),
         }
     }
 

@@ -589,6 +589,117 @@ fn the_signer_s_certificate_is_laid_in_the_root_or_the_build_stops_saying_so() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-74, REQ-RESOURCE-77. Technique: state transition
+/// -- a build whose run took a file of atomos's over, its configuration
+/// unanswering, then answering it. Oracle: specification (CD-F1 (a): a
+/// stand-down of atomos's component is held until acknowledged; CD-F4 (a):
+/// the acknowledgement binds the digest of the facts; decision 0276,
+/// Consequences: the record keeps the conflict) -- through the build's own
+/// warnings ([`super::warned`]) and record ([`super::the_record`]): held,
+/// then answered, and the record keeps the conflict and the finding with
+/// the digest its acknowledgement binds.
+#[test]
+fn a_take_over_the_run_saw_holds_the_build_until_acknowledged_and_is_recorded() {
+    use atomos_catalogue::Known;
+    use atomos_config::warnings;
+    use atomos_modulekit::registry::{Derived, Registry};
+    use atomos_modulekit::rootfs::Rootfs;
+
+    let report = crate::run::Report {
+        taken_over: vec![atomos_config::conflicts::TakenOver {
+            path: atomos_objects::NormalPath::read("/etc/issue")
+                .unwrap_or_else(|refused| panic!("{}", refused.why)),
+            writer: "identity".to_owned(),
+            by: None,
+        }],
+        ..crate::run::Report::default()
+    };
+    let registry = Registry::new(Vec::new(), |_| Derived::new([1; 32], false)).expect("registers");
+    let plan = crate::plan::Plan { steps: Vec::new() };
+    let reach = super::reach::Reach::chosen(None);
+    let upstream = crate::upstream::Asked::Nothing;
+    let said_of = |config: &atomos_config::schema::Config| {
+        let warned = super::warned(
+            (config, &registry),
+            (&upstream, &[], &reach),
+            (None, None, Vec::new()),
+            None,
+            (&plan, &report, &Rootfs::new()),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        warnings::said(config, warned, Some(Known::Tree))
+    };
+    let unanswered =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let raised = said_of(&unanswered);
+    let held: Vec<&warnings::Said> = raised.iter().filter(|said| warnings::stops(said)).collect();
+    assert_eq!(held.len(), 1, "{raised:?}");
+    assert_eq!(
+        (held[0].warning.id(), held[0].warning.subject.as_deref()),
+        ("conflict-displacement", Some("path:/etc/issue"))
+    );
+    let digest = held[0]
+        .warning
+        .digest()
+        .unwrap_or_else(|| panic!("a held finding has facts"));
+    let answered = atomos_config::recommended::alone(
+        "gw.atomos.yaml",
+        "gw",
+        &format!(
+            "acknowledge:\n  - warning: conflict-displacement\n    subject: path:/etc/issue\n    \
+             digest: {digest}\n    because: the login banner is the organisation's own\n"
+        ),
+    )
+    .expect("it reads");
+    let said = said_of(&answered);
+    assert!(said.iter().all(|said| !warnings::stops(said)), "{said:?}");
+    let verity =
+        atomos_image::verity::write(&[7; atomos_image::verity::BLOCK], [1; 32]).expect("held");
+    let version = "20261209t0130z";
+    let record = super::the_record(
+        (
+            &answered,
+            crate::moment::of_version(version).expect("a version"),
+            version,
+        ),
+        (&upstream, &plan, &report),
+        &said,
+        (&crate::manifest::Builder::default(), &[]),
+        (b"MZ, the UKI", &verity.verity),
+        Vec::new(),
+        "trixie",
+        (
+            Vec::new(),
+            crate::manifest::Tooling::default(),
+            (Vec::new(), Vec::new()),
+            crate::manifest::Accounts::default(),
+        ),
+    );
+    let kept: Vec<(&str, &str, &str)> = record
+        .conflicts
+        .conflicts
+        .iter()
+        .map(|conflict| {
+            (
+                conflict.outcome,
+                conflict.finding,
+                conflict.subject.as_str(),
+            )
+        })
+        .collect();
+    assert_eq!(
+        kept,
+        vec![("displacement", "conflict-displacement", "path:/etc/issue")]
+    );
+    let finding = record
+        .warnings
+        .iter()
+        .find(|warning| warning.id == "conflict-displacement")
+        .unwrap_or_else(|| panic!("the finding is recorded: {:?}", record.warnings));
+    assert_eq!(finding.subject.as_deref(), Some("path:/etc/issue"));
+    assert_eq!(finding.digest.as_deref(), Some(digest.as_str()));
+}
+
 #[test]
 fn the_log_says_how_many_steps_ran_how_many_came_from_the_cache_and_how_long() {
     use std::time::Duration;

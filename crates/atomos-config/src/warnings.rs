@@ -608,6 +608,30 @@ entries! {
     /// that fails at every attempt, before its program runs.
     UNIT_TASKS_BELOW_ITS_START = "unit-tasks-below-its-start", Sense, Refused, Tree, None,
         "A unit's task ceiling is below what its start holds";
+    /// What the person adds takes an object atomos holds over by a written
+    /// precedence or an explicit stand-down -- `replaces_atomos` over a
+    /// file a module of atomos writes -- or atomos's claim takes effect over
+    /// the person's (decision 0276 point 6, CD-F1 (a), CD-F5 (b), CD-F8
+    /// (a); roadmap M3.169): atomos's component stands down there, or the
+    /// addition does, and what was expected of it no longer holds. Never on
+    /// the locked core, where it is a contradiction. Once for each root
+    /// cause, its facts both holders and every object they meet at; known
+    /// by the build, whose tree shows what atomos writes.
+    CONFLICT_DISPLACEMENT = "conflict-displacement", Security, Held(Medium), Tree,
+        Some("object the addition claims, in decision 0275's spelling -- `path:/etc/issue`, `listen:inet:host:udp/53:[::]`, `unit:`, `dbus:`, `control:`"),
+        "An addition and atomos's component meet, and one takes effect over the other";
+    /// What an addition takes where it runs is bounded by what it may do,
+    /// not derived -- a command whose effect is unread, a program whose
+    /// configuration no reader of atomos's reads -- and meets what atomos
+    /// holds (decision 0276 point 6): never passed as safe.
+    CONFLICT_UNKNOWN = "conflict-unknown", Security, Held(Medium), Tree,
+        Some("object the addition claims, in decision 0275's spelling -- `control:clock`"),
+        "An addition may take what atomos holds, and what it takes is not known";
+    /// An addition would take what atomos holds, and nothing runs or
+    /// activates it (decision 0276 point 6, CD-F2 (a)): a note, which
+    /// holds nothing.
+    CONFLICT_DORMANT = "conflict-dormant", Sense, Information, Tree, None,
+        "An addition would take what atomos holds, and nothing starts it";
     /// A dataset's `zfs` block that writes it uncompressed (zfs-tuning
     /// §10.3): it weighs nothing for safety, and is said, as it costs room
     /// and saves no time.
@@ -1568,7 +1592,9 @@ pub fn acknowledged(path: &str, config: &crate::schema::Config) -> Result<(), cr
 /// says that nothing builds yet -- what `validate` and `build` hold it to
 /// before anything is built -- and what its own tests leave: the
 /// information that one repeats a derived claim, and an application of its
-/// own no test asks ([`crate::coverage::findings`]); each raised at a line
+/// own no test asks ([`crate::coverage::findings`]); and the conflicts
+/// between what it adds and what atomos holds
+/// ([`crate::conflicts::of_the_configuration`]); each raised at a line
 /// of the project's file with the project named among its facts
 /// ([`Warning::in_the_project`]).
 #[must_use]
@@ -1584,6 +1610,7 @@ pub fn of_the_configuration(config: &crate::schema::Config) -> Vec<Warning> {
             )
             .chain(crate::coverage::findings(config))
             .chain(crate::observation::of_services(config))
+            .chain(crate::conflicts::of_the_configuration(config))
             .collect(),
     )
 }
