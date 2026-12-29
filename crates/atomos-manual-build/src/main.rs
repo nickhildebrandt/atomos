@@ -234,6 +234,29 @@ enum PdfLabTask {
         #[arg(long)]
         into: Option<PathBuf>,
     },
+    /// Lay the files the parse-level gate reads in a tier into a store
+    /// before the gate runs, each kept only where it is that file: every
+    /// file of the gate in the release tier, the sample stage 2 reads in
+    /// every other. Bounded by the bytes it fetches, or by `--within`
+    /// where that is the shorter, and saying where it stands each minute
+    /// it runs on; the store's place said on standard output, which the
+    /// gate is named in `ATOMOS_PDF_CORPUS`.
+    Lay {
+        /// The store's directory. Defaults to `target/pdf-corpus`.
+        #[arg(long)]
+        into: Option<PathBuf>,
+        /// The tier the gate runs in, as the CI's driver names it in
+        /// `ATOMOS_CI_TIER`, which the gate reads: none, a run by hand,
+        /// lays the sample.
+        #[arg(long, value_parser = ["commit", "feature", "release"])]
+        tier: Option<String>,
+        /// The most seconds the lay may take: the deadline of the job that
+        /// lays it (`cargo xtask pdf-corpus lay`), so that the lay says
+        /// where it stood before its job is ended. None: the bound of the
+        /// bytes it fetches alone.
+        #[arg(long, value_name = "SECONDS")]
+        within: Option<u64>,
+    },
     /// Fetch every file the corpus table pins into a store, each kept only
     /// where it is that file.
     Fill {
