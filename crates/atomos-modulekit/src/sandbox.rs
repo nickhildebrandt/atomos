@@ -19,7 +19,7 @@
 //! the image's six cache builders ([`Cache`]), once, over the finished
 //! tree. A module that wanted to run a program would be another exception,
 //! argued on its own. They run in sandboxes of two shapes: [`Sandbox::run`]
-//! and [`Sandbox::ask`] in the package path's, which maps a range of
+//! in the package path's, which maps a range of
 //! subordinate ids for dpkg and leaves with it (the Debian exit's stage B5,
 //! roadmap M24.29) -- the cache builders' run among them --, and
 //! [`Sandbox::build`] in the recipe's, which maps the person building alone
@@ -28,7 +28,7 @@
 //! Who runs a program, and what it runs, is held by the compiler and the
 //! `clippy` stage: which crate by the compiler, which file by Clippy's
 //! refusals, what a granted file does under its lift by review.
-//! [`Sandbox::run`], [`Sandbox::ask`] and [`Sandbox::build`] take nothing of
+//! [`Sandbox::run`] and [`Sandbox::build`] take nothing of
 //! what to run but a [`Grant`] -- the commands and their variables -- which
 //! only this crate makes, and only at its three doors, which only this crate
 //! calls:
@@ -354,7 +354,7 @@ impl Dpkg {
 }
 
 /// The grant a program runs under in the build sandbox: what
-/// [`Sandbox::run`] and [`Sandbox::ask`] take, and all they take of what to
+/// [`Sandbox::run`] takes, and all it takes of what to
 /// run -- the commands and their variables are the grant's, made by this
 /// crate alone, at its three doors, which this crate alone calls: `dpkg`
 /// for the package module, the image's dpkg with one of the closed set of
@@ -485,14 +485,6 @@ impl Grant {
     #[must_use]
     pub fn commands(&self) -> &[Vec<String>] {
         &self.commands
-    }
-
-    /// The one program a question is asked of, by its path and its
-    /// arguments ([`Sandbox::ask`]): the first of [`Grant::commands`], the
-    /// only one the doors that ask give.
-    #[must_use]
-    pub fn asked(&self) -> &[String] {
-        self.commands.first().map_or(&[], Vec::as_slice)
     }
 
     /// The variables the programs run with.
@@ -639,21 +631,6 @@ pub trait Sandbox: Sync {
     /// runs no such program.
     fn archives(&self) -> Option<std::path::PathBuf> {
         None
-    }
-
-    /// Run the one program `grant` asks ([`Grant::asked`]), with its
-    /// variables, and answer what it wrote on its standard output: a
-    /// question asked of the image, such as which files an install would
-    /// fetch. What it changed of the image is kept, as for [`Sandbox::run`].
-    ///
-    /// A sandbox that cannot hear what a program says answers nothing --
-    /// which, asked what an install would fetch, is nothing to fetch.
-    ///
-    /// # Errors
-    ///
-    /// As [`Sandbox::run`].
-    fn ask(&self, _: &mut Rootfs, _: &Grant) -> Result<Vec<u8>, Refusal> {
-        Ok(Vec::new())
     }
 
     /// Fetch for the programs, which reach no network, the files they are
@@ -915,10 +892,6 @@ mod tests {
         let mut started = None;
         willing.running(&mut |ids| started = Some(ids.to_vec()));
         assert_eq!(started, Some(Vec::new()));
-        // Asked, it hears nothing: there is nothing to fetch.
-        let asked = Grant::build_facility(vec![vec!["/usr/bin/true".to_owned()]], &BTreeMap::new());
-        let answered = willing.ask(&mut Rootfs::new(), &asked);
-        assert_eq!(answered.ok(), Some(Vec::new()));
         // The one a build has when it has none refuses even to be ready.
         assert!(Refusing.ready().is_err());
     }
@@ -970,10 +943,10 @@ mod tests {
     }
 
     /// Verifies: each grant says whose it is, in the build's words, and
-    /// what it asks. Technique: equivalence classes, one per holder, and
+    /// what it runs. Technique: equivalence classes, one per holder, and
     /// the boundary of a grant of no command.
     #[test]
-    fn a_grant_says_whose_it_is_the_exception_that_grants_it_and_what_it_asks() {
+    fn a_grant_says_whose_it_is_the_exception_that_grants_it_and_what_it_runs() {
         let facility = Grant::build_facility(
             vec![vec!["date".to_owned()], vec!["true".to_owned()]],
             &BTreeMap::new(),
@@ -983,7 +956,10 @@ mod tests {
             "the build facility's grant (CONTRIBUTING §15.11)"
         );
         assert_eq!(facility.holder(), Holder::BuildFacility);
-        assert_eq!(facility.asked(), ["date"]);
+        assert_eq!(
+            facility.commands(),
+            [vec!["date".to_owned()], vec!["true".to_owned()]]
+        );
         let package = Grant {
             holder: Holder::PackageModule,
             commands: Vec::new(),
@@ -994,7 +970,7 @@ mod tests {
             package.to_string(),
             "the package module's grant (CONTRIBUTING §15.5)"
         );
-        assert_eq!(package.asked(), [] as [String; 0]);
+        assert_eq!(package.commands(), &[] as &[Vec<String>]);
     }
 
     /// Verifies: a grant dated keeps its holder and commands, gains the

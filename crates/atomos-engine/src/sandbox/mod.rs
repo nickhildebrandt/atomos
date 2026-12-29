@@ -2688,18 +2688,6 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         Self::left_running(self)
     }
 
-    fn ask(
-        &self,
-        image: &mut Rootfs,
-        grant: &atomos_modulekit::sandbox::Grant,
-    ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
-        let command = grant.asked();
-        let environment = grant.variables();
-        tracing::debug!("asked in the sandbox, under {grant}: {}", command.join(" "));
-        Self::ask(self, image, command, (environment, roomed(grant)?))
-            .map_err(atomos_modulekit::sandbox::Refusal::from)
-    }
-
     /// The requirements `build.sandbox` and `build.subordinate-ids`
     /// ([`crate::host`]), judged by the sandbox set up once, every step of
     /// a run's ([`Sandbox::probe`]): refused where a step fails, said with

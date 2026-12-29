@@ -443,10 +443,6 @@ impl Sandbox for Unadmitted<'_> {
         self.supplied().run(image, grant)
     }
 
-    fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
-        self.supplied().ask(image, grant)
-    }
-
     fn kept_packages(&self) -> Option<std::path::PathBuf> {
         self.sandbox.kept_packages()
     }
@@ -753,11 +749,6 @@ impl Sandbox for Supplied<'_> {
     /// The step's programs, lent their grant dated and held to the step's room.
     fn run(&self, image: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
         self.lent(grant, |grant| self.sandbox.run(image, grant))
-    }
-
-    /// As [`Supplied::run`].
-    fn ask(&self, image: &mut Rootfs, grant: &Grant) -> Result<Vec<u8>, Refusal> {
-        self.lent(grant, |grant| self.sandbox.ask(image, grant))
     }
 
     /// As [`Supplied::run`]: the recipe's programs dated by the archive's
