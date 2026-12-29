@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! §12, the hardening maxim, as the code holds it: every service atomos
-//! writes carries the baseline, one module writes units, and nothing
+//! writes carries the baseline, one module renders units, and nothing
 //! switches hardening off.
 //!
 //! Units are rendered in Rust by one module (§5a), atomos-modules'
 //! `systemd`, which writes into every unit the baseline the program
 //! manifest's leaf holds in `baseline.rs`'s `const BASELINE` (decision
-//! 0323). So three rules hold it:
+//! 0323). That no source writes a unit's section as a string is a row of
+//! the format table, `ci/formats.tsv`'s "systemd's unit files", held by the
+//! rule over the owned spellings ([`crate::spellings`]). So three rules
+//! here hold the rest:
 //!
 //! - [`BASELINE`]: the baseline the unit module writes is the table its page,
 //!   `docs/modules/systemd-unit.md`, gives under "Every unit gets these" --
@@ -15,20 +18,17 @@
 //!   baseline only in a diff that says so on the page as well. A row may
 //!   name several directives: with one value it is each one's, with as many
 //!   values as directives they pair in order. Whether systemd then reads
-//!   each of them is the systemd oracle's question.
-//! - [`UNIT_WRITERS`]: no source of the product writes a unit file's
-//!   section as a string -- a string's line that is a section's header
-//!   alone, `[Unit]`, `[Service]`, `[Socket]`, `[Timer]` and the rest, read
-//!   as systemd reads a unit (`atomos-unit-file`) --, the unit module
-//!   neither, which writes every unit through that crate's typed form; and
-//!   no source outside the unit module renders a unit through the typed
-//!   form (`atomos_unit_file::written::Unit`, or the module `written`
-//!   itself), while a line or a part of it may be named anywhere -- but the
-//!   excepted: the test daemon's unit, in a test image's own layer, which
-//!   the baseline would stop from answering what it is asked; and the
-//!   claims' breakers, which lay a drop-in over a unit on a machine under
-//!   test for a moment and take it away again (Q-230). Each exception still
-//!   writes a section, or it leaves the list.
+//!   each of them is the systemd oracle's question. And every service unit
+//!   a crate ships written by hand -- a `.service` file the row of the unit
+//!   files names `beside:` its owner -- holds each pair of that table as an
+//!   assignment of its `[Service]`, read as systemd reads it
+//!   (`atomos-unit-file`), so that no packaged unit keeps an old baseline
+//!   when the page and the module move (until the unit module renders them,
+//!   roadmap M4.301).
+//! - [`UNIT_WRITERS`]: no source outside the unit module renders a unit
+//!   through atomos-unit-file's typed form (`atomos_unit_file::written::Unit`,
+//!   or the module `written` itself), while a line or a part of it may be
+//!   named anywhere.
 //! - [`SWITCHES`]: no name or string of the product's code is a switch to
 //!   relax hardening -- `disable_hardening`, `skip_hardening` and
 //!   `no_hardening`, as a field, a variable or an environment variable's
@@ -37,16 +37,13 @@
 //!
 //! The code is read as the build compiles it: its comments and its tests
 //! are no part of it, and a file the rules cannot read is a finding (fail
-//! closed). These fix the defect D5 of the shell's check, whose expression
-//! once saw neither a section's header alone on a line nor `[Socket]` and
-//! `[Timer]`, whose comment filter after `grep -rn` filtered nothing, and
-//! which read a moved atomos-modules as "no modules yet".
+//! closed).
 
 use std::collections::BTreeMap;
 
 use crate::helpers::{Kind, Lexeme, production_lexemes};
 use crate::syntax::{self, is_production};
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree, formats};
 
 /// The id of [`BASELINE`] (decision 0279).
 const BASELINE_ID: &str = "C-HARDENING-1";
@@ -64,8 +61,19 @@ const WRITER: &str = "crates/atomos-program-manifest/src/baseline.rs";
 /// The page that says what the baseline is.
 const PAGE: &str = "docs/modules/systemd-unit.md";
 
+/// The row of the format table whose files `beside:` its owner write units
+/// by hand.
+const UNIT_FILES: &str = "systemd's unit files";
+
+/// The ending of a service's unit, whose file the baseline is held in.
+const SERVICE: &str = ".service";
+
+/// The section of a service's unit the baseline's directives are assigned
+/// in.
+const SERVICE_SECTION: &str = "Service";
+
 /// The places the baseline's rule reads.
-const BASELINE_PLACES: &[&str] = &[WRITER, PAGE];
+const BASELINE_PLACES: &[&str] = &[WRITER, PAGE, formats::TABLE, CRATES[0]];
 
 /// The unit module: each of its files writes units.
 const UNIT_MODULE: &str = "crates/atomos-modules/src/systemd/";
@@ -75,31 +83,6 @@ const CRATES: &[&str] = &["crates/"];
 
 /// This file, whose cases write what its rules find.
 const OWN_SOURCE: &str = "crates/atomos-conformance/src/hardening.rs";
-
-/// The sources but the unit module that write units: the claims' breakers;
-/// the delivery's drop-in that tells every atomos unit its record on a
-/// measured image's share (roadmap M0.101); and the test daemon's, in a test
-/// image's own layer, which the test fitting writes (roadmap M3.259).
-const EXCEPTED: &[&str] = &[
-    "crates/atomos-config/src/expectations/unit_files.rs",
-    "crates/atomos-engine/src/deliver.rs",
-    "crates/atomos-test-image/src/layer.rs",
-];
-
-/// The sections of a unit file, by their headers' names.
-const SECTIONS: &[&str] = &[
-    "Unit",
-    "Service",
-    "Socket",
-    "Timer",
-    "Path",
-    "Mount",
-    "Automount",
-    "Swap",
-    "Slice",
-    "Scope",
-    "Install",
-];
 
 /// The names of a switch to relax hardening, in lower case.
 const SWITCH_NAMES: &[&str] = &["disable_hardening", "skip_hardening", "no_hardening"];
@@ -282,7 +265,7 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
     };
     let written: BTreeMap<(String, String), usize> = written.into_iter().collect();
     let documented: BTreeMap<(String, String), usize> = documented.into_iter().collect();
-    let mut findings = Vec::new();
+    let mut findings = packaged(tree, &documented);
     for ((directive, value), line) in &documented {
         if !written.contains_key(&(directive.clone(), value.clone())) {
             findings.push(Finding {
@@ -315,27 +298,56 @@ fn baseline(tree: &Tree) -> Vec<Finding> {
     findings
 }
 
-/// The first section of a unit whose header `text` holds as a line of its
-/// own, read as systemd reads a unit file (`atomos_unit_file::statements`),
-/// where one is -- past a line systemd refuses too, which a string that is
-/// a piece of a unit may hold before a header.
-fn section(text: &str) -> Option<&'static str> {
-    let mut rest = text;
-    loop {
-        let mut refused = None;
-        for statement in atomos_unit_file::statements(rest) {
-            match statement {
-                atomos_unit_file::Statement::Header { name, .. } => {
-                    if let Some(known) = SECTIONS.iter().copied().find(|known| *known == name) {
-                        return Some(known);
-                    }
-                }
-                atomos_unit_file::Statement::Refused(at) => refused = Some(at.at.offset()),
-                _ => {}
+/// Every pair of the page's table, `documented`, that a service unit the
+/// format table names `beside:` the owner of the unit files does not assign
+/// in its `[Service]`, read as systemd reads it (`atomos_unit_file`): a
+/// unit a crate ships written by hand, which the unit module's baseline
+/// does not reach. A unit that is no text, or that systemd refuses, assigns
+/// none. A file the row names and the tree does not hold is the owned
+/// spellings' to say.
+fn packaged(tree: &Tree, documented: &BTreeMap<(String, String), usize>) -> Vec<Finding> {
+    let text = tree.file(formats::TABLE).map_or_else(String::new, |bytes| {
+        String::from_utf8_lossy(bytes).into_owned()
+    });
+    let beside: Vec<String> = formats::read(&text)
+        .0
+        .into_iter()
+        .filter(|format| format.name() == UNIT_FILES)
+        .flat_map(|format| format.beside)
+        .filter(|path| path.ends_with(SERVICE))
+        .collect();
+    let mut findings = Vec::new();
+    for path in &beside {
+        let Some(bytes) = tree.file(path) else {
+            continue;
+        };
+        let unit = std::str::from_utf8(bytes)
+            .ok()
+            .and_then(|text| atomos_unit_file::UnitFile::read(text).ok())
+            .unwrap_or_default();
+        for (directive, value) in documented.keys() {
+            let assigned = unit
+                .assigned(SERVICE_SECTION)
+                .any(|assignment| assignment.key == *directive && assignment.value == *value);
+            if !assigned {
+                findings.push(Finding {
+                    path: path.clone(),
+                    line: 0,
+                    column: 0,
+                    rule: BASELINE_ID,
+                    message: format!(
+                        "is a service's unit written by hand beside the unit module ({}, \
+                         {UNIT_FILES}) and lacks the line {directive}={value} in its \
+                         [{SERVICE_SECTION}], which {PAGE} says every unit gets: write it, as the \
+                         unit module writes it, until the module renders the unit (roadmap \
+                         M4.301)",
+                        formats::TABLE
+                    ),
+                });
             }
         }
-        rest = rest.get(refused?..)?.split_once(['\n', '\r', '\0'])?.1;
     }
+    findings
 }
 
 /// What `rule` finds in the code outside its tests of every source of the
@@ -360,103 +372,30 @@ fn every_production_source(
     findings
 }
 
-/// §12 and §5a: every string of the product's code that writes a unit's
-/// section -- the unit module's too, which writes every unit through
-/// atomos-unit-file's typed form --, every use outside the unit module of
-/// the typed form's rendering ([`names_the_rendering`]), and every exception
-/// that is gone or writes none.
+/// §5a: every use outside the unit module of the typed form's rendering
+/// ([`names_the_rendering`]).
 fn unit_writers(tree: &Tree) -> Vec<Finding> {
-    let finding = |path: &str, line, column, message: String| Finding {
-        path: path.to_owned(),
-        line,
-        column,
-        rule: UNIT_WRITERS_ID,
-        message,
-    };
-    let mut findings = every_production_source(
+    every_production_source(
         tree,
         UNIT_WRITERS_ID,
-        |_| false,
+        |path| path.starts_with(UNIT_MODULE),
         |path, lexemes| {
-            let in_the_module = path.starts_with(UNIT_MODULE);
-            let sections: Vec<(&Lexeme, &str)> = lexemes
-                .iter()
-                .filter_map(|lexeme| match &lexeme.kind {
-                    Kind::Text(text) => section(text).map(|name| (lexeme, name)),
-                    _ => None,
-                })
-                .collect();
-            let typed: Vec<&Lexeme> = lexemes
+            lexemes
                 .iter()
                 .enumerate()
-                .filter(|(index, _)| !in_the_module && names_the_rendering(lexemes, *index))
-                .map(|(_, lexeme)| lexeme)
-                .collect();
-            if EXCEPTED.contains(&path) {
-                return if sections.is_empty() && typed.is_empty() {
-                    vec![finding(
-                        path,
-                        0,
-                        0,
-                        "is excepted as a unit writer, and writes no unit's section: take it \
-                         off the rule's list of exceptions"
-                            .to_owned(),
-                    )]
-                } else {
-                    Vec::new()
-                };
-            }
-            sections
-                .into_iter()
-                .map(|(lexeme, name)| {
-                    finding(
-                        path,
-                        lexeme.line,
-                        lexeme.column,
-                        if in_the_module {
-                            format!(
-                                "writes a unit's [{name}] section by hand (\u{a7}5a): the unit \
-                                 module writes every unit through atomos-unit-file's typed form, \
-                                 its text by text_or_refusal"
-                            )
-                        } else {
-                            format!(
-                                "writes a unit's [{name}] section itself (\u{a7}5a): a unit goes \
-                                 through systemd::install, a packaged unit's conditions through \
-                                 systemd::condition"
-                            )
-                        },
-                    )
+                .filter(|(index, _)| names_the_rendering(lexemes, *index))
+                .map(|(_, lexeme)| Finding {
+                    path: path.to_owned(),
+                    line: lexeme.line,
+                    column: lexeme.column,
+                    rule: UNIT_WRITERS_ID,
+                    message: "renders a unit through atomos-unit-file's typed form itself \
+                              (\u{a7}5a): a unit goes through systemd::install"
+                        .to_owned(),
                 })
-                .chain(typed.into_iter().map(|lexeme| {
-                    finding(
-                        path,
-                        lexeme.line,
-                        lexeme.column,
-                        "renders a unit through atomos-unit-file's typed form itself \
-                         (\u{a7}5a): a unit goes through systemd::install"
-                            .to_owned(),
-                    )
-                }))
                 .collect()
         },
-    );
-    findings.extend(
-        EXCEPTED
-            .iter()
-            .filter(|path| tree.file(path).is_none())
-            .map(|path| {
-                finding(
-                    path,
-                    0,
-                    0,
-                    "is excepted as a unit writer, and is not there: point the rule's list at \
-                     where it went, or take it off"
-                        .to_owned(),
-                )
-            }),
-    );
-    findings
+    )
 }
 
 /// Whether the lexeme at `index` of `lexemes` reaches the rendering of
@@ -523,8 +462,8 @@ fn names_the_rendering(lexemes: &[Lexeme], index: usize) -> bool {
             }
             // A group opens only right after `::`; any other edge closes
             // one, or ends the path outside every group.
-            Kind::Edge if begun => groups.push(item.clone().unwrap_or_default()),
-            Kind::Edge if !groups.is_empty() => {
+            Kind::Edge(_) if begun => groups.push(item.clone().unwrap_or_default()),
+            Kind::Edge(_) if !groups.is_empty() => {
                 if ended(&item, renamed) {
                     return true;
                 }
@@ -652,9 +591,10 @@ pub(crate) const WRITTEN_AND_SAID: [(&str, &str); 2] = [
 pub(crate) const BASELINE: Rule = Rule {
     id: BASELINE_ID,
     paragraph: "\u{a7}12 baseline",
-    holds: "the baseline the unit module writes into every unit is the table its page states",
+    holds: "the baseline the unit module writes into every unit is the table its page states, \
+            and every service unit written by hand beside the unit module holds each pair of it",
     // Positive (decision 0279): the code's table matched to the page's,
-    // both ways.
+    // both ways, and each packaged service's assignments to the page's.
     class: Class::Positive,
     set: Set::Lint,
     reach: Reach::Tree,
@@ -735,101 +675,43 @@ pub(crate) const BASELINE: Rule = Rule {
     }],
 };
 
-/// A source of the unit module, and the three exceptions, each writing a
-/// section: what [`UNIT_WRITERS`]' cases are laid beside.
-pub(crate) const EXCEPTIONS: [(&str, &str); 4] = [
-    (
-        "crates/atomos-modules/src/systemd/timer.rs",
-        "use atomos_unit_file::written::{Part, Unit};\n\
-         pub fn timer() -> Unit {\n    let mut unit = Unit::new();\n    \
-         unit.push(Part::new(\"Timer\"));\n    unit\n}\n",
-    ),
-    (
-        "crates/atomos-config/src/expectations/unit_files.rs",
-        "pub const BREAKER: &str = \"[Service]\\nExecStart=\\n\";\n",
-    ),
-    (
-        "crates/atomos-engine/src/deliver.rs",
-        "pub const TOLD: &str = \"[Service]\\nEnvironment=LLVM_PROFILE_FILE=x\\n\";\n",
-    ),
-    (
-        "crates/atomos-test-image/src/layer.rs",
-        "pub const UNIT: &str = \"[Unit]\\n\\\n    Description=testd\\n\";\n",
-    ),
-];
+/// A source of the unit module, rendering a unit through the typed form:
+/// what [`UNIT_WRITERS`]' cases are laid beside.
+pub(crate) const RENDERER: (&str, &str) = (
+    "crates/atomos-modules/src/systemd/timer.rs",
+    "use atomos_unit_file::written::{Part, Unit};\n\
+     pub fn timer() -> Unit {\n    let mut unit = Unit::new();\n    \
+     unit.push(Part::new(\"Timer\"));\n    unit\n}\n",
+);
 
-/// §12 and §5a, the one unit writer.
+/// §5a, the one renderer of units.
 pub(crate) const UNIT_WRITERS: Rule = Rule {
     id: UNIT_WRITERS_ID,
     paragraph: "\u{a7}12 one unit writer",
-    holds: "no source writes a unit's section as a string, and none but the unit module renders \
-            a unit through atomos-unit-file's typed form, but the three named exceptions",
+    holds: "none but the unit module renders a unit through atomos-unit-file's typed form",
     // A construction (decision 0279): the unit module is the one writer,
     // and this holds every other source to it -- the rule part of a mixed
     // check (measurement 0182). The typed form of a unit is
     // atomos-unit-file's (roadmap M3.340), which any crate may link: its
     // lines and parts may be named anywhere -- a program's manifest hands
     // the unit module its lines --, its rendering only in the unit module,
-    // which writes every unit through it and no section as a string.
+    // which writes every unit through it. A section's header written as a
+    // string is an owned spelling of the format table's unit files, the
+    // rule over the owned spellings' (C-SPELLINGS-1).
     class: Class::Construction,
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
-        context: EXCEPTED,
+        context: &[],
     },
     places: CRATES,
     reads: Reads::Tokens,
     check: unit_writers,
     breakers: &[
         Case {
-            name: "a section alone on a line of a raw string",
-            files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
-                (
-                    "crates/atomos-alpha/src/lib.rs",
-                    "pub const UNIT: &str = r\"\n[Unit]\nDescription=x\n\";\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a socket unit",
-            files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
-                (
-                    "crates/atomos-alpha/src/lib.rs",
-                    "pub const UNIT: &str = \"[Socket]\\nListenStream=80\\n\";\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
-            name: "a timer's section in a macro's string",
-            files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
-                (
-                    "crates/atomos-alpha/src/unit.rs",
-                    "fn f(when: &str) -> String { format!(\"[Install]\\n\\n  [Timer]  \\n{when}\") }\n",
-                ),
-            ],
-            links: &[],
-        },
-        Case {
             name: "a source the build could not compile, held a unit writer",
             files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
+                RENDERER,
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "pub const UNIT: &str = \"[Service]",
@@ -838,30 +720,9 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "an exception that writes no section any more",
-            files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                (
-                    "crates/atomos-engine/src/deliver.rs",
-                    "pub fn deliver() {}\n#[cfg(test)]\nmod tests { const U: &str = \"[Unit]\"; }\n",
-                ),
-                EXCEPTIONS[3],
-            ],
-            links: &[],
-        },
-        Case {
-            name: "an exception gone",
-            files: &[EXCEPTIONS[0], EXCEPTIONS[2], EXCEPTIONS[3]],
-            links: &[],
-        },
-        Case {
             name: "the typed form's rendering, named alone, in a group, by a glob, as its module or under another name",
             files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
+                RENDERER,
                 (
                     "crates/atomos-alpha/src/lib.rs",
                     "use atomos_unit_file::written::Unit;\nuse atomos_unit_file::{written, UnitFile};\n\
@@ -874,47 +735,24 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
             ],
             links: &[],
         },
-        Case {
-            name: "the unit module writing a section by hand",
-            files: &[
-                EXCEPTIONS[0],
-                EXCEPTIONS[1],
-                EXCEPTIONS[2],
-                EXCEPTIONS[3],
-                (
-                    "crates/atomos-modules/src/systemd/user.rs",
-                    "pub fn f(user: &str) -> String {\n    format!(\"[Service]\\nUser={user}\\n\")\n}\n",
-                ),
-            ],
-            links: &[],
-        },
     ],
     passers: &[Case {
-        name: "the unit module, its exceptions, and sections in tests, comments and prose",
+        name: "the unit module, and the typed form's lines and parts and the reader named \
+               elsewhere, in comments and in tests",
         files: &[
-            EXCEPTIONS[0],
-            EXCEPTIONS[1],
-            EXCEPTIONS[2],
-            EXCEPTIONS[3],
+            RENDERER,
             (
                 "crates/atomos-alpha/src/lib.rs",
-                "//! A unit's \"[Service]\\n\" is the unit module's.\n\
-                 /// \"[Unit]\\n\"\npub fn f(units: &[Service]) -> &str { \"no [Service] section\" }\n\
-                 const A: &str = \"[Network]\\n\";\nconst B: &str = \"[Service\";\n\
-                 const C: &str = \"[unit]\";\n\
+                "//! A unit's atomos_unit_file::written::Unit is the unit module's.\n\
                  use atomos_unit_file::{UnitFile, command::{prefixes, written}};\n\
                  use atomos_unit_file::statements;\n\
                  use atomos_unit_file::written::{Line, Part, command_line};\n\
                  use atomos_unit_file::{statements as s, written::{Line as L, Part}};\n\
-                 #[cfg(test)]\nmod tests { const U: &str = \"[Unit]\\n\"; }\n",
+                 #[cfg(test)]\nmod tests { use atomos_unit_file::written::Unit; }\n",
             ),
             (
                 "crates/atomos-alpha/tests/unit.rs",
-                "const U: &str = \"[Unit]\\nDescription=x\\n\";\n",
-            ),
-            (
-                "crates/atomos-alpha/data/a.service",
-                "[Unit]\nDescription=x\n",
+                "use atomos_unit_file::written::Unit;\n",
             ),
         ],
         links: &[],
@@ -996,11 +834,85 @@ pub(crate) const SWITCHES: Rule = Rule {
 #[cfg(test)]
 mod tests {
     use super::{BASELINE, SWITCHES, UNIT_WRITERS, WRITTEN_AND_SAID, code_spans, written};
-    use crate::{Finding, Rule, Tree};
+    use crate::{Finding, Rule, Tree, formats};
 
     /// What `rule` says of `tree`, each finding as the driver shows it.
     fn said(rule: &Rule, tree: &Tree) -> Vec<String> {
         (rule.check)(tree).iter().map(Finding::to_string).collect()
+    }
+
+    /// The format table's row of the unit files, naming beside its owner a
+    /// service, a socket and a service the tree does not hold: test data,
+    /// which spells a unit's sections as the rule over the owned spellings
+    /// lets a test alone (C-SPELLINGS-1).
+    const UNIT_FILES_ROW: &str = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\t\
+         fuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t\
+         [through:]\t[unreached:]\twhy\n\
+         systemd's unit files\tatomos-unit-file\treads and writes\t-\t-\tspellings: line [Unit]\t\
+         beside: crates/atomos-alpha/data/alpha.service,crates/atomos-alpha/data/alpha.socket,\
+         crates/atomos-beta/data/gone.service\tthrough: atomos_unit_file::written::Unit\t\
+         unreached: a unit's text\tdecision 2\n";
+
+    /// The unit module's baseline and its page, the format table's row of
+    /// the unit files, and beside its owner `service` as the row's service
+    /// and the row's socket.
+    fn beside_the_owner(service: &[u8]) -> Tree {
+        let mut tree = Tree::new();
+        for (path, text) in WRITTEN_AND_SAID {
+            tree.insert(path, text);
+        }
+        tree.insert(formats::TABLE, UNIT_FILES_ROW);
+        tree.insert("crates/atomos-alpha/data/alpha.service", service.to_vec());
+        tree.insert(
+            "crates/atomos-alpha/data/alpha.socket",
+            "[Socket]\nListenStream=/run/alpha\n",
+        );
+        tree
+    }
+
+    /// Verifies: REQ-CI-56. Technique: partition (each pair assigned; a
+    /// pair absent, a pair in another section, a pair of another value, a
+    /// unit that is no text, a unit systemd refuses; a socket and a service
+    /// gone passed). Oracle: specification (decision 0412 point 10 as the
+    /// coordinator ruled on 2026-12-29: the units written by hand beside
+    /// the unit module hold its baseline, so that nothing drifts unseen).
+    /// A service written by hand beside the unit module is found for each
+    /// pair of the page's baseline its `[Service]` does not assign.
+    #[test]
+    fn a_packaged_service_without_a_line_of_the_baseline_is_found() {
+        let holding = beside_the_owner(
+            b"[Unit]\nDescription=alpha\n\n[Service]\nExecStart=/usr/lib/atomos/alpha\n\
+              # The baseline.\nNoNewPrivileges=yes\nProtectSystem=strict\n  ProtectHome=yes\n",
+        );
+        assert_eq!(said(&BASELINE, &holding), Vec::<String>::new());
+        let lacks = |line: &str| {
+            format!(
+                "crates/atomos-alpha/data/alpha.service:0:0: is a service's unit written by hand \
+                 beside the unit module (ci/formats.tsv, systemd's unit files) and lacks the line \
+                 {line} in its [Service], which docs/modules/systemd-unit.md says every unit \
+                 gets: write it, as the unit module writes it, until the module renders the unit \
+                 (roadmap M4.301) (C-HARDENING-1, \u{a7}12 baseline)"
+            )
+        };
+        let elsewhere = beside_the_owner(
+            b"[Unit]\nProtectHome=yes\n\n[Service]\nNoNewPrivileges=yes\nProtectSystem=full\n",
+        );
+        assert_eq!(
+            said(&BASELINE, &elsewhere),
+            [lacks("ProtectHome=yes"), lacks("ProtectSystem=strict")]
+        );
+        // A unit that is no text, or that systemd refuses, assigns nothing:
+        // each pair is lacking.
+        for unread in [&b"\xff\xfe"[..], &b"[Service\nNoNewPrivileges=yes\n"[..]] {
+            assert_eq!(
+                said(&BASELINE, &beside_the_owner(unread)),
+                [
+                    lacks("NoNewPrivileges=yes"),
+                    lacks("ProtectHome=yes"),
+                    lacks("ProtectSystem=strict")
+                ]
+            );
+        }
     }
 
     /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
@@ -1137,33 +1049,14 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-56. Technique: partition. Oracle: specification.
-    /// A section written outside the unit module is found at its string;
-    /// an exception that writes none, or is gone, by its path.
+    /// The typed form's rendering named outside the unit module is found
+    /// where it is named; a source the lexer refuses by its place.
     #[test]
     fn each_unit_writer_is_found_where_it_writes() {
-        assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[0].tree()),
-            [
-                "crates/atomos-alpha/src/lib.rs:1:24: writes a unit's [Unit] section itself \
-                 (\u{a7}5a): a unit goes through systemd::install, a packaged unit's conditions \
-                 through systemd::condition (C-HARDENING-2, \u{a7}12 one unit writer)"
-            ]
-        );
-        let timer: Vec<String> = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[2].tree())
-            .into_iter()
-            .map(|finding| finding.message)
-            .collect();
+        let unread = (UNIT_WRITERS.check)(&UNIT_WRITERS.breakers[0].tree());
         assert!(
-            timer.len() == 1 && timer[0].starts_with("writes a unit's [Install] section"),
-            "{timer:?}"
-        );
-        assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[4].tree()),
-            [
-                "crates/atomos-engine/src/deliver.rs:0:0: is excepted as a unit writer, and \
-                 writes no unit's section: take it off the rule's list of exceptions \
-                 (C-HARDENING-2, \u{a7}12 one unit writer)"
-            ]
+            unread.len() == 1 && unread[0].path == "crates/atomos-alpha/src/lib.rs",
+            "{unread:?}"
         );
         // A path the lexemes end inside names nothing.
         let lexemes = crate::helpers::production_lexemes(
@@ -1174,19 +1067,6 @@ mod tests {
         .expect("read");
         let ended = lexemes.get(..4).expect("`use`, the crate and `::`");
         assert!(!super::names_the_rendering(ended, 1));
-        // A header past a line systemd refuses is found all the same; a
-        // refused header is none.
-        assert_eq!(super::section("[Broken\n[Install]\n"), Some("Install"));
-        assert_eq!(super::section("[Unit\n"), None);
-        assert_eq!(super::section("[Broken\n"), None);
-        assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[5].tree()),
-            [
-                "crates/atomos-config/src/expectations/unit_files.rs:0:0: is excepted as a unit \
-                 writer, and is not there: point the rule's list at where it went, or take it \
-                 off (C-HARDENING-2, \u{a7}12 one unit writer)"
-            ]
-        );
         let typed = |line: usize| {
             format!(
                 "crates/atomos-alpha/src/lib.rs:{line}:{}: renders a unit through atomos-unit-file's \
@@ -1197,16 +1077,8 @@ mod tests {
             )
         };
         assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[6].tree()),
+            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[1].tree()),
             (1..=9).map(typed).collect::<Vec<_>>()
-        );
-        assert_eq!(
-            said(&UNIT_WRITERS, &UNIT_WRITERS.breakers[7].tree()),
-            [
-                "crates/atomos-modules/src/systemd/user.rs:2:13: writes a unit's [Service] section \
-                 by hand (\u{a7}5a): the unit module writes every unit through atomos-unit-file's \
-                 typed form, its text by text_or_refusal (C-HARDENING-2, \u{a7}12 one unit writer)"
-            ]
         );
     }
 

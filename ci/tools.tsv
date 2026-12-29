@@ -26,8 +26,14 @@
 # weekly sweep, D-20261225-0926-6): a record is the user of a by-hand row
 # alone, a row a stage needs names the code or the script that uses it, and
 # ci/host-setup.sh, which sets up every row, is a row's user only by a
-# program it starts itself -- and why.
-# Tab-separated.
+# program it starts itself --; where one crate alone starts a program of the
+# row in a way, the owned spellings of atomos-conformance's rule
+# C-SPELLINGS-1 (CONTRIBUTING §7a rule 19): its `owner:`, the crate; its
+# `spellings:`, comma-separated, each `command <program> <verb>`, as Rust
+# code or a data file's script starts it, which the module of `through:`
+# alone writes; `through:`, the owner's public function, by its path, that
+# every other place starts it through (C-SPELLINGS-2); and `unreached:`, why
+# no construction reaches the spelling -- and why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker, rustup and OpenSSL's
@@ -38,7 +44,7 @@
 # run of them checks it; README's build and package, `--for package`.
 # Data: each row is a tool a machine needs and the stages that need it.
 # kind: data
-# columns:	kind	name	version	stages	used by	why
+# columns:	kind	name	version	stages	used by	[owner:]	[spellings:]	[through:]	[unreached:]	why
 # subjects:	used by: user of name
 toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
 package	git	-	all	crates/atomos-ci/src/affected.rs	the tree, its index and its history are read through Git
@@ -86,7 +92,7 @@ package	xkb-data	-	tests	crates/atomos-compositor/src/input/layout.rs (xkb)	XKB'
 package	weston	-	tests	crates/atomos-desktop-testkit/src/display.rs	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	libwayland-server0	-	tests	crates/atomos-wayland/tests/wire_refusals/libwayland.rs (libwayland-server)	libwayland-server, the reference the differential test of atomos-wayland-server loads (tests/wire_refusals; the coordinator's ruling of 2026-12-27)
 package	locales	-	tests	crates/atomos-textdomain/tests/conventions.rs (localedef)	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs
-package	systemd	-	tests	crates/atomos-modules/tests/power.rs (systemd-analyze)	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
+package	systemd	-	tests	crates/atomos-modules/tests/power.rs (systemd-analyze)	owner: atomos-testkit	spellings: command systemd-analyze verify	through: atomos_testkit::systemd::verify	unreached: a program is started by its name and its verb, strings no type of atomos's reaches; the testkit's command line looks units up where an image has them, never in the machine's own configuration, whose foreign units -- Defender's socket on the build VMs -- failed three oracle tests (2026-12-18)	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
 package	systemd-boot-efi	-	tests	crates/atomos-image/tests/pe.rs (linuxx64.efi.stub)	systemd's own UEFI stub, /usr/lib/systemd/boot/efi/linuxx64.efi.stub, the PE image GNU objdump reads beside the one PE reader -- Debian's stub, a UKI made on it and that UKI signed (ci/oracles.tsv, atomos-image)
 package	nftables	-	tests	crates/atomos-modules/tests/firewall.rs (nft)	nft --check, the oracle of the rulesets atomos writes; of priority important
 package	gpgv	-	tests	crates/atomos-engine/tests/openpgp.rs	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important

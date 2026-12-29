@@ -58,10 +58,17 @@ use crate::{CHANGE_RULES, RULES};
 /// §5d rule 27's, a journal entry an instance of a message of the
 /// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
 /// Clippy's `disallowed-methods` hold by construction (decision 0256 as
-/// amended 2026-12-25); and §12's, a value a reader keeps from signed or
+/// amended 2026-12-25); §12's, a value a reader keeps from signed or
 /// peer input bounded where it is taken or kept per authority (C-KEPT-1),
 /// which each site's state-based property and review hold -- what a value
-/// is kept from is no form a rule of the tree reads.
+/// is kept from is no form a rule of the tree reads; and the three held by
+/// rows of the owned spellings' tables, which the rule over them holds
+/// (C-SPELLINGS-1, decision 0412 point 10): one verifier of units
+/// (C-HELPERS-5, `ci/tools.tsv`'s systemd), the service manager's method
+/// named by its client alone (C-PROCESS-3, `ci/formats.tsv`'s "the service
+/// manager's methods", its call granted to one file by `ci/owners.tsv`),
+/// and the screen lock's switches named by no part of atomos (R22.61,
+/// `docs/desktop/settings.tsv`'s `refused` rows).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -84,6 +91,9 @@ pub(crate) const STATED: &[&str] = &[
     "C-RECIPES-3",
     "C-HELPERS-2",
     "C-KEPT-1",
+    "C-HELPERS-5",
+    "C-PROCESS-3",
+    "R22.61",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

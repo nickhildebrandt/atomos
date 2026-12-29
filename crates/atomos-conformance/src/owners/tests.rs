@@ -220,7 +220,7 @@ fn the_fix_writes_the_table_s_entries_and_nothing_else() {
 /// out by hand is found at its line.
 #[test]
 fn deny_toml_holds_the_format_table_s_libraries_beside_the_owner_table_s_crates() {
-    let formats = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
+    let formats = "# kind: data\n# columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\nPNG's pixels\tatomos-alpha\treads\tpng\tdecode_png\tthe decode helper\n";
     let debts = "# kind: exceptions\n# columns:\tlibrary\tdependent\twhy\npng\tatomos-beta\tuntil: 2027-01-31\trow: M0.317\tits pages\n";
     let said_with = |deny: &str| {
         said(&[
