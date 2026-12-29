@@ -346,7 +346,7 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
             atomos_program_manifest::Capability::BindPrivilegedPort,
             atomos_program_manifest::Capability::RawSocket,
         ],
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         restart: atomos_program_manifest::Restart::Recovering(RECOVERY),
         environment: [
             (PIDFILE_DIRECTORY, format!("/run/{runtime}")),
@@ -394,7 +394,7 @@ fn naming() -> systemd::Service {
         start: vec![PROGRAM.to_owned()],
         reload: vec![PROGRAM.to_owned(), "again".to_owned()],
         network: atomos_program_manifest::Network::Unix,
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         groups: vec![GROUP.to_owned(), unbound::ACCOUNT.to_owned()],
         directories: atomos_program_manifest::Directories {
             state: vec![NAMING.to_owned()],

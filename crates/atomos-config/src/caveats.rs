@@ -205,6 +205,12 @@ pub fn derive(config: &Config) -> Vec<Warning> {
     out.extend(not_admitted(config));
     out.extend(plane_on_the_perimeter(config));
     out.extend(crate::schema::cryptography::raised(config));
+    out.extend(
+        config
+            .services
+            .iter()
+            .flat_map(services_beyond_the_baseline),
+    );
     // The project's machines trust its own root, and it is not made: an
     // operational finding, which the build of a machine of it ends.
     if let Some(trust) = config.trust.as_ref().filter(|trust| trust.root.is_none()) {
@@ -1182,6 +1188,91 @@ fn plane_on_the_perimeter(config: &Config) -> Option<Warning> {
         )
         .at("plane", perimeter.at),
     )
+}
+
+/// What a service of the project's is granted beyond the baseline (the
+/// owner's F2, 2026-12-22 22:23: exactly the rights it needs, atomos points
+/// out every one): a held finding for each capability, address family and
+/// device, and the critical one for root. Each is acknowledged with its
+/// reason as every finding of the configuration is, and binds the grant and
+/// the program it is for by its facts, so that a grant changed, or the same
+/// grant to another program, is acknowledged anew. A capability that comes
+/// close to root's power -- the one that administers the kernel, raw I/O,
+/// reading or owning every file, loading programs into the kernel -- weighs
+/// high; a device low, but `kvm` and `tun`, which open the kernel's own
+/// hypervisor and network stack, high (the coordinator's ruling of
+/// 2026-12-29 11:15).
+fn services_beyond_the_baseline(service: &crate::schema::services::Service) -> Vec<Warning> {
+    use crate::schema::devices::Device;
+    use crate::schema::services::{Grant, GrantedCapability};
+    let name = &service.name.value;
+    let program = service
+        .command
+        .value
+        .words()
+        .first()
+        .map_or("", String::as_str);
+    let mut out: Vec<Warning> = service
+        .granted()
+        .into_iter()
+        .map(|(grant, at, field)| {
+            // A device opens hardware behind its driver, low; but the two
+            // words that open a subsystem of the kernel itself -- its
+            // hypervisor, its network stack -- high, as the capabilities
+            // close to root's power are.
+            let weight = match grant {
+                Grant::Capability(
+                    GrantedCapability::SysAdmin
+                    | GrantedCapability::SysRawio
+                    | GrantedCapability::DacOverride
+                    | GrantedCapability::DacReadSearch
+                    | GrantedCapability::Chown
+                    | GrantedCapability::Bpf,
+                )
+                | Grant::Device(Device::Kvm | Device::Tun) => {
+                    Some(atomos_catalogue::Severity::High)
+                }
+                Grant::Device(_) => Some(atomos_catalogue::Severity::Low),
+                Grant::Capability(_) | Grant::Family(_) => None,
+            };
+            let warning = Warning::held(
+                &warnings::SERVICE_GRANTED,
+                format!("services {name}: {grant} to {program}"),
+                format!(
+                    "the service {name} is granted {grant} ({field}, line {}), beyond the \
+                     baseline every service runs under: what its program does with it, by \
+                     mistake or by another's hand, it does with the machine's power -- \
+                     acknowledge it with why the service needs it, and nothing narrower does",
+                    at.line
+                ),
+            )
+            .at(field, at)
+            .of(format!("{name} {grant}"));
+            match weight {
+                Some(severity) => warning.weighed(severity),
+                None => warning,
+            }
+        })
+        .collect();
+    if let Some(root) = service.root.as_ref().filter(|root| root.value) {
+        out.push(
+            Warning::held(
+                &warnings::SERVICE_AS_ROOT,
+                format!("services {name}: root to {program}"),
+                format!(
+                    "the service {name} runs as root (services.root, line {}): a process of \
+                     root's that reaches systemd's socket administers the machine, whatever its \
+                     capabilities, so it is full root -- the capabilities it is granted and the \
+                     rest of the baseline narrow only what it does by mistake. Acknowledge it \
+                     only where no narrower grant does",
+                    root.defined.line()
+                ),
+            )
+            .at("services.root", crate::schema::at(root))
+            .of(name.clone()),
+        );
+    }
+    out
 }
 
 #[cfg(test)]

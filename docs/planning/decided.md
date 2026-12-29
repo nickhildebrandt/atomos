@@ -786,7 +786,13 @@ machine runs.
   like, as services atomos writes); plain NTP or unvalidated DNS without the
   explicit opt-out field; TLS below 1.3 where atomos writes the TLS; a kiosk
   running as root; a service running as root; an unsigned package, or a
-  runtime whose signature or checksum does not match.
+  runtime whose signature or checksum does not match. **Amended
+  2026-12-29** (the owner's F2, 2026-12-22 22:23): a service of the
+  project's own running as root is warned, not forbidden -- the critical
+  held finding `service-as-root`, acknowledged only where narrower rights
+  provably do not do -- and each capability, address family or tunnel's
+  device it is granted beyond the baseline is the held finding
+  `service-granted`; atomos's own services stay as forbidden.
 - **Warned** — the operator may choose it: NTS or DNSSEC opted out; own HTTP
   software exposed without the proxy, on any network; another own service
   reachable from the internet; a public site; no Secure Boot keys; PostgreSQL
@@ -1104,6 +1110,7 @@ below says what replaced it.
   way gives a project's service a key (the signer's purpose for a service's
   own key) or a secret of the vault; its carrier is the coordinator's to
   name (roadmap M3.22's amendment of 2026-12-30).
+  **Amended 2026-12-29** (foreignservices fix round 1; the coordinator's ruling of 11:15, the owner's F2 of 2026-12-22 "atomos always points out" before this row here): each word a project's service is granted is a held finding, `service-granted`, acknowledged once with its reason -- low, high for `kvm` and `tun`, which open the kernel's own hypervisor and network stack; the vocabulary and its two locks are unchanged.
 - **A kiosk as root is forbidden**; `kiosk.needs_root` goes (Q-226). **Built.**
 - **No restart on hotplug** (Q-231): what was there at boot counts; changed
   hardware means a reboot, documented. **Built** with the kiosk's own `/dev`:

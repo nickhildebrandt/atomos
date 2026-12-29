@@ -743,6 +743,15 @@ const ROWS: &[Row] = &[
             "services:groups/",
             "services:device_rules",
             "services:requires/",
+            "services:credential/",
+            "services:given/",
+            "services:after_the_keyring/",
+            "services:kept/",
+            "services:kept_in/",
+            "services:capabilities/",
+            "services:family/",
+            "services:root/",
+            "services:executes/",
         ]),
         oracle: Tests(&[
             "systemd_verifies_the_unit_a_service_is_written_as",
@@ -753,11 +762,13 @@ const ROWS: &[Row] = &[
         // to a country (decision 0092), every claim broken and mended. Its
         // second: the devices its words open and no other on a running
         // kernel, nothing written but its own places, and what it keeps
-        // through an update the atomos way.
+        // through an update the atomos way. Its third: a tunnel its project
+        // brings itself, holding its grants alone, its key from the vault.
         scenario: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists",
             "a_service_opens_the_devices_its_words_grant_and_writes_its_own_places_alone",
             "a_service_keeps_what_it_wrote_on_its_dataset_through_an_update",
+            "a_tunnel_its_project_brings_holds_its_grants_alone_and_reads_its_key",
         ]),
         faults: Tests(&[
             "a_router_refuses_what_its_threat_feed_lists",
