@@ -64,7 +64,7 @@
 //!
 //! A file or a link in a directory systemd reads units, presets or
 //! programs to run at shutdown or sleep from, or runs generators from
-//! ([`atomos_config::schema::in_systemd_s_directories`]), is something
+//! ([`atomos_objects::in_systemd_s_directories`]), is something
 //! systemd starts, so it is the unit builder's typed record rendered with
 //! the baseline (§12), a package's, or not in the image at all. Every
 //! writer a module calls refuses such a path, and one above it
@@ -300,7 +300,7 @@ pub struct Rootfs {
 }
 
 /// The grant to write in systemd's directories
-/// ([`atomos_config::schema::in_systemd_s_directories`]): what
+/// ([`atomos_objects::in_systemd_s_directories`]): what
 /// [`Rootfs::place_unit`] takes, and what nothing else in a tree writes
 /// there without.
 ///
@@ -351,7 +351,7 @@ impl KernelGrant {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Reserved {
     /// systemd's directories
-    /// ([`atomos_config::schema::in_systemd_s_directories`]), and a
+    /// ([`atomos_objects::in_systemd_s_directories`]), and a
     /// directory above one: the unit builder's ([`Rootfs::place_unit`],
     /// [`UnitGrant`]).
     Units,
@@ -368,8 +368,8 @@ impl Reserved {
     /// kernel's.
     #[must_use]
     pub fn of(path: &str) -> Option<Self> {
-        if atomos_config::schema::in_systemd_s_directories(path)
-            || atomos_config::schema::leads_into_systemd_s_directories(path)
+        if atomos_objects::in_systemd_s_directories(path)
+            || atomos_objects::leads_into_systemd_s_directories(path)
         {
             Some(Self::Units)
         } else if KernelDirectory::decides(path) {
@@ -1153,7 +1153,7 @@ impl Rootfs {
     /// Whether `entry` at `path` is what a unit builder places: a file or a
     /// link, in systemd's directories.
     fn placeable(path: &str, entry: &Entry) -> Result<(), Error> {
-        let why = if !atomos_config::schema::in_systemd_s_directories(path) {
+        let why = if !atomos_objects::in_systemd_s_directories(path) {
             "a path outside systemd's directories: the grant to place a unit places nothing else"
         } else if matches!(entry.content, Content::Directory | Content::HardLink(_)) {
             "neither a file nor a link, which are what a unit builder places"
@@ -1179,7 +1179,7 @@ impl Rootfs {
     /// systemd's directories, and [`Error::Reserved`] where it would take
     /// a file the builder did not place.
     pub fn remove_unit(&mut self, path: &str, _: UnitGrant) -> Result<usize, Error> {
-        if !atomos_config::schema::in_systemd_s_directories(path) {
+        if !atomos_objects::in_systemd_s_directories(path) {
             return Err(Error::Unusable {
                 path: path.to_owned(),
                 why: "a path outside systemd's directories: the grant to place a unit takes \

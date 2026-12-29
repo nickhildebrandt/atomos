@@ -22,7 +22,7 @@ variables:
     # How long the program has, a duration, or `unlimited`. Default: 60s.
     timeout: 10s
   - name: welcome
-    # A file on the build machine, relative to this file, read as text.
+    # A file of the project, by its path from this file, read as text.
     file: motd
   - name: speaks
     command: [/usr/bin/printf, '["http/8080"]']
@@ -56,12 +56,13 @@ packages:
 
 # Files copied into the image at build time. Default: none.
 files:
-  # Where it comes from, relative to this file. Required.
+  # Where it comes from: a file of the project, by its path from this
+  # file -- never one of the build machine. Required.
   - from: ./motd
     # Where it goes in the image, an absolute path. Required.
     to: /etc/motd
     # Its mode, octal and quoted. Default: Git's -- 0644, or 0755 where
-    # the source's owner may execute it; required for an absolute `from`.
+    # the source's owner may execute it.
     mode: "0644"
     # Its owner, an account the image has. Default: root.
     owner: root
@@ -563,7 +564,7 @@ tests:
     http: http://gateway.lan.reference.example.com:8080/notes/today.json
     # The request's method, in capitals. Default: GET.
     method: PUT
-    # A file on the build machine, relative to this file, sent as the
+    # A file of the project, by its path from this file, sent as the
     # request's content, its media type by its ending; read when the
     # machine is tested, a mebibyte at most, and never put into the image.
     # Default: none.

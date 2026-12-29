@@ -51,21 +51,19 @@ pub(crate) const COMMANDING: &[&str] = &[".service", ".socket"];
 /// in a directory systemd reads units from.
 pub(crate) fn a_unit(path: &str) -> bool {
     let commanding = |name: &str| COMMANDING.iter().any(|kind| name.ends_with(kind));
-    atomos_config::schema::UNIT_DIRECTORIES
-        .iter()
-        .any(|directory| {
-            path.strip_prefix(directory.trim_start_matches('/'))
-                .and_then(|rest| rest.strip_prefix('/'))
-                .is_some_and(|rest| match rest.split_once('/') {
-                    None => commanding(rest),
-                    Some((unit, file)) => unit.strip_suffix(".d").is_some_and(|unit| {
-                        // `service.d` lays a drop-in over every service.
-                        (commanding(unit) || COMMANDING.contains(&format!(".{unit}").as_str()))
-                            && !file.contains('/')
-                            && file.strip_suffix(".conf").is_some()
-                    }),
-                })
-        })
+    atomos_objects::UNIT_DIRECTORIES.iter().any(|directory| {
+        path.strip_prefix(directory.trim_start_matches('/'))
+            .and_then(|rest| rest.strip_prefix('/'))
+            .is_some_and(|rest| match rest.split_once('/') {
+                None => commanding(rest),
+                Some((unit, file)) => unit.strip_suffix(".d").is_some_and(|unit| {
+                    // `service.d` lays a drop-in over every service.
+                    (commanding(unit) || COMMANDING.contains(&format!(".{unit}").as_str()))
+                        && !file.contains('/')
+                        && file.strip_suffix(".conf").is_some()
+                }),
+            })
+    })
 }
 
 /// An assignment that starts commands, said `Key=value`, and its commands
