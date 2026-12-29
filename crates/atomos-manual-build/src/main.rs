@@ -2,12 +2,12 @@
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
 //! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
-//! `pdf-lab`, `compliance`, `generate`, `rust` and `claims`, which
-//! `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `pdf-lab`, `compliance`, `generate`, `rust`, `claims` and `records`,
+//! which `cargo xtask` hands to this program, built in the product's own
+//! debug profile beside the crates it links, so that the CI's driver links
+//! none of them.
 //!
-//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Eleven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -24,8 +24,10 @@
 //! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
 //! runs a copy of this program outside any checkout (roadmap M0.279); and
 //! the claims a run's machine tests judged, counted from the run's records
-//! at the end of the effect stage (roadmap M0.268). Those two alone read no
-//! target directory.
+//! at the end of the effect stage (roadmap M0.268); and a run's QEMU tests'
+//! records kept as the landed run's and compared with it, test by test,
+//! which the CI's time judge asks beside each test above its level (roadmap
+//! M0.518). Those three alone read no target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -45,6 +47,7 @@ mod manual;
 mod oracles;
 mod pdf_lab;
 mod pictures;
+mod records;
 mod rust;
 mod site;
 mod sysroot;
@@ -93,6 +96,54 @@ enum Task {
         /// What to do with them.
         #[command(subcommand)]
         what: ClaimsTask,
+    },
+    /// A run's QEMU tests' records, kept as the landed run's and compared
+    /// with it (roadmap M0.518): a task that reads no target directory, no
+    /// modules and no network.
+    Records {
+        /// What to do with them.
+        #[command(subcommand)]
+        what: RecordsTask,
+    },
+}
+
+/// What can be done with a run's QEMU tests' records.
+#[derive(Debug, Subcommand)]
+enum RecordsTask {
+    /// Keep the records under `records` in the store as the landed run of
+    /// the commit, replacing the run the store kept before: the store
+    /// holds a landed run whole at every moment.
+    Keep {
+        /// The run's records.
+        records: PathBuf,
+        /// The store of the landed run's records.
+        store: PathBuf,
+        /// The landed commit: seven to forty hexadecimal digits, in lower
+        /// case.
+        commit: String,
+    },
+    /// Split each test's difference from the landed run's record of it:
+    /// new, slower, quicker or gone, and unexplained.
+    Compare {
+        /// The landed run's records, as the store keeps them.
+        landed: PathBuf,
+        /// This run's records.
+        records: PathBuf,
+        /// The tests to compare; every test of either run where none is
+        /// named.
+        tests: Vec<String>,
+    },
+    /// Say each test against the landed run the store keeps, as the CI's
+    /// time judge says it beside the test's verdict: a line a test, the
+    /// test, a tab and its split's summary, or why it has none.
+    Against {
+        /// The store of the landed run's records.
+        store: PathBuf,
+        /// The records of one test program of this run.
+        records: PathBuf,
+        /// The tests.
+        #[arg(required = true)]
+        tests: Vec<String>,
     },
 }
 
@@ -465,6 +516,25 @@ fn main() -> ExitCode {
         Task::Claims {
             what: ClaimsTask::Counted { records, ran },
         } => return claims::count(records, *ran, &output),
+        Task::Records { what } => {
+            return match what {
+                RecordsTask::Keep {
+                    records,
+                    store,
+                    commit,
+                } => records::keeping(records, store, commit, &output),
+                RecordsTask::Compare {
+                    landed,
+                    records,
+                    tests,
+                } => records::comparing(landed, records, tests, &output),
+                RecordsTask::Against {
+                    store,
+                    records,
+                    tests,
+                } => records::against(store, records, tests, &output),
+            };
+        }
     };
     let fetcher = atomos_oci::fetch::Fetcher::default();
     let download = |url: &str, most: u64| {
