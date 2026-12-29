@@ -50,9 +50,9 @@ use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::io::{Seek, SeekFrom, Write};
 
 use super::directory::{self, Unnameable};
-use super::inode::{self, EntryType, Header, NO_FRAGMENT};
-use super::metadata::{self, Reference};
-use super::tables::{self, Attribute, Fragment, Ids, UNCOMPRESSED, Xattrs};
+use super::inode::{self, EntryType, Header, ListingSize, NO_FRAGMENT};
+use super::metadata::{self, Reference, Unwritten};
+use super::tables::{self, Attribute, Fragment, Ids, UNCOMPRESSED, Xattrs, held};
 use super::{Compressor, Uncompressed, Undescribable};
 
 /// The size of a data block. Fixed, not chosen: one block size is the whole
@@ -74,15 +74,40 @@ use super::{Compressor, Uncompressed, Undescribable};
 /// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
 pub const BLOCK_SIZE: u32 = 64 * 1024;
 
+/// The longest link target Linux holds, and so a tree and a pack: the
+/// kernel refuses a squashfs link past a page as damaged.
+pub(super) const LINK_TARGET: usize = 4095;
+
 /// The magic at the front of every squashfs image: `hsqs`.
 const MAGIC: u32 = 0x7371_7368;
 
+/// The block size's power of two, which the superblock records beside it
+/// and a reader checks against it: computed from [`BLOCK_SIZE`] when the
+/// writer is compiled, so that the two cannot disagree.
+const BLOCK_LOG: u16 = {
+    assert!(
+        BLOCK_SIZE.is_power_of_two(),
+        "a squashfs block size is a power of two"
+    );
+    // At most 31, which its low byte holds whole: the narrowing a constant
+    // can make, where `TryFrom` cannot be called.
+    let [log, ..] = BLOCK_SIZE.trailing_zeros().to_le_bytes();
+    u16::from_le_bytes([log, 0])
+};
+
 /// The superblock is fixed at 96 bytes, and the data area begins after it.
-const SUPERBLOCK_SIZE: u64 = 96;
+const SUPERBLOCK_SIZE: usize = 96;
 
 /// squashfs pads the image out to this, so that it can be mounted from a
-/// device whose block size is larger than the filesystem's.
-const IMAGE_PADDING: u64 = 4096;
+/// device whose block size is larger than the filesystem's. A power of two
+/// in sixteen bits, so that it divides 65536: a position's remainder by it
+/// is then its low sixteen bits' ([`padding_after`]).
+const IMAGE_PADDING: u16 = 4096;
+
+const _: () = assert!(
+    IMAGE_PADDING.is_power_of_two(),
+    "the image padding divides 65536"
+);
 
 /// What a path holds.
 #[derive(Debug)]
@@ -164,7 +189,8 @@ pub enum Error {
 
     /// A symlink whose target is longer than Linux holds.
     #[error(
-        "squashfs: {path:?} is a link to a target of {length} bytes, and Linux holds one to 4095"
+        "squashfs: {path:?} is a link to a target of {length} bytes, and Linux holds one to {most}",
+        most = LINK_TARGET
     )]
     LongLink {
         /// The link.
@@ -190,6 +216,11 @@ pub enum Error {
     #[error("squashfs: {0}")]
     Unnameable(Unnameable),
 
+    /// A number wider than the field the format keeps it in: refused,
+    /// never written clamped or zeroed for a reader to trust.
+    #[error("squashfs: {0}")]
+    Unheld(Undescribable),
+
     /// The compressor refused.
     #[error("squashfs: {0}")]
     Uncompressed(Uncompressed),
@@ -201,6 +232,17 @@ pub enum Error {
     /// Writing out failed.
     #[error("squashfs: writing the image")]
     Io(#[from] std::io::Error),
+}
+
+impl From<Unwritten> for Error {
+    /// A metadata stream's refusal, as the write's: the compressor's, or a
+    /// number its field does not hold.
+    fn from(error: Unwritten) -> Self {
+        match error {
+            Unwritten::Uncompressed(error) => Self::Uncompressed(error),
+            Unwritten::Unheld(error) => Self::Unheld(error),
+        }
+    }
 }
 
 /// A tree waiting to be written.
@@ -225,10 +267,8 @@ impl<'a> Tree<'a> {
     /// [`Error::Path`] or [`Error::Duplicate`].
     pub fn add(&mut self, path: &str, node: Node<'a>) -> Result<(), Error> {
         let path = normalise(path)?;
-        // What Linux holds a link's target to; the kernel refuses a squashfs
-        // link past a page as damaged.
         if let Content::Symlink(target) = &node.content
-            && target.len() > 4095
+            && target.len() > LINK_TARGET
         {
             return Err(Error::LongLink {
                 path,
@@ -240,6 +280,12 @@ impl<'a> Tree<'a> {
         }
         self.nodes.insert(path, node);
         Ok(())
+    }
+
+    /// Every node added, by its path as the image stores it, in the order of
+    /// paths: what a pack's table of contents lists ([`super::pack`]).
+    pub fn nodes(&self) -> impl Iterator<Item = (&str, &Node<'a>)> {
+        self.nodes.iter().map(|(path, node)| (path.as_str(), node))
     }
 }
 
@@ -300,6 +346,9 @@ struct Writer<'a> {
     numbers: BTreeMap<String, u32>,
     /// Where each inode was written, by the path that owns it.
     written: BTreeMap<String, Reference>,
+    /// How many inodes there are: the last number given, each made by
+    /// [`inode_number`], so the superblock's 32 bits hold it.
+    inode_count: u32,
 }
 
 /// What a leaf turned out to be, decided once where the content is in hand.
@@ -312,7 +361,7 @@ enum Leaf {
 
 /// A block that has been through the compressor: its bytes, and the flag that
 /// says whether compressing it was worth doing.
-type Squeezed = (Vec<u8>, u32);
+pub(super) type Squeezed = (Vec<u8>, u32);
 
 /// One block of the data area, before it is compressed.
 enum Unit<'a> {
@@ -356,6 +405,7 @@ impl<'a> Writer<'a> {
             placed: BTreeMap::new(),
             numbers: BTreeMap::new(),
             written: BTreeMap::new(),
+            inode_count: 0,
         }
     }
 
@@ -363,10 +413,10 @@ impl<'a> Writer<'a> {
     fn run<W: Write + Seek>(mut self, out: &mut W) -> Result<(), Error> {
         self.check_beneath()?;
         self.check_links()?;
-        self.assign_numbers();
+        self.assign_numbers()?;
 
-        out.seek(SeekFrom::Start(SUPERBLOCK_SIZE))?;
-        let mut position = SUPERBLOCK_SIZE;
+        let mut position = SUPERBLOCK_SIZE as u64;
+        out.seek(SeekFrom::Start(position))?;
         self.write_data(out, &mut position)?;
 
         let mut inodes = metadata::Writer::new();
@@ -374,16 +424,12 @@ impl<'a> Writer<'a> {
         let root = self.write_inodes(&mut inodes, &mut listings)?;
 
         let inode_table = position;
-        let inode_stream = inodes
-            .finish(self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let inode_stream = inodes.finish(self.compressor)?;
         out.write_all(&inode_stream)?;
         position += inode_stream.len() as u64;
 
         let directory_table = position;
-        let listing_stream = listings
-            .finish(self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let listing_stream = listings.finish(self.compressor)?;
         out.write_all(&listing_stream)?;
         position += listing_stream.len() as u64;
 
@@ -403,7 +449,7 @@ impl<'a> Writer<'a> {
             fragment_table,
             id_table,
             xattr_table,
-        ))?;
+        )?)?;
         out.seek(SeekFrom::Start(position))?;
         Ok(())
     }
@@ -417,16 +463,19 @@ impl<'a> Writer<'a> {
     /// them. Not quite the order directories are written in, which is a walk
     /// of the tree: the numbers only have to be known, and every directory's
     /// before its parent's.
-    fn assign_numbers(&mut self) {
-        let mut next = 1u32;
-        for (path, _) in self.leaves() {
-            self.numbers.insert(path, next);
-            next += 1;
+    fn assign_numbers(&mut self) -> Result<(), Error> {
+        let order: Vec<String> = self
+            .leaves()
+            .into_iter()
+            .map(|(path, _)| path)
+            .chain(self.directories_inside_out())
+            .collect();
+        for (index, path) in order.into_iter().enumerate() {
+            let number = inode_number(index).map_err(Error::Unheld)?;
+            self.numbers.insert(path, number);
+            self.inode_count = number;
         }
-        for path in self.directories_inside_out() {
-            self.numbers.insert(path, next);
-            next += 1;
-        }
+        Ok(())
     }
 
     /// Every directory, deepest first, so a parent always follows its
@@ -444,28 +493,17 @@ impl<'a> Writer<'a> {
         out
     }
 
-    /// How many inodes there are in total. The superblock records it.
-    fn inode_count(&self) -> u32 {
-        u32::try_from(self.numbers.len()).unwrap_or(u32::MAX)
-    }
-
     /// Nothing is beneath a file or a link: the directory listing it would be
     /// in is one no inode has, and what is written for it is unreachable.
     fn check_beneath(&self) -> Result<(), Error> {
         for path in self.layout.nodes.keys() {
-            let below_a_file = ancestors(path).any(|above| {
+            beneath(path, |above| {
                 self.layout
                     .nodes
                     .get(above)
                     .and_then(|resolved| resolved.node)
                     .is_some_and(|node| !matches!(node.content, Content::Directory))
-            });
-            if below_a_file {
-                return Err(Error::Path {
-                    path: path.clone(),
-                    why: "something above it is a file or a link, not a directory",
-                });
-            }
+            })?;
         }
         Ok(())
     }
@@ -538,7 +576,7 @@ impl<'a> Writer<'a> {
             })
             .collect();
 
-        let (units, plans) = Self::plan_data(&files);
+        let (units, plans) = Self::plan_data(&files).map_err(Error::Unheld)?;
 
         // Where each unit starts, and what size it records. One entry more
         // than there are units, holding the position after the last one, so
@@ -549,12 +587,12 @@ impl<'a> Writer<'a> {
         // A window is enough units for every core to have dozens: few enough
         // that what is held compressed is small, many enough that the cores do
         // not wait on each other at its end.
-        let window = std::thread::available_parallelism().map_or(1, std::num::NonZero::get) * 64;
+        let window = cores() * 64;
         for units in units.chunks(window) {
             let squeezed = self.squeeze_all(units)?;
             for (unit, (body, flag)) in units.iter().zip(&squeezed) {
                 let start = *position;
-                let size = u32::try_from(body.len()).unwrap_or(0) | flag;
+                let size = block_word(body, *flag)?;
                 out.write_all(body)?;
                 *position += body.len() as u64;
                 starts.push(start);
@@ -594,13 +632,18 @@ impl<'a> Writer<'a> {
     /// and tail (see the top of this file): the first of each contents keeps
     /// them, so the layout is the files' order's alone. Files are compared
     /// whole, and only those whose length and ends another file has.
-    fn plan_data<'f>(files: &'f [(String, &'f [u8])]) -> (Vec<Unit<'f>>, Vec<FilePlan>) {
+    ///
+    /// Refused where a fragment's index or a tail's place in it is wider
+    /// than its field.
+    fn plan_data<'f>(
+        files: &'f [(String, &'f [u8])],
+    ) -> Result<(Vec<Unit<'f>>, Vec<FilePlan>), Undescribable> {
         let block = BLOCK_SIZE as usize;
         let mut units = Vec::new();
         let mut plans: Vec<FilePlan> = Vec::with_capacity(files.len());
         let mut filling: Vec<&[u8]> = Vec::new();
         let mut filled = 0usize;
-        let mut closed = 0u32;
+        let mut closed = 0usize;
         // How many files have each length: one whose length no other file
         // has has no twin, and its ends are not read.
         let mut lengths: HashMap<usize, u32> = HashMap::new();
@@ -640,12 +683,12 @@ impl<'a> Writer<'a> {
                 if filled + tail.len() > block {
                     units.push(Unit::Fragment(std::mem::take(&mut filling)));
                     filled = 0;
-                    closed = closed.saturating_add(1);
+                    closed += 1;
                 }
-                let offset = u32::try_from(filled).unwrap_or(0);
+                let place = (fragment_index(closed)?, fragment_offset(filled)?);
                 filled += tail.len();
                 filling.push(tail);
-                (closed, offset)
+                place
             };
 
             plans.push(FilePlan {
@@ -660,7 +703,7 @@ impl<'a> Writer<'a> {
         if !filling.is_empty() {
             units.push(Unit::Fragment(filling));
         }
-        (units, plans)
+        Ok((units, plans))
     }
 
     /// Compress every unit, on as many cores as the machine has.
@@ -675,53 +718,14 @@ impl<'a> Writer<'a> {
     /// ([measurement 0004](../../../../docs/measurements/0004-squashfs-writer-against-mksquashfs.md)),
     /// and everything else the writer does stays linear.
     fn squeeze_all(&self, units: &[Unit<'_>]) -> Result<Vec<Squeezed>, Error> {
-        let threads = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
-        // One contiguous share per thread rather than a queue: equal shares
-        // are within one unit of each other, and a queue would want a lock in
-        // the one place that exists to go faster.
-        let share = units.len().div_ceil(threads).max(1);
-        let mut parts: Vec<Result<Vec<Squeezed>, Error>> = Vec::new();
-
-        std::thread::scope(|scope| {
-            let handles: Vec<_> = units
-                .chunks(share)
-                .map(|chunk| {
-                    scope.spawn(move || chunk.iter().map(|unit| self.squeeze_unit(unit)).collect())
-                })
-                .collect();
-            for handle in handles {
-                parts.push(handle.join().unwrap_or(Err(Error::Stopped)));
-            }
-        });
-
-        let mut out = Vec::with_capacity(units.len());
-        for part in parts {
-            out.extend(part?);
-        }
-        Ok(out)
+        on_every_core(units, cores(), |unit| self.squeeze_unit(unit))
     }
 
     /// Compress one unit, joining a fragment's pieces as it goes.
     fn squeeze_unit(&self, unit: &Unit<'_>) -> Result<Squeezed, Error> {
         match unit {
-            Unit::Whole(block) => self.squeeze(block),
-            Unit::Fragment(tails) => self.squeeze(&tails.concat()),
-        }
-    }
-
-    /// Compress a block, or keep it as it is when compressing does not help.
-    ///
-    /// The same rule as metadata blocks, in a different field: the size a
-    /// block records carries a bit that says it was stored.
-    fn squeeze(&self, block: &[u8]) -> Result<Squeezed, Error> {
-        let compressed = self
-            .compressor
-            .compress(block)
-            .map_err(Error::Uncompressed)?;
-        if compressed.len() < block.len() {
-            Ok((compressed, 0))
-        } else {
-            Ok((block.to_vec(), UNCOMPRESSED))
+            Unit::Whole(block) => squeeze(self.compressor, block),
+            Unit::Fragment(tails) => squeeze(self.compressor, &tails.concat()),
         }
     }
 
@@ -780,26 +784,23 @@ impl<'a> Writer<'a> {
         }
 
         let listing = directory::encode(&mut entries).map_err(Error::Unnameable)?;
-        let at = listings
-            .push(&listing, self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let at = listings.push(&listing, self.compressor)?;
 
         let (header, xattr) = self.header_for(path)?;
         let encoded = inode::encode(
             header,
             &inode::Kind::Directory(inode::Directory {
                 listing: at,
-                size: u32::try_from(listing.len()).unwrap_or(u32::MAX),
+                size: ListingSize::of(listing.len()).map_err(Error::Unheld)?,
                 // Its own name in its parent, its own `.`, and one `..` for
                 // each subdirectory.
                 links: subdirectories + 2,
                 parent: self.numbers[parent_of(path)],
                 xattr,
             }),
-        );
-        let reference = inodes
-            .push(&encoded, self.compressor)
-            .map_err(Error::Uncompressed)?;
+        )
+        .map_err(Error::Unheld)?;
+        let reference = inodes.push(&encoded, self.compressor)?;
         self.written.insert(path.to_owned(), reference);
         Ok(reference)
     }
@@ -843,9 +844,8 @@ impl<'a> Writer<'a> {
             }
         };
 
-        inodes
-            .push(&inode::encode(header, &kind), self.compressor)
-            .map_err(Error::Uncompressed)
+        let encoded = inode::encode(header, &kind).map_err(Error::Unheld)?;
+        Ok(inodes.push(&encoded, self.compressor)?)
     }
 
     fn file_kind(placed: &Placed, links: u32, xattr: u32) -> inode::Kind {
@@ -947,8 +947,7 @@ impl<'a> Writer<'a> {
         if self.fragments.is_empty() {
             return Ok(u64::MAX);
         }
-        let encoded = tables::encode_fragments(&self.fragments, self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let encoded = tables::encode_fragments(&self.fragments, self.compressor)?;
         write_table(out, position, &encoded.stream, &encoded.block_starts)
     }
 
@@ -957,10 +956,7 @@ impl<'a> Writer<'a> {
         out: &mut W,
         position: &mut u64,
     ) -> Result<u64, Error> {
-        let encoded = self
-            .ids
-            .encode(self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let encoded = self.ids.encode(self.compressor)?;
         write_table(out, position, &encoded.stream, &encoded.block_starts)
     }
 
@@ -973,10 +969,7 @@ impl<'a> Writer<'a> {
         if self.xattrs.is_empty() {
             return Ok(u64::MAX);
         }
-        let (pairs, ids) = self
-            .xattrs
-            .encode(self.compressor)
-            .map_err(Error::Uncompressed)?;
+        let (pairs, ids) = self.xattrs.encode(self.compressor)?;
 
         let pairs_start = *position;
         out.write_all(&pairs)?;
@@ -1013,25 +1006,18 @@ impl<'a> Writer<'a> {
         fragment_table: u64,
         id_table: u64,
         xattr_table: u64,
-    ) -> Vec<u8> {
-        let mut out = Vec::with_capacity(usize::try_from(SUPERBLOCK_SIZE).unwrap_or(96));
+    ) -> Result<Vec<u8>, Error> {
+        let fragments = fragment_count(self.fragments.len()).map_err(Error::Unheld)?;
+        let mut out = Vec::with_capacity(SUPERBLOCK_SIZE);
         out.extend_from_slice(&MAGIC.to_le_bytes());
-        out.extend_from_slice(&self.inode_count().to_le_bytes());
+        out.extend_from_slice(&self.inode_count.to_le_bytes());
         // The image's time, given rather than read: every field that would
         // record when the build happened is zero (§13).
         out.extend_from_slice(&0u32.to_le_bytes());
         out.extend_from_slice(&BLOCK_SIZE.to_le_bytes());
-        out.extend_from_slice(
-            &u32::try_from(self.fragments.len())
-                .unwrap_or(u32::MAX)
-                .to_le_bytes(),
-        );
+        out.extend_from_slice(&fragments.to_le_bytes());
         out.extend_from_slice(&self.compressor.id().to_le_bytes());
-        out.extend_from_slice(
-            &u16::try_from(BLOCK_SIZE.trailing_zeros())
-                .unwrap_or(17)
-                .to_le_bytes(),
-        );
+        out.extend_from_slice(&BLOCK_LOG.to_le_bytes());
         out.extend_from_slice(&self.flags().to_le_bytes());
         out.extend_from_slice(&self.ids.count().to_le_bytes());
         out.extend_from_slice(&4u16.to_le_bytes());
@@ -1046,7 +1032,7 @@ impl<'a> Writer<'a> {
         // No export table: it exists so an image can be served over NFS by
         // inode number, and nothing here is.
         out.extend_from_slice(&u64::MAX.to_le_bytes());
-        out
+        Ok(out)
     }
 
     /// The flags the superblock records.
@@ -1068,6 +1054,70 @@ impl<'a> Writer<'a> {
             DUPLICATES
         }
     }
+}
+
+/// A data block compressed, or kept as it is where compressing does not
+/// help: the one way every data block is made, the image's and a pack's
+/// runs' alike ([`super::pack`]). A pack's block is the one this writer
+/// would write for that place of the file at the pack's level with no
+/// fragment -- the form an image composed of packs takes (roadmap
+/// M15.103), not the one [`write`] gives today, which shares tails in
+/// fragments.
+///
+/// The same rule as metadata blocks, in a different field: the size a
+/// block records carries a bit that says it was stored.
+pub(super) fn squeeze(compressor: &dyn Compressor, block: &[u8]) -> Result<Squeezed, Error> {
+    let compressed = compressor.compress(block).map_err(Error::Uncompressed)?;
+    if compressed.len() < block.len() {
+        Ok((compressed, 0))
+    } else {
+        Ok((block.to_vec(), UNCOMPRESSED))
+    }
+}
+
+/// The size word a block's file records for it: its length on disk, with
+/// [`UNCOMPRESSED`] set where it is kept as it was. A block is at most
+/// [`BLOCK_SIZE`], below the flag's bit; a longer one is refused, never
+/// written as a length a reader would trust.
+///
+/// # Errors
+///
+/// [`Error::Unheld`] for a body longer than a block.
+pub(super) fn block_word(body: &[u8], flag: u32) -> Result<u32, Error> {
+    match u32::try_from(body.len()) {
+        Ok(length) if length <= BLOCK_SIZE => Ok(length | flag),
+        _ => Err(Error::Unheld(Undescribable::Unheld {
+            what: "the bytes of a data block",
+            count: body.len(),
+        })),
+    }
+}
+
+/// The number of the inode at `index` in the order inodes are numbered,
+/// counting from one: refused where the inode's 32 bits, and the
+/// superblock's count of inodes, do not hold it.
+fn inode_number(index: usize) -> Result<u32, Undescribable> {
+    held(index + 1, "the inodes of one image")
+}
+
+/// How many fragments the superblock records: refused where its 32 bits do
+/// not hold them.
+fn fragment_count(fragments: usize) -> Result<u32, Undescribable> {
+    held(fragments, "the fragments of one image")
+}
+
+/// The index of the fragment after `closed` closed ones: one less than the
+/// fragments there are with it, so held by [`fragment_count`] -- which also
+/// keeps every index below [`NO_FRAGMENT`], the value a file's inode reads
+/// as no fragment at all.
+fn fragment_index(closed: usize) -> Result<u32, Undescribable> {
+    Ok(fragment_count(closed + 1)? - 1)
+}
+
+/// Where a tail starts in its fragment, after `filled` bytes of other tails,
+/// as a file's inode records it in 32 bits.
+fn fragment_offset(filled: usize) -> Result<u32, Undescribable> {
+    held(filled, "the bytes before a tail in its fragment")
 }
 
 /// Write a table's stream followed by the array of offsets into it, and return
@@ -1096,11 +1146,20 @@ fn pad<W: Write + Seek>(out: &mut W, position: &mut u64) -> Result<(), Error> {
     // Written without a branch: an image that happens to land on a boundary
     // needs no padding, and "write nothing" is what writing an empty slice
     // already means.
-    let short_by = (IMAGE_PADDING - *position % IMAGE_PADDING) % IMAGE_PADDING;
-    let padding = vec![0u8; usize::try_from(short_by).unwrap_or(0)];
+    let padding = vec![0u8; padding_after(*position)];
     out.write_all(&padding)?;
     *position += padding.len() as u64;
     Ok(())
+}
+
+/// How many bytes bring `position` up to the next multiple of
+/// [`IMAGE_PADDING`]: fewer than it, so a count no wider number is narrowed
+/// into. The remainder by a divisor of 65536 is the low sixteen bits'
+/// remainder.
+fn padding_after(position: u64) -> usize {
+    let [low, high, ..] = position.to_le_bytes();
+    let within = u16::from_le_bytes([low, high]) % IMAGE_PADDING;
+    usize::from((IMAGE_PADDING - within) % IMAGE_PADDING)
 }
 
 impl<'a> From<&'a Tree<'a>> for Layout<'a> {
@@ -1176,6 +1235,65 @@ fn ancestors(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/').map(|(slash, _)| &path[..slash])
 }
 
+/// `path` refused where a path above it is one `not_a_directory` says is a
+/// file or a link: the directory listing it would be in is one no inode
+/// has. The image's check and a pack's, writing and reading, alike.
+///
+/// # Errors
+///
+/// [`Error::Path`], naming `path`.
+pub(super) fn beneath(path: &str, not_a_directory: impl Fn(&str) -> bool) -> Result<(), Error> {
+    if ancestors(path).any(not_a_directory) {
+        return Err(Error::Path {
+            path: path.to_owned(),
+            why: "something above it is a file or a link, not a directory",
+        });
+    }
+    Ok(())
+}
+
+/// How many cores the machine has: the threads a block's compression is
+/// shared out on.
+pub(super) fn cores() -> usize {
+    std::thread::available_parallelism().map_or(1, std::num::NonZero::get)
+}
+
+/// `each` of `items` on `threads` threads, given back in the order they
+/// went in, so that what is made is the same whatever the threads did and
+/// however many there were. The image's blocks and a pack's alike.
+///
+/// One contiguous share per thread rather than a queue: equal shares are
+/// within one item of each other, and a queue would want a lock in the one
+/// place that exists to go faster.
+///
+/// # Errors
+///
+/// The first item's error, in their order; [`Error::Stopped`] where a
+/// thread ended without an answer.
+pub(super) fn on_every_core<T: Sync, R: Send>(
+    items: &[T],
+    threads: usize,
+    each: impl Fn(&T) -> Result<R, Error> + Sync,
+) -> Result<Vec<R>, Error> {
+    let share = items.len().div_ceil(threads.max(1)).max(1);
+    let each = &each;
+    let mut parts: Vec<Result<Vec<R>, Error>> = Vec::new();
+    std::thread::scope(|scope| {
+        let handles: Vec<_> = items
+            .chunks(share)
+            .map(|chunk| scope.spawn(move || chunk.iter().map(each).collect()))
+            .collect();
+        for handle in handles {
+            parts.push(handle.join().unwrap_or(Err(Error::Stopped)));
+        }
+    });
+    let mut out = Vec::with_capacity(items.len());
+    for part in parts {
+        out.extend(part?);
+    }
+    Ok(out)
+}
+
 /// How deep a path sits. The root is zero.
 fn depth(path: &str) -> usize {
     if path.is_empty() {
@@ -1199,7 +1317,7 @@ fn file_name(path: &str) -> &str {
 }
 
 /// A path as the image stores it: relative, no `.` or `..`, no empty part.
-fn normalise(path: &str) -> Result<String, Error> {
+pub(super) fn normalise(path: &str) -> Result<String, Error> {
     let trimmed = path.trim_start_matches('/');
     let refuse = |why| {
         Err(Error::Path {
@@ -1230,4 +1348,198 @@ fn normalise(path: &str) -> Result<String, Error> {
         }
     }
     Ok(trimmed.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    //! The numbers the writer puts into the superblock and the inodes, at
+    //! the edges of their fields, and the superblock read against the
+    //! format's layout.
+
+    use std::io::Cursor;
+
+    use super::{
+        BLOCK_LOG, BLOCK_SIZE, Error, NO_FRAGMENT, Node, SUPERBLOCK_SIZE, Tree, UNCOMPRESSED,
+        Writer, block_word, fragment_count, fragment_index, fragment_offset, inode_number,
+        padding_after, write,
+    };
+    use crate::squashfs::metadata::{Reference, Unwritten};
+    use crate::squashfs::{Content, Uncompressed, Undescribable, Zstd};
+
+    /// The bytes of `tree` written as an image.
+    fn image(tree: &Tree<'_>) -> Vec<u8> {
+        let mut out = Cursor::new(Vec::new());
+        write(tree, &mut out, &Zstd::default()).unwrap();
+        out.into_inner()
+    }
+
+    /// Requirement: an inode's number, and so the superblock's count, is held
+    /// to 32 bits, counting from one. Technique: boundary. Oracle:
+    /// specification (`inode_number` and `inodes` are 32 bits).
+    #[test]
+    fn an_inodes_number_is_held_to_thirty_two_bits() {
+        let widest = u32::MAX as usize;
+        assert_eq!(inode_number(0), Ok(1));
+        assert_eq!(inode_number(widest - 1), Ok(u32::MAX));
+        assert_eq!(
+            inode_number(widest),
+            Err(Undescribable::Unheld {
+                what: "the inodes of one image",
+                count: widest + 1,
+            })
+        );
+    }
+
+    /// Requirement: the fragment count, a fragment's index and a tail's place
+    /// in its fragment are held to their 32 bits, and no index is ever
+    /// `NO_FRAGMENT`. Technique: boundary. Oracle: specification (the
+    /// superblock's `fragments`, the inode's `fragment` and `offset` are 32
+    /// bits; `0xFFFFFFFF` is `SQUASHFS_INVALID_FRAG`).
+    #[test]
+    fn the_fragments_are_held_to_thirty_two_bits_and_below_no_fragment() {
+        let widest = u32::MAX as usize;
+        let refused = |what, count| Err(Undescribable::Unheld { what, count });
+
+        assert_eq!(fragment_count(widest), Ok(u32::MAX));
+        assert_eq!(
+            fragment_count(widest + 1),
+            refused("the fragments of one image", widest + 1)
+        );
+
+        assert_eq!(fragment_index(0), Ok(0));
+        assert_eq!(fragment_index(widest - 1), Ok(NO_FRAGMENT - 1));
+        assert_eq!(
+            fragment_index(widest),
+            refused("the fragments of one image", widest + 1)
+        );
+
+        assert_eq!(fragment_offset(widest), Ok(u32::MAX));
+        assert_eq!(
+            fragment_offset(widest + 1),
+            refused("the bytes before a tail in its fragment", widest + 1)
+        );
+    }
+
+    /// Requirement: the image is padded to the next multiple of 4 KiB and no
+    /// further, wherever it ends -- past 64 KiB and past 4 GiB too.
+    /// Technique: boundary. Oracle: specification (the padding `mksquashfs`
+    /// writes, so a device of 4 KiB blocks mounts the image).
+    #[test]
+    fn the_padding_reaches_the_next_four_kibibytes_and_no_further() {
+        for (position, expected) in [
+            (0, 0),
+            (1, 4095),
+            (4095, 1),
+            (4096, 0),
+            (4097, 4095),
+            (65_535, 1),
+            (65_536 + 4096 + 1, 4095),
+            ((1 << 32) + 1, 4095),
+            (u64::MAX, 1),
+        ] {
+            assert_eq!(padding_after(position), expected, "after {position}");
+        }
+    }
+
+    /// Requirement: a data block's size word holds its length up to a whole
+    /// block, with the flag that says it is kept as it was, and a longer
+    /// body is refused rather than written into the flag's bit. Technique:
+    /// boundary, the largest body that fits and the first that does not.
+    /// Oracle: specification (a block's size word: its length in the low 24
+    /// bits, bit 24 `SQUASHFS_COMPRESSED_BIT_BLOCK`).
+    #[test]
+    fn a_blocks_word_holds_its_length_to_a_whole_block_and_no_more() {
+        let whole = vec![0; 65_536];
+        assert!(matches!(
+            block_word(&whole, UNCOMPRESSED),
+            Ok(word) if word == 65_536 | UNCOMPRESSED
+        ));
+        assert!(matches!(block_word(&whole[..1], 0), Ok(1)));
+        let longer = vec![0; 65_537];
+        assert!(matches!(
+            block_word(&longer, 0),
+            Err(Error::Unheld(Undescribable::Unheld {
+                what: "the bytes of a data block",
+                count: 65_537
+            }))
+        ));
+    }
+
+    /// Requirement: the superblock is 96 bytes in the format's layout, its
+    /// block size and its power of two agree, and it counts the inodes and
+    /// the fragments written. Technique: partition (an empty tree, a tree
+    /// with a fragment). Oracle: specification (`struct squashfs_super_block`).
+    #[test]
+    fn the_superblock_is_ninety_six_bytes_in_the_formats_layout() {
+        assert_eq!(1u32 << BLOCK_LOG, BLOCK_SIZE, "the power of two agrees");
+
+        let empty = Tree::new();
+        let zstd = Zstd::default();
+        let alone = Writer::new(&empty, &zstd)
+            .superblock(
+                Reference {
+                    block: 0,
+                    offset: 0,
+                },
+                0,
+                0,
+                0,
+                0,
+                0,
+                0,
+            )
+            .unwrap();
+        assert_eq!(alone.len(), SUPERBLOCK_SIZE);
+
+        let bytes = image(&empty);
+        let u16_at = |at: usize| u16::from_le_bytes(bytes[at..at + 2].try_into().unwrap());
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        let u64_at = |at: usize| u64::from_le_bytes(bytes[at..at + 8].try_into().unwrap());
+        assert_eq!(&bytes[..4], b"hsqs");
+        assert_eq!(u32_at(4), 1, "the root alone");
+        assert_eq!(u32_at(12), 65_536, "the block size");
+        assert_eq!(u32_at(16), 0, "no fragments");
+        assert_eq!(u16_at(22), 16, "its power of two");
+        assert_eq!(u64_at(64), 96, "the inode table right after it");
+
+        let mut tree = Tree::new();
+        tree.add(
+            "a",
+            Node {
+                content: Content::File(b"a tail"),
+                ..Node::directory(0o644)
+            },
+        )
+        .unwrap();
+        let bytes = image(&tree);
+        let u32_at = |at: usize| u32::from_le_bytes(bytes[at..at + 4].try_into().unwrap());
+        assert_eq!(u32_at(4), 2, "the file and the root");
+        assert_eq!(u32_at(16), 1, "the file's tail in one fragment");
+    }
+
+    /// Requirement: a metadata stream's refusal reaches the write's caller
+    /// as the same refusal, the compressor's or a field's. Technique:
+    /// partition. Oracle: specification (the error's variants).
+    #[test]
+    fn a_metadata_streams_refusal_is_the_writes_refusal() {
+        let unheld = Undescribable::Unheld {
+            what: "the bytes of a metadata block",
+            count: 8193,
+        };
+        let Error::Unheld(said) = Error::from(Unwritten::Unheld(unheld.clone())) else {
+            panic!("a field's refusal is not the write's");
+        };
+        assert_eq!(said, unheld);
+
+        let refused = Unwritten::Uncompressed(Uncompressed {
+            why: std::io::Error::other("refused"),
+        });
+        let error = Error::from(refused);
+        assert!(
+            matches!(error, Error::Uncompressed(_)),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(atomos_error::said(&error), "squashfs: refused");
+    }
 }

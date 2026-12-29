@@ -62,63 +62,103 @@ pub(super) fn encode(entries: &mut [Entry]) -> Result<Vec<u8>, Unnameable> {
     entries.sort_by(|a, b| a.name.cmp(&b.name));
 
     let mut out = Vec::new();
-    let mut run: Vec<&Entry> = Vec::with_capacity(ENTRIES_PER_HEADER);
-
+    let mut run: Option<Run<'_>> = None;
     for entry in entries.iter() {
-        if entry.name.len() > 256 || entry.name.is_empty() {
-            return Err(Unnameable {
-                length: entry.name.len(),
-            });
+        let name_size = name_size(&entry.name)?;
+        if let Some(open) = &mut run
+            && open.take(entry, name_size)
+        {
+            continue;
         }
-        if !run.is_empty() && !belongs_with(run[0], entry, run.len()) {
-            flush(&mut out, &run);
-            run.clear();
+        if let Some(full) = run.replace(Run::new(entry, name_size)) {
+            full.write(&mut out);
         }
-        run.push(entry);
     }
-    if !run.is_empty() {
-        flush(&mut out, &run);
+    if let Some(last) = run {
+        last.write(&mut out);
     }
     Ok(out)
 }
 
-/// Whether an entry can share a header with the run that has begun.
+/// A name's length as its entry stores it, one less than its bytes: a name
+/// of 1 to 256 bytes, the most the kernel reads (`SQUASHFS_NAME_LEN`), which
+/// is exactly what eight bits hold. Made once here and carried, so that the
+/// field is never narrowed from a length.
+fn name_size(name: &[u8]) -> Result<u8, Unnameable> {
+    name.len()
+        .checked_sub(1)
+        .and_then(|size| u8::try_from(size).ok())
+        .ok_or(Unnameable { length: name.len() })
+}
+
+/// One header and the entries it describes, each field proven to fit where
+/// it was made.
+struct Run<'e> {
+    /// The first entry: its block and its inode number are the header's.
+    first: &'e Entry,
+    /// How many entries follow the first: the header's count, which stores
+    /// one less than the entries it describes, at most 255
+    /// (`SQUASHFS_DIR_COUNT` entries).
+    beyond_first: u8,
+    /// Every entry, with its inode number's difference from the first's and
+    /// its name's size.
+    listed: Vec<(&'e Entry, i16, u8)>,
+}
+
+impl<'e> Run<'e> {
+    /// A run that begins with `first`.
+    fn new(first: &'e Entry, name_size: u8) -> Self {
+        let mut listed = Vec::with_capacity(ENTRIES_PER_HEADER);
+        listed.push((first, 0, name_size));
+        Self {
+            first,
+            beyond_first: 0,
+            listed,
+        }
+    }
+
+    /// Take `next` into the run where it can share the header, and say
+    /// whether it did.
+    fn take(&mut self, next: &'e Entry, name_size: u8) -> bool {
+        let Some((beyond_first, difference)) = belongs_with(self.first, next, self.beyond_first)
+        else {
+            return false;
+        };
+        self.beyond_first = beyond_first;
+        self.listed.push((next, difference, name_size));
+        true
+    }
+
+    /// Write the header and its entries.
+    fn write(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&u32::from(self.beyond_first).to_le_bytes());
+        out.extend_from_slice(&self.first.inode_block.to_le_bytes());
+        out.extend_from_slice(&self.first.inode_number.to_le_bytes());
+        for (entry, difference, name_size) in &self.listed {
+            out.extend_from_slice(&entry.inode_offset.to_le_bytes());
+            out.extend_from_slice(&difference.to_le_bytes());
+            out.extend_from_slice(&entry.kind.number().to_le_bytes());
+            out.extend_from_slice(&u16::from(*name_size).to_le_bytes());
+            out.extend_from_slice(&entry.name);
+        }
+    }
+}
+
+/// Whether an entry can share a header with the run that has begun, `so_far`
+/// entries beyond its first: the header's count with it, and its difference
+/// from the first's inode number, where it can.
 ///
 /// Three conditions, and all three are the format's rather than ours: the same
 /// metadata block, an inode number within a signed 16-bit difference, and
-/// fewer than 256 entries so far.
-fn belongs_with(first: &Entry, next: &Entry, so_far: usize) -> bool {
-    if so_far >= ENTRIES_PER_HEADER || first.inode_block != next.inode_block {
-        return false;
+/// no more than 256 entries -- a count that still fits its eight bits.
+fn belongs_with(first: &Entry, next: &Entry, so_far: u8) -> Option<(u8, i16)> {
+    if first.inode_block != next.inode_block {
+        return None;
     }
-    let difference = i64::from(next.inode_number) - i64::from(first.inode_number);
-    i16::try_from(difference).is_ok()
-}
-
-/// Write one header and its entries.
-fn flush(out: &mut Vec<u8>, run: &[&Entry]) {
-    let first = run[0];
-    // The count is one less than the number of entries: a header always
-    // describes at least one, so zero would be wasted.
-    let count = u32::try_from(run.len() - 1).unwrap_or(u32::MAX);
-    out.extend_from_slice(&count.to_le_bytes());
-    out.extend_from_slice(&first.inode_block.to_le_bytes());
-    out.extend_from_slice(&first.inode_number.to_le_bytes());
-
-    for entry in run {
-        let difference = i64::from(entry.inode_number) - i64::from(first.inode_number);
-        out.extend_from_slice(&entry.inode_offset.to_le_bytes());
-        out.extend_from_slice(&i16::try_from(difference).unwrap_or(0).to_le_bytes());
-        out.extend_from_slice(&entry.kind.number().to_le_bytes());
-        // Also one less than the length, for the same reason: a zero-length
-        // name is not representable and does not need to be.
-        out.extend_from_slice(
-            &u16::try_from(entry.name.len() - 1)
-                .unwrap_or(u16::MAX)
-                .to_le_bytes(),
-        );
-        out.extend_from_slice(&entry.name);
-    }
+    let beyond_first = so_far.checked_add(1)?;
+    let difference =
+        i16::try_from(i64::from(next.inode_number) - i64::from(first.inode_number)).ok()?;
+    Some((beyond_first, difference))
 }
 
 #[cfg(test)]
@@ -126,7 +166,7 @@ mod tests {
     //! Read back against the format description: header, then entries, with
     //! each field where the structure says it is.
 
-    use super::{ENTRIES_PER_HEADER, Entry, encode};
+    use super::{ENTRIES_PER_HEADER, Entry, Unnameable, encode, name_size};
     use crate::squashfs::inode::EntryType;
 
     fn entry(name: &str, number: u32) -> Entry {
@@ -282,5 +322,69 @@ mod tests {
         }];
         let listing = encode(&mut entries).unwrap();
         assert_eq!(&listing[20..23], &[0xFF, 0xFE, b'a']);
+    }
+
+    /// Requirement: a name's size field holds one less than its bytes, for 1
+    /// to 256 bytes, and any other length is refused rather than written.
+    /// Technique: boundary. Oracle: specification (`SQUASHFS_NAME_LEN`, and
+    /// the entry's `size` stored less one).
+    #[test]
+    fn a_names_size_is_held_from_one_byte_to_two_hundred_and_fifty_six() {
+        assert_eq!(name_size(&[b'x'; 256]), Ok(255));
+        assert_eq!(name_size(&[b'x'; 257]), Err(Unnameable { length: 257 }));
+        assert_eq!(name_size(b"x"), Ok(0));
+        assert_eq!(name_size(b""), Err(Unnameable { length: 0 }));
+
+        let longest = "n".repeat(256);
+        let listing = encode(&mut [entry(&longest, 1)]).unwrap();
+        assert_eq!(u16::from_le_bytes([listing[18], listing[19]]), 255);
+        assert_eq!(parse(&listing)[0].1, [(longest, 1)]);
+    }
+
+    /// Requirement: a header describes at most 256 entries, its count one
+    /// less, and the 257th starts a header of its own. Technique: boundary.
+    /// Oracle: specification (`SQUASHFS_DIR_COUNT`, the header's `count`
+    /// stored less one).
+    #[test]
+    fn a_header_holds_two_hundred_and_fifty_six_entries_and_no_more() {
+        for (entries, expected) in [(256, vec![256]), (257, vec![256, 1])] {
+            let mut listed: Vec<Entry> = (0..entries)
+                .map(|index| entry(&format!("file{index:04}"), index + 1))
+                .collect();
+            let listing = encode(&mut listed).unwrap();
+            assert_eq!(
+                u32::from_le_bytes(listing[..4].try_into().unwrap()),
+                255,
+                "the first header's count, for {entries}"
+            );
+            let counts: Vec<usize> = parse(&listing)
+                .iter()
+                .map(|(_, names)| names.len())
+                .collect();
+            assert_eq!(counts, expected, "for {entries}");
+        }
+    }
+
+    /// Requirement: an entry shares a header while its inode number is within
+    /// a signed sixteen bits of the header's, either way, and starts its own
+    /// past that. Technique: boundary. Oracle: specification (the entry's
+    /// `inode_number` is an `__le16` added to the header's, signed).
+    #[test]
+    fn an_entry_shares_a_header_while_its_difference_fits_sixteen_signed_bits() {
+        for (numbers, headers) in [
+            ([40_000, 40_000 + 32_767], 1),
+            ([40_000, 40_000 + 32_768], 2),
+            ([40_000, 40_000 - 32_768], 1),
+            ([40_000, 40_000 - 32_769], 2),
+        ] {
+            let mut entries = vec![entry("a", numbers[0]), entry("b", numbers[1])];
+            let parsed = parse(&encode(&mut entries).unwrap());
+            assert_eq!(parsed.len(), headers, "for {numbers:?}");
+            let found: Vec<u32> = parsed
+                .iter()
+                .flat_map(|(_, names)| names.iter().map(|(_, number)| *number))
+                .collect();
+            assert_eq!(found, numbers, "each number read back as it went in");
+        }
     }
 }
