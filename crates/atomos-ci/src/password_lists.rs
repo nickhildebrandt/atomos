@@ -14,8 +14,10 @@
 //!
 //! - **Held.** Each source and the held-out list the record names is taken
 //!   from the cache where its SHA-256 is the one pinned, and is otherwise
-//!   fetched again from its HTTPS address with `curl` beside it and held to
-//!   the pin before it takes the cached copy's place; whatever goes wrong
+//!   fetched again from its HTTPS address beside it, through the one HTTPS
+//!   client by the driver's policy ([`crate::fetch`]) -- a redirect followed
+//!   to HTTPS alone, any answer but `200` a failure -- and held to the pin
+//!   before it takes the cached copy's place; whatever goes wrong
 //!   after a fetch began, nothing of it is left. A source that cannot be
 //!   fetched, or is fetched with another SHA-256, fails the job: a list
 //!   whose sources are gone is no list a release can show to be what it
@@ -36,19 +38,25 @@
 //! kept between runs, since a pinned source never changes under its name.
 //! One job
 //! holds it at a time, by the lock a snapshot's refresh is held with
-//! ([`crate::snapshot::adopted::alone`]). `curl` is `ci/tools.tsv`'s row
-//! for the stage; a file's SHA-256 is atomos's one, taken in the driver
-//! ([`crate::digest`]), which chooses no cryptography of its
-//! own. A job asked to end ends what it runs, and is cancelled.
+//! ([`crate::snapshot::adopted::alone`]). A file's SHA-256 is atomos's
+//! one, taken in the driver ([`crate::digest`]), which chooses no
+//! cryptography of its own. A job asked to end ends what it runs -- a
+//! fetch within the step it waits in, connecting, the handshake, sending,
+//! the answer or the body -- and is cancelled. A run killed outright
+//! cleans nothing up, so before it takes the sources, under the lock, a
+//! job removes the file a fetch of an earlier run left beside each
+//! source's place, and says so in its log.
 
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
-use std::sync::atomic::AtomicBool;
 use std::time::Duration;
 
+use atomos_http_agent::policy;
+use atomos_https::Client;
+
+use crate::fetch::{Body, Fetch, Unfetched};
 use crate::process::{Error, Program};
 use crate::replay::Setting;
 use crate::run::Outcome;
@@ -91,6 +99,9 @@ pub struct Bounds {
     pub locking: Duration,
     /// One source fetched: Pwdb's ten million, 94 MB, at 1.4 Mbit/s.
     pub fetching: Duration,
+    /// The most bytes one source may hold: Pwdb's ten million, the largest,
+    /// is 94 MB, and a list of ten times as many is no source of these.
+    pub largest: u64,
     /// The test's build, in release: the crate and its dependencies, from
     /// nothing. Every bound together, each source fetched once, lies below
     /// the stage's floor, so that a step that hangs is named by its own
@@ -106,6 +117,7 @@ pub struct Bounds {
 pub const BOUNDS: Bounds = Bounds {
     locking: Duration::from_mins(20),
     fetching: Duration::from_mins(10),
+    largest: 1 << 30,
     building: Duration::from_mins(30),
     testing: Duration::from_mins(15),
 };
@@ -297,7 +309,14 @@ pub fn judged(setting: &Setting, place: Option<&Path>, mut log: File, bounds: Bo
         }
     };
     let stop = &setting.stop;
-    let fetch = |url: &str, into: &Path| fetched(url, into, bounds.fetching, stop);
+    let client = Client::new(policy::DRIVER);
+    let fetch = |url: &str, into: &Path| {
+        fetched(
+            &client,
+            &Fetch::new(url, bounds.fetching, bounds.largest).until(stop),
+            into,
+        )
+    };
     match held(place, &sources, &fetch, &summed) {
         Ok(lines) => {
             for line in lines {
@@ -329,41 +348,18 @@ fn unheld(error: &Error) -> Unheld {
     Unheld::Failed(atomos_error::said(error))
 }
 
-/// What `curl` is told before the file and the address: no `.curlrc` of the
-/// person's read -- `--disable`, which curl takes only first -- so that
-/// nothing outside the repository changes how a source is fetched; the
-/// address taken as it is written, never as a pattern; and a redirect
-/// followed only to another HTTPS address.
-const CURL: [&str; 9] = [
-    "--disable",
-    "--fail",
-    "--silent",
-    "--show-error",
-    "--location",
-    "--globoff",
-    "--proto-redir",
-    "=https",
-    "--output",
-];
-
-/// `url` fetched into `into` by `curl` as [`CURL`] says, within `within`
-/// and until `stop`.
-fn fetched(url: &str, into: &Path, within: Duration, stop: &Arc<AtomicBool>) -> Result<(), Unheld> {
-    let said = Program::new("curl")
-        .args(CURL)
-        .arg(into)
-        .arg(url)
-        .until(Arc::clone(stop))
-        .output(within)
-        .map_err(|error| unheld(&error))?;
-    if said.exit.success() {
-        return Ok(());
+/// `fetch` made through `client` into `into`: its body, where the source's
+/// server answers `200`; any other answer, a failure that names it.
+fn fetched(client: &Client, fetch: &Fetch<'_>, into: &Path) -> Result<(), Unheld> {
+    match crate::fetch::fetched(client, fetch, Body::File(into)) {
+        Ok(fetched) if fetched.held() => Ok(()),
+        Ok(fetched) => Err(Unheld::Failed(format!(
+            "the server answered {}",
+            fetched.status
+        ))),
+        Err(Unfetched::Stopped) => Err(Unheld::Cancelled),
+        Err(error) => Err(Unheld::Failed(atomos_error::said(&error))),
     }
-    Err(Unheld::Failed(format!(
-        "curl ended with status {}: {}",
-        said.exit.status(),
-        String::from_utf8_lossy(&said.errors).trim()
-    )))
 }
 
 /// The SHA-256 of the file at `path`, as the record pins it: the driver's
@@ -383,6 +379,10 @@ fn summed(path: &Path) -> Result<String, Unheld> {
 /// once `sum` gives the fetched file the digest, nothing of a fetch left
 /// where any of that fails. What was done, a line a source; or why a
 /// source is not held.
+///
+/// A run killed while it fetched -- by `SIGKILL`, a power cut -- cannot
+/// remove its fetch: each source's, of this job's own naming, is removed
+/// first, under the lock that says no other run writes one.
 fn held(
     place: &Path,
     sources: &[Source],
@@ -390,6 +390,23 @@ fn held(
     sum: &dyn Fn(&Path) -> Result<String, Unheld>,
 ) -> Result<Vec<String>, Unheld> {
     let mut lines = Vec::new();
+    for source in sources {
+        let left = fetching_of(place, source);
+        match std::fs::remove_file(&left) {
+            Ok(()) => lines.push(format!(
+                "{}: removed the fetch a run before left, .{}.fetching",
+                source.name, source.name
+            )),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+            Err(error) => {
+                return Err(Unheld::Failed(format!(
+                    "{} could not be removed: {}",
+                    left.display(),
+                    atomos_error::said(&error)
+                )));
+            }
+        }
+    }
     for source in sources {
         let path = place.join(&source.name);
         let mut how = format!("fetched from {}", source.url);
@@ -403,7 +420,7 @@ fn held(
                 source.url
             );
         }
-        let fetching = place.join(format!(".{}.fetching", source.name));
+        let fetching = fetching_of(place, source);
         let taken = fetch(&source.url, &fetching)
             .map_err(|unheld| match unheld {
                 Unheld::Failed(why) => Unheld::Failed(format!(
@@ -443,6 +460,12 @@ fn held(
         lines.push(format!("{}: {how}", source.name));
     }
     Ok(lines)
+}
+
+/// Where `source` is fetched to in `place`, beside its own place: the
+/// one name a fetch of this job's has.
+fn fetching_of(place: &Path, source: &Source) -> PathBuf {
+    place.join(format!(".{}.fetching", source.name))
 }
 
 /// The test built and then run by its name over the sources in `place`,
@@ -559,8 +582,10 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use super::{BOUNDS, CACHE, CURL, Source, Unheld, Unrecorded, fetched, held, sources, summed};
+    use super::{BOUNDS, CACHE, Source, Unheld, Unrecorded, fetched, held, sources, summed};
     use crate::deadline::{Work, bounds_of};
+    use crate::fetch::Fetch;
+    use crate::fetch::tests::{World, answered, path};
     use crate::model::Stage;
 
     /// The SHA-256 of `a password`, in lower-case hexadecimal.
@@ -582,14 +607,6 @@ mod tests {
         let longest = BOUNDS.locking + BOUNDS.fetching * count + BOUNDS.building + BOUNDS.testing;
         let floor = bounds_of(Stage::Mechanism, &Work::default()).floor;
         assert!(longest < floor, "{longest:?} is not below {floor:?}");
-    }
-
-    /// Verifies: REQ-CI-607. Technique: specification-based -- curl's
-    /// arguments. Oracle: curl's manual -- `--disable` is read only as the
-    /// first argument, so that no `.curlrc` of the person's changes a fetch.
-    #[test]
-    fn curl_reads_no_curlrc_of_the_person_s() {
-        assert_eq!(CURL.first(), Some(&"--disable"));
     }
 
     /// A pinned line of `kind`, named `name`, pinning `digest`.
@@ -870,35 +887,34 @@ mod tests {
         assert_eq!(names(&place), ["list"], "nothing fetched is left");
     }
 
-    /// A FIFO in `directory`, which no one writes: what opens it to read
-    /// waits.
-    fn fifo(directory: &Path) -> PathBuf {
-        let path = directory.join("fifo");
-        let made = atomos_testkit::run::Run::new("mkfifo")
-            .args([&path])
-            .timeout(atomos_testkit::timeout::Timeout::Start)
-            .output()
-            .expect("asked");
-        assert!(made.status.success(), "mkfifo: {made:?}");
-        path
-    }
-
     /// Verifies: REQ-CI-607. Technique: the positive, the refused and the
-    /// ended partitions of curl, and the positive and the refused of the
-    /// sum, on files of the test's own. Oracle: FIPS 180-4's SHA-256 --
-    /// its example B.1, "abc", and the empty file's -- and the known answer
-    /// of the file fetched; curl's refusal of what is not there, and a job
-    /// asked to end -- here while curl waits on a FIFO no one writes --
-    /// cancelled.
+    /// ended partitions of the fetch, against a server of the test's own
+    /// over HTTPS, and the positive and the refused of the sum, on files of
+    /// the test's own. Oracle: FIPS 180-4's SHA-256 -- its example B.1,
+    /// "abc", and the empty file's -- and the known answer of the file
+    /// fetched; a source the server answers otherwise than `200`, or that
+    /// nobody answers at, a failure that says why; and a job asked to end
+    /// -- here before its fetch -- cancelled.
     #[test]
-    fn curl_fetches_and_a_file_is_summed_or_each_says_why_not() {
+    fn a_source_is_fetched_and_summed_or_each_says_why_not() {
+        let world =
+            World::start(
+                |asked: &atomos_testkit::http::Asked<'_>| match path(asked).as_str() {
+                    "/source" => answered(200, b"a password"),
+                    _ => answered(404, b"none"),
+                },
+            );
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let running = Arc::new(AtomicBool::new(false));
-        let source = directory.path().join("source");
-        std::fs::write(&source, "a password").expect("written");
         let into = directory.path().join("fetched");
-        let address = format!("file://{}", source.display());
-        assert_eq!(fetched(&address, &into, BOUNDS.fetching, &running), Ok(()));
+        let fetch = |url: &str, stop: &Arc<AtomicBool>| {
+            fetched(
+                &world.client,
+                &Fetch::new(url, BOUNDS.fetching, BOUNDS.largest).until(stop),
+                &into,
+            )
+        };
+        assert_eq!(fetch(&world.url("/source"), &running), Ok(()));
         assert_eq!(std::fs::read(&into).expect("read"), b"a password");
         assert_eq!(summed(&into), Ok(SUM.to_owned()));
         for (bytes, sum) in [
@@ -915,32 +931,28 @@ mod tests {
             std::fs::write(&known, bytes).expect("written");
             assert_eq!(summed(&known), Ok(sum.to_owned()));
         }
-        let missing = directory.path().join("missing");
-        let said = fetched(
-            &format!("file://{}", missing.display()),
-            &into,
-            BOUNDS.fetching,
-            &running,
+        std::fs::remove_file(&into).expect("removed");
+        assert_eq!(
+            fetch(&world.url("/missing"), &running),
+            Err(Unheld::Failed("the server answered 404".to_owned()))
         );
+        assert!(!into.exists(), "nothing of a refused source is written");
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let said = fetch(&format!("https://localhost:{}/", refusing.port()), &running);
         assert!(
-            matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with("curl ended with status 37: ")),
+            matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with("it was not answered: ")),
             "{said:?}"
         );
+        let missing = directory.path().join("missing");
         let said = summed(&missing);
         let unsummed = format!("the SHA-256 of {} could not be taken: ", missing.display());
         assert!(
             matches!(said, Err(Unheld::Failed(ref why)) if why.starts_with(&unsummed)),
             "{said:?}"
         );
-        let unwritten = fifo(directory.path());
         let ending = Arc::new(AtomicBool::new(true));
         assert_eq!(
-            fetched(
-                &format!("file://{}", unwritten.display()),
-                &into,
-                BOUNDS.fetching,
-                &ending
-            ),
+            fetch(&world.url("/source"), &ending),
             Err(Unheld::Cancelled)
         );
     }
