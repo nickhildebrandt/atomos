@@ -42,7 +42,7 @@
 pub mod import;
 pub mod upkeep;
 
-use atomos_journal::message::Message;
+use atomos_catalogue::Entry;
 use atomos_journal::message::pools::{
     DATASET_MISSING, POOL_ACT_FAILED, POOL_MEMBER_EXTERNAL, POOL_MEMBER_PASSED_OVER,
     POOL_NOT_ANSWERED,
@@ -262,7 +262,7 @@ impl std::fmt::Debug for Told {
                 &self
                     .lines
                     .iter()
-                    .map(|(priority, message, line)| (priority, message.name, line))
+                    .map(|(priority, message, line)| (priority, message.id, line))
                     .collect::<Vec<_>>(),
             )
             .field("failed", &self.failed)
@@ -287,7 +287,7 @@ impl Told {
     /// journal cannot take is still kept: the act goes on, as its unit's
     /// does where the journal is away.
     #[track_caller]
-    pub fn say(&mut self, priority: Priority, message: &'static Message, line: String) {
+    pub fn say(&mut self, priority: Priority, message: &'static Entry, line: String) {
         if let Some(heard) = &mut self.heard {
             heard.say(priority, message, &line);
         }
@@ -304,11 +304,11 @@ impl Told {
     /// it.
     #[track_caller]
     pub fn missing(&mut self, pool: &str, name: &str) {
-        let line = crate::datasets::missing(pool, name);
-        if let Some(heard) = &mut self.heard {
-            heard.say(Priority::Error, &DATASET_MISSING, &line);
-        }
-        self.lines.push((Priority::Error, &DATASET_MISSING, line));
+        self.say(
+            Priority::Error,
+            &DATASET_MISSING,
+            crate::datasets::missing(pool, name),
+        );
     }
 
     /// What `other` said, each line said here in its order, and its
@@ -340,7 +340,7 @@ impl Told {
     /// `line`, an instance of `message`, said at the error level, and the
     /// act failed.
     #[track_caller]
-    pub fn fail(&mut self, message: &'static Message, line: String) {
+    pub fn fail(&mut self, message: &'static Entry, line: String) {
         self.say(Priority::Error, message, line);
         self.failed = true;
     }

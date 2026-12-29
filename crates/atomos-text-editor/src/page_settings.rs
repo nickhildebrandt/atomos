@@ -18,9 +18,7 @@ use std::path::PathBuf;
 use std::sync::LazyLock;
 use std::time::Duration;
 
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
-use atomos_journal::message::text_editor::TEXT_EDITOR_EDITORCONFIG_NOT_READ;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 use atomos_text_editor_model::modeline::{self, Modeline};
 use atomos_text_editor_model::settings::{
     self, Font, IndentWidth, Layer, Layers, MarginPosition, Resolution, Settings, Source, Width,
@@ -658,18 +656,13 @@ fn editorconfig_answered(
     match answer {
         Ok(Ok(read)) => {
             for unread in &read.passed_over {
-                journal.say(
-                    Priority::Warning,
-                    &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
-                    atomos_error::said(unread),
-                );
+                crate::journal::editorconfig_not_read(journal, atomos_error::said(unread));
             }
             (read.layer, read.written_with)
         }
         Ok(Err(error)) => {
-            journal.say(
-                Priority::Warning,
-                &TEXT_EDITOR_EDITORCONFIG_NOT_READ,
+            crate::journal::editorconfig_not_read(
+                journal,
                 format_args!(
                     "the .editorconfig files could not be matched: {}",
                     atomos_error::said(&error)
@@ -678,9 +671,8 @@ fn editorconfig_answered(
             (Layer::default(), WrittenWith::default())
         }
         Err(_) => {
-            journal.say(
-                Priority::Error,
-                &APP_WORK_PANICKED,
+            atomos_journal::desktop::work_panicked(
+                journal,
                 "a reading of the .editorconfig files above a document panicked",
             );
             (Layer::default(), WrittenWith::default())
@@ -921,9 +913,9 @@ mod tests {
         assert_eq!(
             journal.said(),
             [
-                TEXT_EDITOR_EDITORCONFIG_NOT_READ.name,
-                TEXT_EDITOR_EDITORCONFIG_NOT_READ.name,
-                APP_WORK_PANICKED.name,
+                TEXT_EDITOR_EDITORCONFIG_NOT_READ.id,
+                TEXT_EDITOR_EDITORCONFIG_NOT_READ.id,
+                APP_WORK_PANICKED.id,
             ]
         );
         assert!(

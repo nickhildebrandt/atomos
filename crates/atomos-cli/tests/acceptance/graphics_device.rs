@@ -21,7 +21,6 @@
 
 use std::path::Path;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CONSOLE_SWITCHES_FILTERED, COMPOSITOR_SERVING, COMPOSITOR_SESSION_AWAY,
     COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_SWITCH_NOT_MADE,
@@ -139,7 +138,7 @@ fn device_holds(port: u16, root: &Path) -> Held {
 
 /// How many entries of `message` the compositor said so far, as root
 /// reads them.
-fn times_said(port: u16, root: &Path, message: &Message) -> usize {
+fn times_said(port: u16, root: &Path, message: &atomos_catalogue::Entry) -> usize {
     compositor::read_through(&|script| as_root(port, root, script), &[message]).len()
 }
 
@@ -147,7 +146,12 @@ fn times_said(port: u16, root: &Path, message: &Message) -> usize {
 /// times it had been, read again as the compositor's lines come on the
 /// console -- where the test image's journal is forwarded -- within the
 /// answer's bound.
-fn said_again(machine: &Machine, (port, root): (u16, &Path), message: &Message, before: usize) {
+fn said_again(
+    machine: &Machine,
+    (port, root): (u16, &Path),
+    message: &atomos_catalogue::Entry,
+    before: usize,
+) {
     let said = compositor::awaited(
         machine,
         (port, root),
@@ -158,7 +162,7 @@ fn said_again(machine: &Machine, (port, root): (u16, &Path), message: &Message, 
     assert!(
         said.len() > before,
         "the compositor never said [{}] again:\n{}",
-        message.name,
+        message.id,
         compositor::Listing(&said)
     );
 }

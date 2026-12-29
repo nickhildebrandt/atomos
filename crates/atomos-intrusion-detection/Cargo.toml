@@ -67,6 +67,9 @@ atomos-varlink = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The catalogue's entries the engine's lines are instances of, which the
+# capture's test finds its lines by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The configuration every property test runs by, the test's network
 # namespace and its cards (section 5d rule 51).
 atomos-testkit = { workspace = true }

@@ -28,7 +28,7 @@ mod imp;
 
 use atomos_gettext::filled;
 use atomos_journal::Priority;
-use atomos_journal::message::shell::{SHELL_APP_NOT_STARTED, SHELL_OVERVIEW_SEARCH_ENTERED};
+use atomos_journal::message::shell::SHELL_OVERVIEW_SEARCH_ENTERED;
 use atomos_shell_model::desktop::Area;
 use atomos_shell_model::overview;
 use glib::subclass::prelude::*;
@@ -261,9 +261,9 @@ impl Overview {
             self,
             async move {
                 if let Err(error) = state.activate(&item, context.upcast_ref()).await {
-                    atomos_journal::say(
+                    crate::journal::app_not_started(
+                        &mut atomos_journal::Process,
                         Priority::Warning,
-                        &SHELL_APP_NOT_STARTED,
                         format_args!(
                             "the app {} could not be launched: {}",
                             item.id(),

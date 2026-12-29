@@ -893,7 +893,9 @@ fn first_frame_of(text: &str) -> Result<i64, Untimed> {
 /// How many characters the overview's search held as Return was pressed,
 /// where `entry` is the shell's word of it.
 fn entered_of(entry: &Entry) -> Option<usize> {
-    if entry.field("MESSAGE_ID") != Some(SHELL_OVERVIEW_SEARCH_ENTERED.id().as_bytes()) {
+    if entry.field("MESSAGE_ID")
+        != Some(atomos_journal::message::id(&SHELL_OVERVIEW_SEARCH_ENTERED).as_bytes())
+    {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -907,7 +909,9 @@ fn entered_of(entry: &Entry) -> Option<usize> {
 /// The window's first presentation `entry` says, where it is the
 /// compositor's and after `asked_us`.
 fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
-    if entry.field("MESSAGE_ID") != Some(COMPOSITOR_WINDOW_FIRST_PRESENTED.id().as_bytes()) {
+    if entry.field("MESSAGE_ID")
+        != Some(atomos_journal::message::id(&COMPOSITOR_WINDOW_FIRST_PRESENTED).as_bytes())
+    {
         return None;
     }
     let text = std::str::from_utf8(entry.field("MESSAGE")?).ok()?;
@@ -918,8 +922,8 @@ fn presented_after(entry: &Entry, asked_us: i64) -> Option<FirstPresented> {
 /// when, in microseconds of the boot's clock, where it is one.
 fn opening_of(entry: &Entry) -> Option<(i64, String)> {
     let id = entry.field("MESSAGE_ID")?;
-    if id != COMPOSITOR_OVERVIEW_OPENED.id().as_bytes()
-        && id != COMPOSITOR_OVERVIEW_LATE.id().as_bytes()
+    if id != atomos_journal::message::id(&COMPOSITOR_OVERVIEW_OPENED).as_bytes()
+        && id != atomos_journal::message::id(&COMPOSITOR_OVERVIEW_LATE).as_bytes()
     {
         return None;
     }
@@ -1346,7 +1350,7 @@ mod tests {
         /// message or of a word without a number.
         #[test]
         fn the_search_s_count_is_read_from_the_shell_s_word_alone() {
-            let id = SHELL_OVERVIEW_SEARCH_ENTERED.id();
+            let id = atomos_journal::message::id(&SHELL_OVERVIEW_SEARCH_ENTERED);
             let said = "Return pressed in the overview's search, which held 5 character(s)";
             assert_eq!(entered_of(&entry(&id, said)), Some(5));
             assert_eq!(

@@ -28,7 +28,7 @@ By the row `pool-allocated` of the [table of thresholds](README.md#the-table-of-
 
 - **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. A fuller pool writes more slowly, as its free space fragments.
 - **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Past nine tenths a pool writes slowly, and once full nothing on it can be written, a snapshot's removal among the last things that still can.
-- **unknown:** The pool's state could not be read: see whether it is imported, and the machine's messages say why its state was not read.
+- **unknown:** The pool's state could not be read: see whether it is imported -- the journal of its import's unit says how its import ended -- and the machine's messages say why its state was not read.
 
 ## Test vectors
 

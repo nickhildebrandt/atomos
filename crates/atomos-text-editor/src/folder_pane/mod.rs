@@ -37,8 +37,6 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_desktop_kit::{menu, toast};
-use atomos_journal::Priority;
-use atomos_journal::message::text_editor::TEXT_EDITOR_FOLDER_NOT_SHOWN;
 use gtk::gdk::{Key, ModifierType};
 
 use self::directory::{Directory, Folder};
@@ -311,15 +309,11 @@ impl FolderPane {
                 if let Err(error) = launcher.launch_future(window.as_ref()).await
                     && !error.matches(gtk::DialogError::Dismissed)
                 {
-                    atomos_journal::say(
-                        Priority::Warning,
-                        &TEXT_EDITOR_FOLDER_NOT_SHOWN,
-                        format_args!(
-                            "the folder {} could not be opened in Files: {}",
-                            folder.uri(),
-                            atomos_error::said(&error)
-                        ),
-                    );
+                    crate::journal::folder_not_shown(format_args!(
+                        "the folder {} could not be opened in Files: {}",
+                        folder.uri(),
+                        atomos_error::said(&error)
+                    ));
                     if let Some(window) = pane.root() {
                         toast::show(&window, &translated(messages::FOLDER_NOT_SHOWN));
                     }

@@ -127,6 +127,7 @@ impl Machine {
             ("class/hwmon/hwmon0/name", "k10temp\n"),
             ("class/hwmon/hwmon0/temp1_input", "45000\n"),
             ("class/hwmon/hwmon0/temp1_crit", "90000\n"),
+            ("class/hwmon/hwmon0/temp1_label", "Tctl\n"),
             ("class/hwmon/hwmon1/name", "nct6775\n"),
             ("class/hwmon/hwmon1/fan1_alarm", "0\n"),
             ("devices/system/edac/mc/mc0/ce_count", "0\n"),
@@ -268,11 +269,11 @@ fn each_change_is_said_once_and_the_verdict_told_when_it_changes() {
     assert_eq!(
         said.lines().collect::<Vec<_>>(),
         [
-            "<2>[sensor-past-critical-limit] atomos-node-health: nct6775 (hwmon1): its driver raised fan1_alarm, a critical alarm",
-            "<2>[sensor-past-critical-limit] atomos-node-health: k10temp (hwmon0): temp1_input is 95.0 degrees Celsius, at or past its critical mark temp1_crit, 90.0",
-            "<5>[sensor-within-limit] atomos-node-health: nct6775 (hwmon1): fan1_alarm is within its limit again",
+            "<2>[fan-alarm] atomos-node-health: nct6775, fan 1: its driver raised a critical alarm",
+            "<2>[temperature-high] atomos-node-health: k10temp, Tctl: 95 degrees Celsius, at or past its critical mark of 90 degrees Celsius",
+            "<5>[sensor-within-limit] atomos-node-health: nct6775, fan 1 is within its limit again",
             "<4>[memory-errors-corrected] atomos-node-health: mc0: 2 more corrected memory errors, 2 in all",
-            "<4>[sensor-past-limit] atomos-node-health: an unnamed chip (hwmon2): its driver raised in0_alarm",
+            "<4>[voltage-alarm] atomos-node-health: an unnamed chip, voltage 0: its driver raised an alarm",
         ]
     );
     assert_eq!(
@@ -421,7 +422,8 @@ fn a_restart_says_nothing_again_and_a_moment_unreadable_is_said() {
     let machine = Machine::new();
     let directory = tempfile::tempdir().expect("a directory");
     let kept = directory.path().join("observed");
-    let fan = "<2>[sensor-past-critical-limit] atomos-node-health: nct6775 (hwmon1): its driver raised fan1_alarm, a critical alarm";
+    let fan =
+        "<2>[fan-alarm] atomos-node-health: nct6775, fan 1: its driver raised a critical alarm";
     let (said, _) = watched(
         &machine,
         &kept,
@@ -492,8 +494,7 @@ fn a_moment_that_cannot_be_kept_is_said_once() {
         "{said:#?}"
     );
     assert!(
-        said.iter()
-            .any(|line| line.starts_with("<2>[sensor-past-critical-limit] ")),
+        said.iter().any(|line| line.starts_with("<2>[fan-alarm] ")),
         "the watch went on watching: {said:#?}"
     );
 }

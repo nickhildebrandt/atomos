@@ -20,7 +20,7 @@
 use std::{fmt, io};
 
 use atomos_journal::message::compositor::{
-    COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_COMPOSE_TABLE_UNREAD, COMPOSITOR_KEYBOARD_LAYOUT,
+    COMPOSITOR_COMPOSE_KEY_DEFAULTED, COMPOSITOR_KEYBOARD_LAYOUT,
     COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
 };
 use atomos_journal::{Priority, Said};
@@ -457,9 +457,7 @@ impl Keyboard {
                 unlisted.map(|line| (Priority::Warning, &COMPOSITOR_COMPOSE_KEY_DEFAULTED, line)),
             )
             .chain(fallen.map(not_used))
-            .chain(
-                uncomposed.map(|line| (Priority::Warning, &COMPOSITOR_COMPOSE_TABLE_UNREAD, line)),
-            )
+            .chain(uncomposed.map(crate::journal::compose_table_unread))
             .collect();
         said.push((
             Priority::Info,
@@ -605,7 +603,7 @@ mod tests {
     /// `datum`.
     fn named<'a>(said: &'a [Said], datum: &str) -> Vec<(Priority, &'a str, bool)> {
         said.iter()
-            .map(|(priority, message, text)| (*priority, message.name, text.contains(datum)))
+            .map(|(priority, message, text)| (*priority, message.id, text.contains(datum)))
             .collect()
     }
 
@@ -639,7 +637,7 @@ mod tests {
         assert_eq!(german.layout().layout, "de");
         assert_eq!(
             named(&said, "de on pc105, options compose:menu"),
-            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)]
         );
         let missing = std::io::Error::from(std::io::ErrorKind::NotFound);
         let (american, said) =
@@ -650,10 +648,10 @@ mod tests {
             [
                 (
                     Priority::Warning,
-                    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED.name,
+                    COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED.id,
                     false
                 ),
-                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)
             ]
         );
         // The file it read, the layout it took instead, and why.
@@ -673,7 +671,7 @@ mod tests {
         assert_eq!(keyboard.layout().options, "compose:rctrl");
         assert_eq!(
             named(&said, "de on pc105, options compose:rctrl"),
-            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, true)]
+            [(Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, true)]
         );
         // The machine's own compose key comes first.
         let own = Ok(String::from(
@@ -689,12 +687,8 @@ mod tests {
         assert_eq!(
             named(&said, "/sys/class/input"),
             [
-                (
-                    Priority::Warning,
-                    COMPOSITOR_COMPOSE_KEY_DEFAULTED.name,
-                    true
-                ),
-                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, false)
+                (Priority::Warning, COMPOSITOR_COMPOSE_KEY_DEFAULTED.id, true),
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, false)
             ]
         );
     }
@@ -1017,12 +1011,8 @@ mod tests {
         assert_eq!(
             named(&said, "/atomos-nowhere/en_US.UTF-8/Compose"),
             [
-                (
-                    Priority::Warning,
-                    COMPOSITOR_COMPOSE_TABLE_UNREAD.name,
-                    true
-                ),
-                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.name, false)
+                (Priority::Warning, COMPOSITOR_COMPOSE_TABLE_UNREAD.id, true),
+                (Priority::Info, COMPOSITOR_KEYBOARD_LAYOUT.id, false)
             ]
         );
         assert!(

@@ -120,8 +120,7 @@ use std::fmt;
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED,
-    COMPOSITOR_OVERVIEW_READY,
+    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_READY,
 };
 use atomos_secret::Zeroize;
 use atomos_wayland::access;
@@ -930,27 +929,19 @@ impl Desktop {
                 ),
             )),
             _ if !self.is_attributing() => None,
-            Opening::Ready => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
+            Opening::Ready => Some(crate::journal::overview_opened(
                 "the overview opened with its component's picture ready".to_owned(),
             )),
-            Opening::Awaited(waited_us, typed) => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
-                format!(
-                    "the overview opened after its component's first picture was awaited \
-                     {waited_us} us, {} held for it meanwhile",
-                    if typed {
-                        "key events, modifier changes or presses"
-                    } else {
-                        "nothing"
-                    }
-                ),
-            )),
-            Opening::Unconnected => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
+            Opening::Awaited(waited_us, typed) => Some(crate::journal::overview_opened(format!(
+                "the overview opened after its component's first picture was awaited \
+                 {waited_us} us, {} held for it meanwhile",
+                if typed {
+                    "key events, modifier changes or presses"
+                } else {
+                    "nothing"
+                }
+            ))),
+            Opening::Unconnected => Some(crate::journal::overview_opened(
                 "the overview opened with no component connected".to_owned(),
             )),
         };

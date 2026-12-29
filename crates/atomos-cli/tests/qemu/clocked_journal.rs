@@ -7,7 +7,6 @@
 use std::path::Path;
 
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::Message;
 
 use crate::acceptance::entries;
 use crate::acceptance::pooled::as_root;
@@ -74,7 +73,7 @@ pub(super) fn entries_read_by_root(
     port: u16,
     root: &Path,
     selected: &str,
-    message: &Message,
+    message: &atomos_catalogue::Entry,
 ) -> Vec<JournalEntry> {
     let read = as_root(
         port,
@@ -101,6 +100,6 @@ pub(super) fn entries_read_by_root(
 /// (`atomos_journal::STREAM`), says them on its stream, which carries no
 /// `MESSAGE_ID` and names the message at the head of the words --, found
 /// by their identity (`atomos_journal::identity`).
-pub(super) fn kept_on_the_stream(said: &str, message: &Message) -> Vec<String> {
+pub(super) fn kept_on_the_stream(said: &str, message: &atomos_catalogue::Entry) -> Vec<String> {
     entries::texts(said, &[message])
 }

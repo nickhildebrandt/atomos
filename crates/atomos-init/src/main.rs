@@ -1423,8 +1423,7 @@ fn hand_over() -> Result<(), Failure> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_journal::Priority;
-    use atomos_journal::message::Message;
+    use atomos_journal::{Priority, Said};
 
     use super::{answered, identity, lay};
 
@@ -1441,10 +1440,10 @@ mod tests {
     /// `answer` as status, priority and text, and the name of its message:
     /// an entry that says nothing as `Debug` and no name.
     fn spoken(
-        (status, said): (i32, Option<(Priority, &'static Message, String)>),
+        (status, said): (i32, Option<Said>),
     ) -> ((i32, Priority, String), &'static str) {
         match said {
-            Some((priority, message, text)) => ((status, priority, text), message.name),
+            Some((priority, message, text)) => ((status, priority, text), message.id),
             None => ((status, Priority::Debug, String::new()), ""),
         }
     }

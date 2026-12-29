@@ -764,8 +764,8 @@ fn lines_of(child: &mut Child) -> Receiver<String> {
 
 /// Whether `line`, an entry as the engine's stream takes it, is an
 /// instance of the catalogue's `message` whose text holds `text`.
-fn is_said(line: &str, message: &atomos_journal::message::Message, text: &str) -> bool {
-    line.split_once(&format!("[{}] ", message.name))
+fn is_said(line: &str, message: &atomos_catalogue::Entry, text: &str) -> bool {
+    line.split_once(&format!("[{}] ", message.id))
         .is_some_and(|(_, said)| said.contains(text))
 }
 
@@ -773,7 +773,7 @@ fn is_said(line: &str, message: &atomos_journal::message::Message, text: &str) -
 /// with a text holding `text` `times` times.
 fn said_times(
     lines: &Receiver<String>,
-    (message, text): (&atomos_journal::message::Message, &str),
+    (message, text): (&atomos_catalogue::Entry, &str),
     times: usize,
 ) {
     let deadline = Instant::now() + Timeout::Answer.duration();
@@ -782,7 +782,7 @@ fn said_times(
         let left = deadline.saturating_duration_since(Instant::now());
         let line = lines
             .recv_timeout(left)
-            .unwrap_or_else(|_| panic!("{} {text:?} said {seen} times of {times}", message.name));
+            .unwrap_or_else(|_| panic!("{} {text:?} said {seen} times of {times}", message.id));
         seen += usize::from(is_said(&line, message, text));
     }
 }
@@ -799,7 +799,7 @@ enum Next {
 
 /// The calls of the kernel's the engine makes while it serves, each
 /// answered `ENOSYS`: what it says, and what it does next.
-const FAULTS: [(&str, &atomos_journal::message::Message, &str, Next); 5] = [
+const FAULTS: [(&str, &atomos_catalogue::Entry, &str, Next); 5] = [
     // The connection read before the call: no call to serve.
     (
         "recvmsg",

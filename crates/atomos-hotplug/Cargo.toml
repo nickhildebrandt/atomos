@@ -17,6 +17,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # A device's mark named by the workspace's one FNV-1a (roadmap M0.296): a
 # leaf on nothing.
 atomos-checksum = { workspace = true }

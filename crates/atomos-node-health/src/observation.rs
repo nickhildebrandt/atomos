@@ -61,6 +61,9 @@ pub struct Marked {
 pub struct Past {
     /// The monitor's chip, as its `name` says it.
     pub chip: Option<String>,
+    /// What its driver labels the sensor (`temp1_label`), by which a person
+    /// is told of it; none where it gives none.
+    pub label: Option<String>,
     /// How much it matters by the interface's grammar: an alarm's by its
     /// name, a temperature's every mark a critical one. Its verdict is
     /// [`crate::verdict::judged`]'s.
@@ -231,6 +234,7 @@ impl Monitors {
                             sensor(device, &held.alarm.attribute),
                             Past {
                                 chip: device.chip.clone(),
+                                label: held.alarm.label.clone(),
                                 severity: held.alarm.severity,
                                 mark: None,
                             },
@@ -246,7 +250,8 @@ impl Monitors {
                     continue;
                 };
                 // Past where the mark is judged so (`verdict::temperature`):
-                // an upper one by the runtime catalogue's check.
+                // by the runtime catalogue's check of its way, an upper
+                // mark's or the lower critical one's.
                 let marked = temperature.marks.iter().find_map(|mark| {
                     let attribute = temperature.mark(*mark);
                     let limit = device.millidegrees(&attribute).ok()?;
@@ -263,6 +268,7 @@ impl Monitors {
                         sensor(device, &input),
                         Past {
                             chip: device.chip.clone(),
+                            label: temperature.label.clone(),
                             severity: Severity::Critical,
                             mark: Some(marked),
                         },
@@ -355,6 +361,7 @@ mod tests {
             ("class/hwmon/hwmon0/temp2_crit", "90000\n"),
             ("class/hwmon/hwmon0/temp3_input", "-45000\n"),
             ("class/hwmon/hwmon0/temp3_lcrit", "-40000\n"),
+            ("class/hwmon/hwmon0/temp3_label", "Tctl\n"),
             ("class/hwmon/hwmon0/temp4_input", "busy\n"),
             ("class/hwmon/hwmon0/temp4_crit", "90000\n"),
             // A chip that states nought states no mark, as the runtime
@@ -363,6 +370,7 @@ mod tests {
             ("class/hwmon/hwmon0/temp5_crit", "0\n"),
             ("class/hwmon/hwmon1/name", "nct6775\n"),
             ("class/hwmon/hwmon1/fan1_alarm", "1\n"),
+            ("class/hwmon/hwmon1/fan1_label", "CPU fan\n"),
             ("class/hwmon/hwmon1/fan2_alarm", "0\n"),
             ("class/hwmon/hwmon1/in0_max_alarm", "1\n"),
             ("class/hwmon/hwmon1/in1_alarm", "garbage\n"),
@@ -375,13 +383,17 @@ mod tests {
         assert!(monitors.reads_anything());
         let read = monitors.read();
         assert_eq!(read.gone.len(), 0);
-        let critical = |mark| Past {
+        // Each sensor past a limit carries its driver's label, where it
+        // gives one.
+        let critical = |label: Option<&str>, mark| Past {
             chip: Some("k10temp".to_owned()),
+            label: label.map(str::to_owned),
             severity: Severity::Critical,
             mark,
         };
-        let board = |severity| Past {
+        let board = |label: Option<&str>, severity| Past {
             chip: Some("nct6775".to_owned()),
+            label: label.map(str::to_owned),
             severity,
             mark: None,
         };
@@ -390,24 +402,36 @@ mod tests {
             [
                 (
                     sensor("hwmon0", "temp1_input"),
-                    critical(Some(Marked {
-                        attribute: "temp1_crit".to_owned(),
-                        mark: Mark::Critical,
-                        reading: 90_000,
-                        limit: 90_000,
-                    }))
+                    critical(
+                        None,
+                        Some(Marked {
+                            attribute: "temp1_crit".to_owned(),
+                            mark: Mark::Critical,
+                            reading: 90_000,
+                            limit: 90_000,
+                        })
+                    )
                 ),
                 (
                     sensor("hwmon0", "temp3_input"),
-                    critical(Some(Marked {
-                        attribute: "temp3_lcrit".to_owned(),
-                        mark: Mark::LowerCritical,
-                        reading: -45_000,
-                        limit: -40_000,
-                    }))
+                    critical(
+                        Some("Tctl"),
+                        Some(Marked {
+                            attribute: "temp3_lcrit".to_owned(),
+                            mark: Mark::LowerCritical,
+                            reading: -45_000,
+                            limit: -40_000,
+                        })
+                    )
                 ),
-                (sensor("hwmon1", "fan1_alarm"), board(Severity::Critical)),
-                (sensor("hwmon1", "in0_max_alarm"), board(Severity::Limit)),
+                (
+                    sensor("hwmon1", "fan1_alarm"),
+                    board(Some("CPU fan"), Severity::Critical)
+                ),
+                (
+                    sensor("hwmon1", "in0_max_alarm"),
+                    board(None, Severity::Limit)
+                ),
             ]
         );
         assert_eq!(
@@ -514,6 +538,7 @@ mod tests {
                 sensor("hwmon1", "fan1_alarm"),
                 Past {
                     chip: None,
+                    label: None,
                     severity: Severity::Critical,
                     mark: None,
                 },

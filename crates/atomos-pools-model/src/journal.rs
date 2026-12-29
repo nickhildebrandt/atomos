@@ -1,0 +1,56 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The pools' model's messages it says from more than one place, each said
+//! here once, side by side (C-WARNINGS-2, CONTRIBUTING §6a): every other
+//! line calls them.
+
+use atomos_journal::Priority;
+use atomos_journal::message::pools::{
+    DATASET_MAKING, DATASET_RECORD_ABSENT, DATASET_RECORD_NOT_READ, DATASET_RECORD_NOT_WRITTEN,
+    POOL_TRIMMED, POOL_UNHEALTHY,
+};
+
+use crate::acts::Told;
+
+/// Says in `told` what the trim of a pool's disks did, `line` saying of
+/// which: information.
+#[track_caller]
+pub(crate) fn trimmed(told: &mut Told, line: String) {
+    told.say(Priority::Info, &POOL_TRIMMED, line);
+}
+
+/// Says in `told` that a pool is not healthy, `line` saying what of it:
+/// an error, and the act failed.
+#[track_caller]
+pub(crate) fn unhealthy(told: &mut Told, line: String) {
+    told.fail(&POOL_UNHEALTHY, line);
+}
+
+/// Says in `told` that the record of a pool's datasets was not read, `line`
+/// saying why and what follows: an error. Where that fails the act, its
+/// caller fails it ([`Told::failing`]).
+#[track_caller]
+pub(crate) fn record_not_read(told: &mut Told, line: String) {
+    told.say(Priority::Error, &DATASET_RECORD_NOT_READ, line);
+}
+
+/// Says in `told` that a pool carries no record of its datasets, `line`
+/// saying what follows: an error.
+#[track_caller]
+pub(crate) fn record_absent(told: &mut Told, line: String) {
+    told.say(Priority::Error, &DATASET_RECORD_ABSENT, line);
+}
+
+/// Says in `told` that a dataset of a pool is made, `line` saying which and
+/// why: a notice.
+#[track_caller]
+pub(crate) fn making(told: &mut Told, line: String) {
+    told.say(Priority::Notice, &DATASET_MAKING, line);
+}
+
+/// Says in `told` that the record of a pool's datasets was not written,
+/// `line` saying why: an error, and the act failed.
+#[track_caller]
+pub(crate) fn record_not_written(told: &mut Told, line: String) {
+    told.fail(&DATASET_RECORD_NOT_WRITTEN, line);
+}
