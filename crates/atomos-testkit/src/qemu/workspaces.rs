@@ -6,7 +6,7 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_crc::fnv;
+use atomos_checksum::fnv;
 
 /// [`workspace`](super::workspace) in the directory `under`.
 ///
@@ -245,7 +245,7 @@ pub(super) fn named_for(checkout: &str, caller: &str, program: &str, test: &str)
 
 /// FNV-1a over `parts`, a NUL after each, which none holds: an identity
 /// told apart by its parts, never by where one ends. The workspace's one
-/// FNV-1a, atomos-crc's.
+/// FNV-1a, atomos-checksum's.
 fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
     parts.iter().fold(fnv::START, |carried, part| {
         fnv::hash(&[0], fnv::hash(part.as_bytes(), carried))

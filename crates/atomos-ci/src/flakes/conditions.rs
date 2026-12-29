@@ -41,6 +41,8 @@
 
 use std::time::Duration;
 
+use atomos_checksum::fnv;
+
 /// A round's thread count, as libtest is asked for it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Threads {
@@ -226,9 +228,10 @@ pub fn visit(rows: &[usize], round: u32) -> String {
 
 /// A generator of draws from a seed: `SplitMix64` (Steele, Lea and Flood,
 /// "Fast splittable pseudorandom number generators", OOPSLA 2014) over the
-/// FNV-1a hash of the seed's text -- no draw of the machine's, so that a
-/// seed draws the same on every machine and in every release of the
-/// driver that keeps this function.
+/// FNV-1a hash of the seed's text, the workspace's one
+/// ([`atomos_checksum::fnv`]) -- no draw of the machine's, so that a seed
+/// draws the same on every machine and in every release of the driver that
+/// keeps this function.
 #[derive(Debug, Clone)]
 pub struct Draw(u64);
 
@@ -236,12 +239,7 @@ impl Draw {
     /// The draws of `seed`.
     #[must_use]
     pub fn of(seed: &str) -> Self {
-        let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
-        for byte in seed.bytes() {
-            hash ^= u64::from(byte);
-            hash = hash.wrapping_mul(0x0100_0000_01b3);
-        }
-        Self(hash)
+        Self(fnv::hash(seed.as_bytes(), fnv::START))
     }
 
     /// The next draw.
@@ -397,6 +395,11 @@ mod tests {
             words("c7294a499c/20261224T150000Z")
         );
         assert_ne!(words("a"), words("b"));
+        // The seed is FNV-1a's of the text, draft-eastlake-fnv's answer for
+        // "foobar", and the first word SplitMix64's of it: a seed a run
+        // said draws what it drew before the hash was the leaf's.
+        assert_eq!(Draw::of("foobar").0, 0x8594_4171_f739_67e8);
+        assert_eq!(words("foobar")[0], 0x5df2_9541_3403_de4f);
         let mut items: Vec<u32> = (0..50).collect();
         Draw::of("order").shuffle(&mut items);
         let mut again: Vec<u32> = (0..50).collect();

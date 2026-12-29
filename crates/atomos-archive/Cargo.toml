@@ -16,7 +16,7 @@ kind = "own"
 
 [dependencies]
 # The one CRC-32 (decision 0234), which every ZIP entry is written with.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # Deflate, ZIP's method 8, encoded through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
