@@ -17,7 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use super::feeds::{self, Commit, Entry, Tag};
+use super::feeds::{self, Advisory, Commit, Entry, Tag};
 use crate::process::Program;
 
 /// The client name the watch asks with: nothing of the person running it
@@ -29,6 +29,15 @@ pub const CRATES_INDEX: &str = "https://index.crates.io";
 
 /// Where crates.io serves a release's `.crate`.
 pub const CRATES_DOWNLOADS: &str = "https://static.crates.io/crates";
+
+/// GitHub's REST API, where it publishes a repository's security
+/// advisories.
+pub const GITHUB_API: &str = "https://api.github.com";
+
+/// How many advisories the one page of GitHub's answer the watch reads
+/// holds at most: GitHub pages them by a cursor, and a hundred is far above
+/// any upstream's.
+const ADVISORIES_A_PAGE: usize = 100;
 
 /// How long one fetch of a page or a file may take.
 const FETCH: Duration = Duration::from_mins(3);
@@ -126,6 +135,30 @@ pub trait Upstreams {
     ///
     /// [`Unread`]: it did not answer.
     fn answers_at(&self, url: &str) -> Result<String, Unread>;
+
+    /// The security advisories GitHub publishes for the repository at
+    /// `url`, or `None` where it is none of GitHub's ([`on_github`]), the
+    /// one host whose advisories of a repository the watch reads.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: GitHub could not be asked, holds no such repository, or
+    /// did not answer in its form.
+    fn advisories(&self, url: &str) -> Result<Option<Vec<Advisory>>, Unread>;
+}
+
+/// The repository `url` names on GitHub, `owner/name`, where it names one:
+/// `https://github.com/owner/name`, with or without `.git` or a `/` after.
+#[must_use]
+pub fn on_github(url: &str) -> Option<String> {
+    let path = url
+        .strip_prefix("https://github.com/")?
+        .trim_end_matches('/');
+    let path = path.strip_suffix(".git").unwrap_or(path);
+    match path.split('/').collect::<Vec<_>>()[..] {
+        [owner, name] if !owner.is_empty() && !name.is_empty() => Some(format!("{owner}/{name}")),
+        _ => None,
+    }
 }
 
 /// Whether the file `path` of an upstream is one `units` takes: beneath a
@@ -320,6 +353,32 @@ impl Network {
 }
 
 impl Upstreams for Network {
+    fn advisories(&self, url: &str) -> Result<Option<Vec<Advisory>>, Unread> {
+        let Some(repository) = on_github(url) else {
+            return Ok(None);
+        };
+        let asked = format!(
+            "{GITHUB_API}/repos/{repository}/security-advisories?state=published\
+             &per_page={ADVISORIES_A_PAGE}"
+        );
+        let to = self.scratch("advisories");
+        if !Self::get(&asked, &to)? {
+            return Err(Unread::new(&asked, "GitHub holds no such repository"));
+        }
+        let bytes = std::fs::read(&to).map_err(unread_by(&asked))?;
+        let listed = feeds::advisories(&bytes).map_err(unread_by(&asked))?;
+        // A full page may have more after it, which one page does not say.
+        if listed.len() >= ADVISORIES_A_PAGE {
+            return Err(Unread::new(
+                &asked,
+                format!(
+                    "GitHub lists {ADVISORIES_A_PAGE} advisories of it or more, past the page read"
+                ),
+            ));
+        }
+        Ok(Some(listed))
+    }
+
     fn index(&self, name: &str) -> Result<Option<Vec<Entry>>, Unread> {
         let url = format!("{}/{}", self.index, index_path(name));
         let to = self.scratch(&format!("index-{name}"));
@@ -591,7 +650,7 @@ mod tests {
     use std::net::TcpListener;
     use std::path::Path;
 
-    use super::{Files, Network, Upstreams, clone_name, index_path, wanted};
+    use super::{Files, Network, Upstreams, clone_name, index_path, on_github, wanted};
     use crate::process::Program;
 
     /// A program run to its end in `directory`, its output.
@@ -975,5 +1034,33 @@ mod tests {
         assert!(wanted("lib/x/y.c", &units));
         assert!(!wanted("src/b.rs", &units));
         assert!(!wanted("src/a.rs.orig", &units));
+    }
+
+    /// Verifies: the Shell's block K1 (fish's advisories in the upstream
+    /// watch, roadmap M24.47). Technique: partition -- a repository's URL
+    /// on GitHub, with `.git` and a `/` after, and URLs that name none: a
+    /// user's page, a file in a repository, another host. Oracle:
+    /// specification -- GitHub's URL of a repository, `/owner/name`.
+    #[test]
+    fn a_repository_on_github_is_named_by_its_owner_and_name() {
+        for url in [
+            "https://github.com/fish-shell/fish-shell",
+            "https://github.com/fish-shell/fish-shell.git",
+            "https://github.com/fish-shell/fish-shell/",
+        ] {
+            assert_eq!(
+                on_github(url).as_deref(),
+                Some("fish-shell/fish-shell"),
+                "{url}"
+            );
+        }
+        for url in [
+            "https://github.com/fish-shell",
+            "https://github.com/fish-shell/fish-shell/blob/master/README.rst",
+            "https://gitlab.com/fish-shell/fish-shell",
+            "http://github.com/fish-shell/fish-shell",
+        ] {
+            assert_eq!(on_github(url), None, "{url}");
+        }
     }
 }

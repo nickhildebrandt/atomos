@@ -104,9 +104,9 @@ mod tests {
     use crate::validate;
 
     #[test]
-    #[serial]
     #[rustfmt::skip]
     fn plain() {
+        let _serial = serial();
         test_init();
         validate!(["string", "trim"], STATUS_CMD_ERROR, "");
         validate!(["string", "trim", ""], STATUS_CMD_ERROR, "\n");

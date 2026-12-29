@@ -750,8 +750,11 @@ crate	sourceview5	atomos-calculator,atomos-text-editor	-	a binding built on GLib
 crate	vte4	atomos-console	-	a binding built on GLib, which gives its dependents GLib's main context as `glib`: the desktop's crates and the bindings alone (§14, decision 0103)
 # §3: `nix`, a second wrapper of the system calls beside atomos-syscall
 # (decision 0200 rejected it), would let a crate start a program by safe
-# calls no row above refuses.
-crate	nix	-	-	a second wrapper of the system calls beside atomos-syscall, its exec family safe to call (§3, decision 0200)
+# calls no row above refuses -- but in the atomos Shell, GPL-2.0-only,
+# which can link no atomos-syscall (D-20261223-0532) and keeps fish's
+# safe calls by nix (the coordinator's ruling 5 of 2026-12-29, decision
+# 0441).
+crate	nix	atomos-aosh,atomos-aosh-common,atomos-aosh-tempfile,atomos-aosh-util	-	a second wrapper of the system calls beside atomos-syscall, its exec family safe to call: the atomos Shell's crates alone, which can link no atomos-syscall (§3, decision 0200; D-20261223-0532, decision 0441)
 # M22.74, the owner's decision of 2026-12-21: the Wayland protocols' code is
 # generated once, by `cargo xtask generate wayland`, into the files
 # atomos-wayland-protocols checks in -- never at build time by a macro, which
