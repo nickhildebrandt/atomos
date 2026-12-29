@@ -6,7 +6,7 @@
 //! application's object path, while the main context runs the app's side.
 //!
 //! An app's program started as the bus starts it for the shell's search
-//! ([`Service`]): a `GApplication` service, [`APP_SERVICE_OPTION`], the
+//! ([`Service`]): a `GApplication` service, [`APP_SERVICE`](atomos_arguments::APP_SERVICE), the
 //! option its unit runs it with once the session starts no app (decision
 //! 0239), on a session bus of its own; asked as the shell asks it, the
 //! windows it shows read from what GTK exports on that bus, and its end
@@ -21,7 +21,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
-use atomos_peer::unit::APP_SERVICE_OPTION;
+use atomos_arguments::APP_SERVICE_NAME;
 use atomos_testkit::bus::{Bus, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
 use gtk::gio;
@@ -233,7 +233,7 @@ pub struct Service {
 
 impl Service {
     /// The program at `program`, the app `identifier`'s, started with
-    /// [`APP_SERVICE_OPTION`] and nothing else on a session bus of its own,
+    /// [`APP_SERVICE`](atomos_arguments::APP_SERVICE) and nothing else on a session bus of its own,
     /// with the test's display, settings and the environment `prepared`
     /// adds; returned once it owns its name there, a start's bound at most.
     ///
@@ -246,7 +246,8 @@ impl Service {
         identifier: &str,
         prepared: impl FnOnce(&mut Command),
     ) -> Result<Self, Unserved> {
-        Self::started_with(program, &[APP_SERVICE_OPTION], identifier, prepared)
+        let option = format!("--{APP_SERVICE_NAME}");
+        Self::started_with(program, &[option.as_str()], identifier, prepared)
     }
 
     /// The program started with `arguments`, as [`Service::started`]: for
