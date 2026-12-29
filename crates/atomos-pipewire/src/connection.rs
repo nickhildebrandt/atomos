@@ -17,6 +17,20 @@
 //! and waits for its `Done`: everything before it is done then, and
 //! whatever the daemon refused of it has been said.
 //!
+//! **Or none waited for at all.** A program whose own loop must never be
+//! held -- a session's settings service on its `poll(2)`, a window on its
+//! main loop -- starts the connection without waiting
+//! ([`Connection::start`]) and posts its calls ([`Connection::post_bind`],
+//! [`Connection::post_enum_params`], [`Connection::post_set_param`],
+//! [`Connection::post_set_metadata`], [`Connection::post_sync`]): each is
+//! written as far as the socket takes it, the rest queued
+//! ([`Connection::wants_write`], [`Connection::flush`]), and what the daemon
+//! answers comes as events through [`Connection::receive`] with no time to
+//! wait -- a posted sync's `Done` among them, which says that everything
+//! posted before it is done. The queue is bounded ([`MOST_QUEUED`]): a
+//! daemon that reads nothing while that much waits is said
+//! ([`Error::Backlog`]), not followed without end.
+//!
 //! **Nothing that arrives is lost unsaid.** What the daemon sends while a
 //! call waits -- a global added or removed, an object's information -- is
 //! taken into the registry's view and kept, in order, for
@@ -83,6 +97,15 @@ const CHUNK: usize = 32 * 1024;
 /// this waiting is a daemon that lost count, and is not let fill the
 /// process's table of descriptors.
 pub const MOST_DESCRIPTORS: usize = 64;
+
+/// The most messages [`Connection::receive`] reads past its deadline in
+/// one call, of those the connection answers or passes over itself.
+pub const MOST_PAST: usize = 64;
+
+/// The most bytes of posted calls that may wait for the socket to take
+/// them: a mebibyte, some thousands of the calls a program posts, so that
+/// only a daemon that stopped reading fills it.
+pub const MOST_QUEUED: usize = 1024 * 1024;
 
 /// How many entries of a client's permissions one `GetPermissions` asks
 /// for: the daemon's client library reads at most 4,096 from one event
@@ -184,6 +207,10 @@ pub enum Error {
         /// The factory's name.
         factory: Text,
     },
+    /// More posted calls wait for the socket than [`MOST_QUEUED`]: a daemon
+    /// that reads nothing. Nothing of the call was queued.
+    #[error("the daemon has read nothing of the {0} bytes waiting for it")]
+    Backlog(usize),
     /// The proxy the call was made through is gone: let go of, or its
     /// object gone and its id given back by the daemon -- and perhaps
     /// given out again since, to another proxy, which the call is not
@@ -289,6 +316,10 @@ pub struct Connection {
     told: u64,
     /// What came and was not yet handed on.
     pending: VecDeque<Event>,
+    /// What posted calls wrote that the socket has not taken yet.
+    queued: Vec<u8>,
+    /// The sequences of the posted syncs whose `Done` has not come.
+    posted: BTreeSet<i32>,
 }
 
 impl Connection {
@@ -312,12 +343,7 @@ impl Connection {
         within: Duration,
     ) -> Result<Self, Error> {
         let deadline = Deadline::after(within);
-        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
-            return Err(Error::Name(name.to_owned()));
-        }
-        let address =
-            SocketAddrUnix::new(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
-                .map_err(|_| Error::Name(name.to_owned()))?;
+        let address = address(directory, name)?;
         let socket = connected(&address, deadline).map_err(Error::Connect)?;
         Self::greeted(socket, properties, deadline)
     }
@@ -361,6 +387,37 @@ impl Connection {
         Ok(connection)
     }
 
+    /// A connection to the daemon's socket `name` in the directory
+    /// `directory` holds open, as [`Connection::open`] makes one, but
+    /// waited for in nothing: the greeting, `properties` and the request
+    /// for the registry posted, and a sync after them, whose sequence is
+    /// given back -- its `Done`, received as [`Event::Done`], says that
+    /// the registry is read whole.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Name`] for a name that is none, [`Error::Connect`] where
+    /// the socket is not there, refuses, or has its queue of connections
+    /// full (`EAGAIN`, not waited out), and what failed otherwise.
+    pub fn start(
+        directory: BorrowedFd<'_>,
+        name: &str,
+        properties: &Properties,
+    ) -> Result<(Self, i32), Error> {
+        let address = address(directory, name)?;
+        let socket =
+            connected(&address, Deadline::after(Duration::ZERO)).map_err(Error::Connect)?;
+        let mut connection = Self::of(socket);
+        connection.post_core(&CoreMethod::Hello)?;
+        let sequence = connection.next_sequence();
+        connection.post(
+            ClientMethod::UpdateProperties(properties.clone()).message(protocol::CLIENT, sequence),
+        )?;
+        connection.post_core(&CoreMethod::GetRegistry { new_id: REGISTRY })?;
+        let synced = connection.post_sync()?;
+        Ok((connection, synced))
+    }
+
     /// A connection on `socket`, connected and not blocking, before
     /// anything was sent or came on it.
     fn of(socket: OwnedFd) -> Self {
@@ -385,6 +442,8 @@ impl Connection {
             generation: 0,
             told: 0,
             pending: VecDeque::new(),
+            queued: Vec::new(),
+            posted: BTreeSet::new(),
         }
     }
 
@@ -413,7 +472,15 @@ impl Connection {
     /// received: a program that never receives keeps all of it.
     #[must_use]
     pub fn pending(&self) -> bool {
-        !self.pending.is_empty()
+        !self.pending.is_empty() || self.framed_waiting()
+    }
+
+    /// Whether a whole message came and waits to be read: the socket no
+    /// longer says so once its bytes were taken in.
+    fn framed_waiting(&self) -> bool {
+        !self.broken
+            && Header::of(&self.incoming)
+                .is_some_and(|header| self.incoming.len() >= header.length())
     }
 
     /// Everything sent before done by the daemon, within `within`: what it
@@ -436,13 +503,25 @@ impl Connection {
     /// [`Error`] for what failed.
     pub fn receive(&mut self, within: Duration) -> Result<Option<Event>, Error> {
         let deadline = Deadline::after(within);
+        // Past the deadline, what the connection answers or passes over
+        // itself is read [`MOST_PAST`] messages at most: a daemon that
+        // never stops sending them holds the caller no longer than that,
+        // and the rest waits, as `pending` or the socket says.
+        let mut past = 0;
         loop {
             if let Some(event) = self.pending.pop_front() {
                 return Ok(Some(event));
             }
-            match self.next(deadline)? {
+            if deadline.passed() {
+                if past >= MOST_PAST {
+                    return Ok(None);
+                }
+                past += 1;
+            }
+            match self.next_once(deadline)? {
                 Some((_, event)) => self.keep(event),
-                None => return Ok(None),
+                None if deadline.passed() && !self.framed_waiting() => return Ok(None),
+                None => {}
             }
         }
     }
@@ -472,16 +551,7 @@ impl Connection {
     /// where the daemon refused it, and [`Error::Gone`] where the proxy
     /// went before the bind was done.
     pub fn bind_object(&mut self, global: u32, within: Duration) -> Result<Proxy, Error> {
-        let interface = self
-            .registry
-            .get(global)
-            .ok_or(Error::Unseen(global))?
-            .interface()
-            .filter(|interface| OBJECTS.contains(interface))
-            .ok_or(Error::Interface {
-                global,
-                interface: "node, link, port, device, factory or metadata",
-            })?;
+        let interface = self.bindable(global)?;
         let (id, serial) = self.bind(global, interface, Deadline::after(within))?;
         Ok(Proxy {
             id,
@@ -881,6 +951,209 @@ impl Connection {
         Ok(())
     }
 
+    /// Whether posted calls wait for the socket to take them: a program
+    /// waits for the connection's descriptor to be writable, too, while
+    /// this holds, and then [`Connection::flush`]es it.
+    #[must_use]
+    pub fn wants_write(&self) -> bool {
+        !self.queued.is_empty()
+    }
+
+    /// What posted calls wrote, written as far as the socket takes it now.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Closed`] where the daemon went, and the socket's error.
+    pub fn flush(&mut self) -> Result<(), Error> {
+        self.whole()?;
+        while !self.queued.is_empty() {
+            match retry_on_intr(|| {
+                atomos_syscall::net::sendmsg(
+                    &self.socket,
+                    &self.queued,
+                    &[],
+                    SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+                )
+            }) {
+                Ok(count) => {
+                    self.queued.drain(..count);
+                }
+                Err(Errno::AGAIN) => return Ok(()),
+                Err(error) => {
+                    // A part of a message may have gone: the framing is lost.
+                    self.broken = true;
+                    if peer_closed(error) {
+                        return Err(Error::Closed);
+                    }
+                    return Err(Error::Socket(error));
+                }
+            }
+        }
+        Ok(())
+    }
+
+    /// A sync posted: its sequence, whose `Done` ([`Event::Done`] of the
+    /// core) [`Connection::receive`] hands on once everything posted before
+    /// it is done.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Backlog`] where the daemon reads nothing, and what failed.
+    pub fn post_sync(&mut self) -> Result<i32, Error> {
+        let sequence = self.syncs;
+        self.syncs = self.syncs.wrapping_add(1);
+        self.post_core(&CoreMethod::Sync { sequence })?;
+        self.posted.insert(sequence);
+        Ok(sequence)
+    }
+
+    /// The node, port, device or metadata object of the global `global`
+    /// bound as [`Connection::bind_object`] binds it, posted: its
+    /// information comes as events, and the daemon's refusal -- the
+    /// global gone meanwhile -- as an [`Event::Error`] of the proxy, after
+    /// which a call through it ends as [`Error::Gone`].
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::bind_object`]'s before anything is sent, and
+    /// [`Error::Backlog`].
+    pub fn post_bind(&mut self, global: u32) -> Result<Proxy, Error> {
+        let interface = self.bindable(global)?;
+        let (id, serial) = self.allocated(interface, global);
+        let sequence = self.next_sequence();
+        if let Err(error) = self.post(protocol::bind(REGISTRY, sequence, global, interface, id)) {
+            self.proxies.remove(&id);
+            return Err(error);
+        }
+        Ok(Proxy {
+            id,
+            global,
+            serial,
+            interface,
+        })
+    }
+
+    /// The values of the parameter `id` of the node, port or device of
+    /// `proxy` asked for, posted: the sequence their [`Event::Param`]s
+    /// carry. A sync posted after it ends them.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::enum_params`]'s before anything is sent, and
+    /// [`Error::Backlog`].
+    pub fn post_enum_params(&mut self, proxy: &Proxy, id: u32) -> Result<i32, Error> {
+        self.proxied(
+            proxy,
+            &[Interface::Node, Interface::Port, Interface::Device],
+            "node, port or device",
+        )?;
+        let sent = self.next_sequence();
+        let asked = (ASYNC | (sent & (ASYNC - 1))).cast_signed();
+        self.post(
+            ObjectMethod::EnumParams {
+                sequence: asked,
+                id,
+                index: 0,
+                count: 0,
+                filter: None,
+            }
+            .message(proxy.id, sent),
+        )?;
+        Ok(asked)
+    }
+
+    /// The parameter `id` of the node or device of `proxy` set to `param`,
+    /// posted: the message's sequence, which the daemon's refusal names.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::set_param`]'s before anything is sent, and
+    /// [`Error::Backlog`].
+    pub fn post_set_param(&mut self, proxy: &Proxy, id: u32, param: &Value) -> Result<i32, Error> {
+        self.proxied(
+            proxy,
+            &[Interface::Node, Interface::Device],
+            "node or device",
+        )?;
+        let sent = self.next_sequence();
+        self.post(
+            ObjectMethod::SetParam {
+                id,
+                flags: 0,
+                param: param.clone(),
+            }
+            .message(proxy.id, sent),
+        )?;
+        Ok(sent.cast_signed())
+    }
+
+    /// The key `key` of the global `subject` set in the metadata object of
+    /// `proxy` as [`Connection::set_metadata`] sets it, posted: the
+    /// message's sequence, which the daemon's refusal names.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::set_metadata`]'s before anything is sent, and
+    /// [`Error::Backlog`].
+    pub fn post_set_metadata(
+        &mut self,
+        proxy: &Proxy,
+        subject: u32,
+        key: &Text,
+        value: Option<(&Text, &Text)>,
+    ) -> Result<i32, Error> {
+        self.proxied(proxy, &[Interface::Metadata], "metadata")?;
+        let sent = self.next_sequence();
+        let message = MetadataMethod::SetProperty {
+            subject,
+            key: key.clone(),
+            kind: value.map(|(kind, _)| kind.clone()),
+            value: value.map(|(_, value)| value.clone()),
+        }
+        .message(proxy.id, sent);
+        self.post(message)?;
+        Ok(sent.cast_signed())
+    }
+
+    /// The proxy let go of as [`Connection::release`] lets go of it,
+    /// posted.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Backlog`] where the daemon reads nothing, and what failed.
+    pub fn post_release(&mut self, proxy: impl Into<Released>) -> Result<(), Error> {
+        let Released { id, serial } = proxy.into();
+        if !self.forget(id, serial) {
+            return Ok(());
+        }
+        self.post_core(&CoreMethod::Destroy { id })
+    }
+
+    /// `method` posted to the core.
+    fn post_core(&mut self, method: &CoreMethod) -> Result<(), Error> {
+        let sequence = self.next_sequence();
+        self.post(method.message(sequence))
+    }
+
+    /// `message` queued behind what waits, with the registry's generation
+    /// in its footer where the daemon was not told it yet, and written as
+    /// far as the socket takes it.
+    fn post(&mut self, mut message: Message) -> Result<(), Error> {
+        self.whole()?;
+        if self.generation != self.told {
+            message.footer = Footer {
+                generation: Some(self.generation),
+            };
+        }
+        let bytes = message.encode()?;
+        if self.queued.len() + bytes.len() > MOST_QUEUED {
+            return Err(Error::Backlog(self.queued.len()));
+        }
+        self.queued.extend_from_slice(&bytes);
+        self.told = self.generation;
+        self.flush()
+    }
+
     /// Whether the proxy `client` is a handle of is still the one bound.
     ///
     /// # Errors
@@ -953,6 +1226,25 @@ impl Connection {
             return Ok((id, serial));
         }
         Err(Error::Gone { global })
+    }
+
+    /// The interface of the global `global`, where it is one
+    /// [`Connection::bind_object`] binds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unseen`] for a global the client does not see, and
+    /// [`Error::Interface`] for one of no such interface.
+    fn bindable(&self, global: u32) -> Result<Interface, Error> {
+        self.registry
+            .get(global)
+            .ok_or(Error::Unseen(global))?
+            .interface()
+            .filter(|interface| OBJECTS.contains(interface))
+            .ok_or(Error::Interface {
+                global,
+                interface: "node, link, port, device, factory or metadata",
+            })
     }
 
     /// A proxy's id, the lowest neither bound nor waiting for the daemon to
@@ -1037,8 +1329,13 @@ impl Connection {
     /// caller: what only the connection's own calls wait for -- a sync's
     /// end, an answer no call asked for -- let go.
     fn keep(&mut self, event: Event) {
-        if !matches!(event, Event::Done { .. } | Event::Permissions { .. }) {
-            self.pending.push_back(event);
+        match event {
+            Event::Done {
+                id: protocol::CORE,
+                sequence,
+            } if self.posted.remove(&sequence) => self.pending.push_back(event),
+            Event::Done { .. } | Event::Permissions { .. } => {}
+            event => self.pending.push_back(event),
         }
     }
 
@@ -1051,7 +1348,9 @@ impl Connection {
             if let Some(event) = self.next_once(deadline)? {
                 return Ok(Some(event));
             }
-            if deadline.passed() {
+            // What came whole is read even at the deadline: the socket
+            // no longer wakes a wait for it.
+            if deadline.passed() && !self.framed_waiting() {
                 return Ok(None);
             }
         }
@@ -1119,7 +1418,9 @@ impl Connection {
         };
         match event {
             Event::Ping { id, sequence } => {
-                self.send_core(&CoreMethod::Pong { id, sequence }, deadline)?;
+                // Queued, not waited for: a receive given no time to wait
+                // answers it all the same.
+                self.post_core(&CoreMethod::Pong { id, sequence })?;
             }
             Event::RemoveId(id) => {
                 self.released.remove(&id);
@@ -1272,6 +1573,13 @@ impl Connection {
     /// generation in its footer where the daemon was not told it yet.
     fn send(&mut self, mut message: Message, deadline: Deadline) -> Result<(), Error> {
         self.whole()?;
+        // What posted calls queued goes first, in order.
+        while self.wants_write() {
+            self.flush()?;
+            if self.wants_write() && !ready(&self.socket, PollFlags::OUT, deadline)? {
+                return Err(Error::TimedOut(deadline.within));
+            }
+        }
         if self.generation != self.told {
             message.footer = Footer {
                 generation: Some(self.generation),
@@ -1447,6 +1755,21 @@ impl Deadline {
     }
 }
 
+/// The address of the socket `name` in the directory `directory` holds
+/// open, reached through it (`/proc/self/fd/N/<name>`).
+///
+/// # Errors
+///
+/// [`Error::Name`] for a name that is no one name in a directory, or one
+/// longer than an address holds.
+fn address(directory: BorrowedFd<'_>, name: &str) -> Result<SocketAddrUnix, Error> {
+    if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+        return Err(Error::Name(name.to_owned()));
+    }
+    SocketAddrUnix::new(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
+        .map_err(|_| Error::Name(name.to_owned()))
+}
+
 /// Whether `socket` became ready for `flags` before `deadline`.
 fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
     let timeout = Timespec::from(deadline.left());
@@ -1529,6 +1852,19 @@ mod tests {
             matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
             "{failed:?}"
         );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-16. Technique: fault-injection. Oracle:
+    /// observation.
+    #[test]
+    fn a_posted_call_the_kernel_refuses_fails_as_the_socket_s_error_and_breaks_it() {
+        let mut connection = on_a_file();
+        let failed = connection.post_sync();
+        assert!(
+            matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
+            "{failed:?}"
+        );
+        assert!(matches!(connection.flush(), Err(Error::Broken)));
     }
 
     /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.

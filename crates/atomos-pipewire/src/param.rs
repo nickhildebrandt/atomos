@@ -35,6 +35,8 @@ const PROP_VOLUME: u32 = 0x1_0003;
 const PROP_MUTE: u32 = 0x1_0004;
 /// `SPA_PROP_channelVolumes`.
 const PROP_CHANNEL_VOLUMES: u32 = 0x1_0008;
+/// `SPA_PROP_channelMap`.
+const PROP_CHANNEL_MAP: u32 = 0x1_000b;
 
 /// Why a value is not the parameter it was read as.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -122,6 +124,9 @@ pub struct Props {
     pub mute: Option<bool>,
     /// Each channel's volume, linear.
     pub channel_volumes: Option<Vec<f32>>,
+    /// Each channel's position (`enum spa_audio_channel`), in the order of
+    /// its volumes.
+    pub channel_map: Option<Vec<u32>>,
 }
 
 impl Props {
@@ -140,6 +145,12 @@ impl Props {
             properties.push(property(
                 PROP_CHANNEL_VOLUMES,
                 Value::Array(Elements::Float(volumes.clone())),
+            ));
+        }
+        if let Some(map) = &self.channel_map {
+            properties.push(property(
+                PROP_CHANNEL_MAP,
+                Value::Array(Elements::Id(map.clone())),
             ));
         }
         object(OBJECT_PROPS, ParamId::Props, properties)
@@ -167,6 +178,11 @@ impl Props {
                 Value::Array(Elements::None) => Some(Vec::new()),
                 _ => None,
             })?,
+            channel_map: keys.optional(PROP_CHANNEL_MAP, |value| match value {
+                Value::Array(Elements::Id(map)) => Some(map.clone()),
+                Value::Array(Elements::None) => Some(Vec::new()),
+                _ => None,
+            })?,
         })
     }
 }
@@ -184,6 +200,9 @@ pub struct Profile {
     pub priority: Option<i32>,
     /// Whether it can be used.
     pub available: Availability,
+    /// The classes of the nodes it makes, each with how many
+    /// (`Audio/Sink`, 1): what a person reads as its outputs and inputs.
+    pub classes: Vec<(Text, i32)>,
 }
 
 impl Profile {
@@ -203,6 +222,7 @@ impl Profile {
             available: keys
                 .optional(5, id)?
                 .map_or(Availability::Unknown, Availability::of),
+            classes: keys.optional(7, classes)?.unwrap_or_default(),
         })
     }
 
@@ -292,6 +312,24 @@ impl Route {
                 property(1, Value::Int(index)),
                 property(3, Value::Int(device)),
                 property(10, props.value()),
+                property(13, Value::Bool(save)),
+            ],
+        )
+    }
+
+    /// The parameter `Route` that makes the route of `index` active on the
+    /// profile's device `device`, its volumes left as the device keeps
+    /// them for it, kept as the person's choice where `save` -- a port
+    /// chosen, as PipeWire's `PulseAudio` server writes it
+    /// (`set_card_port`).
+    #[must_use]
+    pub fn switched(index: i32, device: i32, save: bool) -> Value {
+        object(
+            OBJECT_ROUTE,
+            ParamId::Route,
+            vec![
+                property(1, Value::Int(index)),
+                property(3, Value::Int(device)),
                 property(13, Value::Bool(save)),
             ],
         )
@@ -475,6 +513,29 @@ fn text(value: &Value) -> Option<Text> {
     }
 }
 
+/// A profile's classes (`SPA_PARAM_PROFILE_classes`): a struct of their
+/// count, then of a struct for each -- its class and how many nodes of it,
+/// and what follows of it, which is passed over -- as ACP writes it
+/// (`alsa-acp-device.c`). An entry not of that form is passed over, as
+/// PipeWire's `PulseAudio` server passes it over (`collect.c`).
+fn classes(value: &Value) -> Option<Vec<(Text, i32)>> {
+    let Value::Struct(entries) = value else {
+        return None;
+    };
+    Some(
+        entries
+            .iter()
+            .filter_map(|entry| match entry {
+                Value::Struct(fields) => match fields.as_slice() {
+                    [Value::String(class), Value::Int(count), ..] => Some((class.clone(), *count)),
+                    _ => None,
+                },
+                _ => None,
+            })
+            .collect(),
+    )
+}
+
 /// An array of `Int`s, or one SPA wrote of none.
 fn ints(value: &Value) -> Option<Vec<i32>> {
     match value {
@@ -572,7 +633,19 @@ mod tests {
                 property(4, Value::Int(6500)),
                 property(5, Value::Id(available)),
                 property(6, Value::Struct(vec![Value::Int(0)])),
-                property(7, Value::Struct(vec![Value::Int(0)])),
+                property(
+                    7,
+                    Value::Struct(vec![
+                        Value::Int(1),
+                        Value::Struct(vec![
+                            Value::String(text("Audio/Sink")),
+                            Value::Int(1),
+                            Value::String(text("card.profile.devices")),
+                            Value::Array(Elements::Int(vec![0])),
+                        ]),
+                        Value::Struct(vec![Value::Int(7)]),
+                    ]),
+                ),
             ],
         )
     }
@@ -636,6 +709,7 @@ mod tests {
                 description: Some(text("Analog Stereo Output")),
                 priority: Some(6500),
                 available: Availability::Yes,
+                classes: vec![(text("Audio/Sink"), 1)],
             })
         );
         let availability = |number| Profile::of(&enumerated_profile(number)).map(|p| p.available);
@@ -651,8 +725,15 @@ mod tests {
                 description: None,
                 priority: None,
                 available: Availability::Unknown,
+                classes: Vec::new(),
             })
         );
+        let unclassed = object(
+            0x4_0007,
+            9,
+            vec![property(1, Value::Int(0)), property(7, Value::Int(1))],
+        );
+        assert_eq!(Profile::of(&unclassed), Err(Error::Type(7)));
     }
 
     /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
@@ -725,6 +806,7 @@ mod tests {
                     volume: None,
                     mute: Some(false),
                     channel_volumes: Some(vec![0.5, 0.5]),
+                    channel_map: None,
                 }),
             })
         );
@@ -784,6 +866,23 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-PIPEWIRE-18. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_port_switched_is_written_as_pipewire_s_pulseaudio_server_writes_it() {
+        assert_eq!(
+            Route::switched(1, 0, true),
+            object(
+                0x4_0009,
+                13,
+                vec![
+                    property(1, Value::Int(1)),
+                    property(3, Value::Int(0)),
+                    property(13, Value::Bool(true)),
+                ]
+            )
+        );
+    }
+
     /// Verifies: REQ-PIPEWIRE-13. Technique: partition. Oracle: specification.
     #[test]
     fn a_route_chosen_is_written_as_spa_s_builder_writes_it() {
@@ -816,6 +915,7 @@ mod tests {
             volume: Some(0.25),
             mute: Some(true),
             channel_volumes: Some(vec![0.5, 1.0]),
+            channel_map: Some(vec![3, 4]),
         };
         assert_eq!(
             every.value(),
@@ -826,6 +926,7 @@ mod tests {
                     property(0x1_0003, Value::Float(0.25)),
                     property(0x1_0004, Value::Bool(true)),
                     property(0x1_0008, Value::Array(Elements::Float(vec![0.5, 1.0]))),
+                    property(0x1_000b, Value::Array(Elements::Id(vec![3, 4]))),
                 ]
             )
         );
@@ -833,16 +934,20 @@ mod tests {
         let none = object(
             0x4_0002,
             2,
-            vec![property(0x1_0008, Value::Array(Elements::None))],
+            vec![
+                property(0x1_0008, Value::Array(Elements::None)),
+                property(0x1_000b, Value::Array(Elements::None)),
+            ],
         );
         assert_eq!(
-            Props::of(&none).map(|props| props.channel_volumes),
-            Ok(Some(Vec::new()))
+            Props::of(&none).map(|props| (props.channel_volumes, props.channel_map)),
+            Ok((Some(Vec::new()), Some(Vec::new())))
         );
         for (key, wrong) in [
             (0x1_0003, Value::Double(0.5)),
             (0x1_0004, Value::Int(1)),
             (0x1_0008, Value::Array(Elements::Double(vec![0.5]))),
+            (0x1_000b, Value::Array(Elements::Int(vec![3]))),
         ] {
             assert_eq!(
                 Props::of(&object(0x4_0002, 2, vec![property(key, wrong)])),
@@ -928,8 +1033,9 @@ mod tests {
             volume in proptest::option::of(any::<f32>().prop_filter("a number", |v| !v.is_nan())),
             mute in proptest::option::of(any::<bool>()),
             channels in proptest::option::of(proptest::collection::vec(atomos_testkit::floats::within(0.0_f32..=4.0), 1..8)),
+            map in proptest::option::of(proptest::collection::vec(any::<u32>(), 1..8)),
         ) {
-            let props = Props { volume, mute, channel_volumes: channels };
+            let props = Props { volume, mute, channel_volumes: channels, channel_map: map };
             let encoded = props.value().encode().expect("written");
             let read = crate::pod::read(&encoded).expect("read");
             prop_assert_eq!(Props::of(&read), Ok(props));
