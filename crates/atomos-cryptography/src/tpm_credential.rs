@@ -232,12 +232,18 @@ fn bits_of(bytes: usize) -> u16 {
 
 /// HMAC of `parts`, one after the other, under `key`, over `hash`: the
 /// crate's one MAC ([`crate::mac::Key::over`]), over the digest TPM 2.0
-/// fixes -- the name algorithm's. The parts are counters, labels, Names
-/// and ciphertext, nothing secret; the key is held by OpenSSL alone.
+/// fixes -- the name algorithm's, so its length is known at run time
+/// alone. The parts are counters, labels, Names and ciphertext, nothing
+/// secret, fed one by one; the key is held by OpenSSL alone.
 fn hmac(hash: Sha2, key: &[u8], parts: &[&[u8]]) -> Result<Vec<u8>, Refused> {
-    crate::mac::Key::over(hash, key)
-        .and_then(|key| key.sign(&parts.concat()))
-        .map_err(|refused| refused.why)
+    let key = crate::mac::Key::over(hash, key)?;
+    let mut message = key.message()?;
+    for part in parts {
+        message.update(part)?;
+    }
+    let mut made = vec![0; key.length()];
+    message.finish_into(&mut made)?;
+    Ok(made)
 }
 
 /// `KDFa` (TPM 2.0 Part 1, §11.4.10.2; SP 800-108's KDF in counter mode over

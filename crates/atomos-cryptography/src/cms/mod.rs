@@ -235,12 +235,7 @@ fn digest_arcs(digest: Digest) -> &'static Arcs {
 
 /// The digest of `bytes` by `digest`.
 fn digest_of(digest: Digest, bytes: &[u8]) -> Vec<u8> {
-    match digest {
-        Digest::Sha256 => crate::digest::Sha2::Sha256,
-        Digest::Sha384 => crate::digest::Sha2::Sha384,
-        Digest::Sha512 => crate::digest::Sha2::Sha512,
-    }
-    .of(crate::digest::SignatureFormat::Cms, bytes)
+    digest.sha2().of(crate::digest::SignatureFormat::Cms, bytes)
 }
 
 /// The object identifier a `SignerInfo` written here names `algorithm` by.

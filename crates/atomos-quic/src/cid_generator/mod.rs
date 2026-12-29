@@ -12,7 +12,7 @@
 
 use std::sync::Arc;
 
-use atomos_cryptography::{mac, random, secret};
+use atomos_cryptography::{mac, random};
 
 use crate::Duration;
 use crate::shared::ConnectionId;
@@ -79,28 +79,25 @@ impl ConnectionIdGenerator {
     /// A new ID.
     pub(crate) fn generate_cid(&self) -> Result<ConnectionId, Unmade> {
         let nonce = random::public_array::<NONCE>()?;
-        let mac = self.key.sign(&nonce)?;
+        let tag: [u8; TAG] = self.key.sign_truncated(&nonce)?;
         let mut id = [0; LENGTH];
         let (front, back) = id.split_at_mut(NONCE);
         front.copy_from_slice(&nonce);
-        for (slot, byte) in back.iter_mut().zip(&mac) {
-            *slot = *byte;
-        }
+        back.copy_from_slice(&tag);
         Ok(ConnectionId::new(&id))
     }
 
-    /// Whether `id` is one this endpoint issued, its MAC compared in
-    /// constant time.
+    /// Whether `id` is one this endpoint issued: its tag the first
+    /// [`TAG`] bytes of its nonce's MAC, compared in constant time. An ID
+    /// of another length is refused before any MAC is made.
     pub(crate) fn validate(&self, id: &ConnectionId) -> Result<(), InvalidCid> {
         let (nonce, tag) = id.split_at_checked(NONCE).ok_or(InvalidCid)?;
         if tag.len() != TAG {
             return Err(InvalidCid);
         }
-        let mac = self.key.sign(nonce).map_err(|_| InvalidCid)?;
-        if mac.len() >= TAG && secret::equal(&mac[..TAG], tag) {
-            Ok(())
-        } else {
-            Err(InvalidCid)
+        match self.key.verify_truncated::<TAG>(nonce, tag) {
+            Ok(true) => Ok(()),
+            Ok(false) | Err(_) => Err(InvalidCid),
         }
     }
 
