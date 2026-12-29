@@ -178,3 +178,29 @@ address cannot carry its zone).
   router's uplink shared with a provider's other customers among them --
   is the local network, and whether the shared space `100.64.0.0/10` is
   admitted only on-link; `LOCAL_NETWORK` is the one place either changes.
+
+  > **Amended 2026-12-29** (block onlinkadmission): **not built, and not
+  > to be.** The owner's decisions after R40-10 take its subject away:
+  > printers are not searched for, the configuration names each
+  > (D-20261224-1340-2); network scanners belong to the print service
+  > (D-20261224-1347); a machine bound to a print service prints over it,
+  > elsewhere by USB alone (D-20261224-1431). So no device a browse found
+  > is admitted anywhere, on-link or not, and no service's wall follows
+  > the on-link networks: the browse, its admission and the scan
+  > service's local reach go (brief 01-discoveryremoval), and the print
+  > service's reach is the configured devices' addresses exactly (brief
+  > 01-printdevices). What stays of it is the rule of the machine's
+  > on-link networks itself, which the apps' local network needs (roadmap
+  > M22.157; the coordinator's ruling of 2026-12-27, coretech-r4 N3-2):
+  > built once, in `atomos-netlink` (`on_link::prefixes`,
+  > `KernelLink::is_tunnel`, REQ-NETLINK-33), with the one follower of the
+  > kernel's announcements (`Observed::follow`, REQ-NETLINK-34), and fed
+  > by each reader's own route netlink socket. Its reader leaves out by
+  > name the links its configuration gives another role -- a router's
+  > uplink, a bridge hosted for others --, and IPv6's link-local networks
+  > are said with their link. The coordinator confirmed the drop in its
+  > note of 2026-12-29 on the block's review: the print service reaches
+  > its configured addresses exactly and needs no wall of its own, and
+  > the apps' local network (brief 47-appnetwork1) is the reader the rule
+  > is built for before it has one.
+  > `LOCAL_NETWORK` is unchanged.
