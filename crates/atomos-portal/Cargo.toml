@@ -47,6 +47,10 @@ atomos-namespace = { workspace = true }
 atomos-palette = { workspace = true }
 # Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
 atomos-peer = { workspace = true }
+# The window's controls every app is told, and the way the session's
+# language is written, by the one definition the apps' tests hold
+# (D-20261223-0742, §5d rule 4).
+atomos-portal-interface = { workspace = true }
 # The kernel: a descriptor's flags and status, the trash's directories,
 # and a name moved without replacing (decision 0125).
 atomos-syscall = { workspace = true }
