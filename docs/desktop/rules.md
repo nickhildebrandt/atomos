@@ -1262,7 +1262,7 @@ size and state is no setting there at all: the compositor keeps it
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §7; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | in force | localisation | major | test: partition, fault-injection |
+  | CONTRIBUTING §7; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | in force | localisation | major | test: scenario |
 
 ## 10. Stylesheets and icons
 
