@@ -1310,7 +1310,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         return Ok(failed);
     }
     let units = narrowed(scoped(every.units, &scope, say), programs.as_deref())?;
-    let today = crate::verdict::today();
+    let today = crate::clock::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
     // The rows asked are taken as asked; otherwise those least run first.
