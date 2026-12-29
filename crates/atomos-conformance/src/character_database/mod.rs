@@ -789,6 +789,17 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "xtask",
+            unreached: Some(crate::classes::PAGE),
+        },
+        // East Asian Width's word in the Unicode Character Database's file.
+        crate::Spelling {
+            text: "wide",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

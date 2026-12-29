@@ -53,6 +53,7 @@ mod catalogue;
 mod change;
 pub mod character_database;
 mod checksums;
+mod classes;
 mod closure;
 pub mod commits;
 pub mod coverage;
@@ -77,7 +78,6 @@ mod float_ranges;
 mod form;
 pub mod formats;
 pub mod generated;
-mod generated_code;
 mod gtk;
 mod hardening;
 mod helpers;
@@ -153,6 +153,7 @@ pub use change::{
     CHANGE_RULES, Change, ChangeRule, Compared, History, Judged, Pair, Step, change_places,
     check_history, compared_places,
 };
+pub use classes::{TABLE_MARK as RULE_TABLE_MARK, table as rule_table};
 pub use day::Day;
 pub use markers::holds_a_marker;
 pub use unsafety::exception_crates;
@@ -384,22 +385,34 @@ impl Case {
 }
 
 /// What kind of check a rule is (decision 0279's classes, measurement
-/// 0182's classification): the five a check may be. A scan for a
-/// forbidden text, or a guard against one incident's symptom, is no class
-/// a rule can declare.
+/// 0182's classification): the five a check is admitted as, and the two
+/// that are debts. A rule's class is said by what it tests, never by its
+/// word alone (decision 0412 point 10, CONTRIBUTING §7a rule 19): a
+/// construction names what it tests ([`Construction`]), which the
+/// registry's rule finds in the tree (C-RULES-2); a rule that reads a
+/// literal text names it ([`Rule::spellings`]), which the registry's test
+/// finds by renaming it in the rule's cases; and a debt is a row of
+/// `ci/rule-debts.tsv`, with its day and the roadmap row that ends it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub enum Class {
     /// It states what the thing is, against an oracle: a table matched to
     /// the tree, a property over every input.
     Positive,
-    /// It tests the construction that makes the wrong state impossible.
-    Construction,
+    /// It tests the construction that makes the wrong state impossible,
+    /// each named: never none.
+    Construction(&'static [Construction]),
     /// It is a property over the inventory of the tests.
     TestRegistry,
     /// It holds a measured quantity to a bound.
     Budget,
     /// It holds an absence that is the security property itself.
     Security,
+    /// A debt (R): it scans for a literal text that a construction would
+    /// reach -- at least one of its [`Rule::spellings`] is no construction's
+    /// out of reach.
+    Scan,
+    /// A debt (H): it holds one incident's symptom, or a former name.
+    Historical,
 }
 
 impl Class {
@@ -408,12 +421,57 @@ impl Class {
     pub fn letter(self) -> char {
         match self {
             Self::Positive => 'P',
-            Self::Construction => 'C',
+            Self::Construction(_) => 'C',
             Self::TestRegistry => 'T',
             Self::Budget => 'B',
             Self::Security => 'S',
+            Self::Scan => 'R',
+            Self::Historical => 'H',
         }
     }
+
+    /// Whether the class is a debt (decision 0279 §2): a rule of it stands
+    /// only as a row of `ci/rule-debts.tsv`.
+    #[must_use]
+    pub const fn is_debt(self) -> bool {
+        matches!(self, Self::Scan | Self::Historical)
+    }
+}
+
+/// What a rule of [`Class::Construction`] tests: the thing that leaves the
+/// wrong state no way to be written, named so that the registry's rule
+/// (C-RULES-2) finds it in the tree.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Construction {
+    /// An item of a crate of the workspace -- a type, a trait, a function,
+    /// a constant -- by its path through the modules that define it:
+    /// `atomos_journal::Priority`, a method by its type's path and its
+    /// name.
+    Item(&'static str),
+    /// A row of the owner table, `ci/owners.tsv`, by its kind and its item:
+    /// `("method", "std::thread::sleep")`.
+    Owner(&'static str, &'static str),
+    /// A lint the workspace's manifest denies or forbids, or the clippy
+    /// stage denies on its command line (`ci/legacy.sh`'s `stage_clippy`,
+    /// the arguments of `atomos_ci::plan`), by its tool and name:
+    /// `clippy::print_stderr`, `clippy::unwrap_used`.
+    Lint(&'static str),
+    /// A crate cargo-deny bans, an entry of `deny.toml`'s `[bans] deny`, by
+    /// its name: `gix`.
+    Ban(&'static str),
+}
+
+/// A literal text a rule's check reads in what it judges -- a name, a
+/// string, a word of a file no type reaches -- and why no construction
+/// reaches it; or none, where one does, and the spelling is its rule's
+/// debt (decision 0412 point 10).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Spelling {
+    /// The text, as the rule reads it.
+    pub text: &'static str,
+    /// Why no construction reaches it -- data no type reaches -- or `None`
+    /// where one does.
+    pub unreached: Option<&'static str>,
 }
 
 /// A rule of the repository.
@@ -435,6 +493,10 @@ pub struct Rule {
     pub holds: &'static str,
     /// What kind of check it is.
     pub class: Class,
+    /// The literal texts its check reads, each with why no construction
+    /// reaches it, or as its debt: every text its cases show it reading,
+    /// and no other.
+    pub spellings: &'static [Spelling],
     /// The stage whose set it is of: the stage runs it, and no other.
     pub set: Set,
     /// What its findings in a file rest on: the file alone, or the tree.
@@ -645,7 +707,6 @@ pub const RULES: &[Rule] = &[
     lists::subjects::RULE,
     binaries::RULE,
     macros::RULE,
-    generated_code::RULE,
     protection_claims::RULE,
     attributes::SUPPRESSIONS,
     attributes::EXPLICIT,
@@ -665,7 +726,6 @@ pub const RULES: &[Rule] = &[
     digests::RULE,
     hardening::BASELINE,
     hardening::UNIT_WRITERS,
-    hardening::SWITCHES,
     beneath::RULE,
     unsafety::RULE,
     gtk::RULE,
@@ -740,6 +800,7 @@ pub const RULES: &[Rule] = &[
     character_database::libraries::RULE,
     upstreams::WAYLAND_BACKEND,
     rule_ids::RULE,
+    classes::RULE,
     blessing::RULE,
     escapes::WORDS_RULE,
     escapes::ENTRIES_RULE,
@@ -784,6 +845,12 @@ const _: () = {
     }
     if let Some(the_id_of_two_rules) = registry::doubled(&registry::IDS) {
         panic!("{}", the_id_of_two_rules);
+    }
+    // A class the rule's own word alone says (decision 0412 point 10): a
+    // construction naming none, a scan naming no text, or an admitted class
+    // reading a text a construction reaches.
+    if let Some(misclassified) = registry::misclassified(&registry::CLASSES) {
+        panic!("{}", misclassified);
     }
 };
 
@@ -1196,7 +1263,6 @@ mod tests {
         "C-LISTS-3",
         "C-BINARIES-1",
         "C-MACROS-1",
-        "C-GENERATED-2",
         "C-PROTECTION-1",
         "C-LINTS-1",
         "C-FORM-5",
@@ -1216,7 +1282,6 @@ mod tests {
         "C-DIGEST-1",
         "C-HARDENING-1",
         "C-HARDENING-2",
-        "C-HARDENING-3",
         "C-HARDENING-4",
         "C-FORM-1",
         "C-FORM-2",
@@ -1260,6 +1325,7 @@ mod tests {
         "C-GENERATED-1",
         "C-FORMATS-3",
         "C-RULES-1",
+        "C-RULES-2",
         "C-GOLDEN-1",
         "C-ESCAPES-1",
         "C-ESCAPES-2",
@@ -1437,6 +1503,7 @@ mod tests {
         paragraph: "\u{a7}0",
         holds: "no file under ours/",
         class: Class::Positive,
+        spellings: &[],
         set: Set::Lint,
         reach: Reach::Tree,
         places: &["ours/", "also/"],
@@ -2211,6 +2278,7 @@ mod tests {
         paragraph: "\u{a7}0",
         holds: "nothing",
         class: Class::Security,
+        spellings: &[],
         set: Set::Docs,
         reach: Reach::Tree,
         places: &["ours/"],
@@ -2220,22 +2288,29 @@ mod tests {
         passers: &[],
     };
 
-    /// Partition: each class says its letter, as decision 0279 writes it.
+    /// Partition: each class says its letter, as decision 0279 writes it,
+    /// and the two debts are the classes R and H alone.
     /// Verifies: STD-HYG-10
     #[test]
     fn every_class_says_its_letter() {
         use super::Class;
-        let letters: String = [
+        let classes = [
             Class::Positive,
-            Class::Construction,
+            Class::Construction(&[]),
             Class::TestRegistry,
             Class::Budget,
             Class::Security,
-        ]
-        .into_iter()
-        .map(Class::letter)
-        .collect();
-        assert_eq!(letters, "PCTBS");
+            Class::Scan,
+            Class::Historical,
+        ];
+        let letters: String = classes.into_iter().map(Class::letter).collect();
+        assert_eq!(letters, "PCTBSRH");
+        let debts: String = classes
+            .into_iter()
+            .filter(|class| class.is_debt())
+            .map(Class::letter)
+            .collect();
+        assert_eq!(debts, "RH");
     }
 
     /// Verifies: REQ-CI-592. Technique: equivalence partitioning -- a rule of
@@ -2292,6 +2367,7 @@ mod tests {
         paragraph: "\u{a7}0",
         holds: "nothing it reads is Rust",
         class: Class::Positive,
+        spellings: &[],
         set: Set::Lint,
         reach: Reach::Tree,
         places: &[""],
@@ -2363,14 +2439,16 @@ mod tests {
     fn each_class_has_its_own_letter() {
         let letters: Vec<char> = [
             Class::Positive,
-            Class::Construction,
+            Class::Construction(&[]),
             Class::TestRegistry,
             Class::Budget,
             Class::Security,
+            Class::Scan,
+            Class::Historical,
         ]
         .map(Class::letter)
         .to_vec();
-        assert_eq!(letters, ['P', 'C', 'T', 'B', 'S']);
+        assert_eq!(letters, ['P', 'C', 'T', 'B', 'S', 'R', 'H']);
     }
 
     #[test]

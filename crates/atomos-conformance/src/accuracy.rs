@@ -622,6 +622,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): it states what each function held carries,
     // a line of one of four forms, against the list of what is held.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "exact",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "within",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     // The tree's: a type is listed in one file and its functions judged in another.
     reach: Reach::Tree,

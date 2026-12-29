@@ -256,6 +256,7 @@ pub(crate) const RULE: Rule = Rule {
     // places; the invisible characters are the security half (measurement
     // 0182: a text that reads one way and compiles another).
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &[],
