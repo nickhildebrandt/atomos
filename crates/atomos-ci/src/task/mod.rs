@@ -400,6 +400,7 @@ fn handed_to_manual(path: &[&str]) -> bool {
                 "update",
             ]
             | ["__sandbox"]
+            | ["__engine", "render"]
             | ["rust-release", "verify"]
             | ["__generate", "build" | "verify"]
     )
