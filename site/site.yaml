@@ -54,11 +54,13 @@ missing: 404.html
 # of `atomos build` written and held by the QEMU test that ran it, the
 # others named there as not run: from the
 # line that is `command` to the line before the first that starts with
-# `until`, then `…`, or to the end of its block. What the transcript does
-# not hold to a value (`[..]`) is shown as `…`; the time a step took is
-# left out, written or not, as one run's times on one machine are no
-# claim; and the boxes and the steps' `cached` and `failed` are drawn as
-# wide as what they hold.
+# `until`, the rest left out, or to the end of its block. It is shown as
+# every page built for a person shows a transcript, by the one rendering
+# (CONTRIBUTING §8): what the transcript does not hold to a value (`[..]`)
+# and the lines it leaves out are shown as `…`, and the time a step took
+# is left out, written or not, as one run's times on one machine are no
+# claim; and the boxes and the steps' `cached`, `no answer` and `failed`
+# are drawn as wide as what they hold.
 # `title` is what the terminal's bar says, `about` what it shows, for a
 # reader who does not see it.
 terminals:
