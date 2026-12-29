@@ -37,6 +37,7 @@ pub mod fresh_run;
 mod hardening;
 mod hardware;
 mod health;
+mod help;
 mod identity;
 mod ingress;
 pub(crate) mod journal;
@@ -46,7 +47,6 @@ mod kernel_settings;
 mod kiosk;
 mod layers;
 mod links;
-mod manuals;
 mod media;
 mod memory;
 mod neighbours;
@@ -120,6 +120,7 @@ pub use hardening::{
 };
 pub use hardware::{FIRMWARE_RECORD, firmware_laid};
 pub use health::{CRASH_STORE, SMARTD_WATCHES};
+pub use help::{MAN_DB_PACKAGE, NO_MANUAL_TO_READ};
 pub use identity::greets_with_its_own;
 pub use k3s::CLUSTER_COMMAND_LINE;
 pub use kernel_settings::{
@@ -334,10 +335,9 @@ pub enum Check {
     },
     /// Running this command exits with status 0.
     ///
-    /// For the claims whose answer is yes or no -- a line that is exactly
-    /// there, an element that is not in a set -- which a substring of the
-    /// output answers only approximately: `allowusers bob` is in
-    /// `allowusers bobby`.
+    /// For the claims whose answer is yes or no -- a line that is exactly there,
+    /// an element that is not in a set -- which a substring of the output
+    /// answers only approximately: `allowusers bob` is in `allowusers bobby`.
     CommandSucceeds {
         /// Argument vector, without a shell.
         argv: Argv,
@@ -2671,7 +2671,7 @@ pub fn derive(config: &Config) -> Vec<Expectation> {
     out.extend(delivery::derive(config));
     out.extend(updates::derive(config));
     out.extend(hardening::derive(config));
-    out.extend(manuals::derive());
+    out.extend(help::derive());
     out.extend(health::derive());
     out.extend(power::derive());
     out.extend(bus::derive());

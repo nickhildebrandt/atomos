@@ -31,7 +31,6 @@ keyring	until: 2027-02-28	row: M3.210	plans legacy steps; converted to declared 
 kiosk	until: 2027-02-28	row: M3.212	plans legacy steps; converted to declared resources by its wave-3 block
 layers	until: 2027-02-28	row: M3.297	plans legacy steps; converted to declared resources by its wave-3 block
 locale	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
-manuals	until: 2027-02-28	row: M3.209	plans legacy steps; converted to declared resources by its wave-3 block
 media	until: 2027-02-28	row: M3.215	plans legacy steps; converted to declared resources by its wave-3 block
 memory	until: 2027-02-28	row: M3.211	plans legacy steps; converted to declared resources by its wave-3 block
 networks	until: 2027-02-28	row: M3.213	plans legacy steps; converted to declared resources by its wave-3 block

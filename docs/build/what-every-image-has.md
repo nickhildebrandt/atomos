@@ -25,7 +25,6 @@ from ([how a configuration is checked](../../manual/src/concepts/how-a-configura
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on; on an image whose base is laid from the recipes the list is libpsl's recipe output at the same path, from its signed release ([the recipes](recipes.md#a-file-of-the-release-an-install-does-not-lay)) | [`time`](../modules/time.md) |
 | `apparmor` | Its parser, the ABI every profile is written against and the functions its maintainer script reads, nothing more: the one loader of the enforced profiles runs the parser at every start, and every machine runs the waiter of the clock synchronised under its own profile, enforced (D-20261230-0038-3, 2026-12-31) | [`hardening`](../modules/hardening.md#enforced-profiles) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |
-| `man-db` | The manual, which an administrator on the console reads | [`manuals`](../modules/manuals.md) |
 | `smartmontools` | `smartd`, which watches every disk that answers SMART, on real hardware | [`health`](../modules/health.md) |
 | `libssl3t64`, `libzstd1`, `liblzma5`, `zlib1g` | What `atomos-node`, every machine's agent, is linked against | [`telemetry`](../modules/telemetry.md) |
 | `apparmor` (its parser, the ABI and the functions its script reads, alone) | The parser the one loader of the enforced profiles runs at every start, `atomos-apparmor-profiles.service`: the status agent every machine runs is enforced (decision 0302) | [`hardening`](../modules/hardening.md) |
@@ -136,7 +135,6 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `systemd-zram-setup@zram0.service`, `dev-zram0.swap` | made at boot by the generator from its file | [`memory`](../modules/memory.md) |
 | `fstrim.timer` | enabled, as Debian enables it: the root's own line in the preset | [`apt`](../modules/apt.md) |
 | `apt-daily.timer`, `apt-daily-upgrade.timer`, `dpkg-db-backup.timer` | disabled by the preset: an image updates by being replaced | [`apt`](../modules/apt.md) |
-| `man-db.timer`, `man-db.service` | not in the image: dpkg leaves them out of `man-db`, as the index is made with the image and nothing changes the pages after | [`manuals`](../modules/manuals.md) |
 | `e2scrub_all.timer`, `e2scrub_reap.service` | disabled by the preset: they scrub and reap LVM snapshots, which no atomos machine has | [`apt`](../modules/apt.md) |
 | `keyboard-setup.service`, `console-setup.service` | enabled, for `sysinit.target` and `multi-user.target`: the console's keymap, font and layout | [`keyboard`](../modules/keyboard.md) |
 | `getty@.service`, `autovt@.service`, `serial-getty@.service`, `console-getty.service`, `container-getty@.service`, `getty-static.service` | not in the image: dpkg leaves systemd's text logins out, as no console has one (D-20261226-1715) | [`apt`](../modules/apt.md), [`hardening`](../modules/hardening.md#no-login-at-a-console) |
