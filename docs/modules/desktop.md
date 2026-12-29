@@ -311,8 +311,8 @@ opens, and **the browser** it opens in, offline.
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
   It reaches the image as the desktop's programs do: from beside `atomos` --
   `/usr/lib/atomos/manual` in the Debian package -- or from the directory
-  `--programs` names. A working copy lays it into its `target/release` with
-  `. ci/release-flags.sh; release_lay "$PWD" target`.
+  `--programs` names. A working copy builds it into its `target/release`
+  with the programs, by `cargo xtask release programs`.
 - **The browser**: Chromium, Debian's package, installed as the
   [kiosk](kiosk.md) installs it (`atomos_modules::browser`): without its
   recommendations, always with its other languages, `chromium-l10n` (the

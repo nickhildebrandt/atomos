@@ -16,21 +16,10 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
-use atomos_programs::Program;
-
-/// What a release calls the atomos Manual's HTML in the directory: a link,
-/// in the Debian package, to the directory it is installed in.
-pub(crate) const MANUAL: &str = "manual";
-
-/// And the atomos Desktop's tree: in the Debian package, the directory
-/// itself.
-pub(crate) const DESKTOP: &str = "desktop";
-
-/// How a working copy lays the lists a release lays beside its programs
-/// once they are built -- the atomos Manual and the crates each program is
-/// built from -- into its target/release, as the effect stage lays them
-/// (ci/release-flags.sh's `release_lay`).
-const LAY: &str = "`. ci/release-flags.sh; release_lay \"$PWD\" target`";
+// What a release calls the atomos Manual's HTML and the atomos Desktop's
+// tree in the directory: the names the one build of the programs lays them
+// under, named once for it and for this program.
+use atomos_programs::{DESKTOP, MANUAL, Program};
 
 /// The directory atomos's own programs for the images are in: the one
 /// `--programs` names, or the one this program is in, where a release puts
@@ -138,7 +127,7 @@ impl<'a> Directory<'a> {
                 "cannot read the atomos Manual at {}, where this atomos takes its programs from \
                  (--programs, or beside it): {}",
                 path.display(),
-                advice(&directory, MANUAL, Made::Laid)
+                advice(&directory, MANUAL, Made::ByTheBuild)
             )
         })
     }
@@ -156,7 +145,7 @@ impl<'a> Directory<'a> {
                 "cannot read the atomos Desktop at {}, where this atomos takes its programs from \
                  (--programs, or beside it): {}",
                 path.display(),
-                advice(&directory, DESKTOP, Made::Gathered)
+                advice(&directory, DESKTOP, Made::ByTheBuild)
             )
         })
     }
@@ -187,13 +176,10 @@ enum Made<'a> {
         /// The package, as `cargo build -p` names it.
         package: &'a str,
     },
-    /// The atomos Desktop's tree, which the one build of the programs
-    /// gathers ([`atomos_programs::BUILT_BY`]), always into the target's
-    /// `release`.
-    Gathered,
-    /// A list `release_lay` lays once the programs are built -- the atomos
-    /// Manual -- always into the target's `release`.
-    Laid,
+    /// The atomos Desktop's tree and the atomos Manual, which the one
+    /// build of the programs lays beside them ([`atomos_programs::BUILT_BY`]),
+    /// always into the target's `release`.
+    ByTheBuild,
 }
 
 /// What a working copy does to put `file` into `directory`, said where it is
@@ -211,21 +197,12 @@ fn advice(directory: &Path, file: &str, made: Made<'_>) -> String {
                 "a working copy builds it into its target/debug with `cargo build -p {package}`"
             )
         }
-        (Made::Built { .. } | Made::Gathered, Some("release")) => format!(
+        (Made::Built { .. } | Made::ByTheBuild, Some("release")) => format!(
             "a working copy builds it into its target/release with `{}`",
             atomos_programs::BUILT_BY
         ),
-        (Made::Built { .. } | Made::Gathered, _) => format!(
+        (Made::Built { .. } | Made::ByTheBuild, _) => format!(
             "a working copy builds it with `{}`, and target/release/{file} belongs into {into}",
-            atomos_programs::BUILT_BY
-        ),
-        (Made::Laid, Some("release")) => format!(
-            "a working copy lays it into its target/release with `{}` and {LAY}",
-            atomos_programs::BUILT_BY
-        ),
-        (Made::Laid, _) => format!(
-            "a working copy lays it into its target/release with `{}` and {LAY}, and \
-             target/release/{file} belongs into {into}",
             atomos_programs::BUILT_BY
         ),
     }
@@ -261,7 +238,7 @@ mod tests {
 
     use std::path::Path;
 
-    use atomos_programs::{INIT, Program, TESTD, TIME};
+    use atomos_programs::{DESKTOP, INIT, MANUAL, Program, TESTD, TIME};
 
     use super::{Directory, Made, advice};
 
@@ -304,8 +281,8 @@ mod tests {
         // `release`, and for any other directory the build and where its
         // file belongs (foldw, in use: `--release` advised for
         // target/debug refused again). Technique: equivalence classes of the
-        // directory's name, for a program and for a list `release_lay`
-        // lays. Oracle: where each command writes its file.
+        // directory's name, for a program, for the Desktop's tree and for
+        // the Manual. Oracle: where each command writes its file.
         let program = Made::Built {
             package: "atomos-time",
         };
@@ -313,37 +290,36 @@ mod tests {
             advice(Path::new("/w/target/debug"), "atomos-time", program),
             "a working copy builds it into its target/debug with `cargo build -p atomos-time`"
         );
-        // A release's program, and the Desktop's tree, are built by the
-        // one entry point, with every program of the release (decision
-        // 0318), and only into target/release.
+        // A release's program, the Desktop's tree and the Manual are
+        // built by the one entry point, with every program of the release
+        // (decision 0318), and only into target/release: nothing else is
+        // to be run (readmebuild, 2026-12-29: a second command once named
+        // here was what a person following the README had not run).
         let built = atomos_programs::BUILT_BY;
-        for made in [program, Made::Gathered] {
+        for (file, made) in [
+            ("atomos-time", program),
+            (DESKTOP, Made::ByTheBuild),
+            (MANUAL, Made::ByTheBuild),
+        ] {
             assert_eq!(
-                advice(Path::new("/w/target/release"), "atomos-time", made),
+                advice(Path::new("/w/target/release"), file, made),
                 format!("a working copy builds it into its target/release with `{built}`")
             );
             assert_eq!(
-                advice(Path::new("/srv/programs"), "atomos-time", made),
+                advice(Path::new("/srv/programs"), file, made),
                 format!(
-                    "a working copy builds it with `{built}`, and target/release/atomos-time \
+                    "a working copy builds it with `{built}`, and target/release/{file} \
                      belongs into /srv/programs"
                 )
             );
         }
-        let lay = format!("`{built}` and `. ci/release-flags.sh; release_lay \"$PWD\" target`");
         assert_eq!(
-            advice(Path::new("/w/target/release"), "manual", Made::Laid),
-            format!("a working copy lays it into its target/release with {lay}")
+            advice(Path::new("/w/target/debug"), MANUAL, Made::ByTheBuild),
+            format!(
+                "a working copy builds it with `{built}`, and target/release/{MANUAL} belongs \
+                 into /w/target/debug"
+            )
         );
-        for elsewhere in ["/w/target/debug", "/srv/programs"] {
-            assert_eq!(
-                advice(Path::new(elsewhere), "manual", Made::Laid),
-                format!(
-                    "a working copy lays it into its target/release with {lay}, and \
-                     target/release/manual belongs into {elsewhere}"
-                )
-            );
-        }
     }
 
     #[test]

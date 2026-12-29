@@ -625,10 +625,8 @@ fn a_desktop_session_is_built_with_the_manual_and_a_machine_without_one_is_not()
     assert_eq!(
         said.to_string(),
         "cannot read the atomos Manual at /nonexistent/manual, where this atomos takes its \
-             programs from (--programs, or beside it): a working copy lays it into its \
-             target/release with `cargo xtask release programs` and `. \
-             ci/release-flags.sh; release_lay \"$PWD\" target`, and target/release/manual \
-             belongs into /nonexistent"
+             programs from (--programs, or beside it): a working copy builds it with `cargo \
+             xtask release programs`, and target/release/manual belongs into /nonexistent"
     );
     // Beside this program, the test binary, where no release is.
     let said = Directory::default()
