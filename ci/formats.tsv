@@ -56,6 +56,7 @@ PNG's pixels	atomos-picture-loader	reads	png	decode_picture_png	tests: atomos-cc
 JPEG	atomos-jpeg	reads	zune-jpeg	decode_jpeg	tests: atomos-qr	decisions 0247 and 0254 as amended 2026-12-26: one JPEG decoder, a library the decode helper decodes a picture with in its confined process and the PDF engine an image with, so that neither links the other
 ICC profiles	atomos-colour	reads	moxcms	read_icc_profile	tests: atomos-paint,atomos-picture-loader	decisions 0247 and 0254: one reader of ICC profiles for the decode helper's pictures and the display list's colours, a library, so that the PDF engine links no helper
 PNG's framing	atomos-png	reads and writes	-	read_png	decision 0251: one reader of a PNG's framing
+the append form of a program's state	atomos-append	reads and writes	-	read_appended	CONTRIBUTING §5d rule 52: one crate frames, reads, appends and cuts every log of a program's state, its records framed by their length and CRC-32C
 a picture's metadata	atomos-metadata	reads and writes	-	read_picture_metadata	decision 0233: one metadata reader, run in the decode helper
 OpenRaster	atomos-openraster	reads and writes	-	read_openraster,read_openraster_png,read_openraster_stack,read_openraster_svg	decision 0248: the project file is OpenRaster with atomos's namespace
 XML	atomos-xml	reads	-	read_xml,canonicalise_xml	decision 0248 item 8: one XML reader

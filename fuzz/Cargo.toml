@@ -277,6 +277,9 @@ atomos-crc = { path = "../crates/atomos-crc" }
 # one FAT implementation (`repair_esp`, D-20261223-0355); and any FAT volume
 # read and checked by it (`read_fat_volume`, `check_fat_volume`).
 atomos-fat = { path = "../crates/atomos-fat" }
+# The append form of a program's state, its records read raw and with
+# each CRC-32C taken anew (`read_appended`, §5d rule 52).
+atomos-append = { path = "../crates/atomos-append" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -1883,6 +1886,10 @@ path = "targets/read_picture_metadata.rs"
 [[bin]]
 name = "read_png"
 path = "targets/read_png.rs"
+
+[[bin]]
+name = "read_appended"
+path = "targets/read_appended.rs"
 
 [[bin]]
 name = "describe_camera"

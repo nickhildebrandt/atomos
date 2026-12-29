@@ -1,0 +1,32 @@
+[package]
+name = "atomos-append"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# Each record's CRC-32C, by the one CRC of atomos (decision 0234).
+atomos-crc = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Payloads framed and read back, and any bytes read without a panic (§7).
+proptest = { workspace = true }
+# The directories the tests append in (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

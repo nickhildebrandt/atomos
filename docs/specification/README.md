@@ -186,6 +186,8 @@ at the rates that measurement assumes.
 | crates/atomos-accounts/src/passwd.rs | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-accounts/src/sysusers.rs | major | [0290](../decisions/0290-one-reader-of-the-account-databases.md) | a module of a crate with critical code, at its crate's level |
 | crates/atomos-activation/ | major | [0239](../decisions/0239-every-app-is-activatable-by-its-own-unit.md) | an app reached by D-Bus activation; a fault leaves an app unstarted, visibly |
+| crates/atomos-append/ | major | CONTRIBUTING §5d rule 52 | the append form every log of a program's state is written and read in -- the browser's history, the operations journal |
+| crates/atomos-append/src/lib.rs | critical | CONTRIBUTING §5d rule 52 | frames, reads, appends and cuts every log of a program's state; a misread loses the records behind a torn tail or takes a corrupted one as whole |
 | crates/atomos-archive-decoder/ | major | M4.80; M4.171; REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | every decoder of a compressed stream, each held to a bound of what it yields and of the memory it takes |
 | crates/atomos-archive-decoder/src/lib.rs | critical | REQ-SEC-12; REQ-SEC-13; REQ-SEC-14 | decodes hostile streams from outside the machine for the build, the scan, the feeds and the archive reader; a bound missed or a stream handed on cut short lets a crafted file through as whole |
 | crates/atomos-archive-encoder/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | each compression a stream is written in; a fault fails a write, visibly |
