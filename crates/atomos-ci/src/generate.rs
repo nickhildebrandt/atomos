@@ -11,10 +11,13 @@
 //!
 //! - the driver's own, which it writes without the product: `cargo xtask
 //!   generate host-tools`, `docs/host-tools.md` from `ci/tools.tsv`
-//!   ([`crate::tools::page`]), and `cargo xtask generate dependencies`,
+//!   ([`crate::tools::page`]); `cargo xtask generate dependencies`,
 //!   `docs/dependencies.md` from the locks, the manifests and
 //!   `ci/dependencies.tsv` ([`atomos_conformance::dependencies::page`]),
 //!   which the `deps` stage's rule C-DEPS-1 holds the page to in stage 1;
+//!   and `cargo xtask generate development-machine`, the figures of
+//!   `docs/development-machine.md` from the measurement it cites
+//!   ([`crate::development_machine::page`]);
 //! - every other `cargo xtask generate <name>`: handed to
 //!   `atomos-manual-build`, which links the product the driver does not,
 //!   told which names are the driver's so that it holds the rest of the
@@ -45,6 +48,7 @@ use atomos_output::{Outcome, Output};
 
 use crate::bless::{self, Test};
 use crate::deps::metadata;
+use crate::development_machine::{self, Malformed};
 use crate::process::Program;
 use crate::tools;
 
@@ -60,6 +64,10 @@ pub const HOST_TOOLS: &str = "host-tools";
 /// The generator of the page of the dependency tables, the driver's own.
 pub const DEPENDENCIES: &str = "dependencies";
 
+/// The generator of the figures of the development machine's page, the
+/// driver's own.
+pub const DEVELOPMENT_MACHINE: &str = "development-machine";
+
 /// A generator the driver runs itself, without the product.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Driver {
@@ -68,11 +76,18 @@ pub enum Driver {
     /// The page of the dependency tables, from the locks, the manifests
     /// and `ci/dependencies.tsv`.
     Dependencies,
+    /// The figures of the development machine's page, from the
+    /// measurement it cites.
+    DevelopmentMachine,
 }
 
 impl Driver {
     /// Every one, in the order the driver runs them.
-    pub const ALL: [Self; 2] = [Self::HostTools, Self::Dependencies];
+    pub const ALL: [Self; 3] = [
+        Self::HostTools,
+        Self::Dependencies,
+        Self::DevelopmentMachine,
+    ];
 
     /// Its word, as `cargo xtask generate` takes it.
     #[must_use]
@@ -80,6 +95,7 @@ impl Driver {
         match self {
             Self::HostTools => HOST_TOOLS,
             Self::Dependencies => DEPENDENCIES,
+            Self::DevelopmentMachine => DEVELOPMENT_MACHINE,
         }
     }
 
@@ -89,6 +105,7 @@ impl Driver {
         match self {
             Self::HostTools => tools::PAGE,
             Self::Dependencies => dependencies::PAGE,
+            Self::DevelopmentMachine => development_machine::PAGE,
         }
     }
 
@@ -107,6 +124,7 @@ impl Driver {
         match self {
             Self::HostTools => host_tools(root, write),
             Self::Dependencies => dependencies(root, &licences()?, write),
+            Self::DevelopmentMachine => development_machine(root, write),
         }
     }
 }
@@ -198,8 +216,9 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A file or a directory the page of the dependency tables is written
-    /// from could not be read.
+    /// A file or a directory a page of the driver's own is written from
+    /// could not be read: the sources of the dependency tables, or the
+    /// development machine's page and its measurement.
     #[error("{path} could not be read")]
     Source {
         /// The file, from the repository's root.
@@ -215,6 +234,10 @@ pub enum Error {
     /// The page of the dependency tables could not be written from them.
     #[error("{} is not written: {}", dependencies::PAGE, joined(.0))]
     Dependencies(Vec<atomos_conformance::Finding>),
+    /// The figures of the development machine's page could not be written
+    /// from its measurement: either is not in its form.
+    #[error(transparent)]
+    Figures(#[from] Malformed),
     /// A program could not be started or waited for.
     #[error(transparent)]
     Program(#[from] crate::process::Error),
@@ -381,6 +404,28 @@ fn held_or_written(
 pub fn host_tools(root: &Path, write: bool) -> Result<bool, Error> {
     let page = tools::page(&tools::read_file(&root.join(tools::LIST))?);
     held_or_written(root, tools::PAGE, &page, write)
+}
+
+/// Whether `docs/development-machine.md` of the repository at `root` is
+/// what its part written by hand and the measurement it cites write, and it
+/// written where `write` and it is not: whether it was as written.
+///
+/// # Errors
+///
+/// The page or the measurement not read, either not in its form, or the
+/// page not written.
+pub fn development_machine(root: &Path, write: bool) -> Result<bool, Error> {
+    let read = |path: &str| {
+        std::fs::read_to_string(root.join(path)).map_err(|source| Error::Source {
+            path: path.to_owned(),
+            source,
+        })
+    };
+    let page = development_machine::page(
+        &read(development_machine::PAGE)?,
+        &read(development_machine::MEASUREMENT)?,
+    )?;
+    held_or_written(root, development_machine::PAGE, &page, write)
 }
 
 /// The members' places a pattern of `[workspace] members` names in the
@@ -712,7 +757,7 @@ mod tests {
 
     use super::{
         Asked, Driver, Error, HOST_TOOLS, Licences, Misused, Plan, Runners, dependencies,
-        host_tools, metadata, plan, read_command, run,
+        development_machine, host_tools, metadata, plan, read_command, run,
     };
     use crate::bless::Test;
 
@@ -724,6 +769,7 @@ mod tests {
     const ROWS: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[part:]\t[unmarked:]\t[held:]\t[derived:]\twhy\n\
         docs/host-tools.md\tcargo xtask generate host-tools\tci/tools.tsv\tthe page\n\
         docs/dependencies.md\tcargo xtask generate dependencies\tci/dependencies.tsv\tthe tables\n\
+        docs/development-machine.md\tcargo xtask generate development-machine\tdocs/measurements/0527-one-ordinary-machine.md\tpart: tail\tthe figures\n\
         docs/r.md\tcargo xtask generate requirements\tcrates/c/src/r.rs\tpart: tail\tthe table\n\
         manual/a.txt\tcargo xtask generate vocabulary\tmanual/t.yaml\tthe words\n\
         crates/a/po/a.pot\tcargo xtask bless a translations\tcrates/a/\tthe template\n\
@@ -849,7 +895,7 @@ mod tests {
         assert_eq!(
             refused.to_string(),
             "`tools` is no generator a row of ci/generated.tsv names: host-tools, dependencies, \
-             requirements, vocabulary"
+             development-machine, requirements, vocabulary"
         );
         let without = ROWS.replace(
             "cargo xtask generate host-tools",
@@ -889,12 +935,36 @@ mod tests {
         );
     }
 
+    /// The words the product is told the driver's generators by.
+    const DRIVERS: &str = "--driver host-tools --driver dependencies --driver development-machine";
+
+    /// The development machine's page of a test's own, its part written by
+    /// hand and its mark.
+    fn development_page() -> String {
+        format!(
+            "# The development machine\n\nBy hand.\n\n{}\n",
+            crate::development_machine::GENERATED
+        )
+    }
+
     /// A workspace of a test's own: the registry, the list of the host's
     /// tools from the repository, a workspace of no member and its lock,
-    /// and the pages as they write them or not.
+    /// the development machine's page and its measurement, and the pages
+    /// as they write them or not.
     fn workspace(root: &std::path::Path) {
         std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::create_dir_all(root.join("docs")).expect("made");
+        std::fs::create_dir_all(root.join("docs/measurements")).expect("made");
+        std::fs::write(
+            root.join(crate::development_machine::PAGE),
+            development_page(),
+        )
+        .expect("written");
+        std::fs::write(
+            root.join(crate::development_machine::MEASUREMENT),
+            "# 0527\n\n**Date:** 2026-01-02\n\n## The figures\n\n| Step | Wall |\n\
+             | --- | --- |\n",
+        )
+        .expect("written");
         std::fs::write(root.join("Cargo.toml"), "[workspace]\nmembers = []\n").expect("written");
         std::fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
         std::fs::write(root.join("ci/generated.tsv"), ROWS).expect("written");
@@ -956,13 +1026,14 @@ mod tests {
         assert!(run(root, &Asked::default(), &output, &runners).expect("ran"));
         assert!(host_tools(root, false).expect("compared"));
         assert!(dependencies(root, &Licences::new(), false).expect("compared"));
+        assert!(development_machine(root, false).expect("compared"));
         assert!(run(root, &checked, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
             [
-                "generate --check --driver host-tools --driver dependencies",
-                "generate --driver host-tools --driver dependencies",
-                "generate --check --driver host-tools --driver dependencies",
+                format!("generate --check {DRIVERS}"),
+                format!("generate {DRIVERS}"),
+                format!("generate --check {DRIVERS}"),
             ]
         );
         assert_eq!(
@@ -1005,7 +1076,7 @@ mod tests {
         assert!(run(root, &named, &output, &runners).expect("ran"));
         assert_eq!(
             handed.borrow().as_slice(),
-            ["generate --check --driver host-tools --driver dependencies vocabulary"]
+            [format!("generate --check {DRIVERS} vocabulary")]
         );
         assert!(tested.borrow().is_empty());
     }
@@ -1063,6 +1134,23 @@ mod tests {
         std::fs::write(root.join("docs/decisions"), "no directory").expect("written");
         let unlisted = dependencies(root, &Licences::new(), false).expect_err("not listed");
         assert_eq!(unlisted.to_string(), "docs/decisions/ could not be read");
+        // The development machine's page: its mark gone, and its
+        // measurement not there.
+        std::fs::write(root.join(crate::development_machine::PAGE), "# A page\n").expect("written");
+        let unmarked = development_machine(root, false).expect_err("not written");
+        assert!(
+            matches!(
+                unmarked,
+                Error::Figures(crate::development_machine::Malformed::Unmarked)
+            ),
+            "{unmarked:?}"
+        );
+        std::fs::remove_file(root.join(crate::development_machine::MEASUREMENT)).expect("removed");
+        let unread = development_machine(root, false).expect_err("not read");
+        assert_eq!(
+            unread.to_string(),
+            "docs/measurements/0527-one-ordinary-machine.md could not be read"
+        );
     }
 
     /// Verifies: REQ-DEP-19. Technique: partition over where a member sits
