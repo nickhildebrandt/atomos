@@ -265,17 +265,18 @@ Build [..]/.cache/atomos/prober/prober.atomos.yaml · 40 steps
  ✓ [38/40] Update lock list [..]/.cache/atomos/prober/prober.atomos.lock                       0.0 s
  ...
  ✓ [40/40] Move outputs into place                                                             0.2 s
-Test gw.efi · 4 steps
+Test gw.efi · 5 steps
 note: [..] claims, each said as it is answered
- ✓ [1/4] Start the prober on 3 wires                                                           6.0 s
- ✓ [2/4] Start gw.efi                                                                          0.0 s
+ ✓ [1/5] Start the prober on 3 wires                                                           6.0 s
+ ✓ [2/5] Start gw.efi                                                                          0.0 s
      ✓ system:hostname/live [hostname:4] 1 of 136
      ✓ hardening:ptrace [hardening:-] 2 of 136
      ...
- ✓ [3/4] Wait for its answers to what is asked from inside                                    16.8 s
+ ✓ [3/5] Wait for its answers to what is asked from inside                                    16.8 s
      ✓ ssh:reachable/private [ssh.reachable_from:20] 97 of 136
      ...
- ✓ [4/4] Wait for the prober's answers from every network                                     36.6 s
+ ✓ [4/5] Wait for the prober's answers from every network                                     36.6 s
+ ✓ [5/5] Ask each lease's name again once it reloaded its resolver                            [..] s
 ┌─ Test passed ────────────────────────────────────────────────────────────────────────────────────┐
 │ Image      gw.efi                                                                                │
 │ Asked      from inside, by its daemon, and from its 3 networks                                   │
