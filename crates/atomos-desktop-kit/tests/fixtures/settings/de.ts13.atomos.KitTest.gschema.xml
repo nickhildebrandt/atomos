@@ -1,8 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: Apache-2.0 -->
 <!-- The schema the kit's tests open: one key of each kind an app keeps; the schemas of
-     the apps the tests launch, one with no key and one that handles its command line;
-     and a relocatable one, which has no path and is refused. -->
+     the apps the tests launch, one with no key and one that handles its command line,
+     and one of an app that quits at once, which keeps nothing; and a relocatable one,
+     which has no path and is refused. -->
 <schemalist>
   <schema id="de.ts13.atomos.KitTest" path="/de/ts13/atomos/KitTest/">
     <key name="accuracy" type="i">
@@ -22,6 +23,7 @@
       <summary>Show trailing zeroes</summary>
     </key>
   </schema>
+  <schema id="de.ts13.atomos.KitTest.Quitting" path="/de/ts13/atomos/KitTest/Quitting/"/>
   <schema id="de.ts13.atomos.KitTest.Relocatable">
     <key name="enabled" type="b">
       <default>true</default>

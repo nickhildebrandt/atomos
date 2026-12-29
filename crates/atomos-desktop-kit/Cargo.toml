@@ -99,6 +99,9 @@ atomos-matching = { workspace = true }
 # The desktop's one motion: its duration, its pulse and its two curves,
 # which the kit gives libadwaita's animations (decision 0257).
 atomos-motion = { workspace = true }
+# The kernel's mount table by its one reader, whose file system types name
+# the file system a hung main thread's file lies on (R16.5).
+atomos-mounts = { workspace = true }
 # The namespace its names are built from (decision 0319).
 atomos-namespace = { workspace = true }
 # The desktop's label colours, which the kit draws as libadwaita's accent
@@ -107,6 +110,10 @@ atomos-palette = { workspace = true }
 # atomos's table of programs: the Debian packages of the libraries an app
 # links, which its about dialog credits (roadmap M22.298).
 atomos-programs = { workspace = true }
+# What the main thread waits in, and its ID, which the watchdog reads from
+# the kernel; the system calls named by the kernel's one table of them.
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # The C library's message domain bound for the app, by atomos's own binding
 # (decision 0120).
 atomos-textdomain = { workspace = true }

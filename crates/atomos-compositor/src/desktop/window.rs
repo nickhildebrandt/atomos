@@ -33,6 +33,7 @@ use atomos_wayland_server::{ClientId, ObjectId};
 use super::occlusion::{ShownAgain, Suspension};
 use super::overview::Overview;
 use super::place;
+use super::responsiveness::Awaited;
 use super::restore::{Restoring, Settled};
 use super::shell::{ShellChange, ShellSurface, WindowNumber, next_number};
 use super::workspace::Workspaces;
@@ -805,7 +806,7 @@ impl Desktop {
         if let Some(index) = self.index_of(window) {
             self.windows[index].toplevel.send_close();
             let surface = self.windows[index].toplevel.wl_surface().clone();
-            self.want_answer_of(&surface);
+            self.want_answer_of(&surface, Awaited::Close);
             self.depart(window);
         }
     }

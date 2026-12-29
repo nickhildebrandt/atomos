@@ -44,6 +44,7 @@ use atomos_wayland_server::{ClientId, ObjectId};
 
 use super::outputs::centred;
 use super::prompt::takes_pointer;
+use super::responsiveness::Awaited;
 use super::window::{Mode, Side, Snap};
 use super::{Changed, Desktop, Placed, Press};
 use crate::cursor;
@@ -821,7 +822,7 @@ impl Desktop {
                 .as_ref()
                 .and_then(|(surface, ..)| surface.client())
         {
-            self.want_answer(client.id());
+            self.want_answer(client.id(), Awaited::Input);
             self.pressed = Some(Press {
                 serial,
                 released: None,

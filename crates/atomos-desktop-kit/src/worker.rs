@@ -43,6 +43,8 @@ use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use futures_channel::mpsc;
 use glib::prelude::*;
 
+use crate::watchdog::{self, Handler};
+
 /// A worker's panic, as GIO's pool hands it back (`gio::JoinHandle`): R12.2
 /// makes it an error where the result is matched.
 pub type Panic = Box<dyn Any + Send + 'static>;
@@ -99,6 +101,7 @@ where
     let ended = gio::spawn_blocking(move || work(&Sender { channel }));
     async move {
         while let Ok(message) = receiver.recv().await {
+            watchdog::mark(Handler::WorkerReport);
             if receive(message).is_break() {
                 // Closed first: what the work sends once it sees its
                 // cancel is dropped where it is sent.
