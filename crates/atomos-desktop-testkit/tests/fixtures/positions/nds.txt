@@ -1,0 +1,96 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `nds`:
+# 91 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,980	Achtergrund
+360,800	Aktuelle Prozesse un Systemtostandsmonitor opwiesen
+360,960	All Archive
+360,960	All Dateien
+360,960	All Dateien o_pwiesen
+360,800	All sennt
+360,800	Alltosammen
+360,960	Annern Naam geven
+360,960	Archiv _opmaken
+360,960	Archivoppasser
+360,960	As _verteeknis opwiesen
+360,890	Avbreken
+360,960	Bidde giv een annern Naam in.
+360,800	Bruker
+360,800	Brukt
+360,800	CPU
+360,800	CPU Historie
+360,800	Datei
+360,960	Dateien o_pwiesen
+360,800	Dateisysteme
+360,980	Deaktivert
+360,960	E_rstellen
+360,960	FOLDER
+360,890	Fehler bi'm Koperen.
+360,890	Fehler bi'm Löschen.
+360,890	Fehler bi'm Verschuven.
+360,800	Frie
+360,890	Gröte
+360,800	IPv4 Netwarkverbinnen
+360,800	IPv6 Netwarkverbinnen
+360,890	In nejem _Finster opmaken
+360,890	In nejer _Registerkoort opmaken
+360,890	In'n Papierkörv verschu_ven
+360,890	Inhollsansicht
+360,980	Knöppboord
+360,800,890,960,980	Knöppboord Kortsnieds
+360,960	Kunn de Datei keen annern Naam geven
+360,960	Kunn de Verteeknis keen annern Naam geven
+360,890	Leere Papierkörv
+360,890	Listansicht
+360,960	Löschen
+360,800	Lööpwark
+360,890	Naam
+360,890	Neje _Registerkoort
+360,890	Nejes _Finster
+360,800	Netwarkhistorie
+360,800,960	Nils-Christoph Fiedler
+360,980	Nils-Christoph Fiedler <fiedler@medienkompanie.de>
+360,890	Nils-Christoph Fiedler <ncfiedler@gnome.org>
+360,800	Objekt
+360,890,960	Ort
+360,800	Pad
+360,890	Papierkörv
+360,800	Prozesse
+360,890	Seker, dat je all Dateien opmaken wullst?
+360,800	Senn
+360,800	Spieker
+360,960	Spiekern
+360,890	Standardsorterens
+360,890	Standardverteeknisopwieser
+360,800	Swap
+360,800	Sysmonitor
+360,980	System
+360,890,980	Sök
+360,980	Ton
+360,800	Tostand
+360,800,960	Typ
+360,980	Unbekannt
+360,800	Verfögbar
+360,800	Verhollen
+360,960	Verteeknis _erstellen
+360,960	Verteeknisse
+360,960	[Just Lesen]
+360,960	_All Dateiens
+360,890	_Allens markeren
+360,960	_Annern Naam geven
+360,960	_Dateien:
+360,800,890,960	_Hölp
+360,890	_Löschen
+360,890	_Opmaken
+360,890	_Papierkörv leeren
+360,890	_Sluten
+360,890	_Torüch
+360,890	_Torügg
+360,960	_Utpacken
+360,960	_Utwählte Dateien
+360,890	_Verbargte Dateien opwiesen
+360,800	dateinaam
+360,800	unbekannter Typ
+360,980	utsehn
+360,960	verteeknis

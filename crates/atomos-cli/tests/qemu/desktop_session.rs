@@ -1448,6 +1448,31 @@ fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
     nothing_failed_to_start(said);
 }
 
+#[test]
+fn a_desktop_machine_resolves_the_faces_its_text_goldens_were_laid_out_in() {
+    // The faces the person's session draws its interface's text in (owner
+    // question F3, roadmap M22.462): the face it asks for, as GTK reads it
+    // through GSettings, and what fontconfig resolves for Adwaita Sans,
+    // Cantarell and `sans-serif`; every face and every file of
+    // fontconfig's configuration the image carries, each with the SHA-256
+    // of its content, and the versions of the packages that lay text out,
+    // from the build's record -- held to the font, faces, configuration and
+    // code `atomos-desktop-testkit`'s Pango positions were laid out in,
+    // which its `tests/faces.rs` records from the image's own packages,
+    // pinned: the image and the positions resolve the same faces. Broken by
+    // ada's own configuration
+    // preferring DejaVu Sans for Cantarell, and the same again once it is
+    // gone.
+    let at = workspace();
+    let mut desktop = a_desktop_machine(&at).session();
+    acceptance::desktop::until_logged_in(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::faces::the_faces_are_those_of_the_text_goldens(desktop.port, &desktop.key, &at);
+    desktop
+        .machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 /// The shell of her first session (D-20261222-2030): its first overview
 /// whole at once, the overview's component held ready before the press;
 /// each component a unit of ada's session, granted its role by it; the bar drawn and its

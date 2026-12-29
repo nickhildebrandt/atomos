@@ -1,0 +1,67 @@
+# Pango's layout of the strings `io`, in language `io`: atomos-desktop-testkit's
+# tests/positions.rs, blessed with ATOMOS_BLESS=1 (roadmap M22.462). The form is
+# tests/positions/record.rs's. Pango 1.56.3, GTK 4's automatic font rendering,
+# the interface's font `Cantarell 14.667px`, the desktop image's faces and configuration.
+# Each string is laid out raw, as its catalogue or test writes it: a mnemonic's
+# `_`, a tag and an entity of markup are glyphs here, not what a label shows.
+# 19 strings frozen, 0 not (U: a glyph in no face).
+F 0 Cantarell 11
+N 0 1:9402 30:9687 37:10679 45:8771 68:8456 69:10739 76:10829 100:9132 103:7600 113:12901 115:11264 173:8306 187:8501 244:7690 272:8561 273:7014 280:8561 287:7930 311:5106 312:8561 319:8516 324:3695 345:7479 349:4175 358:13307 360:8516 370:8516 406:8576 409:5662 417:6969 430:5422 438:8381 466:7209 473:7209 483:6969 1058:3845 1085:7509 1109:3304 1149:8711 1150:8711 1178:15019
+M 0 20:1109 2e:1058 3c:1150 3e:1149 40:1178 41:1 43:30 44:37 45:45 46:68 47:69 48:76 4b:100 4c:103 4d:113 4e:115 53:173 54:187 5f:1085 61:244 62:272 63:273 64:280 65:287 66:311 67:312 68:319 69:324 6b:345 6c:349 6d:358 6e:360 6f:370 70:406 72:409 73:417 74:430 75:438 76:466 79:473 7a:483
+S Abrogez
+L 0 7 0 0 55601 18023 14764
+R 0 7 0 0 0 .......
+S Eroro dum kopias.
+L 0 17 0 0 120754 18023 14764
+R 0 17 0 0 0 .................
+S Eroro dum movas dokumenti ad la eskombreyo.
+L 0 43 0 0 316738 18023 14764
+R 0 43 0 0 0 ...........................................
+S Eroro dum movas.
+L 0 16 0 0 121520 18023 14764
+R 0 16 0 0 0 ................
+S Eskombreyo
+L 0 10 0 0 82920 18023 14764
+R 0 10 0 0 0 ..........
+S Grandeso
+L 0 8 0 0 64583 18023 14764
+R 0 8 0 0 0 ........
+S La elemento ne povis rinomizesar.
+L 0 33 0 0 226099 18023 14764
+R 0 33 0 0 0 .................................
+S Loko
+L 0 4 0 0 32111 18023 14764
+R 0 4 0 0 0 ....
+S Michael Terry <mike@mterry.name>
+L 0 32 0 0 244825 18023 14764
+R 0 32 0 0 0 ................................
+S Mo_vez ad Eskombreyo
+L 0 20 0 0 156813 18023 14764
+R 0 20 0 0 0 ....................
+S Montrez _Celita Dokumenti
+L 0 25 0 0 182557 18023 14764
+R 0 25 0 0 0 .........................
+S Nomo
+L 0 4 0 0 41603 18023 14764
+R 0 4 0 0 0 ....
+S Nova _Fenestro
+L 0 14 0 0 104893 18023 14764
+R 0 14 0 0 0 ..............
+S Serchez
+L 0 7 0 0 52327 18023 14764
+R 0 7 0 0 0 .......
+S _Apertez
+L 0 8 0 0 59400 18023 14764
+R 0 8 0 0 0 ........
+S _Desfacez
+L 0 9 0 0 67796 18023 14764
+R 0 9 0 0 0 .........
+S _Efacez
+L 0 7 0 0 50989 18023 14764
+R 0 7 0 0 0 .......
+S _Helpo
+L 0 6 0 0 47535 18023 14764
+R 0 6 0 0 0 ......
+S _Klozez
+L 0 7 0 0 51200 18023 14764
+R 0 7 0 0 0 .......
