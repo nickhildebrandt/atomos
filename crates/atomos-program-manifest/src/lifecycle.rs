@@ -261,7 +261,12 @@ impl Kind {
     pub const fn ends(self) -> bool {
         match self {
             Self::Batch | Self::Oneshot | Self::Standing | Self::Held => true,
-            Self::Simple | Self::Exec | Self::Notify | Self::Holding | Self::Forking => false,
+            Self::Simple
+            | Self::Exec
+            | Self::Notify
+            | Self::NotifyReload
+            | Self::Holding
+            | Self::Forking => false,
         }
     }
 }
