@@ -764,7 +764,7 @@ fn the_budgets_judged_job_is_the_release_vm_s_daily_check_and_fails_on_each_red(
             .all(|(path, _)| !path.to_string_lossy().contains(job.name)
                 || path.ends_with(format!("atomos-{}.service.d/ended.conf", job.name)))
     );
-    let output = Output::new(false);
+    let output = Output::kept(false).0;
     let last = Last {
         ended: 1,
         age: std::time::Duration::from_hours(1),
@@ -1634,7 +1634,7 @@ fn a_stage_s_job_runs_under_the_release_its_checkout_pins_or_not_at_all() {
         rustup_home: Some(root.join("rustup")),
         ..crate::tools::Host::default()
     };
-    let output = Output::new(false);
+    let output = Output::kept(false).0;
     task(0);
     super::staged(&program, &root, crate::model::Stage::Fuzz, &output, &look).expect("ran");
     assert_eq!(

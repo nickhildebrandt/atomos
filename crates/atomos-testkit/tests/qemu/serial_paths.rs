@@ -644,7 +644,7 @@ fn serial_paths_installers_find(
         (written, &settings),
         (&here, sources, &std::collections::BTreeMap::new()),
         &mut SerialPathsFront,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     )
     .map_err(|error| said(&error))?;
     for serial in serials {

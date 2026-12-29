@@ -321,7 +321,13 @@ pub(crate) fn issued(
                 },
             )?;
             let line = format!("{certificate}\n");
-            crate::material::replace_file(machine_keys, CERTIFICATE_FILE, &line, 0o644)?;
+            crate::material::replace_file(
+                machine_keys,
+                CERTIFICATE_FILE,
+                &line,
+                0o644,
+                route.output(),
+            )?;
             Ok::<_, anyhow::Error>(line)
         },
     )?;
@@ -351,15 +357,18 @@ fn given_key(key: &str) -> Result<PublicKey, Error> {
 /// # Errors
 ///
 /// A changed file that does not read, or that cannot be written.
-fn written(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
+fn written(project: &Path, source: &str, changed: &str, output: &Output) -> Result<(), Error> {
     let display = project.display().to_string();
     crate::reading::project_read(project, &display, changed)?;
-    crate::writing::replaced(&[Replacement {
-        path: project.to_owned(),
-        before: Some(source.to_owned()),
-        after: Some(changed.to_owned()),
-        mode: 0o644,
-    }])
+    crate::writing::replaced(
+        &[Replacement {
+            path: project.to_owned(),
+            before: Some(source.to_owned()),
+            after: Some(changed.to_owned()),
+            mode: 0o644,
+        }],
+        output,
+    )
     .with_context(|| format!("writing {display}"))
 }
 
@@ -444,7 +453,7 @@ pub(crate) fn admit(
             Placement::Last,
         )?;
     }
-    written(project, &source, document.text())?;
+    written(project, &source, document.text(), output)?;
     if let Some(before) = before {
         summary.row([
             "Revokes",
@@ -487,7 +496,7 @@ pub(crate) fn revoke(project: &Path, machine: &str, output: &Output) -> Result<(
         ("revoked_host_keys", Value::text(&key.to_string())),
         Placement::Last,
     )?;
-    written(project, &source, document.text())?;
+    written(project, &source, document.text(), output)?;
     let mut summary = Summary::new("SSH host key revoked");
     summary.row(["Machine", machine]);
     summary.row(["Fingerprint", &key.fingerprint()]);
@@ -730,7 +739,8 @@ pub(crate) fn trust(
         before,
         mode: 0o600,
     });
-    crate::writing::replaced(&replacements).with_context(|| format!("writing in {shown}"))?;
+    crate::writing::replaced(&replacements, output)
+        .with_context(|| format!("writing in {shown}"))?;
     let mut summary = Summary::new("SSH host authority trusted");
     summary.row(["known_hosts", &known.display().to_string()]);
     summary.row(["Settings", &configured.display().to_string()]);
@@ -827,7 +837,7 @@ pub(crate) fn retire(project: &Path, output: &Output) -> Result<(), Error> {
         previous.fingerprint()
     );
     let file = keys.join(SSH_HOST_AUTHORITY_PREVIOUS_FILE);
-    crate::writing::replaced(&[Replacement::of(&file, None, 0o644)?])?;
+    crate::writing::replaced(&[Replacement::of(&file, None, 0o644)?], output)?;
     let mut summary = Summary::new("SSH host authority retired");
     summary.row(["Authority", &previous.fingerprint()]);
     summary.section("Next");

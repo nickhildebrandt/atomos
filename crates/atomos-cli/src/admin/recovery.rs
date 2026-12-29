@@ -255,7 +255,7 @@ pub(crate) fn made_with(
         project::Vault::open(sealed.text(), key.key())
             .context("opening the vault with the new key")?;
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), &sealed)?;
+        put_in_place(project, (&original, changed), &sealed, output)?;
         Ok((record, sealed.replacements(), logging))
     })();
     let (record, written, logging) =
@@ -423,7 +423,7 @@ pub(crate) fn rotated_with(
             super::renew::alike(&opened, &again)?;
         }
         crate::register::pended(logging.as_ref())?;
-        put_in_place(project, (&original, changed), &sealed)?;
+        put_in_place(project, (&original, changed), &sealed, output)?;
         Ok((record, guard.path().to_owned(), rekeyed, logging))
     })();
     let (record, path, rekeyed, logging) =
@@ -750,7 +750,12 @@ pub(crate) fn admitted(
     }
     opened.anchored(&vault::anchor_for(project, &changed)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
+    together(
+        project,
+        (&original, changed),
+        (&guard, &opened),
+        (ADMITTING, output),
+    )?;
     crate::register::listed(project, logging, output)?;
 
     let mut summary = Summary::new("Administrator admitted by the recovery key");
@@ -890,6 +895,7 @@ fn put_in_place(
     project: &Path,
     (original, changed): (&str, String),
     sealed: &vault::Prepared<'_>,
+    output: &Output,
 ) -> Result<(), Error> {
     let mut files = vec![Replacement {
         path: project.to_owned(),
@@ -898,7 +904,7 @@ fn put_in_place(
         mode: READABLE,
     }];
     files.extend(sealed.replacements());
-    applied(&files, MAKING)
+    applied(&files, MAKING, output)
 }
 
 /// What the file of a new recovery key's words holds, where the key was
@@ -1208,7 +1214,7 @@ pub(crate) fn confirmed(
             signature: &signature.to_string(),
         }],
     )?;
-    checked_write(project, &original, &changed)?;
+    checked_write(project, &original, &changed, output)?;
 
     let mut summary = Summary::new("Use of the recovery key confirmed");
     summary.row(["Use", &used]);
@@ -1297,7 +1303,7 @@ mod tests {
         use crate::vault::Asking;
         use crate::vault::tests::{a_project_s_vault, answered_with_nothing, asked_so_far};
         let asking = Asking::new(false).answered_by(answered_with_nothing);
-        let output = atomos_output::Output::new(false);
+        let output = atomos_output::Output::kept(false).0;
         asked_so_far();
         let listed = PrivateKey::generate()
             .and_then(|key| key.public())

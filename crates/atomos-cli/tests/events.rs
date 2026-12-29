@@ -80,10 +80,10 @@ fn the_display_listens_for_every_thread_of_the_process() {
     );
     let directory = tempfile::tempdir().expect("a directory");
     let path = directory.path().join("timeline.json");
-    let output = Output::new(false);
+    let (output, _kept) = Output::kept(false);
     output.timed_into(&path).expect("made");
     atomos_cli::events::listen(&output);
-    atomos_cli::events::listen(&Output::new(false));
+    atomos_cli::events::listen(&Output::kept(false).0);
     assert!(atomos_journal::event::heard(EVERY));
     std::thread::spawn(|| {
         assert!(
@@ -138,6 +138,10 @@ fn on_standard_error(lines: &[&str], word: &str, first: &str) -> Vec<String> {
 /// again: the real `atomos` says lines at the priorities of information and
 /// of debugging alone where a test can make it say any without a build.
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the process started again is a program of its own: it makes the process's one display, whose standard error the test reads (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn what_atomos_v_shows_of_each_priority_is_the_journal_s_text_of_it() {
     if std::env::var_os(SHOWN).is_some() {
         atomos_cli::events::listen(&Output::new(true));
