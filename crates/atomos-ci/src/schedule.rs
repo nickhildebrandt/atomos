@@ -257,7 +257,7 @@ pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     does: "refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing",
     work: Work::Refresh(Kind::Toolchain),
     schedule: Schedule::Every { hours: 6 },
-    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program",
+    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, and the verifier the install lays beside the task program",
     place: Place::GateMachines,
 };
 
@@ -282,7 +282,7 @@ pub const UPSTREAM_WATCH: Job = Job {
     does: "reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it, and of a ported crate what its upstream changed after the point it follows in the files its `ATTRIBUTION.md` names -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule, a port's security fix by upstream's own markers its own item two days out and the port's other changes upkeep with no date (roadmap M22.34), each said once as it opens, is raised, falls overdue, closes or is withdrawn, the most urgent first (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run",
     work: Work::Watch,
     schedule: Schedule::Every { hours: 24 },
-    needs: "the network to crates.io and the upstreams' Git hosts; `curl`, Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
+    needs: "the network to crates.io and the upstreams' Git hosts; Git and GNU tar; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does",
     place: Place::RouterVm,
 };
 
@@ -436,10 +436,12 @@ pub fn installed(libexec: &Path, units: &Path) -> Vec<(PathBuf, String)> {
 /// declarations, pin or register fails every refresh or look of that line
 /// until it is renewed, and one that orders versions otherwise than the line
 /// does keeps another snapshot than it. The driver's shared
-/// modules the schedule's code calls (starting a program, the task's exit
-/// codes, the model of the stages, the toolchain's stage, JSON, Git, today's
-/// date) and the crates beneath every program of the driver (`atomos-error`,
-/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, and
+/// modules the schedule's code calls (starting a program, fetching over the
+/// network through the one HTTPS client, the task's exit codes, the model of
+/// the stages, the toolchain's stage, JSON, Git, today's date) and the crates
+/// beneath every program of the driver (`atomos-error`,
+/// `atomos-json`, `atomos-output`, `atomos-syscall-process`, the one HTTPS
+/// client and its driver, `atomos-https` and `atomos-http-agent`, and
 /// `atomos-directories`, where a person's directories are) are not the
 /// schedule's own: a change to them renews no machine's program.
 pub const CODE: [(&str, &[u8]); 18] = [
@@ -2114,6 +2116,7 @@ mod tests {
         // directory it lies in.
         let shared = [
             "crates/atomos-ci/src/process",
+            "crates/atomos-ci/src/fetch",
             "crates/atomos-ci/src/task",
             "crates/atomos-ci/src/model",
             "crates/atomos-ci/src/toolchain",
@@ -2140,6 +2143,8 @@ mod tests {
             "crates/atomos-conformance/src/origin/record",
             "crates/atomos-directories/",
             "crates/atomos-error/",
+            "crates/atomos-http-agent/",
+            "crates/atomos-https/",
             "crates/atomos-json/",
             "crates/atomos-output/",
             "crates/atomos-syscall-process/",

@@ -44,6 +44,11 @@ atomos-conformance = { workspace = true }
 # lists of compromised passwords, a crate the watch packs, the Unicode
 # data's files and the secrets stage's findings, each digested in the
 # process.
+# And a socket given a timeout, read through `Uninterrupted` (§5d rule 38):
+# each connection the bench's archive serves; and in the tests, a server's
+# TLS certified by its own key, which the fetches' world of HTTPS on the
+# loopback stands up. The one HTTPS client links it already (decision 0200,
+# amended 2026-12-29).
 atomos-cryptography = { workspace = true }
 # dpkg's status as Debian's formats are read once (decision 0273): which
 # of the host's packages are installed. A pure leaf of thiserror alone, so
@@ -82,6 +87,20 @@ atomos-frametrace = { workspace = true }
 # (roadmap M3.342, decision 0105): a pure leaf of thiserror alone, so
 # that the driver still builds while the product does not.
 atomos-gettext = { workspace = true }
+# HTTP/1.1 itself, by atomos-http's server machine: the bench's copy of
+# Debian's archive reads each request and writes each answer by it, and the
+# one reader of a request's range (decision 0200, amended 2026-12-29).
+atomos-http = { workspace = true }
+# The one HTTPS client's driver: the policies the driver asks by, in the
+# register of them all, a request's bounded read and its failures, which
+# atomos-https's client answers in (decision 0405, §5d rule 11).
+atomos-http-agent = { workspace = true }
+# The one HTTPS client (Q-237, §5d rule 38): every fetch of the driver's --
+# the toolchain's snapshot, the watch, the lists of compromised passwords,
+# the bench's archive -- through `crate::fetch`, where curl was started
+# (decision 0200, amended 2026-12-29). A leaf beneath the driver and the
+# product both: a build that breaks it stops the driver, as each leaf does.
+atomos-https = { workspace = true }
 # The intake's one rule (roadmap M24.9), by which the release tier judges
 # the toolchain's pin against a new stable release: a leaf the product
 # decides by too.
@@ -109,9 +128,10 @@ atomos-synthetic = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
 # the parent's end heard, the mask of permissions fixed, a file replaced
 # and a name moved the one way (§5d rule 52): the calls beneath
-# atomos-syscall, so that the driver builds while atomos-syscall does not
-# (decisions 0059 and 0200); and the machine's memory, read by the one
-# parser of /proc/meminfo (§5d rule 28).
+# atomos-syscall, each in its one place (decision 0200; the driver links
+# atomos-syscall itself beneath the one HTTPS client since its amendment of
+# 2026-12-29); and the machine's memory, read by the one parser of
+# /proc/meminfo (§5d rule 28).
 atomos-syscall-process = { workspace = true }
 # The answer line every test daemon says of a claim, read by its one
 # definition: the claims a run's machine tests kept in their records,
