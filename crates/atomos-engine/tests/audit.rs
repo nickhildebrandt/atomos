@@ -79,6 +79,40 @@ fn every_way_a_private_key_says_so_is_caught() {
     }
 }
 
+/// Verifies: REQ-SEC-256. Technique: equivalence classes of the kinds the
+/// audit's own rule missed before the one judgement -- OpenPGP's secret
+/// key, an age identity, `PuTTY`'s key file -- and of the places an armour's
+/// first line it missed stands: before its body on one line, in a JSON
+/// string, after a word of a program's own -- and of what the audit's own
+/// rule refused that the judgement still does: an armour on one line,
+/// whatever its body, and a key's opening anywhere in a binary's beginning.
+/// Oracle: the kinds' standards (RFC 9580 §6.2, age's format, `PuTTY`'s
+/// `sshpubk.c`) and the judgement's places -- each a key the image may not
+/// carry.
+#[test]
+fn every_kind_the_one_judgement_knows_is_refused() {
+    let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+    let putty = ["PuTTY-User", "-Key-File-3"].concat();
+    let body = "MIIEvQIBADANBgkqhkiG9w0BAQEFAASCBKcwggSjAgEAAoIBAQC7VJTUt9Us8cKj";
+    let begin = "-----BEGIN";
+    for contents in [
+        format!("{begin} PGP PRIVATE KEY BLOCK-----\n\nlQOYBF\n"),
+        format!("# created: 2026-12-29T02:52:28+01:00\n{age}\n"),
+        format!("{putty}: ssh-ed25519\r\nEncryption: none\r\n"),
+        format!("{begin} PRIVATE KEY----- {body} -----END PRIVATE KEY-----\n"),
+        format!("{{\"private_key\": \"{begin} PRIVATE KEY-----\\n{body}\\n\"}}\n"),
+        format!("the key: {begin} EC PRIVATE KEY-----\nMHcC\n"),
+        format!("{begin} RSA PRIVATE KEY----- abc -----END RSA PRIVATE KEY-----\n"),
+        format!("\x7FELF\0KEY={begin} RSA PRIVATE KEY-----\x1eSSL_CTX"),
+    ] {
+        let image = holding("etc/somewhere.key", &contents);
+        let Err(audit::Carries::Secret { path }) = audit::fit_to_ship(&image) else {
+            panic!("{contents:?} is a private key");
+        };
+        assert_eq!(path, "/etc/somewhere.key");
+    }
+}
+
 #[test]
 fn the_refusal_says_what_to_do_about_it() {
     // A build that stops without saying what to do is a build somebody works

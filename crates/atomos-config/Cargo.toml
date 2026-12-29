@@ -157,6 +157,10 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# Whether a text holds a private key, by the one judgement both sides of
+# the workspace share: a key pasted where a public key's line belongs is
+# called out by its kind.
+atomos-secret-patterns = { workspace = true }
 # The world file and the line every file a test image is handed is written
 # in: each kind of line and its fields, and a field's escaping, one
 # definition with the prober that reads them (§5d rule 28).

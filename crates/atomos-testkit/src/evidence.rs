@@ -137,7 +137,7 @@ use std::sync::{Mutex, PoisonError};
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_output::timeline::{Outcome, Timed, Timeline};
-use atomos_secret_patterns::withheld;
+use atomos_secret_patterns::{armour_closed, armour_opened, withheld};
 use atomos_syscall_process::replacement;
 
 use crate::claims;
@@ -837,19 +837,18 @@ fn masked(path: &str, bytes: &[u8], typed: &[String]) -> String {
 /// withhold is written again as it was, byte for byte. An entry is
 /// suspected where it holds a line of `typed`, where the secrets scan finds
 /// one in its fields, or where it stands inside a private key's armour:
-/// journald keeps every line a program writes as an entry of its own, so
-/// a key printed line by line is an armour's first line, then entries of
-/// its body, then its last line, each of which is suspected -- the
-/// entries of the program that opened it (`_PID`), until it closes or the
-/// boot ends. A suspected
-/// entry is written again field by field. Each value is withheld from as
-/// [`masked`] withholds from a file, so a value that is no UTF-8 is
+/// journald keeps every line a program writes as an entry of its own, so a
+/// key printed line by line is an armour's first line, its body's entries and
+/// its last line, each suspected -- the entries of the program that opened it
+/// (`_PID`), until it closes or the boot ends: one opens wherever a message
+/// holds one's first line, a mention too ([`armour_opened`]).
+/// A suspected entry is written again field by field. Each value is withheld
+/// from as [`masked`] withholds from a file, so a value that is no UTF-8 is
 /// written as the scan reads it. A value is written as text where it was
-/// text and holds no line's end, else as binary, with its length. Where
-/// the scan or a typed line still finds a secret in what that leaves, or
-/// the entry is part of an armour, every value of the entry is withheld
-/// whole but journald's own address of it ([`addressing`]), which no
-/// program writes.
+/// text and holds no line's end, else as binary, with its length. Where the
+/// scan or a typed line still finds a secret in what that leaves, or the
+/// entry is part of an armour, every value of the entry is withheld whole but
+/// journald's own address of it ([`addressing`]), which no program writes.
 fn journal_masked(export: &[u8], typed: &[String]) -> Vec<u8> {
     let mut kept = Vec::with_capacity(export.len());
     // The writers, by `_PID`, inside an armour they opened, in the boot
@@ -873,9 +872,8 @@ fn journal_masked(export: &[u8], typed: &[String]) -> Vec<u8> {
         let writer = value_of(b"_PID").unwrap_or_default();
         let message =
             String::from_utf8_lossy(&value_of(b"MESSAGE").unwrap_or_default()).into_owned();
-        let armour = armoured.contains(&writer)
-            || (message.contains(ARMOUR_BEGINS) && message.contains(ARMOURED_KEY));
-        if armour && !message.contains(ARMOUR_ENDS) {
+        let armour = armoured.contains(&writer) || armour_opened(message.as_bytes()).is_some();
+        if armour && !armour_closed(message.as_bytes()) {
             armoured.insert(writer);
         } else {
             armoured.remove(&writer);
@@ -921,15 +919,6 @@ fn journal_masked(export: &[u8], typed: &[String]) -> Vec<u8> {
 /// The path a journal's text is scanned as: it names no directory of keys
 /// and no vault, so the scan judges its text alone.
 const JOURNAL_SCANNED: &str = "journal.export";
-
-/// An armour's first line begins with this.
-const ARMOUR_BEGINS: &str = "-----BEGIN ";
-
-/// What an armour that holds a private key says in its first line.
-const ARMOURED_KEY: &str = "PRIVATE KEY";
-
-/// An armour's last line begins with this.
-const ARMOUR_ENDS: &str = "-----END ";
 
 /// What every entry `journalctl --output=export` writes begins with: its
 /// cursor.
@@ -2505,6 +2494,24 @@ mod tests {
         let mut plain = b"MESSAGE=nothing here\n\nMESSAGE\n\x03\0\0\0\0\0\0\0a\x01b\n\n".to_vec();
         plain.extend_from_slice(b"_PID=1\n\n");
         assert_eq!(journal_masked(&plain, &typed), plain);
+    }
+
+    #[test]
+    fn an_armour_opens_wherever_a_key_s_opening_stands_and_an_age_identity_opens_none() {
+        // Technique: classes of a writer's message. Oracle: armour_opened and armour_closed.
+        let opened = ["-----BEGIN ", "PRIVATE KEY-----"].concat();
+        let age = ["AGE-SECRET", "-KEY-1", &"Q".repeat(58)].concat();
+        let export = format!(
+            "MESSAGE='{opened}'\n_PID=1\n\nMESSAGE=n\n_PID=1\n\n\
+             MESSAGE=\u{1b}[1m{opened}\n_PID=2\n\nMESSAGE=n\n_PID=2\n\n\
+             MESSAGE=PuTTY-User-Key-File-3: ssh-ed25519\n_PID=3\n\nMESSAGE=AAAA\n_PID=3\n\n\
+             MESSAGE=Private-MAC: 0a\n_PID=3\n\nMESSAGE=n\n_PID=3\n\n\
+             MESSAGE=key {age}\n_PID=4\n\nMESSAGE=n\n_PID=4\n\n"
+        );
+        let kept = entries_of(&journal_masked(export.as_bytes(), &[]));
+        let messages: Vec<&str> = kept.iter().map(|entry| entry[0].1.as_str()).collect();
+        let expected = [&["<withheld>"; 7][..], &["n", "key <withheld>", "n"]].concat();
+        assert_eq!(messages, expected);
     }
 
     #[test]
