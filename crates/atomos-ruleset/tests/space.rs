@@ -182,6 +182,28 @@ fn every_atom_is_each_atom_inserted_and_no_other() {
     }
 }
 
+/// A set's atoms are those it holds, in order, and no other: at the edges
+/// of a word and between them. Technique: boundary values -- the first and
+/// last atom of a word, of the next, of a dimension, an empty set, a whole
+/// one. Oracle: every atom of the dimension asked in turn.
+#[test]
+fn a_set_s_atoms_are_those_it_holds_in_order() {
+    for size in [0, 1, 63, 64, 65, 128, 130, 256] {
+        let mut held = Atoms::none(size);
+        let last = size.saturating_sub(1);
+        for atom in [0, 1, 63, 64, 65, 127, 128, 129, last] {
+            if atom < size {
+                held.insert(atom);
+            }
+        }
+        let complement = held.complement();
+        for atoms in [&held, &complement, &Atoms::none(size), &Atoms::all(size)] {
+            let asked: Vec<usize> = (0..size).filter(|atom| atoms.contains(*atom)).collect();
+            assert_eq!(atoms.iter().collect::<Vec<_>>(), asked, "{size}");
+        }
+    }
+}
+
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
 /// interfaces' names -- a name, a pattern's name and a name of a longer
 /// pattern within it, a name no pattern begins, the loopback. Oracle:
