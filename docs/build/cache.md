@@ -192,8 +192,12 @@ key changed -- an earlier step's result, the archive's state, the db key it
 signs with -- runs again and still takes the module from the store: what was
 compiled once for a kernel is compiled once, whoever signs it and whatever
 else changed in the image. The step's own result is kept under the db
-certificate's digest as well: never served to a build that signs with
-another key. Every build has one (Q-405).
+certificate's digest as well, and so is every result after it: a later step
+is made on a tree that holds what the first signed -- a copy of it, an index
+of the modules, an initramfs -- and the chain of keys is the plan's, which
+names no signer, so it is never served to a build that signs with another
+key (found by buildspeed-r2 for D-20261229-1656's share, and tested with two
+db keys in one cache). Every build has one (Q-405).
 
 **The base line's recipes are keyed by what their build reads, never by a
 module's epoch** ([the recipes](recipes.md#its-key)): the release, the
