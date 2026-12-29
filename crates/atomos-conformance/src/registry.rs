@@ -52,9 +52,10 @@ use crate::{CHANGE_RULES, RULES};
 /// (C-FUZZ-1), and every reader's recursion counted against a named bound,
 /// which each reader's tests at its bound and one past it hold (C-DEPTH-1);
 /// the recipe list's three, which the tests of the crates they cross hold:
-/// every library a shipped program needs provided by the base, in the
-/// effect stage (C-RECIPES-1), the hosts' development packages the list's
-/// (C-RECIPES-2), and every plan an open roadmap row's (C-RECIPES-3); and
+/// every library a shipped program needs provided by the base on the image
+/// that carries it, in the effect stage (C-RECIPES-1), the hosts'
+/// development packages the list's (C-RECIPES-2), and every plan an open
+/// roadmap row's (C-RECIPES-3); and
 /// §5d rule 27's, a journal entry an instance of a message of the
 /// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
 /// Clippy's `disallowed-methods` hold by construction (decision 0256 as

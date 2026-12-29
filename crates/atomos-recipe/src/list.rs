@@ -49,9 +49,21 @@
 //! would. A program of atomos's that needs a library no source provides is
 //! one whose base would lack it -- archreview-r23 §7 found Giac and its
 //! libraries missing from the first list of the base -- and
-//! [`RecipeList::unprovided`] names each such library; the effect stage
+//! [`RecipeList::unprovided_on`] names each such library; the effect stage
 //! holds every program of atomos's that ships to it, each program's
 //! `DT_NEEDED` read by the one reader of ELF (`atomos_elf`).
+//!
+//! **A module's library is provided only on an image its module is on:**
+//! the module that builds its recipe lays it, and an image without that
+//! module has no file of it, whatever its programs need
+//! ([`ModuleRecipe::module`]). So what the base provides is asked of an
+//! image -- its programs' needs, and the modules on it -- never of a
+//! program alone: atomos-pools needs OpenZFS's libraries, which the `zfs`
+//! module lays, and an image that carried the program without the module
+//! would fail at its start. Every other source's library is asked of the
+//! base as a whole, on every image alike: which of Debian's packages an
+//! image takes is the archive's resolution, which nothing here reads, until
+//! images are laid from the line's recipes (roadmap M24.29).
 //!
 //! **A planned or a replaced library counts as provided, until the base is
 //! laid** (the coordinator's ruling of 2026-12-27 on M24.8): the list says
@@ -59,17 +71,17 @@
 //! decision. Those libraries no recipe of the line ships yet are each
 //! program's [`RecipeList::unbuilt`]; the effect stage prints them by
 //! program, and their number may only fall
-//! (`atomos_base_line::UNBUILT`). A module's library is provided and never
-//! unbuilt: its recipe builds it today, from its pin, and the number is
-//! what still comes from Debian. From the first image laid from the recipes
-//! (`atomos_engine::base::lay`'s first caller), a planned library is no
-//! provider. What such an image has is the loader's to say as well:
-//! laying atomos's programs into it refuses one whose library its recipes
-//! did not lay (`atomos_engine::deliver::loadable`, by the one reader's
-//! search). And the list holds a program's own needs, not its libraries'
-//! needs: those are their recipes' work, and the loader's search, which
-//! follows every library's own `DT_NEEDED`, finds one missing as it finds a
-//! program's.
+//! (`atomos_base_line::UNBUILT`). A module's library is provided on an
+//! image its module is on, and never unbuilt: its recipe builds it today,
+//! from its pin, and the number is what still comes from Debian. From the
+//! first image laid from the recipes (`atomos_engine::base::lay`'s first
+//! caller), a planned library is no provider. What such an image has is
+//! the loader's to say as well: laying atomos's programs into it refuses
+//! one whose library its recipes did not lay
+//! (`atomos_engine::deliver::loadable`, by the one reader's search). And
+//! the list holds a program's own needs, not its libraries' needs: those
+//! are their recipes' work, and the loader's search, which follows every
+//! library's own `DT_NEEDED`, finds one missing as it finds a program's.
 
 use std::borrow::Borrow;
 use std::collections::{BTreeMap, BTreeSet};
@@ -491,6 +503,9 @@ pub struct RecipeList {
     entries: BTreeMap<Source, Entry>,
     /// Each library a source provides, by its file name.
     providers: BTreeMap<Library, Source>,
+    /// Each library a module's recipe builds, with the module that lays
+    /// it: provided only on an image that module is on.
+    laid_by: BTreeMap<Library, &'static str>,
     /// The libraries a source provides that no recipe of the line ships
     /// yet: a plan's and a replacement's, never a module's.
     unbuilt: BTreeSet<Library>,
@@ -513,12 +528,32 @@ impl RecipeList {
         self.providers.get(library)
     }
 
-    /// The libraries of `needed` no source provides, in their order: none
-    /// where the base provides every one.
-    pub fn unprovided<'a>(&self, needed: impl IntoIterator<Item = &'a str>) -> Vec<&'a str> {
+    /// The module that lays the library `library`, by its name, where a
+    /// module's recipe builds it ([`ModuleRecipe::module`]): none for a
+    /// library of any other source, and for one no source provides.
+    #[must_use]
+    pub fn laid_by(&self, library: &str) -> Option<&'static str> {
+        self.laid_by.get(library).copied()
+    }
+
+    /// The libraries of `needed` an image lacks whose modules are those
+    /// `on_image` holds for, each module asked by its name, in their order:
+    /// each no source provides, and each a module lays that is not on the
+    /// image ([`Self::laid_by`]). None where the base and the image's
+    /// modules provide every one.
+    pub fn unprovided_on<'a>(
+        &self,
+        needed: impl IntoIterator<Item = &'a str>,
+        on_image: impl Fn(&str) -> bool,
+    ) -> Vec<&'a str> {
         needed
             .into_iter()
-            .filter(|library| self.provider(library).is_none())
+            .filter(|library| {
+                self.provider(library).is_none()
+                    || self
+                        .laid_by(library)
+                        .is_some_and(|module| !on_image(module))
+            })
             .collect()
     }
 
@@ -549,20 +584,30 @@ impl RecipeList {
 pub struct ModuleRecipe {
     /// Its name, as an entry names it.
     pub name: Name,
+    /// The module that builds it and lays what it ships, by its name as the
+    /// configuration and the registry call it (`atomos_modulekit`'s
+    /// `ModuleId`): the module an image has on it for its libraries to be
+    /// there.
+    pub module: &'static str,
     /// The SHA-256 its release is pinned to.
     pub release: Sha256,
 }
 
 impl ModuleRecipe {
-    /// The recipe `name`, of the release whose SHA-256 is `release`, in
-    /// hexadecimal.
+    /// The recipe `name`, which the module called `module` builds and
+    /// lays, of the release whose SHA-256 is `release`, in hexadecimal.
     ///
     /// # Errors
     ///
     /// [`super::value::Malformed`]: no name of a recipe, or no SHA-256.
-    pub fn new(name: &str, release: &str) -> Result<Self, super::value::Malformed> {
+    pub fn new(
+        name: &str,
+        module: &'static str,
+        release: &str,
+    ) -> Result<Self, super::value::Malformed> {
         Ok(Self {
             name: Name::try_from(name.to_owned())?,
+            module,
             release: Sha256::try_from(release.to_owned())?,
         })
     }
@@ -593,6 +638,7 @@ pub fn read(
         .map(|recipe| (recipe.name.as_str(), recipe))
         .collect();
     let mut providers: BTreeMap<Library, Source> = BTreeMap::new();
+    let mut laid_by: BTreeMap<Library, &'static str> = BTreeMap::new();
     let mut unbuilt: BTreeSet<Library> = BTreeSet::new();
     let mut developers: BTreeMap<Package, Source> = BTreeMap::new();
     let mut named: BTreeMap<&str, &Source> = BTreeMap::new();
@@ -626,13 +672,13 @@ pub fn read(
                 libraries.clone()
             }
             Disposition::Module { recipe, libraries } => {
-                if !modules.iter().any(|module| module.name == *recipe) {
+                let Some(registered) = modules.iter().find(|module| module.name == *recipe) else {
                     return Err(Contradiction::NoSuchModuleRecipe {
                         entry: source.clone(),
                         recipe: recipe.clone(),
                     }
                     .into());
-                }
+                };
                 if let Some(first) = modules_named.insert(recipe.as_str(), source) {
                     return Err(Contradiction::RecipeTwice {
                         recipe: recipe.clone(),
@@ -641,6 +687,11 @@ pub fn read(
                     }
                     .into());
                 }
+                laid_by.extend(
+                    libraries
+                        .iter()
+                        .map(|library| (library.clone(), registered.module)),
+                );
                 libraries.clone()
             }
             Disposition::Finished(_) | Disposition::Host(_) => Vec::new(),
@@ -676,6 +727,7 @@ pub fn read(
     Ok(RecipeList {
         entries,
         providers,
+        laid_by,
         unbuilt,
         developers,
     })

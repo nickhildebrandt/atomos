@@ -11,7 +11,11 @@
 //! - a list read answers for every library its entries name the source
 //!   that provides it, unbuilt where a plan or a replacement names it and
 //!   never where a module's recipe ships it, and for every development
-//!   package its entry's source.
+//!   package its entry's source;
+//! - a module's library is laid by the module its recipe is registered
+//!   with, and lacking on an image exactly where that module is not on
+//!   it; a plan's and a replacement's are laid by no module and lack on no
+//!   image.
 //!
 //! Checksums: none.
 
@@ -36,12 +40,29 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
                 for library in libraries {
                     assert_eq!(read.provider(library.as_str()), Some(source));
                     assert_eq!(read.unbuilt([library.as_str()]), [library.as_str()]);
+                    assert_eq!(read.laid_by(library.as_str()), None);
+                    assert!(read.unprovided_on([library.as_str()], |_| false).is_empty());
                 }
             }
-            Disposition::Module { libraries, .. } => {
+            Disposition::Module { recipe, libraries } => {
+                let module = modules
+                    .iter()
+                    .find(|registered| registered.name == *recipe)
+                    .map(|registered| registered.module);
+                assert!(module.is_some(), "a module entry's recipe is registered");
                 for library in libraries {
-                    assert_eq!(read.provider(library.as_str()), Some(source));
-                    assert!(read.unbuilt([library.as_str()]).is_empty());
+                    let library = library.as_str();
+                    assert_eq!(read.provider(library), Some(source));
+                    assert!(read.unbuilt([library]).is_empty());
+                    assert_eq!(read.laid_by(library), module);
+                    assert!(
+                        read.unprovided_on([library], |laid| Some(laid) == module)
+                            .is_empty()
+                    );
+                    assert_eq!(
+                        read.unprovided_on([library], |laid| Some(laid) != module),
+                        [library]
+                    );
                 }
             }
             Disposition::Recipe(_) | Disposition::Finished(_) | Disposition::Host(_) => {}

@@ -223,12 +223,15 @@ fn each_kind_reads_and_a_recipe_provides_the_libraries_it_ships() {
     assert_eq!(provider("libz.so"), None);
     assert_eq!(provider("libgiac.so.0"), None);
     assert_eq!(
-        list.unprovided([
-            "libz.so.1",
-            "libgiac.so.0",
-            "libgtk-4.so.1",
-            "libtss2-esys.so.0"
-        ]),
+        list.unprovided_on(
+            [
+                "libz.so.1",
+                "libgiac.so.0",
+                "libgtk-4.so.1",
+                "libtss2-esys.so.0"
+            ],
+            |_| true
+        ),
         ["libgiac.so.0", "libtss2-esys.so.0"]
     );
     // Of what is provided, a plan's and a replacement's are unbuilt; a
@@ -385,13 +388,49 @@ fn a_module_s_libraries_are_provided_and_not_unbuilt() {
     assert_eq!(provider("libzfs.so.7"), Some("atomos-openzfs"));
     assert_eq!(provider("libnvpair.so.3"), Some("atomos-openzfs"));
     assert_eq!(
-        list.unprovided(["libzfs.so.7", "libzfs_core.so.3"]),
+        list.unprovided_on(["libzfs.so.7", "libzfs_core.so.3"], |module| module
+            == "zfs"),
         ["libzfs_core.so.3"]
     );
     assert_eq!(
         list.unbuilt(["libzfs.so.7", "libnvpair.so.3", "libvte-2.91-gtk4.so.0"]),
         ["libvte-2.91-gtk4.so.0"]
     );
+}
+
+// Requirement: a module's library is provided only on an image that
+// carries the module its recipe is registered with -- each module's for
+// itself, never any module's for every other: a second module's library
+// lacks on an image with `zfs` alone, and OpenZFS's on one with the second
+// alone (the brief moduleperimage). Technique: the breaker, two modules'
+// recipes and an entry each, judged on images carrying none, either and
+// both. Oracle: the registration of each recipe with its module.
+#[test]
+fn a_module_s_library_is_provided_only_where_its_own_module_is_carried() {
+    let mut modules = modules();
+    modules.push(
+        ModuleRecipe::new(
+            "xdp-ingress",
+            "ingress",
+            "0000000000000000000000000000000000000000000000000000000000000000",
+        )
+        .expect("a module's recipe"),
+    );
+    let list = read(
+        "atomos-openzfs:\n  module:\n    recipe: openzfs\n    libraries: [libzfs.so.7]\n\
+         atomos-xdp:\n  module:\n    recipe: xdp-ingress\n    libraries: [libxdp.so.1]\n",
+        &[],
+        &modules,
+    )
+    .expect("a list");
+    let needed = ["libzfs.so.7", "libxdp.so.1"];
+    let on = |carried: &[&str]| list.unprovided_on(needed, |module| carried.contains(&module));
+    assert_eq!(on(&[]), needed);
+    assert_eq!(on(&["zfs"]), ["libxdp.so.1"]);
+    assert_eq!(on(&["ingress"]), ["libzfs.so.7"]);
+    assert_eq!(on(&["ingress", "zfs"]), [] as [&str; 0]);
+    assert_eq!(list.laid_by("libxdp.so.1"), Some("ingress"));
+    assert_eq!(list.laid_by("libzfs.so.7"), Some("zfs"));
 }
 
 // Requirement: a module entry names the libraries its recipe ships, each
@@ -465,18 +504,19 @@ fn a_module_s_recipe_is_pinned_by_its_release_s_content() {
     let modules = modules();
     assert_eq!(modules.len(), 1);
     assert_eq!(modules[0].name.as_str(), "openzfs");
+    assert_eq!(modules[0].module, "zfs");
     assert_eq!(
         modules[0].release.to_string(),
         atomos_zfs_model::pin::SHA256
     );
     assert_eq!(
-        ModuleRecipe::new("openzfs", atomos_zfs_model::pin::VERSION),
+        ModuleRecipe::new("openzfs", "zfs", atomos_zfs_model::pin::VERSION),
         Err(atomos_recipe::value::Malformed::Sha256(
             atomos_zfs_model::pin::VERSION.to_owned()
         ))
     );
     assert!(matches!(
-        ModuleRecipe::new("Open ZFS", atomos_zfs_model::pin::SHA256),
+        ModuleRecipe::new("Open ZFS", "zfs", atomos_zfs_model::pin::SHA256),
         Err(atomos_recipe::value::Malformed::Name(_))
     ));
     // Refused so, the list says it as its own refusal, the value beneath.
