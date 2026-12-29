@@ -399,10 +399,17 @@ The desktop shell writes none.
 
 ## 5. Command line
 
-`atomos-shell panel|overview|switcher|close-dialog`. Anything else, a `WAYLAND_DISPLAY`
-that names no socket, a socket that cannot be reached, or a compositor
-that grants the process no role, is refused on standard error or in the
-journal with exit code 1. A component whose connection ends says so to
+`atomos-shell ROLE`, ROLE one of `panel`, `overview`, `switcher` and
+`close-dialog`, read by its tree in `atomos-arguments`' model
+(`atomos_shell::command_line`, D-20261223-0659-4) before anything starts:
+a role by any prefix that names it alone, as gnulib's `argmatch` takes a
+word; no role, two, or a word that names none refused in GNU's words --
+the roles listed -- with status 2, before any display, font or bus is
+opened (2026-12-26, desktopgrammar; before, the program's own message
+with 1); `--help` and `--version` as every atomos program answers them. A
+`WAYLAND_DISPLAY` that names no socket, a socket that cannot be reached,
+or a compositor that grants the process no role, is refused on standard
+error or in the journal with exit code 1. A component whose connection ends says so to
 the journal and ends with exit code 1, as GDK ends it where its own
 connection ends first: every end a component comes to by itself is a
 failure, which its unit starts it again after (100 ms growing to 5 s,

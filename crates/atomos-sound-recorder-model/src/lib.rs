@@ -20,7 +20,8 @@
 //!   are kept in, and the [`waveform`]'s geometry, which bar is drawn where;
 //! - what may happen next: the [`recorder`]'s states and the commands each
 //!   allows, the [`playback`]'s seeking, the [`listing`]'s files, order and
-//!   search, and the [`deletions`] an undo may still take back.
+//!   search, and the [`deletions`] an undo may still take back;
+//! - what the program is started with: its [`command_line`].
 //!
 //! The crate translates nothing: every message is upstream's untranslated
 //! `msgid`, which the program looks up in the catalogues it inherits.
@@ -29,6 +30,7 @@
 
 pub mod age;
 pub mod clock;
+pub mod command_line;
 pub mod deletions;
 pub mod listing;
 pub mod location;

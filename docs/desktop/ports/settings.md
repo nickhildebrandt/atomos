@@ -193,6 +193,28 @@ named, with exit status 1; without its settings schema, or the desktop's
 `org.gnome.desktop.interface`, the program names the one missing and
 exits 1. Upstream's `--verbose` is the journal's levels here.
 
+The command line's tree is declared in the model,
+`atomos_system_settings_model::command_line` (D-20261223-0659-4): the
+program's words as GNU's `getopt_long` reads them, with `--help` written
+from the tree in English as every atomos command line's (CLI-074), and
+the launch they ask -- `--list`, answered by the launching process before
+anything else; or the panel and the search, to be handed to the one instance
+as actions of the app's -- the panel's word, as `win.show-panel` takes
+it, and what the search holds, in that order -- whose names are the own
+application library's to give (05-uiapplication1); or, naming neither, an
+activation. The app reads its words by this tree once the desktop's own
+application library takes the hand-over to the one instance; until then
+GLib reads the command line as before. What the tree says differently: a
+panel is one of the panels' words, and a word that names none is refused
+in GNU's words, the panels' words listed, with status 2, where the port
+says its own translated sentence with status 1; a panel is named by a
+prefix of its word that names it alone (gnulib's `argmatch`), as every
+choice of an atomos command line; upstream's further arguments after the
+panel, which no panel of the port reads and the port ignores, are refused
+as extra operands; any refused command line ends with status 2, where
+GLib's option parser ends with 1; and GLib's own `--gapplication-service`
+is not taken.
+
 ## 7. Tests
 
 - The protocol crate `atomos-pulseaudio`: 14 unit and property tests,
