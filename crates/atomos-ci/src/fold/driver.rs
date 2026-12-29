@@ -186,12 +186,26 @@ pub fn configure(root: &Path) -> Result<(), Error> {
 /// each of `paths`, as Git reads it, in the order of its answer: the value
 /// of `merge`, or none where it is unset or unspecified. A path Git gave
 /// no answer for has no entry, which a caller reads as no driver named.
+/// The table is the work tree's and the index's, or that of the commit
+/// `source` where one is named.
 ///
 /// # Errors
 ///
 /// Git could not be asked.
-pub fn attributed(root: &Path, paths: &[String]) -> Result<Vec<Option<String>>, Error> {
-    let mut asked = vec!["check-attr", "-z", ATTRIBUTE, "--"];
+pub fn attributed(
+    root: &Path,
+    source: Option<&str>,
+    paths: &[String],
+) -> Result<Vec<Option<String>>, Error> {
+    // Git asked for no path refuses the question.
+    if paths.is_empty() {
+        return Ok(Vec::new());
+    }
+    let mut asked = vec!["check-attr", "-z"];
+    if let Some(source) = source {
+        asked.extend(["--source", source]);
+    }
+    asked.extend([ATTRIBUTE, "--"]);
     asked.extend(paths.iter().map(String::as_str));
     let answer = repository::asked(root, &asked, None)?;
     let fields: Vec<&[u8]> = answer.split(|byte| *byte == 0).collect();
@@ -437,8 +451,11 @@ mod tests {
     }
 
     /// Verifies: the table is read as Git reads it, a value for each path
-    /// in order, none where unset or unspecified. Technique: partition --
-    /// set, unset, unspecified. Oracle: gitattributes(5).
+    /// in order, none where unset or unspecified; a commit's table where
+    /// one is named, whatever the work tree holds; no path asked, no
+    /// answer. Technique: partition -- set, unset, unspecified; the work
+    /// tree's table against a commit's; no path. Oracle: gitattributes(5),
+    /// git-check-attr(1) `--source`.
     #[test]
     fn the_table_names_a_driver_for_a_path_or_none() {
         let directory = repository();
@@ -450,11 +467,42 @@ mod tests {
         .expect("written");
         let paths = ["a", "b", "c"].map(str::to_owned);
         assert_eq!(
-            attributed(root, &paths).expect("read"),
+            attributed(root, None, &paths).expect("read"),
             [Some("atomos-rows".to_owned()), None, None]
         );
+        repository::asked(root, &["add", ".gitattributes"], None).expect("staged");
+        repository::asked(
+            root,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "--quiet",
+                "-m",
+                "table",
+            ],
+            None,
+        )
+        .expect("committed");
+        std::fs::write(root.join(".gitattributes"), "c merge=atomos-rows\n").expect("written");
+        assert_eq!(
+            attributed(root, Some("HEAD"), &paths).expect("read"),
+            [Some("atomos-rows".to_owned()), None, None]
+        );
+        assert_eq!(
+            attributed(root, None, &paths).expect("read"),
+            [None, None, Some("atomos-rows".to_owned())]
+        );
+        assert_eq!(
+            attributed(root, None, &[]).expect("read"),
+            Vec::<Option<String>>::new()
+        );
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
-        assert!(attributed(&elsewhere.path().join("gone"), &paths).is_err());
+        assert!(attributed(&elsewhere.path().join("gone"), None, &paths).is_err());
     }
 
     /// Verifies: Git's text merge that cannot run is an error, and a
