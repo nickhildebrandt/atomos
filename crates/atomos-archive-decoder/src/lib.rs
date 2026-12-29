@@ -44,6 +44,8 @@ use std::sync::Arc;
 
 use library::{Library, Tapped, Want};
 
+mod zstandard;
+
 /// The memory a stream may make its decoder take where its reader has no
 /// reason for another bound: the most the formats' own settings ask for.
 /// xz's and lzma's largest preset, `-9`, decodes in 65 MiB; Zstandard's
@@ -68,9 +70,6 @@ const PIECE: usize = 64 << 10;
 
 /// The smallest window Zstandard has, 1 KiB (RFC 8878, 3.1.1.1.2).
 const ZSTD_SMALLEST_WINDOW: u64 = 1 << 10;
-
-/// The largest window libzstd decodes on a 64-bit machine: 2^31 bytes.
-const ZSTD_LARGEST_WINDOW_LOG: u32 = 31;
 
 /// How a stream is compressed, as what is said of it names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -132,9 +131,9 @@ pub struct Bounds {
     /// names: liblzma's memory limit for xz and lzma, which counts the
     /// dictionary and the decoder's state; for Zstandard, the largest
     /// window, a power of two, it holds -- the decoder's own buffers and
-    /// context come on top; a Zstandard frame that names its size and fits
-    /// whole in the room it is read into is decoded there at once, taking
-    /// no window, and is not refused for the window it names. Deflate's
+    /// context come on top --, every frame refused at its header for the
+    /// window it names, however it is read: a frame of one segment names
+    /// its content size as its window (RFC 8878, 3.1.1.1.2). Deflate's
     /// framings, bzip2 and Zstandard have a least the format always
     /// takes -- a window of 32 KiB, blocks of at most 900 kB, a window of
     /// 1 KiB -- and refuse a bound below it before they read a byte.
@@ -162,18 +161,27 @@ pub enum Error {
         /// The bound it asked past.
         limit: u64,
     },
-    /// The stream is not one of its format: its library refuses it.
+    /// The stream is not one of its format: its library refuses it, or for
+    /// Zstandard the crate's reading of its frames.
     #[error("the {encoding} stream does not decode")]
     Damaged {
         /// How it is compressed.
         encoding: Encoding,
-        /// What the library said.
+        /// What the library, or the reading of the frames, said.
         #[source]
         why: Arc<io::Error>,
     },
     /// Bytes follow the end of a stream that ends by itself, read whole.
     #[error("the {encoding} stream is followed by bytes that are none of it")]
     Trailing {
+        /// How it is compressed.
+        encoding: Encoding,
+    },
+    /// The stream is in a format of its kind from before the format's
+    /// standard, which is not read: a Zstandard frame of versions 0.1 to
+    /// 0.7, from before RFC 8878.
+    #[error("the {encoding} stream is in a format older than its standard")]
+    Predating {
         /// How it is compressed.
         encoding: Encoding,
     },
@@ -215,7 +223,8 @@ impl From<Error> for io::Error {
             Error::Expanded { .. }
             | Error::Memory { .. }
             | Error::Damaged { .. }
-            | Error::Trailing { .. } => io::ErrorKind::InvalidData,
+            | Error::Trailing { .. }
+            | Error::Predating { .. } => io::ErrorKind::InvalidData,
         };
         Self::new(kind, error)
     }
@@ -256,7 +265,9 @@ pub struct Xz;
 pub struct Lzma;
 
 /// Zstandard (RFC 8878), by libzstd: every frame of the file, skippable
-/// ones skipped.
+/// ones skipped, one at least; each held to the window and the content size
+/// its header names, whatever the pieces it is read in, and a frame of
+/// Zstandard's versions before RFC 8878 refused.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Zstd;
 
@@ -281,7 +292,7 @@ impl Format for Bzip2 {}
 mod library {
     use std::io::{self, Read};
 
-    use super::{Bounds, Encoding, Error, refusal, window_log};
+    use super::{Bounds, Encoding, Error, refusal};
 
     /// The input of a decoder, telling apart a failure of its own from the
     /// decoder's -- a library hands its input's error on as it is -- and
@@ -303,6 +314,11 @@ mod library {
                 inner,
                 failed: false,
             }
+        }
+
+        /// Whether its last read failed.
+        pub fn failed(&self) -> bool {
+            self.failed
         }
     }
 
@@ -508,48 +524,6 @@ mod library {
         }
     }
 
-    /// libzstd's decoder over a [`Tapped`] input.
-    pub(crate) type ZstdDecoder<R> = zstd::stream::read::Decoder<'static, io::BufReader<Tapped<R>>>;
-
-    impl<R: Read> Library for ZstdDecoder<R> {
-        fn input_failed(&self) -> bool {
-            self.get_ref().get_ref().failed
-        }
-
-        /// A window past the largest it was let take; in the decoder of the
-        /// input's type alone, so that libzstd is linked where it is read.
-        fn want(&self, error: &io::Error) -> Option<Want> {
-            error
-                .get_ref()
-                .and_then(|inner| inner.downcast_ref::<zstd::Error>())
-                .is_some_and(|refused| {
-                    refused.is(
-                        zstd::zstd_safe::zstd_sys::ZSTD_ErrorCode::ZSTD_error_frameParameter_windowTooLarge,
-                    )
-                })
-                .then_some(Want::Bounded)
-        }
-    }
-
-    /// libzstd's `decoder`, held to the largest window within `bounds`'
-    /// memory, or why it could not begin: no memory for it, or a bound
-    /// below the least window libzstd takes, which [`super::Decoder::new`]
-    /// refuses before it asks.
-    pub(crate) fn zstd<'a, R: Read + 'a>(
-        bounds: Bounds,
-        decoder: Result<ZstdDecoder<R>, io::Error>,
-    ) -> Result<Box<dyn Library + 'a>, Error> {
-        let memory = Error::Memory {
-            encoding: Encoding::Zstd,
-            limit: bounds.memory_bytes,
-        };
-        let mut decoder = decoder.map_err(|error| refusal(Encoding::Zstd, bounds, None, error))?;
-        decoder
-            .window_log_max(window_log(bounds.memory_bytes))
-            .map_err(|_| memory)?;
-        Ok(Box::new(decoder))
-    }
-
     impl Begin for super::Zstd {
         const ENCODING: Encoding = Encoding::Zstd;
 
@@ -557,7 +531,7 @@ mod library {
             input: Tapped<R>,
             bounds: Bounds,
         ) -> Result<Box<dyn Library + 'a>, Error> {
-            zstd(bounds, zstd::stream::read::Decoder::new(input))
+            super::zstandard::begin(input, bounds, zstd::stream::raw::Decoder::new())
         }
     }
 
@@ -581,16 +555,14 @@ mod library {
     }
 }
 
-/// The largest window log of Zstandard within `memory`: the largest power
-/// of two at most it, no larger than libzstd decodes.
-fn window_log(memory: u64) -> u32 {
-    (u64::BITS - 1 - memory.leading_zeros()).min(ZSTD_LARGEST_WINDOW_LOG)
-}
-
 /// What `error`, a library's own, says of a stream of `encoding` held to
-/// `bounds`, where the library said `want` of memory: a limit of memory it
-/// met; memory it could not take; otherwise a stream it refuses.
+/// `bounds`, where the library said `want` of memory: the refusal the
+/// crate's own reading of the stream said, where it said one; a limit of
+/// memory it met; memory it could not take; otherwise a stream it refuses.
 fn refusal(encoding: Encoding, bounds: Bounds, want: Option<Want>, error: io::Error) -> Error {
+    if let Some(said) = Error::of(&error) {
+        return said.clone();
+    }
     match want {
         Some(Want::Bounded) => Error::Memory {
             encoding,
@@ -770,11 +742,9 @@ mod tests {
 
     #[cfg(feature = "bzip2")]
     use super::BZIP2_MEMORY;
-    use super::library::{Library, Tapped, Want, lzma, lzma_refusal, zstd};
-    use super::{
-        Bounds, DEFLATE_MEMORY, Decoder, Encoding, Error, PRESET_MEMORY, decode, refusal,
-        window_log,
-    };
+    use super::library::{Tapped, Want, lzma, lzma_refusal};
+    use super::zstandard::{self, Misframed};
+    use super::{Bounds, DEFLATE_MEMORY, Decoder, Encoding, Error, PRESET_MEMORY, decode, refusal};
 
     /// A decoder of `input` in the format `encoding` names: the formats are
     /// types, and the tests go through each.
@@ -881,8 +851,9 @@ mod tests {
         ]
     }
 
-    /// Bounds of `expanded` bytes and the formats' own memory.
-    fn bounded(expanded: u64) -> Bounds {
+    /// Bounds of `expanded` bytes and the formats' own memory; the frames'
+    /// tests use it too, as `text` and `pieces`.
+    pub(crate) fn bounded(expanded: u64) -> Bounds {
         Bounds {
             expanded_bytes: expanded,
             memory_bytes: PRESET_MEMORY,
@@ -890,7 +861,7 @@ mod tests {
     }
 
     /// A text a compressor shrinks, of `length` bytes.
-    fn text(length: usize) -> Vec<u8> {
+    pub(crate) fn text(length: usize) -> Vec<u8> {
         b"the quick brown fox jumps over the lazy dog "
             .iter()
             .copied()
@@ -901,7 +872,7 @@ mod tests {
 
     /// What a decoder of `stream` hands on in reads of `piece` bytes, and
     /// how it ends.
-    fn pieces(
+    pub(crate) fn pieces(
         encoding: Encoding,
         stream: &[u8],
         bounds: Bounds,
@@ -1107,23 +1078,6 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-SEC-13. Technique: boundary. Oracle: specification.
-    #[test]
-    fn a_zstandard_window_is_the_largest_power_of_two_within_the_memory_up_to_libzstd_s_own() {
-        assert_eq!(
-            [
-                1 << 10,
-                (1 << 11) - 1,
-                1 << 11,
-                PRESET_MEMORY,
-                1 << 31,
-                u64::MAX
-            ]
-            .map(window_log),
-            [10, 10, 11, 27, 31, 31]
-        );
-    }
-
     /// Verifies: REQ-SEC-14. Technique: partition. Oracle: specification.
     #[test]
     fn bytes_after_a_stream_that_ends_by_itself_are_refused_when_it_is_read_whole() {
@@ -1278,14 +1232,21 @@ mod tests {
             of(None, io::ErrorKind::OutOfMemory.into()),
             Error::Allocation { .. }
         ));
-        // libzstd's word for a window past its bound is its own; no other
-        // error says it.
-        let zstd_decoder =
-            zstd::stream::read::Decoder::new(Tapped::new(&b""[..])).expect("a decoder");
-        assert_eq!(
-            zstd_decoder.want(&io::Error::other("a window too large")),
-            None
-        );
+        // A window past its bound is said by the frame's header alone; no
+        // other refusal of the frames, and no other error, says it.
+        let frames = zstandard::begin(
+            Tapped::new(&b""[..]),
+            bounds,
+            zstd::stream::raw::Decoder::new(),
+        )
+        .expect("a decoder");
+        let window = Misframed::Window {
+            window: 1 << 28,
+            most: 1 << 27,
+        };
+        assert_eq!(frames.want(&window.into()), Some(Want::Bounded));
+        assert_eq!(frames.want(&Misframed::Cut.into()), None);
+        assert_eq!(frames.want(&io::Error::other("a window too large")), None);
         let allocation: io::Error = Error::Allocation {
             encoding: Encoding::Zstd,
         }
@@ -1310,7 +1271,11 @@ mod tests {
             })
         ));
         // libzstd with none, and held to a window below the least it takes.
-        let begun = zstd::<&[u8]>(bounded(1), Err(io::ErrorKind::OutOfMemory.into()));
+        let begun = zstandard::begin(
+            Tapped::new(&b""[..]),
+            bounded(1),
+            Err(io::ErrorKind::OutOfMemory.into()),
+        );
         assert!(matches!(
             begun,
             Err(Error::Allocation {
@@ -1321,9 +1286,10 @@ mod tests {
             expanded_bytes: 1,
             memory_bytes: 32,
         };
-        let begun = zstd(
+        let begun = zstandard::begin(
+            Tapped::new(&b""[..]),
             small,
-            zstd::stream::read::Decoder::new(Tapped::new(&b""[..])),
+            zstd::stream::raw::Decoder::new(),
         );
         assert!(matches!(
             begun,
@@ -1366,6 +1332,12 @@ mod tests {
                 why: io::Error::other("x").into(),
             }
             .to_string(),
+            // A frame of Zstandard before RFC 8878 is no damaged stream: the
+            // text says what it is.
+            Error::Predating {
+                encoding: Encoding::Zstd,
+            }
+            .to_string(),
         ];
         assert_eq!(
             said,
@@ -1376,6 +1348,7 @@ mod tests {
                 "the lzma decoder could not take the memory it needs",
                 "the xz stream could not be read",
                 "the uncompressed stream does not decode",
+                "the Zstandard stream is in a format older than its standard",
             ]
         );
         let names = [

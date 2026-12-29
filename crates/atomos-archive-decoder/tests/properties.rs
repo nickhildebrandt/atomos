@@ -141,18 +141,71 @@ fn referenced(encoding: Encoding, stream: &[u8]) -> Option<Vec<u8>> {
             stream,
             liblzma::stream::Stream::new_lzma_decoder(PRESET_MEMORY).ok()?,
         )),
-        Encoding::Zstd => {
-            let mut decoder = zstd::stream::read::Decoder::new(stream).ok()?;
-            // libzstd's own largest window unless told otherwise, 2^27: the
-            // preset memory's.
-            decoder.window_log_max(27).ok()?;
-            Box::new(decoder)
-        }
+        Encoding::Zstd => return zstandard_referenced(stream),
         Encoding::Bzip2 => Box::new(bzip2::read::MultiBzDecoder::new(stream)),
     };
     let mut out = Vec::new();
     reader.read_to_end(&mut out).ok()?;
     Some(out)
+}
+
+/// What libzstd makes of `stream` both ways it reads a frame, where the two
+/// agree: at once, by its decoder of a whole buffer, which holds each frame
+/// to the content size it names and refuses a compressed block of no
+/// bytes; and block by block, handed a byte at a time and held to the
+/// preset memory's window, which holds a frame's back-references to its
+/// window -- of RFC 8878's frames, data and skippable ones, one at least,
+/// as the decoder reads them: libzstd as Debian builds it decodes the
+/// frames of Zstandard 0.5 to 0.7 too. The reference of a Zstandard stream.
+fn zstandard_referenced(stream: &[u8]) -> Option<Vec<u8>> {
+    let mut rest = stream;
+    if rest.is_empty() {
+        return None;
+    }
+    while !rest.is_empty() {
+        let magic = u32::from_le_bytes(*rest.first_chunk::<4>()?);
+        if magic != 0xFD2F_B528 && magic & 0xFFFF_FFF0 != 0x184D_2A50 {
+            return None;
+        }
+        let length = zstd::zstd_safe::find_frame_compressed_size(rest).ok()?;
+        rest = rest.get(length..)?;
+    }
+    // Room for all a damaged stream of the strategy's lengths can decode
+    // to: at most 128 KiB for each block of four bytes.
+    let at_once = zstd::bulk::decompress(stream, 1 << 27).ok()?;
+    let mut decoder = zstd::stream::raw::Decoder::new().ok()?;
+    decoder
+        .set_parameter(zstd::zstd_safe::DParameter::WindowLogMax(27))
+        .ok()?;
+    let mut by_blocks = Vec::new();
+    let mut room = vec![0_u8; 1 << 17];
+    let mut ended = false;
+    for byte in stream {
+        let mut input = zstd::stream::raw::InBuffer::around(std::slice::from_ref(byte));
+        while input.pos() == 0 {
+            let mut output = zstd::stream::raw::OutBuffer::around(&mut room[..]);
+            ended =
+                zstd::stream::raw::Operation::run(&mut decoder, &mut input, &mut output).ok()? == 0;
+            by_blocks.extend_from_slice(output.as_slice());
+        }
+    }
+    // What libzstd still holds; it says the last frame ended by a hint of
+    // none as it hands on the frame's last byte.
+    loop {
+        let mut output = zstd::stream::raw::OutBuffer::around(&mut room[..]);
+        let hint = zstd::stream::raw::Operation::run(
+            &mut decoder,
+            &mut zstd::stream::raw::InBuffer::around(&[]),
+            &mut output,
+        )
+        .ok()?;
+        if output.pos() == 0 {
+            break;
+        }
+        ended = hint == 0;
+        by_blocks.extend_from_slice(output.as_slice());
+    }
+    (ended && by_blocks == at_once).then_some(at_once)
 }
 
 /// What a decoder hands on of `stream` read in pieces of `piece` bytes,
@@ -231,14 +284,9 @@ proptest! {
         let reference = referenced(encoding, &stream);
         match decoded(encoding, &stream, bounds) {
             // All of the stream, as its library makes it -- never a part.
-            // libzstd decodes a frame that names its size and fits the room
-            // it is read into at once, taking no window: read in other rooms,
-            // the reference may meet the frame's window first, and refuse it.
             Ok(out) => {
                 prop_assert!(out.len() as u64 <= limit);
-                if encoding != Encoding::Zstd || reference.is_some() {
-                    prop_assert_eq!(Some(out), reference);
-                }
+                prop_assert_eq!(Some(out), reference);
             }
             Err(Error::Expanded { limit: said, .. }) => {
                 prop_assert_eq!(said, limit);
@@ -254,21 +302,66 @@ proptest! {
                     && reference.is_some()
             ),
             // Only a format that names its memory asks for more than it may
-            // have, and liblzma, held to the same, refuses it too; libzstd
-            // refuses it where the room it is read in is smaller than the
-            // frame, which the reference's need not be.
-            Err(Error::Memory { .. }) => {
-                let named = match encoding {
-                    Encoding::Xz | Encoding::Lzma => reference.is_none(),
-                    Encoding::Zstd => true,
-                    _ => false,
-                };
-                prop_assert!(named, "only a format that names its memory");
+            // have, and its library, held to the same, refuses it too: the
+            // reference of Zstandard reads block by block within the same
+            // window.
+            Err(Error::Memory { .. }) => prop_assert!(
+                matches!(encoding, Encoding::Xz | Encoding::Lzma | Encoding::Zstd)
+                    && reference.is_none(),
+                "only a format that names its memory"
+            ),
+            // Only a Zstandard frame of a format before its standard, which
+            // the reference does not read either.
+            Err(Error::Predating { .. }) => {
+                prop_assert!(encoding == Encoding::Zstd && reference.is_none());
             }
             Err(Error::Damaged { .. }) => {
                 prop_assert!(reference.is_none_or(|out| out.len() as u64 > limit));
             }
             Err(refused) => prop_assert!(false, "{refused:?}"),
+        }
+    }
+
+    /// Verifies: REQ-SEC-257, REQ-SEC-12, REQ-SEC-14. Technique: property. Oracle: relation.
+    #[test]
+    fn a_stream_cut_or_damaged_anywhere_has_one_answer_read_whole_or_in_pieces_of_any_size(
+        encoding in encodings(),
+        bytes in contents(),
+        damage in proptest::collection::vec((any::<proptest::sample::Index>(), any::<u8>()), 0..4),
+        cut in any::<proptest::sample::Index>(),
+        limit in prop_oneof![0_u64..64, 64_u64..300_000, Just(u64::MAX)],
+        piece in prop_oneof![Just(1_usize), 2_usize..70_000],
+    ) {
+        let mut stream = encoded(encoding, &bytes);
+        for (at, byte) in damage {
+            let at = at.index(stream.len().max(1));
+            if let Some(changed) = stream.get_mut(at) {
+                *changed = byte;
+            }
+        }
+        // Any prefix of it, the whole one among them.
+        let stream = &stream[..cut.index(stream.len() + 1)];
+        let bounds = Bounds { expanded_bytes: limit, memory_bytes: PRESET_MEMORY };
+        let whole = decoded(encoding, stream, bounds);
+        let (handed, ended) = in_pieces(encoding, stream, bounds, piece);
+        prop_assert!(handed.len() as u64 <= limit);
+        // One answer: the same bytes, or the same refusal -- no reading
+        // takes as whole what another refuses.
+        match (whole, ended) {
+            (Ok(out), Ok(())) => prop_assert_eq!(out, handed),
+            // A stream that ends by itself before its input does is refused
+            // read whole; in pieces, as a stream within another, it ends
+            // where it ends.
+            (Err(Error::Trailing { .. }), Ok(())) => prop_assert!(matches!(
+                encoding,
+                Encoding::Zlib | Encoding::Deflate | Encoding::Lzma
+            )),
+            (Err(said), Err(refused)) => prop_assert_eq!(
+                std::mem::discriminant(&said),
+                std::mem::discriminant(&refused),
+                "{:?} whole, {:?} in pieces", said, refused
+            ),
+            (whole, ended) => prop_assert!(false, "{whole:?} whole, {ended:?} in pieces"),
         }
     }
 }
