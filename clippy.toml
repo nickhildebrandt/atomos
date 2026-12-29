@@ -143,6 +143,15 @@ disallowed-methods = [
     # macros are the lints print_stdout and print_stderr (Cargo.toml).
     { path = "std::io::stdout", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
     { path = "std::io::stderr", reason = "a tool shows what it does through atomos-output (CONTRIBUTING.md §6b); a daemon's or a channel's own stream says why in an expect" },
+    # §6b, one display a process: a display of the process's own standard
+    # streams, atomos_output::Output::new, is made once, at a program's entry --
+    # its main, or the one function main calls to make it -- and handed to all
+    # that shows something; a test hands the work it runs a display that keeps,
+    # atomos_output::Output::kept, and reads what was said from it, so that a
+    # fixture's red never reaches a CI job's log (REQ-CI-6115, roadmap M0.544).
+    # Clippy refuses it in atomos-output's own tests too: those of the display of
+    # the process's streams run it in a child of their own and read its streams.
+    { path = "atomos_output::Output::new", reason = "a display of the process's own standard streams is made once, at a program's entry, and handed down; a test hands the work it runs atomos_output::Output::kept (CONTRIBUTING.md §6b, REQ-CI-6115)", allow-invalid = true },
     # §5d rule 27, decision 0256 as amended 2026-12-25: a program says a
     # journal entry as an instance of a message of the journal's catalogue,
     # atomos_journal::say or a Journal's say. The free text of a program not

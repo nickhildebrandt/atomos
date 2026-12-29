@@ -669,7 +669,7 @@ mod tests {
                 Some(directory.path()),
                 (false, true),
                 &[],
-                &atomos_output::Output::new(false),
+                &atomos_output::Output::kept(false).0,
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
             let asked = |machine: &str| {
@@ -769,7 +769,7 @@ mod tests {
                                 panic!("{case}: {}", atomos_error::said(error.as_ref()))
                             })
                             .config;
-                        let route = atomos_output::Output::new(false).route("Bind");
+                        let route = atomos_output::Output::kept(false).0.route("Bind");
                         let (display, mut read) = checked(place, &route, &Reading::on(&route))
                             .unwrap_or_else(|error| {
                                 panic!("{case}: {}", atomos_error::said(error.as_ref()))

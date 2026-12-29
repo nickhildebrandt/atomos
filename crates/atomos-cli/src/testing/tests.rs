@@ -985,7 +985,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
         root: directory.path().join("root"),
         project_keys: directory.path().join("keys"),
     };
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let sampled = built(Some("sensor"))
         .sampled(Vec::new(), &output)
         .expect("one device");
@@ -1039,7 +1039,7 @@ fn a_coverage_run_of_an_image_is_refused_before_anything_is_asked_of_this_machin
     let refused = super::test(
         crate::assignment::Assigned::unbound(&place),
         &asked,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     )
     .expect_err("refused");
     assert_eq!(
@@ -1074,7 +1074,7 @@ fn a_configuration_s_test_named_a_vault_is_refused_before_anything_is_built() {
     let refused = super::built_then_tested(
         crate::assignment::Assigned::unbound(&place),
         &asked,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     )
     .expect_err("refused");
     assert!(!cache.exists(), "no cache made");
@@ -1362,7 +1362,7 @@ fn a_build_s_test_reads_its_requests_beside_the_configuration_first() {
         &path,
         (&configuration, &configuration),
         &asked,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     ) else {
         panic!("tested without its request's content");
     };
