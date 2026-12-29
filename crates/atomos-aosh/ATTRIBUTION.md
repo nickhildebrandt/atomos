@@ -1701,7 +1701,8 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:share/themes/tomorrow-night-bright.theme` -> `share/themes/tomorrow-night-bright.theme`
 - `fish-shell:share/themes/tomorrow.theme` -> `share/themes/tomorrow.theme`
 - `fish-shell:src/abbrs.rs` -> `src/abbrs.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/ast.rs` -> `src/ast.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/ast.rs` -> `src/ast/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/ast.rs` -> `src/ast/populator.rs` -- changed for atomos: the parser of `src/ast.rs` (its token stream and populator) moved into a module of its own, the change notice in the file
 - `fish-shell:src/autoload.rs` -> `src/autoload.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/bin/fish.rs` -> `src/bin/aosh.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/builtins/abbr.rs` -> `src/builtins/abbr.rs` -- changed for atomos, the change notice in the file
@@ -1821,8 +1822,11 @@ each, and why (CONTRIBUTING §5d rule 47; the units are
 - `fish-shell:src/parse_constants.rs` -> `src/parse_constants.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/parse_execution.rs` -> `src/parse_execution.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/parse_tree.rs` -> `src/parse_tree.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/parse_util.rs` -> `src/parse_util.rs` -- changed for atomos, the change notice in the file
-- `fish-shell:src/parser.rs` -> `src/parser.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_util.rs` -> `src/parse_util/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_util.rs` -> `src/parse_util/indent.rs` -- changed for atomos: the indenter of `src/parse_util.rs` (`compute_indents`, `apply_indents` and their visitor) moved into a module of its own, the change notice in the file
+- `fish-shell:src/parser.rs` -> `src/parser/eval.rs` -- changed for atomos: the entry points of `src/parser.rs` that parse and evaluate source text moved into a module of their own, the change notice in the file
+- `fish-shell:src/parser.rs` -> `src/parser/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parser.rs` -> `src/parser/trace.rs` -- changed for atomos: the current line, backtrace and stack trace of `src/parser.rs` moved into a module of their own, the change notice in the file
 - `fish-shell:src/parser_keywords.rs` -> `src/parser_keywords.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/path.rs` -> `src/path.rs` -- changed for atomos, the change notice in the file
 - `fish-shell:src/prelude.rs` -> `src/prelude.rs` -- changed for atomos, the change notice in the file
