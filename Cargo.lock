@@ -841,6 +841,7 @@ dependencies = [
  "atomos-project-ledger",
  "atomos-provider-simulator",
  "atomos-qemu",
+ "atomos-recipe",
  "atomos-recovery",
  "atomos-register",
  "atomos-removal",

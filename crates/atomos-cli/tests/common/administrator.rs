@@ -69,7 +69,9 @@ pub(crate) fn admitted_at(key: &Path, project: &std::ffi::OsStr, passphrase: &st
 
 /// Every machine of the project whose file is `file`, assembled as
 /// `atomos validate` assembles it, with the path of its file.
-fn every_machine(file: &Path) -> Vec<(std::path::PathBuf, atomos_config::schema::Config)> {
+pub(crate) fn every_machine(
+    file: &Path,
+) -> Vec<(std::path::PathBuf, atomos_config::schema::Config)> {
     use atomos_config::project;
     let shown = file.display().to_string();
     let source = std::fs::read_to_string(file).expect("the project's file");

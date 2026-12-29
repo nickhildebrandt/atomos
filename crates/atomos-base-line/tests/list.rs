@@ -487,7 +487,7 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
     let read = atomos_elf::read(&program.bytes()).expect("an ELF program");
     let list = list();
     assert_eq!(
-        list.unprovided(read.needed.iter().map(String::as_str)),
+        list.unprovided(read.needed.iter().map(String::as_str), |_| true),
         ["libnorecipe.so.1"]
     );
     assert_eq!(
@@ -506,6 +506,40 @@ fn a_program_that_needs_a_library_no_source_provides_is_named_with_it() {
         Some("gtk4")
     );
     assert_eq!(list.unbuilt(["libgtk-4.so.1"]), ["libgtk-4.so.1"]);
+}
+
+/// Requirement: OpenZFS's libraries, which atomos-pools links, are
+/// provided only on an image that carries the `zfs` module, which lays
+/// them: an image with atomos-pools and without that module lacks each,
+/// whatever other module it carries -- the image the check judges by, not
+/// the program (the brief moduleperimage). Technique: the breaker, the
+/// libraries atomos-pools needs on an image with no module, with another
+/// module and with `zfs`. Oracle: the list's `module` entry and its
+/// registered recipe.
+#[test]
+fn atomos_pools_on_an_image_without_the_zfs_module_lacks_openzfs_s_libraries() {
+    let list = list();
+    let needs = [
+        "libc.so.6",
+        "libnvpair.so.3",
+        "libzfs.so.7",
+        "libzfs_core.so.3",
+    ];
+    let openzfs = ["libnvpair.so.3", "libzfs.so.7", "libzfs_core.so.3"];
+    assert_eq!(list.unprovided(needs, |_| false), openzfs);
+    assert_eq!(
+        list.unprovided(needs, |module| module == "storage"),
+        openzfs
+    );
+    assert_eq!(
+        list.unprovided(needs, |module| module == "zfs"),
+        [] as [&str; 0]
+    );
+    for library in openzfs {
+        assert_eq!(list.laid_by(library), Some("zfs"), "{library}");
+    }
+    assert_eq!(list.laid_by("libc.so.6"), None);
+    assert_eq!(list.laid_by("libnorecipe.so.1"), None);
 }
 
 /// Requirement: a module entry's libraries are not written a second time
@@ -584,7 +618,7 @@ proptest! {
             .chain(unlisted.iter().map(String::as_str))
             .collect();
         let expected: Vec<&str> = unlisted.iter().map(String::as_str).collect();
-        prop_assert_eq!(list.unprovided(needed), expected);
+        prop_assert_eq!(list.unprovided(needed, |_| false), expected);
     }
 }
 
