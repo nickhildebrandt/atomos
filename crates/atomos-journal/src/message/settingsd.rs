@@ -647,11 +647,12 @@ messages! {
         name: "settingsd-sound-server-reached",
         subject: "The settings daemon speaks to the sound server",
         explanation: "The settings daemon reaches the person's sound server \
-                      -- PipeWire's PulseAudio server, at pulse/native in \
-                      their runtime directory, which the entry names -- to \
-                      show and set the volume of the output and the input \
-                      in the quick settings. It connected, and reads the \
-                      server's devices and volumes.",
+                      -- PipeWire's own daemon, at pipewire-0 in their \
+                      runtime directory, which the entry names -- to show \
+                      and set the volume of the output and the input in the \
+                      quick settings. It connected, and reads the devices \
+                      and volumes the daemon and its session manager, \
+                      WirePlumber, say.",
         remedy: "Nothing.",
         finding: None,
     };
@@ -663,16 +664,17 @@ messages! {
         name: "settingsd-sound-server-unreached",
         subject: "The settings daemon could not reach the sound server",
         explanation: "The settings daemon could not connect to the sound \
-                      server's socket, which the entry names with the cause: \
-                      it is not there, refused the connection, or its \
-                      backlog is full. Until it is tried again, after the \
+                      server's socket, PipeWire's pipewire-0, which the \
+                      entry names with the cause: it is not there, refused \
+                      the connection, or its backlog is full. Until it is tried again, after the \
                       wait the entry names and then at doubling intervals \
                       up to its longest, nothing is known of the sound: the \
                       quick settings show no volume, and a change the person \
                       asks is refused.",
         remedy: "Nothing, where the session is starting. Otherwise see \
-                 whether the person's pipewire-pulse.service runs, and read \
-                 its entries.",
+                 whether the person's instances of the system's \
+                 pipewire@.service and wireplumber@.service, named by \
+                 their user ID, run, and read their entries.",
         finding: None,
     };
 
@@ -692,8 +694,9 @@ messages! {
                       tried again after the next wait. Meanwhile nothing is \
                       known of the sound, and a change asked is refused.",
         remedy: "Nothing, where the sound server was restarted. Where the \
-                 entries go on, read the entries of the person's \
-                 pipewire-pulse.service.",
+                 entries go on, read the entries of the person's instances \
+                 of the system's pipewire@.service and \
+                 wireplumber@.service, named by their user ID.",
         finding: None,
     };
 
@@ -710,7 +713,9 @@ messages! {
                       what it holds is read again, and the quick settings \
                       show it.",
         remedy: "Nothing, where the device had gone. Where it repeats, read \
-                 the entries of the person's pipewire-pulse.service.",
+                 the entries of the person's instances of the system's \
+                 pipewire@.service and wireplumber@.service, named by \
+                 their user ID.",
         finding: None,
     };
 }
