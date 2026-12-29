@@ -11,6 +11,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_engine::derived::{self, Difference, Undeclared};
+use atomos_modulekit::base::Laid;
 use atomos_modulekit::rootfs::{Entry, Rootfs};
 
 /// A machine with a person who joins `sudo`.
@@ -23,6 +24,9 @@ const INSTALLED: &str = "Package: base-passwd\nStatus: install ok installed\nVer
                          installed\nVersion: 4.6.1-3\nArchitecture: amd64\n\nPackage: \
                          unbound\nStatus: deinstall ok config-files\nVersion: \
                          1.22.0-2\nArchitecture: amd64\n";
+
+/// What gives base-passwd's names their ids, as a refusal names it.
+const TABLE: &str = "base-passwd's table";
 
 /// base-passwd's accounts, and its groups.
 fn base() -> (Vec<String>, Vec<String>) {
@@ -98,9 +102,14 @@ fn modules_that_ran() -> BTreeSet<&'static str> {
 
 /// What the image is held to, with what differs.
 fn differences(image: &(Vec<String>, Vec<String>), modules: &BTreeSet<&str>) -> Vec<Difference> {
-    match derived::accounts(&config(MACHINE), modules, &accounts_tree(image)) {
+    match derived::accounts(
+        &config(MACHINE),
+        modules,
+        &Laid::Debian,
+        &accounts_tree(image),
+    ) {
         Ok(()) => Vec::new(),
-        Err(Undeclared::Differs { differences }) => differences,
+        Err(Undeclared::Differs { differences, .. }) => differences,
         Err(other) => panic!("{}", atomos_error::said(&other)),
     }
 }
@@ -128,7 +137,7 @@ fn an_image_that_holds_what_its_composition_derives_is_fit() {
 fn an_image_with_nothing_in_it_and_nothing_installed_is_fit() {
     let empty = Rootfs::seeded(BTreeMap::new()).expect("a tree the image can hold");
     let config = config("");
-    derived::accounts(&config, &BTreeSet::new(), &empty)
+    derived::accounts(&config, &BTreeSet::new(), &Laid::Debian, &empty)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
@@ -246,6 +255,7 @@ fn the_refusal_names_every_difference_and_what_explains_one() {
     let Err(refused) = derived::accounts(
         &config(MACHINE),
         &modules_that_ran(),
+        &Laid::Debian,
         &accounts_tree(&(passwd, group)),
     ) else {
         panic!("mallory is nobody's");
@@ -308,6 +318,7 @@ fn a_declared_account_debian_makes_with_its_maker_installed_is_refused_by_its_ru
     let Err(refused) = derived::accounts(
         &config(machine),
         &modules_that_ran(),
+        &Laid::Debian,
         &installing(&image(), &status),
     ) else {
         panic!("a second postgres");
@@ -324,8 +335,7 @@ fn a_declared_account_debian_makes_with_its_maker_installed_is_refused_by_its_ru
     assert!(
         atomos_error::said(&refused).contains(
             "component:resource:account:account:postgres declares object:account:postgres, \
-             which Debian makes (interface:package:postgresql-common): a module needs it \
-             instead"
+             which interface:package:postgresql-common makes: a module needs it instead"
         ),
         "{}",
         atomos_error::said(&refused)
@@ -340,9 +350,10 @@ fn a_missing_name_says_only_the_makers_that_are_installed() {
         "{INSTALLED}\nPackage: libsane1\nStatus: install ok installed\nVersion: \
          1.3.1-3\nArchitecture: amd64\n"
     );
-    let Err(Undeclared::Differs { differences }) = derived::accounts(
+    let Err(Undeclared::Differs { differences, .. }) = derived::accounts(
         &config(MACHINE),
         &modules_that_ran(),
+        &Laid::Debian,
         &installing(&image(), &status),
     ) else {
         panic!("scanner is libsane1's");
@@ -418,12 +429,14 @@ fn base_passwd_s_ids_belong_to_its_names_alone() {
                 name: "ada".to_owned(),
                 id: 0,
                 owner: "root".to_owned(),
+                by: TABLE.to_owned(),
             },
             Difference::Usurped {
                 kind: "group",
                 name: "ada".to_owned(),
                 id: 27,
                 owner: "sudo".to_owned(),
+                by: TABLE.to_owned(),
             },
         ]
     );
@@ -440,6 +453,7 @@ fn base_passwd_s_ids_belong_to_its_names_alone() {
             name: "games".to_owned(),
             id: 500,
             own: 5,
+            by: TABLE.to_owned(),
         }]
     );
     assert_eq!(
@@ -448,6 +462,7 @@ fn base_passwd_s_ids_belong_to_its_names_alone() {
             name: "games".to_owned(),
             id: 500,
             own: 5,
+            by: TABLE.to_owned(),
         }
         .to_string(),
         "the account \"games\" has the id 500, and base-passwd's table gives it 5"
@@ -458,6 +473,7 @@ fn base_passwd_s_ids_belong_to_its_names_alone() {
             name: "ada".to_owned(),
             id: 0,
             owner: "root".to_owned(),
+            by: TABLE.to_owned(),
         }
         .to_string(),
         "the account \"ada\" has the id 0, which base-passwd's table gives \"root\""
@@ -474,6 +490,7 @@ fn a_line_that_is_no_entry_is_refused_by_its_number() {
     let refused = derived::accounts(
         &config(MACHINE),
         &modules_that_ran(),
+        &Laid::Debian,
         &accounts_tree(&(passwd, group)),
     )
     .expect_err("a line that is no entry");
@@ -507,6 +524,7 @@ fn a_dpkg_database_that_does_not_read_is_refused() {
     let refused = derived::accounts(
         &config(MACHINE),
         &modules_that_ran(),
+        &Laid::Debian,
         &installing(&image(), status),
     )
     .expect_err("no status dpkg writes");
@@ -553,9 +571,14 @@ fn serving_image() -> (Vec<String>, Vec<String>) {
 
 /// What `image` differs in from what the machine `machine` derives.
 fn differences_of(machine: &str, image: &(Vec<String>, Vec<String>)) -> Vec<Difference> {
-    match derived::accounts(&config(machine), &modules_that_ran(), &accounts_tree(image)) {
+    match derived::accounts(
+        &config(machine),
+        &modules_that_ran(),
+        &Laid::Debian,
+        &accounts_tree(image),
+    ) {
         Ok(()) => Vec::new(),
-        Err(Undeclared::Differs { differences }) => differences,
+        Err(Undeclared::Differs { differences, .. }) => differences,
         Err(other) => panic!("{}", atomos_error::said(&other)),
     }
 }

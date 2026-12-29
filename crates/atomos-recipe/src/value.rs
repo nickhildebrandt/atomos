@@ -11,6 +11,7 @@
 
 use std::fmt;
 
+use atomos_objects::{RecipeName, RecipeVersion};
 use serde::{Deserialize, Serialize};
 
 /// Why a text is not the value it is written as: each a sentence that
@@ -74,15 +75,22 @@ pub enum Malformed {
 /// A recipe's name, and so a name another recipe or the watch refers to it
 /// by: lower-case letters, digits and single hyphens, beginning with a
 /// letter, at most 64 characters -- the grammar of atomos's names
-/// (`docs/schema/rules.md`, N2).
+/// (`docs/schema/rules.md`, N2). Held as [`RecipeName`], read by its one
+/// test, which the composition spells a recipe's name by too.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Name(String);
+pub struct Name(RecipeName);
 
 impl Name {
     /// The name as written.
     #[must_use]
     pub fn as_str(&self) -> &str {
+        self.0.text()
+    }
+
+    /// The name as what is laid from the recipe is named by it.
+    #[must_use]
+    pub fn recipe_name(&self) -> &RecipeName {
         &self.0
     }
 }
@@ -91,25 +99,15 @@ impl TryFrom<String> for Name {
     type Error = Malformed;
 
     fn try_from(text: String) -> Result<Self, Malformed> {
-        let well_formed = !text.is_empty()
-            && text.len() <= 64
-            && text.starts_with(|first: char| first.is_ascii_lowercase())
-            && !text.ends_with('-')
-            && !text.contains("--")
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-');
-        if well_formed {
-            Ok(Self(text))
-        } else {
-            Err(Malformed::Name(text))
-        }
+        RecipeName::read(&text)
+            .map(Self)
+            .map_err(|_| Malformed::Name(text))
     }
 }
 
 impl fmt::Display for Name {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(self.as_str())
     }
 }
 
@@ -508,23 +506,27 @@ impl fmt::Display for ImagePath {
     }
 }
 
-/// The most bytes a [`Version`] has: the release index's word's bound.
-const VERSION: usize = 128;
-
 /// Upstream's version of a release: ASCII letters, digits and `.`, `_`,
 /// `+`, `~`, `-`, beginning with a letter or a digit, 1 to 128 bytes -- the
 /// grammar a release index writes a version in (`atomos_release_index::
 /// Word`), so that every version a recipe reads can be signed into its
 /// line's index, and one that cannot is refused at its recipe's line, not
-/// at the release.
+/// at the release. Held as [`RecipeVersion`], read by its one test, which
+/// the composition spells a recipe's version by too.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 #[serde(try_from = "String")]
-pub struct Version(String);
+pub struct Version(RecipeVersion);
 
 impl Version {
     /// The version as written.
     #[must_use]
     pub fn as_str(&self) -> &str {
+        self.0.text()
+    }
+
+    /// The version as what is laid from the recipe is named by it.
+    #[must_use]
+    pub fn recipe_version(&self) -> &RecipeVersion {
         &self.0
     }
 }
@@ -533,22 +535,15 @@ impl TryFrom<String> for Version {
     type Error = Malformed;
 
     fn try_from(text: String) -> Result<Self, Malformed> {
-        let well_formed = (1..=VERSION).contains(&text.len())
-            && text.starts_with(|first: char| first.is_ascii_alphanumeric())
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || b"._+~-".contains(&byte));
-        if well_formed {
-            Ok(Self(text))
-        } else {
-            Err(Malformed::Version(text))
-        }
+        RecipeVersion::read(&text)
+            .map(Self)
+            .map_err(|_| Malformed::Version(text))
     }
 }
 
 impl fmt::Display for Version {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(&self.0)
+        formatter.write_str(self.as_str())
     }
 }
 
@@ -643,8 +638,34 @@ impl fmt::Display for Moment {
 #[cfg(test)]
 mod tests {
     use super::{
-        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Moment, Name, Sha256, Word,
+        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Moment, Name, Sha256, Version,
+        Word,
     };
+
+    /// Requirement: a recipe's name and version are held as what the
+    /// composition spells a recipe's package by, read by the one test of
+    /// each (the coordinator's ruling of 2026-12-29 on the review of
+    /// recipeaccounts, 1 (a)). Technique: equivalence partitioning -- a
+    /// name of one letter and a version beginning with a letter and
+    /// holding `_`, which the line's grammar takes and Debian Policy's
+    /// does not. Oracle: the shared types' own texts.
+    #[test]
+    fn a_recipe_s_name_and_version_are_the_ones_the_composition_spells() {
+        let name = Name::try_from("a".to_owned()).expect("a name");
+        let version = Version::try_from("v2_1".to_owned()).expect("a version");
+        assert_eq!(
+            (name.recipe_name().text(), version.recipe_version().text()),
+            ("a", "v2_1")
+        );
+        assert_eq!(
+            (name.to_string(), version.to_string()),
+            ("a".to_owned(), "v2_1".to_owned())
+        );
+        assert_eq!(
+            Version::try_from("1:2".to_owned()),
+            Err(super::Malformed::Version("1:2".to_owned()))
+        );
+    }
 
     /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
     /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).

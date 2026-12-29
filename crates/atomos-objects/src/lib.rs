@@ -62,8 +62,8 @@ mod socket;
 pub use kernel_directory::KernelDirectory;
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
-    ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,
-    debian_name,
+    ParameterName, ProjectPath, RecipeName, RecipeVersion, SectionName, SysctlKey, UnitName,
+    UnitType, Variable, Word, debian_name, recipe_name, recipe_version,
 };
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use number::decimal;

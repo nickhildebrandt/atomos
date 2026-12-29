@@ -234,9 +234,7 @@ fn a_resource_for_an_account_or_group_debian_makes_is_refused() {
         let error = builder.build().map(|_| ()).expect_err("a second list");
         assert_eq!(
             atomos_error::said(&error),
-            format!(
-                "{resource} declares {object}, which Debian makes ({maker}): a module needs it instead"
-            )
+            format!("{resource} declares {object}, which {maker} makes: a module needs it instead")
         );
         assert_eq!((error.rule(), error.class()), ("C-COMPOSITION-8", "C"));
     }

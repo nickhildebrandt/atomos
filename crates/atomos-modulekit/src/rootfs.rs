@@ -101,6 +101,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_composition::realise::{Body, Patch};
 use atomos_objects::KernelDirectory;
 
+use crate::base::Laid;
 use crate::packages::{Built, Implied};
 
 /// Who owns something in the image.
@@ -255,6 +256,12 @@ pub struct Rootfs {
     /// the tree as [`Self::built`] is, for the build to say each, whether the
     /// step ran or came from the cache. Only [`Self::note_implied`] adds to it.
     implied: Vec<Implied>,
+
+    /// How the image's base was laid, where a step has laid it since
+    /// somebody last asked ([`Laid`]): the build's record of it, from which
+    /// the accounts the base fixes are read. Held beside the tree as
+    /// [`Self::built`] is; only [`Self::note_base`] sets it.
+    base: Option<Laid>,
 
     /// The directories that appeared where there were none, since somebody
     /// last asked, without a module making them itself: on the way to a path
@@ -843,6 +850,7 @@ impl Rootfs {
             by_modules: BTreeSet::new(),
             built: Vec::new(),
             implied: Vec::new(),
+            base: None,
             new_directories: BTreeSet::new(),
             looked_at: std::sync::Mutex::default(),
             tree: Tree::default(),
@@ -1055,6 +1063,27 @@ impl Rootfs {
     /// forgotten. The caller is the engine, once per step.
     pub fn take_implied(&mut self) -> Vec<Implied> {
         std::mem::take(&mut self.implied)
+    }
+
+    /// Note how the image's base was laid, by what has just laid it: the
+    /// one way a [`Laid`] gets to the build's record. A second note before
+    /// the engine asks stands in the first one's place.
+    pub fn note_base(&mut self, laid: Laid) {
+        self.base = Some(laid);
+    }
+
+    /// How the base was laid, where it was noted since the last
+    /// [`Self::take_base`]: what the cache keeps beside a step's changes.
+    #[must_use]
+    pub fn base(&self) -> Option<&Laid> {
+        self.base.as_ref()
+    }
+
+    /// How the base was laid, where it was noted since the last time this
+    /// was asked, and then forgotten. The caller is the engine, once per
+    /// step.
+    pub fn take_base(&mut self) -> Option<Laid> {
+        self.base.take()
     }
 
     /// Take back the record of what modules wrote, to what it was before.

@@ -41,6 +41,10 @@ atomos-hardware = { workspace = true }
 # Meson's record of the options a build took, intro-buildoptions.json: the
 # workspace's JSON reader.
 atomos-json = { workspace = true }
+# A recipe's name and version read by the one test of each, which the
+# composition spells a base's recipes by too (the coordinator's ruling of
+# 2026-12-29 on the review of recipeaccounts, 1 (a)).
+atomos-objects = { workspace = true }
 # An artefact's output and interface digests: the content digest of the
 # tree it is (roadmap M15.77).
 atomos-tree-digest = { workspace = true }
