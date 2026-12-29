@@ -713,9 +713,10 @@ impl Number {
     }
 
     /// `x^y`.
-    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part by MPC, or the
-    /// exact rational rounded once and kept where both are exact and `y` an integer; a real `y`
-    /// whose reciprocal rounds to an integer `n` is taken as `1/n`, as [`Number::root`] rounds it.
+    /// Accuracy: no bound: correctly rounded (nearest, ties to even), each part as
+    /// `Complex::power` rounds it, or the exact rational rounded once and kept where both are
+    /// exact and `y` an integer; a real `y` whose reciprocal rounds to an integer `n` is taken as
+    /// `1/n`, as [`Number::root`] rounds it.
     ///
     /// # Errors
     ///
@@ -803,9 +804,9 @@ impl Number {
     }
 
     /// `x^n` for an integer `n`, as superscripts write it.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's power by an
-    /// integer; the exact rational rounded once and kept where `x` is exact and the power
-    /// within [`EXACT_BITS`].
+    /// Accuracy: correctly rounded (nearest, ties to even), each part as
+    /// `Complex::power_by_integer` rounds it; the exact rational rounded once
+    /// and kept where `x` is exact and the power within [`EXACT_BITS`].
     ///
     /// # Errors
     ///
@@ -887,7 +888,7 @@ impl Number {
 
     /// `\u{221a}x`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part: MPFR's root of a real or
-    /// of a negative one's magnitude, else MPC's power by the exact one half.
+    /// of a negative one's magnitude, else `Complex::power_by_real` of the exact one half.
     ///
     /// # Errors
     ///
@@ -899,10 +900,8 @@ impl Number {
     /// `ln x`, the principal branch; that of a negative real has the
     /// imaginary part +\u{3c0}, its imaginary part being the positive zero
     /// ([`Number::of_complex`]).
-    /// Accuracy: correctly rounded (nearest, ties to even), each part by MPC's logarithm;
-    /// but for the real part on rare operands at low precisions, which MPC
-    /// 1.3.1 and 1.4.1 misround by a unit of the last place, until roadmap
-    /// M12.113 mends it (`Complex::natural_logarithm`).
+    /// Accuracy: correctly rounded (nearest, ties to even), each part, as
+    /// `Complex::natural_logarithm` rounds it.
     ///
     /// # Errors
     ///
