@@ -171,14 +171,14 @@ pub fn fcntl_add_seals(file: impl AsFd, seals: SealFlags) -> Result<(), Errno> {
     raw::fs::fcntl(file.as_fd(), libc::F_ADD_SEALS, seals.bits().cast_signed()).map(drop)
 }
 
-/// `fcntl(F_GET_SEALS)`: the seals a file has.
+/// `fcntl(F_GET_SEALS)`: the seals a file has -- atomos-syscall-process's
+/// call, beside the mapping it judges (SC-20 there), handed on.
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
 pub fn fcntl_get_seals(file: impl AsFd) -> Result<SealFlags, Errno> {
-    raw::fs::fcntl(file.as_fd(), libc::F_GET_SEALS, 0)
-        .map(|seals| SealFlags::from_bits_retain(seals.cast_unsigned()))
+    atomos_syscall_process::file::get_seals(file.as_fd()).map(SealFlags::from_bits_retain)
 }
 
 /// `open(2)`: a file opened by its name, closed when the process executes a program, whatever `flags` say
@@ -446,7 +446,10 @@ mod tests {
     )]
     fn a_file_is_made_opened_linked_and_removed_by_its_names() {
         let directory = tempfile::tempdir().expect("a directory");
-        let folder = super::open(
+        // `open` by its whole path: under this lift C-OWNERS-1 reads
+        // `super::open` as any `open` of the crate's, `Userfaultfd::open`
+        // among them, which ci/owners.tsv grants this file not.
+        let folder = crate::fs::open(
             directory.path(),
             OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
@@ -494,7 +497,7 @@ mod tests {
         );
         super::unlinkat(&folder, "inner", AtFlags::REMOVEDIR).expect("the directory removed");
         assert_eq!(
-            super::open(
+            crate::fs::open(
                 directory.path().join("nothing"),
                 OFlags::RDONLY,
                 Mode::empty()
@@ -875,6 +878,163 @@ mod tests {
             let mut kept = [0_u8; 2];
             assert_eq!(written.read_at(&mut kept, 0).expect("read"), 1);
             assert_eq!(kept[0], b'h');
+        }
+    }
+
+    /// The read-only mapping of atomos-syscall-process (`mapping`, SC-20)
+    /// asked of memory files that lack a seal, or are sealed after they
+    /// grew, which only the call itself makes: moved here from
+    /// `tests/mapping.rs`, where every file is `memfd_sealed`'s.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "files sealed short of a mapping's seals, which memfd_sealed never makes (SC-20)"
+    )]
+    mod mapped {
+        use std::io::Write as _;
+
+        use atomos_syscall_process::Errno;
+        use atomos_syscall_process::mapping::{Error, ReadOnly, SEALS};
+
+        use crate::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
+
+        /// The seals a mapping needs, as this crate's flags.
+        fn both() -> SealFlags {
+            SealFlags::from_bits_retain(SEALS)
+        }
+
+        /// A memory file of the name `name`, holding `bytes`, sealed with `seals`.
+        fn sealed(name: &str, bytes: &[u8], seals: SealFlags) -> std::fs::File {
+            let file = memfd_create(name, MemfdFlags::ALLOW_SEALING).expect("a memory file");
+            let mut file = std::fs::File::from(file);
+            file.write_all(bytes).expect("its bytes");
+            fcntl_add_seals(&file, seals).expect("its seals");
+            file
+        }
+
+        /// The lines of this process's `/proc/self/maps` that map the memory file
+        /// `name`: its range, its permissions, its offset, its device, its inode,
+        /// and `/memfd:<name> (deleted)`.
+        fn mapped(name: &str) -> Vec<String> {
+            let shown = format!("/memfd:{name} (deleted)");
+            std::fs::read_to_string("/proc/self/maps")
+                .expect("this process's mappings")
+                .lines()
+                .filter(|line| line.ends_with(&shown))
+                .map(str::to_owned)
+                .collect()
+        }
+
+        /// A name for a memory file no other test of this process uses.
+        fn memory_file(what: &str) -> String {
+            format!("atomos-syscall-mapping-{what}")
+        }
+
+        /// Verifies: SC-20. Technique: decision-table. Oracle: specification.
+        ///
+        /// A memory file is mapped only with both seals, `WRITE` and `SHRINK`,
+        /// whatever else it carries; each rule of the two conditions, on a real
+        /// memory file: neither, one, the other, both -- and `F_SEAL_FUTURE_WRITE`
+        /// in `WRITE`'s place, which leaves a writable mapping made before it
+        /// writable, is refused as lacking `WRITE`. A refusal names the seals
+        /// missing; a file without the write seal and one without the shrink seal
+        /// are each refused, and nothing of either is mapped.
+        #[test]
+        fn a_memory_file_is_mapped_only_sealed_against_writing_and_shrinking() {
+            let future_write =
+                SealFlags::from_bits_retain(libc::F_SEAL_FUTURE_WRITE.cast_unsigned());
+            let rules = [
+                (SealFlags::empty(), Err(Error::Unsealed { missing: SEALS })),
+                (
+                    SealFlags::SHRINK | SealFlags::GROW,
+                    Err(Error::Unsealed {
+                        missing: SealFlags::WRITE.bits(),
+                    }),
+                ),
+                (
+                    SealFlags::WRITE,
+                    Err(Error::Unsealed {
+                        missing: SealFlags::SHRINK.bits(),
+                    }),
+                ),
+                (
+                    future_write | SealFlags::SHRINK,
+                    Err(Error::Unsealed {
+                        missing: SealFlags::WRITE.bits(),
+                    }),
+                ),
+                (both(), Ok(b"bytes".as_slice())),
+                (
+                    both() | SealFlags::GROW | SealFlags::SEAL,
+                    Ok(b"bytes".as_slice()),
+                ),
+            ];
+            let name = memory_file("seals");
+            for (seals, wanted) in rules {
+                let file = sealed(&name, b"bytes", seals);
+                let mapping = ReadOnly::of_memory_file(&file);
+                assert_eq!(
+                    mapping.as_deref(),
+                    wanted.as_ref().map(|bytes| *bytes),
+                    "{seals:?}"
+                );
+                let lines = mapped(&name);
+                assert_eq!(lines.len(), usize::from(wanted.is_ok()), "{lines:?}");
+            }
+        }
+
+        /// Verifies: SC-20. Technique: partition. Oracle: specification.
+        ///
+        /// A memory file made without the right to be sealed carries the seal
+        /// against sealing alone, as the kernel makes it, and is refused as
+        /// lacking both.
+        #[test]
+        fn a_memory_file_that_cannot_be_sealed_is_refused_as_lacking_both_seals() {
+            let file = memfd_create(memory_file("unsealable"), MemfdFlags::empty())
+                .expect("a memory file");
+            assert_eq!(
+                fcntl_add_seals(&file, both()),
+                Err(Errno::PERM),
+                "the kernel's refusal to seal it"
+            );
+            assert_eq!(
+                ReadOnly::of_memory_file(&file).map(drop),
+                Err(Error::Unsealed { missing: SEALS })
+            );
+        }
+
+        /// Verifies: SC-20, SC-21. Technique: scenario. Oracle: specification.
+        ///
+        /// A mapping is read on another thread than the one that made it and
+        /// dropped there, and a file grown after it was mapped -- its maker left it
+        /// free to grow -- leaves the bytes mapped as they were.
+        #[test]
+        fn a_mapping_is_read_and_dropped_on_another_thread_as_it_was_made() {
+            let name = memory_file("threads");
+            let mut file = sealed(&name, b"frame", both());
+            let mapping = ReadOnly::of_memory_file(&file).expect("mapped");
+            file.write_all(b"more").expect_err("sealed against writing");
+            file.set_len(4096).expect("grown, as its seals allow");
+            let read = std::thread::spawn(move || mapping.to_vec())
+                .join()
+                .expect("the thread's end");
+            assert_eq!(read, b"frame");
+            assert_eq!(mapped(&name), Vec::<String>::new());
+        }
+
+        /// Verifies: SC-20. Technique: boundary, fault-injection. Oracle: specification.
+        ///
+        /// A sealed memory file larger than any process's address space -- an
+        /// exbibyte, its pages never made -- is refused with the kernel's answer,
+        /// `ENOMEM`.
+        #[test]
+        fn a_file_larger_than_the_address_space_is_refused_with_the_kernel_s_answer() {
+            let file = sealed(&memory_file("vast"), b"", SealFlags::empty());
+            file.set_len(1 << 60).expect("grown, its pages never made");
+            fcntl_add_seals(&file, both()).expect("its seals");
+            assert_eq!(
+                ReadOnly::of_memory_file(&file).map(drop),
+                Err(Error::Unmapped(Errno::NOMEM))
+            );
         }
     }
 }

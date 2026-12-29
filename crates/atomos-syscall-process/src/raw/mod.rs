@@ -14,7 +14,8 @@
 //! modules beside it. The preconditions each `SAFETY:` comment names are
 //! atomos-syscall's raw module's, by the same names; this module relies on
 //! these of them, SC-8 defined here alone, as `unshare` moved here with
-//! it:
+//! it, and SC-17 to SC-21 its own -- secret memory's and the one mapping's
+//! --, which atomos-syscall's rules of the same numbers are not:
 //!
 //! - **SC-1** A string the kernel reads is a [`CStr`](std::ffi::CStr)
 //!   borrowed for the call: it ends with its NUL, holds no other, and
@@ -57,19 +58,19 @@
 //!   process's mask, session, limits or signals, a descriptor's flags, the
 //!   machine's buffers -- and a descriptor it returns is owned as SC-5
 //!   says.
-//! - **SC-17** A mapping that may be written is made only of secret memory
-//!   (`memfd_secret(2)`'s file, which the process made, gave its length
-//!   before, and closes once it is mapped, so that nothing else maps or
-//!   writes it), readable, writable and shared alone -- constants of
-//!   `raw::memory` -- and only over the middle of a reservation of address
-//!   space the same value made and owns, untouchable (`PROT_NONE`), one
-//!   page wider on each side: `MAP_FIXED` replaces nothing but that
-//!   reservation's own pages, and its pages are made -- the kernel writes
-//!   the first byte of each (`getrandom(2)`) -- before any part is cut of
-//!   it. The reservation, with what lies over it, is
-//!   unmapped once, by its value's `Drop`, with the address and length of
-//!   the call that made it, when the last part cut of it is gone (SC-18);
-//!   it is advised only by its own address and length.
+//! - **SC-17** Secret memory is mapped only as the one mapping's secret
+//!   kind (SC-19): `memfd_secret(2)`'s file, which the process made, gave
+//!   its length before, and closes once it is mapped, so that nothing else
+//!   maps or writes it, readable, writable and shared alone -- constants of
+//!   `raw::mapping` -- and only over the middle of a reservation of address
+//!   space the same `Mapping` made in the same call and owns, untouchable
+//!   (`PROT_NONE`), one page wider on each side: `MAP_FIXED` replaces
+//!   nothing but that reservation's own pages, and its pages are made --
+//!   the kernel writes the first byte of each (`getrandom(2)`) -- before
+//!   any part is cut of it. The reservation, with what lies over it, is
+//!   unmapped once, by its `Mapping`'s `Drop`, with the address and length
+//!   of the call that made it, when the last part cut of it is gone
+//!   (SC-18); it is advised only by its own address and length.
 //! - **SC-18** A region of secret memory is read and written only through
 //!   the parts cut of it, and a part is cut only by the region's
 //!   `raw::memory::Remainder`, which gives each part the next bytes no part
@@ -81,6 +82,114 @@
 //!   start `memory::cut` aligned for it -- only for
 //!   the length of a borrow of it, shared or mutable, and keeps its region
 //!   mapped while it lives.
+//! - **SC-19** Memory is mapped by the one `mmap(2)` (`raw::mapping::map`),
+//!   each use of it a kind (`mapping::Kind`): one entry there, one arm of
+//!   the call, with its own safety sentence -- a reservation without
+//!   access, secret memory inside one (SC-17), a run of a file shared with
+//!   other processes, and the first bytes of a file nothing can change
+//!   (SC-20). Whatever the kind, what it maps is owned by one `Mapping` from
+//!   the call on and unmapped once, by its `Drop`, with the address and
+//!   length of the call that made it, and no other memory of the process is
+//!   replaced: the kernel chooses the place, or -- `MAP_FIXED` -- it lies
+//!   inside a reservation the same `Mapping` owns, made by the same call,
+//!   so that memory mapped fixed into a reservation is unmapped only with
+//!   the reservation, once, and no hole is left inside it for another
+//!   mapping to take. What it maps is writable only as the shared kind or
+//!   as secret memory; a reservation is reached by nothing. The shared
+//!   kind's memory is never handed out as a slice or a reference of a
+//!   plain type, since another process may write it at any moment. Only
+//!   the unchanging kind's bytes are lent as a slice (SC-21). **One access
+//!   size per byte, by construction:** every other mapping is reached only
+//!   through the areas `Mapping::split` makes of it -- a call that consumes
+//!   the mapping, once, into disjoint parts, each within what its kind may
+//!   reach and aligned to its access's size, checked first: an area of
+//!   bytes (`Bytes`), read and written only as 64-bit relaxed atomics, a
+//!   run's partial first and last word by a load or one atomic update of
+//!   that word; an area of 32-bit words (`Words`) or of 64-bit words
+//!   (`Longs`), lent only as atomics of that size, borrowed no longer than
+//!   the area, which keeps the mapping mapped. No byte lies in two areas
+//!   and no area type offers another's access (a compile-fail test of
+//!   `mapping`'s), so every access of a byte has one size: the compiler
+//!   neither invents, repeats nor tears an access of memory another process
+//!   may write meanwhile (which is outside Rust's model whatever it uses),
+//!   and a race with another thread of this process is one of atomics of
+//!   one size, which the model defines. A foreign layout that keeps words
+//!   and bytes in one block -- PipeWire's -- is split at its own offsets; a
+//!   byte both sizes would reach is an area of one size alone. A read-only
+//!   mapping gives an area of bytes alone, only loaded from, relaxed and 8
+//!   bytes at a time, as the standard library allows of read-only memory;
+//!   an area of words, which may be written, it refuses. Where a
+//!   `MAP_FIXED` call fails, the kernel may have unmapped the
+//!   reservation's pages it was to replace, and another
+//!   thread may map memory there since: that reservation is left mapped,
+//!   address space alone, never unmapped whole over what may be another's.
+//! - **SC-20** A file is mapped as the unchanging kind only where no
+//!   process but one with root's rights can change its bytes while it is
+//!   mapped, readable and private (`PROT_READ`, `MAP_PRIVATE`) alone --
+//!   constants of its arm -- so the process does not write it either. The
+//!   file is one of two kinds, judged by `mapping` on the open descriptor
+//!   before the call and handed over as a `mapping::Unchanging`, which
+//!   nothing else makes -- its fields private, and nothing public returns
+//!   one:
+//!   - a memory file sealed against writing and shrinking (`F_SEAL_WRITE`,
+//!     `F_SEAL_SHRINK`, read back by `F_GET_SEALS`; seals are never taken
+//!     off, and the kernel grants the write seal only while no mapping that
+//!     could write is left), whose bytes no process can change;
+//!   - a regular file of the verified layer that root alone may write: its
+//!     device, as `fstat(2)` says it through the overlay that `/` is, the
+//!     one atomos-init recorded in `mapping::VERIFIED_LAYER` (decision 0061,
+//!     amended 2026-12-27) -- the image's squashfs under dm-verity
+//!     (decision 0094), which the kernel cannot write -- its owner root, and
+//!     its mode granting neither its group nor others writing, as `fstat(2)`
+//!     says it of the same descriptor (an access control list that grants a
+//!     named user or group writing shows in the group's bits, as its mask).
+//!     The device alone is no proof: a file copied up out of that layer into
+//!     the writable one keeps its device and inode (measured 2026-12-27), and
+//!     who may write it is then its owner and mode; these keep out every
+//!     file a lesser user can write or shorten. A machine without the
+//!     record, or a process that cannot read it, maps no such file. Another
+//!     squashfs is no such proof: one on a loop device of a file somebody
+//!     may write is read again from that file whenever its pages leave the
+//!     cache. Nor is a read-only mount: a bind of a writable file system
+//!     says `ST_RDONLY` while the file is written through its other mounts.
+//!
+//!   **The one trust the mapping takes:** a process with root's rights may
+//!   still change or shorten such a file in place while it is mapped, which
+//!   faults the reader past the new end or changes bytes under a borrowed
+//!   slice -- the trust the dynamic loader takes for every library it maps,
+//!   and a process with those rights can change those libraries already.
+//!   That process may be the one that maps it: a process with those rights
+//!   writes no file it maps. Every writer of atomos's own that puts files
+//!   under the trees mapped replaces a file by rename, never in place. Root
+//!   is the user root is in the namespace of users the mapping process is
+//!   in: in one of its own where another user is root, a file of that
+//!   user's on the recorded device counts as root's -- one its own user
+//!   may write, which is that process's own affair. The record is read only
+//!   from a regular file root alone may write. A memory file's pages,
+//!   holes among them, are filled by no other process: a shared mapping of
+//!   a file sealed against writing lacks `VM_MAYWRITE` (Linux 7.3,
+//!   `mm/memfd.c`, `check_write_seal`), and `userfaultfd(2)` registers no
+//!   range whose mapping lacks it, `EPERM` (`mm/userfaultfd.c`,
+//!   `userfaultfd_register`); a private mapping's hole it fills only with
+//!   that process's own copy (`mm/userfaultfd.c`,
+//!   `mfill_atomic_pte_copy`) -- 7.3 read, 6.12 run: read in the sources
+//!   of Linux 7.3.10, the image's kernel; run by atomos-syscall's process
+//!   test `a_sealed_memory_file_s_shared_mapping_is_refused_a_userfaultfd`
+//!   on the build machines' Linux 6.12; to be asked on the image's own
+//!   kernel by the QEMU claim `desktop:fonts/mapped` (atomos-testd's
+//!   `mapping`), which does not ask it yet (the queued brief
+//!   `fontsmappeduffd`). No program of an image opens a userfaultfd: the
+//!   one way to one is a row of `ci/owners.tsv`, refused by Clippy in every
+//!   file but those tests'.
+//!   The length mapped is at most the file's size read after the
+//!   judgement, which the seals keep from
+//!   falling and, for a file of the verified layer, only that trust could
+//!   lower, so no page mapped lies past the file's end.
+//! - **SC-21** The unchanging kind's mapping is owned by one
+//!   `raw::mapping::ReadOnly`, made of an `Unchanging` alone: its bytes are
+//!   lent only as a slice whose lifetime is a borrow of that value, and it
+//!   is unmapped once, by its mapping's `Drop`. As nothing writes its bytes
+//!   (SC-20), the value may be sent to and read from any thread.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -95,6 +204,7 @@ use std::os::fd::{FromRawFd as _, OwnedFd};
 use crate::Errno;
 
 pub(crate) mod file;
+pub(crate) mod mapping;
 pub(crate) mod memory;
 pub(crate) mod netdevice;
 pub(crate) mod process;
@@ -480,13 +590,14 @@ mod tests {
         "notify_id_valid",
         "setdomainname",
         // a variable naming an inherited descriptor unset once the
-        // descriptor is taken, on the process's one thread (SC-20; the
-        // syscallsound block, 2026-12-23, decision 0215's amendment).
+        // descriptor is taken, on the process's one thread
+        // (atomos-syscall's SC-20; the syscallsound block, 2026-12-23,
+        // decision 0215's amendment).
         "remove_environment",
         // the record of what the process was handed at its start,
         // written before `main` by the program's first initialiser
-        // (SC-21; the syscallsound block's first fix round,
-        // 2026-12-23): its section, the walk of the environment's
+        // (atomos-syscall's SC-21; the syscallsound block's first fix
+        // round, 2026-12-23): its section, the walk of the environment's
         // vector -- made, read, stepped, its string read --, a
         // number's flags and status, and the two walks of the tests of
         // the walk.
@@ -511,9 +622,6 @@ mod tests {
         // region's two promises to threads, and a part's slice, read and
         // written (an array or text is made of it in safe code).
         "memfd_secret",
-        "the reservation's mmap",
-        "the reservation's munmap",
-        "the region's mmap",
         "the region's pages made",
         "madvise",
         "Send for Region",
@@ -539,6 +647,39 @@ mod tests {
         "splice",
         "tee",
         "sendfile",
+        // the one mapping of atomos and its unmapping (SC-19; the
+        // coordinator's rulings of 2026-12-27, 12:25, and 2026-12-29,
+        // 12:25 S1, and of 2026-12-29 on its split): screencast2's call
+        // with its shared kind, and the only reads and writes of memory it
+        // maps -- an area of bytes as 64-bit atomics, an area of 32-bit
+        // and one of 64-bit words --; secret
+        // memory's reservation and the secret memory mapped fixed inside
+        // it, moved onto it from the three calls of their own the
+        // secretmemory block made; and a file nothing can change mapped
+        // read-only (the uimmap block, decision 0393; SC-20, SC-21): the
+        // call, the slice its bytes are lent as, and the two promises that
+        // the value owning it may be sent to and shared between threads,
+        // with the question for a memory file's seals it is judged by,
+        // moved here from atomos-syscall's `fcntl`.
+        "mmap of the shared kind",
+        "mmap of the reservation kind",
+        "mmap of the secret kind",
+        "mmap of the unchanging kind",
+        "an area of bytes as 64-bit atomics",
+        "an area of 32-bit words",
+        "an area of 64-bit words",
+        "munmap",
+        "Send for ReadOnly",
+        "Sync for ReadOnly",
+        "the unchanging bytes' slice",
+        "fcntl F_GET_SEALS",
+        // and the userfaultfd that holds SC-20's word of a sealed file's
+        // holes to the kernel, in atomos-syscall's `raw/userfaultfd.rs`:
+        // the descriptor made, its handshake, a range registered (the
+        // coordinator's ruling of 2026-12-29).
+        "userfaultfd",
+        "UFFDIO_API",
+        "UFFDIO_REGISTER",
     ];
 
     #[test]
