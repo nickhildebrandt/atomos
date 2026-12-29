@@ -317,7 +317,7 @@ mod tests {
         assert_eq!(journal.said(), Vec::<&str>::new());
         let closed = glib::Error::new(gio::IOErrorEnum::Closed, "The connection is closed");
         told(&mut journal, Err(closed), "the world clocks");
-        assert_eq!(journal.said(), [CLOCKS_SHELL_NOT_TOLD.name]);
+        assert_eq!(journal.said(), [CLOCKS_SHELL_NOT_TOLD.id]);
         assert!(journal.entries[0].text.starts_with("the world clocks"));
         assert!(
             journal.entries[0]

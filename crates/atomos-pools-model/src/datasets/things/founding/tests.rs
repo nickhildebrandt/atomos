@@ -106,7 +106,7 @@ fn asking(pool: &mut Pool, question: Question) -> (Answer, Vec<(Priority, &'stat
     let said = told
         .lines()
         .iter()
-        .map(|(priority, message, _)| (*priority, message.name))
+        .map(|(priority, message, _)| (*priority, message.id))
         .collect();
     (answer, said, told.failed())
 }

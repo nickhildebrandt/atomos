@@ -9,8 +9,6 @@
 use std::process::ExitCode;
 
 use atomos_firewall::program::{self, Places, Store};
-use atomos_journal::Priority;
-use atomos_journal::message::firewall::FIREWALL_NOT_SERVING;
 use atomos_journal::notify::{Systemd, inherited};
 use atomos_syscall_process::process::Signal;
 
@@ -28,9 +26,8 @@ fn main() -> ExitCode {
     let mut process = atomos_journal::Process;
     let journal: &mut dyn atomos_journal::Journal = &mut process;
     if !arguments.is_empty() {
-        journal.say(
-            Priority::Error,
-            &FIREWALL_NOT_SERVING,
+        program::not_serving(
+            journal,
             format!(
                 "it takes no argument but --version, and was given {}",
                 arguments.join(" ")

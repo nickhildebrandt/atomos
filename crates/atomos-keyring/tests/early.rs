@@ -34,7 +34,7 @@ fn the_early_unit_refuses_a_way_it_does_not_know_before_it_reads_anything() {
     assert_eq!(out.status.code(), Some(2), "{said}");
     let entry = format!(
         "<2>[{}] ",
-        atomos_journal::message::journal::COMMAND_LINE_REFUSED.name
+        atomos_journal::message::journal::COMMAND_LINE_REFUSED.id
     );
     assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
     assert!(

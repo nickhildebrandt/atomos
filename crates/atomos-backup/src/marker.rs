@@ -134,7 +134,7 @@ fn marked_by(
     let listed = match listed {
         Ok(listed) => listed,
         Err(why) => {
-            journal.say(Priority::Error, &BACKUP_IMAGE_UNREAD, why);
+            image_unread(journal, why);
             return 1;
         }
     };
@@ -149,9 +149,8 @@ fn marked_by(
                 format!("{place} of {pool}/{}: {why}", dataset.name),
             ),
             Directory::Raised(errno) => {
-                journal.say(
-                    Priority::Error,
-                    &MARKER_CAPABILITY_KEPT,
+                capability_kept(
+                    journal,
                     format!(
                         "{pool}: after the flag of {place} of {pool}/{}: {}",
                         dataset.name,
@@ -205,7 +204,7 @@ fn written_by(
     let (machine, listed) = match (machine, listed) {
         (Ok(machine), Ok(listed)) => (machine, listed),
         (Err(why), _) | (_, Err(why)) => {
-            journal.say(Priority::Error, &BACKUP_IMAGE_UNREAD, why);
+            image_unread(journal, why);
             return 1;
         }
     };
@@ -358,11 +357,7 @@ fn lowered_first(pool: &str, lowering: Result<(), Errno>, journal: &mut dyn Jour
     match lowering {
         Ok(()) => true,
         Err(errno) => {
-            journal.say(
-                Priority::Error,
-                &MARKER_CAPABILITY_KEPT,
-                format!("{pool}: {}", said(&errno)),
-            );
+            capability_kept(journal, format!("{pool}: {}", said(&errno)));
             false
         }
     }
@@ -521,6 +516,21 @@ fn finished(
         }
         Err(Unflagged::Lowering(errno)) => Directory::Raised(errno),
     }
+}
+
+/// Says that what the image tells the backup could not be read, an error:
+/// `why` what and why -- the one place the message is said (C-WARNINGS-2).
+#[track_caller]
+fn image_unread(journal: &mut dyn Journal, why: impl std::fmt::Display) {
+    journal.say(Priority::Error, &BACKUP_IMAGE_UNREAD, why);
+}
+
+/// Says that the backup's marks were not made as a capability could not be
+/// lowered, an error: `why` where and why -- the one place the message is
+/// said (C-WARNINGS-2).
+#[track_caller]
+fn capability_kept(journal: &mut dyn Journal, why: impl std::fmt::Display) {
+    journal.say(Priority::Error, &MARKER_CAPABILITY_KEPT, why);
 }
 
 #[cfg(test)]

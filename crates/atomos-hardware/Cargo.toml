@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The one catalogue's entries a fitness rule raises, by reference (decision
+# 0154, roadmap M0.613): a leaf on nothing.
+atomos-catalogue = { workspace = true }
 # A machine's hardware bill, CycloneDX's form written by its one writer
 # (roadmap M4.242): a leaf on serde and atomos-json, which reaches no
 # cryptography.

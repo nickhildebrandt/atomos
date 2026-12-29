@@ -296,7 +296,7 @@ impl Reported {
                         "the packet filter could not be read back: {}",
                         said(&failed)
                     );
-                    (Priority::Error, &FIREWALL_DRIFT, why)
+                    drift_said(Priority::Error, why)
                 }))
                 .into_iter()
                 .collect();
@@ -306,7 +306,7 @@ impl Reported {
         let found = now
             .iter()
             .filter(|drift| !self.standing.contains(drift))
-            .map(|drift| (Priority::Warning, &FIREWALL_DRIFT, drift.to_string()));
+            .map(|drift| drift_said(Priority::Warning, drift.to_string()));
         let gone = self
             .standing
             .iter()
@@ -484,7 +484,7 @@ pub fn serve(
             0
         }
         Err(error) => {
-            journal.say(Priority::Error, &FIREWALL_NOT_SERVING, said(&error));
+            not_serving(journal, said(&error));
             1
         }
     }
@@ -594,6 +594,21 @@ fn served(
     }
 }
 
+/// A difference of the packet filter from the declaration, or that it could
+/// not be read back, said `text` at `priority` ([`FIREWALL_DRIFT`]): the one
+/// place the message is made.
+fn drift_said(priority: Priority, text: String) -> Said {
+    (priority, &FIREWALL_DRIFT, text)
+}
+
+/// Says to `journal`, an error, that the firewall's owner could not serve,
+/// `text` why ([`FIREWALL_NOT_SERVING`]): the one place the message is said,
+/// by the program and by its start alike.
+#[track_caller]
+pub fn not_serving(journal: &mut dyn Journal, text: impl std::fmt::Display) {
+    journal.say(Priority::Error, &FIREWALL_NOT_SERVING, text);
+}
+
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixDatagram;
@@ -632,7 +647,7 @@ mod tests {
         let missing = Drift::Missing("steer".to_owned());
         let told = |said: Vec<atomos_journal::Said>| {
             said.into_iter()
-                .map(|(priority, message, line)| (priority, message.name, line))
+                .map(|(priority, message, line)| (priority, message.id, line))
                 .collect::<Vec<_>>()
         };
         assert_eq!(

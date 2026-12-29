@@ -25,6 +25,9 @@ atomos-accounts = { workspace = true }
 # Its command line's tree, by which it reads its words and answers `--help`
 # and `--version` (D-20261223-0659-4).
 atomos-arguments = { workspace = true }
+# The one catalogue, whose entries are the messages the program says in the
+# journal, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # The server of DNS over TLS, the policy's (decision 0074): TLS 1.3 alone,
 # the hybrid groups, `dot` agreed by ALPN.
 atomos-cryptography = { workspace = true }

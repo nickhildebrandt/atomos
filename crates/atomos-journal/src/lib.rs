@@ -59,9 +59,11 @@
 //! [`event::EVERY`] (decision 0352), and its fields are technical.
 //!
 //! The crate depends on nothing of this project but atomos-error,
-//! atomos-syscall, and atomos-programs, whose table tells a program of
-//! atomos's from a foreign one; besides the entries it writes only what a
-//! service tells systemd: [`notify`], of the same `sd-daemon(3)`.
+//! atomos-syscall, atomos-programs, whose table tells a program of atomos's
+//! from a foreign one, and atomos-catalogue, the one catalogue every
+//! message is an entry of, which alone gives an entry its `MESSAGE_ID`;
+//! besides the entries it writes only what a service tells systemd:
+//! [`notify`], of the same `sd-daemon(3)`.
 //!
 //! An instance started for one connection (`Accept=yes`) ends the same way
 //! in every program: with success for what its peer caused, failed only
@@ -86,6 +88,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod desktop;
 pub mod detail;
 pub mod ending;
 pub mod entry;
@@ -112,11 +115,11 @@ pub use system::{
     say_to, send,
 };
 
-/// An entry to say, held until it is said: its priority, the message of the
-/// catalogue it is an instance of and its text -- what a part that cannot
+/// An entry to say, held until it is said: its priority, the catalogue's
+/// entry it is an instance of and its text -- what a part that cannot
 /// reach the journal hands the part that can (a serving loop's
 /// lines, atomos-serving's; a source of the event loop's).
-pub type Said = (Priority, &'static message::Message, String);
+pub type Said = (Priority, &'static atomos_catalogue::Entry, String);
 
 /// How much a line matters, as syslog and the journal count it: its level,
 /// which the journal's `PRIORITY` field and the prefix `sd-daemon(3)` names

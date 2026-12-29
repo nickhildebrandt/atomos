@@ -7,15 +7,16 @@
 //! kernel's packet filter differs from the build's declaration, said as it
 //! is found and once more as it ends.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The firewall's owner could not start, or could not go on, and ended.
-    FIREWALL_NOT_SERVING = Message {
-        id: 0xe972_48da_28e7_4250_bbeb_752c_7680_28f7,
-        name: "firewall-not-serving",
-        subject: "The firewall's owner could not serve, and ended",
+    FIREWALL_NOT_SERVING = {
+        id: "firewall-not-serving",
+        message_id: 0xe972_48da_28e7_4250_bbeb_752c_7680_28f7,
+        kind: Operational,
+        category: Security,
+        title: "The firewall's owner could not serve, and ended",
         explanation: "atomos-firewall, the one program whose socket the kernel lets change the \
                       table of atomos, ended with status 1: the build's declaration could not be \
                       read, the table could not be taken -- another socket owns it, which the \
@@ -33,10 +34,12 @@ messages! {
     };
 
     /// The firewall's owner took the table.
-    FIREWALL_TAKEN = Message {
-        id: 0xae5f_2fa1_ce41_4846_bfb7_0101_8902_c10a,
-        name: "firewall-taken",
-        subject: "The firewall's owner took the table",
+    FIREWALL_TAKEN = {
+        id: "firewall-taken",
+        message_id: 0xae5f_2fa1_ce41_4846_bfb7_0101_8902_c10a,
+        kind: Information,
+        category: Build,
+        title: "The firewall's owner took the table",
         explanation: "atomos-firewall declared the table of atomos owned by its socket and \
                       persistent, with every set the build declares, in one transaction, and \
                       read it back as declared. The entry says the table, the socket's netlink \
@@ -50,10 +53,12 @@ messages! {
     };
 
     /// The firewall's owner could not hand its socket to systemd to keep.
-    FIREWALL_SOCKET_NOT_KEPT = Message {
-        id: 0x988c_993e_ed63_43da_bdc0_ce14_da29_9c49,
-        name: "firewall-socket-not-kept",
-        subject: "The firewall's owner could not have its socket kept",
+    FIREWALL_SOCKET_NOT_KEPT = {
+        id: "firewall-socket-not-kept",
+        message_id: 0x988c_993e_ed63_43da_bdc0_ce14_da29_9c49,
+        kind: Operational,
+        category: Reliability,
+        title: "The firewall's owner could not have its socket kept",
         explanation: "atomos-firewall handed its socket, which owns the table, to systemd's \
                       file-descriptor store, and systemd did not take it, or no store was there \
                       to take it. The table is owned while the owner runs; between its end and \
@@ -66,10 +71,12 @@ messages! {
     };
 
     /// A caller's change of a set is held by the kernel.
-    FIREWALL_CHANGE_HELD = Message {
-        id: 0x6d48_b04f_076c_463a_9703_dbc1_70e1_5189,
-        name: "firewall-change-held",
-        subject: "A caller's change of a firewall's set is held",
+    FIREWALL_CHANGE_HELD = {
+        id: "firewall-change-held",
+        message_id: 0x6d48_b04f_076c_463a_9703_dbc1_70e1_5189,
+        kind: Information,
+        category: Build,
+        title: "A caller's change of a firewall's set is held",
         explanation: "A program whose user the build declares a writer of a set asked \
                       atomos-firewall to add elements to it or take elements from it; the \
                       change was committed as one transaction and the set's elements read back \
@@ -80,10 +87,12 @@ messages! {
     };
 
     /// A caller's change of a set was refused.
-    FIREWALL_CHANGE_REFUSED = Message {
-        id: 0x9892_e037_5db8_4777_a7fa_1b05_9ec3_5879,
-        name: "firewall-change-refused",
-        subject: "A caller's change of a firewall's set was refused",
+    FIREWALL_CHANGE_REFUSED = {
+        id: "firewall-change-refused",
+        message_id: 0x9892_e037_5db8_4777_a7fa_1b05_9ec3_5879,
+        kind: Operational,
+        category: Security,
+        title: "A caller's change of a firewall's set was refused",
         explanation: "A program asked atomos-firewall to change a set's elements, and was \
                       refused: its user writes no set or not that one, the build declares no \
                       such set, an element says no value of the set's key or asks for a timeout \
@@ -103,10 +112,12 @@ messages! {
     };
 
     /// The kernel's packet filter differs from the build's declaration.
-    FIREWALL_DRIFT = Message {
-        id: 0xb363_0480_21a5_4691_919d_c0e1_f06d_da15,
-        name: "firewall-drift",
-        subject: "The packet filter differs from the build's declaration",
+    FIREWALL_DRIFT = {
+        id: "firewall-drift",
+        message_id: 0xb363_0480_21a5_4691_919d_c0e1_f06d_da15,
+        kind: Operational,
+        category: Security,
+        title: "The packet filter differs from the build's declaration",
         explanation: "atomos-firewall read the kernel's packet filter back -- at its start and \
                       at each change of a table or a set the kernel announced, whoever made it \
                       -- and found it differs from what the build declares: the declared table \
@@ -125,10 +136,12 @@ messages! {
     };
 
     /// A difference of the packet filter from the declaration is gone.
-    FIREWALL_DRIFT_ENDED = Message {
-        id: 0xaeff_af2f_cb81_4dfd_b048_7b52_8c14_f145,
-        name: "firewall-drift-ended",
-        subject: "A difference of the packet filter from the declaration is gone",
+    FIREWALL_DRIFT_ENDED = {
+        id: "firewall-drift-ended",
+        message_id: 0xaeff_af2f_cb81_4dfd_b048_7b52_8c14_f145,
+        kind: Information,
+        category: Build,
+        title: "A difference of the packet filter from the declaration is gone",
         explanation: "A difference atomos-firewall said with firewall-drift is no longer \
                       there when the kernel's packet filter was read back again: a table or a \
                       set no one declared was taken away, or the declared one is as declared \
@@ -138,10 +151,12 @@ messages! {
     };
 
     /// A writer the build names has no account on the image.
-    FIREWALL_WRITER_ABSENT = Message {
-        id: 0x8d74_b731_a994_4cf6_8827_0305_e94f_239b,
-        name: "firewall-writer-absent",
-        subject: "A writer of a firewall's set has no account on the image",
+    FIREWALL_WRITER_ABSENT = {
+        id: "firewall-writer-absent",
+        message_id: 0x8d74_b731_a994_4cf6_8827_0305_e94f_239b,
+        kind: Operational,
+        category: Reliability,
+        title: "A writer of a firewall's set has no account on the image",
         explanation: "The build's declaration names an account whose programs may ask for a \
                       set's elements, and the image's /etc/passwd has no such account. It \
                       writes nothing; the set's other writers are served. The entry names the \
@@ -152,10 +167,12 @@ messages! {
     };
 
     /// A connection to the firewall's owner was ended or not served.
-    FIREWALL_CONNECTION_ENDED = Message {
-        id: 0x86dc_95bc_8e8f_41fb_8ec6_d49d_b7a6_5293,
-        name: "firewall-connection-ended",
-        subject: "A connection to the firewall's owner was ended",
+    FIREWALL_CONNECTION_ENDED = {
+        id: "firewall-connection-ended",
+        message_id: 0x86dc_95bc_8e8f_41fb_8ec6_d49d_b7a6_5293,
+        kind: Information,
+        category: Build,
+        title: "A connection to the firewall's owner was ended",
         explanation: "atomos-firewall ended a connection to its socket, or did not serve one: \
                       its peer sent what is no call of the interface, a message longer than the \
                       owner reads, or descriptors; its socket failed; or the kernel could not \
@@ -167,10 +184,12 @@ messages! {
     };
 
     /// The firewall's owner stopped.
-    FIREWALL_STOPPING = Message {
-        id: 0x846d_ab42_abba_42bd_9ef0_be26_f974_7285,
-        name: "firewall-stopping",
-        subject: "The firewall's owner stopped",
+    FIREWALL_STOPPING = {
+        id: "firewall-stopping",
+        message_id: 0x846d_ab42_abba_42bd_9ef0_be26_f974_7285,
+        kind: Information,
+        category: Build,
+        title: "The firewall's owner stopped",
         explanation: "atomos-firewall ended as systemd asked it to stop. The entry says whether \
                       the socket that owns the table was handed to systemd's file-descriptor \
                       store under `netlink`; systemd answers no hand-over, and keeps the socket \
