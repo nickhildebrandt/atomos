@@ -31,7 +31,7 @@ use std::time::Instant;
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
 use atomos_intrusion_detection::Moment;
-use atomos_intrusion_detection::decode::{Transport, internet_checksum};
+use atomos_intrusion_detection::decode::Transport;
 use atomos_intrusion_detection::engine::{Engine, Limits};
 use atomos_intrusion_detection::network::{Network, Networks};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -216,7 +216,7 @@ fn udp_datagram(version: Version, port: u16, payload: &[u8]) -> Vec<u8> {
         _ => unreachable!("one version"),
     };
     summed.extend_from_slice(&datagram);
-    let checksum = match internet_checksum(&summed) {
+    let checksum = match atomos_packet::checksum::checksum(&summed) {
         0 => 0xffff,
         sum => sum,
     };
@@ -256,7 +256,7 @@ fn fragment(
             header.extend_from_slice(&[64, 17, 0, 0]);
             header.extend_from_slice(&source.octets());
             header.extend_from_slice(&destination.octets());
-            let checksum = internet_checksum(&header);
+            let checksum = atomos_packet::checksum::checksum(&header);
             header[10..12].copy_from_slice(&checksum.to_be_bytes());
             [header, data.to_vec()].concat()
         }

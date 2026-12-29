@@ -153,6 +153,10 @@ atomos-ntp = { workspace = true }
 # `listen:`, `dbus:`), the leaf of owned objects the composition's
 # declarations are keyed in too (roadmap M3.170).
 atomos-objects = { workspace = true }
+# The frames the ingress probes forge and the flood sends, and the SYN the
+# prober sends and the answer it reads, by the one reader and writer of a
+# packet's headers (decision 0440).
+atomos-packet = { workspace = true }
 # The machine's fonts read by the one reader the PDF engine draws a font a
 # document does not embed from (decision 0254 section 5): `font-scripts`,
 # that a desktop's fonts give a face for every script the engine draws.

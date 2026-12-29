@@ -70,6 +70,8 @@ Debian's formats	atomos-debian	reads and writes	-	read_control_paragraphs,read_d
 DNS messages	atomos-dns	reads and writes	-	read_dns_message,read_dns_name,read_dns_answer	decision 0271: DNS's wire format read once
 D-Bus messages	atomos-dbus	reads and writes	-	read_dbus_message,read_dbus_values,read_dbus_address,read_dbus_authentication,read_dbus_names,read_dbus_match_rule	decision 0150: atomos's own D-Bus
 varlink messages	atomos-varlink	reads and writes	-	read_varlink_message	decision 0136: varlink, synchronous
+a packet's headers (Ethernet, IEEE 802.1Q, ARP, IPv4, IPv6, ICMP, UDP, TCP)	atomos-packet	reads and writes	-	read_arp_packet,read_tcp_segment,read_capture,read_pppoe_frame,read_captured_frame	decision 0440: a packet's headers read and written once, the writers taking raw fields
+pcap captures	atomos-packet	reads and writes	-	read_capture	decision 0440: one reader of a capture's records for the classification of traffic
 DHCPv4 messages	atomos-dhcp	reads and writes	-	read_dhcp4_message,read_dhcp4_datagram	decision 0137: DHCPv4, a state machine of atomos's own
 route netlink	atomos-netlink	reads and writes	netlink-packet-route,netlink-packet-core	read_route_netlink	foreign: netlink-packet-route	tests: atomos-fuzz	decisions 0121 and 0312: atomos-netlink frames and reads every netlink family atomos speaks
 the account databases	atomos-accounts	reads and writes	-	read_accounts_line	decision 0290: one reader of the account databases

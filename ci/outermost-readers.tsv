@@ -47,7 +47,7 @@ atomos_dns::tcp::read	read_dns_frames	-	DNS answers over TCP, each framed by its
 atomos_time::lookup::read	read_server_addresses	-	the DNS answers the time service reads its servers' addresses from
 atomos_feeds::asked::read	read_threat_feeds	-	the DNS answers and the feeds the threat protection reads
 atomos_dhcp::datagram::read	read_dhcp4_datagram	drive_dhcp4_client	a DHCPv4 server's datagram on a link: anybody on the segment; the client's driver hands each message's bytes on as they came
-atomos_dhcp::arp::read	read_arp_packet	-	an ARP packet on a link: anybody on the segment
+atomos_packet::arp::read	read_arp_packet	-	an ARP packet on a link: anybody on the segment
 atomos_ntp::packet::read	read_ntp_packet	drive_ntp_system	an NTP server's answer: `Source::handle_incoming` hands the datagram to it first, and nothing past its authenticator is read of a packet the session's key did not seal
 atomos_ntp::server::request::read	read_ntp_request	-	an NTP client's request to the time server
 atomos_ntp::key_exchange::complete	read_nts_key_exchange	-	an NTS key exchange's server answering the time service, over TLS

@@ -126,7 +126,17 @@ crates/atomos-dhcp/src/option.rs	DHCP's options by their codes (RFC 2132 and the
 crates/atomos-dhcp/src/name.rs	A domain's name as a network may hand one to a machine -- read from outside (M0.17)
 crates/atomos-dhcp/src/search.rs	The domains names are searched under, as option 119 carries them (RFC 3397) -- read from outside (M0.17)
 crates/atomos-dhcp/src/datagram.rs	The IPv4 and UDP around a DHCP message where no stack wraps it -- read from outside (M0.17)
-crates/atomos-dhcp/src/arp.rs	ARP's packets for IPv4 over Ethernet (RFC 826), as conflict detection sends and hears them (RFC 5227) -- ... -- read from outside (M0.17)
+crates/atomos-packet/src/arp.rs	ARP's packets for IPv4 over Ethernet (RFC 826), read and written once for conflict detection, the prober and the simulator (RFC 5227) -- read from outside (M0.17)
+crates/atomos-packet/src/capture.rs	A capture's records in pcap's format, which the traffic expectations look through -- read from outside (M0.17)
+crates/atomos-packet/src/checksum.rs	The Internet checksum (RFC 1071) and the pseudo-headers of IPv4 and IPv6 a transport's checksum covers -- read from outside (M0.17)
+crates/atomos-packet/src/ethernet.rs	The Ethernet frame and its IEEE 802.1Q and 802.1ad tags, which every frame of a link travels in -- read from outside (M0.17)
+crates/atomos-packet/src/frame.rs	A frame walked through its tag, network header and transport as far as its bytes go -- read from outside (M0.17)
+crates/atomos-packet/src/icmp.rs	ICMP's header (RFC 792; ICMPv6's, RFC 4443) -- read from outside (M0.17)
+crates/atomos-packet/src/ipv4.rs	IPv4's header (RFC 791), its options and the payload its total length says -- read from outside (M0.17)
+crates/atomos-packet/src/ipv6.rs	IPv6's fixed header (RFC 8200), its extension headers and its payload -- read from outside (M0.17)
+crates/atomos-packet/src/options.rs	The list of options IPv4's and TCP's headers share (RFC 791, RFC 9293) -- read from outside (M0.17)
+crates/atomos-packet/src/tcp.rs	TCP's header and its options (RFC 9293) -- read from outside (M0.17)
+crates/atomos-packet/src/udp.rs	UDP's header (RFC 768) and the data its length says -- read from outside (M0.17)
 crates/atomos-dhcp/src/lease.rs	A lease, as the machine takes it from a server's offer or acknowledgement -- read from outside (M0.17)
 crates/atomos-dhcp/src/client.rs	The `DHCPv4` client of one link (RFC 2131), as a state machine that decides and does nothing -- read from outside (M0.17)
 
@@ -134,7 +144,6 @@ crates/atomos-dhcp/src/client.rs	The `DHCPv4` client of one link (RFC 2131), as 
 # line and the PPP packets in them, from the provider's access
 # concentrator or anybody on the segment; and the client's automaton
 # and its method policy (M21.9, A-7), which decide what is answered.
-crates/atomos-pppoe/src/ethernet.rs	The Ethernet frame both of PPPoE's stages travel in (RFC 2516 section 3, RFC 894) -- read from outside (M0.17)
 crates/atomos-pppoe/src/header.rs	The PPPoE header both stages share (RFC 2516 section 4) -- read from outside (M0.17)
 crates/atomos-pppoe/src/discovery.rs	PPPoE's discovery stage (RFC 2516 section 5) -- read from outside (M0.17)
 crates/atomos-pppoe/src/session.rs	PPPoE's session stage (RFC 2516 section 6) -- read from outside (M0.17)

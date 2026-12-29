@@ -682,6 +682,7 @@ dependencies = [
  "atomos-node",
  "atomos-oci",
  "atomos-output",
+ "atomos-packet",
  "atomos-palette",
  "atomos-password-policy",
  "atomos-peer",
@@ -1009,7 +1010,9 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-output",
+ "atomos-packet",
  "atomos-password-policy",
+ "atomos-pppoe",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-recovery",
@@ -1374,6 +1377,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
+ "atomos-packet",
  "atomos-publicsuffix",
  "atomos-statistics",
  "atomos-syscall",
@@ -2351,6 +2355,7 @@ dependencies = [
  "atomos-journal",
  "atomos-json",
  "atomos-namespace",
+ "atomos-packet",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-testkit",
@@ -3077,6 +3082,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-ip-address",
  "atomos-network-plan",
+ "atomos-packet",
  "atomos-pppoe",
  "atomos-provider-simulator",
  "atomos-qemu",
@@ -3274,6 +3280,15 @@ dependencies = [
  "thiserror",
  "tracing",
  "tracing-subscriber",
+]
+
+[[package]]
+name = "atomos-packet"
+version = "0.1.0"
+dependencies = [
+ "atomos-testkit",
+ "proptest",
+ "thiserror",
 ]
 
 [[package]]
@@ -3728,6 +3743,7 @@ name = "atomos-provider-simulator"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-packet",
  "atomos-pppoe",
  "atomos-qemu",
  "atomos-secret",
@@ -4871,6 +4887,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-ntp",
  "atomos-objects",
+ "atomos-packet",
  "atomos-pdf-font",
  "atomos-peer",
  "atomos-reflect",

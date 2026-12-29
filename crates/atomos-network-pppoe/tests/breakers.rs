@@ -16,8 +16,8 @@ use std::time::Duration;
 
 use atomos_network_plan::Authentication;
 use atomos_network_pppoe::{Action, Event, Fact, Failure, Notice, Protocol, Timer};
+use atomos_packet::ethernet;
 use atomos_pppoe::discovery::{Code, Tag, tag};
-use atomos_pppoe::ethernet;
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP, LCP, PAP};
 use atomos_pppoe::ppp::{Method, chap, pap};
@@ -703,7 +703,7 @@ mod breakers {
             ethernet::write(
                 to,
                 from,
-                ethernet::DISCOVERY,
+                ethernet::PPPOE_DISCOVERY,
                 &atomos_pppoe::discovery::write(Code::Termination, session, &[]),
             )
         };
@@ -715,11 +715,11 @@ mod breakers {
             ethernet::write(
                 HOST,
                 AC,
-                ethernet::SESSION,
+                ethernet::PPPOE_SESSION,
                 &atomos_pppoe::discovery::write(Code::Termination, SESSION, &[]),
             ),
             super::common::from_concentrator(AC, Code::Offer, SESSION, &[]),
-            ethernet::write(HOST, AC, ethernet::DISCOVERY, b"\x11\xa7"),
+            ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, b"\x11\xa7"),
             vec![0; 3],
         ] {
             harness.discovered(&frame);
@@ -994,7 +994,7 @@ mod properties {
                         // Mostly the session a concentrator would give.
                         let session = if argument < 200 { super::SESSION } else { u16::from(argument) };
                         let packet = atomos_pppoe::discovery::write(code, session, &tags);
-                        let frame = ethernet::write(HOST, AC, ethernet::DISCOVERY, &packet);
+                        let frame = ethernet::write(HOST, AC, ethernet::PPPOE_DISCOVERY, &packet);
                         harness.discovered(&frame);
                     }
                     5 => {

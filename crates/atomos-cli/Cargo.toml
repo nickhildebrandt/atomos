@@ -353,6 +353,9 @@ atomos-motion = { workspace = true }
 # The methods a PPPoE session admits, which the configuration's session
 # hands the settings unchanged (A-7, Q-547's answer).
 atomos-network-plan = { workspace = true }
+# The captures the connection and running tests hand the traffic's reading,
+# written in pcap's format by the one leaf that reads it (decision 0440).
+atomos-packet = { workspace = true }
 # The colours the compositor draws without a stylesheet, which the desktop's
 # acceptance looks for on the screen: the background, the overview's
 # backdrop and the accent of a highlighted window.

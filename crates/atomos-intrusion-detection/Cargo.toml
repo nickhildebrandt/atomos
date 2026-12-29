@@ -49,6 +49,11 @@ atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
 # The capture interface's name, atomos's own (decision 0319).
 atomos-namespace = { workspace = true }
+# Every header of a frame read -- Ethernet and its tags, IPv4 and its
+# options, IPv6 and its extension headers, TCP and its options, UDP, ICMP
+# -- and the Internet checksum, by the one reader of a packet's headers
+# (decision 0440); what an oddity of them means is the engine's: a leaf.
+atomos-packet = { workspace = true }
 # The capture sockets read many frames to a call (`recvmmsg`), their
 # fanout, statistics and tags: the one crate whose `unsafe` calls the
 # kernel (CONTRIBUTING section 3).

@@ -7,9 +7,9 @@
 //!
 //! - **The codec**, a module a layer, each with its `read` -- what a
 //!   concentrator or anybody on the segment sends is the least trusted
-//!   input a machine reads, and each reader is fuzzed (M0.17): the
-//!   [`ethernet`] frame, PPPoE's [`discovery`] and [`session`] stages, and
-//!   [`ppp`]'s packets, the control packets of LCP and the network control
+//!   input a machine reads, and each reader is fuzzed (M0.17): PPPoE's
+//!   [`header`], its [`discovery`] and [`session`] stages, and [`ppp`]'s
+//!   packets, the control packets of LCP and the network control
 //!   protocols, their options and the types of LCP's and IPCP's, PAP's
 //!   and CHAP's.
 //! - **The [`bounded`] fields** every writer takes: bytes held to what the
@@ -19,6 +19,9 @@
 //!   IPCP and IPv6CP each run, its timers events and its packets actions;
 //!   and the access concentrator's end of LCP and IPCP on it,
 //!   [`negotiation::concentrator`], which the provider simulator runs.
+//!
+//! The Ethernet frame both stages travel in is `atomos-packet`'s, the one
+//! reader and writer of a packet's headers (decision 0440).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -34,7 +37,6 @@
 
 pub mod bounded;
 pub mod discovery;
-pub mod ethernet;
 pub mod header;
 pub mod negotiation;
 pub mod ppp;

@@ -31,7 +31,7 @@ pub enum Error {
 }
 
 /// The session packet `payload` is: an Ethernet frame's of
-/// [`crate::ethernet::SESSION`].
+/// PPPoE's session type (`atomos_packet::ethernet::PPPOE_SESSION`).
 ///
 /// # Errors
 ///
@@ -39,6 +39,21 @@ pub enum Error {
 /// nought.
 pub fn read(payload: &[u8]) -> Result<Packet<'_>, Error> {
     let (code, session, ppp) = header::read(payload)?;
+    if code != 0 {
+        return Err(Error::Code { found: code });
+    }
+    Ok(Packet { session, ppp })
+}
+
+/// The session packet `payload` is, as far as a capture kept it: its PPP
+/// packet cut where the capture cut the frame ([`header::read_kept`]).
+///
+/// # Errors
+///
+/// [`Error`], for a header too short, of another version, or another code
+/// than a session's.
+pub fn read_kept(payload: &[u8]) -> Result<Packet<'_>, Error> {
+    let (code, session, ppp) = header::read_kept(payload)?;
     if code != 0 {
         return Err(Error::Code { found: code });
     }
@@ -56,8 +71,28 @@ mod tests {
     use proptest::collection::vec;
     use proptest::num::{u8 as byte, u16 as word};
 
-    use super::{Error, Packet, read, write};
+    use super::{Error, Packet, read, read_kept, write};
     use crate::header;
+
+    /// Verifies: REQ-NET-842. Technique: partition. Oracle: specification
+    /// (RFC 2516 section 4: a session packet's code is nought; its length
+    /// says what follows, of which a capture may have kept less).
+    #[test]
+    fn a_session_packet_a_capture_cut_is_read_as_far_as_it_was_kept() {
+        let whole = write(7, &[0x00, 0x21, 0x45, 0, 0, 20]);
+        assert_eq!(
+            read_kept(&whole[..9]),
+            Ok(Packet {
+                session: 7,
+                ppp: &[0x00, 0x21, 0x45]
+            })
+        );
+        assert!(read(&whole[..9]).is_err(), "read whole, it is too short");
+        assert_eq!(
+            read_kept(&[0x11, 0x07, 0, 1, 0, 0]),
+            Err(Error::Code { found: 0x07 })
+        );
+    }
 
     #[test]
     fn a_session_packet_of_another_code_or_a_broken_header_is_refused() {

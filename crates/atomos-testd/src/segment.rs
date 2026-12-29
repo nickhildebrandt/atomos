@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A TCP segment inside its IPv4 packet, made and read by hand, as the
+//! A TCP segment inside its IPv4 packet, made and read, as the
 //! prober sends one on a raw socket and sees one on a packet socket: the
 //! SYN that opens a
 //! handshake -- from a source of the prober's choosing, which is what a raw
@@ -9,12 +9,18 @@
 //! read arrives on a network's wire, from anybody, and the reading ends in a
 //! segment or in a refusal. Fuzzed as `read_tcp_segment` (§7).
 //!
-//! Both headers are RFC 791's and RFC 9293's; both checksums are RFC 1071's.
-//! A SYN carries the options Linux's own client offers, in its order, and of
-//! an answer's options the window scale alone is read (RFC 7323): the SYN
-//! proxy announces one of its own, which a listening socket's has to equal.
+//! Both headers are RFC 791's and RFC 9293's, and both checksums RFC
+//! 1071's, read and written by `atomos-packet`, the one reader and writer of
+//! a packet's headers (decision 0440); what the prober sends and what it
+//! takes for an answer is this module's. A SYN carries the options Linux's
+//! own client offers, in its order, and of an answer's options the window
+//! scale alone is read (RFC 7323): the SYN proxy announces one of its own,
+//! which a listening socket's has to equal.
 
 use std::net::{Ipv4Addr, SocketAddrV4};
+
+use atomos_packet::checksum::ipv4_pseudo_header;
+use atomos_packet::{ipv4, protocol, tcp};
 
 /// The length of a SYN as [`syn`] makes it: an IPv4 header of 20 bytes, and
 /// a TCP header of 40, the 20 of its options among them.
@@ -40,19 +46,18 @@ pub const SCALE: u8 = 7;
 const TIMESTAMP: u32 = 1;
 
 /// The flag a segment is a SYN by, and a SYN-ACK by with [`ACK`].
-pub const SYN: u8 = 0x02;
+pub const SYN: u8 = tcp::SYN;
 
 /// The flag a segment is a reset by.
-pub const RST: u8 = 0x04;
+pub const RST: u8 = tcp::RST;
 
 /// The flag a segment acknowledges by.
-pub const ACK: u8 = 0x10;
+pub const ACK: u8 = tcp::ACK;
 
-/// The IPv4 header's protocol of TCP.
-const TCP: u8 = 6;
-
-/// The least an IPv4 header and a TCP header are, without options.
-const LEAST_HEADER: usize = 20;
+/// The length of a SYN's options: the maximum segment size, selective
+/// acknowledgements permitted, the timestamps, a no-operation and the
+/// window scale.
+const OPTIONS: usize = 20;
 
 /// Why what was read is no whole TCP segment inside an IPv4 packet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
@@ -146,6 +151,26 @@ impl std::fmt::Display for Segment {
     }
 }
 
+/// The IPv4 header of an atomic datagram (RFC 6864) of `payload_length`
+/// bytes of `protocol` from `from` to `to`, as [`ipv4::Header::new`] makes
+/// the one a stack sends: what the daemon heads every IPv4 packet it makes
+/// with.
+///
+/// # Panics
+///
+/// Where no IPv4 packet carries `payload_length` bytes: each payload the
+/// daemon makes is a TCP header or a DHCP client's message, which one always
+/// carries, so that a longer one is a mistake of its own making.
+#[must_use]
+pub fn atomic(from: Ipv4Addr, to: Ipv4Addr, protocol: u8, payload_length: usize) -> ipv4::Header {
+    ipv4::Header::new(from, to, protocol, payload_length).unwrap_or_else(|oversized| {
+        panic!(
+            "{}: the daemon's payloads all fit",
+            atomos_error::said(&oversized)
+        )
+    })
+}
+
 /// A SYN from `source` to `destination` that begins at `sequence`, inside
 /// its IPv4 packet: what a client opens a handshake with -- the window
 /// [`WINDOW`], and not to be fragmented -- with the options Linux's own
@@ -155,66 +180,68 @@ impl std::fmt::Display for Segment {
 /// raw socket sends it whole.
 #[must_use]
 pub fn syn(source: SocketAddrV4, destination: SocketAddrV4, sequence: u32) -> [u8; SYN_LENGTH] {
-    let mut packet = [0_u8; SYN_LENGTH];
-    let (header, segment) = packet.split_at_mut(LEAST_HEADER);
-    // Version 4, five words of header; the whole length; not to be
-    // fragmented; a hop limit of 64; TCP.
-    header[0] = 0x45;
-    header[2..4].copy_from_slice(&[0, 60]);
-    header[6] = 0x40;
-    header[8] = 64;
-    header[9] = TCP;
-    header[12..16].copy_from_slice(&source.ip().octets());
-    header[16..20].copy_from_slice(&destination.ip().octets());
-    let sum = checksum(&[header]);
-    header[10..12].copy_from_slice(&sum.to_be_bytes());
-
-    segment[0..2].copy_from_slice(&source.port().to_be_bytes());
-    segment[2..4].copy_from_slice(&destination.port().to_be_bytes());
-    segment[4..8].copy_from_slice(&sequence.to_be_bytes());
-    // Ten words of header, the options' five among them; SYN alone.
-    segment[12] = 10 << 4;
-    segment[13] = SYN;
-    segment[14..16].copy_from_slice(&WINDOW.to_be_bytes());
-    // The maximum segment size: kind 2, four bytes long.
-    segment[20..22].copy_from_slice(&[2, 4]);
-    segment[22..24].copy_from_slice(&MSS.to_be_bytes());
-    // Selective acknowledgements permitted: kind 4, two bytes long.
-    segment[24..26].copy_from_slice(&[4, 2]);
-    // The timestamp: kind 8, ten bytes long, its own value and none echoed.
-    segment[26..28].copy_from_slice(&[8, 10]);
-    segment[28..32].copy_from_slice(&TIMESTAMP.to_be_bytes());
-    // A no-operation, and the window scale: kind 3, three bytes long.
-    segment[36] = 1;
-    segment[37..40].copy_from_slice(&[3, 3, SCALE]);
+    let [mss_high, mss_low] = MSS.to_be_bytes();
+    let [t0, t1, t2, t3] = TIMESTAMP.to_be_bytes();
+    let options: [u8; OPTIONS] = [
+        // The maximum segment size: four bytes long.
+        tcp::MAXIMUM_SEGMENT_SIZE,
+        4,
+        mss_high,
+        mss_low,
+        // Selective acknowledgements permitted: two bytes long.
+        tcp::SELECTIVE_ACKNOWLEDGEMENTS,
+        2,
+        // The timestamp: ten bytes long, its own value and none echoed.
+        tcp::TIMESTAMPS,
+        10,
+        t0,
+        t1,
+        t2,
+        t3,
+        0,
+        0,
+        0,
+        0,
+        // A no-operation, and the window scale: three bytes long.
+        tcp::NO_OPERATION,
+        tcp::WINDOW_SCALE,
+        3,
+        SCALE,
+    ];
+    let (from, to) = (*source.ip(), *destination.ip());
     // RFC 9293, 3.1: over a pseudo-header of the two addresses, the
     // protocol and the segment's length, then the segment.
-    let mut pseudo = [0_u8; 12];
-    pseudo[0..8].copy_from_slice(&header[12..20]);
-    pseudo[9] = TCP;
-    pseudo[11] = 40;
-    let sum = checksum(&[&pseudo, segment]);
-    segment[16..18].copy_from_slice(&sum.to_be_bytes());
-    packet
-}
-
-/// The Internet checksum of `parts` as one run of 16-bit words (RFC 1071):
-/// the ones' complement of their ones'-complement sum, an odd byte at the
-/// end of a part padded with a zero. Over a header that holds its own
-/// checksum, it is zero.
-fn checksum(parts: &[&[u8]]) -> u16 {
-    let mut sum: u32 = 0;
-    for part in parts {
-        for word in part.chunks(2) {
-            let low = word.get(1).copied().unwrap_or(0);
-            sum += u32::from(u16::from_be_bytes([word[0], low]));
-        }
+    let segment = tcp::Header {
+        source_port: source.port(),
+        destination_port: destination.port(),
+        sequence,
+        acknowledgement: 0,
+        // Ten words of header, the options' five among them; SYN alone.
+        header_words: 10,
+        reserved: 0,
+        flags: SYN,
+        window: WINDOW,
+        checksum: 0,
+        urgent: 0,
     }
-    // Twice is enough: once leaves at most 0x1fffe, and twice 0xffff.
-    sum = (sum & 0xffff) + (sum >> 16);
-    sum = (sum & 0xffff) + (sum >> 16);
-    let [_, _, high, low] = sum.to_be_bytes();
-    !u16::from_be_bytes([high, low])
+    .sealed(
+        ipv4_pseudo_header(from, to, protocol::TCP, 40),
+        &options,
+        &[],
+    );
+    let header = atomic(from, to, protocol::TCP, SYN_LENGTH - ipv4::LEAST_HEADER);
+    // A fixed array, not the headers' writers' vectors: a flood sends one
+    // a SYN.
+    let mut packet = [0_u8; SYN_LENGTH];
+    let all = header
+        .bytes()
+        .into_iter()
+        .chain(segment.bytes())
+        .chain(options);
+    for (place, byte) in packet.iter_mut().zip(all) {
+        *place = byte;
+    }
+    packet
 }
 
 /// The TCP segment inside an IPv4 packet as a packet socket hands it over:
@@ -234,87 +261,47 @@ pub fn read(packet: &[u8]) -> Result<Segment, Error> {
     let truncated = Error::Truncated {
         length: packet.len(),
     };
-    let Some(&first) = packet.first() else {
-        return Err(truncated);
-    };
-    let version = first >> 4;
-    if version != 4 {
-        return Err(Error::NotIpv4 { version });
-    }
-    let header = usize::from(first & 0x0f) * 4;
-    if header < LEAST_HEADER {
-        return Err(Error::ShortHeader { length: header });
-    }
-    if packet.len() < header {
-        return Err(truncated);
-    }
-    if packet[9] != TCP {
+    let ip = ipv4::read(packet).map_err(|refused| match refused {
+        ipv4::Error::Version(version) => Error::NotIpv4 { version },
+        ipv4::Error::HeaderLength(length) => Error::ShortHeader { length },
+        ipv4::Error::Short(_) | ipv4::Error::TotalLength { .. } => truncated,
+    })?;
+    let header = ip.header;
+    if header.protocol != protocol::TCP {
         return Err(Error::NotTcp {
-            protocol: packet[9],
+            protocol: header.protocol,
         });
     }
     // More fragments, or an offset: a part of a packet.
-    if u16::from_be_bytes([packet[6], packet[7]]) & 0x3fff != 0 {
+    if header.is_fragment() {
         return Err(Error::Fragment);
     }
-    let total = usize::from(u16::from_be_bytes([packet[2], packet[3]]));
-    let Some(segment) = packet.get(header..total) else {
-        return Err(truncated);
-    };
-    let Some(&offset) = segment.get(12) else {
-        return Err(truncated);
-    };
-    let offset = usize::from(offset >> 4) * 4;
-    if offset < LEAST_HEADER {
-        return Err(Error::ShortHeader { length: offset });
-    }
-    if segment.len() < offset {
+    if !ip.whole() {
         return Err(truncated);
     }
-    let address =
-        |at: usize| Ipv4Addr::new(packet[at], packet[at + 1], packet[at + 2], packet[at + 3]);
-    let word = |at: usize| u16::from_be_bytes([segment[at], segment[at + 1]]);
+    let segment = tcp::read(ip.payload).map_err(|refused| match refused {
+        tcp::Error::HeaderLength(length) => Error::ShortHeader { length },
+        tcp::Error::Short(_) => truncated,
+    })?;
+    let tcp = segment.header;
     Ok(Segment {
-        source: SocketAddrV4::new(address(12), word(0)),
-        destination: SocketAddrV4::new(address(16), word(2)),
-        flags: segment[13],
-        window: word(14),
-        scale: window_scale(&segment[LEAST_HEADER..offset]),
+        source: SocketAddrV4::new(header.source, tcp.source_port),
+        destination: SocketAddrV4::new(header.destination, tcp.destination_port),
+        flags: tcp.flags,
+        window: tcp.window,
+        scale: tcp::window_scale(segment.options),
     })
-}
-
-/// The window scale `options` announce (RFC 7323, 2.2: kind 3, three bytes
-/// long, the shift its last), read as RFC 9293, 3.1, lays them out: kind 0
-/// ends the list, kind 1 is a byte alone, and every other kind says its
-/// length, two bytes at least, within the header. None where no option
-/// announces one, or where the list cannot be read as far as it.
-fn window_scale(options: &[u8]) -> Option<u8> {
-    let mut at = 0;
-    while let Some(&kind) = options.get(at) {
-        match kind {
-            0 => return None,
-            1 => at += 1,
-            _ => {
-                let length = usize::from(*options.get(at + 1)?);
-                if length < 2 {
-                    return None;
-                }
-                let option = options.get(at..at + length)?;
-                if let &[3, 3, scale] = option {
-                    return Some(scale);
-                }
-                at += length;
-            }
-        }
-    }
-    None
 }
 
 #[cfg(test)]
 mod tests {
     use std::net::{Ipv4Addr, SocketAddrV4};
 
-    use super::{ACK, Error, RST, SYN, Segment, checksum, read, syn, window_scale};
+    use atomos_packet::checksum::Sum;
+    use atomos_packet::ipv4;
+    use atomos_packet::tcp::window_scale;
+
+    use super::{ACK, Error, RST, SYN, Segment, atomic, read, syn};
 
     /// The client's and the server's ends of a handshake.
     fn ends() -> (SocketAddrV4, SocketAddrV4) {
@@ -372,9 +359,9 @@ mod tests {
         // Both checksums hold: summed again with themselves, they come to
         // nothing -- the IPv4 header's alone, the segment's with the
         // pseudo-header of RFC 9293.
-        assert_eq!(checksum(&[&made[..20]]), 0);
+        assert!(Sum::of(&made[..20]).holds());
         let pseudo = [198, 18, 0, 1, 198, 18, 0, 10, 0, 6, 0, 40];
-        assert_eq!(checksum(&[&pseudo, &made[20..]]), 0);
+        assert!(Sum::of(&pseudo).then(&made[20..]).holds());
         assert_ne!(u16::from_be_bytes([made[10], made[11]]), 0);
         // And it reads back as the SYN it is, its scale among it.
         assert_eq!(
@@ -390,17 +377,13 @@ mod tests {
     }
 
     #[test]
-    fn the_internet_checksum_folds_its_carries_and_pads_an_odd_byte() {
-        // RFC 1071's own example, 4.1: the sum 0xddf2, complemented.
-        assert_eq!(
-            checksum(&[&[0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7]]),
-            !0xddf2
-        );
-        // A carry out of the top, folded back in: 0xffff + 0x0002.
-        assert_eq!(checksum(&[&[0xff, 0xff], &[0x00, 0x02]]), !0x0002);
-        // An odd byte is the high half of a word.
-        assert_eq!(checksum(&[&[0x12]]), !0x1200);
-        assert_eq!(checksum(&[]), 0xffff);
+    #[should_panic(
+        expected = "a payload of 65516 bytes, where an IPv4 packet carries 65515 at most: the \
+                    daemon's payloads all fit"
+    )]
+    fn a_payload_no_ipv4_packet_carries_is_a_mistake_the_daemon_stops_at() {
+        let (client, server) = ends();
+        let _ = atomic(*client.ip(), *server.ip(), 6, ipv4::LARGEST_PAYLOAD + 1);
     }
 
     #[test]

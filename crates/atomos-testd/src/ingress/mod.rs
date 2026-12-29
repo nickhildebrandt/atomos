@@ -368,8 +368,8 @@ fn early() -> Vec<(Vec<u8>, u32)> {
         (discovery(CLIENT, 1), PASS),
         // A client's message from the unspecified address to its server.
         (unicast_discovery(CLIENT, 2, OWN), PASS),
-        (headed(&segment(CLIENT, (SENDER, OWN), SYN), 0x65), DROP),
-        (headed(&discovery(CLIENT, 3), 0x44), DROP),
+        (headed(&segment(CLIENT, (SENDER, OWN), SYN), 6, 5), DROP),
+        (headed(&discovery(CLIENT, 3), 4, 4), DROP),
     ]
 }
 

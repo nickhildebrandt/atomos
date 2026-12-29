@@ -13,112 +13,91 @@ use std::net::Ipv4Addr;
 use atomos_dhcp::datagram::{self, Checksum};
 use atomos_dhcp::message::{CLIENT_PORT, HardwareAddress, Kind, Message, Op, SERVER_PORT};
 use atomos_dhcp::{message, option};
+use atomos_packet::arp::{self, Operation, Packet};
+use atomos_packet::ethernet::{self, Address, IPV4, Tag};
+use atomos_packet::frame::{self, Network, Transport};
+use atomos_packet::{ipv4, protocol, tcp, udp};
+use atomos_testd::segment;
 
 /// The broadcast hardware address.
-pub(crate) const BROADCAST: [u8; 6] = [0xff; 6];
+pub(crate) const BROADCAST: Address = ethernet::BROADCAST;
 
 /// The hardware address frames are sent to that are for the machine itself.
-pub(crate) const MACHINE: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x00, 0x01];
-
-/// IPv4's ethertype.
-const IPV4: u16 = 0x0800;
-
-/// ARP's.
-const ARP: u16 = 0x0806;
-
-/// 802.1Q's ethertype: a VLAN tag.
-const VLAN: u16 = 0x8100;
-
-/// TCP's and UDP's numbers among IPv4's protocols.
-const TCP: u8 = 6;
-const UDP: u8 = 17;
+pub(crate) const MACHINE: Address = [0x52, 0x54, 0x00, 0x00, 0x00, 0x01];
 
 /// TCP's flags, as its header's thirteenth byte holds them: FIN, the
 /// sender's last.
-pub(crate) const FIN: u8 = 0x01;
+pub(crate) const FIN: u8 = tcp::FIN;
 /// SYN, a connection asked for.
-pub(crate) const SYN: u8 = 0x02;
+pub(crate) const SYN: u8 = tcp::SYN;
 /// ACK, what the other side sent acknowledged.
-pub(crate) const ACK: u8 = 0x10;
+pub(crate) const ACK: u8 = tcp::ACK;
 
 /// A hardware address of the daemon's making, from any six bytes: unicast,
 /// and locally administered (IEEE 802, the second bit of the first byte),
 /// so that it is never a vendor's.
 #[must_use]
-pub(crate) fn made_up(bytes: [u8; 6]) -> [u8; 6] {
+pub(crate) fn made_up(bytes: Address) -> Address {
     let mut address = bytes;
     address[0] = (address[0] & 0xfc) | 0x02;
     address
 }
 
-/// An Ethernet II frame from `source` to `destination` of `ethertype`.
-fn ethernet(destination: [u8; 6], source: [u8; 6], ethertype: u16, payload: &[u8]) -> Vec<u8> {
-    let mut frame = Vec::with_capacity(14 + payload.len());
-    frame.extend_from_slice(&destination);
-    frame.extend_from_slice(&source);
-    frame.extend_from_slice(&ethertype.to_be_bytes());
-    frame.extend_from_slice(payload);
-    frame
-}
-
-/// An IPv4 packet from `from` to `to` of `protocol`, unfragmented, its
+/// An IPv4 packet from `from` to `to` of `protocol`, headed as
+/// [`segment::atomic`] heads the daemon's packets: unfragmented, its
 /// header's checksum right.
 fn ipv4(from: Ipv4Addr, to: Ipv4Addr, protocol: u8, payload: &[u8]) -> Vec<u8> {
-    let length = u16::try_from(20 + payload.len()).unwrap_or(u16::MAX);
-    let mut header = vec![0x45, 0];
-    header.extend_from_slice(&length.to_be_bytes());
-    header.extend_from_slice(&[0, 0, 0x40, 0, 64, protocol, 0, 0]);
-    header.extend_from_slice(&from.octets());
-    header.extend_from_slice(&to.octets());
-    let sum = checksum(&header);
-    header[10..12].copy_from_slice(&sum.to_be_bytes());
-    header.extend_from_slice(payload);
-    header
+    segment::atomic(from, to, protocol, payload.len()).write(&[], payload)
 }
 
-/// The Internet checksum (RFC 1071) of `bytes`.
-#[must_use]
-pub(crate) fn checksum(bytes: &[u8]) -> u16 {
-    let mut sum: u32 = bytes
-        .chunks(2)
-        .map(|pair| u32::from(u16::from_be_bytes([pair[0], *pair.get(1).unwrap_or(&0)])))
-        .sum();
-    while sum > 0xffff {
-        sum = (sum & 0xffff) + (sum >> 16);
-    }
-    !u16::try_from(sum).unwrap_or(0)
-}
-
-/// A TCP segment's header alone, with `flags`, from port 40,000 to 443.
+/// A TCP segment's header alone, with `flags`, from port 40,000 to 443, its
+/// checksum none: what the XDP program reads of it is its flags.
 fn tcp(flags: u8) -> Vec<u8> {
-    let mut header = vec![0x9c, 0x40, 0x01, 0xbb, 0, 0, 0, 1, 0, 0, 0, 0, 0x50, flags];
-    header.extend_from_slice(&[0xff, 0xff, 0, 0, 0, 0]);
-    header
+    tcp::Header {
+        source_port: 40_000,
+        destination_port: 443,
+        sequence: 1,
+        acknowledgement: 0,
+        header_words: 5,
+        reserved: 0,
+        flags,
+        window: 0xffff,
+        checksum: 0,
+        urgent: 0,
+    }
+    .write(&[], &[])
 }
 
 /// A frame of a TCP segment with `flags`, from `from` to `to`, sent to the
 /// machine by `source`.
 #[must_use]
-pub(crate) fn segment(source: [u8; 6], (from, to): (Ipv4Addr, Ipv4Addr), flags: u8) -> Vec<u8> {
-    ethernet(MACHINE, source, IPV4, &ipv4(from, to, TCP, &tcp(flags)))
+pub(crate) fn segment(source: Address, (from, to): (Ipv4Addr, Ipv4Addr), flags: u8) -> Vec<u8> {
+    ethernet::write(
+        MACHINE,
+        source,
+        IPV4,
+        &ipv4(from, to, protocol::TCP, &tcp(flags)),
+    )
 }
 
 /// A frame of a UDP datagram from `from` to `to`, ports and payload as
 /// given, its checksum none -- which IPv4 allows.
 fn datagram(
-    (destination, source): ([u8; 6], [u8; 6]),
+    (destination, source): (Address, Address),
     (from, to): (Ipv4Addr, Ipv4Addr),
     (from_port, to_port): (u16, u16),
     payload: &[u8],
 ) -> Vec<u8> {
-    let length = u16::try_from(8 + payload.len()).unwrap_or(u16::MAX);
-    let mut udp = Vec::with_capacity(8 + payload.len());
-    udp.extend_from_slice(&from_port.to_be_bytes());
-    udp.extend_from_slice(&to_port.to_be_bytes());
-    udp.extend_from_slice(&length.to_be_bytes());
-    udp.extend_from_slice(&[0, 0]);
-    udp.extend_from_slice(payload);
-    ethernet(destination, source, IPV4, &ipv4(from, to, UDP, &udp))
+    let header = segment::atomic(from, to, protocol::UDP, udp::HEADER + payload.len());
+    let udp = udp::Header {
+        source_port: from_port,
+        destination_port: to_port,
+        // UDP's length is the packet's less its header of no options.
+        length: header.total_length - 20,
+        checksum: 0,
+    }
+    .write(payload);
+    ethernet::write(destination, source, IPV4, &header.write(&[], &udp))
 }
 
 /// A DHCP client's message from `hardware`, with the transaction `xid`,
@@ -126,7 +105,7 @@ fn datagram(
 /// to be answered by broadcast -- so that the answer reaches the wire
 /// whatever address it was for (RFC 2131, 4.1, the broadcast bit): as
 /// atomos-dhcp writes it, the codec the machine's own client speaks.
-fn client_message(hardware: [u8; 6], xid: u32, kind: Kind, options: &[(u8, Ipv4Addr)]) -> Vec<u8> {
+fn client_message(hardware: Address, xid: u32, kind: Kind, options: &[(u8, Ipv4Addr)]) -> Vec<u8> {
     let mut message = Message::new(kind, xid, HardwareAddress(hardware));
     message.broadcast = true;
     for (code, address) in options {
@@ -138,7 +117,7 @@ fn client_message(hardware: [u8; 6], xid: u32, kind: Kind, options: &[(u8, Ipv4A
 /// A DHCP client's discovery from `hardware`, with the transaction `xid`,
 /// broadcast from the unspecified address.
 #[must_use]
-pub(crate) fn discovery(hardware: [u8; 6], xid: u32) -> Vec<u8> {
+pub(crate) fn discovery(hardware: Address, xid: u32) -> Vec<u8> {
     datagram(
         (BROADCAST, hardware),
         (Ipv4Addr::UNSPECIFIED, Ipv4Addr::BROADCAST),
@@ -151,7 +130,7 @@ pub(crate) fn discovery(hardware: [u8; 6], xid: u32) -> Vec<u8> {
 /// address to the server at `server` by unicast, as RFC 2131 (4.4.4) lets
 /// a client that knows its server.
 #[must_use]
-pub(crate) fn unicast_discovery(hardware: [u8; 6], xid: u32, server: Ipv4Addr) -> Vec<u8> {
+pub(crate) fn unicast_discovery(hardware: Address, xid: u32, server: Ipv4Addr) -> Vec<u8> {
     datagram(
         (MACHINE, hardware),
         (Ipv4Addr::UNSPECIFIED, server),
@@ -165,7 +144,7 @@ pub(crate) fn unicast_discovery(hardware: [u8; 6], xid: u32, server: Ipv4Addr) -
 /// 2131, 4.3.2).
 #[must_use]
 pub(crate) fn request(
-    hardware: [u8; 6],
+    hardware: Address,
     xid: u32,
     (offered, server): (Ipv4Addr, Ipv4Addr),
 ) -> Vec<u8> {
@@ -188,13 +167,18 @@ pub(crate) fn request(
 /// An ARP request from `hardware`, broadcast: the broadcast every host
 /// sends.
 #[must_use]
-pub(crate) fn arp_request(hardware: [u8; 6]) -> Vec<u8> {
-    let mut payload = vec![0, 1, 8, 0, 6, 4, 0, 1];
-    payload.extend_from_slice(&hardware);
-    payload.extend_from_slice(&[192, 0, 2, 1]);
-    payload.extend_from_slice(&[0; 6]);
-    payload.extend_from_slice(&[192, 0, 2, 2]);
-    ethernet(BROADCAST, hardware, ARP, &payload)
+pub(crate) fn arp_request(hardware: Address) -> Vec<u8> {
+    arp::frame(
+        BROADCAST,
+        hardware,
+        &Packet {
+            operation: Operation::Request,
+            sender_hardware: hardware,
+            sender_address: Ipv4Addr::new(192, 0, 2, 1),
+            target_hardware: [0; 6],
+            target_address: Ipv4Addr::new(192, 0, 2, 2),
+        },
+    )
 }
 
 /// A DHCP server's answer, as a client reads it: the transaction, the
@@ -206,7 +190,7 @@ pub(crate) struct Answered {
     pub(crate) xid: u32,
     /// The hardware address of the client it is for (`chaddr`), which a
     /// server copies from the message it answers (RFC 2131, 4.3.1).
-    pub(crate) hardware: [u8; 6],
+    pub(crate) hardware: Address,
     /// The message type.
     pub(crate) kind: Kind,
     /// The address it is for (`yiaddr`).
@@ -221,13 +205,13 @@ pub(crate) struct Answered {
 /// says whether it is ready.
 #[must_use]
 pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
-    if frame.get(12..14) != Some(&IPV4.to_be_bytes()[..]) {
-        return None;
-    }
+    let frame = ethernet::read(frame)
+        .ok()
+        .filter(|frame| frame.ethertype == IPV4)?;
     // Read off a packet socket without the kernel's auxiliary data: a
     // server's checksum left to its card's offload, which a virtual wire
     // never completes, is passed over.
-    let datagram = datagram::read(frame.get(NETWORK..)?, Checksum::NotReady).ok()?;
+    let datagram = datagram::read(frame.payload, Checksum::NotReady).ok()?;
     if (datagram.source.port(), datagram.destination.port()) != (SERVER_PORT, CLIENT_PORT) {
         return None;
     }
@@ -243,97 +227,148 @@ pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
     })
 }
 
-/// Whether `frame` is a DHCP client's message to a server: IPv4 in Ethernet
-/// II, UDP from port 68 to 67.
+/// Whether `frame` is a DHCP client's message to a server: IPv4 in an
+/// untagged Ethernet II frame, UDP from port 68 to 67.
 #[must_use]
 pub(crate) fn to_a_server(frame: &[u8]) -> bool {
-    let Some(ip) = frame.get(14..) else {
-        return false;
-    };
-    let udp = ip
-        .first()
-        .and_then(|first| ip.get(usize::from(first & 0x0f) * 4..));
-    frame.get(12..14) == Some(&IPV4.to_be_bytes()[..])
-        && ip.get(9) == Some(&UDP)
-        && udp.and_then(|udp| udp.get(0..4)) == Some(&[0, 68, 0, 67][..])
+    frame::walk(frame).is_some_and(|walked| {
+        walked.tag.is_none()
+            && matches!(
+                walked.network,
+                Network::Ipv4(_, Transport::Udp(udp)) if (udp.header.source_port, udp.header.destination_port) == (CLIENT_PORT, SERVER_PORT)
+            )
+    })
 }
 
-/// `frame` with a VLAN tag of `vlan` put in after its hardware addresses.
+/// `frame` with a VLAN tag of `vlan` put in after its hardware addresses;
+/// a frame too short for its header left as it is.
 #[must_use]
 pub(crate) fn tagged(frame: &[u8], vlan: u16) -> Vec<u8> {
-    let mut out = frame.get(..12).unwrap_or_default().to_vec();
-    out.extend_from_slice(&VLAN.to_be_bytes());
-    out.extend_from_slice(&vlan.to_be_bytes());
-    out.extend_from_slice(frame.get(12..).unwrap_or_default());
-    out
+    ethernet::read(frame).map_or_else(
+        |_| frame.to_vec(),
+        |read| {
+            ethernet::write_tagged(
+                read.destination,
+                read.source,
+                Tag::of(vlan),
+                read.ethertype,
+                read.payload,
+            )
+        },
+    )
 }
 
-/// Where the IPv4 header begins in an untagged frame: behind Ethernet's.
-const NETWORK: usize = 14;
+/// Where a DHCP message holds the length of the client's hardware address
+/// (`hlen`, RFC 2131 section 2): behind its op and its hardware type.
+const HARDWARE_LENGTH: usize = 2;
 
-/// Where the UDP header begins in a frame of [`discovery`]'s or
-/// [`request`]'s: behind an IPv4 header of no options.
-const TRANSPORT: usize = NETWORK + 20;
+/// `frame`, an untagged IPv4 one, written again of the IPv4 header and the
+/// payload `change` makes of its packet as read, its options as they were;
+/// a frame that is none, or that `change` makes nothing of, left as it is.
+fn rewritten(
+    frame: &[u8],
+    change: impl FnOnce(ipv4::Packet<'_>) -> Option<(ipv4::Header, Vec<u8>)>,
+) -> Vec<u8> {
+    ethernet::read(frame)
+        .ok()
+        .filter(|read| read.ethertype == IPV4)
+        .and_then(|read| {
+            let packet = ipv4::read(read.payload).ok()?;
+            let (header, payload) = change(packet)?;
+            Some(ethernet::write(
+                read.destination,
+                read.source,
+                IPV4,
+                &header.write(packet.options, &payload),
+            ))
+        })
+        .unwrap_or_else(|| frame.to_vec())
+}
 
-/// Where a client's DHCP message begins in a frame of [`discovery`]'s or
-/// [`request`]'s: behind Ethernet's header, an IPv4 header of no options
-/// and UDP's.
-const MESSAGE: usize = TRANSPORT + 8;
+/// `frame`, an untagged IPv4 one of a UDP datagram, written again of the UDP
+/// header and the data `change` makes of the datagram as read, the IPv4
+/// header as it was; a frame of no UDP datagram left as it is.
+fn redatagrammed(
+    frame: &[u8],
+    change: impl FnOnce(udp::Datagram<'_>) -> (udp::Header, Vec<u8>),
+) -> Vec<u8> {
+    rewritten(frame, |packet| {
+        let datagram = udp::read(packet.payload)
+            .ok()
+            .filter(|_| packet.header.protocol == protocol::UDP)?;
+        let (header, data) = change(datagram);
+        Some((packet.header, header.write(&data)))
+    })
+}
 
-/// `frame`, an untagged IPv4 one, with `first` the first byte of its IPv4
-/// header: its version, and its header's length in words of four bytes.
+/// `frame`, an untagged IPv4 one, its IPv4 header saying `version` and
+/// `header_words` -- its length in words of four bytes -- whatever it is.
 #[must_use]
-pub(crate) fn headed(frame: &[u8], first: u8) -> Vec<u8> {
-    let mut out = frame.to_vec();
-    if let Some(at) = out.get_mut(NETWORK) {
-        *at = first;
-    }
-    out
+pub(crate) fn headed(frame: &[u8], version: u8, header_words: u8) -> Vec<u8> {
+    rewritten(frame, |packet| {
+        Some((
+            ipv4::Header {
+                version,
+                header_words,
+                ..packet.header
+            },
+            packet.payload.to_vec(),
+        ))
+    })
 }
 
 /// `frame`, an untagged IPv4 one, saying in its IPv4 header that the packet
 /// is `length` bytes long, whatever it holds.
 #[must_use]
 pub(crate) fn claiming(frame: &[u8], length: u16) -> Vec<u8> {
-    let mut out = frame.to_vec();
-    if let Some(at) = out.get_mut(NETWORK + 2..NETWORK + 4) {
-        at.copy_from_slice(&length.to_be_bytes());
-    }
-    out
+    rewritten(frame, |packet| {
+        Some((
+            ipv4::Header {
+                total_length: length,
+                ..packet.header
+            },
+            packet.payload.to_vec(),
+        ))
+    })
 }
 
 /// `frame`, a datagram of [`discovery`]'s or [`request`]'s, sent from the
 /// UDP port `port`.
 #[must_use]
 pub(crate) fn from_port(frame: &[u8], port: u16) -> Vec<u8> {
-    let mut out = frame.to_vec();
-    if let Some(at) = out.get_mut(TRANSPORT..TRANSPORT + 2) {
-        at.copy_from_slice(&port.to_be_bytes());
-    }
-    out
+    redatagrammed(frame, |datagram| {
+        (
+            udp::Header {
+                source_port: port,
+                ..datagram.header
+            },
+            datagram.data.to_vec(),
+        )
+    })
 }
 
 /// `frame` sent from `source`: its Ethernet source replaced, and the
 /// hardware address the DHCP message within it names (`chaddr`) left as it
 /// was -- a client's address borrowed to ask for another.
 #[must_use]
-pub(crate) fn sent_from(frame: &[u8], source: [u8; 6]) -> Vec<u8> {
-    let mut out = frame.to_vec();
-    if let Some(at) = out.get_mut(6..12) {
-        at.copy_from_slice(&source);
-    }
-    out
+pub(crate) fn sent_from(frame: &[u8], source: Address) -> Vec<u8> {
+    ethernet::read(frame).map_or_else(
+        |_| frame.to_vec(),
+        |read| ethernet::write(read.destination, source, read.ethertype, read.payload),
+    )
 }
 
 /// `frame`, a client's DHCP message, saying its hardware address is
 /// `length` bytes long (`hlen`, RFC 2131, 2).
 #[must_use]
 pub(crate) fn hardware_length(frame: &[u8], length: u8) -> Vec<u8> {
-    let mut out = frame.to_vec();
-    if let Some(at) = out.get_mut(MESSAGE + 2) {
-        *at = length;
-    }
-    out
+    redatagrammed(frame, |datagram| {
+        let mut message = datagram.data.to_vec();
+        if let Some(at) = message.get_mut(HARDWARE_LENGTH) {
+            *at = length;
+        }
+        (datagram.header, message)
+    })
 }
 
 #[cfg(test)]
@@ -341,12 +376,14 @@ mod tests {
     use std::net::Ipv4Addr;
 
     use atomos_dhcp::message::Kind;
+    use atomos_packet::checksum::Sum;
+    use atomos_packet::{ethernet, udp};
     use proptest::prelude::*;
 
     use super::{
-        ACK, Answered, BROADCAST, MACHINE, SYN, answered, arp_request, checksum, claiming,
-        discovery, from_port, hardware_length, headed, ipv4, made_up, request, segment, sent_from,
-        tagged, to_a_server, unicast_discovery,
+        ACK, Answered, BROADCAST, MACHINE, SYN, answered, arp_request, claiming, discovery,
+        from_port, hardware_length, headed, ipv4, made_up, request, segment, sent_from, tagged,
+        to_a_server, unicast_discovery,
     };
 
     /// The transaction of the offer `frame` is, where it is one.
@@ -367,24 +404,19 @@ mod tests {
         assert_eq!(made_up([0; 6]), [0x02, 0, 0, 0, 0, 0]);
     }
 
+    /// Verifies: REQ-NET-835. Technique: partition. Oracle: specification
+    /// (RFC 791 section 3.1: the header's checksum holds over the header).
     #[test]
-    fn an_ipv4_header_carries_the_checksum_rfc_1071_gives() {
-        // RFC 1071's own example, 4.1: 0x0001, 0xf203, 0xf4f5, 0xf6f7.
-        assert_eq!(
-            checksum(&[0x00, 0x01, 0xf2, 0x03, 0xf4, 0xf5, 0xf6, 0xf7]),
-            !0xddf2
-        );
-        assert_eq!(checksum(&[0xff]), 0x00ff);
+    fn an_ipv4_header_carries_a_checksum_that_holds() {
         let packet = ipv4(
             Ipv4Addr::new(10, 0, 0, 1),
             Ipv4Addr::new(10, 0, 0, 2),
             6,
             &[],
         );
-        assert_eq!(
-            checksum(&packet[..20]),
-            0,
-            "a header with its sum sums to nought"
+        assert!(
+            Sum::of(&packet[..20]).holds(),
+            "a header with its checksum sums to all ones"
         );
         assert_eq!(&packet[2..4], &[0, 20]);
     }
@@ -428,6 +460,14 @@ mod tests {
         // Too short a frame to carry either is left as it is.
         assert_eq!(sent_from(&[0; 8], borrowed), [0; 8]);
         assert_eq!(hardware_length(&[0; 8], 16), [0; 8]);
+        // Nor is a datagram too short to carry a DHCP message's length.
+        let tiny = super::datagram(
+            (BROADCAST, own),
+            (Ipv4Addr::UNSPECIFIED, Ipv4Addr::BROADCAST),
+            (68, 67),
+            &[1, 1],
+        );
+        assert_eq!(hardware_length(&tiny, 16), tiny);
     }
 
     #[test]
@@ -437,7 +477,7 @@ mod tests {
             assert_eq!(&changed[..at.start], &frame[..at.start]);
             assert_eq!(&changed[at.end..], &frame[at.end..]);
         };
-        let sixth = headed(&frame, 0x65);
+        let sixth = headed(&frame, 6, 5);
         assert_eq!(sixth[14], 0x65);
         unchanged_but(&sixth, 14..15);
         let short = claiming(&frame, 20);
@@ -447,9 +487,67 @@ mod tests {
         assert_eq!(&relayed[34..38], &[0, 67, 0, 67]);
         unchanged_but(&relayed, 34..36);
         // Too short a frame to carry any is left as it is.
-        assert_eq!(headed(&[0; 8], 0x65), [0; 8]);
+        assert_eq!(headed(&[0; 8], 6, 5), [0; 8]);
         assert_eq!(claiming(&[0; 8], 20), [0; 8]);
         assert_eq!(from_port(&[0; 8], 67), [0; 8]);
+    }
+
+    #[test]
+    fn a_forged_field_is_the_field_s_behind_an_ipv4_header_s_options_too() {
+        let plain = discovery([0x02, 1, 2, 3, 4, 5], 3);
+        let read = ethernet::read(&plain).expect("a frame");
+        let packet = atomos_packet::ipv4::read(read.payload).expect("a packet");
+        let options = [1, 1, 1, 0];
+        let header = atomos_packet::ipv4::Header {
+            header_words: 6,
+            total_length: packet.header.total_length + 4,
+            ..packet.header
+        }
+        .sealed(&options);
+        let optioned = ethernet::write(
+            read.destination,
+            read.source,
+            ethernet::IPV4,
+            &header.write(&options, packet.payload),
+        );
+        let opened = |frame: &[u8]| {
+            let packet = atomos_packet::ipv4::read(ethernet::read(frame).expect("a frame").payload)
+                .expect("a packet");
+            let datagram = udp::read(packet.payload).expect("a datagram");
+            (
+                packet.header,
+                packet.options.to_vec(),
+                datagram.header,
+                datagram.data.to_vec(),
+            )
+        };
+        let (_, kept, transport, message) = opened(&optioned);
+        let (_, relayed_options, relayed, relayed_message) = opened(&from_port(&optioned, 67));
+        assert_eq!(relayed.source_port, 67);
+        assert_eq!(
+            (relayed_options, relayed_message),
+            (kept.clone(), message.clone())
+        );
+        let (_, long_options, long_transport, long) = opened(&hardware_length(&optioned, 16));
+        assert_eq!((long[2], &long[3..]), (16, &message[3..]));
+        assert_eq!((long_options, long_transport), (kept, transport));
+        // Claiming no room past the header and its options: the total length
+        // alone changed, the options and what follows them kept.
+        let short = claiming(&optioned, 24);
+        assert_eq!(&short[16..18], &[0, 24]);
+        assert_eq!(
+            (&short[..16], &short[18..]),
+            (&optioned[..16], &optioned[18..])
+        );
+        let sixth = headed(&optioned, 6, 6);
+        assert_eq!(sixth[14], 0x66);
+        assert_eq!(&sixth[15..], &optioned[15..]);
+        // A frame of no IPv4 packet, or of no UDP datagram, is left as it is.
+        assert_eq!(claiming(&sixth, 20), sixth);
+        let arp = arp_request([0x02; 6]);
+        assert_eq!(headed(&arp, 6, 5), arp);
+        let tcp = segment([0x02; 6], (Ipv4Addr::LOCALHOST, Ipv4Addr::LOCALHOST), SYN);
+        assert_eq!(from_port(&tcp, 67), tcp);
     }
 
     #[test]
@@ -556,6 +654,8 @@ mod tests {
         let with = tagged(&frame, 0x0abc);
         assert_eq!(&with[12..16], &[0x81, 0x00, 0x0a, 0xbc]);
         assert_eq!(&with[16..], &frame[12..]);
+        // A frame too short for its header is left as it is.
+        assert_eq!(tagged(&frame[..13], 0x0abc), &frame[..13]);
     }
 
     proptest! {

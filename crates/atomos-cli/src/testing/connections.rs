@@ -199,6 +199,7 @@ pub(crate) mod tests {
 
     use atomos_config::coverage::record::Connection;
     use atomos_config::schema::firewall::Port;
+    use atomos_packet::capture;
 
     use super::{Window, Windows};
     use crate::testing::plan::{Placed, Wire};
@@ -286,24 +287,17 @@ pub(crate) mod tests {
         frame
     }
 
-    /// A pcap file's global header (pcap's file format: magic, version
-    /// 2.4, snap length 128, link type 1, Ethernet).
+    /// A pcap file's global header, as the leaf writes one: Ethernet, each
+    /// record keeping 128 bytes at most.
     fn header() -> Vec<u8> {
-        vec![
-            0xd4, 0xc3, 0xb2, 0xa1, 2, 0, 4, 0, 0, 0, 0, 0, 0, 0, 0, 0, 128, 0, 0, 0, 1, 0, 0, 0,
-        ]
+        capture::header(capture::ETHERNET, 128).to_vec()
     }
 
-    /// `frame` as a record of the capture: its header, then the frame.
+    /// `frame` as a record of the capture, whole, crossing at the seventh
+    /// second.
     fn record(frame: &[u8]) -> Vec<u8> {
         let length = u32::try_from(frame.len()).expect("small");
-        let mut out = Vec::new();
-        out.extend(7u32.to_le_bytes());
-        out.extend(0u32.to_le_bytes());
-        out.extend(length.to_le_bytes());
-        out.extend(length.to_le_bytes());
-        out.extend(frame);
-        out
+        capture::record((7, 0), frame, length).expect("a record holds the frame")
     }
 
     /// A handshake the prober makes to `port` of the machine: its SYN, the

@@ -154,7 +154,7 @@ pub enum Error {
 }
 
 /// The discovery packet `payload` is: an Ethernet frame's of
-/// [`crate::ethernet::DISCOVERY`].
+/// PPPoE's discovery type (`atomos_packet::ethernet::PPPOE_DISCOVERY`).
 ///
 /// # Errors
 ///
@@ -191,7 +191,7 @@ pub fn read(payload: &[u8]) -> Result<Packet<'_>, Error> {
 }
 
 /// The discovery packet `code` in `session` with `tags`, as an Ethernet
-/// frame of [`crate::ethernet::DISCOVERY`] carries it.
+/// frame of PPPoE's discovery type carries it.
 ///
 /// # Panics
 ///
