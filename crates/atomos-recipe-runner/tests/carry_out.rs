@@ -1276,7 +1276,10 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
                 why: Removal::Unneeded,
                 paths: words(&["/source/aclocal.m4"]),
             },
-            "/source/aclocal.m4",
+            format!(
+                "{} could not be written",
+                at("/source/aclocal.m4").display()
+            ),
         ),
         (
             Step::Create {
@@ -1325,6 +1328,9 @@ fn a_step_that_cannot_be_taken_ends_the_build() {
         match ended {
             Err(Failed::Step { cause, .. }) => {
                 let kind = match (&steps[0], &cause) {
+                    (Step::Remove { .. }, Cause::Unwritten { path, .. }) => {
+                        *path == at("/source/aclocal.m4")
+                    }
                     (Step::Create { .. }, Cause::Unwritten { path, .. }) => {
                         *path == at("/nowhere/ChangeLog")
                     }
