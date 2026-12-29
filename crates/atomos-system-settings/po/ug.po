@@ -128,6 +128,15 @@ msgstr "قاتتىق دېتال تەپسىلاتى ۋە يۇمشاق دېتال 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;ئۈسكۈنە;سىستېما;ئۇچۇر;مۇلازىمېتىر ئىسمى;ئەسلەك;بىر تەرەپ قىلغۇچ;نەشرى;كۆڭۈلدىكى;پىروگرامما;مايىللىق;ئۈن;سىن;دىسكا;كۆچمە;ۋاسىتە;"
 
+msgid "Appearance"
+msgstr "قىياپەت"
+
+msgid "Change your background image or the UI colors"
+msgstr "تەگلىك سۈرىتىڭىز ياكى ئىشلەتكۈچى ئارايۈزى رەڭلىرىنى ئۆزگەرتىدۇ"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;تەگلىك;تام قەغەز;ئېكران;ئۇسلۇب;يورۇق;قاراڭغۇ;كۆرۈنۈش;"
+
 msgid "Battery Level"
 msgstr "توكدان دەرىجىسى"
 
@@ -452,6 +461,38 @@ msgstr "باغلانمىغان"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "تەڭشەلمىگەن"
+
+msgid "Style"
+msgstr "ئۇسلۇب"
+
+msgid "_Default"
+msgstr "كۆڭۈلدىكى(_D)"
+
+msgid "Da_rk"
+msgstr "قاراڭغۇ(_R)"
+
+msgid "Background"
+msgstr "تەگلىك"
+
+msgid "_Add Picture…"
+msgstr "رەسىم قوش(_A)…"
+
+msgid "Select Picture"
+msgstr "سۈرەت تاللا"
+
+msgid "Remove Background"
+msgstr "تەگلىكنى چىقىرىۋەت"
+
+msgid "Background removed"
+msgstr "تەگلىك چىقىرىۋېتىلدى"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d تەگلىك چىقىرىۋېتىلدى"
+
+msgid "_Undo"
+msgstr "يېنىۋال(_U)"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
