@@ -24,7 +24,7 @@ use crate::scope::Scoped;
 use crate::view::{Pass, Tracked};
 
 /// Where an element is shown.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 pub(super) struct Place {
     /// The node it is a child of; none at the root.
     parent: Option<NodeId>,
@@ -48,11 +48,11 @@ impl Place {
     }
 
     /// A child of `parent`, in the same scope.
-    fn child(self, parent: NodeId) -> Self {
+    fn child(&self, parent: &NodeId) -> Self {
         Self {
-            parent: Some(parent),
+            parent: Some(parent.clone()),
             above: None,
-            ..self
+            ..*self
         }
     }
 }
@@ -161,8 +161,8 @@ impl<S: 'static> Runtime<S> {
     /// The root node of what `mounted` shows.
     fn root_node(&self, mounted: &Mounted) -> NodeId {
         match &mounted.body {
-            MountedBody::Node(node) => node.node,
-            MountedBody::Scope { instance, .. } => self.scopes[*instance].node,
+            MountedBody::Node(node) => node.node.clone(),
+            MountedBody::Scope { instance, .. } => self.scopes[*instance].node.clone(),
         }
     }
 
@@ -170,7 +170,7 @@ impl<S: 'static> Runtime<S> {
     fn mount_element(
         &mut self,
         element: Element<S>,
-        place: Place,
+        place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
         let (key, body) = element.into_parts();
@@ -179,21 +179,22 @@ impl<S: 'static> Runtime<S> {
                 distinct(&body.children, place.view)?;
                 let node = self.nodes.make(body.handlers);
                 flushed.change(Change::Create {
-                    node,
+                    node: node.clone(),
                     kind: body.kind,
                 });
                 for (property, value) in &body.properties {
                     flushed.change(Change::Set {
-                        node,
+                        node: node.clone(),
                         property: *property,
                         value: value.clone(),
                     });
                 }
                 let mut children = Vec::with_capacity(body.children.len());
+                let inner = place.child(&node);
                 for child in body.children {
-                    let mounted = self.mount_element(child, place.child(node), flushed)?;
+                    let mounted = self.mount_element(child, &inner, flushed)?;
                     flushed.change(Change::Insert {
-                        parent: node,
+                        parent: node.clone(),
                         node: self.root_node(&mounted),
                         before: None,
                     });
@@ -211,12 +212,12 @@ impl<S: 'static> Runtime<S> {
                 let instance = self.allocate(view, place);
                 let element = self.run(instance, Cause::Mounted, flushed)?;
                 let inner = Place {
-                    parent: place.parent,
+                    parent: place.parent.clone(),
                     depth: place.depth + 1,
                     view: self.scopes[instance].view.view(),
                     above: Some(instance),
                 };
-                let output = self.mount_element(element, inner, flushed)?;
+                let output = self.mount_element(element, &inner, flushed)?;
                 self.scopes[instance].node = self.root_node(&output);
                 self.scopes[instance].output = Some(output);
                 MountedBody::Scope {
@@ -235,7 +236,7 @@ impl<S: 'static> Runtime<S> {
         &mut self,
         old: Option<Mounted>,
         element: Element<S>,
-        place: Place,
+        place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
         let before = old.as_ref().map(|old| self.root_node(old));
@@ -251,15 +252,15 @@ impl<S: 'static> Runtime<S> {
         &mut self,
         old: Option<Mounted>,
         element: Element<S>,
-        place: Place,
+        place: &Place,
         before: Option<NodeId>,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
         let mounted = self.mount_element(element, place, flushed)?;
         let node = self.root_node(&mounted);
-        flushed.change(match place.parent {
+        flushed.change(match &place.parent {
             Some(parent) => Change::Insert {
-                parent,
+                parent: parent.clone(),
                 node,
                 before,
             },
@@ -280,7 +281,7 @@ impl<S: 'static> Runtime<S> {
     fn update(
         &mut self,
         pair: Pair<S>,
-        place: Place,
+        place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Mounted, Error> {
         match pair {
@@ -289,7 +290,7 @@ impl<S: 'static> Runtime<S> {
                 mut shown,
                 body,
             } => {
-                let node = shown.node;
+                let node = shown.node.clone();
                 for (property, value) in &body.properties {
                     let before = shown
                         .properties
@@ -298,7 +299,7 @@ impl<S: 'static> Runtime<S> {
                         .map(|(_, value)| value);
                     if before != Some(value) {
                         flushed.change(Change::Set {
-                            node,
+                            node: node.clone(),
                             property: *property,
                             value: value.clone(),
                         });
@@ -307,19 +308,19 @@ impl<S: 'static> Runtime<S> {
                 for (property, _) in &shown.properties {
                     if !body.properties.iter().any(|(set, _)| set == property) {
                         flushed.change(Change::Unset {
-                            node,
+                            node: node.clone(),
                             property: *property,
                         });
                     }
                 }
                 shown.properties = body.properties;
-                self.nodes.hold(node, body.handlers);
+                self.nodes.hold(&node, body.handlers);
                 let old_children = std::mem::take(&mut shown.children);
                 shown.children = self.children(
-                    node,
+                    &node,
                     old_children,
                     body.children,
-                    place.child(node),
+                    &place.child(&node),
                     flushed,
                 )?;
                 Ok(Mounted {
@@ -358,10 +359,10 @@ impl<S: 'static> Runtime<S> {
     /// by place among the unkeyed, kept, made, removed and moved.
     fn children(
         &mut self,
-        parent: NodeId,
+        parent: &NodeId,
         old: Vec<Mounted>,
         new: Vec<Element<S>>,
-        place: Place,
+        place: &Place,
         flushed: &mut Flushed,
     ) -> Result<Vec<Mounted>, Error> {
         distinct(&new, place.view)?;
@@ -413,14 +414,16 @@ impl<S: 'static> Runtime<S> {
                     if !staying {
                         let node = self.root_node(&mounted);
                         flushed.change(Change::Move {
-                            parent,
+                            parent: parent.clone(),
                             node,
-                            before,
+                            before: before.take(),
                         });
                     }
                     mounted
                 }
-                Paired::Apart(old, element) => self.renew(old, element, place, before, flushed)?,
+                Paired::Apart(old, element) => {
+                    self.renew(old, element, place, before.take(), flushed)?
+                }
             };
             before = Some(self.root_node(&mounted));
             shown.push(mounted);
@@ -436,7 +439,7 @@ impl<S: 'static> Runtime<S> {
         while let Some(mounted) = going.pop() {
             match mounted.body {
                 MountedBody::Node(node) => {
-                    self.nodes.free(node.node);
+                    self.nodes.free(&node.node);
                     going.extend(node.children);
                 }
                 MountedBody::Scope { instance, .. } => {
@@ -452,13 +455,13 @@ impl<S: 'static> Runtime<S> {
     }
 
     /// A place among the scopes for `view` at `place`.
-    fn allocate(&mut self, view: Box<dyn Scoped<S>>, place: Place) -> usize {
+    fn allocate(&mut self, view: Box<dyn Scoped<S>>, place: &Place) -> usize {
         let instance = Instance {
             view,
             live: true,
             output: None,
-            node: NodeId::new(self.models.identity(), 0, 0),
-            parent: place.parent,
+            node: NodeId::new(self.models.identity().clone(), 0, 0),
+            parent: place.parent.clone(),
             above: place.above,
             depth: place.depth + 1,
             tracked: Tracked::new(),
@@ -485,18 +488,18 @@ impl<S: 'static> Runtime<S> {
         let element = self.run(index, cause, flushed)?;
         let scope = &mut self.scopes[index];
         let place = Place {
-            parent: scope.parent,
+            parent: scope.parent.clone(),
             depth: scope.depth,
             view: scope.view.view(),
             above: Some(index),
         };
         let old = scope.output.take();
-        let output = self.replace(old, element, place, flushed)?;
+        let output = self.replace(old, element, &place, flushed)?;
         let node = self.root_node(&output);
         self.scopes[index].output = Some(output);
         let mut above = Some(index);
         while let Some(scope) = above {
-            self.scopes[scope].node = node;
+            self.scopes[scope].node = node.clone();
             above = self.scopes[scope].above;
         }
         Ok(())
@@ -556,7 +559,7 @@ impl<S: 'static> Runtime<S> {
                         && shown.properties == body.properties
                         && self
                             .nodes
-                            .events(shown.node)
+                            .events(&shown.node)
                             .eq(body.handlers.iter().map(|held| held.event))
                         && shown.children.len() == body.children.len()
                         && shown

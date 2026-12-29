@@ -226,12 +226,12 @@ impl<S: 'static> Runtime<S> {
     /// }
     ///
     /// let runtime = Runtime::new(|models| Files { listing: models.add(Vec::new()) });
-    /// assert!(runtime.read(runtime.state().listing).is_empty());
+    /// assert!(runtime.read(&runtime.state().listing).is_empty());
     /// ```
     pub fn new(build: impl FnOnce(&mut Models) -> S) -> Self {
         let mut models = Models::new();
         let state = build(&mut models);
-        let nodes = Nodes::new(models.identity());
+        let nodes = Nodes::new(models.identity().clone());
         Self {
             state,
             models,
@@ -301,11 +301,11 @@ impl<S: 'static> Runtime<S> {
     /// use atomos_view::{Model, Runtime};
     ///
     /// let runtime = Runtime::new(|models| models.add(String::from("seven")));
-    /// let name: Model<String> = *runtime.state();
+    /// let name: &Model<String> = runtime.state();
     /// assert_eq!(runtime.read(name), "seven");
     /// ```
     #[must_use]
-    pub fn read<T: 'static>(&self, model: Model<T>) -> &T {
+    pub fn read<T: 'static>(&self, model: &Model<T>) -> &T {
         self.models.get(model)
     }
 
@@ -397,7 +397,7 @@ impl<S: 'static> Runtime<S> {
     ///
     /// let mut runtime = Runtime::new(|_| String::new());
     /// let shown = runtime.mount(scope((), entry))?;
-    /// let Some(Change::Root { node }) = shown.changes.last().cloned() else {
+    /// let Some(Change::Root { node }) = shown.changes.last() else {
     ///     panic!("the first flush shows the root last");
     /// };
     /// assert!(runtime.dispatch(node, Typed, &String::from("seven"))?);
@@ -406,7 +406,7 @@ impl<S: 'static> Runtime<S> {
     /// ```
     pub fn dispatch<E: Event>(
         &mut self,
-        node: NodeId,
+        node: &NodeId,
         _event: E,
         payload: &E::Payload,
     ) -> Result<bool, Error> {
@@ -516,7 +516,7 @@ impl<S: 'static> Runtime<S> {
         candidates.sort_by_key(|index| self.scopes[*index].depth);
         if let Some(root) = root {
             let shown = self.root.take();
-            let mounted = self.replace(shown, root, tree::Place::root(), flushed)?;
+            let mounted = self.replace(shown, root, &tree::Place::root(), flushed)?;
             self.root = Some(mounted);
         }
         for index in candidates {

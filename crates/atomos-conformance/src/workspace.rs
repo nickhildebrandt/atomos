@@ -46,6 +46,12 @@ impl Member {
         format!("{}/Cargo.toml", self.directory)
     }
 
+    /// Its place in the domain table: its folder's, or before the move its
+    /// declaration's ([`crate::domains::place_of`]).
+    pub(crate) fn place(&self) -> Option<crate::domains::Place> {
+        crate::domains::place_of(&self.directory, &self.name, &self.manifest)
+    }
+
     /// What it declares of its program for atomos's one table of programs:
     /// its `[package.metadata.atomos]`, where it has one.
     pub(crate) fn metadata(&self) -> Option<&toml::Table> {

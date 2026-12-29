@@ -245,9 +245,9 @@ fn children_without_keys_are_the_same_children_by_their_place() {
         Shape::of(Part::Column).holding(texts.iter().map(|text| Shape::label(text)).collect())
     };
     let (mut runtime, mut mirror) = mounted(labels(&["a", "b", "c"]));
-    let before = mirror.children(mirror.root().expect("a root is shown"));
+    let before = mirror.children(&mirror.root().expect("a root is shown"));
     let changes = show(&mut runtime, &mut mirror, labels(&["b", "c"]));
-    let after = mirror.children(mirror.root().expect("a root is shown"));
+    let after = mirror.children(&mirror.root().expect("a root is shown"));
     // By place, the first two keep their nodes and take the new texts; the
     // third goes.
     assert_eq!(after, before[..2]);
@@ -258,24 +258,29 @@ fn children_without_keys_are_the_same_children_by_their_place() {
             .count(),
         2
     );
-    assert!(changes.contains(&Change::Remove { node: before[2] }));
+    assert!(changes.contains(&Change::Remove {
+        node: before[2].clone()
+    }));
 }
 
 /// Verifies: R4.3. Technique: partition. Oracle: specification.
 #[test]
 fn a_keyed_child_keeps_its_node_wherever_the_list_moves_it() {
     let (mut runtime, mut mirror) = mounted(column(&[1, 2, 3, 4]));
-    let before = mirror.children(mirror.root().expect("a root is shown"));
+    let before = mirror.children(&mirror.root().expect("a root is shown"));
     let changes = show(&mut runtime, &mut mirror, column(&[4, 1, 2, 3]));
-    let after = mirror.children(mirror.root().expect("a root is shown"));
-    assert_eq!(after, [before[3], before[0], before[1], before[2]]);
+    let after = mirror.children(&mirror.root().expect("a root is shown"));
+    assert_eq!(
+        after,
+        [&before[3], &before[0], &before[1], &before[2]].map(NodeId::clone)
+    );
     let root = mirror.root().expect("a root is shown");
     assert_eq!(
         changes,
         [Change::Move {
             parent: root,
-            node: before[3],
-            before: Some(before[0])
+            node: before[3].clone(),
+            before: Some(before[0].clone())
         }]
     );
     assert_eq!(mirror.picture(), Some(column_picture(&[4, 1, 2, 3])));
@@ -294,12 +299,14 @@ fn a_reversed_list_moves_every_child_but_one() {
 #[test]
 fn a_child_whose_kind_changes_under_its_key_is_made_new_in_its_place() {
     let (mut runtime, mut mirror) = mounted(column(&[1, 2]));
-    let before = mirror.children(mirror.root().expect("a root is shown"));
+    let before = mirror.children(&mirror.root().expect("a root is shown"));
     let changes = show(&mut runtime, &mut mirror, mixed(&[1, 2], &[true, false]));
-    let after = mirror.children(mirror.root().expect("a root is shown"));
+    let after = mirror.children(&mirror.root().expect("a root is shown"));
     assert_ne!(after[0], before[0]);
     assert_eq!(after[1], before[1]);
-    assert!(changes.contains(&Change::Remove { node: before[0] }));
+    assert!(changes.contains(&Change::Remove {
+        node: before[0].clone()
+    }));
     assert_eq!(runtime.nodes(), mirror.len());
 }
 
@@ -333,15 +340,25 @@ fn mixed_picture(keys: &[u64], buttons: &[bool]) -> Picture {
 #[test]
 fn a_child_made_new_for_its_kind_neither_moves_nor_holds_a_kept_child_in_place() {
     let (mut runtime, mut mirror) = mounted(column(&[1, 2, 3]));
-    let before = mirror.children(mirror.root().expect("a root is shown"));
+    let before = mirror.children(&mirror.root().expect("a root is shown"));
     // The third first, the first a button now: the third stays where it is,
     // the button is made after it, and nothing moves.
     let changes = show(&mut runtime, &mut mirror, mixed(&[3, 1], &[false, true]));
-    let after = mirror.children(mirror.root().expect("a root is shown"));
+    let after = mirror.children(&mirror.root().expect("a root is shown"));
     assert_eq!(moves(&changes), 0);
     assert_eq!(after[0], before[2]);
-    assert_eq!(changes.first(), Some(&Change::Remove { node: before[1] }));
-    assert_eq!(changes.last(), Some(&Change::Remove { node: before[0] }));
+    assert_eq!(
+        changes.first(),
+        Some(&Change::Remove {
+            node: before[1].clone()
+        })
+    );
+    assert_eq!(
+        changes.last(),
+        Some(&Change::Remove {
+            node: before[0].clone()
+        })
+    );
     assert_eq!(
         mirror.picture(),
         Some(mixed_picture(&[3, 1], &[false, true]))
@@ -355,7 +372,7 @@ fn a_root_whose_key_changes_is_made_new_and_one_whose_key_stays_is_kept() {
     let (mut runtime, mut mirror) = mounted(keyed("notes.txt", "one"));
     let first = mirror.root().expect("a root is shown");
     let changes = show(&mut runtime, &mut mirror, keyed("notes.txt", "two"));
-    assert_eq!((changes.len(), mirror.root()), (1, Some(first)));
+    assert_eq!((changes.len(), mirror.root()), (1, Some(first.clone())));
     let changes = show(&mut runtime, &mut mirror, keyed("todo.txt", "two"));
     let second = mirror.root().expect("a root is shown");
     assert_ne!(second, first);
@@ -410,15 +427,15 @@ proptest! {
     #[test]
     fn the_changes_turn_the_old_list_into_the_new(old in keys(), new in keys()) {
         let (mut runtime, mut mirror) = mounted(column(&old));
-        let before: Vec<NodeId> = mirror.children(mirror.root().expect("a root is shown"));
+        let before: Vec<NodeId> = mirror.children(&mirror.root().expect("a root is shown"));
         show(&mut runtime, &mut mirror, column(&new));
         proptest::prop_assert_eq!(mirror.picture(), Some(column_picture(&new)));
         proptest::prop_assert_eq!(runtime.nodes(), mirror.len());
         // Every key in both lists kept its node.
-        let after = mirror.children(mirror.root().expect("a root is shown"));
+        let after = mirror.children(&mirror.root().expect("a root is shown"));
         for (place, key) in new.iter().enumerate() {
             if let Some(old_place) = old.iter().position(|old| old == key) {
-                proptest::prop_assert_eq!(after[place], before[old_place]);
+                proptest::prop_assert_eq!(&after[place], &before[old_place]);
             }
         }
     }

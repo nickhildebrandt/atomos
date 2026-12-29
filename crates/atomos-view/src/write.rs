@@ -101,14 +101,14 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///
     /// let mut runtime = Runtime::new(|models| models.add(vec![1_u32, 2, 3]));
     /// let sum = runtime.handle(|numbers| {
-    ///     let model = **numbers;
-    ///     numbers.read(model).iter().sum::<u32>()
+    ///     let model = (**numbers).clone();
+    ///     numbers.read(&model).iter().sum::<u32>()
     /// })?;
     /// assert_eq!(sum, 6);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn read<T: 'static>(&self, model: Model<T>) -> &T {
+    pub fn read<T: 'static>(&self, model: &Model<T>) -> &T {
         self.models.get(model)
     }
 
@@ -123,13 +123,13 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///
     /// let mut runtime = Runtime::new(|models| models.add(0_u32));
     /// runtime.handle(|count| {
-    ///     let model = **count;
-    ///     *count.write(model) += 1;
+    ///     let model = (**count).clone();
+    ///     *count.write(&model) += 1;
     /// })?;
-    /// assert_eq!(*runtime.read(*runtime.state()), 1);
+    /// assert_eq!(*runtime.read(runtime.state()), 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
-    pub fn write<T: 'static>(&mut self, model: Model<T>) -> &mut T {
+    pub fn write<T: 'static>(&mut self, model: &Model<T>) -> &mut T {
         let value = self.models.get_mut(model);
         self.written.mark(Source::Model(model.index()));
         value
@@ -146,7 +146,7 @@ impl<'a, S: 'static> WriteContext<'a, S> {
     ///     let tab = tabs.add(String::from("notes.txt"));
     ///     tabs.push(tab);
     /// })?;
-    /// assert_eq!(runtime.read(runtime.state()[0]), "notes.txt");
+    /// assert_eq!(runtime.read(&runtime.state()[0]), "notes.txt");
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     pub fn add<T: 'static>(&mut self, value: T) -> Model<T> {
@@ -275,15 +275,15 @@ impl<'a, S: 'static> EffectContext<'a, S> {
     /// let (sender, received) = mpsc::channel();
     /// let mut runtime = Runtime::new(|models| models.add(String::from("notes.txt")));
     /// runtime.handle(|name| {
-    ///     let model = **name;
-    ///     name.effect(move |effect| sender.send(effect.read(model).clone()).unwrap_or_default());
+    ///     let model = (**name).clone();
+    ///     name.effect(move |effect| sender.send(effect.read(&model).clone()).unwrap_or_default());
     /// })?;
     /// runtime.flush()?;
     /// assert_eq!(received.try_recv().ok(), Some(String::from("notes.txt")));
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[must_use]
-    pub fn read<T: 'static>(&self, model: Model<T>) -> &'a T {
+    pub fn read<T: 'static>(&self, model: &Model<T>) -> &'a T {
         self.models.get(model)
     }
 }
@@ -303,9 +303,9 @@ mod tests {
         let mut written = Written::default();
         let mut effects = Vec::new();
         let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
-        assert_eq!((*context, context.read(name).as_str()), (7, "seven"));
-        context.write(count);
-        context.write(count);
+        assert_eq!((*context, context.read(&name).as_str()), (7, "seven"));
+        context.write(&count);
+        context.write(&count);
         let added = context.add(2_u16);
         *context += 1;
         context.effect(|effect: &EffectContext<'_, u32>| assert_eq!(*effect.state(), 8));
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(written.sources(), [Source::State, Source::Model(1)]);
         assert_eq!(effects.len(), 1);
         let effect_context = EffectContext::new(&state, &models);
-        assert_eq!(*effect_context.read(added), 2);
+        assert_eq!(*effect_context.read(&added), 2);
         for effect in effects {
             effect(&effect_context);
         }
@@ -336,7 +336,7 @@ mod tests {
         let mut effects = Vec::new();
         let mut context = WriteContext::new(&mut state, &mut models, &mut written, &mut effects);
         let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-            *context.write(foreign) = 3;
+            *context.write(&foreign) = 3;
         }));
         assert!(refused.is_err());
         // This runtime's own model at the same place is not marked: no

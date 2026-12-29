@@ -193,6 +193,7 @@ mod tests {
 
     use super::{Cause, Counts, Flushed, Rerun};
     use crate::change::{Change, NodeId};
+    use crate::model::Identity;
     use crate::model::Origin;
 
     /// Verifies: R4.3. Technique: partition. Oracle: specification.
@@ -240,9 +241,9 @@ mod tests {
     #[test]
     fn a_change_is_counted_by_its_phase() {
         let mut flushed = Flushed::default();
-        let node = NodeId::new(0, 0, 0);
-        flushed.change(Change::Root { node });
-        flushed.change(Change::Remove { node });
+        let node = NodeId::new(Identity::new(), 0, 0);
+        flushed.change(Change::Root { node: node.clone() });
+        flushed.change(Change::Remove { node: node.clone() });
         assert_eq!(
             flushed.counts,
             Counts {
@@ -252,7 +253,7 @@ mod tests {
         );
         assert_eq!(
             flushed.changes,
-            [Change::Root { node }, Change::Remove { node }]
+            [Change::Root { node: node.clone() }, Change::Remove { node }]
         );
     }
 }

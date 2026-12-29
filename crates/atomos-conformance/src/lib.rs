@@ -75,6 +75,7 @@ mod form;
 pub mod formats;
 pub mod generated;
 mod generated_code;
+mod globals;
 mod gtk;
 mod hardening;
 mod helpers;
@@ -422,9 +423,11 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, every YAML file beneath a place of the YAML differential, no
-    /// secret printed, the desktop's one motion, the specification of
-    /// requirements, no conflict's marker, an index's id naming one row, a text
-    /// format's refusal naming its place, the one table of budgets, no
+    /// secret printed, the desktop's one motion, no global with interior
+    /// mutability in the user interface library's crates, the crates on its
+    /// runtime and their components', the specification of requirements, no
+    /// conflict's marker, an index's id naming one row, a text format's
+    /// refusal naming its place, the one table of budgets, no
     /// `unwrap` or `expect` outside the tests, an error's form, how a test is
     /// written, the inventory of the tests held to the tables and lists that
     /// name it, one public path an item, no file longer than the limit and no
@@ -559,6 +562,7 @@ pub const RULES: &[Rule] = &[
     yaml_corpus::RULE,
     secrets::PRINTED,
     motion::RULE,
+    globals::RULE,
     delegation::RULE,
     specification::pages::RULE,
     specification::sources::RULE,
@@ -924,6 +928,7 @@ mod tests {
         "C-YAML-1",
         "C-SECRET-1",
         "C-MOTION-1",
+        "C-GLOBALS-1",
         "C-DISPATCH-1",
         "C-SPEC-1",
         "C-SPEC-2",

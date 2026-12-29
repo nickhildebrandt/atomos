@@ -38,8 +38,8 @@ fn counter(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
 
 /// Reads the listing whole.
 fn listing(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
-    let listing = view.select(|folder: &Folder| folder.listing);
-    let entries = view.read(listing);
+    let listing = view.select(|folder: &Folder| folder.listing.clone());
+    let entries = view.read(&listing);
     view.node(Column).keyed(
         entries
             .iter()
@@ -49,8 +49,8 @@ fn listing(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
 
 /// Selects the number of unread entries from its model.
 fn unread(view: &mut ViewContext<'_, Folder>) -> Node<Folder> {
-    let model = view.select(|folder: &Folder| folder.unread);
-    let unread = view.select_from(model, |unread: &u32| *unread > 0);
+    let model = view.select(|folder: &Folder| folder.unread.clone());
+    let unread = view.select_from(&model, |unread: &u32| *unread > 0);
     view.node(Label)
         .set(Text, if unread { "new" } else { "none" }.to_owned())
 }
@@ -100,14 +100,14 @@ fn a_whole_read_runs_the_scope_again_on_every_write_of_what_it_read() {
     runtime
         .mount(scope((), listing))
         .expect("nothing is refused");
-    let listing = runtime.state().listing;
+    let listing = runtime.state().listing.clone();
     // A write that leaves the listing as it was still runs the scope: it
     // depends on the whole of it.
     runtime
-        .handle(|folder| folder.write(listing).push(String::new()))
+        .handle(|folder| folder.write(&listing).push(String::new()))
         .expect("nothing is refused");
     runtime
-        .handle(|folder| folder.write(listing).pop())
+        .handle(|folder| folder.write(&listing).pop())
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!(flushed.reruns.len(), 1);
@@ -128,10 +128,10 @@ fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() 
     runtime
         .mount(scope((), unread))
         .expect("nothing is refused");
-    let model = runtime.state().unread;
-    let listing = runtime.state().listing;
+    let model = runtime.state().unread.clone();
+    let listing = runtime.state().listing.clone();
     runtime
-        .handle(|folder| folder.write(listing).clear())
+        .handle(|folder| folder.write(&listing).clear())
         .expect("nothing is refused");
     assert_eq!(
         runtime
@@ -142,13 +142,13 @@ fn a_selection_from_a_model_is_computed_again_only_when_that_model_is_written() 
         0
     );
     runtime
-        .handle(|folder| *folder.write(model) = 3)
+        .handle(|folder| *folder.write(&model) = 3)
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 1));
     // Three to four unread changes the count but not the value selected.
     runtime
-        .handle(|folder| *folder.write(model) = 4)
+        .handle(|folder| *folder.write(&model) = 4)
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");
     assert_eq!((flushed.counts.evaluated, flushed.reruns.len()), (1, 0));
@@ -161,11 +161,11 @@ fn a_scope_that_selected_from_two_written_sources_runs_once_for_the_first_that_d
     runtime
         .mount(scope((), unread))
         .expect("nothing is refused");
-    let model = runtime.state().unread;
+    let model = runtime.state().unread.clone();
     runtime
         .handle(|folder| {
             folder.count += 1;
-            *folder.write(model) = 1;
+            *folder.write(&model) = 1;
         })
         .expect("nothing is refused");
     let flushed = runtime.flush().expect("nothing is refused");

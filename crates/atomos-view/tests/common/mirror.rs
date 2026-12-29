@@ -61,7 +61,7 @@ impl Mirror {
                     parent: None,
                 };
                 assert!(
-                    self.nodes.insert(*node, held).is_none(),
+                    self.nodes.insert(node.clone(), held).is_none(),
                     "{node} is made once"
                 );
             }
@@ -70,16 +70,13 @@ impl Mirror {
                 property,
                 value,
             } => {
-                self.held(*node)
+                self.held(node)
                     .properties
                     .insert(property.word(), value.clone());
             }
             Change::Unset { node, property } => {
                 assert!(
-                    self.held(*node)
-                        .properties
-                        .remove(property.word())
-                        .is_some(),
+                    self.held(node).properties.remove(property.word()).is_some(),
                     "{node} had {} set",
                     property.word()
                 );
@@ -90,10 +87,10 @@ impl Mirror {
                 before,
             } => {
                 assert!(
-                    self.held(*node).parent.is_none() && self.root != Some(*node),
+                    self.held(node).parent.is_none() && self.root.as_ref() != Some(node),
                     "{node} is inserted while in no place"
                 );
-                self.place(*parent, *node, *before);
+                self.place(parent, node, before.as_ref());
             }
             Change::Move {
                 parent,
@@ -101,73 +98,73 @@ impl Mirror {
                 before,
             } => {
                 assert_eq!(
-                    self.held(*node).parent,
-                    Some(*parent),
+                    self.held(node).parent.as_ref(),
+                    Some(parent),
                     "{node} is moved among its own siblings"
                 );
-                self.held(*parent).children.retain(|child| child != node);
-                self.place(*parent, *node, *before);
+                self.held(parent).children.retain(|child| child != node);
+                self.place(parent, node, before.as_ref());
             }
             Change::Remove { node } => {
-                match self.held(*node).parent {
-                    Some(parent) => self.held(parent).children.retain(|child| child != node),
+                match self.held(node).parent.clone() {
+                    Some(parent) => self.held(&parent).children.retain(|child| child != node),
                     None => assert_ne!(
-                        self.root,
-                        Some(*node),
+                        self.root.as_ref(),
+                        Some(node),
                         "the root is replaced before it is removed"
                     ),
                 }
-                self.drop_subtree(*node);
+                self.drop_subtree(node);
             }
             Change::Root { node } => {
                 assert!(
-                    self.held(*node).parent.is_none(),
+                    self.held(node).parent.is_none(),
                     "the root is a child of nothing"
                 );
-                self.root = Some(*node);
+                self.root = Some(node.clone());
             }
         }
     }
 
     /// Puts `node` among `parent`'s children before `before`.
-    fn place(&mut self, parent: NodeId, node: NodeId, before: Option<NodeId>) {
+    fn place(&mut self, parent: &NodeId, node: &NodeId, before: Option<&NodeId>) {
         let children = &self.held(parent).children;
         let at = before.map_or(children.len(), |before| {
             children
                 .iter()
-                .position(|child| *child == before)
+                .position(|child| child == before)
                 .unwrap_or_else(|| panic!("{before} is a child of {parent}"))
         });
-        self.held(parent).children.insert(at, node);
-        self.held(node).parent = Some(parent);
+        self.held(parent).children.insert(at, node.clone());
+        self.held(node).parent = Some(parent.clone());
     }
 
     /// Drops `node` and every node below it.
-    fn drop_subtree(&mut self, node: NodeId) {
+    fn drop_subtree(&mut self, node: &NodeId) {
         let held = self
             .nodes
-            .remove(&node)
+            .remove(node)
             .unwrap_or_else(|| panic!("{node} is in the tree"));
-        for child in held.children {
+        for child in &held.children {
             self.drop_subtree(child);
         }
     }
 
     /// The node `node`.
-    fn held(&mut self, node: NodeId) -> &mut Held {
+    fn held(&mut self, node: &NodeId) -> &mut Held {
         self.nodes
-            .get_mut(&node)
+            .get_mut(node)
             .unwrap_or_else(|| panic!("{node} is in the tree"))
     }
 
     /// What the tree shows from its root.
     pub(crate) fn picture(&self) -> Option<Picture> {
-        self.root.map(|root| self.picture_of(root))
+        self.root.as_ref().map(|root| self.picture_of(root))
     }
 
     /// What the tree shows from `node`.
-    pub(crate) fn picture_of(&self, node: NodeId) -> Picture {
-        let held = &self.nodes[&node];
+    pub(crate) fn picture_of(&self, node: &NodeId) -> Picture {
+        let held = &self.nodes[node];
         Picture {
             kind: held.kind,
             properties: held
@@ -178,35 +175,35 @@ impl Mirror {
             children: held
                 .children
                 .iter()
-                .map(|child| self.picture_of(*child))
+                .map(|child| self.picture_of(child))
                 .collect(),
         }
     }
 
     /// The root's node.
     pub(crate) fn root(&self) -> Option<NodeId> {
-        self.root
+        self.root.clone()
     }
 
     /// The children of `node`, in order.
-    pub(crate) fn children(&self, node: NodeId) -> Vec<NodeId> {
-        self.nodes[&node].children.clone()
+    pub(crate) fn children(&self, node: &NodeId) -> Vec<NodeId> {
+        self.nodes[node].children.clone()
     }
 
     /// How many nodes the tree holds, every one below the root.
     pub(crate) fn len(&self) -> usize {
         let held = self.nodes.len();
-        let reached = self.root.map_or(0, |root| self.reached(root));
+        let reached = self.root.as_ref().map_or(0, |root| self.reached(root));
         assert_eq!(held, reached, "every node held is below the root");
         held
     }
 
     /// How many nodes are at `node` and below it.
-    fn reached(&self, node: NodeId) -> usize {
-        1 + self.nodes[&node]
+    fn reached(&self, node: &NodeId) -> usize {
+        1 + self.nodes[node]
             .children
             .iter()
-            .map(|child| self.reached(*child))
+            .map(|child| self.reached(child))
             .sum::<usize>()
     }
 }

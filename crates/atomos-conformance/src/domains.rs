@@ -718,6 +718,19 @@ fn placed(directory: &str, package: &str) -> Option<Result<Place, Error>> {
     })
 }
 
+/// The place of the member at `directory` whose package is `package` and
+/// whose manifest is `manifest`: its folder's, or before the move its
+/// declaration's -- said once ([`placed`]); none where neither reads as a
+/// place of the table, which the rule of the declarations finds.
+pub(crate) fn place_of(directory: &str, package: &str, manifest: &toml::Table) -> Option<Place> {
+    match placed(directory, package) {
+        Some(place) => place.ok(),
+        None => Declaration::read(manifest)
+            .ok()
+            .map(|declaration| declaration.place),
+    }
+}
+
 /// Whether `manifest` says a place in `[package.metadata.atomos]`: a
 /// `domain` or a `renamed`, the keys [`Declaration::read`] reads -- the
 /// section's other keys, the facts of the crate's program and its fence

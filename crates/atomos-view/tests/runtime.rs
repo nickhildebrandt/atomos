@@ -43,8 +43,8 @@ fn window(view: &mut ViewContext<'_, Window>) -> Node<Window> {
                 .set(Text, format!("{presses}"))
                 .on(Activate, |window, ()| window.presses += 1)
                 .on(Typed, |window, text: &String| {
-                    let typed = window.typed;
-                    window.write(typed).push(text.clone());
+                    let typed = window.typed.clone();
+                    window.write(&typed).push(text.clone());
                 }),
         )
 }
@@ -81,7 +81,7 @@ fn window_shown(title: &str) -> (Runtime<Window>, Mirror) {
 /// The button's node.
 fn button(mirror: &Mirror) -> atomos_view::NodeId {
     let root = mirror.root().expect("a root is shown");
-    mirror.children(root)[1]
+    mirror.children(&root)[1].clone()
 }
 
 /// Compiles only where `T` is not [`Send`]: where it is, both impls apply
@@ -107,12 +107,12 @@ fn two_runtimes_in_one_thread_keep_their_states_and_their_scopes_apart() {
     // runtimes made the same nodes in the same order.
     assert!(
         !second
-            .dispatch(node, Activate, &())
+            .dispatch(&node, Activate, &())
             .expect("the second runtime refused nothing")
     );
     assert!(
         first
-            .dispatch(node, Activate, &())
+            .dispatch(&node, Activate, &())
             .expect("the first runtime refused nothing")
     );
     let flushed = first.flush().expect("the first runtime refused nothing");
@@ -148,11 +148,11 @@ fn a_handler_dispatched_to_a_node_changes_the_state_and_a_model_through_its_cont
     let node = button(&mirror);
     assert!(
         runtime
-            .dispatch(node, Typed, &String::from("seven"))
+            .dispatch(&node, Typed, &String::from("seven"))
             .expect("nothing is refused")
     );
     assert_eq!(
-        runtime.read(runtime.state().typed),
+        runtime.read(&runtime.state().typed),
         &[String::from("seven")]
     );
     // Nothing the window shows reads the typed texts: no scope runs.
@@ -160,7 +160,7 @@ fn a_handler_dispatched_to_a_node_changes_the_state_and_a_model_through_its_cont
     assert!(flushed.reruns.is_empty() && flushed.changes.is_empty());
     assert!(
         runtime
-            .dispatch(node, Activate, &())
+            .dispatch(&node, Activate, &())
             .expect("nothing is refused")
     );
     mirror.apply(&runtime.flush().expect("nothing is refused").changes);
@@ -176,10 +176,10 @@ fn a_handler_dispatched_to_a_node_changes_the_state_and_a_model_through_its_cont
 fn a_node_removed_or_without_the_handler_runs_nothing() {
     let (mut runtime, mirror) = window_shown("removed");
     let root = mirror.root().expect("a root is shown");
-    let label = mirror.children(root)[0];
+    let label = mirror.children(&root)[0].clone();
     assert!(
         !runtime
-            .dispatch(label, Activate, &())
+            .dispatch(&label, Activate, &())
             .expect("nothing is refused")
     );
     let replaced = runtime.mount(scope((), plain)).expect("nothing is refused");
@@ -193,7 +193,7 @@ fn a_node_removed_or_without_the_handler_runs_nothing() {
     ));
     assert!(
         !runtime
-            .dispatch(button(&mirror), Activate, &())
+            .dispatch(&button(&mirror), Activate, &())
             .expect("nothing is refused")
     );
     assert_eq!((runtime.state().presses, runtime.nodes()), (0, 1));
@@ -222,7 +222,7 @@ fn a_handler_runs_the_newest_closure_its_view_gave() {
     );
     let node = mirror.root().expect("a root is shown");
     runtime
-        .dispatch(node, Activate, &())
+        .dispatch(&node, Activate, &())
         .expect("nothing is refused");
     runtime
         .handle(|stepper| stepper.step = 10)
@@ -232,7 +232,7 @@ fn a_handler_runs_the_newest_closure_its_view_gave() {
         0
     );
     runtime
-        .dispatch(node, Activate, &())
+        .dispatch(&node, Activate, &())
         .expect("nothing is refused");
     assert_eq!(runtime.state().total, 11);
 }
@@ -251,7 +251,7 @@ fn a_runtime_that_refused_gives_the_same_refusal_to_every_later_call() {
     assert_eq!(runtime.flush(), Err(refusal.clone()));
     assert_eq!(runtime.handle(|_| ()), Err(refusal.clone()));
     assert_eq!(runtime.mount(scope((), plain)), Err(refusal.clone()));
-    assert_eq!(runtime.dispatch(first_node(), Activate, &()), Err(refusal));
+    assert_eq!(runtime.dispatch(&first_node(), Activate, &()), Err(refusal));
     assert!(format!("{runtime:?}").contains("::twins\", key: Number(1) })"));
 }
 
@@ -262,7 +262,7 @@ fn first_node() -> atomos_view::NodeId {
     let Some(Change::Root { node }) = flushed.changes.last() else {
         panic!("the root is shown last");
     };
-    *node
+    node.clone()
 }
 
 /// Verifies: R4.3. Technique: state-transition. Oracle: specification.

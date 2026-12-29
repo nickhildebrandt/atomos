@@ -149,14 +149,14 @@ impl<S: 'static, T: 'static, F: Fn(&T) -> V + 'static, V: PartialEq + 'static> S
     }
 
     fn changed(&mut self, _: &S, models: &Models) -> bool {
-        let value = (self.select)(models.get(self.model));
+        let value = (self.select)(models.get(&self.model));
         let changed = value != self.last;
         self.last = value;
         changed
     }
 
     fn finding(&self, _: &S, models: &Models) -> Option<Finding> {
-        compare(&self.last, &(self.select)(models.get(self.model)), self.at)
+        compare(&self.last, &(self.select)(models.get(&self.model)), self.at)
     }
 
     fn as_any(&self) -> &dyn Any {
@@ -430,7 +430,7 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     /// }
     ///
     /// fn names(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node<Model<Vec<String>>> {
-    ///     let model = *view.state();
+    ///     let model = view.state();
     ///     let names = view.read(model);
     ///     view.node(Label).keyed(names.iter().map(|name| (name.clone(), view.node(Label))))
     /// }
@@ -438,14 +438,14 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     /// let mut runtime = Runtime::new(|models| models.add(vec![String::from("ada")]));
     /// assert_eq!(runtime.mount(scope((), names))?.counts.structure, 4);
     /// runtime.handle(|names| {
-    ///     let model = **names;
-    ///     names.write(model).push(String::from("grace"));
+    ///     let model = (**names).clone();
+    ///     names.write(&model).push(String::from("grace"));
     /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 1);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[track_caller]
-    pub fn read<T: 'static>(&mut self, model: Model<T>) -> &'a T {
+    pub fn read<T: 'static>(&mut self, model: &Model<T>) -> &'a T {
         self.record(Source::Model(model.index()), Location::caller());
         self.models.get(model)
     }
@@ -519,7 +519,7 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     /// }
     ///
     /// fn count(view: &mut ViewContext<'_, Model<Vec<String>>>) -> Node<Model<Vec<String>>> {
-    ///     let model = *view.state();
+    ///     let model = view.state();
     ///     let count = view.select_from(model, |names: &Vec<String>| names.len() as u64);
     ///     view.node(Label).key(count)
     /// }
@@ -528,14 +528,14 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
     /// runtime.mount(scope((), count))?;
     /// // A name renamed: the count is the same, the view does not run.
     /// runtime.handle(|names| {
-    ///     let model = **names;
-    ///     names.write(model)[0] = String::from("grace");
+    ///     let model = (**names).clone();
+    ///     names.write(&model)[0] = String::from("grace");
     /// })?;
     /// assert_eq!(runtime.flush()?.counts.ran, 0);
     /// # Ok::<(), atomos_view::Error>(())
     /// ```
     #[track_caller]
-    pub fn select_from<T, V, F>(&mut self, model: Model<T>, select: F) -> V
+    pub fn select_from<T, V, F>(&mut self, model: &Model<T>, select: F) -> V
     where
         T: 'static,
         V: PartialEq + Clone + 'static,
@@ -544,7 +544,7 @@ impl<'a, S: 'static, P: 'static> ViewContext<'a, S, P> {
         let value = select(self.models.get(model));
         let at = Location::caller();
         self.selected(&value, || OfModel {
-            model,
+            model: model.clone(),
             select,
             last: value.clone(),
             at,
@@ -618,10 +618,10 @@ mod tests {
             (*context.state(), *context.state(), *context.props()),
             (7, 7, 3)
         );
-        assert_eq!(context.read(names).len(), 1);
+        assert_eq!(context.read(&names).len(), 1);
         assert_eq!(context.select(|state: &u32| *state * 2), 14);
         assert_eq!(
-            context.select_from(names, |names: &Vec<String>| names.len()),
+            context.select_from(&names, |names: &Vec<String>| names.len()),
             1
         );
         assert!(format!("{context:?}").contains("tracking"));
@@ -706,12 +706,12 @@ mod tests {
         let mut tracked = Tracked::new();
         let mut context = ViewContext::new(&1_u32, &models, &(), Pass::Tracking(&mut tracked));
         context.select(|state: &u32| *state);
-        context.select_from(names, |names: &Vec<String>| names.len());
+        context.select_from(&names, |names: &Vec<String>| names.len());
         context.conclude();
         let [of_state, of_model] = [0, 1].map(|index| tracked.selections[index].at());
         assert_eq!(tracked.selections[0].finding(&1, &models), None);
         assert_eq!(tracked.selections[1].finding(&1, &models), None);
-        models.get_mut(names).push("grace".to_owned());
+        models.get_mut(&names).push("grace".to_owned());
         assert_eq!(
             tracked.selections[0].finding(&2, &models),
             Some(Finding::Written(of_state))
