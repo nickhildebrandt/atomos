@@ -22,6 +22,7 @@ use atomos_journal::entry::Entry;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_palette::Accent;
+use atomos_portal_interface::{Direction, controls};
 use atomos_testkit::timeout::Timeout;
 use gtk::{gio, glib};
 
@@ -89,7 +90,7 @@ fn main() -> ExitCode {
 
 /// This target's tests, in the order they run.
 fn tests() -> Vec<Test> {
-    vec![
+    let mut tests = vec![
         Test::new("the_tests_draw_on_the_headless_display", headless),
         Test::new(
             "what_the_app_says_to_its_journal_is_waited_for_from_any_thread",
@@ -98,6 +99,10 @@ fn tests() -> Vec<Test> {
         Test::new(
             "a_window_s_title_bar_shows_its_close_button_alone_at_its_right",
             close_alone,
+        ),
+        Test::new(
+            "in_arabic_and_hebrew_the_close_button_stands_at_the_right_and_the_rest_mirrors",
+            close_at_the_right_either_way,
         ),
         Test::new("a_label_is_drawn_as_its_reference", label_drawn),
         Test::new("a_changed_label_differs_from_its_reference", label_changed),
@@ -137,6 +142,14 @@ fn tests() -> Vec<Test> {
             "a_frame_that_never_paints_fails_its_wait_by_the_bound",
             next_frame_never_painted,
         ),
+    ];
+    tests.extend(later_tests());
+    tests
+}
+
+/// This target's tests after those `tests` lists, in the order they run.
+fn later_tests() -> Vec<Test> {
+    vec![
         Test::new(
             "a_property_changed_by_a_later_dispatch_is_awaited",
             notify_awaited,
@@ -323,6 +336,89 @@ fn close_alone() {
             (gtk::PackType::End, vec![vec!["close"]])
         ]
     );
+}
+
+/// In a session whose language is written right to left -- Arabic, Hebrew
+/// -- GTK lays a header bar out from the right: its start, a back button,
+/// at the right, its end, a menu button, at the left. The layout the
+/// portal tells every app of such a session puts the close button at the
+/// window's top right all the same, right of everything else, as it stands
+/// in German; the window's other parts mirror as they did before.
+///
+/// Verifies: R21.7, R23.1 (D-20261223-0742, "the close button always top
+/// right"). Technique: partition (German, Arabic, Hebrew). Oracle:
+/// specification.
+fn close_at_the_right_either_way() {
+    let began = gtk::Widget::default_direction();
+    for locale in ["de_DE.UTF-8", "ar_EG.UTF-8", "he_IL.UTF-8"] {
+        let direction = Direction::of_locale(locale);
+        gtk::Widget::set_default_direction(match direction {
+            Direction::LeftToRight => gtk::TextDirection::Ltr,
+            Direction::RightToLeft => gtk::TextDirection::Rtl,
+        });
+        let header = gtk::HeaderBar::builder()
+            .decoration_layout(controls(direction).layout())
+            .title_widget(&gtk::Label::new(Some("Title")))
+            .build();
+        let back = gtk::Button::from_icon_name("go-previous-symbolic");
+        let menu = gtk::Button::from_icon_name("open-menu-symbolic");
+        header.pack_start(&back);
+        header.pack_end(&menu);
+        let window = gtk::Window::builder()
+            .titlebar(&header)
+            .default_width(480)
+            .child(&gtk::Label::new(Some("Body")))
+            .build();
+        picture::presented(&window)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let close = buttons(&header, "close");
+        assert_eq!(close.len(), 1, "{locale}: one close button");
+        let left = |widget: &gtk::Widget| {
+            widget
+                .compute_bounds(&header)
+                .unwrap_or_else(|| panic!("{locale}: a widget laid out in the header bar"))
+                .x()
+        };
+        let title = header
+            .title_widget()
+            .unwrap_or_else(|| panic!("{locale}: a title"));
+        let (back, title, menu, close) = (
+            left(back.upcast_ref()),
+            left(&title),
+            left(menu.upcast_ref()),
+            left(&close[0]),
+        );
+        window.destroy();
+        // The close button is right of every other part, whichever way
+        // the language is written; the start and the end swap sides.
+        assert!(close > back && close > menu && close > title, "{locale}");
+        match direction {
+            Direction::LeftToRight => assert!(back < title && title < menu, "{locale}"),
+            Direction::RightToLeft => assert!(menu < title && title < back, "{locale}"),
+        }
+    }
+    gtk::Widget::set_default_direction(began);
+}
+
+/// The window controls' buttons of `class` under `root`.
+fn buttons(root: &gtk::HeaderBar, class: &str) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    let mut unseen = vec![root.clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = unseen.pop() {
+        if widget.has_css_class(class)
+            && widget
+                .parent()
+                .is_some_and(|parent| parent.is::<gtk::WindowControls>())
+        {
+            found.push(widget.clone());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            unseen.push(next);
+        }
+    }
+    found
 }
 
 fn headless() {
