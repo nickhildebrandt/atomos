@@ -98,6 +98,10 @@ one `protocols/pins.yaml` names, and an update whose XML changes a
 - `protocols/xdg-session-management-v1.xml`, from wayland-protocols:
   Copyright 2018 Mike Blumenkrantz, 2018 Samsung Electronics Co., Ltd,
   2018 Red Hat Inc.
+- `protocols/pointer-constraints-unstable-v1.xml`, from
+  wayland-protocols: Copyright © 2014 Jonas Ådahl, © 2015 Red Hat Inc.
+- `protocols/relative-pointer-unstable-v1.xml`, from wayland-protocols:
+  Copyright © 2014 Jonas Ådahl, © 2015 Red Hat Inc.
 
 The input method's two protocols come from wlroots, whose `protocol/`
 directory carries them and no release of wayland or wayland-protocols

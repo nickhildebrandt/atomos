@@ -137,3 +137,13 @@ protocols:
     upstream: wayland-protocols
     path: staging/xdg-session-management/xdg-session-management-v1.xml
     sha256: fc12e79b701eada415795279fb51d189eef628c3a2014f1e9c31e4204b595e65
+  - module: pointer_constraints
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/pointer-constraints/pointer-constraints-unstable-v1.xml
+    sha256: 5c536b05d8d8ac6c57ce04593c2308364d33620de5db917f9dc5bf55bb1245f7
+  - module: relative_pointer
+    sides: [server, client]
+    upstream: wayland-protocols
+    path: unstable/relative-pointer/relative-pointer-unstable-v1.xml
+    sha256: ab4930dd3084f732b6fdd12ee6dbd0a112a758ed8a57b170366391dbeb1a22ff

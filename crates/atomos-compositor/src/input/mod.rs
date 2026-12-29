@@ -46,7 +46,7 @@ use std::io;
 use std::os::fd::OwnedFd;
 
 use atomos_journal::Said;
-use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate};
+use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate, RelativeMotion};
 use atomos_wayland_server::ObjectId;
 use atomos_wayland_server::Resource as _;
 use xkbcommon::xkb;
@@ -72,7 +72,7 @@ pub enum Event {
         pressed: bool,
     },
     /// The pointer moved by this much: a mouse's or a touchpad's motion,
-    /// accelerated.
+    /// accelerated, and as the device made it.
     Motion {
         /// When.
         time_us: i64,
@@ -80,6 +80,11 @@ pub enum Event {
         dx: f64,
         /// Downwards, in logical pixels.
         dy: f64,
+        /// Rightwards, unaccelerated: the device's own counts, which a game
+        /// with the pointer locked reads (`zwp_relative_pointer_v1`).
+        dx_unaccelerated: f64,
+        /// Downwards, unaccelerated.
+        dy_unaccelerated: f64,
     },
     /// The pointer moved to this point of the output: a tablet's or a
     /// virtual machine's pointer.
@@ -385,9 +390,23 @@ impl Input {
                 code,
                 pressed,
             } => return self.key(time_us, code, pressed, desktop),
-            Event::Motion { time_us, dx, dy } => {
-                desktop.move_pointer(milliseconds(time_us), dx, dy);
-            }
+            Event::Motion {
+                time_us,
+                dx,
+                dy,
+                dx_unaccelerated,
+                dy_unaccelerated,
+            } => desktop.move_pointer(
+                milliseconds(time_us),
+                RelativeMotion {
+                    // libinput's monotonic time, never below zero.
+                    time_us: u64::try_from(time_us).unwrap_or_default(),
+                    dx,
+                    dy,
+                    dx_unaccelerated,
+                    dy_unaccelerated,
+                },
+            ),
             Event::Position { time_us, x, y } => {
                 desktop.place_pointer(milliseconds(time_us), x, y);
             }
