@@ -94,8 +94,9 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
         Layer::Storage,
     ),
     // The network: the firewall, the size of its connection table and its
-    // sets, links, the ingress program, DHCP, the resolver and the clock
-    // taken from the network.
+    // sets, links, the ingress program, DHCP, the resolver, the reflection
+    // of multicast DNS and SSDP between the networks a router provides, and
+    // the clock taken from the network.
     ("nftables.service", true, Layer::Network),
     ("atomos-connection-table.service", true, Layer::Network),
     ("atomos-feeds-sets.service", true, Layer::Network),
@@ -107,6 +108,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-kea@", false, Layer::Network),
     ("atomos-lease-names.service", true, Layer::Network),
     ("unbound.service", true, Layer::Network),
+    ("atomos-reflect@", false, Layer::Network),
     ("atomos-time.service", true, Layer::Network),
     ("atomos-time-wait.service", true, Layer::Network),
     ("atomos-time-serve.service", true, Layer::Network),
@@ -134,9 +136,10 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-ask-password-serial.service", true, Layer::Trust),
     ("atomos-ssh-host-key", false, Layer::Trust),
     // The agent: logins, the journal's retention and shipping, the
-    // machine's health, its updates, its backups, its domain, the feeds
-    // it fetches, and atomos Setup's install program and the restart after
-    // it (roadmap M8.29).
+    // machine's health -- the grant of realtime scheduling among it, whose
+    // canary guards the processors against realtime threads --, its
+    // updates, its backups, its domain, the feeds it fetches, and atomos
+    // Setup's install program and the restart after it (roadmap M8.29).
     ("ssh.service", true, Layer::Agent),
     ("atomos-desktop-console.service", true, Layer::Agent),
     ("atomos-kiosk-console.service", true, Layer::Agent),
@@ -145,6 +148,7 @@ const ASSIGNED: &[(&str, bool, Layer)] = &[
     ("atomos-time-retain-journal.service", true, Layer::Agent),
     ("atomos-node-journal.service", true, Layer::Agent),
     ("atomos-node-health.service", true, Layer::Agent),
+    ("atomos-realtime.service", true, Layer::Agent),
     ("smartmontools.service", true, Layer::Agent),
     ("atomos-power.service", true, Layer::Agent),
     ("atomos-update", false, Layer::Agent),
