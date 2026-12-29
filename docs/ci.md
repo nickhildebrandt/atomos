@@ -55,6 +55,8 @@ cargo xtask build release --environment changed --into BUILDS main  # a rebuild,
 cargo xtask release verify FROM TO       # two builds of a commit compared byte for byte
 cargo xtask __conservation RUN                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
 cargo xtask __shares SHARES RUN               # the machines' records read off their shares
+cargo xtask __selection measure --recording FILE --targets FILE --machine-bound FILE --run DIRECTORY --tools DIRECTORY --jobs 8 --within 600 --map FILE  # every test run alone: the per-test function map
+cargo xtask __selection backtest --map FILE --blocks FILE --reach FILE --reds FILE  # lanes' changes chosen by it and by affected, compared
 cargo xtask scenario verify --before CHECKOUT --candidate CHECKOUT --into DIRECTORY
                                  # builds and tests measured, two versions in turn
 cargo xtask layout show          # the move into the domain folders: its map and checks
