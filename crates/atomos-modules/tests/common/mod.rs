@@ -1007,7 +1007,7 @@ impl Built {
     /// The units the build put in the image, unit by unit, against the ones
     /// the unit builder placed (archreview-r3, archreview-r16 R16-5): every
     /// file and every link the build left in systemd's directories
-    /// ([`atomos_config::schema::in_systemd_s_directories`]) that the
+    /// ([`atomos_objects::in_systemd_s_directories`]) that the
     /// stand-in image -- what Debian's packages lay -- did not hold is, with
     /// its bytes or target, its mode and its owner, an entry of the tree's
     /// record of units ([`atomos_modulekit::rootfs::Rootfs::placed_units`]),
@@ -1025,7 +1025,7 @@ impl Built {
         // What the stand-in for Debian's packages did not hold, the same for
         // the image and the record.
         let laid_since = |(path, entry): &(&String, &Entry)| {
-            atomos_config::schema::in_systemd_s_directories(path)
+            atomos_objects::in_systemd_s_directories(path)
                 && placed(entry)
                 && seeded.entries().get(*path) != Some(*entry)
         };
@@ -1064,7 +1064,7 @@ impl Built {
             .flatten()
             .map(String::as_str)
             .filter(|path| {
-                atomos_config::schema::in_systemd_s_directories(path)
+                atomos_objects::in_systemd_s_directories(path)
                     && self.image.entries().get(*path).is_some_and(placed)
             })
             .collect();
