@@ -5041,7 +5041,7 @@ What to do: Nothing, where it is rare. Where it repeats for one caller, report t
 Subject: The settings daemon speaks to the sound server
 Defined-By: atomos
 
-The settings daemon reaches the person's sound server -- PipeWire's PulseAudio server, at pulse/native in their runtime directory, which the entry names -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the server's devices and volumes.
+The settings daemon reaches the person's sound server -- PipeWire's own daemon, at pipewire-0 in their runtime directory, which the entry names -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the devices and volumes the daemon and its session manager, WirePlumber, say.
 
 What to do: Nothing.
 
@@ -5049,9 +5049,9 @@ What to do: Nothing.
 Subject: The settings daemon could not reach the sound server
 Defined-By: atomos
 
-The settings daemon could not connect to the sound server's socket, which the entry names with the cause: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
+The settings daemon could not connect to the sound server's socket, PipeWire's pipewire-0, which the entry names with the cause: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
 
-What to do: Nothing, where the session is starting. Otherwise see whether the person's pipewire-pulse.service runs, and read its entries.
+What to do: Nothing, where the session is starting. Otherwise see whether the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID, run, and read their entries.
 
 -- 7fd896b1232a4fe7982750d79817ed94
 Subject: The settings daemon's session with the sound server ended
@@ -5059,7 +5059,7 @@ Defined-By: atomos
 
 The settings daemon's session with the sound server ended, for the reason the entry says: the server ended the connection, did not answer a request within its deadline, sent what breaks the protocol or refused the session's own requests, read nothing of what waited for it, or the socket failed. A server that had said its state -- restarted -- is reached again at once, at most once in the first wait; otherwise it is tried again after the next wait. Meanwhile nothing is known of the sound, and a change asked is refused.
 
-What to do: Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's pipewire-pulse.service.
+What to do: Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
 
 -- c6cb77a3e576484794c368792ed02eb6
 Subject: The sound server refused a change
@@ -5067,7 +5067,7 @@ Defined-By: atomos
 
 The settings daemon asked the sound server to change a volume, a mute or the device in use, as the person asked in the quick settings or the Settings, and the server refused it with the error the entry names: what it holds is read again, and the quick settings show it.
 
-What to do: Nothing, where the device had gone. Where it repeats, read the entries of the person's pipewire-pulse.service.
+What to do: Nothing, where the device had gone. Where it repeats, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
 
 -- af1b125f337b443e817bbd2d07e77241
 Subject: A component of the shell could not start
