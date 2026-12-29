@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/calendar.js`, `js/ui/dateMenu.js`; ported to Rust as a
+//! `ViewModel` over the engine's month, the days not interactive.
+//!
 //! The date menu's `ViewModel`: the month shown and its six weeks, today's
 //! weekday and date above it (gnome-shell's `Calendar` of
-//! `js/ui/calendar.js` and `TodayButton` of `js/ui/dateMenu.js`, main at
-//! 9f080c59). The engine lays the month out; this writes each cell in the
-//! locale's words, with GLib's `strftime`, as upstream's
-//! `formatDateWithCFormatString` does.
+//! `js/ui/calendar.js` and `TodayButton` of `js/ui/dateMenu.js`). The
+//! engine lays the month out; this writes each cell in the locale's words,
+//! with GLib's `strftime`, as upstream's `formatDateWithCFormatString`
+//! does.
 //!
 //! Upstream's day buttons react only where an event source is set; the
 //! atomos Desktop has no calendar server yet, so the days are text, as

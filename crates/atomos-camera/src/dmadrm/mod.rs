@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The viewfinder's element of its own: a camera's DMA-BUF frames presented
 //! to GTK as what they are.
 //!

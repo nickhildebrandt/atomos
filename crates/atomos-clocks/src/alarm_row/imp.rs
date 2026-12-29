@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-row.vala`, `data/ui/alarm-row.ui`; ported to Rust as
+//! gtk-rs's subclass, in the one row shape of the four lists.
+//!
 //! The alarm row's subclass.
 
 use std::cell::RefCell;

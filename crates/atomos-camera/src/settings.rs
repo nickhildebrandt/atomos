@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `data/org.gnome.Snapshot.gschema.xml.in`; ported to Rust, the window's
+//! size the compositor's.
+//!
 //! The Camera's settings: the schema's identifier and keys
 //! (`data/de.ts13.atomos.Camera.gschema.xml`, ported from GNOME Camera's
 //! `data/org.gnome.Snapshot.gschema.xml.in`).

@@ -1,4 +1,4 @@
-# The settings the pairs that apply to a document give the Text Editor: GNOME Text Editor 51.0's
+# The settings the pairs that apply to a document give the Text Editor: GNOME Text Editor's
 # src/editorconfig/editor-page-editorconfig.c (PE below, editor_page_editorconfig_reload) and
 # src/editorconfig/editorconfig-glib.c (EG, editorconfig_glib_read), with libeditorconfig's defaults of the
 # indentation before them. A row marked "fixed" is where this port corrects upstream, and says what upstream did.

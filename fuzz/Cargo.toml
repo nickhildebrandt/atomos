@@ -1451,6 +1451,10 @@ name = "read_watch_state"
 path = "targets/read_watch_state.rs"
 
 [[bin]]
+name = "read_forge_requests"
+path = "targets/read_forge_requests.rs"
+
+[[bin]]
 name = "hold_zfs_answers"
 path = "targets/hold_zfs_answers.rs"
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's loop: its name taken on the bus, every call answered in
 //! the order it came, the end of every shell it started said
 //! ([`interface::EXITED_SIGNAL`]), and an end after [`IDLE`] without a

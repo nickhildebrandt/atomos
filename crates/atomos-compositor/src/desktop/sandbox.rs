@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The sandboxes' own sockets (`wp_security_context_v1`): the launcher's
 //! role makes one for each sandboxed app (desktop-quality SE-12), and the
 //! compositor accepts on it until the sandbox hangs up its close

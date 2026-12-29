@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's data/disks.ui (main at d464bed8): the mounted
+<!-- Ported from GNOME System Monitor's data/disks.ui: the mounted
      file systems, each with its device, directory, type, size, what is available and
      what is free, what is available and what is used with a bar of it. The sizes are
      right-aligned (upstream's issue #375); the Device column ellipsizes rather than

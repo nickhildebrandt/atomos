@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The actions apps offer on files (decision 0329), as Files and the
 //! viewers read, show and run them: one catalogue of what the installed
 //! entries declare ([`Catalogue`]), a menu's section of what fits a

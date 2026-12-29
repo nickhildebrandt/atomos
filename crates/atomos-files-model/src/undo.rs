@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-file-undo-operations.c`, `src/nautilus-file-undo-manager.c`;
+//! ported to Rust, a bounded history and a move undone to each file's own folder.
+//!
 //! The undo and redo of what Files did (`src/nautilus-file-undo-operations.c`,
 //! `src/nautilus-file-undo-manager.c`).
 //!

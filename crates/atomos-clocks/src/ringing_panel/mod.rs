@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-ringing-panel.vala`, `data/ui/alarm-ringing-panel.ui`;
+//! ported to Rust, the page dismissed however its alarm stops ringing.
+//!
 //! The page shown while an alarm rings: its time and name, large, and
-//! Stop and Snooze (GNOME Clocks 51.0's `Alarm.RingingPanel`,
+//! Stop and Snooze (GNOME Clocks' `Alarm.RingingPanel`,
 //! `src/alarm-ringing-panel.vala`, `data/ui/alarm-ringing-panel.ui`).
 //!
 //! The buttons are the application's `app.stop-alarm` and

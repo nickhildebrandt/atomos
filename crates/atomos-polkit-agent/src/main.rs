@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The polkit authentication agent of a person's session: see the library.
 
 #![forbid(unsafe_code)]

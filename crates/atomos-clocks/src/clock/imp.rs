@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust as gtk-rs's subclass, its sources
+//! of time the desktop's one system clock.
+//!
 //! The clock's subclass: its properties, its signals and its sources of
 //! time.
 

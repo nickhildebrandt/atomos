@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The reader at its seam: a source of the test's own, whose buffer is
 //! the kernel's as evdev keeps it for one reader, read on the thread while
 //! the loop takes nothing; the open protocol from the start to the stop;

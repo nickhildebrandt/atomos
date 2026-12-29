@@ -1,6 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A place the location search found (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/world-location-dialog.vala`,
+//! `src/world-location-dialog-row.vala`; ported to Rust, a place named by its identifier and
+//! one with a clock already marked.
+//!
+//! A place the location search found (GNOME Clocks'
 //! `World.ClockLocation`, `src/world-location-dialog.vala`, and the texts
 //! its row computed, `src/world-location-dialog-row.vala`): its name, its
 //! country, its zone with the difference to the local time, and whether it

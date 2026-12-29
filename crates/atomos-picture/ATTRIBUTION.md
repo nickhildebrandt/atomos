@@ -7,8 +7,8 @@
 This crate, the program's side of the decode helper of the atomos Desktop
 (decision 0247), takes the place of the client of **glycin** (repository
 <https://gitlab.gnome.org/GNOME/glycin>), the sandboxed image loading GNOME
-uses, as the crates `glycin` 2.2.6, `glycin-core` 4.0.5, `glycin-common`
-2.0.0 and `glycin-utils` 5.0.1 publish it (MPL-2.0 OR LGPL-2.1-or-later).
+uses, as the crates `glycin`, `glycin-core`, `glycin-common`
+and `glycin-utils` publish it (MPL-2.0 OR LGPL-2.1-or-later).
 GNOME is named here as the origin only.
 
 What it takes from upstream is behaviour, read and rewritten, not code:

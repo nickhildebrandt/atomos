@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `module/nvpair/nvpair.c`, `include/sys/nvpair.h`,
+//! `include/libnvpair.h`; read and written anew, no line translated.
+//!
 //! A name-value list packed in XDR, as libnvpair packs and unpacks it
 //! (`nvs_xdr_*` of `module/nvpair/nvpair.c`, OpenZFS 2.4.5).
 //!

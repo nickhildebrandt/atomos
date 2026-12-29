@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `src/shell-polkit-authentication-agent.c`; ported to Rust on GDBus,
+//! the calls read from polkit's interface definitions.
+//!
 //! polkit's interfaces as the agent speaks them on the system bus
 //! (`data/org.freedesktop.PolicyKit1.AuthenticationAgent.xml` and
 //! `org.freedesktop.PolicyKit1.Authority.xml` of polkit 128):

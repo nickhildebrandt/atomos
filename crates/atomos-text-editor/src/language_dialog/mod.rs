@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-language-dialog.c`, `src/editor-window-actions.c`;
+//! ported to Rust, only a person's choice remembered and Enter choosing among the recent
+//! languages too.
+//!
 //! The language dialog: the document's type chosen from GtkSourceView's
-//! languages, those last chosen first, found by a search (GNOME Text Editor
-//! 51.0's `EditorLanguageDialog`, `src/editor-language-dialog.c`, opened by
+//! languages, those last chosen first, found by a search (GNOME Text
+//! Editor's `EditorLanguageDialog`, `src/editor-language-dialog.c`, opened by
 //! `editor_window_actions_change_language_cb`,
 //! `src/editor-window-actions.c`).
 //!

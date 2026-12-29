@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The histogram of a render: how many pixels have each of the 256 values
 //! of red, green, blue and luma, and how many are clipped.
 //!

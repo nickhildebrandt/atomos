@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Pixels and the rectangles of them a render is asked for.
 //!
 //! A [`Picture`] is what a decoder hands over and what a render returns:

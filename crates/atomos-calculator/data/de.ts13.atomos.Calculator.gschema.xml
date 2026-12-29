@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Calculator 51.1's settings schema (data/org.gnome.calculator.gschema.xml).
+<!-- Ported from GNOME Calculator's settings schema (data/org.gnome.calculator.gschema.xml).
      Upstream's mode, angle units, base, word size, converter units and
      history tape are each workspace's, kept with its worksheet (roadmap
      M12.53, M12.54), and the window's size is the compositor's, which keeps

@@ -8,7 +8,7 @@ offscreen: [Keys a program reads, The command line]
 
 Console is the terminal of the atomos Desktop: it runs your shell, and the
 programs you start from it, in tabs. It is a Rust port of GNOME Console
-51.0 on GTK 4, libadwaita and VTE, the terminal widget GNOME Console and
+on GTK 4, libadwaita and VTE, the terminal widget GNOME Console and
 GNOME Terminal draw with.
 
 {{#picture console-shell}}

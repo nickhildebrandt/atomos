@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-drop-target.c`; ported to Rust, every item quoted, an address
+//! without a path too.
+//!
 //! What a file dropped on a terminal becomes: its path quoted for the shell
 //! (upstream's `add_file` and `emit_list`, `kgx-drop-target.c`).
 //!
