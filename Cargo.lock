@@ -4356,6 +4356,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-terminal-emulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-terminal-text",
+ "atomos-testkit",
+ "atomos-uri",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-terminal-text"
 version = "0.1.0"
 dependencies = [

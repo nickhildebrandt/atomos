@@ -509,6 +509,10 @@ pub enum Error {
     /// Unicode Character Database the working tree holds.
     #[error("the width table could not be generated from the Unicode Character Database")]
     Table(#[source] atomos_conformance::character_database::Error),
+    /// A table of the terminal emulator's could not be made from VTE's
+    /// lists or X.Org's `rgb.txt` the working tree holds.
+    #[error("a table of the terminal emulator's could not be made from its sources")]
+    TerminalTable(#[source] atomos_conformance::terminal_tables::Error),
     /// The build directories could not be held against a sweep.
     #[error("the build directories could not be held for the run")]
     Unheld(#[source] crate::sweep::Unheld),
@@ -877,9 +881,11 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
 }
 
 /// The working tree's Rust files of the repository at `root` put in order,
-/// and the width table generated from the Unicode Character Database's
-/// files where the tree holds them (`atomos_conformance::character_database`):
-/// the paths written again, and the departures no fix mends. Nothing is
+/// the width table generated from the Unicode Character Database's files
+/// where the tree holds them (`atomos_conformance::character_database`),
+/// and the terminal emulator's tables made from VTE's lists and X.Org's
+/// `rgb.txt` (`atomos_conformance::terminal_tables`): the paths written
+/// again, and the departures no fix mends. Nothing is
 /// written while a symbolic link stands among the working tree's Rust, as
 /// the `unsafe` rule finds it, nor before every file is read; and each
 /// file is opened beneath `root` through no link, to be read and again to
@@ -889,7 +895,8 @@ fn fix(root: &Path, output: &Output) -> ExitCode {
 ///
 /// Git could not list the files; a symbolic link among the Rust
 /// ([`Error::Linked`]); a directory could not be looked at; a file could
-/// not be opened, read or written; the database's files make no table.
+/// not be opened, read or written; the database's files make no table, or
+/// a terminal table's sources none ([`Error::TerminalTable`]).
 pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Finding>), Error> {
     let found = atomos_conformance::linked_sources(&linked(root)?);
     if !found.is_empty() {
@@ -943,34 +950,95 @@ pub fn fixed(root: &Path) -> Result<(Vec<String>, Vec<atomos_conformance::Findin
     // The width table: beneath the places of the Rust, which hold no
     // symbolic link (above).
     written.extend(tabled(root)?);
+    written.extend(terminal_tabled(root)?);
     let owned = owned(root, &directory)?;
     written.extend(owned.0);
     unmended.extend(owned.1);
     Ok((written, unmended))
 }
 
-/// The width table generated from the files of the Unicode Character
-/// Database in the working tree of the repository at `root`, and written
-/// where it differs from what is there: its path, where it was written. A
-/// tree without the database has no table to make.
-pub(crate) fn tabled(root: &Path) -> Result<Option<String>, Error> {
-    use atomos_conformance::character_database::{DIRECTORY, FILES, TABLE, generated};
+/// The tables generated from the files of the Unicode Character Database
+/// in the working tree of the repository at `root` -- the width table, and
+/// the table of grapheme clusters where the tree holds its file -- each
+/// written where it differs from what is there: the paths written. A tree
+/// without the database has no table to make.
+pub(crate) fn tabled(root: &Path) -> Result<Vec<String>, Error> {
+    use atomos_conformance::character_database::{
+        DIRECTORY, FILES, GRAPHEME_FILES, GRAPHEME_TABLE, TABLE, generated, grapheme_generated,
+    };
     let directory = root.join(DIRECTORY);
     if !directory.is_dir() {
-        return Ok(None);
+        return Ok(Vec::new());
     }
+    let read = |file: &str| {
+        let path = directory.join(file);
+        std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })
+    };
     let mut texts = [const { String::new() }; FILES.len()];
     for (text, file) in texts.iter_mut().zip(FILES) {
-        let path = directory.join(file);
-        *text = std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?;
+        *text = read(file)?;
     }
-    let table = generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?;
-    let place = root.join(TABLE);
-    if std::fs::read(&place).is_ok_and(|held| held == table.as_bytes()) {
-        return Ok(None);
+    let mut tables = vec![(
+        TABLE,
+        generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?,
+    )];
+    let [breaks, ..] = GRAPHEME_FILES;
+    if directory.join(breaks).is_file() {
+        let mut texts = [const { String::new() }; GRAPHEME_FILES.len()];
+        for (text, file) in texts.iter_mut().zip(GRAPHEME_FILES) {
+            *text = read(file)?;
+        }
+        tables.push((
+            GRAPHEME_TABLE,
+            grapheme_generated(texts.each_ref().map(String::as_str)).map_err(Error::Table)?,
+        ));
     }
-    std::fs::write(&place, table).map_err(unmade(&place))?;
-    Ok(Some(TABLE.to_owned()))
+    let mut written = Vec::new();
+    for (table, text) in tables {
+        let place = root.join(table);
+        if std::fs::read(&place).is_ok_and(|held| held == text.as_bytes()) {
+            continue;
+        }
+        std::fs::write(&place, text).map_err(unmade(&place))?;
+        written.push(table.to_owned());
+    }
+    Ok(written)
+}
+
+/// The terminal emulator's tables made from VTE's lists and X.Org's
+/// `rgb.txt` in the working tree of the repository at `root`
+/// (`atomos_conformance::terminal_tables`), each written where it differs
+/// from what is there: the paths written. A tree that holds neither a
+/// table nor any of its sources has that table to make no more than the
+/// rule reads it.
+pub(crate) fn terminal_tabled(root: &Path) -> Result<Vec<String>, Error> {
+    let mut written = Vec::new();
+    for table in atomos_conformance::terminal_tables::TABLES {
+        let place = root.join(table.path);
+        if !place.exists()
+            && !table
+                .sources
+                .iter()
+                .any(|source| root.join(source).exists())
+        {
+            continue;
+        }
+        let mut texts = Vec::with_capacity(table.sources.len());
+        for source in table.sources {
+            let path = root.join(source);
+            texts.push(
+                std::fs::read_to_string(&path).map_err(|source| Error::Unread { path, source })?,
+            );
+        }
+        let made = (table.make)(&texts.iter().map(String::as_str).collect::<Vec<_>>())
+            .map_err(Error::TerminalTable)?;
+        if std::fs::read(&place).is_ok_and(|held| held == made.as_bytes()) {
+            continue;
+        }
+        std::fs::write(&place, made).map_err(unmade(&place))?;
+        written.push(table.path.to_owned());
+    }
+    Ok(written)
 }
 
 /// The file at `path` below `directory`, opened as `how` says beneath it

@@ -642,6 +642,15 @@ mod tests {
     const BUDGETS: &str = "# kind: data\n# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\t\
                            instrument\tmeasurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n";
 
+    /// The registry of generated files, its row of the one table the tree
+    /// of a clean index holds that is marked: the terminal emulator's
+    /// colour names, which C-GENERATED-1 reads.
+    const GENERATED: &str = "# kind: data\n# columns:\tpath\tgenerator\tinputs\t[source:]\t[held:]\twhy\n\
+                             crates/atomos-terminal-emulator/src/colour/names.rs\t\
+                             cargo xtask ci --fix (atomos_conformance::terminal_tables)\t\
+                             crates/atomos-terminal-emulator/data/x11/rgb.txt\t\
+                             source: X.Org's rgb 1.1.1's rgb.txt\theld: C-TERMINAL-1\ta fixture\n";
+
     /// The roadmap, its row M0.8 planned.
     const ROADMAP: &str = "| M0.8 | planned | 1 | 0 | x |\n";
 
@@ -765,11 +774,7 @@ mod tests {
             staged(root, &path, &text);
         }
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         let log = root.join("clean.log");
         let outcome = run(
             root,
@@ -884,6 +889,7 @@ mod tests {
              | atomos-program-manifest | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-secret | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-test-image | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
+             | atomos-terminal-emulator | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-terminal-text | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n\
              | atomos-wayland-protocols | no -- a fixture | no -- a fixture | no -- a fixture | no -- a fixture |\n",
         ), // The places of the rules of single files: the processor's level,
@@ -1026,7 +1032,18 @@ mod tests {
                 .map(|(path, text)| ((*path).to_owned(), (*text).to_owned())),
         )
         .chain(character_database())
+        .chain(terminal_tables())
         .collect()
+    }
+
+    /// An `rgb.txt` of one colour and the table of names it makes: what the
+    /// rule of the terminal emulator's tables (C-TERMINAL-1) reads; its
+    /// other tables, of no file in the tree, it leaves.
+    fn terminal_tables() -> Vec<(String, String)> {
+        use atomos_conformance::terminal_tables::{NAMES, RGB, colour_names};
+        let rgb = "255 250 250\t\tsnow\n";
+        let names = colour_names(rgb).expect("a table of names");
+        vec![(RGB.to_owned(), rgb.to_owned()), (NAMES.to_owned(), names)]
     }
 
     /// A character database of no line, and the width table it makes:
@@ -1529,11 +1546,7 @@ mod tests {
             staged(root, &path, &text);
         }
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,
@@ -2053,11 +2066,7 @@ mod tests {
         }
         staged(root, "ci/budgets.tsv", BUDGETS);
         // The registry of generated files, which C-GENERATED-1 reads.
-        staged(
-            root,
-            "ci/generated.tsv",
-            "# kind: data\n# columns:\tpath\tgenerator\tinputs\twhy\n",
-        );
+        staged(root, "ci/generated.tsv", GENERATED);
         // The accuracy statement's list, which its rule reads: it holds no crate.
         staged(
             root,

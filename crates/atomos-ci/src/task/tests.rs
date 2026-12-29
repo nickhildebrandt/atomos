@@ -1015,6 +1015,111 @@ fn the_fix_writes_the_width_table_the_character_database_makes() {
     assert!(matches!(fixed(root), Err(Error::Unread { .. })));
 }
 
+/// Verifies: REQ-OUT-4, REQ-OUT-6. Technique: state-transition (the
+/// database without and with the file of grapheme cluster breaks, the table
+/// made, nothing left to make, the file not reading). Oracle:
+/// specification -- where the tree holds GraphemeBreakProperty.txt, the fix
+/// writes the table of grapheme clusters too, once.
+#[test]
+fn the_fix_writes_the_grapheme_table_where_the_tree_holds_its_file() {
+    use atomos_conformance::character_database::{
+        DIRECTORY, FILES, GRAPHEME_FILES, GRAPHEME_TABLE, TABLE, grapheme_generated,
+    };
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    std::fs::create_dir_all(root.join(DIRECTORY)).expect("made");
+    std::fs::create_dir_all(root.join(TABLE).parent().expect("a directory")).expect("made");
+    std::fs::create_dir_all(root.join(GRAPHEME_TABLE).parent().expect("a directory"))
+        .expect("made");
+    for file in FILES {
+        let text = if file == "emoji-data.txt" {
+            "# emoji-data.txt\n# Version: 18.0\n2764 ; Emoji\n".to_owned()
+        } else {
+            format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+        };
+        std::fs::write(root.join(DIRECTORY).join(file), text).expect("written");
+    }
+    let [breaks, ..] = GRAPHEME_FILES;
+    std::fs::write(
+        root.join(DIRECTORY).join(breaks),
+        "# GraphemeBreakProperty-18.0.0.txt\n000D ; CR\n",
+    )
+    .expect("written");
+    let texts = GRAPHEME_FILES
+        .map(|file| std::fs::read_to_string(root.join(DIRECTORY).join(file)).expect("read"));
+    let (written, unmended) = fixed(root).expect("fixed");
+    assert_eq!(
+        (written, unmended),
+        (
+            vec![TABLE.to_owned(), GRAPHEME_TABLE.to_owned()],
+            Vec::new()
+        )
+    );
+    assert_eq!(
+        std::fs::read_to_string(root.join(GRAPHEME_TABLE)).expect("read"),
+        grapheme_generated(texts.each_ref().map(String::as_str)).expect("a table")
+    );
+    assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+    std::fs::write(root.join(DIRECTORY).join(breaks), "no version\n").expect("written");
+    assert!(matches!(fixed(root), Err(Error::Table(_))));
+}
+
+/// Verifies: REQ-TERMINAL-5. Technique: state-transition (no table nor
+/// source, every table made, nothing left to make, a table edited by
+/// hand, a source that does not read, a source missing). Oracle:
+/// specification -- the fix writes what each table's sources make, once,
+/// and fails naming what keeps it from making one.
+#[test]
+fn the_fix_writes_the_terminal_tables_their_sources_make() {
+    use atomos_conformance::terminal_tables::TABLES;
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let root = directory.path();
+    git(root, &["init", "-q"]);
+    assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+    let sources = [
+        "sequences = [\n    seq_CONTROL('NUL', 0x00, comment='nul'),\n]\n",
+        "",
+        "modes = [\n    mode_ECMA('IRM', 4, default=False, flags=Flags.WRITABLE),\n]\n",
+        "",
+        "255 250 250\t\tsnow\n",
+    ];
+    let mut texts = sources.iter();
+    let mut made = Vec::new();
+    for table in TABLES {
+        let mut own = Vec::new();
+        for source in table.sources {
+            let text = texts.next().expect("a text of every source");
+            let place = root.join(source);
+            std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+            std::fs::write(place, text).expect("written");
+            own.push(*text);
+        }
+        let place = root.join(table.path);
+        std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
+        made.push((table.make)(&own).expect("a table"));
+    }
+    let paths: Vec<String> = TABLES.iter().map(|table| table.path.to_owned()).collect();
+    assert_eq!(fixed(root).expect("fixed"), (paths, Vec::new()));
+    for (table, made) in TABLES.iter().zip(&made) {
+        assert_eq!(
+            &std::fs::read_to_string(root.join(table.path)).expect("read"),
+            made
+        );
+    }
+    assert_eq!(fixed(root).expect("fixed"), (Vec::new(), Vec::new()));
+    let names = TABLES[2].path;
+    std::fs::write(root.join(names), "// by hand\n").expect("written");
+    assert_eq!(
+        fixed(root).expect("fixed"),
+        (vec![names.to_owned()], Vec::new())
+    );
+    std::fs::write(root.join(TABLES[0].sources[0]), "no list\n").expect("written");
+    assert!(matches!(fixed(root), Err(Error::TerminalTable(_))));
+    std::fs::remove_file(root.join(TABLES[0].sources[0])).expect("removed");
+    assert!(matches!(fixed(root), Err(Error::Unread { .. })));
+}
+
 /// Verifies: REQ-CI-57. Technique: partition. Oracle: specification.
 /// \u{a7}7a rule 17: the fix writes the owner table's entries into
 /// `deny.toml` and `clippy.toml` where they are not the table's, leaves

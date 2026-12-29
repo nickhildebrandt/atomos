@@ -50,6 +50,7 @@ status, quality, level and verification beside them.
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | [command-line.md](command-line.md) | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | ARG | The one reader of command lines: getopt_long beneath a command tree declared as data, its help, completion and surface | `REQ-ARG-<n>` | [arguments.md](arguments.md) | `atomos-arguments` |
 | OUT | How another's text is shown on a terminal: its escape and its columns | `REQ-OUT-<n>` | [output.md](output.md) | `atomos-output`, `atomos-terminal-text` |
+| TERMINAL | The terminal's emulator: VTE 0.80.1's parser of control functions, its handlers, modes and screen, translated into Rust, its replies and its bounds | `REQ-TERMINAL-<n>` | [terminal.md](terminal.md) | `atomos-terminal-emulator` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-tree-digest`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | ENGINE | The build engine: the library that plans, runs and records a build, and its readers of a moment | `REQ-ENGINE-<n>` | [engine.md](engine.md) | `atomos-engine` |
 | RESOURCE | The resource vocabulary: what a module declares, the objects each declaration claims, the canonical text a machine's declarations are kept in, and the conflict detection over the claims | `REQ-RESOURCE-<n>` | [resources.md](resources.md) | `atomos-composition` |
@@ -903,6 +904,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/target_gates.rs | critical | REQ-CI-587 | the rule that every test target and gating feature is in a suite; a check that passes open hides an unrun target |
 | crates/atomos-conformance/src/technology_register.rs | critical | CONTRIBUTING §13 | the one reader of the register of technology choices, for its rules and its scheduled job, which counts it as its own code; a misread register passes a look that lapsed |
 | crates/atomos-conformance/src/temporary_code.rs | critical | CONTRIBUTING §10; REQ-CI-600 | the rule that every row of the temporary code's list names code the tree holds; a false pass keeps an exception for code that is gone |
+| crates/atomos-conformance/src/terminal_tables.rs | major | REQ-TERMINAL-5 | makes the terminal emulator's commands, modes and colour names from VTE's lists and X.Org's rgb.txt and holds the tree's tables to them; a false pass lets a table edited by hand misread a sequence or a mode |
 | crates/atomos-conformance/src/test_code.rs | critical | CONTRIBUTING §7; REQ-CI-42 | which files are test code, the one predicate; a misjudged file escapes the product's rules |
 | crates/atomos-conformance/src/testing/ | critical | CONTRIBUTING §5d; REQ-CI-42 | the rules of how a test is written; a false pass lets the gate pass a test the rules refuse |
 | crates/atomos-conformance/src/transient.rs | critical | CONTRIBUTING §3; REQ-CI-61 | the rule that one file starts a transient unit and one names its method; a false pass lets a unit start outside the one client |
@@ -2397,8 +2399,26 @@ at the rates that measurement assumes.
 | crates/atomos-test-image/src/handed.rs | major | Q-151; REQ-TESTIMAGE-11 | what a test hands a machine through QEMU's firmware configuration, written beside its packed copy, each this user's alone; a text packed wrong fails the test's own prober visibly, a mode left wider shows a run's logins to another user of the host |
 | crates/atomos-test-image/src/layer.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-4; REQ-TESTIMAGE-6 | the test's layer over the root, its secrets root's alone; a file laid wrong trusts the world in a shipped image or prints a secret |
 | crates/atomos-test-image/src/lib.rs | critical | Q-184; M3.259; REQ-TESTIMAGE-1; REQ-TESTIMAGE-11 | the test image laid out on the image that ships; a section changed makes what is tested other than what ships |
+| crates/atomos-terminal-emulator/ | major | M22.722; REQ-TERMINAL-1; REQ-TERMINAL-2; REQ-TERMINAL-4 | the terminal's emulator, VTE translated: a fault shows a wrong screen or ends the sessions the daemon holds, visibly; what it reads is any program's output, from beyond the trust boundary |
+| crates/atomos-terminal-emulator/src/cell.rs | major | REQ-TERMINAL-4 | a cell and its attributes; a wrong bit draws a wrong rendition |
+| crates/atomos-terminal-emulator/src/cluster.rs | major | REQ-TERMINAL-6 | the characters of a cell after its first; a wrong join draws a wrong character |
+| crates/atomos-terminal-emulator/src/colour/ | major | REQ-TERMINAL-4; REQ-TERMINAL-5 | the colours control functions set, their reader and the X11 names; a misread colour is drawn wrong, visibly |
+| crates/atomos-terminal-emulator/src/lib.rs | major | REQ-TERMINAL-1; REQ-TERMINAL-4 | declares the crate's modules |
+| crates/atomos-terminal-emulator/src/modes/ | major | REQ-TERMINAL-4; REQ-TERMINAL-5 | the modes and their generated table; a wrong mode changes what the screen does, visibly |
+| crates/atomos-terminal-emulator/src/parser/ | major | REQ-TERMINAL-1; REQ-TERMINAL-2; REQ-TERMINAL-5 | the parser of control functions, which reads every byte a program writes, from beyond the trust boundary, within VTE's bounds |
+| crates/atomos-terminal-emulator/src/parser/builder.rs | critical | REQ-TERMINAL-3 | writes every answer the terminal gives a program, which the program reads as typed input; a text of a program's in it could type a command |
+| crates/atomos-terminal-emulator/src/ring.rs | major | REQ-TERMINAL-2; REQ-TERMINAL-4 | the rows of a screen and the hyperlinks' pool, bounded; a fault loses or garbles what is shown |
+| crates/atomos-terminal-emulator/src/row.rs | major | REQ-TERMINAL-4 | a row's cells and its wrapping; a fault garbles what is shown |
+| crates/atomos-terminal-emulator/src/tabstops.rs | major | REQ-TERMINAL-4 | the tab stops; a wrong stop misaligns what is shown |
+| crates/atomos-terminal-emulator/src/terminal/ | major | REQ-TERMINAL-2; REQ-TERMINAL-4; REQ-TERMINAL-8 | the handlers and the screens; a fault shows a wrong screen, visibly |
+| crates/atomos-terminal-emulator/src/terminal/osc.rs | critical | REQ-TERMINAL-3; REQ-TERMINAL-4 | the operating system commands, which set titles, colours and properties and answer colour queries; an answer that carried a text a program set could type a command |
+| crates/atomos-terminal-emulator/src/terminal/reports.rs | critical | REQ-TERMINAL-3 | the reports the terminal answers; an answer that carried a text a program set could type a command |
+| crates/atomos-terminal-emulator/src/terminal/window.rs | critical | REQ-TERMINAL-3; REQ-TERMINAL-4 | the window's functions, the title stack and the title's report; a report of the title a program set could type a command |
+| crates/atomos-terminal-emulator/src/termprops.rs | major | REQ-TERMINAL-2; REQ-TERMINAL-4 | the terminal's properties a program sets, bounded; a misread property is shown wrong, visibly |
+| crates/atomos-terminal-emulator/src/utf8.rs | major | REQ-TERMINAL-1; REQ-TERMINAL-2 | the UTF-8 decoder every byte passes; a fault garbles what is shown |
 | crates/atomos-terminal-text/ | major | REQ-OUT-1; REQ-OUT-2; REQ-OUT-3 | shows another's text on a terminal escaped, and measures its columns |
 | crates/atomos-terminal-text/src/columns/ | major | REQ-OUT-3 | the columns of a character by the one width table; an error misaligns what is drawn, visibly |
+| crates/atomos-terminal-text/src/grapheme/ | major | REQ-OUT-4; REQ-OUT-6 | where a grapheme cluster begins, by the one table of the database; an error splits or joins what a terminal draws as one character |
 | crates/atomos-terminal-text/src/foreign.rs | critical | REQ-OUT-1; REQ-OUT-2 | the one classification and escape of another's text; a character let through raw drives the terminal: moves the cursor, rewrites the screen, sets the title |
 | crates/atomos-terminal-text/src/lib.rs | critical | REQ-OUT-1 | declares the crate's surface, the escape among it; an item that escapes less drives the terminal |
 | crates/atomos-test-world/ | major | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md); [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md) | the world file `atomos test` hands the prober; a misread fails a test visibly |

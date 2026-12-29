@@ -82,6 +82,7 @@ fn test_kinds(root: &Path) {
             "atomos-cli",
             "atomos-epoch",
             "atomos-hardware",
+            "atomos-terminal-emulator",
             "atomos-wayland",
         ]
         .map(|name| {
@@ -113,11 +114,11 @@ pub(crate) fn workspace(root: &Path) {
         ("deny.toml", &deny()),
         (
             "CONTRIBUTING.md",
-            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
+            "# Contributing\n\n## §5 Workspace\n\n| Crate | Responsibility |\n| --- | --- |\n| `atomos-alpha` | The library. |\n| `atomos-cli` | The program. |\n| `atomos-epoch` | The epochs. |\n| `atomos-hardware` | The processor's level. |\n| `atomos-secret` | The secrets. |\n| `atomos-terminal-emulator` | The terminal's emulator. |\n| `atomos-wayland` | The protocol. |\n| `atomos-xtask` | The tasks. |\n\n## §6 Next\n\n## §7a The test strategy\n\n| Technique | 29119-4 | Its coverage items |\n| --- | --- | --- |\n| `partition` | 5.2.1 | every class |\n\n| Key | Quality | Its requirements state |\n| --- | --- | --- |\n| `functional` | functional suitability: completeness, correctness | behaviour |\n",
         ),
         (
             "Cargo.toml",
-            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
+            "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-cli\", \"crates/atomos-epoch\", \"crates/atomos-hardware\", \"crates/atomos-secret\", \"crates/atomos-terminal-emulator\", \"crates/atomos-wayland\", \"crates/atomos-xtask\"]\n\n[workspace.package]\nedition = \"2024\"\nlicense = \"Apache-2.0\"\npublish = false\nversion = \"0.1.0\"\n",
         ),
         (
             "crates/atomos-alpha/Cargo.toml",
@@ -184,7 +185,7 @@ pub(crate) fn workspace(root: &Path) {
             "# The fixture's crates, none depending on another.\n# kind: data\n\
              # columns:\tcrate\t[links:]\twhy\natomos-alpha\ta leaf\natomos-cli\ta leaf\n\
              atomos-epoch\ta leaf\natomos-hardware\ta leaf\natomos-secret\ta leaf\n\
-             atomos-wayland\ta leaf\natomos-xtask\ta leaf\n",
+             atomos-terminal-emulator\ta leaf\natomos-wayland\ta leaf\natomos-xtask\ta leaf\n",
         ),
         // No crate links the program's library (\u{a7}5d rule 4): the list of
         // older edges, its header alone.
@@ -199,6 +200,7 @@ pub(crate) fn workspace(root: &Path) {
         std::fs::write(path, text).expect("written");
     }
     hardware(root);
+    emulator(root);
     test_kinds(root);
     locked(root);
     features(root);
@@ -228,6 +230,44 @@ fn hardware(root: &Path) {
         (
             "crates/atomos-hardware/src/level.rs",
             crate::conformant_fixture::LEVEL.to_owned(),
+        ),
+    ] {
+        let path = root.join(path);
+        std::fs::create_dir_all(path.parent().expect("a file in a directory")).expect("made");
+        std::fs::write(path, text).expect("written");
+    }
+}
+
+/// The crate under GPL-3.0-or-later in the workspace at `root`, in a place
+/// of the desktop that may be (decision 0103): the terminal emulator, whose
+/// generated table of colour names the tree holds and which carries its
+/// licence (C-TERMINAL-1, C-LICENCE-2), with what the deps stage asks of a
+/// port -- its `ATTRIBUTION.md` and the licence's text in `LICENSES/`
+/// (\u{a7}11).
+fn emulator(root: &Path) {
+    let manifest = member(
+        "atomos-terminal-emulator",
+        "desktop/libraries",
+        "The terminal's emulator.",
+        "",
+    )
+    .replace("license.workspace = true", "license = \"GPL-3.0-or-later\"");
+    for (path, text) in [
+        (
+            "crates/atomos-terminal-emulator/Cargo.toml",
+            manifest.as_str(),
+        ),
+        (
+            "crates/atomos-terminal-emulator/src/lib.rs",
+            "// SPDX-License-Identifier: GPL-3.0-or-later\n\n//! The terminal's emulator.\n//!\n//! ```\n//! assert_eq!(1 + 1, 2);\n//! ```\n\n#![forbid(unsafe_code)]\n",
+        ),
+        (
+            "crates/atomos-terminal-emulator/ATTRIBUTION.md",
+            "# Attribution\n\nThe fixture's emulator ports VTE.\n",
+        ),
+        (
+            "LICENSES/GPL-3.0-or-later.txt",
+            "The GNU General Public License, version 3: the fixture's stand-in.\n",
         ),
     ] {
         let path = root.join(path);

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The Unicode Character Database's files the width table is generated
-//! from are Unicode's: every file of the directory recorded in
-//! `data/character-database/sources.tsv`, of the version the table says it
-//! is generated from, and held to the SHA-256 recorded for it as held.
+//! The Unicode Character Database's files the width table and the table of
+//! grapheme clusters are generated from, and the test data of grapheme
+//! clusters, are Unicode's: every file of the directory recorded in
+//! `data/character-database/sources.tsv`, of the version the tables say
+//! they are generated from, and held to the SHA-256 recorded for it as
+//! held.
 //! Each but `emoji-data.txt` is held byte for byte as published -- its
 //! published digest its held one, which proves it offline; `emoji-data.txt`
 //! is what `cargo xtask unicode` made of the published file after checking
@@ -84,7 +86,7 @@ fn every_file_of_the_database_is_unicode_s_by_its_digest() {
         present, named,
         "every file of the database recorded, and no other"
     );
-    assert_eq!(named.len(), 5);
+    assert_eq!(named.len(), 7);
 }
 
 /// Verifies: REQ-OUT-3, REQ-OUT-4. Technique: specification-based (one
