@@ -1,0 +1,79 @@
+[package]
+name = "atomos-aosh"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell, aosh: fish 4.10.0 adopted under a name of its own -- the language's parser and executor, job control, the line editor, history, completion and the builtins -- a program of its own under GPL-2.0-only that links nothing of atomos (D-20261223-0301, D-20261223-0532)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+[[bin]]
+name = "aosh"
+path = "src/bin/aosh.rs"
+
+[dependencies]
+# Assertions on a value's shape, as fish writes them.
+assert_matches = { workspace = true }
+# Its colours.
+atomos-aosh-color = { workspace = true }
+# The language's escapes and the process-wide flags.
+atomos-aosh-common = { workspace = true }
+# A character's width and comparison without case.
+atomos-aosh-fallback = { workspace = true }
+# The language's feature flags.
+atomos-aosh-feature-flags = { workspace = true }
+# Regular expressions.
+atomos-aosh-pcre2 = { workspace = true }
+# Formatting by a printf format.
+atomos-aosh-printf = { workspace = true }
+# Temporary files.
+atomos-aosh-tempfile = { workspace = true }
+# Small helpers.
+atomos-aosh-util = { workspace = true }
+# Operations on wide strings.
+atomos-aosh-wcstringutil = { workspace = true }
+# Its builtins' options.
+atomos-aosh-wgetopt = { workspace = true }
+# Its text.
+atomos-aosh-widestring = { workspace = true }
+# Iterator adapters fish uses.
+itertools = { workspace = true }
+# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+libc = { workspace = true }
+# The autoloader's and the history's caches.
+lru = { workspace = true }
+# Declarative macros used as attributes.
+macro_rules_attribute = { workspace = true }
+# Safe calls into the C library (MIT).
+nix = { workspace = true }
+# Numeric conversions.
+num-traits = { workspace = true }
+# Values made once.
+once_cell = { workspace = true }
+# The random numbers of `random` and of temporary names.
+rand = { workspace = true }
+# Enumerations' names.
+strum_macros = { workspace = true }
+# The terminal's colour answers read.
+xterm-color = { workspace = true }
+
+[dev-dependencies]
+# Tests that share the process's state run one at a time.
+serial_test = { workspace = true }
+
+[lints]
+workspace = true

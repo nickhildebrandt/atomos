@@ -333,6 +333,19 @@ atomos-example-operation	How each example that builds only with an administrator
 atomos-monotonic	The one monotonic clock a wait is counted on (§5d rule 28): the time it reads and the pauses it takes through one seam, which a test moves by the pauses alone. A leaf, on the standard library.
 atomos-roadmap	The workspace's one reader of the roadmap (REQ-CI-6096), for the repository's rules and the manual's build alike: a leaf on jiff alone, the calendar a row's mark's day is held to, so that every reader of the roadmap can afford it.
 atomos-cyclonedx-form	links: atomos-json	CycloneDX's JSON form, once, and its one writer (D-20261226-2153, roadmap M4.242): a leaf on serde and atomos-json, the one JSON, which the engine and the hardware write their bills in and the one reader of CycloneDX reads a document into (decision 0281).
+atomos-aosh	links: atomos-aosh-color atomos-aosh-common atomos-aosh-fallback atomos-aosh-feature-flags atomos-aosh-pcre2 atomos-aosh-printf atomos-aosh-tempfile atomos-aosh-util atomos-aosh-wcstringutil atomos-aosh-wgetopt atomos-aosh-widestring	The atomos Shell, aosh, adopted from fish 4.10.0 under GPL-2.0-only (D-20261223-0532): it links its own parts and nothing else of atomos, so that no crate of atomos is conveyed under its licence and it under none of theirs.
+atomos-aosh-color	links: atomos-aosh-common atomos-aosh-widestring	The Shell's colours, a part of it: only the Shell's own parts.
+atomos-aosh-common	links: atomos-aosh-feature-flags atomos-aosh-widestring	What the Shell's parts share: only the Shell's own parts.
+atomos-aosh-fallback	links: atomos-aosh-widecharwidth atomos-aosh-widestring	The Shell's widths and comparisons where the C library's are wrong for it: only the Shell's own parts.
+atomos-aosh-feature-flags	links: atomos-aosh-widestring	The Shell's feature flags: only the Shell's own text.
+atomos-aosh-pcre2	The Shell's regular expressions over the base line's libpcre2-32, linked dynamically: a leaf of the Shell's.
+atomos-aosh-printf	The Shell's printf formatting: a leaf of the Shell's.
+atomos-aosh-tempfile	The Shell's temporary files: a leaf of the Shell's.
+atomos-aosh-util	links: atomos-aosh-widestring	The Shell's small helpers: only the Shell's own text.
+atomos-aosh-wcstringutil	links: atomos-aosh-fallback atomos-aosh-widestring	The Shell's operations on its wide strings: only the Shell's own parts.
+atomos-aosh-wgetopt	links: atomos-aosh-widestring	The Shell's reader of its builtins' options: only the Shell's own text.
+atomos-aosh-widecharwidth	The Shell's table of character widths: a leaf of the Shell's.
+atomos-aosh-widestring	The Shell's text: a leaf every part of the Shell reaches.
 atomos-clubcard	The clubcard query adopted from Mozilla under the MPL-2.0 (decision 0415): a leaf, of the standard library alone, so that the files the Mozilla Public License covers are a crate of their own beneath atomos's own reader.
 atomos-port-access	Port-based network access control as a router's port authenticates (decision 0433): EAPOL's PDUs and EAP's headers read once, and the authenticator of a port as a state machine that decides and does nothing -- no input or output, no clock, no cryptography and no RADIUS of its own: a leaf.
 atomos-revocation	links: atomos-clubcard	The one reader of the machine's revocation list and the register's standing (decision 0415): pure, above the adopted clubcard query alone, so that the check in atomos-cryptography's TLS, the browser's engine host and every issuer and RADIUS ask one reader that does no input or output and computes no hash.

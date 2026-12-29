@@ -1150,6 +1150,11 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "C-ORIGIN-1",
+        "a line naming a file beside src/ the crate does not have",
+        "names share/gone.p, which is no file of crates/atomos-a",
+    ),
+    (
+        "C-ORIGIN-1",
         "a file below a directory of upstream's bytes changed by one byte",
         "is upstream's bytes by the digest",
     ),

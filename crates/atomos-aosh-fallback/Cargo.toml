@@ -1,0 +1,31 @@
+[package]
+name = "atomos-aosh-fallback"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's own answers where the C library's are wrong for it: a character's width with the emoji and ambiguous widths a person sets, and comparison without case (adopted from fish)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+[dependencies]
+# The width table.
+atomos-aosh-widecharwidth = { workspace = true }
+# Its text.
+atomos-aosh-widestring = { workspace = true }
+
+[lints]
+workspace = true
