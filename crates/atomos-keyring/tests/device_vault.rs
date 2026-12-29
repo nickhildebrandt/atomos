@@ -113,6 +113,8 @@ fn processes(at: &Path, unit: Option<&str>) -> PathBuf {
 /// run of it share an abstract name, which is the network namespace's.
 fn random_part() -> String {
     static COUNT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+    // Ordering: Relaxed -- a sequence that makes names unique, whose
+    // own value is all that is read; no other data is published through it.
     let count = COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     format!("{:08x}{count:08x}", std::process::id())
 }

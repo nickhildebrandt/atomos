@@ -86,6 +86,8 @@ impl Inner {
         (task, lock): (&Task, &Arc<Lock>),
     ) -> Outcome {
         let wanted = &task.wanted;
+        // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the transfer
+        // returns and reads nothing the setter wrote before the state mutex is taken.
         if task.superseded.load(Ordering::Relaxed) {
             return Outcome::Stopped;
         }
@@ -286,6 +288,9 @@ impl Inner {
         let begun = Instant::now();
         let mut shared = paced.shared;
         loop {
+            // Ordering: Relaxed -- a stop flag that is only polled; on seeing it the
+            // transfer returns and reads nothing the setter wrote before the state
+            // mutex is taken.
             if task.superseded.load(Ordering::Relaxed) {
                 return Err(Outcome::Stopped);
             }

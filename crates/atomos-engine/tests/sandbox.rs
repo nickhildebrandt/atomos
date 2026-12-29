@@ -1634,6 +1634,8 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
             ]],
             &path_only(),
         );
+        // Ordering: Release -- pairs with the watcher's Acquire load: the run has ended once the
+        // watcher sees it, and the join below orders the rest.
         running.store(false, std::sync::atomic::Ordering::Release);
         let watched = watching.join();
         // How the run ended says most, then why the watcher failed, if it did.
@@ -1676,6 +1678,8 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         }
         (parts, program)
     };
+    // Ordering: Acquire -- pairs with the Release store as the run ends: seen, the run's work is
+    // over and the watcher stops looking.
     while running.load(std::sync::atomic::Ordering::Acquire) {
         if let (_, Some(program)) = read(processes()) {
             match atomos_syscall::fs::open(

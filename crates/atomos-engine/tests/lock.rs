@@ -623,6 +623,8 @@ fn mid_import(
 ) -> impl Fn(&str) -> Result<Vec<u8>, upstream::Unfetched> + Sync + '_ {
     let fetch = mirror_and_snapshot(MOVED_ON, LOCKED);
     move |url: &str| {
+        // Ordering: Relaxed -- a count whose own value is all that is read; no other data is
+        // published through it.
         if url.starts_with("https://snapshot.debian.org/archive/debian-security/")
             && url.ends_with("/dists/trixie-security/InRelease")
             && asked.fetch_add(1, Ordering::Relaxed) < unserved
@@ -640,6 +642,8 @@ fn a_lock_list_s_state_snapshot_debian_org_serves_after_a_while_is_waited_for() 
     let (heard, origin, _) =
         heard_waiting(&locking, &mid_import(3, &asked), Timeout::Start.duration())
             .expect("served after three waits");
+    // Ordering: Relaxed -- the count is read once the calls that made it have returned; no
+    // other data is published through it.
     assert_eq!(
         asked.load(Ordering::Relaxed),
         4,
@@ -661,6 +665,8 @@ fn a_lock_list_s_state_snapshot_debian_org_never_serves_is_refused_after_the_wai
     .expect_err("never served");
     // 1, 2, 4, 8 ms and the 15 left of the 30: six questions at most -- a
     // busy machine sleeps longer than asked, and asks fewer.
+    // Ordering: Relaxed -- the count is read once the calls that made it have returned; no other
+    // data is published through it.
     assert!(
         (2..=6).contains(&asked.load(Ordering::Relaxed)),
         "{asked:?}"
