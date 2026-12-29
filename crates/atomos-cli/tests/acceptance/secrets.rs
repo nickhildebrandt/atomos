@@ -1,20 +1,25 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A desktop session's secrets (decision 0242): `ada`, logged in, keeps a
-//! secret with libsecret's `secret-tool` -- what every app of hers keeps
-//! its secrets through -- and reads it back, while a capture of her
-//! session bus records everything on it. The secret is nowhere in the
-//! capture, and the attribute it is found by is there: the control that
-//! the capture saw the traffic. The store on disk does not hold it
-//! either; the journal says who read and kept it, told by the cgroup of
-//! its process; and `plain`, asked for on the bus, is refused. The
-//! service holds it in secret memory, none of its memory leaves it for a
-//! swap device or a core dump, and the machine offers no hibernation.
+//! secret with `secret-tool`, the command-line client of libsecret -- the
+//! library an app keeps its secrets through -- and reads it back, while a
+//! capture of her session bus records everything on it. The secret is
+//! nowhere in the capture, and the attribute it is found by is there: the
+//! control that the capture saw the traffic. The store on disk does not
+//! hold it either; the journal says who read and kept it, told by the
+//! cgroup of its process; and `plain`, asked for on the bus, is refused.
+//! The service holds it in secret memory, none of its memory leaves it for
+//! a swap device or a core dump, and the machine offers no hibernation.
+//!
+//! `secret-tool` is the test's oracle, laid on the test's machine alone
+//! ([`CLIENT`]): the desktop lays no command-line client of the secrets.
 
 #![expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
+
+use std::path::Path;
 
 use atomos_journal::message::secret_service::{
     COLLECTION, CONNECTION, LABEL as LABEL_FIELD, PROGRAM, SECRET_SERVICE_SECRET_GIVEN,
@@ -22,9 +27,22 @@ use atomos_journal::message::secret_service::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use super::alarms::Desktop;
+use super::alarms::{Desktop, a_desktop_with};
+use super::desktop::its_hardware;
 use super::entries;
 use crate::common::value_of;
+
+/// What the test adds to the desktop's configuration: libsecret's
+/// command-line client, which speaks the Secret Service API on the
+/// session bus as every app linking libsecret does -- the test's client,
+/// never the product's.
+const CLIENT: &str = "packages: [libsecret-tools]\n";
+
+/// A desktop to log in to ([`super::alarms::a_desktop_to_log_in_to`]), with
+/// [`CLIENT`] laid on it.
+pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
+    a_desktop_with(at, "", CLIENT, |network| its_hardware(at, network), &[]).0
+}
 
 /// The secret: no other message of the machine carries it.
 const SECRET: &str = "qemu-secret-4f1c9a27d03b";
