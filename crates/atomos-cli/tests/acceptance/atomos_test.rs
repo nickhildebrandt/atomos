@@ -14,6 +14,7 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_provider_simulator::{Concentrator, Proof};
+use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, nothing_failed_to_start, reported, tail};
@@ -847,13 +848,14 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// should, as the same machine booted to hold them does: every claim it
 /// makes about itself but those `not_built` excuses, each with its reason
 /// ([`every_claim_it_makes_about_itself`]), and nothing failed to start
-/// ([`nothing_failed_to_start`]) -- a claim that failed there is one no
+/// ([`nothing_failed_to_start`], its stops read from the journal
+/// `machine` handed out) -- a claim that failed there is one no
 /// breaker is asked of, and a unit that failed takes what hangs on it out
 /// of the run unseen. Then that it said so of each, and as it should: none
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why.
-pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
-    broke_as_it_should_on(said, not_built, &[]);
+pub(crate) fn broke_as_it_should(said: &str, machine: &Machine, not_built: &[(&str, &str)]) {
+    broke_as_it_should_on(said, machine, not_built, &[]);
 }
 
 /// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
@@ -862,6 +864,7 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
 /// and every other claim broke.
 pub(crate) fn broke_as_it_should_on(
     said: &str,
+    machine: &Machine,
     not_built: &[(&str, &str)],
     unbreakable: &[(&str, &str)],
 ) {
@@ -872,7 +875,7 @@ pub(crate) fn broke_as_it_should_on(
         .and_then(|at| said[at..].find('\n').map(|end| &said[..at + end]))
         .unwrap_or_else(|| panic!("the daemon did not report before it broke:\n{}", tail(said)));
     every_claim_it_makes_about_itself(holding, not_built, 20);
-    nothing_failed_to_start(holding);
+    nothing_failed_to_start(holding, machine);
     // Once each: the journal says on the console again what the daemon said.
     let lines: Vec<&str> = reported(said)
         .into_iter()

@@ -264,7 +264,7 @@ fn a_desktop_session_s_power_service_answers_on_systemd_s_socket_and_is_started_
     answered_stopped_and_started_again(&|script| seated.as_root(script), &|script| {
         seated.as_ada(script)
     });
-    nothing_failed_to_start(&plain(&seated.machine.said()));
+    nothing_failed_to_start(&plain(&seated.machine.said()), &seated.machine);
 }
 
 #[test]
@@ -311,7 +311,7 @@ fn a_kiosk_s_power_service_answers_on_systemd_s_socket_and_says_the_machine_s_de
         ),
         "{answered}"
     );
-    nothing_failed_to_start(&plain(&kiosk.machine.said()));
+    nothing_failed_to_start(&plain(&kiosk.machine.said()), &kiosk.machine);
 }
 
 /// Requirement: the coordinator's ruling of 2026-12-26 on the power red --

@@ -47,6 +47,15 @@ file systemd is pointed at.
 `/etc/vconsole.conf` is a relative link, `default/keyboard` — byte for byte what
 Debian's own `tmpfiles` rule writes, so the two agree and nothing has to win.
 
+console-setup's two units, `keyboard-setup.service` and
+`console-setup.service`, start early and without systemd's default
+dependencies, so nothing stopped them as the machine stopped: a reboot in a
+first start made the console's start, queued before the stop, with the
+machine half stopped, and its font refused (docs/boot/testd.md, "Its
+stops"). Each gets the pair an early unit of atomos's own has, `Conflicts=`
+and `Before=shutdown.target`, in a drop-in of this module's,
+`15-atomos-stopped.conf`: the stop cancels a start still to come.
+
 The desktop reads the same file and adds one option of its own, a compose key:
 `compose:menu`, the Menu key, so that `Menu a e` types the ligature ae next to
 the layout's own dead keys — or `compose:rctrl`, right Ctrl, where the
@@ -151,6 +160,7 @@ vanished. A build in which a package replaces a file a module wrote now
 | `system:keyboard/file` | L1 | `/etc/default/keyboard` contains `XKBLAYOUT="<layout>"` | That the file says it, in the format `console-setup` reads |
 | `system:keyboard/console` | L1 | the same file contains the line `KEYMAP=<first layout>` | That systemd's spelling is there too, naming one keymap |
 | `system:keyboard/live` | L3 | The map the kernel is holding (`dumpkeys --keys-only --numeric`) against the keymap console-setup compiled from the layout when the image was built (the one `/etc/console-setup/cached_*.kmap.gz`), compared on every key that produces a character | The console types with this layout. True whichever service applied it, and false when nothing did — which is the state the image was in until somebody looked |
+| `system:keyboard/stopped_with_the_machine/keyboard-setup.service`, `/console-setup.service` | L1 | The unit's `/etc/systemd/system/<unit>.d/15-atomos-stopped.conf` says `Conflicts=` and `Before=shutdown.target` | The machine's stop stops it: a start of it still queued as the stop begins is cancelled. That systemd holds to it, every acceptance test's judgement of the machine's stops shows ([its stops](../boot/testd.md#its-stops)) |
 | `system:keyboard/compiled_once` | L3 | No file `cached_*` in `/etc/console-setup` is younger than the image's time stamps, which are all 0, and the keyboard's cache is there. Broken by touching the cache, as a compile at boot rewrites it | No boot compiles the keymap: `ckbcomp` is Perl, which a finished image does not carry (Q-402) |
 
 The module's own tests (`crates/atomos-modules/tests/settings.rs`) are L1: the

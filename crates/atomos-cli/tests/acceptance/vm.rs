@@ -332,6 +332,7 @@ pub(crate) fn broken_again(
     // As its holding boot is held: every claim, every unit.
     broke_as_it_should_on(
         &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
+        &machine,
         untrue,
         unbreakable,
     );

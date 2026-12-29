@@ -2256,46 +2256,141 @@ nothing of it.
 
 A machine whose harness gives it the port `de.ts13.atomos.journal` -- every
 machine `atomos test` and the acceptance tests' harness start -- hands its
-journal out on it as journald writes it: the test's layer carries a udev
-rule that, as the port appears, starts `atomos-test-journal.service`,
-which runs
+journal out on it as journald takes it. The test's layer carries a drop-in
+of journald's,
 
 ```
-journalctl --boot --follow --no-tail --output=export
+[Journal]
+ForwardToSocket=/run/atomos-test-journal.socket
 ```
 
-with the port, `/dev/virtio-ports/de.ts13.atomos.journal`, as its standard
-output: the boot's every entry from its first, in journald's export
-format -- every field of every entry, the ones the console's forwarded
-lines leave out (`_PID`, `_SYSTEMD_UNIT`, `JOB_ID`, a message's
-priority below `info`) -- and each entry after it as it is written, until
-the machine shuts down. Outside, QEMU appends what arrives to a file of
-the machine's own, `journal.export` in its workspace (the harness's) or
+by which journald hands every entry it takes, as it takes it, in its
+export format -- every field of every entry, the ones the console's
+forwarded lines leave out (`_PID`, `_SYSTEMD_UNIT`, `JOB_ID`, a message's
+priority below `info`), the fields journald adds of the process and the
+boot, and last each entry's time and its time since the boot, an empty line
+after them -- to the socket of `atomos-test-journal.socket`; and a udev rule
+that, as the port appears, starts that socket, bound to the port's device,
+root's alone. An instance of `atomos-test-journal@.service` takes journald's
+connection as its standard input and copies it onto the port,
+`/dev/virtio-ports/de.ts13.atomos.journal`, its standard output, byte for
+byte (`cat`). Outside, QEMU appends what arrives to a file of the machine's
+own, `journal.export` in its workspace (the harness's) or
 `<machine>.journal.export` beside its console (`atomos test`'s), from its
 every start: the file holds what the machine wrote up to the moment it,
 QEMU or the test stopped, however that was -- a machine that hung, a test
-that panicked, a run that was stopped or lost its machine. Nobody reads
-it while the machine runs, and the machine never waits for it: a port
-whose end is a file is always taken from.
+that panicked, a run that was stopped or lost its machine. Nobody reads it
+while the machine runs; a port whose end is a file is always taken from.
 
-It begins once the port is there and the journal is readable by its
-group -- after systemd's temporary files gave the journal's directories to
-`systemd-journal` and journald moved the journal to where it stays; before
-that `journalctl`, as anyone but root, opens no file -- and before the
-daemon's own unit. It hands out the boot's every entry from its first all
-the same, so a boot that hangs after its file systems are mounted has
-written what it said until then; one that hangs before says it on its
-console alone. It ends as the test's slice is stopped while the machine
-shuts down, after the daemon, whose last lines it hands out too. It runs
-as a user of its own in the journal's group, its `/tmp` a file system of
-its own that waits for no mount (`PrivateTmp=disconnected`), in the test's
-slice, without capabilities or a network, and a shipped image carries
-neither the rule nor the unit. A machine without the port starts nothing:
-nothing wants the unit but the port's device.
+journald forwards an entry only where it can connect, and never waits for a
+socket that is not there: a boot's entries are handed out from the moment
+the socket listens, after udev has given the port its name -- what came
+before is on the console alone. journald holds nothing open on a file
+system for it, and neither the socket, the copier nor the test's slices --
+`atomos.slice` and `atomos-test.slice`, laid without systemd's default
+dependencies -- are stopped by a stop of the machine: the hand-over runs
+until the stop's last unit has ended, the unmounts and the target the stop
+ends in included, as it does through a start in which the journal never
+reaches a file system of its own, the first start of a machine whose
+journal is kept on its pool. Setup's stand-in, whose reboot ends a first
+start, waits for the socket to listen. The copier runs as root without
+capabilities or a network, in a PID namespace of its own, and named
+`@atomos-test-journal`: systemd-shutdown, which ends every process left at
+the machine's last moment, spares a process of root's whose name begins
+with `@` (systemd's "Storage Daemons for the Root File System"), so the
+copier copies on while journald -- which drains what it was given before it
+ends -- writes, until journald closes the connection or the machine ends;
+ended with the rest, it lost the stop's last entries. Its `/tmp` is a file
+system of its own that waits for no mount (`PrivateTmp=disconnected`), in
+the test's slice, out of the out-of-memory killer's reach -- journald waits
+for the connection it writes to --, and a shipped image carries neither the
+drop-in, the rule, the socket nor the unit. The socket is bound to the
+port's device: a machine without the port listens on nothing, and no
+target's link wants the socket -- the rule starts it, and Setup's stand-in
+asks for it by a `Wants=` of its own, whose start there would wait for the
+device as long as systemd waits for one; every machine a test image runs on
+is given the port.
+
+Every stop of the machine is judged from it as a start is from the
+console ([its stops](#its-stops)).
 
 A test that fails keeps every machine's journal in its record, every
 secret withheld ([the CI's](../ci.md#where-a-qemu-tests-time-went)); a
 test that passes keeps none.
+
+### Its stops
+
+A machine's stop is judged as its start is, from the journal it handed
+out (`atomos_testkit::stops`), by the identities systemd gives its own
+messages (`MESSAGE_ID`) and the job each names (`JOB_ID`, `JOB_TYPE`,
+`JOB_RESULT`), never by their words. systemd stops a machine by one
+transaction, anchored on the start of the target the stop ends in --
+`reboot.target`, `poweroff.target`, `halt.target`, `kexec.target` or
+`soft-reboot.target` --, which it says it reached once the stop's last
+unit has ended: a boot whose journal holds that is a boot that stopped,
+there its stop ends -- what a soft reboot starts after it, in the same
+boot, is a start of its own, whose stop is the next --, and every job
+numbered from the anchor's on is the stop's transaction's or made while it
+ran; a start made in the stop by such a job is not judged, its number not
+telling the stop's own from one asked of it. journald's last entries may still never reach the port -- the
+machine may end before the copier wrote them --, so a boot that reached
+`final.target`, which only
+a stop reaches, stopped all the same: its stop is judged up to its last
+entry handed over, anchored on the lowest job of the chain its final
+target requires (its service, `shutdown.target`, `umount.target`,
+`final.target`), which the transaction numbers first. After the stop's
+first entry, nothing may fail -- no unit
+enter its failed state (`SD_MESSAGE_UNIT_FAILURE_RESULT`), no job end
+otherwise than done, cancelled or skipped -- and no start queued before
+the stop be made in it (a start job numbered below the anchor,
+`SD_MESSAGE_UNIT_STARTING` or `SD_MESSAGE_UNIT_STARTED`): the stop's
+transaction cancels every start of a unit that conflicts with it, and one
+it did not cancel runs with the machine half stopped, as the pool's import
+once ran after the ESP was unmounted. A unit of the early boot that a
+package lays without systemd's default dependencies is stopped with the
+machine by a drop-in of the module that owns it, `Conflicts=` and
+`Before=shutdown.target` as atomos's own early units have them
+(`15-atomos-stopped.conf`; the hardening module's for
+`systemd-bootctl.socket` and `systemd-sysext.socket`, the keyboard
+module's for `console-setup.service` and `keyboard-setup.service`), so
+that a stop cancels its start where it is still to come.
+
+What the stop cut short is said apart by its unit, on the test's own
+output, and is no finding. It is a unit a job of the stop stops, and
+either its own signal ended a process of it -- `SIGTERM`, or `SIGKILL`, as
+the process's exit says (`SD_MESSAGE_UNIT_PROCESS_EXIT`) -- and it failed
+with the result `signal` (a oneshot's start under way, or a unit of root's
+in a PID namespace of its own), or its start was under way as the stop
+began and its stop job failed (a mount still mounting). Such a unit stands
+as failed, never as a success, and its next start does its work again
+(measurement 0358). These are named by that rule, not by each claim: a
+claim says what a machine holds while it runs, and a stop's failures are
+systemd's, of whichever unit the stop came upon (the coordinator's
+ruling, 2026-12-29). A unit cut short in its start is said with the time
+its start had been under way, from its job's start to its failure by
+journald's times since the boot, so that a slow one of atomos's own is
+seen -- every such unit, whatever its name, a pool's dataset's mount among
+them; no verdict is made on it.
+
+A stop is judged only where it was read whole: the hand-over's own start,
+or its copier's, a job older than the stop, said before any entry of the
+stop's. The acceptance tests' `nothing_failed_to_start` holds every stop
+the journal holds up to then to this, and the machine's own part of the
+journal -- from where the workspace's file ended as it started -- to hold
+at least as many stops as its console shows ended (the kernel's
+`reboot: Restarting system`, `reboot: Power down`, `reboot: System
+halted`; `atomos_testkit::stops::every_stop_handed_over`): a journal cut
+before a start's end is said cut, never judged as one in which nothing
+went wrong. Its last start alone is read where a test reads the journal
+of a machine still running, which its own part holds after every stop its
+console shows ended (`atomos_testkit::stops::last_start`). A test that powers its machine off at its end judges that last
+stop once the machine has stopped (`powered_off_and_judged`,
+`powered_off_at_once`), unless the machine also restarted by no stop of
+systemd's -- `atomos-init`'s, of a version on trial that failed --, whose
+console then shows more stops than any journal holds. The journal judged is the workspace's: QEMU appends
+every machine started in it to the one file, so the stops of a machine
+whose own were not judged are judged with the next machine's of its
+workspace; each machine's own part alone is counted against its console.
 
 ### What its sockets are
 After each summary -- of a round, and of the breaking run -- the daemon says
