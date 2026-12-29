@@ -1,6 +1,6 @@
 # 0222 -- Input methods: text-input-v3, input-method-v2 and virtual-keyboard-v1 in the compositor, fcitx5 the input method
 
-**Date:** 2026-12-21 · **Status:** accepted (the owner's yes to input methods
+**Date:** 2026-12-21 · **Status:** amended; accepted (the owner's yes to input methods
 of 2026-12-18; roadmap M22.14) · **Paragraphs:** §3, §5, §7 · **Settled:**
 DQ-16 by [Q-616](../QUESTIONS.md) -- fcitx5, after a spike of its Wayland
 front end, which this record holds -- and the coordinator's word of
@@ -10,7 +10,72 @@ voice decisions of 2026-12-22, about 05:45): the compose key is Menu with
 right Ctrl where the keyboards have no Menu key; the virtual keyboard types
 only into the field the input method serves; one role mechanism for the
 shell's components and the input method; the supervisor clause widened to
-the input method (CONTRIBUTING §15.16)
+the input method (CONTRIBUTING §15.16) · **Amended by:** the owner's
+decisions of 2026-12-26 (D-20261226-1638: the user interface library's
+design and plan approved, text-input version 2 among them), carried on
+2026-12-27 by block uitextinput2 (roadmap M22.490): text-input-v3 served at
+version 2, what the input method's protocol cannot carry kept in the
+compositor, and the input method's popups told where the field's cursor is
+
+> **Amended 2026-12-27** (block uitextinput2, roadmap M22.490; the owner's
+> approval of the user interface library's design and plan, D-20261226-1638,
+> which [decision 0393](0393-atomos-s-own-user-interface-library-replaces-gtk-libadwaita-and-glib.md)
+> records, its design §2.3 serving text-input version 2): **the compositor
+> serves text-input-v3 at version 2.** Of this record's two reasons for
+> version 1, the first -- "GTK 4 speaks version 1" -- ended with the
+> library, whose text field speaks version 2 for the input panel and for
+> actions such as submit; a client that binds version 1, GTK 4 among them,
+> is served as before, and version 2's requests on its text input are the
+> protocol backend's error. The second stands, and decides what version 2
+> does here: input-method-v2 can deliver none of version 2's additions to
+> an input method, nor take them from one, so each is kept in the
+> compositor:
+>
+> - **The actions a field offers** (`set_available_actions`) are checked
+>   -- a whole number of actions, each named by version 2, none of them
+>   `none` and none twice, else the protocol's `invalid_action` -- and not
+>   kept, as nothing reads them yet. No `action` event is sent: only a
+>   person's input panel could perform one.
+> - **The input panel's show and hide** are hints the protocol lets a
+>   compositor pass over, and are: there is no input panel (roadmap M22.13;
+>   the on-screen keyboard is the owner's open question). Its carrier keeps
+>   them, and the actions, with the panel that reads them.
+> - **The cursor rectangle takes version 2's two steps:** a text input's
+>   `commit` holds it aside, and the next commit of the focused surface
+>   applies it, so that the popup moves in the frame the text does; a
+>   committed enable or disable, and a move of the focus, drop it. A field
+>   of version 1 applies it at its `commit`, as before.
+> - **No language and no preedit hint is sent:** input-method-v2's preedit
+>   carries a cursor and no style, it names no language, and a keyboard's
+>   layout is not the language typed. A client shows a preedit without
+>   hints in the plain style, as the protocol says.
+> - **The content hints version 2 adds** (`on_screen_input_provided`,
+>   `no_emoji`, `preedit_shown`) are kept and told to the input method
+>   with the others; a sensitive field is withheld as before, whatever its
+>   version.
+>
+> Beside it, **the input method's popups are told where the field's cursor
+> is** (`zwp_input_popup_surface_v2.text_input_rectangle`): the field's
+> cursor rectangle, exactly as its client said it in its surface's
+> coordinates, moved into the coordinates of the popup by the origin the
+> popup is placed at (`atomos_wayland::input_method::in_popup`), told at the
+> activation and whenever that area changes; a cursor rectangle of a
+> negative size is none. No popup is placed or drawn yet: that is M22.89,
+> which constrains a popup to its output and hands `in_popup` the origin
+> it places it at, so that placement and area stay one computation; until
+> then the area is told for the unconstrained origin
+> (`input_method::popup_origin`: the popup's top-left corner at the
+> cursor's bottom-left). **No input method atomos ships uses the rectangle
+> today:** fcitx5 runs without its classic interface and makes no popup.
+> The candidates are given their place by 04-inputmethodstart (M22.89 and
+> M22.90): the shell draws them through fcitx5's kimpanel, by the served
+> field's applied cursor -- the rectangle this amendment keeps, in output
+> coordinates -- which that block has the compositor hand the shell over
+> `atomos_shell_v1` (the coordinator's ruling of 2026-12-27). The popup's
+> rectangle is the protocol's answer for an input method that draws its
+> own popup. The protocol's code is generated at version 2, the pin's
+> `version` kept so that a later version 3 of the XML adds nothing
+> unserved.
 
 ## Context
 
@@ -41,7 +106,8 @@ count against it on their own merits.
 
 ## Decision
 
-**The compositor serves text-input-v3 at version 1, input-method-v2 and
+**The compositor serves text-input-v3 at version 1 (version 2 since the
+amendment of 2026-12-27, above), input-method-v2 and
 virtual-keyboard-v1, each a module of `atomos-wayland`; the input method's
 globals are seen only by the client the compositor made the input method;
 a field that is a password, a PIN or otherwise sensitive never reaches it;
@@ -49,7 +115,8 @@ and fcitx5 is the input method.**
 
 ### The protocols, and what each holds
 
-- **text-input-v3, version 1** (`atomos_wayland::text_input`). Version 2
+- **text-input-v3, version 1** (`atomos_wayland::text_input`; version 2
+  since 2026-12-27, above). Version 2
   adds actions, the language and preedit hints, which input-method-v2 has
   no way to deliver to an input method; GTK 4 speaks version 1. A
   client's state is double-buffered as the protocol says, applied on
@@ -255,10 +322,12 @@ text-input-v3 from the pinned wayland-protocols release, input-method-v2
 and virtual-keyboard-v1 from the pinned wlroots release, which carries the
 input method's protocols that no Wayland release does -- its signed
 tarball verified by the update as the Wayland projects' are, by the same
-key. text-input-v3 is pinned at **version 1**, the version served (above):
-the generator leaves out what version 2 adds, so no request the compositor
-never serves is an arm it must answer (the coordinator's decision of
-2026-12-22). No macro of this block generates protocol code.
+key. text-input-v3 is pinned at **version 1** (**version 2** since
+2026-12-27, above), the version served (above):
+the generator leaves out what a newer version adds, so no request the
+compositor never serves is an arm it must answer (the coordinator's
+decision of 2026-12-22); until 2026-12-27 that was version 2's. No macro
+of this block generates protocol code.
 
 ## What waits, by row
 
