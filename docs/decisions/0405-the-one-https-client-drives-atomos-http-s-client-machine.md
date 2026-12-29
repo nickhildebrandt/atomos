@@ -1,6 +1,6 @@
 # 0405 -- The one HTTPS client drives atomos-http's client machine; ureq and ureq-proto leave
 
-**Date:** 2026-12-27 · **Status:** accepted 2026-12-27, the implementation
+**Date:** 2026-12-27 · **Status:** amended; accepted 2026-12-27, the implementation
 details of the brief 03-httpsclient, decided by the block httpsclient
 within §4, §5a and §5d under the owner's D-20261226-1648 ("one style, one
 spelling ... Old legacy is supported no longer") · **Amends:**
@@ -8,7 +8,11 @@ spelling ... Old legacy is supported no longer") · **Amends:**
 client machine, not by a framing of its own on ureq-proto's reader) and
 [0395](0395-http-1-1-s-messages-adopted-from-ureq-proto.md) (its
 consequence "the HTTPS client still asks through `ureq`" is done) ·
-**Paragraphs:** §4, §5, §5d rules 22, 38, 45 · roadmap M4.244, M0.50
+**Paragraphs:** §4, §5, §5d rules 22, 38, 45 · roadmap M4.244, M0.50 ·
+**Amended by:** the coordinator's ruling of 2026-12-29 (block
+httpconformance, roadmap M4.284, archreview-r98 R98-9: point 7's fields
+of a content a redirect to `GET` drops, a closed list, and an empty
+`Location` as none) -- the amendment at the end
 
 ## Context
 
@@ -262,3 +266,43 @@ measured by this file.
   this base); HTTP/2 (roadmap M4.255, the brief 03-http2); the token
   address's escaping onto atomos-uri's percent coder (the brief 03-uriref,
   its item 4); fewer allocations per request (roadmap M4.256).
+
+## Amended 2026-12-29: what a redirect to `GET` drops, and an empty `Location`
+
+*By the coordinator's ruling of 2026-12-29 (block httpconformance,
+roadmap M4.284; archreview-r98 R98-9).* Point 7 said a `301`, `302` or
+`303` that makes a request a `GET` drops "the body's `Content-Type`", and
+that a `3xx` "without `Location`" is the answer. A `GET` has no content,
+so every field that describes the content it no longer carries goes, and
+a `Location` that names nothing is no `Location`.
+
+1. **A redirect that makes the request a `GET` drops every field that
+   describes its content, by a closed list** (`atomos-http-agent`'s
+   `CONTENT`, `REQ-HTTP-32`), each for its reason:
+   - `Content-Encoding`, `Content-Language` and `Content-Type`: the
+     representation's codings, language and media type (RFC 9110 sections
+     8.4, 8.5, 8.3);
+   - `Content-Length`: its length (section 8.6);
+   - `Content-Location`: the address of the representation sent (section
+     8.7);
+   - `Last-Modified`: when the representation sent last changed (section
+     8.8.2) -- these seven are the ones RFC 9110 section 15.4 item 5
+     names;
+   - `Content-Range`: the part of a representation the content is
+     (section 14.4);
+   - `Content-Digest`, `Repr-Digest`, `Digest` and `Content-MD5`: digests
+     of the content or of the representation (RFC 9530; RFC 3230, which
+     RFC 9530 obsoletes; RFC 1864, which RFC 7231 took out);
+   - `Content-Disposition`: how the content is presented and named (RFC
+     6266, RFC 7578).
+
+   A `307` or `308` keeps the method and the content, and every one of
+   them with it.
+2. **An empty `Location` is none** (`REQ-HTTP-33`): the `3xx` it came on
+   is the answer, handed to the caller as it came, whose status the
+   caller judges as no success -- no redirect is followed and nothing is
+   asked again.
+3. **Credentials unchanged** (`REQ-HTTP-35`, `REQ-HTTP-36`): `Authorization`
+   and `Cookie` are dropped on every hop, a caller's `Host` and
+   `Proxy-Authorization` on a hop to another host, a caller's `Host` not
+   restored by a later hop back to the first host.

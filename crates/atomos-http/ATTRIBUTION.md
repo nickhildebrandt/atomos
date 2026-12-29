@@ -3,7 +3,7 @@
 | Upstream | Source | Version | Follows | Licence |
 | --- | --- | --- | --- | --- |
 | h2 | crates.io | 0.4.21 | 0.4.21 | MIT |
-| ureq-proto | crates.io | 0.7.2 | 0.7.2 | MIT OR Apache-2.0 |
+| ureq-proto | crates.io | 0.7.2 | 0.7.3 | MIT OR Apache-2.0 |
 
 This crate's messages -- a client's and a server's state machines, a
 content's framing and its chunked coding -- are adopted code:
@@ -11,8 +11,12 @@ content's framing and its chunked coding -- are adopted code:
 crates.io's `ureq-proto-0.7.2.crate`, SHA-256
 `cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57`), taken
 in, restructured and held to atomos's rules, as decision 0395 records on
-the owner's decision D-20261226-1648 (roadmap M4.225). Its heads are not:
-they are read and written by the crate's own reader (decision 0336), and
+the owner's decision D-20261226-1648 (roadmap M4.225). It follows
+**0.7.3** (crates.io's `ureq-proto-0.7.3.crate` of 2026-12-26, SHA-256
+`c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704`), whose
+every change is read below, and the one commit on upstream's main after
+it, 4c4ba58 (2026-12-27). Its heads are not adopted: they are read and
+written by the crate's own reader (decision 0336), and
 ureq-proto's reader, `httparse`, is the tests' reference only. ureq-proto
 is named here as the origin only; the code is atomos's own, held to
 atomos's whole standard, and compatible with nothing upstream. Upstream is
@@ -239,6 +243,73 @@ takes nothing of are in `## Not taken`):
   (`src/ext.rs`'s `StatusExt`): `Scheme` and `Authority` are the crate's
   own, and redirects are atomos-http-agent's.
 
+### What ureq-proto 0.7.3 changed, and what atomos does with it
+
+Each change of 0.7.3 to the files followed (`ci/adopted/ureq-proto.sha256`
+keeps them at 0.7.3), by upstream's commit or issue, and the one after it:
+
+- **A chunk's size line read strictly** (074f1a9, ureq-proto issue 72): a
+  line feed alone, a carriage return without one, a `+` and white space
+  around the size refused -- on upstream's server; its client still reads
+  white space around the size, for servers that pad. The server's side
+  held already; **the client's padding departs, by decision 0395 point 4**
+  (one decoder for both machines, the grammar of RFC 9112 section 7.1
+  alone): a padded size is refused (`Malformed::ChunkLine`), and
+  upstream's padded case is ported as its inverse in `tests/content.rs`;
+  upstream's hidden request is
+  `a_chunk_s_line_ended_by_a_line_feed_alone_hides_no_request` in
+  `tests/advisories.rs`.
+- **A response framed by its last coding** (49f19fb, ureq-proto issue 76):
+  `gzip, chunked` in chunks, any other list to the close, a length beside
+  it passed over. **Departs, by decision 0395 point 3**: a
+  `Transfer-Encoding` other than one field of `chunked` alone is refused,
+  and so is one beside a length; the precedence table is ported as its
+  inverse.
+- **Interim answers** (83d6cdc, ureq-proto issue 77): every `1xx` but
+  `101` passed over, the client waiting on -- held -- and an interim
+  answer's framing fields passed over unread. **Departs, by decision 0395
+  point 3**: a `1xx`'s framing fields frame nothing and must still read
+  (RFC 9112 section 6.3 rule 1); upstream's case is ported as its inverse.
+- **A `101` while waiting for `100 Continue`** (`client/await100.rs`):
+  upstream hands it back as a switch. **atomos refuses it**
+  (`client::Failed::Uncontinued`): RFC 9110 section 7.8 has a server that
+  switches after `Expect: 100-continue` send the `100` first, whether the
+  client waited for it or not.
+- **A content its method passes over** (4757342, ureq-proto issue 71):
+  upstream's server reads no `Content-Length` of a `HEAD` or a `CONNECT`
+  and since 0.7.3 closes the connection after them. Not taken, as at
+  0.7.2: a `HEAD`'s content is framed like any (decision 0395 point 3) and
+  a `CONNECT` with content refused (point 5); upstream's three cases are
+  ported with atomos's reading.
+- **A token beside bytes past ASCII** (db3dae1, ureq-proto issue 78): an
+  element of `Connection` that was no UTF-8 hid `close`. Held by
+  construction: `Fields::lists` cuts bytes at their commas and compares
+  bytes (`src/lib.rs`'s test of a listed element holds upstream's value).
+- **`QUERY`** (f7c5bc7): a method that carries content. Nothing to take:
+  any token is a method, and every request's content is framed by its
+  fields alone.
+- **HTTP/1.0 with `Transfer-Encoding`** (`client/mod.rs`,
+  `check_http10_framing`): closes the connection. Not taken: HTTP/1.0 is
+  refused (decision 0395 point 2); upstream's two cases are ported as
+  refusals by the version.
+- **Redirects** (057355a, 5759e89, e938711, b71a791, ce6d99a: a
+  `Location` joined like curl's, the content's fields and `Host` dropped
+  as a method or a host changes, an empty `Location` no redirect) and
+  **credentials from a URI percent-decoded** (`client/sendreq.rs`): not
+  taken, as at 0.7.2 -- a redirect is the one client's policy above the
+  machine (`atomos-http-agent`, decision 0405), its `Location` resolved
+  by `atomos-uri` (RFC 3986 section 5), and a URI's user information is
+  refused. What of them the one client's policy holds is ported there
+  (`## Upstream tests`).
+- **A chunked content ended when the output was full** (4c4ba58,
+  ureq-proto issue 82, on main after 0.7.3): upstream's encoder, writing
+  into a caller's slice, wrote the last chunk while data still came.
+  Excluded by construction: `Encoder::write` appends to a growing `Vec`
+  and writes nothing for no data; its client's and server's tests are
+  carried as one property,
+  `any_content_written_by_its_framing_reads_back_the_same_in_any_splits`
+  in `tests/content.rs`.
+
 ### What was left out of h2, and why
 
 - **The asynchronous connection**: `Arc<Mutex<Inner>>`, the stored wakers,
@@ -288,17 +359,24 @@ table.
 ## Changes taken
 
 - `ureq-proto` pull request 44, commit `8da19ce134cc` -> `tests/advisories.rs` -- a field name of 65,536 bytes or more in a response's head made 0.6's `src/parser.rs` abort on `http`'s limit; upstream returns an error since 0.7.0. The crate takes no code of it, since its own head reader (decision 0336) bounds every line before it holds one; `tests/advisories.rs` holds the class
+- `ureq-proto` issue 72, commit `074f1a9` -> `tests/content.rs`, `tests/advisories.rs` -- a chunk's size line read strictly (0.7.3); the crate takes no code of it: its one decoder already read RFC 9112 section 7.1's grammar alone, and refuses the padding upstream's client still reads (decision 0395 point 4); its cases are ported, the padded ones as their inverse, and upstream's hidden request is held in `tests/advisories.rs`
+- `ureq-proto` issue 78, commit `db3dae1` -> `src/lib.rs` -- an element of a list beside bytes past ASCII hid `close` (0.7.3); the crate takes no code of it, since `Fields::lists` compares bytes, and its test of a listed element holds upstream's value
+- `ureq-proto` issue 82, commit `4c4ba58` -> `tests/content.rs` -- a chunked content ended while data still came when the output was full (on main after 0.7.3); excluded by construction, the encoder appending to a growing `Vec`; its client's and its server's tests are carried as one property
 - `h2` commit `0ef48bf` -> `src/http2/mod.rs`, `src/http2/connection.rs`, `tests/http2/exchanges.rs` -- a client's buffered interim responses bounded; here by their number, `Limits::interim`, past which the stream is reset
 - `h2` issue 246 -> `tests/http2/streams.rs` -- a RST_STREAM a peer sent on a stream both sides had ended made h2 panic, mended upstream before 0.4.21; the crate takes no code of it, and `tests/http2/streams.rs` holds the case: the reset passed over, no GOAWAY
 
 ## Upstream tests
 
-Every `#[test]` of ureq-proto 0.7.2 -- 298 in 27 files -- is ported to
-atomos's harness or named here with why it does not apply: 182 ported,
-116 not. Each atomos test that ports one says so on a line above it too,
-`// Ports ureq-proto 0.7.2: <file> <test>`: `tests/server.rs` for the
-server's, `tests/client.rs` and `tests/content.rs` for the client's and
-the content's. The reasons a test is not ported are few, and each is a
+Every `#[test]` of ureq-proto 0.7.3 -- 325 in 27 files: 0.7.2's 298, one
+of them renamed, and 27 that 0.7.3 adds -- is ported to atomos's harness
+or named here with why it does not apply: 194 ported, 131 not, 8 of these
+ported in atomos-http-agent's `src/client.rs`, the one client's policy of
+redirects. Each atomos test that ports one says so on a line above it too,
+`// Ports ureq-proto 0.7.2: <file> <test>` or `// Ports ureq-proto 0.7.3:
+<file> <test>`: `tests/server.rs` for the server's, `tests/client.rs` and
+`tests/content.rs` for the client's and the content's, `tests/advisories.rs`
+for a smuggling case. A test that asserts what decision 0395 refuses is
+ported as its inverse: the same input, refused, the reason named. The reasons a test is not ported are few, and each is a
 part not taken (`## What atomos changed`): HTTP/1.0; redirects, a URI's
 credentials and a `Host` made from a URI (the client's policy,
 atomos-http-agent's); `force_send_body`, `force_recv_body`,
@@ -318,11 +396,15 @@ none either.
 - `ureq-proto:src/body.rs` `chunked_finish_requires_buffer_capacity` -> `tests/content.rs` `an_empty_piece_ends_no_chunked_content_and_its_end_is_written_once` -- ported alone
 - `ureq-proto:src/body.rs` `response_reader_detects_chunked_in_lists_and_repeated_headers` -- not ported: takes a `Transfer-Encoding` list or repeated lines naming `chunked` for chunks; `src/framing.rs` refuses any `Transfer-Encoding` but one field of `chunked` alone
 - `ureq-proto:src/body.rs` `request_reader_rejects_codings_other_than_chunked` -> `tests/content.rs` `chunked_alone_is_the_one_coding_that_frames_a_request` -- ported alone
+- `ureq-proto:src/body.rs` `response_transfer_encoding_overrides_content_length` -> `tests/client.rs` `an_answer_framed_by_a_list_of_codings_is_refused_whatever_its_last_coding` -- ported together with 1 more upstream test, as its inverse: every row of its table refused (decision 0395 point 3), as the `// Ports` line above it lists
 - `ureq-proto:src/chunk.rs` `test_dechunk_size` -> `tests/content.rs` `a_chunk_s_line_is_taken_only_once_it_has_ended` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/chunk.rs` `test_dechunk_size_meta` -> `tests/content.rs` `a_chunk_s_line_is_taken_only_once_it_has_ended` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/chunk.rs` `test_dechunk_size_not_meta` -> `tests/content.rs` `a_chunk_s_line_is_taken_only_once_it_has_ended` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/chunk.rs` `test_dechunk_data` -> `tests/content.rs` `a_chunk_s_data_and_its_end_are_read_as_they_come_one_chunk_at_a_time` -- ported together with 1 more upstream test, as the `// Ports` line above it lists
 - `ureq-proto:src/chunk.rs` `test_dechunk_one_chunk_at_a_time` -> `tests/content.rs` `a_chunk_s_data_and_its_end_are_read_as_they_come_one_chunk_at_a_time` -- ported together with 1 more upstream test, as the `// Ports` line above it lists
+- `ureq-proto:src/chunk.rs` `test_dechunk_size_malformed` -> `tests/content.rs` `a_chunk_s_line_without_a_size_of_digits_at_its_start_is_refused` -- ported alone
+- `ureq-proto:src/chunk.rs` `test_dechunk_size_padding` -> `tests/content.rs` `a_chunk_s_size_is_read_from_its_line_s_start_and_white_space_only_before_a_semicolon` -- ported alone: its strict rows as they are, its lenient rows as their inverse (decision 0395 point 4)
+- `ureq-proto:src/chunk.rs` `test_dechunk_size_hidden_request` -> `tests/advisories.rs` `a_chunk_s_line_ended_by_a_line_feed_alone_hides_no_request` -- ported alone
 - `ureq-proto:src/error.rs` `test_bad_header` -> `tests/client.rs` `a_field_s_name_and_value_and_a_target_are_held_to_their_grammar` -- ported together with 1 more upstream test, as the `// Ports` line above it lists
 - `ureq-proto:src/error.rs` `test_unsupported_version` -- not ported: tests a version chosen for a request, a version other than HTTP/1.0 and HTTP/1.1; atomos writes HTTP/1.1 alone (decision 0395)
 - `ureq-proto:src/error.rs` `test_method_version_mismatch` -- not ported: tests a version chosen for a request, a method that HTTP/1.0 does not have; atomos writes HTTP/1.1 alone (decision 0395)
@@ -372,6 +454,12 @@ none either.
 - `ureq-proto:src/client/amended.rs` `join_network_path_reference_keeps_base_scheme` -- not ported: joins a redirect's `Location` to the request's URI, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/amended.rs` `join_network_path_reference_keeps_authority_details` -- not ported: joins a redirect's `Location` to the request's URI, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/amended.rs` `request_writer_detects_chunked_in_lists_and_repeated_headers` -- not ported: takes a `Transfer-Encoding` list or repeated lines naming `chunked` for chunks; `src/framing.rs` refuses any `Transfer-Encoding` but one field of `chunked` alone
+- `ureq-proto:src/client/amended.rs` `already_encoded_location_is_borrowed` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
+- `ureq-proto:src/client/amended.rs` `join_bare_dot_segments_and_empty_base_path` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
+- `ureq-proto:src/client/amended.rs` `join_dot_segments_with_authority` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
+- `ureq-proto:src/client/amended.rs` `join_encodes_location` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
+- `ureq-proto:src/client/amended.rs` `join_parent_at_root` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
+- `ureq-proto:src/client/amended.rs` `join_query_empty_and_fragments` -- not ported: tests a `Location` joined like curl's; atomos-uri resolves a reference by RFC 3986 section 5.2 and refuses one outside its grammar, for atomos-http-agent (decision 0405)
 - `ureq-proto:src/client/mod.rs` `get_simple` -> `tests/client.rs` `a_request_without_content_is_written_whole_and_its_answer_read_next` -- ported together with 5 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/mod.rs` `head_simple` -> `tests/client.rs` `a_request_without_content_is_written_whole_and_its_answer_read_next` -- ported together with 5 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/mod.rs` `head_without_body` -> `tests/client.rs` `a_request_without_content_is_written_whole_and_its_answer_read_next` -- ported together with 5 more upstream tests, as the `// Ports` line above it lists
@@ -416,7 +504,7 @@ none either.
 - `ureq-proto:src/client/test/state_await_100.rs` `consume_102_processing_and_continue_waiting` -> `tests/client.rs` `an_interim_answer_while_awaiting_continue_is_passed_over_and_the_wait_goes_on` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_await_100.rs` `consume_103_early_hints_and_continue_waiting` -> `tests/client.rs` `an_interim_answer_while_awaiting_continue_is_passed_over_and_the_wait_goes_on` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_await_100.rs` `consume_multiple_1xx_then_100_continue` -> `tests/client.rs` `an_interim_answer_while_awaiting_continue_is_passed_over_and_the_wait_goes_on` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
-- `ureq-proto:src/client/test/state_await_100.rs` `switching_protocols_101_stops_body_send` -> `tests/client.rs` `a_switch_while_awaiting_continue_is_taken_for_an_offer_alone` -- ported alone
+- `ureq-proto:src/client/test/state_await_100.rs` `switching_protocols_101_stops_body_send` -> `tests/client.rs` `a_switch_is_taken_for_an_offer_alone_and_only_after_the_continue_it_expected` -- ported alone: a `101` before the `100` the request expected is refused (RFC 9110 section 7.8), where 0.7.3 takes it
 - `ureq-proto:src/client/test/state_cleanup.rs` `reuse_without_send_body` -> `tests/client.rs` `a_framed_exchange_leaves_its_connection_fit_for_the_next_request` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_cleanup.rs` `reuse_with_send_body` -> `tests/client.rs` `a_framed_exchange_leaves_its_connection_fit_for_the_next_request` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_cleanup.rs` `reuse_without_recv_body` -> `tests/client.rs` `a_framed_exchange_leaves_its_connection_fit_for_the_next_request` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
@@ -434,6 +522,9 @@ none either.
 - `ureq-proto:src/client/test/state_cleanup.rs` `close_due_to_server_connection_close_capitalized` -> `tests/client.rs` `the_server_s_close_in_any_case_and_any_list_ends_the_connection` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_cleanup.rs` `close_due_to_server_connection_close_in_list` -> `tests/client.rs` `the_server_s_close_in_any_case_and_any_list_ends_the_connection` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_cleanup.rs` `close_due_to_client_connection_close_capitalized` -> `tests/client.rs` `the_client_s_close_is_written_by_the_machine_and_ends_the_connection` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
+- `ureq-proto:src/client/test/state_cleanup.rs` `forced_head_body_with_non_final_chunked_requires_close` -> `tests/client.rs` `an_answer_framed_by_a_list_of_codings_is_refused_whatever_its_last_coding` -- ported together with 1 more upstream test, as its inverse: a `HEAD`'s answer framed `chunked, gzip` refused, as the `// Ports` line above it lists
+- `ureq-proto:src/client/test/state_cleanup.rs` `http10_transfer_encoding_prevents_keep_alive_even_for_head` -> `tests/client.rs` `an_answer_in_http_1_0_fails_the_exchange_however_it_frames_itself` -- ported together with 1 more upstream test, as a refusal by the version (decision 0395 point 2), as the `// Ports` line above it lists
+- `ureq-proto:src/client/test/state_cleanup.rs` `http10_transfer_encoding_prevents_keep_alive_on_interim_responses` -> `tests/client.rs` `an_answer_in_http_1_0_fails_the_exchange_however_it_frames_itself` -- ported together with 1 more upstream test, as a refusal by the version (decision 0395 point 2), as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_prepare.rs` `proceed_without_amended_headers` -> `tests/client.rs` `a_request_without_content_is_written_whole_and_its_answer_read_next` -- ported together with 5 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_prepare.rs` `proceed_with_amended_headers` -> `tests/client.rs` `fields_are_written_in_the_order_and_the_case_they_were_given` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_recv_body.rs` `recv_body_close_delimited` -> `tests/client.rs` `a_content_to_the_close_is_read_whole_and_ended_by_the_close_alone` -- ported together with 1 more upstream test, as the `// Ports` line above it lists
@@ -458,6 +549,8 @@ none either.
 - `ureq-proto:src/client/test/state_recv_response.rs` `content_length_list_with_differing_values_is_rejected` -> `tests/client.rs` `an_answer_s_length_other_than_one_field_of_one_number_is_refused` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_recv_response.rs` `content_length_with_sign_is_rejected` -> `tests/client.rs` `an_answer_s_length_other_than_one_field_of_one_number_is_refused` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_recv_response.rs` `empty_content_length_is_rejected` -> `tests/client.rs` `an_answer_s_length_other_than_one_field_of_one_number_is_refused` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
+- `ureq-proto:src/client/test/state_recv_response.rs` `empty_location_waits_for_complete_response` -> `tests/client.rs` `a_redirect_s_head_not_yet_ended_is_waited_for_whatever_its_location` -- ported alone
+- `ureq-proto:src/client/test/state_recv_response.rs` `interim_response_ignores_body_framing` -> `tests/client.rs` `an_interim_answer_whose_length_is_no_number_fails_the_exchange` -- ported alone, as its inverse: a `1xx`'s framing fields must still read (RFC 9112 section 6.3 rule 1)
 - `ureq-proto:src/client/test/state_redirect.rs` `without_recv_body` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `with_recv_body` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `with_recv_body_0` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
@@ -469,13 +562,21 @@ none either.
 - `ureq-proto:src/client/test/state_redirect.rs` `relative_url_dot_dotdot_relative` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `relative_url_parent_overflow_relative` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `last_location_header` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
-- `ureq-proto:src/client/test/state_redirect.rs` `change_redirect_methods` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `keep_auth_header_never` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `keep_auth_header_same_host` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_auth_header_different_host` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_cookie_header` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_content_length` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
 - `ureq-proto:src/client/test/state_redirect.rs` `can_set_cookie_on_redirected_request` -- not ported: tests following a redirect, which atomos-http-agent's `src/agent.rs` does above the machine (decision 0405)
+- `ureq-proto:src/client/test/state_redirect.rs` `redirect_methods_and_body_headers` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields`
+- `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_body_headers_when_method_changes` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields`
+- `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_partial_upload_range_or_trailer_on_see_other` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields`
+- `ureq-proto:src/client/test/state_redirect.rs` `dont_keep_upload_digests_or_last_modified_on_see_other` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields`
+- `ureq-proto:src/client/test/state_redirect.rs` `keep_content_type_when_method_is_retained` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_redirect_that_makes_the_request_a_get_takes_none_of_the_content_s_fields`
+- `ureq-proto:src/client/test/state_redirect.rs` `empty_location_stops_redirect` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `an_answer_whose_location_is_empty_is_taken_as_it_came`
+- `ureq-proto:src/client/test/state_redirect.rs` `keep_host_header_only_for_same_host` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_host_named_by_the_caller_follows_the_same_host_and_never_comes_back`
+- `ureq-proto:src/client/test/state_redirect.rs` `returning_to_original_host_does_not_restore_host_override` -- not ported: the one client's policy above the machine holds it, ported in atomos-http-agent's `src/client.rs`, `a_host_named_by_the_caller_follows_the_same_host_and_never_comes_back`
+- `ureq-proto:src/client/test/state_redirect.rs` `relative_url_query_fragment_and_dot_segments` -- not ported: tests a `Location` joined like curl's, as `client/amended.rs`'s; atomos-uri resolves it by RFC 3986 section 5.2 for atomos-http-agent (decision 0405)
 - `ureq-proto:src/client/test/state_send_body.rs` `write_with_content_length` -> `tests/client.rs` `a_request_s_content_is_written_as_its_length_frames_it_and_never_past_it` -- ported together with 7 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_send_body.rs` `write_with_content_length_empty_slices` -> `tests/client.rs` `a_request_s_content_is_written_as_its_length_frames_it_and_never_past_it` -- ported together with 7 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/client/test/state_send_body.rs` `write_with_chunked` -> `tests/client.rs` `a_request_s_content_is_written_as_chunks_and_ended_by_the_last` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
@@ -491,6 +592,7 @@ none either.
 - `ureq-proto:src/client/test/state_send_request.rs` `absolute_form_keeps_host_header` -- not ported: tests the absolute form of a request's target made from a URI, its `Host`; a proxy's absolute form is atomos-http-agent's to give (decision 0405), and the caller gives `Host` exactly once
 - `ureq-proto:src/client/test/state_send_request.rs` `absolute_form_leaves_out_userinfo` -- not ported: tests the absolute form of a request's target made from a URI, its user information; a proxy's absolute form is atomos-http-agent's to give (decision 0405), and the caller gives `Host` exactly once
 - `ureq-proto:src/client/test/state_send_request.rs` `absolute_form_does_not_apply_to_connect` -- not ported: tests the absolute form of a request's target made from a URI, on `CONNECT`; a proxy's absolute form is atomos-http-agent's to give (decision 0405), and the caller gives `Host` exactly once
+- `ureq-proto:src/client/test/state_send_request.rs` `userinfo_is_percent_decoded` -- not ported: tests credentials taken from a URI's user information; a URI's user information is refused, never sent (`src/authority.rs`)
 - `ureq-proto:src/server/amended.rs` `response_writer_detects_chunked_in_lists_and_repeated_headers` -- not ported: takes a `Transfer-Encoding` list or repeated lines naming `chunked` for chunks; `src/framing.rs` refuses any `Transfer-Encoding` but one field of `chunked` alone
 - `ureq-proto:src/server/amended.rs` `response_rejects_content_length_with_listed_chunked` -> `tests/server.rs` `a_response_that_frames_itself_twice_is_refused` -- ported together with 1 more upstream test, as the `// Ports` line above it lists
 - `ureq-proto:src/server/mod.rs` `get_simple` -> `tests/server.rs` `a_get_is_read_and_answered_with_the_framing_its_caller_states` -- ported alone
@@ -534,6 +636,9 @@ none either.
 - `ureq-proto:src/server/test/state_cleanup.rs` `close_due_to_client_connection_close_capitalized` -> `tests/server.rs` `a_client_s_close_in_any_case_or_list_closes_after_the_answer` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/server/test/state_cleanup.rs` `close_due_to_client_connection_close_in_list` -> `tests/server.rs` `a_client_s_close_in_any_case_or_list_closes_after_the_answer` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/server/test/state_cleanup.rs` `http10_with_keep_alive_capitalized` -- not ported: tests HTTP/1.0's keep-alive in capitals; atomos speaks HTTP/1.1 alone: a head of HTTP/1.0 is refused, and a server answers it `505` (decision 0395)
+- `ureq-proto:src/server/test/state_cleanup.rs` `reuse_connection_after_forced_head_body` -> `tests/server.rs` `a_head_s_content_is_read_like_any_and_a_request_without_content_keeps_its_connection` -- ported together with 1 more upstream test, with atomos's reading: a `HEAD`'s content read like any, the connection kept, as the `// Ports` line above it lists
+- `ureq-proto:src/server/test/state_cleanup.rs` `reuse_connection_after_method_without_body` -> `tests/server.rs` `a_head_s_content_is_read_like_any_and_a_request_without_content_keeps_its_connection` -- ported together with 1 more upstream test, with atomos's reading, as the `// Ports` line above it lists
+- `ureq-proto:src/server/test/state_cleanup.rs` `close_due_to_body_ignored_by_method` -> `tests/server.rs` `a_content_on_head_is_never_read_as_the_next_request_and_one_on_connect_is_refused` -- ported alone, with atomos's reading: the content never read as a request, and on `CONNECT` refused
 - `ureq-proto:src/server/test/state_provide_response.rs` `provide_successful_response` -> `tests/server.rs` `an_answer_is_written_with_its_status_its_fields_and_its_framing` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/server/test/state_provide_response.rs` `provide_error_response` -> `tests/server.rs` `an_answer_is_written_with_its_status_its_fields_and_its_framing` -- ported together with 3 more upstream tests, as the `// Ports` line above it lists
 - `ureq-proto:src/server/test/state_provide_response.rs` `provide_response_after_reject_100` -> `tests/server.rs` `an_expectation_answered_first_closes_after_any_final_answer` -- ported together with 2 more upstream tests, as the `// Ports` line above it lists
