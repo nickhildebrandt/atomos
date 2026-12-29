@@ -37,7 +37,7 @@ pub const HOST: &str = "atomos-console-host.service";
 
 /// The Console's app ID: its desktop file ID without `.desktop` (decision
 /// 0239), by which its own unit is named -- by the one function every
-/// app's unit is named by, `atomos_peer::unit::app_unit` --, and the app
+/// app's unit is named by, `atomos_app_id::app_unit` --, and the app
 /// whose claim [`console`] grants.
 pub const CONSOLE_ID: &str = atomos_namespace::reverse_domain!("Console");
 

@@ -9,13 +9,14 @@
 
 use std::fmt;
 
+use atomos_app_id::AppId;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
 use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::{Array, Value};
-use atomos_peer::unit::{AppId, Claim};
+use atomos_peer::unit::Claim;
 
 use crate::call::{Call, Error, Property};
 use crate::interface::{NAME, UNIT, UNITS};
@@ -359,7 +360,7 @@ impl Installed {
 /// one as a value --
 ///
 /// ```compile_fail
-/// use atomos_peer::unit::AppId;
+/// use atomos_app_id::AppId;
 ///
 /// use atomos_systemd_client::unit::{Installed, InstalledApp};
 ///
@@ -884,10 +885,11 @@ fn strings(value: &Value) -> Option<Vec<String>> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_app_id::AppId;
     use atomos_dbus::names::ObjectPath;
     use atomos_dbus::signature::Type;
     use atomos_dbus::value::{Array, Value};
-    use atomos_peer::unit::{AppId, Claim, Placement};
+    use atomos_peer::unit::{Claim, Placement};
     use proptest::prelude::*;
 
     use super::{
@@ -899,7 +901,7 @@ mod tests {
     /// compiled here where the fields are in reach.
     mod forged {
         // twin: begin
-        use atomos_peer::unit::AppId;
+        use atomos_app_id::AppId;
 
         use crate::unit::{Installed, InstalledApp};
 
