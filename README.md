@@ -140,7 +140,7 @@ headers -- the tasks of the checkout link it -- and fetch the source:
 <!-- debian-13: source -->
 ```sh
 sudo apt update
-sudo apt install git build-essential rustup
+sudo apt install git build-essential rustup libssl-dev
 git clone https://github.com/nickhildebrandt/atomos.git
 cd atomos
 ```

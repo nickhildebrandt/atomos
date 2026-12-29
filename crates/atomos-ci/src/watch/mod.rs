@@ -518,6 +518,7 @@ fn write(path: &Path, text: &str) -> Result<(), Error> {
 pub fn run(root: &Path, home: &Path, today: Date) -> Result<Report, Error> {
     let state = home.join(STATE);
     let network = upstreams::Network::new(
+        atomos_https::Client::new(atomos_http_agent::policy::DRIVER),
         upstreams::CRATES_INDEX,
         upstreams::CRATES_DOWNLOADS,
         &state.join(REPOSITORIES),
