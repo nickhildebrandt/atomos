@@ -120,6 +120,8 @@ crates/atomos-engine/src/watchdog.rs	Duration::from_secs(2)	twice a limit handed
 crates/atomos-engine/src/watchdog.rs	Duration::from_secs(7)	what the stand-in waits say they were credited, handed to the code under test
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(300)	the fetcher's setting under test: how long a body may stand still
 crates/atomos-engine/src/watchdog.rs	Duration::from_millis(10)	the fetcher's setting under test: the pause before a part is asked again
+crates/atomos-engine/src/accounting.rs	Duration::from_millis(4)	the processor time a stand-in run's group says, 3 ms in user mode and 1 ms in the kernel, read: computed, never waited
+crates/atomos-engine/src/accounting.rs	Duration::from_millis(6)	the processor time a stand-in run's group says once it used 2 ms more, read, and kept as the run ends: computed, never waited
 crates/atomos-syscall-process/src/control_group/mod.rs	Duration::from_micros(9)	the some total of a stand-in pressure file the group's reader reads
 crates/atomos-syscall-process/src/control_group/mod.rs	Duration::from_micros(4)	the full total of a stand-in pressure file the group's reader reads
 crates/atomos-syscall-process/src/control_group/pressure.rs	Duration::from_micros(12_377_402)	the some total of a pressure file as the kernel writes it, read

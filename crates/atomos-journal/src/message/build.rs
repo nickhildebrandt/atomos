@@ -120,18 +120,20 @@ messages! {
         finding: None,
     };
 
-    /// A step's control group, left behind.
+    /// A step's or a run's control group, left behind.
     STEP_GROUP_LEFT_BEHIND = {
         id: "step-group-left-behind",
         message_id: 0x44e6_a942_ee0e_447c_a2f6_8a1c_b4cc_6355,
         kind: Operational,
         category: Build,
-        title: "A step's control group was left behind",
+        title: "A step's or a run's control group was left behind",
         explanation: "The build measures each step's memory in a control \
-                      group of its own, which it takes away when the step \
-                      ends. The kernel did not let this one go -- the line \
-                      says why --, so it stays beneath the build's own until \
-                      the service manager stops the build's scope.",
+                      group of its own, and each run of the build sandbox's \
+                      processor time in one of the run's own, which it \
+                      takes away when the step or the run ends. The \
+                      kernel did not let this one go -- the line says why \
+                      --, so it stays beneath the build's own until the \
+                      service manager stops the build's scope.",
         remedy: "Nothing for the build, which goes on. A group that stays \
                  still holds a process of the step: find it in the group \
                  the line names.",
