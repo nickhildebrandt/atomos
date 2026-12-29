@@ -8,13 +8,17 @@
 // command is run (CONTRIBUTING §3).
 // GPLv2 2(a) notice: this file is changed from fish 4.10.0's build.rs.
 
+//! The Shell's build script: states the layout the Shell is installed in,
+//! where its sources lie (for a Shell run from its build directory), and
+//! its version line, and refuses a statically linked GNU C library.
+
 use std::path::Path;
 
-/// What the image lays out: the program in `/usr/bin`, the language's data
-/// in `/usr/share/fish` and its system configuration in `/etc/fish` (the
-/// language's own names, which upstream programs install completions under).
-const PATHS: [(&str, &str); 4] = [
-    ("PREFIX", "/usr"),
+/// What the image lays out: the program in `/usr/bin`, beneath which the
+/// Shell finds its own directories by its own name (the coordinator's
+/// ruling 7 of 2026-12-29): the language's data in `/usr/share/aosh` and its
+/// system configuration in `/etc/aosh`.
+const PATHS: [(&str, &str); 3] = [
     ("SYSCONFDIR", "/etc"),
     ("DATADIR", "/usr/share"),
     ("BINDIR", "/usr/bin"),
@@ -75,7 +79,7 @@ fn main() {
         std::env::var_os(name).map(|value| {
             value
                 .into_string()
-                .unwrap_or_else(|value| panic!("{name} {value:?} is no text"))
+                .unwrap_or_else(|value| panic!("{name} {} is no text", value.display()))
         })
     };
     let revision = match (stated("ATOMOS_COMMIT"), stated("ATOMOS_COMMIT_DATE")) {
