@@ -848,7 +848,12 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     // Q-499: where the vault did not open, the keyring issues no
     // certificate, and systemd hands the server its unit's default for it
     // (atomos-modules' unit): it serves NTP plain, and refuses the key
-    // exchange at once rather than leave a client waiting.
+    // exchange at once rather than leave a client waiting -- whatever
+    // other process holds a descriptor of the key exchange's socket: here
+    // a child that holds a copy as its standard input for as long as the
+    // test asks, as a child forked by another thread holds every
+    // descriptor until its exec. A close alone left the port taking
+    // connections then (12-28, 12-29: 2 of 360 runs of this program).
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     for name in [CERTIFICATE, KEY] {
         std::fs::write(
@@ -867,6 +872,12 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     let key_exchange = atomos_testkit::port::Port::of_listener(&listener)
         .expect("its address")
         .address();
+    let held = OwnedFd::from(listener.try_clone().expect("a copy"));
+    let mut holder = atomos_testkit::run::orphanless("sleep")
+        .arg("600")
+        .stdin(held)
+        .spawn()
+        .expect("a child holding the key exchange's socket");
     let journal = Shared::default();
     let shared = Arc::new(Journal::new(Box::new(journal.clone())));
     let credentials = directory.path().to_owned();
@@ -887,9 +898,15 @@ fn a_server_whose_certificate_was_not_given_closes_the_key_exchange_and_answers_
     plain[0] = (4 << 3) | 3;
     let answer = packet::read_unopened(&asked_at(ntp, &plain).0).expect("a packet");
     assert_eq!(answer.mode(), AssociationMode::Server);
-    // Answered, so the server runs, and closed the key exchange before.
-    let refused = TcpStream::connect(key_exchange).expect_err("closed");
+    // Answered, so the server runs, and shut the key exchange before, its
+    // copy in the child still open.
+    assert!(
+        !atomos_testkit::run::has_ended(&holder).expect("asked"),
+        "the child holds the socket still"
+    );
+    let refused = TcpStream::connect(key_exchange).expect_err("shut");
     assert_eq!(refused.kind(), std::io::ErrorKind::ConnectionRefused);
+    atomos_testkit::run::stopped(&mut holder);
     // A request over NTS is given no time: the negative acknowledgement
     // alone, a kiss-o'-death a client of NTS takes no time from (RFC 8915
     // section 5.7), so nothing sent makes it fall back to plain.
