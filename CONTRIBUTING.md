@@ -689,19 +689,25 @@ Debian's, as written above.
 The base's SDK is held to the libraries atomos's programs link by **the
 recipe list**, `atomos-base-line`'s `data/list.yaml` (roadmap M24.8;
 [the recipes](docs/build/recipes.md), "The recipe list"): every foreign
-source a program links or the build hosts hold development files of, and
-what becomes of it -- a recipe of the line, a planned one with its row, a
-replacement with its decision, a module's own recipe that builds it from
-its pinned source, taken finished, or kept on the hosts. Three rules hold
-it:
+source a program links, the build hosts hold development files of, or an
+example image's packages are built from, and what becomes of it -- a
+recipe of the line, a planned one with its row, a replacement with its
+decision, the row that builds it and, once it exists, its crate, a
+module's own recipe that builds it from its pinned source,
+taken finished, kept on the hosts, or left out for a reason decided (a
+decision, a row or a measurement; never a departure still open). Four
+rules hold it:
 
 - **C-RECIPES-1** (class P, the effect stage, `atomos-cli`'s `qemu`
   `provided`): every library a program of atomos's that ships needs, by its
   `DT_NEEDED` as the one ELF reader reads it, is provided by a source of the
-  list. A planned or a replaced library counts as provided until the base
-  is laid from the recipes (`base::lay`'s first caller); the stage prints
-  those by program, and their number, kept beside the list as
-  `atomos_base_line::UNBUILT`, may only fall. A `module` library -- built
+  list. A planned library counts as provided until the base is laid from
+  the recipes (`base::lay`'s first caller); a replaced one never does: it
+  is awaited until the replacement stands, and its entry names it no
+  longer once it does.
+  The stage prints the planned and the awaited by program, and their
+  number, kept beside the list as `atomos_base_line::UNBUILT`, may only
+  fall. A `module` library -- built
   from its pinned source by a module's recipe the build registers
   (`atomos_base_line::module_recipes`: its release pinned by its content
   and built in the build sandbox, never a Debian package) and laid by that
@@ -713,7 +719,21 @@ it:
   `-dev` package of `ci/tools.tsv` is a package a source of the list names,
   and every package the list names is a package row there.
 - **C-RECIPES-3** (class P, stage 2, `atomos-base-line`'s `list`): every plan
-  of the list names a roadmap row whose Done column is below 100.
+  of the list, and every source it leaves out by a row, names a roadmap
+  row whose Done column is below 100; every replacement names the row
+  that builds it -- while that row is below 100 the entry is not settled,
+  and once it is done the entry names its crate, which the workspace has,
+  and no library.
+- **C-RECIPES-4** (class P, the effect stage, `atomos-cli`'s `qemu`
+  `warmed`): every source an example image's build record names -- each
+  package's `Source`, read by the build's own reader of its records
+  (`atomos_engine::recorded::Recorded::sources`) -- has its entry in the
+  list. Each example's own test builds it and fails naming each source
+  the list says nothing of, and the machines that carry it; and each
+  package a machine's file asks for by name whose source the list leaves
+  out or replaces, unless the entry names the example in `asked` with the
+  brief that changes it -- and each `asked` that names an example no
+  longer asking.
 
 ### What the ban is about, and the one module it does not reach
 
@@ -2060,7 +2080,7 @@ can test.
 | `atomos-backup-moment` | The backup's moments, said one way for both sides (Q-454): the name every snapshot and bookmark of the backup's has, `atomos-` and `YYYYMMDDTHHMMSSZ` in UTC, and the second of the Unix clock it is; and which datasets the backup snapshots on the machine, how often and for how long, as its own files say -- read once for the configuration's restore orders and lists and for Files's earlier versions |
 | `atomos-kernel-modules` | The kernel's modules as depmod and the modules themselves describe them, read by one pure reader for both sides of the workspace: modules.dep, the soft and weak dependencies, the aliases, the modules built in and a module's .modinfo with the firmware it may ask for; what a name resolves to, the order modprobe loads a module in, and the modules a set of roots carries |
 | `atomos-elf` | The one reader of ELF files: what a program or a library asks of the loader -- its interpreter, its libraries and where it looks for them, its dlopen notes, its dynamic symbols and versions, how it was hardened -- and the loader's search for each library; and a section by its name, of a relocatable object too, through the section headers; pure, a leaf every crate may reach |
-| `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link or whose development files the build hosts hold, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds |
+| `atomos-recipe` | The recipe format of the base line: how atomos builds one upstream release -- its pinned source and how its project vouches for it, its build system's typed switches each with its reason, the one build profile and processor baseline, its outputs and its watch -- read from atomos's configuration language, planned and keyed; the effective switches, each build system's record of what it took, read and held to what the recipe asks; and the recipe list's form, every foreign source whose libraries atomos's programs link, whose development files the build hosts hold or whose packages an example image carries, with what becomes of it, held to a line -- the format alone, whose line atomos-base-line holds |
 | `atomos-base-line` | The base line's definition: its recipes, its toolchain, its recipe list, the keys and tag objects they name, and the one value of each thing every recipe shares, compiled in and read by atomos-recipe's reader -- a crate of its own, which the code that carries a recipe's plan out does not link, so that a recipe added or changed moves no other recipe's key |
 | `atomos-recipe-runner` | What carries a recipe's plan out inside the build sandbox: its releases unpacked, its programs started through the sandbox's door with the plan's variables and no shell, every other step -- a file made, written, installed or linked, a record held, the debug information split off -- in Rust; the code a recipe's key names as its protocol, and no recipe of the line |
 | `atomos-release-index` | The release index and its timestamp (decision 0300, roadmap M24.7): what a line's version holds -- each recipe's release, the moment its project signed it, its build's key and its result's digest -- until when, its date the base's SOURCE_DATE_EPOCH, TUF's snapshot and timestamp as two C2SP signed notes under the composite; the release signer's two typed requests with every check of their own, and a reader's checks of freshness, mix-and-match, rollback and a pin |

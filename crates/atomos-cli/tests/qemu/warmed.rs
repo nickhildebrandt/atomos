@@ -45,6 +45,7 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
 use atomos_example_operation::Operation;
@@ -117,10 +118,15 @@ macro_rules! built_from_a_checkout {
                 // Technique: scenario -- the example checked out as a
                 // person checks it out, operated where its build needs an
                 // administrator, and built as its row says. Oracle: the
-                // build's exit, and every machine it builds recorded with
+                // build's exit, every machine it builds recorded with
                 // every file the record names (the command reference, `atomos
-                // build`).
-                built_once(&workspace(), $example);
+                // build`), and every source its records name an entry of
+                // the base line's recipe list (C-RECIPES-4).
+                let example = $example;
+                // Held to the test's end: the checkout lives in it.
+                let at = workspace();
+                let first = built_once(&at, example);
+                every_source_listed(example, &first.checkout);
             }
         )+
     };
@@ -953,14 +959,7 @@ fn every_machine_recorded(example: Example, checkout: &Path, said: &str) {
     built.sort_unstable();
     let mut recorded: Vec<String> = build_records(checkout)
         .iter()
-        .map(|record| {
-            record
-                .file_name()
-                .and_then(|name| name.to_str())
-                .and_then(|name| name.strip_suffix(".manifest.json"))
-                .expect("a record's name")
-                .to_owned()
-        })
+        .map(|record| machine_of(record).to_owned())
         .collect();
     recorded.sort_unstable();
     assert_eq!(
@@ -971,6 +970,115 @@ fn every_machine_recorded(example: Example, checkout: &Path, said: &str) {
     for machine in &built {
         every_file_beside_the_record_is_the_one_it_names(&checkout.join(machine), machine);
     }
+}
+
+/// That every source the build of `example` at `checkout` recorded of any
+/// machine -- each package's source, read by the build's own reader of its
+/// records ([`atomos_engine::recorded::Recorded::sources`]) -- has its entry
+/// in the base line's recipe list (rule C-RECIPES-4, class P; roadmap
+/// M24.8): what becomes of it, by a recipe of the line, a plan, a
+/// replacement, a module's recipe, a finished release, the build hosts or a
+/// reason it is left out, each the list's reader holds to its evidence. A
+/// source an example image carries that the list does not name is one the
+/// exit from Debian (decision 0300 point 9) has not decided: the build is
+/// red, naming each source and the machines that carry it. And no entry
+/// reads as settled while the example contradicts it (the coordinator's
+/// ruling of 2026-12-29): a package a machine's file asks for by name --
+/// its `packages`, its services' `package` -- whose source the list leaves
+/// out or replaces is red, unless the entry names the example among those
+/// that still ask, with the brief that changes them; and an entry that
+/// names the example where it no longer asks is red as well.
+fn every_source_listed(example: Example, checkout: &Path) {
+    let list =
+        atomos_base_line::list().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut unlisted: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut unoffered: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    let mut asked: BTreeSet<String> = BTreeSet::new();
+    for record in build_records(checkout) {
+        let text = std::fs::read_to_string(&record).expect("a record");
+        let Some(recorded) = atomos_engine::recorded::Recorded::earlier(&text) else {
+            panic!("{}: no record this atomos reads", record.display());
+        };
+        let machine = machine_of(&record);
+        for source in list.unlisted(recorded.sources()) {
+            unlisted
+                .entry(source.to_owned())
+                .or_default()
+                .push(machine.to_owned());
+        }
+        let file = checkout.join(format!("{machine}.atomos.yaml"));
+        let sources = asked_sources(&recorded, &file);
+        for source in list.unoffered(example.name, sources.iter().map(String::as_str)) {
+            unoffered
+                .entry(source.to_owned())
+                .or_default()
+                .push(machine.to_owned());
+        }
+        asked.extend(sources);
+    }
+    let said = |by: &BTreeMap<String, Vec<String>>| -> String {
+        by.iter()
+            .map(|(source, machines)| format!("  {source}: {}", machines.join(", ")))
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    assert!(
+        unlisted.is_empty(),
+        "{}: the images carry sources the recipe list (crates/atomos-base-line/data/list.yaml) \
+         says nothing of; an entry for each says what becomes of it:\n{}",
+        example.name,
+        said(&unlisted)
+    );
+    assert!(
+        unoffered.is_empty(),
+        "{}: the machines ask by name for packages of sources the recipe list \
+         (crates/atomos-base-line/data/list.yaml) leaves out or replaces; the example names \
+         what atomos offers in their place, or the entry names it among those that still ask, \
+         with the brief that changes it:\n{}",
+        example.name,
+        said(&unoffered)
+    );
+    let stale = list.no_longer_asked(example.name, asked.iter().map(String::as_str));
+    assert!(
+        stale.is_empty(),
+        "{}: the recipe list (crates/atomos-base-line/data/list.yaml) says the example still \
+         asks for {stale:?}, and none of its machines does: the entry's asked goes",
+        example.name
+    );
+}
+
+/// The sources of the packages the image file at `file` asks for by name --
+/// its `packages`, and each service's `package` -- as the build record
+/// `recorded` of its image names them: a package the image does not hold
+/// by that name, by its own name.
+fn asked_sources(recorded: &atomos_engine::recorded::Recorded, file: &Path) -> Vec<String> {
+    let text = std::fs::read_to_string(file)
+        .unwrap_or_else(|error| panic!("{}: {}", file.display(), atomos_error::said(&error)));
+    let image = atomos_config::project::image(&file.to_string_lossy(), &text)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    image
+        .packages
+        .iter()
+        .map(|package| package.value.as_str())
+        .chain(
+            image
+                .services
+                .iter()
+                .filter_map(|service| service.package.as_ref())
+                .map(|package| package.value.as_str()),
+        )
+        .map(|package| recorded.source_of(package).unwrap_or(package).to_owned())
+        .collect()
+}
+
+/// The machine the build record at `record` is of: its file's name,
+/// `<machine>.manifest.json`.
+fn machine_of(record: &Path) -> &str {
+    record
+        .file_name()
+        .and_then(|name| name.to_str())
+        .and_then(|name| name.strip_suffix(".manifest.json"))
+        .expect("a record's name")
 }
 
 /// Every build record in the checkout at `checkout`.

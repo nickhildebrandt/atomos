@@ -37,7 +37,7 @@
 //! the input ([`Refusal`]): it is a build of other inputs, which is a new
 //! build, not this one again.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::SystemTime;
 
 use atomos_config::warnings::{self, Warning};
@@ -395,6 +395,32 @@ impl Recorded {
         self.packages
             .iter()
             .any(|package| package.path.as_deref() == Some(path))
+    }
+
+    /// Every source the image's packages were built from, by its name, in
+    /// name order, each once: a package's source as the record names it --
+    /// its `Source` field as dpkg keeps it, or the package's own name where
+    /// that field names none, which the build writes the same way
+    /// ([`crate::manifest::installed`]) -- or, for a package the record
+    /// names no source of, which dpkg did not install, the package's own
+    /// name. What the recipe list of the base line is held to for each
+    /// example image (roadmap M24.8). A source a package was built using
+    /// (`Built-Using`, `Static-Built-Using`) is not one: its code is the
+    /// building source's, whose recipe takes it.
+    #[must_use]
+    pub fn sources(&self) -> BTreeSet<&str> {
+        self.packages.iter().map(source_name).collect()
+    }
+
+    /// The source the image's package `package` was built from, by its
+    /// name, as [`Recorded::sources`] names it: none where the image holds
+    /// no package by that name.
+    #[must_use]
+    pub fn source_of(&self, package: &str) -> Option<&str> {
+        self.packages
+            .iter()
+            .find(|held| held.name == package)
+            .map(source_name)
     }
 
     /// Whether the image holds the packages the record names -- every one
@@ -821,6 +847,15 @@ impl crate::build::Prepared {
     }
 }
 
+/// The source `package` was built from, by its name: its `Source` as the
+/// record names it, or the package's own name where it names none.
+fn source_name(package: &Package) -> &str {
+    package
+        .source
+        .as_ref()
+        .map_or(package.name.as_str(), |source| source.name.as_str())
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_modulekit::limit::Limit;
@@ -1229,6 +1264,78 @@ mod tests {
         }))
         .expect("read");
         assert_eq!(nothing.state(), Ok(None));
+    }
+
+    /// Requirement: the sources of an image are what its record names of
+    /// each package's source -- the recipe list of the base line is held
+    /// to them for every example image (roadmap M24.8, C-RECIPES-4) --
+    /// each once, in name order; a package's own name where it names
+    /// none; never a source a package was built using. Technique:
+    /// equivalence partitioning -- a package of a source of another name,
+    /// two of one source, one named by its own source, one atomos built,
+    /// one with no source, one built using another source and one linking
+    /// a third statically -- written by the build's writer and read back,
+    /// and a record of no package. Oracle: dpkg's `Source` field (Debian
+    /// Policy 5.6.1), a golden blessed with `ATOMOS_BLESS=1`.
+    #[test]
+    fn an_image_s_sources_are_its_packages_sources_each_once() {
+        let of = |name: &str, source: Option<&str>| Package {
+            source: source.map(|named| crate::manifest::Source {
+                name: named.to_owned(),
+                version: "3.5.4-1".to_owned(),
+            }),
+            ..package(name, "1")
+        };
+        let built = Package {
+            built_from: Some("https://github.com/openzfs/zfs/releases/zfs-2.4.5.tar.gz".to_owned()),
+            sha256: None,
+            path: None,
+            ..of("atomos-openzfs", Some("atomos-openzfs"))
+        };
+        let using = Package {
+            built_using: vec![crate::manifest::Source {
+                name: "linux".to_owned(),
+                version: "7.3.10-1".to_owned(),
+            }],
+            static_built_using: vec![crate::manifest::Source {
+                name: "rust-zstd".to_owned(),
+                version: "0.13.3-1".to_owned(),
+            }],
+            ..of("linux-image-amd64", Some("linux-signed-amd64"))
+        };
+        let packages = vec![
+            of("libssl3t64", Some("openssl")),
+            of("openssl", Some("openssl")),
+            of("vim", None),
+            built,
+            using,
+            of("libgtk-4-1", Some("gtk4")),
+        ];
+        let text = written(|value| {
+            value["packages"] = atomos_json::to_value(&packages).expect("JSON");
+        });
+        let recorded = Recorded::earlier(&text).expect("a record");
+        let sources: Vec<&str> = recorded.sources().into_iter().collect();
+        atomos_testkit::golden::held(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/golden/recorded/sources.txt"),
+            sources.join("\n") + "\n",
+        );
+        let nothing = written(|value| value["packages"] = atomos_json::Value::Array(Vec::new()));
+        assert_eq!(
+            Recorded::earlier(&nothing).map(|recorded| recorded.sources().len()),
+            Some(0),
+            "a build that installed nothing names no source"
+        );
+        // One package's source, as the image's every source is named.
+        assert_eq!(recorded.source_of("libssl3t64"), Some("openssl"));
+        assert_eq!(recorded.source_of("vim"), Some("vim"));
+        assert_eq!(
+            recorded.source_of("linux-image-amd64"),
+            Some("linux-signed-amd64")
+        );
+        assert_eq!(recorded.source_of("linux"), None);
+        assert_eq!(recorded.source_of("firefox-esr"), None);
     }
 
     #[test]
