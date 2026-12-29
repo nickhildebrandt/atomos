@@ -127,6 +127,15 @@ msgstr "Hardwaredetaljer og softwareversioner"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "enhed;system;information;værtsnavn;hukommelse;processor;version;standard;program;foretrukken;favorit;cd;dvd;usb;lyd;audio;video;disk;flytbar;ekstern;medie;autorun;autokørsel;winver;"
 
+msgid "Appearance"
+msgstr "Udseende"
+
+msgid "Change your background image or the UI colors"
+msgstr "Skift dit baggrundsbillede eller brugergrænsefladens farver"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Tapet;Baggrund;Skærm;Skrivebord;Stil;Lys;Mørk;Udseende;"
+
 msgid "Battery Level"
 msgstr "Batteriniveau"
 
@@ -464,6 +473,39 @@ msgstr "Afbrudt"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Ikke opsat"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "_Default"
+msgstr "_Standard"
+
+msgid "Da_rk"
+msgstr "M_ørk"
+
+msgid "Background"
+msgstr "Baggrund"
+
+msgid "_Add Picture…"
+msgstr "_Tilføj billede …"
+
+msgid "Select Picture"
+msgstr "Vælg billede"
+
+msgid "Remove Background"
+msgstr "Fjern baggrund"
+
+msgid "Background removed"
+msgstr "Baggrund fjernet"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d baggrund fjernet"
+msgstr[1] "%d baggrunde fjernet"
+
+msgid "_Undo"
+msgstr "_Fortryd"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

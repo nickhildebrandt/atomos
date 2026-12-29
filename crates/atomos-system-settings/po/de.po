@@ -127,6 +127,15 @@ msgstr "Hardware-Details und Software-Versionen"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "Gerät;System;Information;Rechnername;Speicher;Arbeitsspeicher;Prozessor;Version;Vorgabe;Anwendung;Ersatz;bevorzugt;CD;DVD;USB;Audio;Video;Medien;Wechsel;Medien;Autostart;winver;"
 
+msgid "Appearance"
+msgstr "Erscheinungsbild"
+
+msgid "Change your background image or the UI colors"
+msgstr "Hintergrundbild oder die Farben der Anwendungsoberflächen ändern"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Hintergrund;Hintergrundbild;Bildschirm;Schreibtisch;Stil;Hell;Dunkel;Erscheinungsbild;"
+
 msgid "Battery Level"
 msgstr "Akkustand"
 
@@ -464,6 +473,39 @@ msgstr "Getrennt"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nicht eingerichtet"
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "_Default"
+msgstr "_Vorgabe"
+
+msgid "Da_rk"
+msgstr "Du_nkel"
+
+msgid "Background"
+msgstr "Hintergrund"
+
+msgid "_Add Picture…"
+msgstr "Bild _hinzufügen …"
+
+msgid "Select Picture"
+msgstr "Bild wählen"
+
+msgid "Remove Background"
+msgstr "Hintergrund entfernen"
+
+msgid "Background removed"
+msgstr "Hintergrund entfernt"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d Hintergrund entfernt"
+msgstr[1] "%d Hintergründe entfernt"
+
+msgid "_Undo"
+msgstr "_Rückgängig"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
