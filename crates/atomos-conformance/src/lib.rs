@@ -618,7 +618,7 @@ pub const RULES: &[Rule] = &[
     documents::TECHNOLOGY,
     dependencies::RULE,
     manifests::CRATE_TABLE,
-    manifests::WORKSPACE_NAMES,
+    manifests::crate_names::WORKSPACE_NAMES,
     direction::RULE,
     program_libraries::RULE,
     shipped::RULE,
