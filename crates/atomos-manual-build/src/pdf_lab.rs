@@ -3,18 +3,22 @@
 //! `cargo xtask pdf-lab ...`: the PDF engine's corpus (decision 0254
 //! section 8, roadmap M22.193). `survey` writes the corpus table from the
 //! sources table, every source listed at its pinned version and every file
-//! fetched for its digest; `fill` fetches every file the table pins into a
-//! store on this machine, each kept only where it is that file; `seeds`
-//! writes the files the table makes seeds into the corpus of the fuzz
-//! target that reads a whole file.
+//! fetched for its digest; `lay` lays the files the parse-level gate reads
+//! in the run's tier into the store before the gate runs, which reads them
+//! offline; `fill` fetches every file the table pins into the store, each
+//! kept only where it is that file; `seeds` writes the files the table
+//! makes seeds into the corpus of the fuzz target that reads a whole file.
+//! The three keep the files in one store, `target/pdf-corpus` where they
+//! are not told otherwise.
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_oci::fetch::Scheduler;
 use atomos_output::Output;
-use atomos_pdf_lab::manifest::{self, Gate, Manifest};
-use atomos_pdf_lab::store::Store;
+use atomos_pdf_lab::manifest::{self, Gate, Manifest, Reach};
+use atomos_pdf_lab::store::{self, Store};
 use atomos_pdf_lab::survey::{self, Hosts};
 
 use crate::PdfLabTask;
@@ -22,9 +26,9 @@ use crate::PdfLabTask;
 /// The corpus table, beneath the workspace.
 pub(crate) const CORPUS: &str = "crates/atomos-pdf-lab/data/corpus.tsv";
 
-/// Where `fill` and `seeds` keep the files beneath the target directory
-/// where they are not told otherwise. The parse gate's test keeps its own
-/// beneath its test directory (`CARGO_TARGET_TMPDIR`).
+/// Where `lay`, `fill` and `seeds` keep the files beneath the target
+/// directory where they are not told otherwise: the one store, which the
+/// parse gate reads where `lay` says it is.
 pub(crate) const STORE: &str = "pdf-corpus";
 
 /// What the tasks read and where they reach: the three tables, the
@@ -98,6 +102,9 @@ pub(crate) enum Error {
         #[source]
         source: std::io::Error,
     },
+    /// The lay did not end within its bound.
+    #[error("the parse gate's files were not laid")]
+    Lay(#[source] store::Error),
     /// Files could not be had.
     #[error("{count} of the corpus's files could not be had, the first {first}")]
     Unfilled {
@@ -120,6 +127,16 @@ pub(crate) fn task(
         PdfLabTask::Survey { into } => surveyed(
             lab,
             &into.clone().unwrap_or_else(|| workspace.join(CORPUS)),
+            output,
+        ),
+        PdfLabTask::Lay { into, tier, within } => laid(
+            lab,
+            &into.clone().unwrap_or_else(|| target.join(STORE)),
+            Reach::of_tier(tier.as_deref().map(std::ffi::OsStr::new)),
+            (
+                within.map_or(Duration::MAX, Duration::from_secs),
+                store::SAID_EVERY,
+            ),
             output,
         ),
         PdfLabTask::Fill { into } => filled_all(
@@ -167,6 +184,65 @@ fn surveyed(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
     Ok(())
 }
 
+/// The files the parse-level gate reads at `reach` laid into the store at
+/// `into` ([`Store::lay`]) within the bound of the bytes it fetches or
+/// `most`, whichever is the shorter: what it lacks and that bound said
+/// first, where it stands said each `every` it runs on -- each minute, by
+/// the task ([`store::SAID_EVERY`]) -- and once it is laid the store's
+/// place answered on standard output, which the gate is named in
+/// [`store::VARIABLE`]. A file of a source a `.link` names that could not
+/// be had is said and left out: it lies on a third party's server, which
+/// may be gone, and the gate reads such a source's files as they were
+/// laid. Every other file is laid, or the task fails.
+fn laid(
+    lab: &Lab,
+    into: &Path,
+    reach: Reach,
+    (most, every): (Duration, Duration),
+    output: &Output,
+) -> Result<(), Error> {
+    let manifest = lab.manifest()?;
+    let files = manifest.parse_gate(reach);
+    let store = Store::at(into);
+    let lacking = store.lacking(&files);
+    output.note(&format!(
+        "laying the parse gate's {} files in {}: {} lacking, {} bytes, within {} s",
+        files.len(),
+        into.display(),
+        lacking.files,
+        lacking.bytes,
+        lacking.bound(lab.scheduler.settings()).min(most).as_secs()
+    ));
+    let filled = store
+        .lay(&files, &lab.scheduler, (most, every), &mut |progress| {
+            output.note(&format!("laying the parse gate's files: {progress}"));
+        })
+        .map_err(Error::Lay)?;
+    let (linked, unhad): (Vec<_>, Vec<_>) = filled.failed.iter().partition(|(path, _)| {
+        files
+            .iter()
+            .any(|entry| &entry.path == path && manifest.linked(entry))
+    });
+    for (path, error) in &linked {
+        output.note(&format!(
+            "left out, as the server its link names did not give it: {path}: {}",
+            atomos_error::said(error)
+        ));
+    }
+    if let Some((path, error)) = unhad.first() {
+        return Err(Error::Unfilled {
+            count: unhad.len(),
+            first: format!("{path}: {}", atomos_error::said(error)),
+        });
+    }
+    output.note(&format!(
+        "{} files there already, {} fetched",
+        filled.present, filled.fetched
+    ));
+    output.answer(&format!("{}\n", into.display()));
+    Ok(())
+}
+
 /// `files` fetched into `store` through `lab`'s scheduler, what was there
 /// and what was fetched said.
 fn filled(
@@ -175,7 +251,7 @@ fn filled(
     files: &[&manifest::Entry],
     output: &Output,
 ) -> Result<(), Error> {
-    let filled = store.fill(files, &lab.scheduler);
+    let filled = store.fill(files, &lab.scheduler, &|_| ());
     output.note(&format!(
         "{} files there already, {} fetched",
         filled.present, filled.fetched
@@ -245,13 +321,16 @@ fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(
 
 #[cfg(test)]
 mod tests {
+    use std::time::Duration;
+
     use atomos_oci::fetch::{Scheduler, Settings};
     use atomos_output::Output;
-    use atomos_pdf_lab::manifest::{Digest, SEED_CORPUS};
+    use atomos_pdf_lab::manifest::{Digest, Reach, SEED_CORPUS};
+    use atomos_pdf_lab::store::{SAID_EVERY, Store};
     use atomos_pdf_lab::survey::Hosts;
     use atomos_testkit::hosted::{Fault, Hosted};
 
-    use super::{Error, Lab, task};
+    use super::{Error, Lab, laid, task};
     use crate::PdfLabTask;
 
     /// The terms of the tests' tables.
@@ -322,6 +401,171 @@ mod tests {
             Digest::of(b"%PDF-h1"),
             host.url("/raw/o/hayro/v2/tests/pdfs/custom/h1.pdf"),
         )
+    }
+
+    /// Verifies: REQ-PDF-247, REQ-PDF-27. Technique: scenario.
+    /// Oracle: the lay's definition -- the parse gate's files laid in the
+    /// store, one of a server a link names that is gone said and left
+    /// out; one of a source's own host that cannot be had fails the task,
+    /// and so do tables that do not read.
+    #[test]
+    fn a_lay_lays_the_gate_s_files_and_leaves_out_only_a_gone_link_s() {
+        let host = Hosted::start();
+        host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let store = directory.path().join("store");
+        let lab = |corpus: String| Lab {
+            terms: TERMS.to_owned(),
+            sources: format!(
+                "gone\topen\tv1\thttps://e.org/gone\tlinks .\tparse\tx\n\
+                 one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n",
+                host.url("/one.zip")
+            ),
+            corpus,
+            scheduler: Scheduler::new(Settings {
+                attempts: 1,
+                ..Settings::default()
+            }),
+            hosts: Hosts::published(),
+        };
+        let row = |path: &str, bytes: &[u8], origin: &str, member: &str| {
+            format!(
+                "{path}\t{}\t{}\t{origin}\t{member}\tparse\n",
+                Digest::of(bytes),
+                bytes.len()
+            )
+        };
+        let gone = row("gone/g.pdf", b"%PDF-gone", &host.url("/gone.pdf"), "-");
+        let one = row("one/a.pdf", b"%PDF-small", &host.url("/one.zip"), "a.pdf");
+        laid(
+            &lab(format!("{gone}{one}")),
+            &store,
+            Reach::Whole,
+            (Duration::MAX, SAID_EVERY),
+            &output,
+        )
+        .expect("laid");
+        // The store's place alone answered, for the gate to be named it;
+        // the file of the gone server said, and left out.
+        assert_eq!(kept.answered(), format!("{}\n", store.display()));
+        assert!(
+            kept.status()
+                .contains("left out, as the server its link names did not give it: gone/g.pdf: "),
+            "{}",
+            kept.status()
+        );
+        let held =
+            |bytes: &[u8]| std::fs::metadata(Store::at(&store).place(&Digest::of(bytes))).is_ok();
+        assert!(held(b"%PDF-small"));
+        assert!(!held(b"%PDF-gone"));
+        // Laid in the run's tier, by the task: what is laid stays laid,
+        // nothing of it fetched again.
+        task(
+            &PdfLabTask::Lay {
+                into: Some(store.clone()),
+                tier: Some("release".to_owned()),
+                within: None,
+            },
+            &lab(format!("{gone}{one}")),
+            (directory.path(), directory.path()),
+            &output,
+        )
+        .expect("laid in the run's tier");
+        assert!(
+            kept.status().contains("1 files there already, 0 fetched"),
+            "{}",
+            kept.status()
+        );
+        let lost = row("one/c.pdf", b"%PDF-lost", &host.url("/one.zip"), "c.pdf");
+        // Within no time at all, as its job may bound it: it ends at once,
+        // where it stood said.
+        let cut = task(
+            &PdfLabTask::Lay {
+                into: Some(store.clone()),
+                tier: Some("release".to_owned()),
+                within: Some(0),
+            },
+            &lab(format!("{gone}{one}{lost}")),
+            (directory.path(), directory.path()),
+            &output,
+        );
+        assert!(
+            matches!(
+                &cut,
+                Err(Error::Lay(atomos_pdf_lab::store::Error::Overran(stood))) if stood.bound == Duration::ZERO
+            ),
+            "{cut:?}"
+        );
+        let unfilled = laid(
+            &lab(format!("{gone}{one}{lost}")),
+            &store,
+            Reach::Whole,
+            (Duration::MAX, SAID_EVERY),
+            &output,
+        );
+        assert!(
+            matches!(&unfilled, Err(Error::Unfilled { count: 1, first }) if first.starts_with("one/c.pdf: ")),
+            "{unfilled:?}"
+        );
+        let unread = laid(
+            &lab("nothing".to_owned()),
+            &store,
+            Reach::Whole,
+            (Duration::MAX, SAID_EVERY),
+            &output,
+        );
+        assert!(matches!(unread, Err(Error::Manifest(_))), "{unread:?}");
+    }
+
+    /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: the
+    /// task's definition -- a lay slower than its period says where it
+    /// stands while it runs, before the file it waits for is whole.
+    #[test]
+    fn a_slow_lay_says_where_it_stands_while_it_runs() {
+        let host = Hosted::start();
+        let bytes = vec![b'%'; 64];
+        // Two seconds a file: past the period below, within the bound.
+        host.host(
+            "/slow.pdf",
+            bytes.clone(),
+            Fault {
+                slow: Some(32),
+                ..Fault::default()
+            },
+        );
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (output, kept) = Output::kept(false);
+        let lab = Lab {
+            terms: TERMS.to_owned(),
+            sources: "slow\topen\tv1\thttps://e.org/slow\tlinks .\tparse\tx\n".to_owned(),
+            corpus: format!(
+                "slow/s.pdf\t{}\t64\t{}\t-\tparse\n",
+                Digest::of(&bytes),
+                host.url("/slow.pdf")
+            ),
+            scheduler: Scheduler::new(Settings {
+                attempts: 1,
+                ..Settings::default()
+            }),
+            hosts: Hosts::published(),
+        };
+        let store = directory.path().join("store");
+        laid(
+            &lab,
+            &store,
+            Reach::Whole,
+            (Duration::MAX, Duration::from_millis(400)),
+            &output,
+        )
+        .expect("laid");
+        assert!(
+            kept.status()
+                .contains("laying the parse gate's files: 0 of 1 files, 0 of 64 bytes, after "),
+            "{}",
+            kept.status()
+        );
+        assert!(kept.status().contains("0 files there already, 1 fetched"));
     }
 
     /// Verifies: REQ-PDF-49, REQ-PDF-28. Technique: scenario.
