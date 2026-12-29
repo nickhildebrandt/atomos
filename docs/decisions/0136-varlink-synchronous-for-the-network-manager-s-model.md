@@ -444,3 +444,88 @@ state.
   `Departed::deviation` (CONTRIBUTING §11e; the glossary's `departure`):
   what 02-statusmodel's `Deviation` carries for a rule's departure, and
   every other, without a second mapping.
+
+## Amendment (2026-12-29, block netexplain): why, a packet's fate, and the support snapshot
+
+Roadmap M21.23 (research section 4.17, items 4 and 6) builds what item 9
+left at "the last 8 transactions of an object" and at `Snapshot`, root's
+full form:
+
+- **Every transaction names every cause it carried** (REQ-OBSERVE-287).
+  A transaction's `cause` is now `causes`, one at least, each once, in the
+  order of their kinds and who made them: a transaction that coalesced a
+  served lease Kea's reader told and an element the responder asked for
+  names both, where it named the first alone. A fact waits with the cause
+  that told it, so that a lease held down past the transaction that
+  answered its call is made for its hold-down's end *of its teller*, and a
+  loss admitted beside a transaction begun before, or behind a tightening's
+  barrier, is named by the pass that makes it. A transaction is begun
+  where a cause waits, and of nothing else; a kept model whose transaction
+  names none does not read.
+- **`Explain` answers an object's provenance** (REQ-NET-703): the layer it
+  comes from -- the plan, the kernel, a fact, a request -- and the chain of
+  objects it is made from, nearest first, each once, each with its layer
+  and its transactions: a route of a learnt network's table from its lease
+  and the link it leaves by, a lease or a served lease from its network, a
+  network from its link and, learnt, its lease, a link from its bond or
+  bridge and the link it is on, a neighbour from its link. A caller sees
+  the kinds it reads alone.
+- **`ExplainPacket(packet)`** answers every way the image's ruleset may
+  take an IPv4 packet, by the evaluation the version is proved with
+  (M21.24, decision 0309): the version's ruleset read from the file the
+  kernel loads, `atomos_ruleset::FILE`, with the declarations its tables
+  include, and the enforcement the model holds -- a set the model fills
+  (a set of the scope table's rows) decides which way is the packet's, an
+  element covering its address or none. What neither the packet nor the
+  model says -- the interface a crossing packet leaves by, the route back
+  to its source, a threat feed's set, a limit -- is followed every way,
+  and each fate says what it holds for. No `nftrace`, no capability: the
+  administrator and whoever reads the enforcement may ask. The model's
+  enforcement is what it holds: across a lineage break the firewall's
+  writer may hold an element the model has not (item 7), which the answer
+  does not know.
+- **`Snapshot(full)`** is the support document of research section 4.17
+  item 6: pseudonymised unless `full` asks otherwise -- a client's address,
+  a hardware address, the name a client gave, an element's cause and all
+  an LLDP neighbour says of itself (identifiers of every subtype, names,
+  descriptions, management addresses) are
+  `<what>-<16 hexadecimal digits>`, HMAC-SHA-256 under a key drawn for the
+  document alone through `atomos-cryptography` and kept nowhere, one value
+  one pseudonym throughout the document; what is the machine's own stays.
+  It names the program's version and the plan the service read by the
+  SHA-256 of its file.
+  It holds 8 MiB at most -- half of what systemd's Varlink reads of a
+  message -- each object taken, in the order of the keys it is said by
+  (the pseudonymised ones in the pseudonymised form, so that no object's
+  rank tells a client's address), where it fits, and says how many of each
+  kind it left out. It is made of the model's types and the connections
+  alone, none of which holds a secret (REQ-OBSERVE-286). Still root's
+  alone.
+- **Narrower than item 6, deliberately.** Research section 4.17 item 6
+  has the snapshot hold the four input layers, the observed state and the
+  per-object difference. It holds the observed state (the model) whole,
+  and of the layers less:
+  - **Layer U stays out.** A person's profiles hold passphrases and keys,
+    and "no secret in it by construction" holds only while no type of the
+    document is one that holds them; a profile by reference alone (its
+    name, owner and SSID pseudonymised, never its secret) is left, below.
+  - **Layer P is named by its digest**, the SHA-256 of the plan's file:
+    the image carries the plan, so whoever supports the machine reads it
+    there, and the digest says which one the service read.
+  - **Layers F and E** are in the model already: the facts as their
+    objects (leases, served leases, neighbours), the enforcement as its
+    elements.
+  - **The per-object difference** of intended and observed waits for what
+    holds it: today the links' `departures` alone say it; the rest comes
+    with M21.6's engines reporting their state.
+- **`ExplainPacket` reads a packet of IPv4 alone.** The image's tables are
+  `inet`, but the machine's IPv6 comes with M21.28 (REQ-NET-703 is not met
+  for a packet of IPv6 until then); a packet of IPv6 is refused as no
+  packet.
+- **Left:** the engines with their generations, the nf_tables generation
+  and table flags, and the XDP programs' tags and link ids, which research
+  section 4.17 lists, come with what holds them: the engines' state with
+  M21.6's host reporting it to the model, `atomos-firewall` (M21.19), the
+  XDP attachment (M21.20); and layer U in the snapshot by reference alone
+  -- a profile's name, owner and SSID pseudonymised, never its passphrase
+  or key.

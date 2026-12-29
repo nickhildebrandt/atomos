@@ -948,13 +948,18 @@ pub struct Places<'a> {
     pub engines: &'a Path,
     /// The kernel's radio switches.
     pub rfkill: &'a Path,
+    /// The machine's root, under which the image's ruleset
+    /// ([`atomos_ruleset::FILE`]) and the files it includes are read for
+    /// `ExplainPacket`.
+    pub root: &'a Path,
 }
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`CONGESTION_CONTROLS`],
     /// [`SOCKET`], [`PASSWD`], [`DEVICES`], the engines' socket,
-    /// [`crate::engine::interface::SOCKET`], and the radio switches,
-    /// [`crate::wifi::rfkill::DEVICE`]; and no profiles' directory, as
+    /// [`crate::engine::interface::SOCKET`], the radio switches,
+    /// [`crate::wifi::rfkill::DEVICE`], and the root `/`; and no profiles'
+    /// directory, as
     /// the plan does not say yet whether persons sit at the machine (roadmap
     /// M21.31: the plan's word for a desktop session comes with the
     /// desktop's interface).
@@ -970,6 +975,7 @@ impl Places<'static> {
             profiles: None,
             engines: Path::new(crate::engine::interface::SOCKET),
             rfkill: Path::new(crate::wifi::rfkill::DEVICE),
+            root: Path::new("/"),
         }
     }
 }
@@ -1027,8 +1033,12 @@ pub fn congestion_controls(
 }
 
 /// The plan at `path`, read, its links in the order they are made in
-/// ([`Plan::ordered`]); said and none where it cannot be.
-fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<OrderedPlan> {
+/// ([`Plan::ordered`]), and the SHA-256 of its file in hexadecimal, which
+/// the support snapshot names it by; said and none where it cannot be.
+fn plan_at(
+    path: &Path,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Option<(OrderedPlan, String)> {
     let written = match std::fs::read(path) {
         Ok(written) => written,
         Err(error) => {
@@ -1046,7 +1056,10 @@ fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Ord
     };
     // Read, and its links put in the order they are made in.
     match atomos_network_plan::read(&written).and_then(Plan::ordered) {
-        Ok(plan) => Some(plan),
+        Ok(plan) => Some((
+            plan,
+            hex::encode(atomos_cryptography::digest::content(&written)),
+        )),
         Err(error) => {
             say(journal, Priority::Error, said(&error));
             None
@@ -1183,7 +1196,7 @@ pub fn serve(
             return 1;
         }
     };
-    let Some(plan) = plan_at(places.plan, journal) else {
+    let Some((plan, digest)) = plan_at(places.plan, journal) else {
         return 1;
     };
     // An image without the table's accounts grants them nothing.
@@ -1199,7 +1212,7 @@ pub fn serve(
             ),
         );
     }
-    let mut server = match Server::bind(places.socket, scopes) {
+    let mut server = match bound(&places, scopes, digest) {
         Ok(server) => server,
         Err(error) => {
             say(
@@ -1259,6 +1272,23 @@ pub fn serve(
         journal,
         rounds,
     )
+}
+
+/// The model's server as `places` have it: bound at their socket, under
+/// `scopes`, naming the plan read by `digest`, its file's SHA-256, and
+/// reading the image's ruleset under their root.
+///
+/// # Errors
+///
+/// Where the socket cannot be bound or made not to wait.
+pub fn bound(
+    places: &Places<'_>,
+    scopes: Scopes,
+    digest: String,
+) -> Result<Server, std::io::Error> {
+    Ok(Server::bind(places.socket, scopes)?
+        .of_plan(digest)
+        .rooted(places.root.to_owned()))
 }
 
 /// Layer U as the service starts with it: on a machine where persons sit

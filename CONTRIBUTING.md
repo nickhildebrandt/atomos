@@ -3169,7 +3169,11 @@ inherited from the workspace, each by the crate it is:
   generates a ruleset may not reach into what proves it, so the proof
   holds of the text, not of the generator's meaning. `atomos-modules`
   depends on it, the `firewall` module proving the ruleset its step
-  writes.
+  writes; `atomos-network-manager` depends on it, its `ExplainPacket`
+  evaluating the image's ruleset against the model's enforcement (roadmap
+  M21.23); and `atomos-config` reaches the name of the file alone,
+  `atomos_ruleset::FILE`, which the firewall's file is, so that the file
+  is named once.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -3194,8 +3198,11 @@ inherited from the workspace, each by the crate it is:
   no helper (decision 0139 as amended 2026-12-24, roadmap M21.6); and on
   `atomos-ip-address`, the prefixes and families its addresses and routes
   are said in and the scopes a host's address is judged by (decision
-  0364). It runs on the target, the one writer of a machine's links, their
-  addresses, routes and rules, and nothing from the build side reaches it.
+  0364); and on `atomos-ruleset`, the one reader and evaluation of the
+  ruleset the image carries, by which `ExplainPacket` says what becomes
+  of a packet (roadmap M21.23). It runs on the target, the one writer of a
+  machine's links, their addresses, routes and rules, and nothing from the
+  build side reaches it.
 - `atomos-intrusion-detection` depends on `atomos-syscall` and
   `atomos-syscall-process`, the packet sockets it reads many frames to a
   call from, their fanout, statistics and tags, and the error number the

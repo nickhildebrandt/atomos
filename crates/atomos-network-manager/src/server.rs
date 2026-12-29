@@ -35,7 +35,7 @@ use std::io;
 use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::PermissionsExt as _;
 use std::os::unix::net::{UnixListener, UnixStream};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use atomos_error::said;
@@ -51,9 +51,14 @@ use atomos_varlink::service::{Failure, Info};
 use crate::control::{
     self, DEFINITION, ElementRequest, Fact, LONGEST, REFUSED, RESYNC_REQUIRED, Request, TOO_MANY,
 };
+use crate::explain::packet::{self, Packet};
+use crate::explain::{origin, provenance};
 use crate::model::{Delta, Entry, Key, Kind, Model, Object, configured};
 use crate::profile::layer::Change;
-use crate::scope::{CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes};
+use crate::scope::{
+    ACCOUNTS, CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes, enforced_sets,
+};
+use crate::support::{self, BOUND, Pseudonyms, Served};
 
 /// What a caller asks the service to make a transaction of.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,18 +151,16 @@ struct Caller {
 
 impl Caller {
     /// What the model's document says of it.
-    fn described(&self) -> Value {
-        json!({
-            "who": self.who,
-            "uid": self.user.uid(),
-            "subscribed": match &self.stream {
-                Some(Stream::Subscribed(kinds)) => {
-                    kinds.iter().map(|kind| kind.word()).collect::<Vec<_>>()
-                }
+    fn described(&self) -> support::Connection {
+        support::Connection {
+            who: self.who.clone(),
+            uid: self.user.uid(),
+            subscribed: match &self.stream {
+                Some(Stream::Subscribed(kinds)) => kinds.iter().map(|kind| kind.word()).collect(),
                 _ => Vec::new(),
             },
-            "waiting": self.waiting,
-        })
+            waiting: self.waiting,
+        }
     }
 
     /// Whether its next call may be read: no stream open, no call waiting,
@@ -189,6 +192,10 @@ pub struct Server {
     seen: BTreeMap<u32, u64>,
     /// What happened that the journal is to hear.
     notes: Vec<(Priority, String)>,
+    /// The machine's root, under which the image's ruleset is read.
+    root: PathBuf,
+    /// The SHA-256 of the plan the service read, in hexadecimal.
+    plan: Option<String>,
 }
 
 /// The service interface's answer of the Network Manager's.
@@ -332,22 +339,81 @@ fn too_many() -> Reply {
     Reply::failed(TOO_MANY, fields([("limit", json!(SUBSCRIPTIONS))]))
 }
 
-/// The answer to `Explain` of `key` for a caller of `scope`: the object
-/// and the transactions that made it, where the caller reads its kind.
+/// The transactions that made the object of `key`, as the interface
+/// carries them.
+fn transactions_of(model: &Model, key: &Key) -> Value {
+    json!(model.explained(key))
+}
+
+/// The answer to `Explain` of `key` for a caller of `scope`: the object,
+/// the layer it comes from and the transactions that made it, and the
+/// chain of what it is made from (`crate::explain`), each with its layer and
+/// its transactions -- of the kinds the caller reads, where it reads the
+/// object's.
 fn explained(scope: Scope, key: &Key, model: &Model) -> Reply {
-    if !scope.administers && !scope.reads(key.0) {
+    let readable = |kind: Kind| scope.administers || scope.reads(kind);
+    if !readable(key.0) {
         return Failure::PermissionDenied.reply();
     }
     let entry = model.entries.get(key);
-    let transactions: Vec<Value> = model
-        .explained(key)
-        .into_iter()
-        .filter_map(|transaction| atomos_json::to_value(transaction).ok())
+    let chain: Vec<Value> = provenance(model, key, readable)
+        .iter()
+        .filter_map(|made| Some((made, model.entries.get(made)?)))
+        .map(|(made, entry)| {
+            json!({
+                "object": wired(made, entry),
+                "origin": origin(&entry.object),
+                "transactions": transactions_of(model, made),
+            })
+        })
         .collect();
     Reply::new(fields([
         ("object", json!(entry.map(|entry| wired(key, entry)))),
-        ("transactions", json!(transactions)),
+        ("origin", json!(entry.map(|entry| origin(&entry.object)))),
+        ("transactions", transactions_of(model, key)),
+        ("provenance", json!(chain)),
     ]))
+}
+
+/// The answer to `ExplainPacket` of `packet`: every fate the image's
+/// ruleset under `root` gives it against `model`'s enforcement; refused
+/// with why where it cannot be told.
+fn packet_explained(packet: &Packet, model: &Model, root: &Path) -> Reply {
+    let fates = packet::load(root)
+        .and_then(|loaded| packet::fates(&loaded, packet, model, &enforced_sets(ACCOUNTS)));
+    match fates {
+        Ok(fates) => Reply::new(fields([("fates", json!(fates))])),
+        Err(unexplained) => Reply::failed(REFUSED, fields([("reason", json!(said(&unexplained)))])),
+    }
+}
+
+/// The answer to `Snapshot` of `round`'s model: the support document,
+/// pseudonymised under a key drawn for it unless `full` asks for the full
+/// form (`crate::support`); refused with why where it cannot be made.
+fn snapshot(round: &Round<'_>, full: bool) -> Reply {
+    let served = Served {
+        machine: round.plan.machine.clone(),
+        plan: round.digest.map(str::to_owned),
+        connections: round.connections.clone(),
+        acknowledged: *round.acknowledged,
+    };
+    let made = if full {
+        support::document(round.model, served, None, BOUND)
+    } else {
+        Pseudonyms::drawn()
+            .and_then(|pseudonyms| support::document(round.model, served, Some(&pseudonyms), BOUND))
+    };
+    replied(made)
+}
+
+/// The reply of a snapshot `made`: the document, or why there is none --
+/// randomness or a MAC OpenSSL would not give, which no test can cause, so
+/// that it is said apart, for any error.
+fn replied<E: std::error::Error>(made: Result<support::Document, E>) -> Reply {
+    match made {
+        Ok(document) => Reply::new(fields([("document", json!(document))])),
+        Err(withheld) => Reply::failed(REFUSED, fields([("reason", json!(said(&withheld)))])),
+    }
 }
 
 /// A call of `caller` -- its connection, and whether it is one-way -- that
@@ -394,7 +460,11 @@ struct Round<'a> {
     seen: &'a mut BTreeMap<u32, u64>,
     /// Whether the image has a firewall's writer to hold enforcement.
     firewall: bool,
-    connections: Vec<Value>,
+    /// The machine's root, under which the image's ruleset is read.
+    root: &'a Path,
+    /// The SHA-256 of the plan the service read.
+    digest: Option<&'a str>,
+    connections: Vec<support::Connection>,
     acknowledged: &'a mut Option<u64>,
     notes: &'a mut Vec<(Priority, String)>,
     asked: Vec<Asked>,
@@ -466,8 +536,13 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
             reply
         }),
         Request::Explain(key) => Some(explained(scope, &key, model)),
-        Request::Snapshot => Some(if scope.administers {
-            Reply::new(fields([("document", document(round))]))
+        Request::ExplainPacket(packet) => Some(if scope.explains_packets() {
+            packet_explained(&packet, model, round.root)
+        } else {
+            Failure::PermissionDenied.reply()
+        }),
+        Request::Snapshot { full } => Some(if scope.administers {
+            snapshot(round, full)
         } else {
             Failure::PermissionDenied.reply()
         }),
@@ -517,28 +592,6 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: control::Called, round: &mut
     }
 }
 
-/// The whole model as one document: what the program is, the plan's
-/// machine, every object, the transactions kept, and every connection as
-/// the round began.
-fn document(round: &Round<'_>) -> Value {
-    let objects: Vec<Value> = round
-        .model
-        .entries
-        .iter()
-        .map(|(key, entry)| wired(key, entry))
-        .collect();
-    json!({
-        "version": atomos_version::STATED,
-        "machine": round.plan.machine,
-        "generation": round.model.generation,
-        "lineage": round.model.lineage,
-        "objects": objects,
-        "transactions": round.model.history,
-        "connections": round.connections,
-        "acknowledged": *round.acknowledged,
-    })
-}
-
 impl Server {
     /// The socket bound at `path`, mode 0660, whose callers `scopes` holds:
     /// "the model's socket" and its path, in what is said of it.
@@ -580,7 +633,25 @@ impl Server {
             acknowledged: None,
             seen: BTreeMap::new(),
             notes: Vec::new(),
+            root: PathBuf::from("/"),
+            plan: None,
         })
+    }
+
+    /// The server of the plan whose file's SHA-256 is `digest`, which the
+    /// support snapshot names it by.
+    #[must_use]
+    pub fn of_plan(mut self, digest: String) -> Self {
+        self.plan = Some(digest);
+        self
+    }
+
+    /// The server, the image's ruleset read under `root`: the root
+    /// [`crate::program::Places`] name ([`crate::program::bound`]).
+    #[must_use]
+    pub fn rooted(mut self, root: PathBuf) -> Self {
+        self.root = root;
+        self
     }
 
     /// The descriptors to wait on, and for what: the socket's accepting for
@@ -643,6 +714,8 @@ impl Server {
             held,
             seen: &mut self.seen,
             firewall: self.scopes.holds("atomos-firewall"),
+            root: &self.root,
+            digest: self.plan.as_deref(),
             connections: self.callers.values().map(Caller::described).collect(),
             acknowledged: &mut self.acknowledged,
             notes: &mut self.notes,
@@ -843,7 +916,24 @@ impl Server {
 
 #[cfg(test)]
 mod tests {
-    use super::{CONNECTIONS, PER_ACCOUNT, full};
+    use super::{CONNECTIONS, PER_ACCOUNT, REFUSED, full, replied};
+
+    /// Verifies: REQ-OBSERVE-286. Technique: fault injection. Oracle:
+    /// specification.
+    ///
+    /// A snapshot that could not be made is refused, and says why.
+    #[test]
+    fn a_snapshot_not_made_is_refused_with_its_reason() {
+        let reply = replied::<std::io::Error>(Err(std::io::Error::other("no randomness")));
+        assert_eq!(reply.error.as_deref(), Some(REFUSED));
+        assert_eq!(
+            reply
+                .parameters
+                .get("reason")
+                .and_then(|reason| reason.as_str()),
+            Some("no randomness")
+        );
+    }
 
     #[test]
     fn an_account_is_never_kept_out_by_the_connections_of_anyone() {

@@ -25,7 +25,7 @@ use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
 use atomos_network_manager::kernel::{Action, Devices, Kernel};
-use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
+use atomos_network_manager::model::{Cause, CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::profile::Profile;
 use atomos_network_manager::profile::layer::{Change, Key, Layer, Retained};
@@ -346,7 +346,7 @@ fn a_fact_that_tightens_nothing_is_one_transaction_answered_at_once() {
     assert!(advanced.pass.is_some_and(|pass| pass.converged));
     assert!(!bench.transactions.busy());
     let last = bench.model.history.back().expect("a transaction");
-    assert_eq!(last.cause.to_string(), "a fact of tester");
+    assert_eq!(last.causes.to_string(), "a fact of tester");
 }
 
 #[test]
@@ -646,8 +646,13 @@ fn a_lease_held_down_past_the_transaction_that_answered_it_is_made_for_its_end()
     let advanced = bench.advance(None, None);
     assert!(bench.holds("203.0.113.11/24"));
     assert_eq!(advanced.answered, [(3, bench.model.generation)]);
+    // Made for the hold-down's end of what the tester told, which the
+    // transaction answered before it never named.
     let last = bench.model.history.back().expect("a transaction");
-    assert_eq!(last.cause.kind, CauseKind::HoldDown);
+    assert_eq!(
+        Vec::from(last.causes.clone()),
+        [Cause::from(CauseKind::HoldDown, "tester")]
+    );
 }
 
 #[test]
@@ -712,7 +717,10 @@ fn an_element_and_a_served_lease_are_taken_away_when_they_expire() {
     bench.advance(Some(generation), None);
     assert!(bench.published().is_empty());
     let last = bench.model.history.back().expect("a transaction");
-    assert_eq!(last.cause.kind, CauseKind::Expiry);
+    assert_eq!(
+        Vec::from(last.causes.clone()),
+        [Cause::of(CauseKind::Expiry)]
+    );
 }
 
 #[test]
@@ -1850,4 +1858,180 @@ fn the_property_holds_each_transaction_to_its_old_and_new_state() {
     watch.violations.clear();
     watch.transaction((&BTreeSet::new(), &now), &[&forbids, &permits], "now");
     assert!(watch.violations.is_empty(), "{:?}", watch.violations);
+}
+
+/// One step of [`every_change_is_named_by_the_cause_that_carried_it`]: a
+/// fact or a request, each kind from a teller of its own, an advance with
+/// the firewall's writer holding what it was sent or not, or time passing.
+#[derive(Debug, Clone)]
+enum Told {
+    /// The uplink's engine tells a lease, of address `10 + which`.
+    Lease(u8),
+    /// The uplink's engine tells the lease ended.
+    LeaseGone,
+    /// Kea's reader tells a served lease of the lan's host `50 + which`,
+    /// ending in so many seconds.
+    Served(u8, u8),
+    /// The responder asks for the element `which`, held so many seconds,
+    /// or for its removal.
+    Element(u8, Option<u8>, bool),
+    /// The service advances; the firewall's writer holds what it was sent
+    /// where it says so.
+    Advance(bool),
+    /// Time passes.
+    Wait(u8),
+}
+
+/// The tellers: each kind of fact or request from one account of its own.
+const LEASES: &str = "the engine of uplink";
+const KEA: &str = "atomos-kea-leases";
+const RESPONDER: &str = "atomos-respond";
+
+fn told() -> impl Strategy<Value = Told> {
+    prop_oneof![
+        (0..3u8).prop_map(Told::Lease),
+        Just(Told::LeaseGone),
+        (0..3u8, 5..40u8).prop_map(|(which, expires)| Told::Served(which, expires)),
+        (0..3u8, proptest::option::of(5..40u8), proptest::bool::ANY)
+            .prop_map(|(which, timeout, remove)| Told::Element(which, timeout, remove)),
+        proptest::bool::ANY.prop_map(Told::Advance),
+        (1..15u8).prop_map(Told::Wait),
+    ]
+}
+
+/// The call of `who` asking `asking`.
+fn asked_by(caller: u64, who: &str, asking: Asking) -> Asked {
+    Asked {
+        who: who.to_owned(),
+        ..asked(caller, asking)
+    }
+}
+
+/// `steps` made; the first change of an object whose transaction does not
+/// name the cause that carried it, where there is one: a lease the
+/// uplink's engine told -- or its hold-down's end --, a served lease Kea's
+/// reader told or its expiry, an element the responder asked for or its
+/// expiry.
+fn unnamed_change(steps: &[Told]) -> Option<String> {
+    let mut bench = Bench::new();
+    for (caller, step) in (1..).zip(steps) {
+        let asking = match step {
+            Told::Lease(which) => Some((LEASES, Asking::Facts(vec![lease(*which)]))),
+            Told::LeaseGone => Some((LEASES, Asking::Facts(vec![lease_gone()]))),
+            Told::Served(which, expires) => {
+                let (_, wall) = bench.now();
+                let address = Ipv4Addr::new(192, 168, 10, 50 + which);
+                let fact = served(address, wall + u64::from(*expires));
+                Some((KEA, Asking::Facts(vec![fact])))
+            }
+            Told::Element(which, timeout, remove) => {
+                let request = element(*which, *remove, timeout.map(u32::from));
+                Some((RESPONDER, Asking::Elements(vec![request])))
+            }
+            Told::Advance(held) => {
+                let acknowledged = held.then_some(bench.model.generation);
+                let advanced = bench.advance(acknowledged, None);
+                for delta in &advanced.deltas {
+                    let Some(transaction) = bench
+                        .model
+                        .history
+                        .iter()
+                        .find(|transaction| transaction.generation == delta.generation)
+                    else {
+                        return Some(format!("no transaction of {}", delta.generation));
+                    };
+                    let causes: Vec<Cause> = transaction.causes.iter().cloned().collect();
+                    for change in &delta.changes {
+                        let named = match change.key.0 {
+                            Kind::Lease => [
+                                Cause::from(CauseKind::Fact, LEASES),
+                                Cause::from(CauseKind::HoldDown, LEASES),
+                            ]
+                            .iter()
+                            .any(|cause| causes.contains(cause)),
+                            Kind::ServedLease => {
+                                causes.contains(&Cause::from(CauseKind::Fact, KEA))
+                                    || causes.contains(&Cause::of(CauseKind::Expiry))
+                            }
+                            Kind::Enforcement => {
+                                causes.contains(&Cause::from(CauseKind::Request, RESPONDER))
+                                    || causes.contains(&Cause::of(CauseKind::Expiry))
+                            }
+                            _ => true,
+                        };
+                        if !named {
+                            return Some(format!(
+                                "{:?} changed at {} by {}",
+                                change.key, delta.generation, transaction.causes
+                            ));
+                        }
+                    }
+                }
+                None
+            }
+            Told::Wait(seconds) => {
+                bench.passed += Duration::from_secs((*seconds).into());
+                None
+            }
+        };
+        if let Some((who, asking)) = asking {
+            let _ = bench.transactions.admit(asked_by(caller, who, asking));
+        }
+    }
+    None
+}
+
+proptest! {
+    // Up to forty steps of six kinds: the orders that matter -- a lease
+    // held down across a barrier, a loss beside an open transaction, an
+    // expiry coalesced with a request -- are rare among them, so twice the
+    // tier's default.
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
+
+    /// Verifies: REQ-OBSERVE-287. Technique: property. Oracle: invariant.
+    ///
+    /// For any order of facts, requests, barriers held or missed and time
+    /// passing: every object a transaction changes is named among its
+    /// causes by what carried it -- whatever else the transaction
+    /// coalesced, however long a lease was held down, whether a loss went
+    /// in beside a transaction begun before.
+    #[test]
+    fn every_change_is_named_by_the_cause_that_carried_it(
+        steps in proptest::collection::vec(told(), 1..40)
+    ) {
+        let unnamed = unnamed_change(&steps);
+        prop_assert!(unnamed.is_none(), "{unnamed:?}");
+    }
+}
+
+/// Verifies: REQ-OBSERVE-287. Technique: scenario. Oracle: specification.
+///
+/// A served lease and an element asked for before one advance are one
+/// transaction, which names both its causes -- the fact first by kind.
+#[test]
+fn a_transaction_names_every_cause_it_coalesced() {
+    let mut bench = Bench::new();
+    let address = Ipv4Addr::new(192, 168, 10, 50);
+    bench
+        .transactions
+        .admit(asked_by(
+            1,
+            KEA,
+            Asking::Facts(vec![served(address, WALL + 600)]),
+        ))
+        .expect("admitted");
+    bench
+        .transactions
+        .admit(asked_by(
+            2,
+            RESPONDER,
+            Asking::Elements(vec![element(0, false, None)]),
+        ))
+        .expect("admitted");
+    bench.advance(None, None);
+    let last = bench.model.history.back().expect("a transaction");
+    assert_eq!(
+        last.causes.to_string(),
+        "a fact of atomos-kea-leases and a request of atomos-respond"
+    );
 }
