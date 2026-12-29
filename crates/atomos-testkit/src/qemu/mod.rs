@@ -22,8 +22,9 @@
 //! whatever its caller asks, that `AppArmor` refused the machine nothing
 //! (the owner, 2026-12-06: any refusal in a VM test fails the test; roadmap
 //! M4.97): a machine whose serial line shows a refusal fails its test as it
-//! is stopped ([`refused_nothing`]), so that no test boots a machine
-//! unjudged.
+//! is stopped ([`refused_nothing`]) -- or, where a test names it, whose
+//! journal does ([`Machine::judged_by_its_journal`]) -- so that no test
+//! boots a machine unjudged.
 
 mod refusals;
 mod workspaces;
@@ -56,7 +57,9 @@ use unheard::cut_short;
 use workspaces::{WORKSPACES, workspace_in};
 
 pub use claims::{ClaimsTold, PoweredOn, Watched};
-pub use refusals::{FITTING, Refused, refused_nothing};
+pub use refusals::{
+    FITTING, Records, Refused, judged, refused_nothing, refused_nothing_in_the_journal,
+};
 pub use said::{DAEMON, Said, TRANSCRIPT, Transcript};
 pub use unheard::{Cut, Unheard};
 pub use workspaces::{TAKEN_AWAY_BY, Workspace};
@@ -606,6 +609,11 @@ pub struct Machine {
     /// the machine has been stopped, as a field is dropped after
     /// [`Drop::drop`] has run.
     _held: (Directory, atomos_qemu::reservation::Reservation),
+    /// Where its end reads the kernel's records from: its serial line, but
+    /// where a test names its journal ([`Self::judged_by_its_journal`]).
+    records: Records,
+    /// The file its journal leaves it into ([`JOURNAL`], in its workspace).
+    journal: PathBuf,
 }
 
 impl Machine {
@@ -698,6 +706,8 @@ impl Machine {
             tpm,
             monitors,
             _held: (prepared.directory, prepared.reservation),
+            records: Records::Console,
+            journal: workspace.join(JOURNAL),
         };
         // Held until its monitors are told (`Machine::arguments`).
         started.given_its_monitors(described);
@@ -1339,6 +1349,17 @@ fn whole(said: &Said) -> Said {
     )
 }
 
+impl Machine {
+    /// The machine judged at its end by its journal, not its serial line
+    /// ([`Records::Journal`]), for the reason `why`: a machine that prints
+    /// the kernel's records faster than its console keeps each on a line of
+    /// its own. The same rules: a refusal, a record unread, a gap, a word
+    /// of loss fail the test.
+    pub fn judged_by_its_journal(&mut self, why: &'static str) {
+        self.records = Records::Journal { why };
+    }
+}
+
 impl Drop for Machine {
     fn drop(&mut self) {
         // Including through a panic in an assertion: a guest left running
@@ -1351,7 +1372,11 @@ impl Drop for Machine {
         // the run. Read as heard, not through `said`, whose Secure Boot
         // verdict a test that provokes a breach has already read and caught.
         if !std::thread::panicking()
-            && let Err(error) = refused_nothing(whole_lines(&heard(&self.serial)))
+            && let Err(error) = judged(
+                self.records,
+                whole_lines(&heard(&self.serial)),
+                &self.journal,
+            )
         {
             panic!("{}", atomos_error::said(&error));
         }

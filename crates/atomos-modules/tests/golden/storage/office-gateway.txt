@@ -1,3 +1,358 @@
+== /etc/apparmor.d/atomos-device-errors-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-device-errors-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-device-errors-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-device-errors-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-device-errors-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-pool-create-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-create-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-create-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-create-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/efi/EFI/atomos
+  /efi/EFI/atomos rwk,
+  /efi/EFI/atomos/ rwk,
+  /efi/EFI/atomos/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
+  /dev/zfs rw,
+  /dev/sd[a-z]* rw,
+  /dev/vd[a-z]* rw,
+  /dev/nvme[0-9]*n[0-9]* rw,
+  /dev/mmcblk[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-create-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-pool-import-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-import-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-import-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-import-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # RuntimeDirectory=atomos-pools/held
+  /run/atomos-pools/held/ rwk,
+  /run/atomos-pools/held/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw, block-sd rw, block-virtblk rw, block-blkext rw, block-mmc rw
+  /dev/zfs rw,
+  /dev/sd[a-z]* rw,
+  /dev/vd[a-z]* rw,
+  /dev/nvme[0-9]*n[0-9]* rw,
+  /dev/mmcblk[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-import-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-pool-lost-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-lost-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-lost-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-lost-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-lost-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-pool-reserve-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-reserve-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-reserve-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-reserve-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-reserve-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-pool-room-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-pool-room-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-pool-room-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-pool-room-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-pool-room-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-scrub-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-scrub-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-scrub-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-scrub-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-scrub-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-trim-system  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-trim-system service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-trim-system service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-trim-system" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/zfs rw
+  /dev/zfs rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # CapabilityBoundingSet=sys_admin
+  capability sys_admin,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-trim-system",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-zfs-arc  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-zfs-arc service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-zfs-arc service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-zfs-arc" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-pools mr,
+  # ReadWritePaths=/sys/module/zfs/parameters/zfs_arc_max
+  /sys/module/zfs/parameters/zfs_arc_max rwk,
+  /sys/module/zfs/parameters/zfs_arc_max/ rwk,
+  /sys/module/zfs/parameters/zfs_arc_max/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-zfs-arc",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/zfs-arc-share r,
+}
 == /etc/atomos/zfs-arc-share  file, 0644, 0:0
 # Written by atomos: the ARC's share of the memory, 50 %.
 # Changes here are replaced on the next build; change the configuration instead.

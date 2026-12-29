@@ -1274,6 +1274,7 @@ const LEFT_OUT: &[(&str, &str)] = &[
     ),
     ("systemd", "/usr/lib/systemd/systemd-sysv-install"),
     ("udev", "/usr/share/bug/udev/script"),
+    ("unbound", "/etc/apparmor.d/usr.sbin.unbound"),
     ("unbound", "/etc/init.d/unbound"),
     (
         "util-linux",

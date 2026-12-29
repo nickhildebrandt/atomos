@@ -92,6 +92,7 @@ mod nts;
 mod page;
 mod pool_services;
 mod probe;
+mod profiles;
 mod provider;
 mod quorum;
 mod radios;
@@ -463,6 +464,10 @@ fn rebooted(reboot: &[&str]) {
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
+#[expect(
+    clippy::too_many_lines,
+    reason = "a table: one arm for each verb the daemon answers"
+)]
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
@@ -502,6 +507,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // (roadmap M4.69): in the moment, after it, or by a unit admitted
         // to nothing.
         Some("ask-signer") => signer::ask(rest),
+        // The system services' AppArmor profiles compiled and loaded in
+        // complain mode by the parser a test laid, for their trace (roadmap
+        // M4.9).
+        Some("load-profiles") => profiles::load(rest),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),

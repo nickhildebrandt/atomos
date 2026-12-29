@@ -1,3 +1,47 @@
+== /etc/apparmor.d/atomos-k3s-authorities  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-k3s-authorities service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-k3s-authorities service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-k3s-authorities" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-node mr,
+  # RuntimeDirectory=atomos-k3s
+  /run/atomos-k3s/ rwk,
+  /run/atomos-k3s/** rwk,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-k3s-authorities.service/ r,
+  /run/credentials/atomos-k3s-authorities.service/* r,
+  # ReadWritePaths=/var/lib/rancher/k3s
+  /var/lib/rancher/k3s rwk,
+  /var/lib/rancher/k3s/ rwk,
+  /var/lib/rancher/k3s/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-k3s-authorities",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/credentials.d/k3s  file, 0600, 0:0
 # Written by atomos: the cluster's authorities and its token, the site's
 # entry of the project's vault, given to the unit that lays them down

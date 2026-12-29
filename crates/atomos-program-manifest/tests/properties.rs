@@ -13,8 +13,9 @@ use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
-    Capability, ClockAccess, Device, Exception, Group, GroupAccess, Helpers, Mounting, Network,
-    PersonBus, ProgramManifest, Root, Screen, Session, SystemCalls, User, facts,
+    Access, AddressFamily, Capability, ClockAccess, Device, Exception, Group, GroupAccess, Handed,
+    Helpers, Kind, Mounting, Network, Observed, PersonBus, ProgramManifest, Root, Rule, Screen,
+    Session, SocketType, SystemCalls, User, facts,
 };
 use proptest::prelude::*;
 use proptest::sample::{select, subsequence};
@@ -135,7 +136,7 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
                     exception,
                     user,
                     mounting: if mounts {
-                        Mounting::OwnNamespace
+                        Mounting::OwnNamespace { beneath: "/tmp" }
                     } else {
                         Mounting::Never
                     },
@@ -156,8 +157,276 @@ fn any_program() -> impl Strategy<Value = ProgramManifest> {
         )
 }
 
+/// Any manifest with what it writes and is started with drawn beside its
+/// walls' inputs -- its directories, its writable paths, how it tells its
+/// manager it is up --, and any trace of it.
+fn any_profiled() -> impl Strategy<Value = (ProgramManifest, Vec<Observed>)> {
+    (
+        any_program(),
+        subsequence(vec!["thing".to_owned(), "other".to_owned()], 0..=2),
+        subsequence(vec!["thing".to_owned()], 0..=1),
+        subsequence(vec!["/efi".to_owned(), "-/var/lib/other".to_owned()], 0..=2),
+        (
+            subsequence(
+                vec!["/etc/thing.conf".to_owned(), "-/srv/shared".to_owned()],
+                0..=2,
+            ),
+            subsequence(vec!["thing".to_owned()], 0..=1),
+        ),
+        select(vec![Kind::Simple, Kind::Notify, Kind::Oneshot]),
+        subsequence(
+            vec![
+                Observed::Read("/etc/nsswitch.conf".to_owned()),
+                Observed::Read("/usr/share/zoneinfo/Etc/UTC".to_owned()),
+                Observed::Executed("/usr/sbin/zpool".to_owned()),
+                Observed::Executed("/usr/bin/dash".to_owned()),
+                Observed::Connected("/run/dbus/system_bus_socket".to_owned()),
+            ],
+            0..=5,
+        ),
+    )
+        .prop_map(
+            |(mut program, state, runtime, writable, (readable, configuration), kind, observed)| {
+                program.directories.state = state;
+                program.directories.runtime = runtime;
+                program.writable = writable;
+                program.readable = readable;
+                program.directories.configuration = configuration;
+                program.kind = kind;
+                (program.running(&["/usr/sbin/thingd"]), observed)
+            },
+        )
+}
+
+/// Where `program`'s unit lets it read beside where it writes, read from
+/// its manifest as systemd.exec(5) reads each directive: its readable
+/// paths and its configuration directories, each with what lies beneath.
+fn read_by_its_unit(program: &ProgramManifest) -> Vec<(String, bool)> {
+    program
+        .readable
+        .iter()
+        .map(|path| (path.trim_start_matches('-').to_owned(), true))
+        .chain(
+            program
+                .directories
+                .configuration
+                .iter()
+                .map(|name| (format!("/etc/{name}"), true)),
+        )
+        .collect()
+}
+
+/// Where `program`'s unit lets it write, read from its manifest as
+/// systemd.exec(5) reads each directive -- its state and runtime
+/// directories, its writable paths, the baseline's temporary file
+/// systems, the pseudo devices it writes, and the socket it tells its
+/// manager on --, each a path and whether what lies beneath it is in too.
+fn written_by_its_unit(program: &ProgramManifest) -> Vec<(String, bool)> {
+    let state = if program.user == User::Dynamic {
+        "/var/lib/private"
+    } else {
+        "/var/lib"
+    };
+    let mut places: Vec<(String, bool)> = Vec::new();
+    places.extend(
+        program
+            .directories
+            .state
+            .iter()
+            .map(|name| (format!("{state}/{name}"), true)),
+    );
+    places.extend(
+        program
+            .directories
+            .runtime
+            .iter()
+            .map(|name| (format!("/run/{name}"), true)),
+    );
+    places.extend(
+        program
+            .writable
+            .iter()
+            .map(|path| (path.trim_start_matches('-').to_owned(), true)),
+    );
+    places.extend(["/tmp", "/var/tmp", "/dev/shm"].map(|path| (path.to_owned(), true)));
+    places.extend(["/dev/null", "/dev/full"].map(|path| (path.to_owned(), false)));
+    if matches!(program.kind, Kind::Notify | Kind::Holding) || program.kept_descriptors.is_some() {
+        places.push(("/run/systemd/notify".to_owned(), false));
+    }
+    places
+}
+
+/// Whether `path` -- a rule's -- is one of `places` or, where a place's
+/// beneath is in, the directory itself or what lies beneath it.
+fn within(places: &[(String, bool)], path: &str) -> bool {
+    places.iter().any(|(place, beneath)| {
+        path == place
+            || (*beneath
+                && path
+                    .strip_prefix(place.as_str())
+                    .is_some_and(|rest| rest == "/" || rest == "/**"))
+    })
+}
+
+/// What every program reads before its first instruction of its own, as
+/// `ld.so(8)` and the C library read it on an amd64 image, and the pseudo
+/// devices `DevicePolicy=closed` gives every unit (systemd.resource-control(5)).
+const EVERY_PROGRAM_READS: &[&str] = &[
+    "/etc/ld.so.cache",
+    "/usr/lib/x86_64-linux-gnu/**",
+    "/dev/zero",
+    "/dev/random",
+    "/dev/urandom",
+];
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: property. Oracle: specification.
+    ///
+    /// The profile never allows more than the unit's description and the
+    /// recorded trace (Q-576, "one source"): it writes where the unit lets
+    /// it and on the devices it is granted, executes what the trace saw it
+    /// execute, holds the capabilities of its unit's bounding set exactly,
+    /// reads what the unit and the trace name and what every program reads,
+    /// connects to what the trace saw it connect to, opens sockets of its
+    /// unit's families -- and of a local one the stream its manager hands
+    /// it and the socket it tells its manager on --, mounts only in a
+    /// namespace of its own, and reads another's process only where its
+    /// unit shows it others' (no `ProtectProc=` among its lines).
+    #[test]
+    fn a_profile_allows_no_more_than_its_unit_s_description_and_its_trace(
+        (program, observed) in any_profiled(),
+    ) {
+        let profile = program
+            .profile(&Handed::default(), &observed)
+            .expect("every drawn path is sayable");
+        let places = written_by_its_unit(&program);
+        // A device it is granted, or the console of a session in text.
+        let devices = !program.devices.is_empty() || program.session.is_some();
+        let traced = |kind: fn(&Observed) -> Option<&String>| -> Vec<&String> {
+            observed.iter().filter_map(kind).collect()
+        };
+        let executed = traced(|access| match access {
+            Observed::Executed(path) => Some(path),
+            _ => None,
+        });
+        let read = traced(|access| match access {
+            Observed::Read(path) => Some(path),
+            _ => None,
+        });
+        let connected = traced(|access| match access {
+            Observed::Connected(path) => Some(path),
+            _ => None,
+        });
+        let families = program.walls().families();
+        let others = !program
+            .walls()
+            .lines()
+            .iter()
+            .any(|line| line.starts_with("ProtectProc="));
+        let notifies = places.iter().any(|(place, _)| place == "/run/systemd/notify");
+        let mut capabilities: Vec<String> = profile
+            .rules()
+            .filter_map(|rule| match rule {
+                Rule::Capability(name) => Some(format!("CAP_{}", name.to_uppercase())),
+                _ => None,
+            })
+            .collect();
+        let mut bounding: Vec<String> = program
+            .capabilities
+            .iter()
+            .flat_map(|capability| capability.directive().split(' '))
+            .map(ToOwned::to_owned)
+            .collect();
+        capabilities.sort();
+        bounding.sort();
+        bounding.dedup();
+        prop_assert_eq!(capabilities, bounding);
+        for grant in &profile.grants {
+            for rule in &grant.rules {
+                match rule {
+                    Rule::File { path, access, .. } if access.writes() => {
+                        let device = devices
+                            && grant.because.starts_with("DeviceAllow=")
+                            && path.starts_with("/dev/");
+                        let connects = *access == Access::WriteOnly && connected.contains(&path);
+                        prop_assert!(
+                            within(&places, path) || device || connects,
+                            "{path} written: {:#?}",
+                            profile.grants
+                        );
+                    }
+                    Rule::File { path, access, .. } if access.executes() => {
+                        prop_assert!(executed.contains(&path), "{path} executed");
+                    }
+                    Rule::File { owner, path, .. } if path.starts_with("/proc/") => {
+                        prop_assert!(*owner || others, "{path} read of others' processes");
+                    }
+                    Rule::File { path, .. } => {
+                        let device = devices
+                            && grant.because.starts_with("DeviceAllow=")
+                            && path.starts_with("/dev/");
+                        prop_assert!(
+                            within(&places, path)
+                                || within(&read_by_its_unit(&program), path)
+                                || read.contains(&path)
+                                || EVERY_PROGRAM_READS.contains(&path.as_str())
+                                || *path == "/usr/sbin/thingd"
+                                || device,
+                            "{path} read: {:#?}",
+                            profile.grants
+                        );
+                    }
+                    Rule::Network { family, kind } => prop_assert!(
+                        families.contains(family)
+                            || (*family == AddressFamily::Unix
+                                && (*kind == SocketType::Stream
+                                    || (*kind == SocketType::Dgram && notifies))),
+                        "{family:?} {kind:?} beside {families:?}"
+                    ),
+                    Rule::Unix | Rule::Dbus => {
+                        prop_assert!(families.contains(&AddressFamily::Unix));
+                    }
+                    // Only where it mounts, and only directly beneath the
+                    // directory its manifest names.
+                    Rule::Mount { at, .. } | Rule::Umount { at } => {
+                        prop_assert_eq!(program.mounting, Mounting::OwnNamespace { beneath: "/tmp" });
+                        prop_assert_eq!(at, "/tmp/*/");
+                    }
+                    Rule::TraceRead => prop_assert!(others, "{:?}", program.user),
+                    Rule::Capability(_)
+                    | Rule::ReadBy
+                    | Rule::SignalFromItsManager
+                    | Rule::SignalWithin => {}
+                }
+            }
+        }
+    }
+
+    /// Verifies: STD-SEC-38, M4.9. Technique: property. Oracle: specification.
+    ///
+    /// Every profile is one text the parser reads as one profile: the ABI,
+    /// then the profile of the program's name, each line inside it a
+    /// comment or a rule ending with a comma.
+    #[test]
+    fn every_profile_s_text_is_one_profile_of_comments_and_rules(
+        (program, observed) in any_profiled(),
+    ) {
+        let text = program
+            .profile(&Handed::default(), &observed)
+            .expect("every drawn path is sayable")
+            .text();
+        let header = format!("abi <{}>,\n\nprofile \"thing\" {{\n", atomos_program_manifest::ABI);
+        let (_, inside) = text.split_once(&header).expect("the ABI and the profile");
+        let inside = inside.strip_suffix("}\n").expect("closed once");
+        for line in inside.lines() {
+            prop_assert!(
+                line.starts_with("  # ") || (line.starts_with("  ") && line.ends_with(',')),
+                "{line:?}"
+            );
+        }
+    }
 
     #[test]
     fn every_wall_a_manifest_compiles_to_is_a_directive_the_shipped_systemd_knows(

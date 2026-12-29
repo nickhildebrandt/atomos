@@ -2021,6 +2021,10 @@ fn every_mode_of_the_program_is_started_by_a_unit_a_rule_or_a_person_and_none_el
             let Content::File(bytes) = &entry.content else {
                 continue;
             };
+            // A profile names the program it confines, and starts none.
+            if path.starts_with("etc/apparmor.d/") {
+                continue;
+            }
             let text = String::from_utf8_lossy(bytes);
             started.extend(
                 programs_started(&text)

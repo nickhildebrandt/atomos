@@ -93,6 +93,23 @@ themselves (decision 0139) was refused the calls they do it with (F-I1).
    Landlock rules, the app profile, the exposure ceiling, the root list --
    are written by the same compiler from the same manifest, each by the
    block that brings it with its first reader.
+   **Amended 2026-12-29** (the coordinator's ruling of 2026-12-29 09:55
+   on the review of block apparmor1, roadmap M4.9): a system service's
+   AppArmor profile is named after its unit and attached by it
+   (`AppArmorProfile=`, without `-`), not by path -- one program runs under
+   several manifests (`atomos-time` under five, `atomos-update` under some
+   fifteen, `/bin/sh` under many), and an attachment by path would carry one
+   unit's profile into every other and onto a person who runs the program
+   by hand. Attached without `-`, no service of class S ever runs
+   unconfined: a unit whose profile is not loaded does not start. That no
+   machine becomes unreachable by it, three things hold before the first
+   unit is attached: (i) the profiles belong to the image's own kernel, both
+   laid in one image, and a claim on every image says every profile a unit
+   names is loaded; (ii) a machine on trial after an update whose service
+   does not start falls back to the version before -- shown once in QEMU,
+   an unloaded profile of a class-S unit on the trial version, the machine
+   back and reachable; (iii) a breaker unloads a profile, its unit stops,
+   and the message names the profile.
 4. **Who applies what** (derived by this record, not the owner's word).
    systemd applies what a unit can say, at exec:
    identity, cgroup and resources, namespaces and the file system's view,

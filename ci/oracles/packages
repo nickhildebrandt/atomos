@@ -151,3 +151,11 @@ libadwaita-1-0
 libglib2.0-data
 libgtksourceview-5-common
 libgweather-4-common
+# AppArmor's parser, which reads the profiles the unit builder lays under
+# /etc/apparmor.d (roadmap M4.9): laid with the ABI the profiles name into a
+# router's test guest, where the test daemon loads every profile in complain
+# mode for the services' trace (atomos-cli's tests/qemu/apparmor.rs) -- never
+# run on a host (the coordinator's ruling of 2026-12-29); its abstractions
+# and tunables what Debian's profiles of Unbound and Kea, which unbound's and
+# kea-dhcp4-server's packages above bring, include as the trace's oracle.
+apparmor

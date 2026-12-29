@@ -6058,7 +6058,9 @@ stage_effect() {
 
     # Debian's programs a guest of an acceptance test asks -- iw, on the
     # kernel's simulated radios (decision 0360, atomos-testkit's
-    # tests/qemu/radios.rs) -- pinned and laid out as
+    # tests/qemu/radios.rs), and AppArmor's parser with Debian's profiles,
+    # in a router's guest (roadmap M4.9, atomos-cli's tests/qemu/apparmor.rs)
+    # -- pinned and laid out as
     # the mechanism stage lays them (decision 0077), and named to the
     # tests; where they cannot be laid out, a test that asks them says so.
     if oracle_environment; then
