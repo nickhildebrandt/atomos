@@ -500,8 +500,20 @@ impl Atoms {
         atoms
     }
 
-    /// `atom` added.
+    /// `atom` added: one of the dimension's, below its size, so that no
+    /// bit at or past the size is ever set and [`Atoms::iter`] yields the
+    /// dimension's atoms alone.
+    ///
+    /// # Panics
+    ///
+    /// Where `atom` is not below the dimension's size: a programming
+    /// error, an atom of another dimension.
     pub fn insert(&mut self, atom: usize) {
+        assert!(
+            atom < self.size,
+            "atom {atom} lies outside its dimension of {} atoms",
+            self.size
+        );
         self.words[atom / 64] |= 1 << (atom % 64);
     }
 
@@ -519,8 +531,13 @@ impl Atoms {
 
     /// Whether an atom is in both: [`Atoms::and`] not empty, asked without
     /// making it.
+    ///
+    /// # Panics
+    ///
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn meets(&self, other: &Self) -> bool {
+        self.of_one_dimension_with(other);
         self.words
             .iter()
             .zip(&other.words)
@@ -528,8 +545,13 @@ impl Atoms {
     }
 
     /// The atoms in both.
+    ///
+    /// # Panics
+    ///
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn and(&self, other: &Self) -> Self {
+        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -542,8 +564,13 @@ impl Atoms {
     }
 
     /// The atoms in either.
+    ///
+    /// # Panics
+    ///
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn or(&self, other: &Self) -> Self {
+        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -556,8 +583,13 @@ impl Atoms {
     }
 
     /// The atoms in it and not in `other`.
+    ///
+    /// # Panics
+    ///
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn without(&self, other: &Self) -> Self {
+        self.of_one_dimension_with(other);
         Self {
             words: self
                 .words
@@ -576,14 +608,38 @@ impl Atoms {
     }
 
     /// Whether every atom of it is in `other`.
+    ///
+    /// # Panics
+    ///
+    /// Where `other` is a set of another dimension: a programming error.
     #[must_use]
     pub fn is_within(&self, other: &Self) -> bool {
         self.without(other).is_empty()
     }
 
-    /// Its atoms, in order.
+    /// Holds that `other` is a set of the same dimension: two sets of
+    /// different sizes would be zipped to the shorter, and the longer's
+    /// atoms past it lost or its bits past its size kept.
+    fn of_one_dimension_with(&self, other: &Self) {
+        assert_eq!(
+            self.size, other.size,
+            "two atom sets are combined only within one dimension"
+        );
+    }
+
+    /// Its atoms, in order: a word at a time, each of its set bits taken
+    /// lowest first, not every atom of the dimension asked in turn.
     pub fn iter(&self) -> impl Iterator<Item = usize> + '_ {
-        (0..self.size).filter(|atom| self.contains(*atom))
+        self.words.iter().enumerate().flat_map(|(index, word)| {
+            let mut rest = *word;
+            std::iter::from_fn(move || {
+                (rest != 0).then(|| {
+                    let bit = rest.trailing_zeros() as usize;
+                    rest &= rest - 1;
+                    index * 64 + bit
+                })
+            })
+        })
     }
 }
 
