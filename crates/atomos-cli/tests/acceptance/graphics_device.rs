@@ -671,37 +671,27 @@ waitpid $racer, 0;
 exit($? >> 8);
 "#;
 
-/// What runs in the compositor's place, in the session's own unit -- in
-/// her name, with the session's PAM and logind's session -- as a
-/// compositor taken over would, one of two ways its first word names, each
-/// of which let the console go to her processes while the compositor held
-/// it (the block consolekept's measurements). `give-up` has logind take
-/// control of the session -- which makes the console the person's file --,
-/// opens the console without `O_NOCTTY` as the leader of its session, gives
-/// up the controlling terminal its standard input is where a session's
-/// unit makes it one (`TIOCNOTTY`) and asks for a switch on it. `release`
-/// ends the session's PAM process (`(sd-pam)`, hers, which keeps a
-/// descriptor of the console, the child systemd forks off the session's
-/// process for PAM), has logind take control of the session and release
-/// it -- which closes logind's descriptor of the console --, closes its own
-/// standard input and has logind take control again. A client of the
-/// system bus of its own, by D-Bus's wire format, as the image has no
-/// binding for Perl. It says `READY=1` to systemd as it stands, either way,
-/// as the compositor it stands for says it once it serves: the session's
-/// unit is of `Type=notify` (`NotifyAccess=main`, the stand-in its main
-/// process), and a start that never hears it never ends -- the restart that
-/// put the stand-in in place waited until its timeout, and then again.
-const STAND_IN: &str = r#"
+/// The first lines of a Perl program of the tests' that speaks to the
+/// system bus: a client of its own, by D-Bus's wire format, as the image
+/// has no binding for Perl -- connected and authenticated as the user it
+/// runs as, with descriptors agreed (the bus hands a message that carries
+/// one, as logind's answer to `TakeDevice` does, to no connection that did
+/// not agree to them; read as bytes here, the kernel closes the descriptor
+/// itself), `message` reading the next message whole (its type, its header
+/// fields and its body) and `call` sending a method call and reading on to
+/// its answer, `returned` or `failed:` with the error's fields and body as
+/// text (and, asked for a list, the answer's body after it), passing over
+/// the signals that come between.
+pub(crate) const SYSTEM_BUS_CLIENT: &str = r#"
 use strict; use warnings; use Socket;
 $| = 1;
-$SIG{HUP} = 'IGNORE';
-sub own { open(my $s, '<', '/proc/self/stat') or return ('?', '?'); my @f = split / /, ((scalar <$s>) =~ s/^.*\) //r); ($f[3], $f[4]) }
-my $way = $ARGV[0] // 'none';
-sub say_ { my ($session, $tty) = own(); printf "stand-in %s: %s (session %s, tty_nr %s, at %s)\n", $way, $_[0], $session, $tty, time }
 socket(my $bus, AF_UNIX, SOCK_STREAM, 0) or die "socket: $!";
 connect($bus, pack_sockaddr_un('/run/dbus/system_bus_socket')) or die "connect: $!";
 syswrite($bus, "\0AUTH EXTERNAL " . unpack('H*', "$<") . "\r\n");
-my $line = ''; while ($line !~ /\r\n$/) { sysread($bus, $line, 1, length $line) or die 'eof' }
+sub said_ { my $line = ''; while ($line !~ /\r\n$/) { sysread($bus, $line, 1, length $line) or die 'eof' } $line }
+said_();
+syswrite($bus, "NEGOTIATE_UNIX_FD\r\n");
+said_() =~ /^AGREE_UNIX_FD/ or die 'the bus passes no descriptors';
 syswrite($bus, "BEGIN\r\n");
 my $serial = 0;
 sub pad { my ($b, $n) = @_; $$b .= "\0" x ((-length($$b)) % $n) }
@@ -709,6 +699,11 @@ sub str_ { my ($b, $s) = @_; pad($b, 4); $$b .= pack('V', length $s) . $s . "\0"
 sub sig_ { my ($b, $s) = @_; $$b .= pack('C', length $s) . $s . "\0" }
 sub field { my ($b, $code, $type, $val) = @_; pad($b, 8); $$b .= pack('C', $code); sig_($b, $type); if ($type eq 'g') { sig_($b, $val) } else { str_($b, $val) } }
 sub readn { my $n = shift; my $d = ''; while (length($d) < $n) { my $r = sysread($bus, $d, $n - length($d), length $d); die 'eof' unless $r } $d }
+sub message {
+    my (undef, $type, undef, undef, $blen, undef, $flen) = unpack('a1CCCVVV', readn(16));
+    my $fields = substr(readn($flen + ((-$flen) % 8)), 0, $flen);
+    ($type, $fields, readn($blen))
+}
 sub call {
     my ($path, $iface, $member, $dest, $sig, $body) = @_;
     $serial++;
@@ -719,14 +714,42 @@ sub call {
     pad(\$m, 8); $m .= $body;
     syswrite($bus, $m);
     while (1) {
-        my $h = readn(16);
-        my (undef, $type, undef, undef, $blen, undef, $flen) = unpack('a1CCCVVV', $h);
-        my $r = readn($flen + ((-$flen) % 8) + $blen);
+        my ($type, $fields, $answer) = message();
         next if $type == 4;
-        (my $p = $r) =~ s/[^ -~]+/ /g;
-        return ($type == 2 ? 'returned' : "failed:$p");
+        (my $p = $fields . $answer) =~ s/[^ -~]+/ /g;
+        my $said = $type == 2 ? 'returned' : "failed:$p";
+        return wantarray ? ($said, $answer) : $said;
     }
 }
+"#;
+
+/// What runs in the compositor's place, in the session's own unit -- in
+/// her name, with the session's PAM and logind's session -- as a
+/// compositor taken over would, one of two ways its first word names, each
+/// of which let the console go to her processes while the compositor held
+/// it (the block consolekept's measurements). Control is asked on the
+/// session's object `self`, the one the system bus lets `TakeControl`
+/// reach (decision 0365, amended 2026-12-28). `give-up` has logind take
+/// control of the session -- which makes the console the person's file --,
+/// opens the console without `O_NOCTTY` as the leader of its session, gives
+/// up the controlling terminal its standard input is where a session's
+/// unit makes it one (`TIOCNOTTY`) and asks for a switch on it. `release`
+/// ends the session's PAM process (`(sd-pam)`, hers, which keeps a
+/// descriptor of the console, the child systemd forks off the session's
+/// process for PAM), has logind take control of the session and release
+/// it -- which closes logind's descriptor of the console --, closes its own
+/// standard input and has logind take control again. A client of the
+/// system bus of its own, [`SYSTEM_BUS_CLIENT`], before it. It says
+/// `READY=1` to systemd as it stands, either way, as the compositor it
+/// stands for says it once it serves: the session's unit is of
+/// `Type=notify` (`NotifyAccess=main`, the stand-in its main process), and
+/// a start that never hears it never ends -- the restart that put the
+/// stand-in in place waited until its timeout, and then again.
+const STAND_IN: &str = r#"
+$SIG{HUP} = 'IGNORE';
+sub own { open(my $s, '<', '/proc/self/stat') or return ('?', '?'); my @f = split / /, ((scalar <$s>) =~ s/^.*\) //r); ($f[3], $f[4]) }
+my $way = $ARGV[0] // 'none';
+sub say_ { my ($session, $tty) = own(); printf "stand-in %s: %s (session %s, tty_nr %s, at %s)\n", $way, $_[0], $session, $tty, time }
 say_('runs in the compositor\'s place, pid ' . $$);
 my $notify = $ENV{NOTIFY_SOCKET} // die "no NOTIFY_SOCKET: the session's unit is of Type=notify\n";
 $notify =~ s/^@/\0/;
@@ -734,7 +757,7 @@ socket(my $ready, AF_UNIX, SOCK_DGRAM, 0) or die "socket: $!";
 send($ready, "READY=1", 0, pack_sockaddr_un($notify)) or die "READY=1: $!";
 say_('said READY=1');
 call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
-my $path = '/org/freedesktop/login1/session/auto';
+my $path = '/org/freedesktop/login1/session/self';
 my $iface = 'org.freedesktop.login1.Session';
 if ($way eq 'give-up') {
     say_('TakeControl ' . call($path, $iface, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
@@ -905,7 +928,7 @@ fn a_compositor_taken_over(
                 .rsplit_once('/')
                 .map_or("", |(directory, _)| directory),
         ),
-        STAND_IN.as_bytes(),
+        format!("{SYSTEM_BUS_CLIENT}{STAND_IN}").as_bytes(),
     );
     assert!(
         placed,

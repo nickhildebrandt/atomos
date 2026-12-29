@@ -99,6 +99,10 @@ mod desktop_session;
 // leaving nothing behind (M22.750).
 #[path = "qemu/measured_workloads.rs"]
 mod measured_workloads;
+// A person's seat at her compositor's restart, its own alone (decision
+// 0365).
+#[path = "qemu/desktop_seat.rs"]
+mod desktop_seat;
 // The starts of her places unit a desktop session's shell test fails on
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]
