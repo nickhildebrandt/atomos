@@ -859,7 +859,7 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
     ];
     let ran = reader(common::released::alone(), &project, directory.path())
         .args(arguments)
-        .stdin(format!("true\n{PASSPHRASE}\n{PASSPHRASE}\n"))
+        .stdin(format!("{PASSPHRASE}\n{PASSPHRASE}\n"))
         .answering(
             common::recovery::typing_back(&project, &arguments)
                 .expect("init makes the project's recovery key"),

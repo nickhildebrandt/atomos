@@ -9,18 +9,19 @@ machine whose `hardware` names `audio` -- it installs the one sound stack,
 PipeWire (rulebook R18.7, Q-593), with its session manager WirePlumber, its
 PulseAudio and ALSA faces, and confines each of its services. With
 a desktop session it adds GStreamer, the framework every app plays and
-records through (R22.18), and, where the project consents to codecs under
-patent pools (`proprietary: true`, Q-521), GStreamer's bad, ugly and libav
-sets. Its players autoplug none of the decoders R22.18 refuses.
+records through (R22.18), with GStreamer's bad, ugly and libav sets, the
+codecs under patent pools among them, which every image with a desktop
+session carries ([decision
+0118](../decisions/0118-one-consent-for-everything-proprietary.md) as
+amended; the owner, 2026-12-29). Its players autoplug none of the decoders R22.18 refuses.
 
 | Where | What it installs |
 | --- | --- |
 | A desktop session, or `hardware: [audio]` | `pipewire`, `wireplumber`, `pipewire-pulse`, `pipewire-alsa` |
-| A desktop session | `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`, `gstreamer1.0-pipewire`, `gstreamer1.0-gtk4`, `libgtk-4-media-gstreamer` |
-| A desktop session of a project with `proprietary: true` | `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav` |
+| A desktop session | `gstreamer1.0-plugins-base`, `gstreamer1.0-plugins-good`, `gstreamer1.0-plugins-bad`, `gstreamer1.0-plugins-ugly`, `gstreamer1.0-libav`, `gstreamer1.0-pipewire`, `gstreamer1.0-gtk4`, `libgtk-4-media-gstreamer` |
 
 The graphics card's own decoders, the VA-API drivers, are the graphics
-categories' ([`drivers`](drivers.md)) under the same consent; GStreamer's
+categories' ([`drivers`](drivers.md)); GStreamer's
 `va` plugin, in the bad set, decodes through them first.
 
 Debian's good set carries libvpx's VP8 and VP9 decoders, and its bad set
@@ -32,10 +33,8 @@ session is written with (`atomos_program_manifest::SessionEnvironment`, the
 desktop module's), so every app of the session reads it; `decodebin3`, which `playbin3` and
 `GstPlay` decode through, autoplugs no element of that rank. Their
 encoders keep theirs. VP8 and VP9 then play through FFmpeg's or the
-graphics card's decoders, with the consent; under `proprietary: false`
-they do not play, nor does AV1, whose decoders are the bad set's -- AV1
-without the consent is roadmap M22.146. atomos deletes no plugin from
-Debian's packages; each app's own allow-list is M22.84's.
+graphics card's decoders, and AV1 through the bad set's. atomos deletes no
+plugin from Debian's packages; each app's own allow-list is M22.84's.
 
 WirePlumber is told what the image has, in a fragment of the directory it
 reads from the system's configuration,
@@ -60,7 +59,6 @@ None of its own. It reads:
 | --- | --- |
 | `desktop` | The sound stack and GStreamer |
 | `hardware` | The sound stack, where it names `audio` |
-| `proprietary` | GStreamer's bad, ugly and libav sets |
 
 ## Prerequisites
 
@@ -274,22 +272,21 @@ playing).
 
 `crates/atomos-modules/tests/media.rs`, planned and run against a sandbox
 that records what it is asked: nothing without sound, the sound stack alone
-for a sound card, GStreamer with a desktop session and its consented sets
-with `proprietary: true` alone, each person's sound units as described
+for a sound card, GStreamer with a desktop session and the codecs under
+patent pools with it, each person's sound units as described
 (the slice, the user, the binds, the devices, the start with the person's
 login), the place of WirePlumber's state made before it, the decoders
 R22.18 refuses ranked NONE in the session's environment, WirePlumber's
 fragment for a sound card alone, with Bluetooth and for a desktop session,
 and the step pointing at the line that brought the stack.
 `crates/atomos-config/tests/expectations/media.rs` holds the claims: each
-pointed at the line that brought it -- the desktop session's, the sound
-card's, the consent's for the consented plugins.
+pointed at the line that brought it -- the desktop session's, the codecs
+under patent pools among it, and the sound card's.
 `crates/atomos-modules/tests/hardened.rs`'s oracle
 `systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings`
 scores each person's unit as written (under the ceiling) and upstream's
 unit of the same program (over it). `crates/atomos-modules/tests/media_packages.rs`'s oracles ask Debian's
-own index that every name is a package, that the free set's closure holds
-nothing the consent's guard refuses, and that the closure holds neither
+own index that every name is a package, and that the closure holds neither
 RTKit nor polkit; they say its size, which is never gated (the owner,
 2026-12-22).
 
@@ -299,7 +296,7 @@ RTKit nor polkit; they say its size, which is never gated (the owner,
 | `media:sound/manager_hidden/<unit>` | L1 | Each sound unit of a person's, `/etc/systemd/system/<unit>`, has the line `InaccessiblePaths=-/run/<name>-<uid>/runtime/systemd` | A sound service sees the person's runtime directory, where it makes its sockets, but not the person's own service manager's sockets in it: that manager would start a program of the person's unconfined, and the hardening of the person's manager's units hid it before the sound stack became units of the system's manager |
 | `media:sound/clock/<setting>` | L3 | `pw-config --no-colors --name pipewire.conf merge context.properties` -- PipeWire's own reader of its configuration, every drop-in merged as the server merges them -- says `"default.clock.rate": 48000` (`rate`), `"default.clock.allowed-rates": [ 48000 ]` (`allowed_rates`) and `"default.clock.quantum": 1024` (`quantum`) | The graph's clock is the media module's, as PipeWire reads it. The breaker moves the drop-in aside: PipeWire's own configuration writes none of the three, and each claim fails |
 | `media:sound/suspended_after_silence` | L1 | `/etc/wireplumber/wireplumber.conf.d/61-atomos-silence.conf` holds `session.suspend-timeout-seconds = 5` | WirePlumber is given the seconds of silence after which it suspends a card's node; that it does so, and that nothing wakes after, is the QEMU test's. The breaker moves the file aside |
-| `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4` -- and with the consent `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
+| `media:gstreamer/<plugin>` | L2 | The plugin's file under `/usr/lib/x86_64-linux-gnu/gstreamer-1.0` is a file: `playback` (playbin3), `pipewire`, `gtk4`, `va` and `libav` | GStreamer has what plays: the player's elements, the sink into PipeWire and GTK's paintable sink, and the decoders. The breaker moves the file aside |
 
 QEMU (`crates/atomos-cli/tests/qemu/desktop_session.rs`,
 `a_desktop_session_plays_and_records_sound_through_its_card`): a desktop
@@ -384,12 +381,6 @@ stays closed to her (measurement 0157).
 every program of theirs a realtime priority of 95. Realtime for PipeWire
 comes through `atomos-realtime`'s grant (decision 0253).
 
-**`proprietary: false` takes GStreamer's bad set with it.** Debian's
-`gstreamer1.0-plugins-bad` depends on x265, OpenH264, FAAD2, libde265 and
-VisualOn's AAC encoder, so the consent's guard would refuse it; without it
-there is no VA-API decoding through GStreamer and no MP3 muxing for the
-Sound Recorder.
-
 **A second sound server is not the way.** A project that adds PulseAudio or
 JACK beside PipeWire through its own package list breaks the one sound
 stack (R18.7). No check refuses or warns of it yet: `validate` doing so, as
@@ -405,8 +396,8 @@ A machine with a sound card and no desktop -- the sound stack alone:
 hardware: [audio]
 ```
 
-A machine with a desktop session -- the sound stack, GStreamer, and with the
-project's `proprietary: true` the consented sets:
+A machine with a desktop session -- the sound stack, and GStreamer with
+its bad, ugly and libav sets:
 
 ```yaml
 # workstation.atomos.yaml
@@ -425,4 +416,4 @@ hardware: [intel_graphics, audio]
 - [`drivers`](drivers.md) -- the sound card's firmware and routing, and the
   graphics card's VA-API drivers
 - [Decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md)
-  -- the consent the codecs follow
+  as amended -- the codecs under patent pools every image carries

@@ -1317,7 +1317,7 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 #[must_use]
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
-        microcode: crate::proprietary::parts(config).microcode_and_firmware,
+        microcode: crate::proprietary::microcode_and_firmware(config),
     }
 }
 
