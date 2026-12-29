@@ -3077,7 +3077,8 @@ inherited from the workspace, each by the crate it is:
   the line, so that its epoch moves with the code that carries a plan out
   alone (roadmap M24.4, the coordinator's ruling of 2026-12-25).
 - `atomos-settings` depends on nothing of this project but
-  `atomos-cryptography`, whose digest names a profile,
+  `atomos-cryptography`, whose digest names a profile and a virtual
+  machine's card (roadmap M11.8),
   `atomos-network-plan`, the plan it writes for the Network Manager,
   `atomos-ip-address`, the prefixes the plan's addresses are said in,
   `atomos-error`, which says the plan's refusal whole, and `atomos-yaml`,

@@ -990,6 +990,106 @@ fn a_build_s_summary_says_what_it_stood_on_did_and_wrote() {
     );
     assert!(!unreached.contains("Mirror"), "{unreached}");
     assert!(unreached.contains("Build complete"), "{unreached}");
+    // A single virtual machine's build that derived its settings says
+    // each card under Hardware, and the file among its files (roadmap
+    // M11.8, REQ-CONFIG-504).
+    let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
+    read.config.derived_settings = Some(derived.clone());
+    read.config.machine = Some(on_cards(
+        &derived
+            .networks
+            .iter()
+            .map(|wiring| (wiring.network.as_str(), wiring.socket.as_str()))
+            .collect::<Vec<_>>(),
+    ));
+    let hardware = format!(
+        "{:?}",
+        super::summary(
+            &display,
+            &named,
+            (&read, &claimed),
+            &built(),
+            std::path::Path::new("keys"),
+            &route,
+        )
+    );
+    assert!(hardware.contains("Hardware"), "{hardware}");
+    for wiring in &derived.networks {
+        assert!(
+            hardware.contains(&wiring.socket)
+                && hardware.contains(&format!("a card for {}, derived", wiring.network)),
+            "{hardware}"
+        );
+    }
+    assert!(
+        hardware.contains("out/gw.derived.settings.yaml"),
+        "{hardware}"
+    );
+    assert!(!said.contains("Hardware"), "{said}");
+}
+
+/// A machine bound by `sockets`, each network on its socket untagged.
+fn on_cards(sockets: &[(&str, &str)]) -> atomos_config::machine::Machine {
+    atomos_config::machine::Machine {
+        hostname: "gw".to_owned(),
+        profiles: Vec::new(),
+        bound: sockets
+            .iter()
+            .map(|(network, _)| (*network).to_owned())
+            .collect(),
+        tagged: Vec::new(),
+        bonds: Vec::new(),
+        sockets: sockets
+            .iter()
+            .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+            .collect(),
+    }
+}
+
+#[test]
+fn a_virtual_machine_s_hardware_is_every_card_it_is_bound_to_derived_or_named() {
+    // Requirement: the summary tells a virtual machine's hypervisor
+    // every card the image is bound to -- a card left out is a network
+    // down -- and which the build derived (roadmap M11.8, REQ-CONFIG-504).
+    // Technique: partition -- cards derived beside a card its settings
+    // name, a card named with a tagged network on it, a machine bound
+    // by settings alone, an installed machine, a virtual machine not
+    // bound. Oracle: the rows written here.
+    let mut config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: vm\n").expect("read");
+    let lan = atomos_settings::hardware_address("office", "gw", "lan");
+    config.derived_settings = Some(atomos_settings::Settings::derived("office", "gw", ["lan"]));
+    config.machine = Some(on_cards(&[
+        ("wired", "a4:bb:6d:00:1f:02"),
+        ("lan", &lan),
+        ("voice", "a4:bb:6d:00:1f:02"),
+    ]));
+    assert_eq!(
+        super::hardware_said(&config),
+        [
+            [
+                "a4:bb:6d:00:1f:02".to_owned(),
+                "a card for wired and voice, as its settings name it".to_owned()
+            ],
+            [lan.clone(), "a card for lan, derived".to_owned()],
+        ]
+    );
+    // Bound by settings given, nothing derived: every card as named.
+    config.derived_settings = None;
+    config.machine = Some(on_cards(&[("lan", &lan)]));
+    assert_eq!(
+        super::hardware_said(&config),
+        [[lan, "a card for lan, as its settings name it".to_owned()]]
+    );
+    // A virtual machine not bound has no cards to say.
+    config.machine = None;
+    assert_eq!(super::hardware_said(&config), [] as [[String; 2]; 0]);
+    // An installed machine's cards are its own, no hypervisor's.
+    let mut installed =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "target: installation\n")
+            .expect("read");
+    installed.machine = Some(on_cards(&[("wired", "a4:bb:6d:00:1f:02")]));
+    assert_eq!(super::hardware_said(&installed), [] as [[String; 2]; 0]);
 }
 
 #[test]
@@ -1132,7 +1232,7 @@ fn the_summary_names_every_file_a_build_wrote_by_what_it_is_and_its_size() {
             .map(|[what, _, file]| (what.clone(), file.clone()))
             .collect()
     };
-    let rows = files_said(&named, &built);
+    let rows = files_said(&named, &built, false);
     let every = [
         ("uki", "out/gw.efi"),
         ("system", "out/gw.root.raw"),
@@ -1145,6 +1245,18 @@ fn the_summary_names_every_file_a_build_wrote_by_what_it_is_and_its_size() {
     assert_eq!(what(&rows), every);
     assert_eq!(rows[0][1], sized(built.bytes));
     assert_eq!(rows[1][1], sized(atomos_image::verity::BLOCK as u64));
+    // A single virtual machine's settings, where the build derived them
+    // (roadmap M11.8): one row more, last.
+    let derived = files_said(&named, &built, true);
+    assert_eq!(what(&derived[..6]), every);
+    assert_eq!(
+        derived[6],
+        [
+            "settings".to_owned(),
+            String::new(),
+            "out/gw.derived.settings.yaml".to_owned()
+        ]
+    );
 }
 
 #[test]
@@ -1168,14 +1280,19 @@ fn a_record_is_placed_with_its_root_registered_by_its_bytes_before_it() {
         route.add("Move outputs into place"),
     );
     let mut built = built();
+    // The settings an earlier build derived beside it, which this one
+    // derives none of: taken away with its files in place (roadmap
+    // M11.8).
+    std::fs::write(named.settings(), "hostname: gw\n").expect("written");
     let earlier = super::placed_with_record(
         (&route, &BTreeMap::new()),
         steps,
-        (placing::Placing::default(), &caching),
+        (placing::Placing::default(), &caching, (None, None)),
         (&named, &mut built.manifest, &built.system),
     )
     .expect("placed");
     assert!(earlier.is_none(), "no record before it");
+    assert!(!named.settings().exists(), "taken away");
     assert_eq!(
         std::fs::read(named.record()).expect("placed"),
         built.manifest.json().as_bytes()
@@ -1270,6 +1387,9 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
     .expect("taken");
     let caching = crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
     let mut built = built();
+    // A single virtual machine's, whose settings the build derived and
+    // placed beside the rest (roadmap M11.8).
+    let derived = atomos_settings::Settings::derived("office", "gw", ["lan"]);
     let placed = |built: &mut Built| {
         let route = atomos_output::Output::new(false).route("Build gw");
         let read = route.add("Read configuration and resolve variables");
@@ -1282,16 +1402,30 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
         super::placed_with_record(
             (&route, &BTreeMap::new()),
             steps,
-            (placing::Placing::default(), &caching),
+            (
+                placing::Placing::default(),
+                &caching,
+                (Some(&derived), None),
+            ),
             (&named, &mut built.manifest, &built.system),
         )
         .expect("placed")
     };
     // The first build: no build before it, and its files in place.
     assert!(placed(&mut built).is_none());
-    for (path, _) in super::beside_the_images(&named, &built.manifest, &built.system) {
+    for (path, _) in
+        super::beside_the_images(&named, &built.manifest, &built.system, Some(&derived))
+    {
         assert!(path.is_file(), "{}", path.display());
     }
+    assert_eq!(
+        atomos_settings::Settings::read(
+            &std::fs::read_to_string(named.settings()).expect("placed")
+        )
+        .expect("settings"),
+        derived,
+        "the settings derived, as the settings file's one reader reads them"
+    );
     // Its record placed with the steps that ended before it, and not
     // its own.
     let record: atomos_json::Value =
@@ -1311,12 +1445,50 @@ fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
 }
 
 #[test]
+fn the_settings_an_earlier_build_derived_go_where_this_one_derives_none_but_given() {
+    // Requirement: what stays beside an image is of that image (roadmap
+    // M11.8). Technique: decision table -- derived or not, a file given
+    // or not, the file given the one there or another. Oracle: the
+    // settings taken away, or none.
+    let directory = tempfile::Builder::new()
+        .prefix("atomos-stale-")
+        .tempdir()
+        .expect("a directory of the test's own");
+    let config =
+        atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
+    let named = placing::Named::new(Some(&directory.path().join("gw.efi")), &config);
+    let there = named.settings();
+    std::fs::write(&there, "hostname: gw\n").expect("written");
+    let other = directory.path().join("gw.settings.yaml");
+    std::fs::write(&other, "hostname: gw\n").expect("written");
+    assert_eq!(super::stale_settings(&named, true, None), None);
+    assert_eq!(
+        super::stale_settings(&named, false, None),
+        Some(there.clone())
+    );
+    assert_eq!(
+        super::stale_settings(&named, false, Some(other.as_path())),
+        Some(there.clone())
+    );
+    assert_eq!(
+        super::stale_settings(&named, false, Some(there.as_path())),
+        None
+    );
+    // Given by another path to the same file: the same file.
+    let around = directory.path().join(".").join("gw.derived.settings.yaml");
+    assert_eq!(
+        super::stale_settings(&named, false, Some(around.as_path())),
+        None
+    );
+}
+
+#[test]
 fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
     let config =
         atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
     let named = placing::Named::new(Some(std::path::Path::new("out/gw.efi")), &config);
     let built = built();
-    let beside = beside_the_images(&named, &built.manifest, &built.system);
+    let beside = beside_the_images(&named, &built.manifest, &built.system, None);
     assert_eq!(beside[0].0, named.system());
     assert_eq!(&*beside[0].1, built.system.image.as_slice());
     assert_eq!(beside[1].0, named.verity());
@@ -1327,6 +1499,13 @@ fn beside_the_images_go_the_system_for_a_slot_and_the_record() {
     assert_eq!(&*beside[3].1, built.manifest.json().as_bytes());
     assert_eq!(beside[4].0, named.sbom());
     assert_eq!(beside.len(), 5);
+    // And a single virtual machine's settings, where the build derived
+    // them: the settings file's one writer's bytes (roadmap M11.8).
+    let derived = atomos_settings::Settings::derived("office", "gw", ["lan", "storage"]);
+    let beside = beside_the_images(&named, &built.manifest, &built.system, Some(&derived));
+    assert_eq!(beside.len(), 6);
+    assert_eq!(beside[5].0, named.settings());
+    assert_eq!(&*beside[5].1, derived.written().as_bytes());
 }
 
 #[test]

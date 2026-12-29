@@ -362,10 +362,16 @@ fn unbound_in(error: anyhow::Error, display: &str, from_a_file: bool) -> anyhow:
 
 /// The configuration `config` bound to the machine it is built for
 /// (Q-052, Q-119): by the sockets it names itself, by the settings file at
-/// `file`, or both -- and, for a stateless image, every network or none.
-/// The last part of the one binding every command that derives claims
-/// makes ([`crate::claiming::bound`]), so that what a build of the files
-/// would refuse, validating them refuses too.
+/// `file` -- or, where none is given, by the settings derived of a single
+/// virtual machine ([`Config::derived_settings`], roadmap M11.8) -- or both;
+/// and, for a stateless image, every network or none. The last part of the
+/// one binding every command that derives claims makes
+/// ([`crate::claiming::bound`]), so that what a build of the files would
+/// refuse, validating them refuses too.
+///
+/// A file given binds in place of the settings derived, which the
+/// configuration then no longer carries: what the build writes beside the
+/// image is what bound it.
 ///
 /// # Errors
 ///
@@ -385,22 +391,30 @@ pub(crate) fn bound(
         .transpose()?;
     if let Some((path, settings)) = &file {
         file_fits(path, config, settings)?;
+        config.derived_settings = None;
     }
-    let settings = settings_for(display, config, file.as_ref().map(|(_, settings)| settings))?;
+    let derived = config.derived_settings.clone();
+    let given = file
+        .as_ref()
+        .map(|(_, settings)| settings)
+        .or(derived.as_ref());
+    let settings = settings_for(display, config, given)?;
     every_network_is_bound(display, config, settings.as_ref())?;
     let Some(settings) = settings else {
         return Ok(());
     };
-    // With a file, or on a machine nothing installs, every network is bound
-    // now; otherwise those the configuration leaves are the installer's.
-    let every = file.is_some() || !config.is_persistent();
-    // Said of the file where one binds, else of the configuration's own
-    // sockets -- whose bindings its schema has held to the profiles' rules
-    // already.
-    let whose = file.as_ref().map_or_else(
-        || format!("{display} on the sockets it names"),
-        |(path, _)| format!("{display} for the machine in {}", path.display()),
-    );
+    // With a file or settings derived, or on a machine nothing installs,
+    // every network is bound now; otherwise those the configuration leaves
+    // are the installer's.
+    let every = given.is_some() || !config.is_persistent();
+    // Said of the file where one binds, of the cards derived where they do,
+    // else of the configuration's own sockets -- whose bindings its schema
+    // has held to the profiles' rules already.
+    let whose = match (&file, &derived) {
+        (Some((path, _)), _) => format!("{display} for the machine in {}", path.display()),
+        (None, Some(_)) => format!("{display} on the cards derived for it"),
+        (None, None) => format!("{display} on the sockets it names"),
+    };
     bind(config, &settings, every)
         .map_err(|error| unbound_in(error, display, file.is_some()))
         .context(whose)?;
@@ -1922,8 +1936,10 @@ mod tests {
         // file that binds, a file the socket rule refuses, a file binding a
         // network the image does not declare, the configuration's own
         // sockets the rule refuses, a stateless image bound nowhere, the
-        // configuration's own binding. Oracle: the
-        // configuration bound or not, and what is said.
+        // configuration's own binding, a single virtual machine bound on the
+        // cards derived for it, and a file given in their place
+        // (REQ-CONFIG-504). Oracle: the configuration bound or not, by what,
+        // and what is said.
         let directory = tempfile::tempdir().expect("a directory");
         let said = |config: &mut atomos_config::schema::Config,
                     file: Option<&std::path::PathBuf>| {
@@ -1999,6 +2015,41 @@ mod tests {
         let mut config = joining("", "    socket: a4:bb:6d:00:1f:01\n    tagged: false\n");
         assert_eq!(said(&mut config, None), "");
         assert!(config.machine.is_some());
+        // A single virtual machine, stateless, given no file: bound on the
+        // cards derived for it (roadmap M11.8), every network, and carrying
+        // them for the build to write beside its image.
+        let runner = || {
+            on(
+                "networks:\n  - name: office\n    internet: exposed\n",
+                "runner",
+                "target: vm\nnetworks:\n  - network: office\n",
+            )
+            .expect("it assembles")
+        };
+        let mut config = runner();
+        let derived = config.derived_settings.clone().expect("derived");
+        assert_eq!(said(&mut config, None), "");
+        let card = atomos_settings::hardware_address("runner", "runner", "office");
+        assert_eq!(
+            config.machine.as_ref().expect("bound").sockets,
+            [("office".to_owned(), card.clone())]
+        );
+        assert_eq!(config.derived_settings, Some(derived));
+        // Given a file, the file binds in its place, and the settings derived
+        // are no longer the machine's: what the build writes is what bound.
+        let given = written(
+            directory.path(),
+            "runner.yaml",
+            "hostname: runner\nnetworks:\n  - network: office\n    socket: \
+             52:54:00:12:34:56\n    tagged: false\n",
+        );
+        let mut config = runner();
+        assert_eq!(said(&mut config, Some(&given)), "");
+        assert_eq!(
+            config.machine.as_ref().expect("bound").sockets,
+            [("office".to_owned(), "52:54:00:12:34:56".to_owned())]
+        );
+        assert_eq!(config.derived_settings, None);
     }
 
     #[test]

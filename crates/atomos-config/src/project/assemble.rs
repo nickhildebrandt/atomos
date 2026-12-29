@@ -14,8 +14,8 @@ use super::check::{
 };
 use super::{
     Attachment, DEVICE, Entry, FILE, ImageFile, Instances, Project, ProjectNetwork, backups,
-    cluster, host_keys, image_with, introduce, links, network_plan, one_provider_each, pair, plane,
-    read, refused,
+    cluster, guests, host_keys, image_with, introduce, links, network_plan, one_provider_each,
+    pair, plane, read, refused,
 };
 use crate::error::{Error, Location};
 use crate::schema::networks::{Addressing, Dhcp, Fixed, Internet, Network, Pppoe, Role};
@@ -206,6 +206,8 @@ fn assemble_one(
         project_acknowledge: project.acknowledge.clone(),
         project: project.name.value.clone(),
         machine: None,
+        // Derived of the machine as assembled, below.
+        derived_settings: None,
         from_the_project: Vec::new(),
         trust: None,
         asks: asked_by(project, entry).cloned().collect(),
@@ -237,6 +239,7 @@ fn assemble_one(
         nothing_of_one_in_a_class(path, &config)?;
     }
     let mut config = config;
+    config.derived_settings = guests::derived(project, entry, &config);
     let mut owned = from_the_project(&config);
     owned.extend(derived);
     owned.extend(written_there(project, entry, &config));
@@ -1220,7 +1223,9 @@ fn dialled(
 /// a network with no host left for an address derived from a name, an
 /// address asked of a provider that hands none out, one VLAN
 /// id on two networks of one site, a subdomain that hides a name of the
-/// project's, or a name a network would answer for two things.
+/// project's, a hardware address derived for a virtual machine's card that
+/// another card of the project has, or a name a network would answer for
+/// two things.
 pub fn assemble_every<'p>(
     project: &'p Project,
     project_path: &str,
@@ -1291,6 +1296,7 @@ pub fn assemble_every<'p>(
     network_plan::addresses_held_once(project, project_path, &assembled)?;
     network_plan::vlans_apart_on_each_site(project, project_path, &assembled)?;
     network_plan::subdomains_hide_no_name(project, project_path, &assembled)?;
+    guests::addresses_held_once(&assembled)?;
     pair::partnered(&mut assembled);
     cluster::clustered(project, project_path, &mut assembled)?;
     introduce::introduce(&mut assembled)?;

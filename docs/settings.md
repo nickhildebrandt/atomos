@@ -214,6 +214,81 @@ would otherwise come back as two disks, and one with ` #` in it cut off at the
 comment. A file written by hand may leave the quotes out where nothing in
 the value means anything to YAML, as above.
 
+## A virtual machine's settings are derived
+
+Whoever attaches a card to a virtual machine chooses its hardware address,
+so a single virtual machine's settings are no answer anybody has to give:
+"a `vm`'s is known at build time" ([Q-034](QUESTIONS.md), as Q-404 amended
+it), and its hypervisor gives it the hardware they say (Q-424). `atomos
+build` of a `target: vm` machine of `instances: one` -- or a member of a
+router pair -- given no `--settings` derives them, binds the image by them,
+and writes them beside the image, named as its other files are, as
+`<name>.derived.settings.yaml` -- an ending no settings file written for a
+machine takes, so that the build replaces none, and takes its own away where
+a later build derives none -- with the settings' one writer. Its summary
+says under **Hardware** every card the image is bound to by its address,
+each derived one marked: the cards to give the machine on its hypervisor,
+every one of them (roadmap M11.8). A network the machine's file binds itself
+is the file's, and not in the derived file:
+
+```yaml
+# runner.derived.settings.yaml, beside runner.efi
+hostname: "runner"
+
+networks:
+  - network: "lan"
+    socket: "92:9d:fb:72:f0:48"
+    tagged: false
+```
+
+- **One card per wired network**, untagged: each network the machine's file
+  binds to no `socket` (Q-119) is on a card of its own -- but a WireGuard
+  network of its own, a tunnel on no card at all, and a wireless one, whose
+  radio's address is its maker's, not the hypervisor's to choose: the file
+  binds it, or `--settings` does. A virtual card costs
+  nothing, and the hypervisor's switch carries the VLAN, not the guest; so
+  there are no bonds and no tagged networks.
+- **The address is the network's own**: the framed SHA-256
+  (`atomos_cryptography::digest::framed`, the domain `atomos guest hardware
+  address`) of the project's name, the machine's and the network's, its
+  first six bytes with the first octet's low four bits `0010` -- unicast,
+  locally administered, and in the quadrant IEEE 802c-2017 gives to
+  addresses an administrator assigns. The same names give the same address
+  in every build on every computer, and a network added or taken away moves
+  no other network's card.
+- **Every derived address is its card's alone in the project**: one that
+  another machine's card has -- derived, or a socket a file writes -- is
+  refused by `atomos validate` and the build, at the later of the two cards
+  in the project's order, the other beside it. 44 bits leave about one chance in two million of a
+  collision among four thousand cards; the check makes it a refusal rather
+  than two machines taking each other's frames. The refusal says what ends
+  it: two derived cards, by renaming one of the two machines or networks, or
+  binding one of the two networks by its `socket:`; a derived card and a
+  written socket, by writing the address of the card that is there, or
+  binding the virtual machine's network by its own `socket:`.
+- **No disk serials and no pools**: a virtual machine has one disk, which the
+  installer writes with a partition for each pool, found by the GUID its
+  list on the ESP names it by ([decision
+  0141](decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md),
+  Q-370).
+- **A class derives none**: a class's devices are told apart by whoever
+  makes each, never by its image (rule 4); nor does a machine whose file
+  binds every network itself.
+
+Settings given with `--settings` bind in their place, as for any machine,
+and the build writes no derived file then. The project is still assembled
+as for every command, so the addresses its virtual machines derive are still
+held to be their cards' alone: `--settings` does not end a collision, which
+only the remedies above do.
+
+**VMware vSphere** takes a static hardware address on a card only from
+VMware's own range, `00:50:56:00:00:00` to `00:50:56:3f:ff:ff`, unless the
+virtual machine's advanced configuration sets `ethernetN.checkMACAddress =
+"FALSE"` for the card, `N` its number. A derived address is outside that
+range: on vSphere, set that for each card, or give `--settings` addresses in
+VMware's range. Roadmap M11.7's spike checks vSphere with a derived
+address.
+
 ## What the file cannot say
 
 Reading and checking are one step: a file that parses and then contradicts

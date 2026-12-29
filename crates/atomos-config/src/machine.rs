@@ -98,9 +98,40 @@ impl Machine {
     /// card, or the cards of its bond. None where it is not bound.
     #[must_use]
     pub fn hardware_of(&self, network: &str) -> Vec<String> {
+        self.arrives_on(network)
+            .into_iter()
+            .map(str::to_owned)
+            .collect()
+    }
+
+    /// Every card the machine is bound to by its hardware address, each
+    /// with the networks that arrive on it, in the order the settings bind
+    /// them: a network's own card, the card a tagged network shares, and
+    /// each card of a bond (Q-116) -- what a virtual machine's hypervisor is
+    /// to give it (roadmap M11.8). A socket named by its PCI slot is no
+    /// address a hypervisor is told.
+    #[must_use]
+    pub fn cards(&self) -> Vec<(&str, Vec<&str>)> {
+        let mut cards: Vec<(&str, Vec<&str>)> = Vec::new();
+        for (network, _) in &self.sockets {
+            for socket in self.arrives_on(network) {
+                if !atomos_network_plan::is_hardware_address(socket) {
+                    continue;
+                }
+                match cards.iter_mut().find(|(address, _)| *address == socket) {
+                    Some((_, networks)) => networks.push(network),
+                    None => cards.push((socket, vec![network.as_str()])),
+                }
+            }
+        }
+        cards
+    }
+
+    /// The sockets `network` arrives on: its own, or its bond's.
+    fn arrives_on(&self, network: &str) -> Vec<&str> {
         match (self.bond_of(network), self.socket_of(network)) {
-            (Some(bond), _) => bond.sockets.clone(),
-            (None, Some(socket)) => vec![socket.to_owned()],
+            (Some(bond), _) => bond.sockets.iter().map(String::as_str).collect(),
+            (None, Some(socket)) => vec![socket],
             (None, None) => Vec::new(),
         }
     }
@@ -134,5 +165,69 @@ impl Config {
         }
         self.machine = Some(machine);
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Bonded, Machine};
+
+    /// A machine bound by `sockets`, with `bonds`.
+    fn wired(sockets: &[(&str, &str)], bonds: Vec<Bonded>) -> Machine {
+        Machine {
+            hostname: "runner".to_owned(),
+            profiles: Vec::new(),
+            bound: sockets
+                .iter()
+                .map(|(network, _)| (*network).to_owned())
+                .collect(),
+            tagged: Vec::new(),
+            bonds,
+            sockets: sockets
+                .iter()
+                .map(|(network, socket)| ((*network).to_owned(), (*socket).to_owned()))
+                .collect(),
+        }
+    }
+
+    #[test]
+    fn every_card_bound_by_its_hardware_address_is_listed_once_with_its_networks() {
+        // Requirement: what a virtual machine's hypervisor is to give it is
+        // every card it is bound to by an address, each once (roadmap M11.8,
+        // REQ-CONFIG-504). Technique: one of each way a network is on a
+        // socket -- a card of its own, a card it shares tagged, a bond of
+        // two cards, a PCI slot -- and none. Oracle: the cards written here.
+        let machine = wired(
+            &[
+                ("wired", "a4:bb:6d:00:1f:02"),
+                ("lan", "52:05:71:43:ec:69"),
+                ("voice", "a4:bb:6d:00:1f:02"),
+                ("uplink", "uplink"),
+                ("slot", "pci-0000:00:10.0"),
+            ],
+            vec![Bonded {
+                network: "uplink".to_owned(),
+                mode: "802.3ad".to_owned(),
+                sockets: vec![
+                    "02:00:00:00:00:01".to_owned(),
+                    "02:00:00:00:00:02".to_owned(),
+                ],
+            }],
+        );
+        assert_eq!(
+            machine.cards(),
+            [
+                ("a4:bb:6d:00:1f:02", vec!["wired", "voice"]),
+                ("52:05:71:43:ec:69", vec!["lan"]),
+                ("02:00:00:00:00:01", vec!["uplink"]),
+                ("02:00:00:00:00:02", vec!["uplink"]),
+            ]
+        );
+        assert_eq!(
+            machine.hardware_of("uplink"),
+            ["02:00:00:00:00:01", "02:00:00:00:00:02"]
+        );
+        assert_eq!(machine.hardware_of("absent"), [] as [String; 0]);
+        assert_eq!(wired(&[], Vec::new()).cards(), [] as [(&str, Vec<&str>); 0]);
     }
 }

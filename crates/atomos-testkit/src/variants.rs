@@ -840,6 +840,11 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
     ("firewall", "a factor of its own: closed, or a route out"),
     ("machine", "the settings file's, not the configuration's"),
     (
+        "derived_settings",
+        "a single virtual machine's settings, derived from names as a project is assembled, \
+         never written: the settings' and the project's own tests derive them (roadmap M11.8)",
+    ),
+    (
         "from_the_project",
         "recorded as a project's machine is assembled, never written",
     ),

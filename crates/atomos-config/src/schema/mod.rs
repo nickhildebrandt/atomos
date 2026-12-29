@@ -247,6 +247,13 @@ pub struct Config {
     /// not a machine ([`crate::machine`]).
     pub machine: Option<crate::machine::Machine>,
 
+    /// The settings a single virtual machine is bound by where its build is
+    /// given none, and which the build writes beside its image: derived as
+    /// the project is assembled, each network the file binds to no socket on
+    /// a card of its own (roadmap M11.8; [`atomos_settings::hardware_address`]).
+    /// Never in the file; none for any other machine.
+    pub derived_settings: Option<atomos_settings::Settings>,
+
     /// Where the values a machine of a project takes from the project were
     /// written there, each with the field it is: never in a file, recorded as
     /// the machine is assembled ([`crate::project::assemble_every`]), and what says
