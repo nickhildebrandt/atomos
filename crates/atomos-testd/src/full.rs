@@ -799,4 +799,138 @@ mod tests {
         let why = super::until_full(&mut endless, Duration::ZERO).expect_err("never full");
         assert!(why.starts_with("not full after 0 s, "), "{why}");
     }
+
+    /// Set where a test of these runs itself again, as the part that
+    /// stands where the test asked.
+    const AGAIN: &str = "ATOMOS_TESTD_FULL_AGAIN";
+
+    /// The test `name` of these run again in a process of its own, `AGAIN`
+    /// set, by `timeout` and the program and arguments of `through` -- its
+    /// one test, and passed.
+    fn itself_again(name: &str, through: &[&str]) {
+        let out = atomos_testkit::run::command("timeout")
+            .arg("90")
+            .args(through)
+            .arg(std::env::current_exe().expect("the test's own binary"))
+            .args([
+                "--exact",
+                &format!("full::tests::{name}"),
+                "--nocapture",
+                "--test-threads=1",
+            ])
+            .env(AGAIN, "1")
+            .output()
+            .expect("timeout is installed");
+        let said = format!(
+            "{}{}",
+            String::from_utf8_lossy(&out.stdout),
+            String::from_utf8_lossy(&out.stderr)
+        );
+        assert!(out.status.success(), "{said}");
+        assert!(said.contains("test result: ok. 1 passed"), "{said}");
+    }
+
+    /// The room of the test's own file system: four chunks.
+    const ROOM: u64 = 4 * super::CHUNK as u64;
+
+    #[test]
+    fn a_place_filled_until_the_system_refuses_is_said_with_the_bytes_it_took() {
+        // Requirement: a place is filled until a write is refused for want
+        // of space, held full, emptied, and said with the bytes it took
+        // (Q-265). Technique: boundary, on a file system of the kernel's
+        // own -- a tmpfs of `ROOM` bytes, mounted in a user and mount
+        // namespace of the test's own, as root of which it may mount one
+        // (`unshare(1)`; a process of several threads is refused one, so
+        // the test runs itself again there). Oracle: tmpfs(5) -- `size=`
+        // is the bytes it holds -- and the place as it was before, empty.
+        if std::env::var_os(AGAIN).is_none() {
+            itself_again(
+                "a_place_filled_until_the_system_refuses_is_said_with_the_bytes_it_took",
+                &["unshare", "--map-root-user", "--mount"],
+            );
+            return;
+        }
+        let room = tempfile::tempdir().expect("a directory");
+        atomos_syscall::mount::mount(
+            "atomos-testd-full",
+            room.path(),
+            "tmpfs",
+            atomos_syscall::mount::MountFlags::NOSUID | atomos_syscall::mount::MountFlags::NODEV,
+            format!("mode=0700,size={ROOM}").as_str(),
+        )
+        .expect("the room mounted");
+        let places = [Place {
+            name: "upper".to_owned(),
+            at: room.path().to_owned(),
+            made: None,
+            pool: None,
+        }];
+        let mut lines: Vec<String> = Vec::new();
+        each_filled(with_zfs("zpool", "zfs"), &places, &mut |line| {
+            lines.push(line.to_owned());
+        });
+        let left = std::fs::read_dir(room.path())
+            .expect("the room read")
+            .count();
+        // A mount point is not removed: the room gone before its directory.
+        let _ = atomos_syscall::mount::unmount(
+            room.path(),
+            atomos_syscall::mount::UnmountFlags::DETACH,
+        );
+        assert_eq!(
+            lines,
+            [
+                format!("TESTD full upper {ROOM}"),
+                "TESTD full done".to_owned()
+            ]
+        );
+        assert_eq!(left, 0, "the place emptied again");
+    }
+
+    /// A filter that answers the kernel's randomness, `getrandom(2)`, and
+    /// every file opened, `openat(2)` -- where else randomness is read from
+    /// -- as a kernel without either does, `ENOSYS`, and lets every other
+    /// call run.
+    fn without_randomness() -> [atomos_syscall::seccomp::Instruction; 5] {
+        use atomos_syscall::seccomp::{Action, Instruction, SystemCall};
+        let number = |name: &str| {
+            name.parse::<SystemCall>()
+                .expect("a call of x86-64")
+                .number()
+        };
+        [
+            Instruction::load_system_call(),
+            Instruction::jump_if_equal(number("getrandom"), 1, 0),
+            Instruction::jump_if_equal(number("openat"), 0, 1),
+            Instruction::give(Action::Unsupported),
+            Instruction::give(Action::Allow),
+        ]
+    }
+
+    #[test]
+    fn a_place_is_not_filled_where_there_is_no_randomness_to_fill_it_with() {
+        // Requirement: a place is filled with the policy's randomness, and
+        // where the machine gives none, nothing is written and why is said.
+        // Technique: fault injection -- the test's thread, in a run of its
+        // own, filtered (seccomp(2), no new privileges first) so that the
+        // kernel refuses it randomness and every file it could read some
+        // from. Oracle: the refusal said, and the place untouched.
+        if std::env::var_os(AGAIN).is_none() {
+            itself_again(
+                "a_place_is_not_filled_where_there_is_no_randomness_to_fill_it_with",
+                &[],
+            );
+            return;
+        }
+        atomos_syscall::thread::set_no_new_privs(true).expect("no new privileges");
+        atomos_syscall::seccomp::seccomp_set_mode_filter(&without_randomness())
+            .expect("the filter installed");
+        let mut disk = Disk {
+            room: u64::MAX,
+            then: || Ok(0),
+        };
+        let why = super::until_full(&mut disk, Duration::MAX).expect_err("no randomness");
+        assert!(why.starts_with("no randomness to fill it with: "), "{why}");
+        assert_eq!(disk.room, u64::MAX, "nothing written");
+    }
 }
