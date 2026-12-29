@@ -39,7 +39,8 @@ atomos-aosh-pcre2 = { workspace = true }
 # Formatting by a printf format.
 atomos-aosh-printf = { workspace = true }
 # What of the Shell no safe call makes: the line editor's calls of the
-# system, and a node of a parsed script held with the script.
+# system, a node of a parsed script held with the script, and the walk of
+# the account database.
 atomos-aosh-sys = { workspace = true }
 # Temporary files.
 atomos-aosh-tempfile = { workspace = true }
