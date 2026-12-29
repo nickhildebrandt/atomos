@@ -228,6 +228,11 @@ impl Planted {
             walled.join("\n") + "\n",
         )
         .expect("the table of budgets written");
+        // The release tool whose engine the candidate's instructions are
+        // counted on too, where every scenario is asked: the stand-in
+        // Valgrind runs nothing, and says the same count for any number of
+        // renders, nought a render.
+        std::fs::write(root.join(super::engine::PROGRAM), "").expect("written");
         // The schema's reference project, which the candidate's
         // instructions are counted over where every scenario is asked.
         let reference = root.join(super::instructions::PROJECT);
@@ -2321,6 +2326,26 @@ fn the_synthetic_project_and_the_count_are_asked_by_their_row_and_their_input() 
             into: PathBuf::from("/i")
         }))
     );
+    for row in super::engine::ROWS {
+        assert_eq!(
+            read(&format!("budget verify {} --candidate /c --into /i", row.1)),
+            Ok(Ok(Task::CountEngine {
+                checkout: PathBuf::from("/c"),
+                into: PathBuf::from("/i"),
+                row
+            })),
+            "{row:?}"
+        );
+        assert_eq!(
+            read(&format!("budget verify {} --atomos /a --into /i", row.1)),
+            Ok(Err(Misused::Unfed {
+                row: row.1,
+                input: "a checkout's release build",
+                flag: "--candidate".to_owned(),
+            })),
+            "{row:?}"
+        );
+    }
 }
 
 /// Verifies: REQ-ARG-6, the tree of `budget verify` (decision 0285).
@@ -2602,9 +2627,21 @@ fn the_tree_s_scenarios_and_rows_are_the_benchs_own() {
         .map(|scenario| scenario.name)
         .collect();
     assert_eq!(names, atomos_task_grammar::bench::SCENARIO_NAMES);
+    let [engine_firewall, engine_networkmanager, engine_site_page] =
+        super::engine::ROWS.map(|(_, row)| row);
     assert_eq!(
-        [super::instructions::ROW, super::synthetic::ROW],
+        [
+            super::instructions::ROW,
+            super::synthetic::ROW,
+            engine_firewall,
+            engine_networkmanager,
+            engine_site_page,
+        ],
         atomos_task_grammar::bench::BUDGET_ROWS
+    );
+    assert_eq!(
+        super::engine::ROWS.map(|(template, _)| template),
+        atomos_task_grammar::manual::TEMPLATE_NAMES
     );
 }
 
