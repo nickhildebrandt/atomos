@@ -69,7 +69,7 @@ pub struct Pin {
     pub version: String,
     /// The step key the build facility built it under: the content address
     /// its result is kept under in the store.
-    pub key: [u8; 32],
+    pub step_key: [u8; 32],
     /// Every path it lays, with what is there.
     pub entries: BTreeMap<String, Entry>,
 }
@@ -137,7 +137,7 @@ impl Pin {
         Self {
             component: component.to_owned(),
             version: version.to_owned(),
-            key,
+            step_key: key,
             entries,
         }
     }
@@ -147,7 +147,7 @@ impl Pin {
     pub fn text(&self) -> String {
         let mut text = String::from(HEADER);
         let _ = writeln!(text, "component {} {}", self.component, self.version);
-        let _ = writeln!(text, "key {}", hex::encode(self.key));
+        let _ = writeln!(text, "key {}", hex::encode(self.step_key));
         for (path, entry) in &self.entries {
             let _ = match entry {
                 Entry::File { mode, sha256 } => {

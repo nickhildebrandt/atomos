@@ -299,7 +299,7 @@ pub struct Made<'a> {
     pub made: &'a std::collections::BTreeMap<String, Content>,
     /// The step key the facility made it under: the content address its
     /// result is kept under in the store.
-    pub key: [u8; 32],
+    pub step_key: [u8; 32],
 }
 
 /// The sysroot at `root` laid whole from `components`: each made exactly
@@ -364,14 +364,20 @@ fn unwritten(path: &Path) -> impl FnOnce(std::io::Error) -> Unlaid + '_ {
 /// Whether `made` is exactly what `pin` names, every path there as named
 /// and no other: where not, under another step key than the pin's, a pin
 /// of an older recipe, and under its own, the first path that is not.
-fn agrees(&Made { pin, made, key }: &Made<'_>) -> Result<(), Unlaid> {
+fn agrees(
+    &Made {
+        pin,
+        made,
+        step_key: key,
+    }: &Made<'_>,
+) -> Result<(), Unlaid> {
     as_pinned(pin, made).map_err(|unlaid| {
-        if key == pin.key {
+        if key == pin.step_key {
             unlaid
         } else {
             Unlaid::Recipe {
                 component: pin.component.clone(),
-                pinned: pin.key,
+                pinned: pin.step_key,
                 built: key,
             }
         }
@@ -478,7 +484,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &made,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect("laid");
@@ -584,7 +590,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &other,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect_err("refused");
@@ -597,7 +603,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &lacking,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect_err("refused");
@@ -613,7 +619,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &more,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect_err("refused");
@@ -645,7 +651,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &made,
-                key: newer,
+                step_key: newer,
             }],
         )
         .expect("the pin's bytes, laid under another key");
@@ -667,7 +673,7 @@ mod tests {
                 &[Made {
                     pin: &pin,
                     made: &made,
-                    key: newer,
+                    step_key: newer,
                 }],
             )
             .expect_err("refused");
@@ -753,7 +759,7 @@ mod tests {
                 &[Made {
                     pin: &pin,
                     made: &made,
-                    key: KEY,
+                    step_key: KEY,
                 }],
             )
             .expect_err("refused");
@@ -781,7 +787,7 @@ mod tests {
             &[Made {
                 pin: &pin,
                 made: &made,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect("laid again");
@@ -809,7 +815,7 @@ mod tests {
             &[Made {
                 pin: &nested_pin,
                 made: &nested,
-                key: KEY,
+                step_key: KEY,
             }],
         )
         .expect_err("refused");
@@ -863,7 +869,7 @@ mod tests {
                     &[Made {
                         pin: &pin,
                         made: &made,
-                        key: KEY,
+                        step_key: KEY,
                     }],
                 )
             });

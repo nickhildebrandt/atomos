@@ -237,7 +237,10 @@ pub(crate) fn lay(
                 "{} {}: carried over as it is laid",
                 component.name, component.release
             ));
-            made.push((laid::taken(root, pin).map_err(laid::Unlaid::from)?, pin.key));
+            made.push((
+                laid::taken(root, pin).map_err(laid::Unlaid::from)?,
+                pin.step_key,
+            ));
             continue;
         };
         output.note(&format!(
@@ -263,7 +266,7 @@ pub(crate) fn lay(
         .map(|(pin, (made, key))| Made {
             pin,
             made,
-            key: *key,
+            step_key: *key,
         })
         .collect();
     laid::lay(root, &laying)?;
@@ -338,7 +341,7 @@ pub(crate) fn pin(
         .map(|(pin, made)| Made {
             pin,
             made,
-            key: pin.key,
+            step_key: pin.step_key,
         })
         .collect();
     laid::lay(root, &laying)?;
@@ -351,7 +354,7 @@ pub(crate) fn pin(
             "pinned {} {} under {}: {} paths",
             pin.component,
             pin.version,
-            hex::encode(pin.key),
+            hex::encode(pin.step_key),
             pin.entries.len()
         ));
     }
@@ -747,7 +750,7 @@ mod tests {
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let [zfs, own] = &pins;
         assert_eq!(
-            (zfs.component.as_str(), zfs.version.as_str(), zfs.key),
+            (zfs.component.as_str(), zfs.version.as_str(), zfs.step_key),
             ("openzfs", atomos_modules::zfs::VERSION, KEY),
             "the pin names the step key its result was made under"
         );
@@ -927,7 +930,7 @@ mod tests {
             &output,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(read_pin(&workspace).key, PINNED);
+        assert_eq!(read_pin(&workspace).step_key, PINNED);
 
         // The pin's bytes are in the store under the pin's key: a recipe
         // that cannot build is served them, and they are laid.

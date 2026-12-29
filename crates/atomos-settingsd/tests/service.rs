@@ -70,7 +70,7 @@ fn supplies(sysfs: &Path, online: bool, energy: u64) {
 /// The power service's places on the machine under `root`: at 15 % on
 /// battery, the test's process in the person's session in front of the
 /// machine.
-fn on_battery(root: &Path) -> Places {
+fn places_on_battery(root: &Path) -> Places {
     let sysfs = root.join("sys");
     supplies(&sysfs, false, 7_500_000);
     let user = std::fs::metadata(root).expect("the directory").uid();
@@ -115,7 +115,7 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         ..Setup::laptop()
     });
     let socket = OwnedFd::from(machine.held.take().expect("the socket systemd holds"));
-    let places = on_battery(machine.directory.path());
+    let places = places_on_battery(machine.directory.path());
     let sysfs = places.sysfs.clone();
     let (announcing, heard) = UnixStream::pair().expect("the kernel's announcements");
     let told = Told::default();
