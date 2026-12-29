@@ -33,6 +33,7 @@ use atomos_compositor::frame_clock::extrapolate_next_interval_boundary;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::lock_record::Record;
 use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
@@ -40,7 +41,8 @@ use atomos_display_scale::Scale;
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
     COMPOSITOR_FRAME_RECORDS, COMPOSITOR_MONITORS_LAID_OUT, COMPOSITOR_SCREEN_FAILURE,
-    COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY, COMPOSITOR_SESSION_IN_FRONT,
+    COMPOSITOR_SCREEN_LOCKED, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY,
+    COMPOSITOR_SESSION_IN_FRONT,
 };
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
@@ -54,7 +56,9 @@ use common::captures::{pixel_of, taken_picture};
 use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
-use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
+use common::logind::{
+    Bus, Keeping, LogindStandIn, Say, said_by_logind_until, seat, seat_with, system_bus,
+};
 use common::motion::BLACK;
 use common::world::{Told, Window, World, background, id, last_configure, near};
 
@@ -1648,6 +1652,74 @@ fn a_lock_is_told_locked_once_every_monitor_shows_it_each_lock_surface_on_its_ow
         })
         .collect();
     assert!(places.contains(&area), "{places:?}");
+}
+
+/// Verifies: R22.48. Technique: state-transition. Oracle: specification.
+///
+/// L7 on two monitors: the session's own lock lets logind's sleep go and
+/// tells it `LockedHint` only once each monitor presented a frame of the
+/// lock, and frames that drew nothing new on the first monitor meanwhile --
+/// a hidden window's callbacks answered -- leave its mark: the monitor
+/// still shows the lock. Breakers: the inhibitor let go at the first
+/// monitor's frame turns the first look red, a mark taken away by a frame
+/// that drew nothing the last.
+#[test]
+fn the_session_s_own_lock_lets_sleep_go_once_every_monitor_shows_it() {
+    let bus = system_bus();
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
+    let pair = Pair::new();
+    let clock = pair.clock.clone();
+    let session = Session::new(pair, us(), Some(seat(&bus))).expect("a session");
+    let mut world = World::serving_stepped(session, clock);
+    world.session.grant_lock_role();
+    world.session.keep_lock(Record::default());
+    world.until(|told| outputs(told) == 2, "both outputs");
+    let window = world.shown(40, 30, 0xff00_ff00);
+    assert_eq!(stand_in.inhibitors(), (1, 1));
+    // The second monitor's frames wait for flips that do not come yet.
+    world.session.screen().held_right = true;
+    let drawn = world.session.screen().drawn;
+    stand_in.say(Say::Lock);
+    let _said = said_by_logind_until(&mut world.session, &COMPOSITOR_SCREEN_LOCKED);
+    assert!(world.session.desktop().is_locked());
+    for _ in 0..200 {
+        world.pump();
+        let screen = world.session.screen();
+        if screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1] {
+            break;
+        }
+        world.rest();
+    }
+    let screen = world.session.screen();
+    assert!(
+        screen.drawn[0] > drawn[0] && screen.drawn[1] > drawn[1],
+        "{:?}",
+        screen.drawn
+    );
+    // The window asks for frames: the first monitor answers them with
+    // frames that draw nothing new, the second still waits.
+    let done = world.told.done.len();
+    for _ in 0..3 {
+        let _frame = window.surface.frame(&world.handle(), ());
+        window.surface.commit();
+        for _ in 0..10 {
+            world.pump();
+            world.rest();
+        }
+    }
+    assert!(world.told.done.len() > done, "the window's frames answered");
+    assert_eq!(stand_in.inhibitors(), (1, 1));
+    assert!(!stand_in.locked_hint());
+    assert!(world.session.desktop().awaits_lock_frame());
+    // The second monitor's flip comes: every monitor shows the lock.
+    world.session.screen().held_right = false;
+    world.session.screen().released.push(1);
+    world
+        .session
+        .flipped(world.now_us())
+        .expect("the flip read");
+    world.until_session(|_| stand_in.inhibitors() == (1, 0), "sleep let go");
+    assert!(stand_in.locked_hint());
 }
 
 /// A kiosk's session on two monitors, blanked after `blank_after_us`
