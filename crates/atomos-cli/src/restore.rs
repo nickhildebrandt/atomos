@@ -8,8 +8,9 @@
 //! an update or an installation is, with no way into a machine of its own.
 //!
 //! As the machine starts with the order, it fetches the pool's backups of
-//! one moment from its hub -- the moment `--at` names, or the newest the
-//! hub holds of every dataset -- holds each to being a snapshot it took and
+//! one moment from its hub -- the moment `--at` names, or its own newest
+//! that the hub holds of every dataset, by the order it took them in --
+//! holds each to being a snapshot it took and
 //! reads it whole with the pool's key, starts again, and, before anything
 //! of the pool's key is mounted, puts them in the place of the live
 //! datasets, which it keeps aside, never mounted, until `--confirm`
@@ -136,7 +137,7 @@ pub(crate) fn ordered(
             said.push(format!(
                 "The order {order} restores the pool {pool} of {name} {}, from {}'s backups",
                 at.as_ref().map_or_else(
-                    || "as the newest backup of every dataset holds it".to_owned(),
+                    || "as the newest backup of every dataset the machine took holds it".to_owned(),
                     |at| format!("as it was at {at}")
                 ),
                 hub.name

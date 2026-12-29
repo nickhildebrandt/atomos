@@ -29,11 +29,11 @@ const KEY: &str =
 
 /// A moment of the test's, 2026-12-15 at two in the morning, UTC, as
 /// seconds and as a snapshot names it.
-const MONDAY: (u64, &str) = (1_797_300_000, "20261215T020000Z");
+pub(super) const MONDAY: (u64, &str) = (1_797_300_000, "20261215T020000Z");
 
 /// A machine of stand-ins in a directory of its own: every program of
 /// the backup's, its paths moved below the directory.
-struct Machine {
+pub(super) struct Machine {
     /// Its directory.
     directory: tempfile::TempDir,
     /// Whether its programs run over the pinned environment, in a
@@ -101,7 +101,7 @@ impl Machine {
     }
 
     /// Its directory.
-    fn at(&self) -> &Path {
+    pub(super) fn at(&self) -> &Path {
         self.directory.path()
     }
 
@@ -114,12 +114,12 @@ impl Machine {
     }
 
     /// `text` written as `path` below it.
-    fn write(&self, path: &str, text: &str) {
+    pub(super) fn write(&self, path: &str, text: &str) {
         std::fs::write(self.at().join(path), text).expect("written");
     }
 
     /// The time it is, as seconds and as a snapshot names it.
-    fn when(&self, (seconds, moment): (u64, &str)) {
+    pub(super) fn when(&self, (seconds, moment): (u64, &str)) {
         self.write("now", &seconds.to_string());
         self.write("moment", moment);
     }
@@ -127,7 +127,7 @@ impl Machine {
     /// What its time service answers `atomos-time trusted` with from
     /// now on: `status`, telling `told` -- nothing where it is `None`.
     /// Until a test says, its clock is trusted.
-    fn trusts(&self, status: u8, told: Option<u64>) {
+    pub(super) fn trusts(&self, status: u8, told: Option<u64>) {
         let told = told.map_or_else(|| "-".to_owned(), |told| told.to_string());
         self.write("trusted", &format!("{status} {told}\n"));
     }
@@ -138,7 +138,7 @@ impl Machine {
     /// variables once the namespace is made: the stand-ins' `mount`,
     /// first on its `PATH`, would otherwise be the one asked to lay the
     /// environment over the machine's.
-    fn run(&self, program: &str, arguments: &[&str], asked: Option<&str>) -> Output {
+    pub(super) fn run(&self, program: &str, arguments: &[&str], asked: Option<&str>) -> Output {
         let mut variables: Vec<(&str, std::ffi::OsString)> = vec![
             (
                 "PATH",
@@ -172,28 +172,28 @@ impl Machine {
     }
 
     /// The model of `zfs` asked `arguments`, which it answers.
-    fn zfs(&self, arguments: &[&str]) -> String {
+    pub(super) fn zfs(&self, arguments: &[&str]) -> String {
         let said = self.run("zfs", arguments, None);
         assert!(said.status.success(), "zfs {arguments:?}: {}", told(&said));
         String::from_utf8_lossy(&said.stdout).into_owned()
     }
 
     /// Whether the model holds `name`.
-    fn holds(&self, name: &str) -> bool {
+    pub(super) fn holds(&self, name: &str) -> bool {
         self.run("zfs", &["list", "-H", "-o", "name", name], None)
             .status
             .success()
     }
 
     /// A property of `name`, as `zfs get` says its value.
-    fn property(&self, name: &str, property: &str) -> String {
+    pub(super) fn property(&self, name: &str, property: &str) -> String {
         self.zfs(&["get", "-H", "-p", "-o", "value", property, name])
             .trim_end()
             .to_owned()
     }
 
     /// What its stand-ins were asked, a line each.
-    fn calls(&self) -> String {
+    pub(super) fn calls(&self) -> String {
         std::fs::read_to_string(self.at().join("calls")).expect("read")
     }
 
@@ -223,7 +223,7 @@ impl Machine {
 }
 
 /// What a program said, both of its outputs.
-fn told(output: &Output) -> String {
+pub(super) fn told(output: &Output) -> String {
     format!(
         "{}{}",
         String::from_utf8_lossy(&output.stdout),
@@ -269,7 +269,7 @@ fn files() -> Machine {
 /// The hub `keeper` at 10.9.0.2, whose pool `backups` holds what it
 /// pulls of `files` at 10.9.0.20, received as `atomos-receive-1`; and
 /// each reaching the other.
-fn site() -> (Machine, Machine) {
+pub(super) fn site() -> (Machine, Machine) {
     let machine = files();
     let hub = Machine::new("machine=keeper\nkeep=90\nholding=backups\n");
     hub.write(
@@ -292,21 +292,25 @@ fn site() -> (Machine, Machine) {
 }
 
 /// The machine's snapshots taken at `when`.
-fn snapshotted(machine: &Machine, when: (u64, &str)) {
+pub(super) fn snapshotted(machine: &Machine, when: (u64, &str)) {
     machine.when(when);
     let taken = machine.run("snapshot-a-pool", &["data"], None);
     assert!(taken.status.success(), "{}", told(&taken));
 }
 
 /// The hub's pull of `files`, which is to succeed: what it said.
-fn pulled(hub: &Machine) -> String {
+pub(super) fn pulled(hub: &Machine) -> String {
     let pull = hub.run("pull-a-backup", &["files"], None);
     assert!(pull.status.success(), "{}", told(&pull));
     told(&pull)
 }
 
 /// A day later than `when`, as seconds and as a snapshot names it.
-fn days_after((seconds, _): (u64, &str), days: u64, moment: &'static str) -> (u64, &'static str) {
+pub(super) fn days_after(
+    (seconds, _): (u64, &str),
+    days: u64,
+    moment: &'static str,
+) -> (u64, &'static str) {
     (seconds + days * 86_400, moment)
 }
 
@@ -346,14 +350,36 @@ mod snapshots {
             "{}",
             told(&taken)
         );
+        // And the name said to say no moment: the clock that gave it is
+        // none the time service trusts.
+        assert!(
+            told(&taken).contains(
+                "<4>the datasets of data are named @atomos-20361215T020000Z by a clock the time \
+                 service does not trust: the name says no moment they were taken at, and they \
+                 carry no atomos:backup-taken until a trusted run dates them\n"
+            ),
+            "{}",
+            told(&taken)
+        );
         let untrusted = "data/srv@atomos-20361215T020000Z";
         assert!(machine.holds(FIRST) && machine.holds(untrusted));
         assert_eq!(machine.property(untrusted, "atomos:backup-taken"), "-");
         assert!(!told(&taken).contains("destroyed"), "{}", told(&taken));
         // Trusted, but the clock jumped in this boot: the same, and
-        // nothing dated by a time that jumped.
+        // nothing dated by a time that jumped; the name said as one no
+        // trusted clock gave.
         machine.trusts(JUMPED, Some(decade.0));
-        snapshotted(&machine, days_after(MONDAY, 3653, "20361216T020000Z"));
+        machine.when(days_after(MONDAY, 3653, "20361216T020000Z"));
+        let taken = machine.run("snapshot-a-pool", &["data"], None);
+        assert!(taken.status.success(), "{}", told(&taken));
+        assert!(
+            told(&taken).contains(
+                "<4>the datasets of data are named @atomos-20361216T020000Z by a clock the time \
+                 service does not trust"
+            ),
+            "{}",
+            told(&taken)
+        );
         let jumped = "data/srv@atomos-20361216T020000Z";
         assert!(machine.holds(FIRST) && machine.holds(jumped));
         assert_eq!(machine.property(jumped, "atomos:backup-taken"), "-");
@@ -1029,7 +1055,7 @@ mod pulls {
 
 /// The site after two snapshots of the machine's, a day apart, both
 /// pulled: what the machine fetches back is there to fetch.
-fn backed_up() -> (Machine, Machine) {
+pub(super) fn backed_up() -> (Machine, Machine) {
     let (machine, hub) = site();
     snapshotted(&machine, MONDAY);
     pulled(&hub);
@@ -1039,7 +1065,7 @@ fn backed_up() -> (Machine, Machine) {
 }
 
 /// The machine's fetch of `asked`, which is to succeed: what it said.
-fn fetched(machine: &Machine, asked: &str) -> String {
+pub(super) fn fetched(machine: &Machine, asked: &str) -> String {
     let fetch = machine.run("fetch-a-restore", &["data", asked], None);
     assert!(fetch.status.success(), "{}", told(&fetch));
     told(&fetch)
@@ -1141,7 +1167,26 @@ mod restores {
             "77",
         );
         machine.write("far/10.9.0.2.listed", &listed);
+        // A listing that names another snapshot confirms no moment: the
+        // newest is the one before, and the later one said.
         let fetch = machine.run("fetch-a-restore", &["data", "newest"], None);
+        assert!(fetch.status.success(), "{}", told(&fetch));
+        assert!(
+            told(&fetch).contains(
+                "the hub holds no backup of every dataset of data as of 20261216T020000Z, \
+                 which this machine took later: the newest it holds, 20261215T020000Z, is \
+                 fetched, and atomos restore --at names another"
+            ),
+            "{}",
+            told(&fetch)
+        );
+        assert!(
+            told(&fetch).contains("as of 20261215T020000Z"),
+            "{}",
+            told(&fetch)
+        );
+        // Asked by its name, the stream is held to the listing.
+        let fetch = machine.run("fetch-a-restore", &["data", "20261216T020000Z"], None);
         assert_eq!(fetch.status.code(), Some(1));
         assert!(
             told(&fetch).contains("is not the snapshot the hub listed"),

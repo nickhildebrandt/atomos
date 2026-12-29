@@ -124,7 +124,7 @@ $ zfs list -H -o name -t filesystem -d 3 ROOT
 > ROOT/hub/received
 > ROOT/hub/received/files
 exit 0
-$ zfs list -H -o name -t filesystem -s name -d 1 ROOT/hub/received/files
+$ zfs list -H -o name -t filesystem -s createtxg -d 1 ROOT/hub/received/files
 > ROOT/hub/received/files
 > ROOT/hub/received/files/data
 exit 0
@@ -213,7 +213,35 @@ $ zfs get -H -p -o value -s local atomos:backup-received ROOT/hub/received/files
 exit 0
 $ zfs get -H -p -o value -s local atomos:backup-received ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
 exit 0
+$ zfs set atomos:backup-name-unjudged=yes ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
+exit 0
+$ zfs list -H -o name,atomos:backup-name-unjudged -t snapshot -s createtxg -r ROOT/hub/received/files/data
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T183000Z	-
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z	yes
+> ROOT/hub/received/files/data/plain@atomos-20261222T190000Z	-
+exit 0
+$ zfs inherit atomos:backup-name-unjudged ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
+exit 0
+$ zfs list -H -o name,atomos:backup-name-unjudged -t snapshot -s createtxg -r ROOT/hub/received/files/data
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T183000Z	-
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z	-
+> ROOT/hub/received/files/data/plain@atomos-20261222T190000Z	-
+exit 0
+$ zfs list -H -o name ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
+> ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z
+exit 0
+$ zfs list -H -o name ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T170000Z
+! cannot open 'ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T170000Z': dataset does not exist
+exit 1
 $ zfs rename ROOT/hub/received/files/data/atomos-20261222T183000Z ROOT/hub/received/files/data/moved
+exit 0
+$ zfs create -u ROOT/hub/received/files/data/atomos-20261222T170000Z
+exit 0
+$ zfs list -H -o name -t filesystem -s createtxg -d 1 ROOT/hub/received/files/data
+> ROOT/hub/received/files/data
+> ROOT/hub/received/files/data/moved
+> ROOT/hub/received/files/data/plain
+> ROOT/hub/received/files/data/atomos-20261222T170000Z
 exit 0
 $ zfs rename ROOT/data/home ROOT/data
 ! cannot rename 'ROOT/data/home': dataset already exists
@@ -240,6 +268,7 @@ $ zfs list -H -o name -t all -r ROOT/hub
 > ROOT/hub/received
 > ROOT/hub/received/files
 > ROOT/hub/received/files/data
+> ROOT/hub/received/files/data/atomos-20261222T170000Z
 > ROOT/hub/received/files/data/plain
 > ROOT/hub/received/files/data/plain@atomos-20261222T190000Z
 exit 0
@@ -266,6 +295,7 @@ $ zfs list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT
 > ROOT/hub/received	-	-
 > ROOT/hub/received/files	-	-
 > ROOT/hub/received/files/data	-	-
+> ROOT/hub/received/files/data/atomos-20261222T170000Z	-	-
 > ROOT/hub/received/files/data/plain	-	-
 > ROOT/parent	-	-
 > ROOT/parent/child	-	-
@@ -283,6 +313,7 @@ $ zfs list -H -o name,encryptionroot,keystatus -t filesystem -r ROOT
 > ROOT/hub/received	-	-
 > ROOT/hub/received/files	-	-
 > ROOT/hub/received/files/data	-	-
+> ROOT/hub/received/files/data/atomos-20261222T170000Z	-	-
 > ROOT/hub/received/files/data/plain	-	-
 > ROOT/parent	-	-
 > ROOT/parent/child	-	-

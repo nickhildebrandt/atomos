@@ -47,9 +47,10 @@ use atomos_config::schema::backup::{
 use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_modules::backup::programs::RESTORE_PROGRAM;
 use atomos_qemu::machine::{self, Forward, Network};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
-    Machine, Workspace, asked, booted_from, card, credential, described, enclosing, plain,
+    Machine, Workspace, asked, bench, booted_from, card, credential, described, enclosing, plain,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -70,7 +71,7 @@ use crate::common::fixtures::{
 };
 
 /// The machine a restore is ordered for, as its project names it.
-const FILES: &str = "files";
+pub(crate) const FILES: &str = "files";
 
 /// The hub.
 const KEEPER: &str = "keeper";
@@ -130,6 +131,8 @@ pub(crate) struct Site {
     project: PathBuf,
     /// The hub.
     keeper: Machine,
+    /// The directory of the hub's start as it runs now, its journal in it.
+    keeper_run: PathBuf,
     /// The machine, as it runs now.
     files: Files,
     /// How many times `files` was started on a disk of its own, so that
@@ -230,26 +233,64 @@ fn end(wires: &Path, own: &str, other: &str) -> Network {
     }
 }
 
-/// `keeper` started in `at`, from its disk, its card on the wire, its line
-/// to its daemon open, its vault opened by `own`, which its hypervisor hands
-/// it ([`keeper_opened_by_its_hypervisor`]).
-fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
+/// `keeper`, built in `at`, started in `run` from its disk, its card on the
+/// wire, its line to its daemon open, its vault opened by `own`, which its
+/// hypervisor hands it ([`keeper_opened_by_its_hypervisor`]): its real-time
+/// clock at `clock` where one is given, and the hypervisor hidden where
+/// `hidden` -- no clock of the hypervisor's to set it by, and no time server
+/// on the wire.
+fn keeper_started(
+    (at, run): (&Path, &Path),
+    wires: &Path,
+    own: &str,
+    (clock, hidden): (Option<&machine::Moment>, bool),
+) -> Machine {
+    std::fs::create_dir_all(run).expect("a directory for the run");
+    // A start before this one bound the hub's end of the wire: its file goes
+    // with it, by its name.
+    let own_end = wires.join(format!("{KEEPER}.sock"));
+    if own_end.exists() {
+        std::fs::remove_file(&own_end).expect("the end of the start before");
+    }
     Machine::start(
-        &enrolled_firmware(&at.join("keys"), at),
-        at,
+        &enrolled_firmware(&at.join("keys"), run),
+        run,
         &machine::Machine {
             memory: machine::mebibytes(MEMORY),
+            clock: clock.cloned(),
+            identity: if hidden {
+                bench(run)
+            } else {
+                described(run).identity
+            },
             disks: vec![booted_from(&started_from(at))],
             cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
             // Beside its passphrase, the image's key the stand-in for atomos
             // Setup installs its vault with at the first start
             // (D-20261224-0120).
             credentials: vec![credential("atomos.vault", own), setup_credential(at, own)],
-            ports: vec![asked(at)],
-            directory: enclosing(&[at, wires]),
-            ..described(at)
+            ports: vec![asked(run)],
+            directory: enclosing(&[at, run, wires]),
+            ..described(run)
         },
     )
+}
+
+/// `keeper` once its daemon has said its first round's summary: it reads what
+/// it is asked once it has said it, which answers the pull's claim too --
+/// asked before, an answer of that round's would be taken for the answer to
+/// the ask.
+fn rounded(keeper: &mut Machine) {
+    let round = keeper.waiting_for(
+        "its daemon's first round to end",
+        Timeout::Boot.duration(),
+        |said| plain(said).contains("TESTD summary"),
+    );
+    assert!(
+        plain(&round).contains("TESTD summary"),
+        "{KEEPER} did not end its daemon's first round:\n{}",
+        tail(&plain(&round))
+    );
 }
 
 /// `files` started in `run` from `disk`, by the firmware that enrols the
@@ -465,9 +506,10 @@ impl Site {
         let wires = at.join("wires");
         std::fs::create_dir_all(&wires).expect("a directory for the wire");
         let mut keeper = keeper_started(
-            &keeper_at,
+            (&keeper_at, &keeper_at),
             &wires,
             &vault_secret(&project, &format!("passphrase_{KEEPER}")),
+            (None, false),
         );
         let run = at.join("files-1");
         let files = files_started(
@@ -479,16 +521,7 @@ impl Site {
         // The hub's daemon reads what it is asked once it has said its first
         // round, which answers the pull's claim too: asked before, an answer
         // of that round's would be taken for the answer to the ask.
-        let round = keeper.waiting_for(
-            "its daemon's first round to end",
-            Timeout::Boot.duration(),
-            |said| plain(said).contains("TESTD summary"),
-        );
-        assert!(
-            plain(&round).contains("TESTD summary"),
-            "{KEEPER} did not end its daemon's first round:\n{}",
-            tail(&plain(&round))
-        );
+        rounded(&mut keeper);
         let (said, refused) = pulled_meanwhile(&mut keeper, || {
             started_times(&files.machine, 0, &first_version, 1)
         });
@@ -496,6 +529,7 @@ impl Site {
             at,
             project,
             keeper,
+            keeper_run: keeper_at,
             files,
             runs: 1,
             first_moment,
@@ -509,6 +543,59 @@ impl Site {
         site.pulled();
         site.kept("backed up", &moment);
         (site, moment)
+    }
+
+    /// `keeper` powered off and started again from its disk, in the directory
+    /// `name` of its own: its real-time clock at `clock` where one is given,
+    /// and the hypervisor hidden where `hidden` -- no time it can trust --
+    /// once its daemon said its first round's summary.
+    pub(crate) fn keeper_restarted(
+        &mut self,
+        name: &str,
+        (clock, hidden): (Option<&machine::Moment>, bool),
+    ) {
+        self.keeper
+            .power_off(Timeout::Boot.duration())
+            .unwrap_or_else(|why| panic!("{KEEPER} did not power off: {why}"));
+        let at = self.at.join(KEEPER);
+        let run = at.join(name);
+        self.keeper = keeper_started(
+            (&at, &run),
+            &self.at.join("wires"),
+            &vault_secret(&self.project, &format!("passphrase_{KEEPER}")),
+            (clock, hidden),
+        );
+        self.keeper_run = run;
+        rounded(&mut self.keeper);
+    }
+
+    /// The messages `unit` of `keeper` wrote to its journal in its start as
+    /// it runs now, a line each, as the journal QEMU keeps of it holds them
+    /// ([`atomos_testkit::qemu::JOURNAL`]): looked at again each time QEMU
+    /// writes to it, for a start's time at most, until `enough` holds of
+    /// them -- the journal leaves the machine after the unit wrote it.
+    pub(crate) fn hub_said(&self, unit: &str, enough: impl Fn(&str) -> bool) -> String {
+        let path = self.keeper_run.join(atomos_testkit::qemu::JOURNAL);
+        let read = || -> String {
+            let written = std::fs::read(&path).unwrap_or_default();
+            atomos_testkit::held_journald::exported(&String::from_utf8_lossy(&written))
+                .iter()
+                .filter(|entry| {
+                    entry
+                        .iter()
+                        .any(|(name, value)| name == "_SYSTEMD_UNIT" && value == unit)
+                })
+                .filter_map(|entry| entry.iter().find(|(name, _)| name == "MESSAGE"))
+                .flat_map(|(_, message)| [message.as_str(), "\n"])
+                .collect()
+        };
+        atomos_testkit::watched::until(
+            &self.keeper_run,
+            WatchFlags::MODIFY | WatchFlags::CLOSE_WRITE,
+            Timeout::Start.duration(),
+            || enough(&read()),
+        );
+        read()
     }
 
     /// What `script` says, run by root on `files`, its key the one the first

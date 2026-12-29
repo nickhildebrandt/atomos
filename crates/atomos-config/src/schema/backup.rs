@@ -251,6 +251,13 @@ pub const RECEIVED_AT: &str = "atomos:backup-received";
 /// first trusted run after, and kept from then.
 pub const TAKEN_AT: &str = "atomos:backup-taken";
 
+/// The user property a hub keeps on a snapshot it received while no time
+/// was trusted, or the clock had jumped: its name is still to be judged
+/// against a trusted time -- whether a clock that stood ahead named it --
+/// which the hub's first pull of that machine with a trusted time does,
+/// once, and then takes the property away.
+pub const NAME_UNJUDGED: &str = "atomos:backup-name-unjudged";
+
 /// The user property of a pool's [`STAGING`] that says which moment what it
 /// holds is of.
 pub const MOMENT: &str = "atomos:restore-moment";
@@ -914,7 +921,8 @@ pub enum Order {
         pool: String,
         /// The order's name.
         order: Moment,
-        /// The moment, or `None` for the newest the hub holds.
+        /// The moment, or `None` for the machine's own newest that the
+        /// hub holds, by the order the machine took them in.
         moment: Option<Moment>,
     },
     /// Destroy what the restore `order` replaced.

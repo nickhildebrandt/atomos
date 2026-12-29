@@ -1846,6 +1846,7 @@ entered by the block that adds it.
 | M10.42 | - | in force | REQ-BACKUP-155, REQ-CLUSTER-277 |
 | M10.43 | - | in force | REQ-TEST-516 |
 | M10.48 | - | in force | none: no requirement of the DATABASE or BACKUP pages names it yet |
+| M10.58 | - | in force | REQ-BACKUP-194, REQ-BACKUP-195, REQ-BACKUP-196, REQ-BACKUP-197, REQ-BACKUP-198, REQ-BACKUP-199, REQ-BACKUP-200, REQ-BACKUP-201, REQ-BACKUP-202, REQ-BACKUP-203, REQ-BACKUP-204 |
 | M11.1 | amended 2026-12-21 | in force | REQ-CLUSTER-3, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CLUSTER-278, REQ-VM-35 |
 | M11.2 | amended 2026-12-25 | in force | REQ-CLUSTER-51, REQ-IMAGE-279, REQ-VM-36, REQ-VM-37 |
 | M11.3 | amended 2026-12-13 | in force | REQ-BOOT-2, REQ-VM-3 |
