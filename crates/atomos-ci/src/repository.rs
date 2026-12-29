@@ -244,6 +244,17 @@ pub fn index(root: &Path, places: &[&str]) -> Result<Tree, Error> {
     read(root, None, places)
 }
 
+/// Cargo's target directory of the repository at `root`: where
+/// `CARGO_TARGET_DIR` puts it, else `target/` in it -- where the run's
+/// directories are made, and the effect stage builds the programs a release
+/// ships.
+#[must_use]
+pub fn target(root: &Path) -> PathBuf {
+    std::env::var_os("CARGO_TARGET_DIR")
+        .filter(|directory| !directory.is_empty())
+        .map_or_else(|| root.join("target"), PathBuf::from)
+}
+
 /// The files of `places` in the tree `revision` names, read as [`index`]
 /// reads the index's: the tree that commit holds. The empty place is every
 /// file.
