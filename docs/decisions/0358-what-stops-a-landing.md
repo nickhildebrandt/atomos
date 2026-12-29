@@ -12,12 +12,16 @@ touches said, lowered after the daily run · **Amends:**
 [0200](0200-the-ci-in-rust.md) (the judge's six spreads and a
 minute, which no longer fail a run),
 [0259](0259-the-test-strategy-requirements-traced-designed-judged.md) §9 (the quarantine's
-proof and its bound) · **Paragraphs:** §7, §7a rule 15, §10 ·
+proof and its bound) · **Amended by:**
+[0424](0424-how-a-change-lands.md), 2026-12-28 (rule 3's consequence,
+rule 4's past-day stop narrowed, the list honoured through the
+landing's verdict, point 2's daily coverage in the tier after the
+landing); [0438](0438-landing-until-1-0.md), 2026-12-29 (until 1.0,
+coverage and the rest proven on `develop` after a landing; a long red
+lands with a landed row of the list, the kind 0424 calls `time` among
+them, which past its last day fails every gate) · **Paragraphs:** §7, §7a rule 15, §10 ·
 [`docs/ci.md`](../ci.md#what-stops-a-landing) · requirements REQ-CI-778
-to REQ-CI-781 · **Amended by:** [0424](0424-how-a-change-lands.md), 2026-12-28 (rule 3's
-consequence, rule 4's past-day stop narrowed, the list honoured through
-the landing's verdict, point 2's daily coverage in the tier after the
-landing)
+to REQ-CI-781
 
 > **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md),
 > the coordinator's under the owner's D-20261227-1953-6; the coordinator's
@@ -35,9 +39,9 @@ landing)
 > day a row holds only the landings that change the test program's own
 > crate -- never its owner's mend, never a revert -- and is never
 > extended (0424 point 5; 01-redcourse). Point 2's daily run of the whole
-> tree's coverage moves into the tier after the landing, `landed`, which
-> runs at every move of develop (02-posttier), not a timer on the release
-> VM.
+> tree's coverage moves into the tier after the landing, `after-landing`,
+> which runs at every move of develop (02-posttier), not a timer on the
+> release VM.
 
 > **Amended 2026-12-25** (the coordinator's brief timejudges, roadmap
 > M0.436; train F's report of the same day): **below a second, a margin in

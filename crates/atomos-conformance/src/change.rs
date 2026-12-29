@@ -94,6 +94,13 @@ pub struct History {
     pub steps: Vec<Step>,
     /// The day of the run, UTC.
     pub today: Day,
+    /// Of the commits the change's last tree cites where a rule asks
+    /// whether the change's base's history holds them
+    /// ([`crate::quarantine::cited`]), those it holds -- the commit itself
+    /// or one before it -- as the driver asked Git: a red first seen on one
+    /// is the base's, not the change's. Empty where the driver asked
+    /// nothing, or the change has no base.
+    pub based: BTreeSet<String>,
 }
 
 impl History {
@@ -175,6 +182,7 @@ impl Pair {
             base,
             steps: vec![step("the change", self.tree)],
             today: Day::written(self.today)?,
+            based: BTreeSet::new(),
         })
     }
 }
@@ -199,11 +207,27 @@ pub struct ChangeRule {
     pub compared: Option<Compared>,
     /// What it holds of the change's last tree on the day of the run, where
     /// it holds anything of it.
-    pub held: Option<fn(&Tree, Day) -> Vec<Finding>>,
+    pub held: Option<fn(&LastTree<'_>) -> Vec<Finding>>,
     /// Changes that break it, each of which it must find.
     pub breakers: &'static [Pair],
     /// Changes that keep it, each of which it must pass.
     pub passers: &'static [Pair],
+}
+
+/// The change's last tree as a rule holds it on the day of the run
+/// ([`ChangeRule::held`]), with what it may stand by: the change's base and
+/// which of the commits the tree cites the base's history holds.
+#[derive(Debug, Clone, Copy)]
+pub struct LastTree<'a> {
+    /// The change's last tree: every place the rules read.
+    pub tree: &'a Tree,
+    /// The change's base's tree: never a tree of the change itself.
+    pub base: &'a Tree,
+    /// Of the commits `tree` cites, those the base's history holds
+    /// ([`History::based`]).
+    pub based: &'a BTreeSet<String>,
+    /// The day of the run, UTC.
+    pub today: Day,
 }
 
 /// Every rule over a change.
@@ -279,9 +303,15 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
             }
         }
     }
+    let held_last = LastTree {
+        tree: last,
+        base: &history.base.tree,
+        based: &history.based,
+        today: history.today,
+    };
     for rule in rules {
         if let Some(held) = rule.held {
-            judged.findings.extend(held(last, history.today));
+            judged.findings.extend(held(&held_last));
         }
     }
     judged.findings.sort();
@@ -474,8 +504,10 @@ pub fn change_places(rules: &[ChangeRule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
+
     use super::{
-        CHANGE_RULES, Change, ChangeRule, Compared, History, Pair, Step, change_places,
+        CHANGE_RULES, Change, ChangeRule, Compared, History, LastTree, Pair, Step, change_places,
         check_history, compared_places,
     };
     use crate::{Class, Day, Finding, Tree};
@@ -598,8 +630,8 @@ mod tests {
     }
 
     /// `ours/bad` in the last tree, on any day after 2026-12-22.
-    fn bad(tree: &Tree, today: Day) -> Vec<Finding> {
-        (tree.file("ours/bad").is_some() && Day::written("2026-12-22") < Some(today))
+    fn bad(last: &LastTree<'_>) -> Vec<Finding> {
+        (last.tree.file("ours/bad").is_some() && Day::written("2026-12-22") < Some(last.today))
             .then(|| Finding {
                 path: "ours/bad".to_owned(),
                 line: 0,
@@ -650,6 +682,7 @@ mod tests {
             start,
             steps,
             today: Day::written("2026-12-23").expect("a day"),
+            based: BTreeSet::new(),
         }
     }
 

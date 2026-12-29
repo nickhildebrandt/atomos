@@ -1,6 +1,6 @@
 # 0424 -- How a change lands: one queue on the exact tree, checks where a change can fail them, a red's written course, revert first, and the system's own measure
 
-**Date:** 2026-12-27 · **Status:** accepted: the coordinator's, under the owner's
+**Date:** 2026-12-27 · **Status:** amended; accepted: the coordinator's, under the owner's
 D-20261227-1953-6 ("the test and landing system is wholly the coordinator's, with leave to
 question and change the owner's earlier decisions on it"), on the studies landingdata
 (measurement [0471](../measurements/0471-the-forensics-of-atomos-s-own-testing-and-landing.md)),
@@ -12,7 +12,9 @@ goes when the queue stands), [0259](0259-the-test-strategy-requirements-traced-d
 the honouring of the list, the daily coverage's place) · **Paragraphs:** CONTRIBUTING §7a,
 §10 · [`docs/ci.md`](../ci.md), the duty's runbook (01-landingduty) · roadmap
 [M0.539](../planning/roadmap.md) (landverdict: every run's events bound to its tree,
-`cargo xtask ci land-verdict`, the exit codes)
+`cargo xtask ci land-verdict`, the exit codes) · **Amended by:**
+[0438](0438-landing-until-1-0.md) (until 1.0: what a landing proves before it and on
+`develop` after it; the list's kinds named `flaky` and `landed`)
 
 ## Context
 
@@ -81,6 +83,20 @@ parallel and thrifty, never again hours or days stuck in a merge tier.
    Past its last day a row holds the landings that change the test program's own crate, never
    the landing of its owner's mend and never a revert, and no others; it is never extended. A
    test of a security property is never on it.
+
+   **Amended 2026-12-29** ([decision 0438](0438-landing-until-1-0.md), the owner's
+   D-20261229-0221): until 1.0 a landing is proven in two parts -- before it, on the exact
+   tree, the part 0438 point 1 names; after it, on `develop`, the rest. The list's kinds are
+   named as the list holds them: `kind: flaky` is this point's `chance`; `kind: landed` is a
+   red that takes long to repeat, landed with the change that brought it, and the tests a
+   landing let through too slow, this point's `time`, are of it. A landed row enters with
+   the change that brought it (0438 point 3) and is honoured by no run. 0438 carries this
+   point for the list: past its last day a flaky row holds the landings that change its test
+   program's own crate, as this point says, and a landed row fails every gate, as every
+   exception past its day does (C-LISTS-1). A test of security is never a flaky row; a
+   landed row of security stands only as the base's (C-QUARANTINE-2), exempts nothing and
+   holds every release while it stands -- point 6's "never listed" reads "never a flaky
+   row". From 1.0 no landed row stands, and the list holds flaky rows alone.
 6. **Security tests**, in this order. First: from a security test's failure on develop the
    release pointer stands still until its mend has landed and the test passed every P run for
    24 hours after. Then, once R has judged green once and the owner has been told: a security
@@ -154,7 +170,7 @@ parallel and thrifty, never again hours or days stuck in a merge tier.
 - D-20261225-0439, -0439-2, -0439-3: recorded in 0358 and amended here; 0439-2's intent (a
   slowdown a change brings is that change's) is kept by point 4's develop record.
 - D-20261226-1633's record column, which names `time-debts.tsv` the list, is amended to name
-  `ci/quarantine.tsv`, kind `time`.
+  `ci/quarantine.tsv`, kind `time` (named `landed` by decision 0438).
 - The contract job's check that a lane carries a fresh `resolved-features.tsv` becomes a check
   that the candidate's file equals `cargo xtask derive`'s output.
 - 0252's owner rule (every tool in the repository) is kept: the queue is an xtask.
