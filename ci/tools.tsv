@@ -39,8 +39,8 @@
 # columns:	kind	name	version	stages	used by	why
 # subjects:	used by: user of name
 toolchain	rust	-	all	crates/atomos-ci/src/tools/mod.rs (rustc)	the release of Rust rust-toolchain.toml pins, with the components and the profile it names, which every cargo of every stage runs under (CONTRIBUTING section 2): rustup installs it, handed by name what that file names, as the person, and a scheduled job installs it itself before it builds and builds under it alone
-package	git	-	all	crates/atomos-ci/src/affected.rs	the tree, its index and its history are read through Git
-package	python3	-	all	crates/atomos-ci/src/affected.rs	the stages not yet ported run their checks in Python (ci/*.py)
+package	git	-	all	crates/atomos-ci/src/continuous/mod.rs	the tree, its index and its history are read through Git
+package	python3	-	all	crates/atomos-ci/src/docbuild/mod.rs	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	crates/atomos-ci/src/password_lists.rs	Vale, ProVerif's source release and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
 package	build-essential	-	all	crates/atomos-sysroot/tests/link.rs (cc)	the C compiler and linker every Rust program is linked by, the driver's own among them
 package	coreutils	-	bench,mutation	crates/atomos-ci/src/bench/mod.rs (df)	df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49), and the room on the disk the mutation stage's copies of the checkout are built in

@@ -1211,11 +1211,11 @@ mod tests {
         TOP_LEVEL, VERBS, WORDS, departures,
     };
 
-    /// The book, by the path ci/affected.py reads to run these tests again
+    /// The book, by the path the affected selection reads to run these tests again
     /// when it changes.
     const BOOK: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs/cli/standard.md");
 
-    /// The gaps list, by the path ci/affected.py reads likewise.
+    /// The gaps list, by the path the affected selection reads likewise.
     const GAPS: &str = concat!(
         env!("CARGO_MANIFEST_DIR"),
         "/../../ci/cli-standard-gaps.tsv"

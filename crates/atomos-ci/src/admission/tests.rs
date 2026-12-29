@@ -1659,12 +1659,15 @@ fn a_program_the_driver_starts_sees_what_cargo_s_own_test_run_gives_it() {
         )
         .env("CARGO_TARGET_DIR", &target);
     let within = atomos_testkit::timeout::Timeout::Build.duration();
-    let locked = cargo
-        .clone()
-        .args(["generate-lockfile", "--offline"])
-        .current_dir(root.path())
-        .output(within)
-        .expect("cargo ran");
+    // The lock, written by the one call that writes one, which cargo's
+    // global `--locked` would refuse ([`crate::process::Program::cargo`]).
+    let locked =
+        crate::process::Program::new(std::env::var_os("CARGO").unwrap_or_else(|| "cargo".into()))
+            .env("CARGO_TARGET_DIR", &target)
+            .args(["generate-lockfile", "--offline"])
+            .current_dir(root.path())
+            .output(within)
+            .expect("cargo ran");
     assert!(
         locked.exit.success(),
         "{}",

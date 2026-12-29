@@ -430,6 +430,17 @@ fn offered(command: &Path, owners: &BTreeMap<PathBuf, BTreeSet<String>>, look: &
     }
 }
 
+/// Whether the machine `look` reads has `need` -- a program along the
+/// directories of `path` or at its whole path, a file, a module of
+/// Python's -- as the preflight finds it: the one finding of
+/// a need, which the oracle groups' runs ask too
+/// ([`crate::steps::oracles`]). `pinned` and `network` name nothing, and
+/// are had.
+#[must_use]
+pub fn had(need: Need<'_>, path: &[PathBuf], look: &dyn Look) -> bool {
+    Traced::of(need).is_none_or(|traced| found(traced, path, look).is_some())
+}
+
 /// Where `need` is on the machine; none where it is not.
 fn found(need: Traced<'_>, path: &[PathBuf], look: &dyn Look) -> Option<PathBuf> {
     match need {
@@ -1394,5 +1405,28 @@ mod tests {
         ] {
             assert_eq!(tidied(Path::new(path)), Path::new(tidy), "{path}");
         }
+    }
+
+    /// Verifies: REQ-CI-6157. Technique: partition of a need -- a program
+    /// along the path, one at its whole path, one on neither, a file, a
+    /// module of Python's, `pinned` and `network`. Oracle: the preflight's
+    /// finding, which an oracle group asks too: had where it is found;
+    /// `pinned` and `network` name nothing, and are had.
+    #[test]
+    fn a_need_is_had_where_the_preflight_finds_it() {
+        use atomos_conformance::oracles::groups::Need;
+
+        let (machine, _) = machine();
+        let path = [PathBuf::from("/usr/sbin"), PathBuf::from("/usr/bin")];
+        let had = |need| super::had(need, &path, &machine);
+        assert!(had(Need::Program("nmap")));
+        assert!(had(Need::Program("/usr/sbin/ip")));
+        assert!(!had(Need::Program("absent")));
+        assert!(had(Need::File("/usr/share/keymaps")));
+        assert!(!had(Need::File("/usr/share/absent")));
+        assert!(had(Need::Module("jinja2")));
+        assert!(!had(Need::Module("absent")));
+        assert!(had(Need::Pinned));
+        assert!(had(Need::Network));
     }
 }

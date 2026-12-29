@@ -46,7 +46,7 @@ fn every_field(file: File) -> BTreeSet<Vec<String>> {
         .collect()
 }
 
-/// The reference, from this crate's directory: a path ci/affected.py reads,
+/// The reference, from this crate's directory: a path the affected selection reads,
 /// so that a change to it runs this test again (M0.27).
 const REFERENCE: &str = "../../docs/schema/reference";
 

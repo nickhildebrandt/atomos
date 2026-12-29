@@ -437,7 +437,7 @@ pub(crate) const RULE: Rule = Rule {
             "# The processor.\n[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \
              \"target-cpu=x86-64-v3\"]\nrustdocflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n\n\
              [env]\nCFLAGS_x86_64_unknown_linux_gnu = \"-march=x86-64-v3\"\n\n\
-             [alias]\nxtask = \"run --quiet --profile tooling --package atomos-xtask --\"\n",
+             [alias]\nxtask = \"run --locked --quiet --profile tooling --package atomos-xtask --\"\n",
         )],
         links: &[],
     }],

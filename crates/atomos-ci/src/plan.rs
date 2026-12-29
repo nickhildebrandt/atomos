@@ -26,6 +26,7 @@ use std::num::NonZeroUsize;
 use atomos_conformance::Set;
 
 use crate::deps;
+use crate::docbuild;
 use crate::inputs::Inputs;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
@@ -102,6 +103,10 @@ pub struct Asked {
     /// `--part <index>/<count>`: the effect stage, named alone, run as one
     /// part of it ([`crate::partition`]).
     pub part: Option<Part>,
+    /// `--take-over`: a lane's repeat on the very same tree takes over the
+    /// jobs an earlier run of it passed ([`crate::takeover`]); a landing's
+    /// gate never asks it.
+    pub take_over: bool,
 }
 
 /// What the coverage job of [`gaps_written`]'s plan is handed by the driver
@@ -153,6 +158,10 @@ pub enum Work {
     /// A job of the deps stage's own: the graph, cargo-deny, cargo-audit or
     /// cargo-machete, started by the driver's own program ([`crate::deps`]).
     Deps(crate::deps::Job),
+    /// A job of the docbuild stage's own: the documentation built and
+    /// everything it shows held to what the tree does, by the driver's own
+    /// program ([`crate::docbuild`]).
+    Docbuild(crate::docbuild::Job),
     /// The generated bindings to C libraries written again by their
     /// generator and each held to the one committed, byte for byte, by the
     /// driver's own program ([`crate::binding`]).
@@ -178,6 +187,15 @@ pub enum Work {
     /// judged against the index, its base and the list's history
     /// ([`crate::obsolete`]).
     Obsolete,
+    /// The workspace's tests of the affected or the mechanism stage: one
+    /// build of every test program, the steps chosen from what was built
+    /// and what each program lists, and every step's programs run side by
+    /// side by the driver's runner ([`crate::steps`]).
+    Tests {
+        /// Whether it tests the crates the change since its base reaches
+        /// alone, as the affected stage does, rather than every crate.
+        affected: bool,
+    },
     /// The flakes stage's rounds over its scope's test programs, by the
     /// driver's own program ([`crate::flakes`]), started in a delegated
     /// scope of the user's service manager, whose processor controller
@@ -377,6 +395,25 @@ pub struct Job {
     pub handed: &'static [(&'static str, &'static str)],
 }
 
+/// What the mutation job does ([`Work::Mutation`]).
+const MUTATION_DONE: &str = "cargo mutants over the core -- its lines each commit of the block \
+                             changed in stage 2, two commits side by side, a verdict the gate's \
+                             record holds taken while its key holds, all of it in stage 3 -- \
+                             each mutant given its crate's tests";
+
+/// What the candidate's job does ([`Work::Candidate`]).
+const CANDIDATE_DONE: &str = "the candidate of Rust's next release installed in a toolchain \
+                              home of its own and held to its record, and the feature tier, or \
+                              the one ATOMOS_CANDIDATE_TIER names, run under it";
+
+/// What the affected crates' tests do ([`Work::Tests`]).
+const AFFECTED_DONE: &str = "the test programs of the crates the change reaches built once and \
+                             run side by side, its steps by what each program lists";
+
+/// What every test program's job does ([`Work::Tests`]).
+const TESTS_DONE: &str =
+    "every test program built once and run side by side, its steps by what each program lists";
+
 impl Job {
     /// The job's name in the run: its stage and its own, `lint/rules`.
     #[must_use]
@@ -403,11 +440,12 @@ impl Job {
                         }))
             }
             Work::Commits { arguments } => arguments.is_empty(),
-            Work::Secrets | Work::Binding | Work::Obsolete | Work::SanitizerTargets => true,
-            Work::Legacy { .. } => matches!(
-                self.stage,
-                Stage::Affected | Stage::Mechanism | Stage::Coverage
-            ),
+            Work::Secrets
+            | Work::Binding
+            | Work::Obsolete
+            | Work::SanitizerTargets
+            | Work::Tests { .. } => true,
+            Work::Legacy { .. } => self.stage == Stage::Coverage,
             _ => false,
         }
     }
@@ -436,7 +474,10 @@ impl Job {
                 "cargo fmt -- --check; the commit tier's over what a change touched".to_owned()
             }
             Work::Cargo { arguments } => {
-                return format!("cargo {}, started by the driver", arguments.join(" "));
+                return format!(
+                    "cargo --locked {}, started by the driver",
+                    arguments.join(" ")
+                );
             }
             Work::Rules(_) => "the repository's rules over the index".to_owned(),
             Work::Commits { arguments } if arguments.is_empty() => {
@@ -458,18 +499,14 @@ impl Job {
                              of its guards"
                 .to_owned(),
             Work::Deps(job) => job.does().to_owned(),
+            Work::Docbuild(job) => job.does().to_owned(),
             Work::Binding => {
                 "the C libraries' bindings generated again and compared byte for byte".to_owned()
             }
             Work::Cryptography => "cargo metadata of both workspaces, and the cryptography \
                                    audit over it and the index"
                 .to_owned(),
-            Work::Mutation => "cargo mutants over the core -- its lines each commit of the \
-                               block changed in stage 2, two commits side by side, a verdict \
-                               the gate's record holds taken while its key holds, all of it in \
-                               stage 3 -- each mutant given its \
-                               crate's tests"
-                .to_owned(),
+            Work::Mutation => MUTATION_DONE.to_owned(),
             Work::Toolchain => {
                 "the index's toolchain pin against the toolchain snapshot".to_owned()
             }
@@ -489,6 +526,8 @@ impl Job {
                  reserved for it",
                 crate::budgets::LIST
             ),
+            Work::Tests { affected: true } => AFFECTED_DONE.to_owned(),
+            Work::Tests { affected: false } => TESTS_DONE.to_owned(),
             Work::Flakes => {
                 return format!(
                     "the test programs of its scope run in rounds under the conditions, the \
@@ -498,10 +537,7 @@ impl Job {
                     self.id()
                 );
             }
-            Work::Candidate => "the candidate of Rust's next release installed in a toolchain \
-                                home of its own and held to its record, and the feature tier, \
-                                or the one ATOMOS_CANDIDATE_TIER names, run under it"
-                .to_owned(),
+            Work::Candidate => CANDIDATE_DONE.to_owned(),
             Work::Sanitizer(sanitizer) => format!(
                 "the tests and fuzz targets its decision table chooses, built for {} and run, \
                  their reports judged",
@@ -607,7 +643,7 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             ..light
         },
         // cargo doc, the manual's task and atomos-cli's documented tests
-        // (stage_docbuild), in the target directory alone.
+        // (crate::docbuild), in the target directory alone.
         Stage::Docbuild => need_of(Stage::Clippy, tier, machine).without_own(),
         // The fuzz workspace built as cargo builds it, into a directory of
         // its own (crate::replay), the size of a workspace's build; its
@@ -853,7 +889,7 @@ pub const FLAKES_SCOPE: [&str; 7] = [
 /// 2026-12-06, every kind of test for every change, and §7 -- a doc test,
 /// and a `compile_fail` block's proof that a type is not `Send`, are tests
 /// a gate runs; class T, the examples run as tests.
-pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
+pub const DOC_TESTS: [&str; 3] = ["test", "--doc", "--workspace"];
 
 /// What cargo is asked for the compositor's protocol code's panics: the
 /// lints that refuse an index or a slice that may panic, and `panic!`, on
@@ -874,9 +910,8 @@ pub const DOC_TESTS: [&str; 4] = ["test", "--locked", "--doc", "--workspace"];
 /// construction that leaves no such index written. A crate root sets no
 /// lint level of its own (decision 0286), so the gate asks it, as the
 /// clippy stage asks the product's code for `unwrap` and `expect`.
-pub const WAYLAND_PANICS: [&str; 13] = [
+pub const WAYLAND_PANICS: [&str; 12] = [
     "clippy",
-    "--locked",
     "-p",
     "atomos-wayland",
     "-p",
@@ -950,16 +985,34 @@ fn jobs_of(
             jobs
         }
         Stage::Docs => vec![rules(Set::Docs), job("style", Work::Style, OWN)],
-        // Every crate's doc tests, the whole workspace in either tier: 50 s
-        // on a build VM from nothing, 10 s built (2026-12-22), so that a
+        // The documentation's own jobs, the driver's (crate::docbuild): each
+        // that builds in the target directory alone, as the script's stage
+        // did, those that run a test program on threads of their own as the
+        // doc tests do; the revision's cases, which build nothing, beside.
+        // Then every crate's doc tests, the whole workspace in either tier:
+        // 50 s on a build VM from nothing, 10 s built (2026-12-22), so that a
         // scope would spare less than a minute. rustdoc runs them, outside
         // the runner of test programs (decision 0144), on as many threads
         // as the job has cores, an eighth of the machine's: it kept 7.3
         // busy in the median of the feature tier's runs of 2026-12-24; two
         // at the least, which a small machine's eighth would be below.
-        Stage::Docbuild => vec![
-            legacy(arguments),
-            job(
+        Stage::Docbuild => docbuild::Job::ALL
+            .into_iter()
+            .map(|built| {
+                let need = if built.runs_tests() {
+                    Need {
+                        cores: (machine.cores / 8).max(2).min(machine.cores),
+                        tests: Tests::Threaded,
+                        ..needed
+                    }
+                } else if built.builds() {
+                    needed
+                } else {
+                    OWN
+                };
+                job(built.word(), Work::Docbuild(built), need)
+            })
+            .chain([job(
                 "doctests",
                 Work::Cargo {
                     arguments: DOC_TESTS.iter().map(|word| (*word).to_owned()).collect(),
@@ -972,8 +1025,8 @@ fn jobs_of(
                     alone: false,
                     own: &[],
                 },
-            ),
-        ],
+            )])
+            .collect(),
         // The driver's alone: every target built and every corpus
         // replayed, in either tier -- 3 min 18 s on a loaded build VM from
         // nothing, 2 min 37 s of it the build (29 s on a quiet one) and
@@ -1020,9 +1073,12 @@ fn jobs_of(
         // passwords at once -- 1.5 GiB at its peak on a build VM
         // (measurement 0239).
         Stage::Mechanism => vec![
-            legacy(arguments),
+            job("tests", Work::Tests { affected: false }, needed),
             job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
+        // The driver's alone since slice CI-6's piece 6b: the tests of the
+        // crates the change reaches.
+        Stage::Affected => vec![job("tests", Work::Tests { affected: true }, needed)],
         // The compositor's protocol code held to no panic a client may
         // reach (WAYLAND_PANICS), two crates checked, and the script's lints
         // of the workspace after it, in the same directory. The crates first:
@@ -1401,14 +1457,12 @@ mod tests {
             let doctests = job("docbuild/doctests");
             assert_eq!(
                 doctests.does(),
-                "cargo test --locked --doc --workspace, started by the driver"
+                "cargo --locked test --doc --workspace, started by the driver"
             );
             assert_eq!(
                 doctests.work,
                 Work::Cargo {
-                    arguments: ["test", "--locked", "--doc", "--workspace"]
-                        .map(str::to_owned)
-                        .to_vec()
+                    arguments: ["test", "--doc", "--workspace"].map(str::to_owned).to_vec()
                 }
             );
             assert_eq!(
@@ -1422,7 +1476,7 @@ mod tests {
             let panics = job("clippy/wayland-panics");
             assert_eq!(
                 panics.does(),
-                "cargo clippy --locked -p atomos-wayland -p atomos-wayland-server --no-deps --lib \
+                "cargo --locked clippy -p atomos-wayland -p atomos-wayland-server --no-deps --lib \
                  -- -D clippy::indexing_slicing -D clippy::panic, started by the driver"
             );
             assert_eq!(panics.need.build, Some(TARGET));
@@ -1530,6 +1584,7 @@ mod tests {
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
             part: None,
+            take_over: false,
         };
         let planned = plan(&asked, &machine(8, 16), Inputs::default());
         assert_eq!(
@@ -1744,14 +1799,14 @@ mod tests {
                 .collect::<std::collections::BTreeSet<String>>()
         };
         let release = [
-            "affected/legacy",
+            "affected/tests",
             "clippy/sanitizer-targets",
             "commit/messages",
             "contract/obsolete",
             "coverage/legacy",
             "deps/binding",
             "lint/rules",
-            "mechanism/legacy",
+            "mechanism/tests",
             "secrets/scan",
         ];
         assert_eq!(
@@ -1869,6 +1924,7 @@ mod tests {
                     | Work::Toolchain
                     | Work::Suites
                     | Work::Obsolete
+                    | Work::Docbuild(crate::docbuild::Job::Revision)
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
