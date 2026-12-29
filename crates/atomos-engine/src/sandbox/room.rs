@@ -23,6 +23,7 @@ use std::path::Path;
 
 use atomos_config::schema::units::Size;
 use atomos_modulekit::room::Room;
+use atomos_syscall_process::control_group::{self, Left};
 
 /// What the tmpfs holds at most besides the programs' files: its own root,
 /// the upper layer, overlayfs's work directory and what overlayfs makes
@@ -275,16 +276,36 @@ pub struct Group {
     /// holds besides what the kernel takes back for them, as
     /// `MemAvailable` counts it for the machine: the files' pages and the
     /// reclaimable slab (`memory.stat`'s `active_file`, `inactive_file`
-    /// and `slab_reclaimable`).
+    /// and `slab_reclaimable`, `control_group::Group::memory_held`): a
+    /// group full of a page cache still lets a run take what that cache
+    /// holds. A tmpfs's pages, the run's own, are no file's here:
+    /// swap-backed, the kernel keeps them on its anonymous lists.
     pub left: u64,
+}
+
+impl Group {
+    /// The group `tightest` -- as [`control_group::tightest`] reads it in
+    /// the hierarchy mounted at `groups` -- named from the hierarchy's root.
+    fn named(groups: &Path, tightest: &Left) -> Self {
+        let path = tightest.group.path();
+        let below = path.strip_prefix(groups).unwrap_or(path);
+        Self {
+            path: format!("/{}", below.display()),
+            limit: tightest.bound,
+            left: tightest.left,
+        }
+    }
 }
 
 impl Free {
     /// What this machine has free now, as its kernel says it: what
     /// `/proc/meminfo` says, and the control groups `/proc/self/cgroup`
     /// names. A count the kernel did not give is none, and holds no room.
-    #[must_use]
-    pub fn now() -> Self {
+    ///
+    /// # Errors
+    ///
+    /// [`Free::of`]'s.
+    pub fn now() -> Result<Self, control_group::Error> {
         let read = |path: &str| std::fs::read_to_string(path).unwrap_or_default();
         Self::of(
             &read("/proc/meminfo"),
@@ -296,17 +317,26 @@ impl Free {
     /// What `meminfo`, the text of `/proc/meminfo`, says is free, read by
     /// its one parser ([`atomos_syscall_process::meminfo`]), under the
     /// control groups below `groups` that `cgroup`, the text of
-    /// `/proc/self/cgroup`, names: this process's group, and each it is in.
-    /// A text the parser refuses says nothing.
-    #[must_use]
-    pub fn of(meminfo: &str, groups: &Path, cgroup: &str) -> Self {
+    /// `/proc/self/cgroup`, names -- this process's group, and each it is
+    /// in -- read by their one reader ([`control_group::tightest`]). A text
+    /// the parser refuses says nothing; so does a list that names no group
+    /// the hierarchy shows, or one outside this process's control-group
+    /// namespace.
+    ///
+    /// # Errors
+    ///
+    /// [`control_group::tightest`]'s: a group on the path that is handed
+    /// the memory controller and whose bound, or what it holds, cannot be
+    /// read -- never taken for no bound.
+    pub fn of(meminfo: &str, groups: &Path, cgroup: &str) -> Result<Self, control_group::Error> {
         let said = atomos_syscall_process::meminfo::read(meminfo.as_bytes()).ok();
         let field = |name: &str| said.as_ref().and_then(|said| said.bytes(name)).unwrap_or(0);
-        Self {
+        Ok(Self {
             memory: field("MemAvailable"),
             swap: field("SwapFree"),
-            group: tightest(groups, cgroup),
-        }
+            group: control_group::tightest(groups, cgroup)?
+                .map(|tightest| Group::named(groups, &tightest)),
+        })
     }
 
     /// What a run may write at most: memory and swap free together, no
@@ -329,69 +359,6 @@ impl Free {
             Ok(())
         } else {
             Err(Crowded { room, free: self })
-        }
-    }
-}
-
-/// The control group named in `cgroup`, the text of `/proc/self/cgroup`,
-/// below `groups` -- this process's, and each it is in -- that lets it
-/// take the least more: none where none sets `memory.max`, or where the
-/// name leaves the hierarchy.
-fn tightest(groups: &Path, cgroup: &str) -> Option<Group> {
-    let own = cgroup
-        .lines()
-        .find_map(|line| line.strip_prefix("0::"))?
-        .trim_start_matches('/');
-    if own.split('/').any(|part| part == ".." || part == ".") {
-        return None;
-    }
-    let read = |path: &Path, file: &str| -> Option<u64> {
-        std::fs::read_to_string(path.join(file))
-            .ok()?
-            .trim()
-            .parse()
-            .ok()
-    };
-    let mut tightest: Option<Group> = None;
-    let mut named = own;
-    loop {
-        let path = groups.join(named);
-        if let Some(limit) = read(&path, "memory.max") {
-            // The files' pages and the reclaimable slab (dentries, inodes)
-            // the group holds the kernel takes back as its processes ask
-            // for more (cgroups(7)), as `MemAvailable` counts them for the
-            // machine: a group full of a page cache still lets a run take
-            // what that cache holds. A tmpfs's pages, the run's own, are
-            // no file's here: swap-backed, the kernel keeps them on its
-            // anonymous lists.
-            let cached = std::fs::read_to_string(path.join("memory.stat"))
-                .unwrap_or_default()
-                .lines()
-                .filter_map(|line| line.split_once(' '))
-                .filter(|(name, _)| {
-                    matches!(*name, "active_file" | "inactive_file" | "slab_reclaimable")
-                })
-                .filter_map(|(_, value)| value.trim().parse::<u64>().ok())
-                .fold(0_u64, u64::saturating_add);
-            let held = read(&path, "memory.current")
-                .unwrap_or(0)
-                .saturating_sub(cached);
-            let group = Group {
-                path: format!("/{named}"),
-                limit,
-                left: limit.saturating_sub(held),
-            };
-            if tightest
-                .as_ref()
-                .is_none_or(|other| group.left < other.left)
-            {
-                tightest = Some(group);
-            }
-        }
-        match named.rsplit_once('/') {
-            Some((parent, _)) => named = parent,
-            None if named.is_empty() => return tightest,
-            None => named = "",
         }
     }
 }
@@ -540,6 +507,7 @@ pub fn said(held: Held, room: Room) -> String {
 mod tests {
     use atomos_modulekit::room::Room;
     use atomos_syscall::fs::StatVfs;
+    use atomos_syscall_process::control_group;
     use proptest::prelude::*;
 
     use super::{
@@ -594,40 +562,55 @@ mod tests {
         );
     }
 
-    /// A hierarchy of control groups below a directory of the test's: each
-    /// group named with what its `memory.max` and `memory.current` say, a
-    /// file of either left out where it is `None`.
-    fn hierarchy(groups: &[(&str, Option<&str>, Option<&str>)]) -> tempfile::TempDir {
+    /// A hierarchy of control groups below a directory of the test's, laid
+    /// as the kernel lays one, its root among them: each group handed the
+    /// memory controller, named with its `memory.max` -- left out where it
+    /// is `None`, as the hierarchy's root has none -- and what its
+    /// `memory.current` says, beside a `memory.stat` of nothing the kernel
+    /// takes back.
+    fn hierarchy(groups: &[(&str, Option<&str>, u64)]) -> tempfile::TempDir {
         let root = tempfile::tempdir().expect("a directory");
+        std::fs::write(root.path().join("cgroup.controllers"), "cpu memory pids\n")
+            .expect("written");
         for (group, max, current) in groups {
             let path = root.path().join(group);
             std::fs::create_dir_all(&path).expect("a group");
-            for (file, text) in [("memory.max", max), ("memory.current", current)] {
-                if let Some(text) = text {
-                    std::fs::write(path.join(file), format!("{text}\n")).expect("written");
-                }
+            let mut files = vec![
+                ("cgroup.controllers", "cpu memory pids\n".to_owned()),
+                ("memory.current", format!("{current}\n")),
+                (
+                    "memory.stat",
+                    "anon 0\nactive_file 0\ninactive_file 0\nslab_reclaimable 0\n".to_owned(),
+                ),
+            ];
+            if let Some(max) = max {
+                files.push(("memory.max", format!("{max}\n")));
+            }
+            for (file, text) in files {
+                std::fs::write(path.join(file), text).expect("written");
             }
         }
         root
     }
 
-    /// Verifies: Q-308. Technique: partition (no group, a group without a limit, the own group, an ancestor, a group full of page cache and slab, one held by its programs' own memory, a name leaving the hierarchy). Oracle: specification (`proc_meminfo(5)`, cgroups(7)'s `memory.max`, `memory.current` and `memory.stat`).
+    /// Verifies: Q-308. Technique: partition (no group, a group without a limit, the own group, an ancestor, a group full of page cache and slab, one held by its programs' own memory, a name leaving the hierarchy, a holding that cannot be read). Oracle: specification (`proc_meminfo(5)`, cgroups(7)'s `memory.max`, `memory.current` and `memory.stat`).
     /// What a run has free: memory available and swap free, as
     /// `/proc/meminfo` says them in kibibytes, under the control group --
-    /// this process's or one it is in -- that lets it take the least more;
-    /// a count not said is none.
+    /// this process's or one it is in -- that lets it take the least more,
+    /// as `control_group::tightest` reads it; a count not said is none, and
+    /// a group's that cannot be read is named.
     #[test]
     fn what_is_free_is_memory_available_and_swap_free_under_the_tightest_group() {
         let meminfo = "MemTotal:       8000000 kB\nMemFree:  100 kB\nMemAvailable:    4000000 kB\n\
                        SwapTotal:  2000000 kB\nSwapFree:        1000000 kB\n";
         let tree = hierarchy(&[
-            ("", None, Some("999999999")),
-            ("user.slice", Some("max"), Some("1000")),
-            ("user.slice/build.scope", Some("4096000"), Some("96000")),
-            ("user.slice/build.scope/run", Some("8192000"), Some("100")),
+            ("", None, 999_999_999),
+            ("user.slice", Some("max"), 1000),
+            ("user.slice/build.scope", Some("4096000"), 96000),
+            ("user.slice/build.scope/run", Some("8192000"), 100),
         ]);
         let named = "0::/user.slice/build.scope/run\n";
-        let free = Free::of(meminfo, tree.path(), named);
+        let free = Free::of(meminfo, tree.path(), named).expect("read");
         assert_eq!((free.memory, free.swap), (4_096_000_000, 1_024_000_000));
         assert_eq!(
             free.group,
@@ -642,10 +625,10 @@ mod tests {
 
         // The group's own limit, tighter than the one it is in.
         let own = hierarchy(&[
-            ("outer", Some("1000000"), Some("0")),
-            ("outer/run", Some("1000"), Some("400")),
+            ("outer", Some("1000000"), 0),
+            ("outer/run", Some("1000"), 400),
         ]);
-        let alone = Free::of(meminfo, own.path(), "0::/outer/run\n");
+        let alone = Free::of(meminfo, own.path(), "0::/outer/run\n").expect("read");
         assert_eq!(
             alone.group,
             Some(Group {
@@ -654,7 +637,7 @@ mod tests {
                 left: 600,
             })
         );
-        let unheld = Free::of(meminfo, own.path(), "0::/outer/run\n");
+        let unheld = Free::of(meminfo, own.path(), "0::/outer/run\n").expect("read");
         assert_eq!(
             Free {
                 group: Some(Group {
@@ -670,7 +653,7 @@ mod tests {
         );
         // A group at its limit by the files' pages it holds lets a run take
         // them: the kernel takes them back first.
-        let cached = hierarchy(&[("cache", Some("1000"), Some("1000"))]);
+        let cached = hierarchy(&[("cache", Some("1000"), 1000)]);
         std::fs::write(
             cached.path().join("cache/memory.stat"),
             "anon 150\nfile 800\nactive_file 300\ninactive_file 500\nshmem 0\n\
@@ -678,7 +661,9 @@ mod tests {
         )
         .expect("written");
         assert_eq!(
-            Free::of(meminfo, cached.path(), "0::/cache\n").group,
+            Free::of(meminfo, cached.path(), "0::/cache\n")
+                .expect("read")
+                .group,
             Some(Group {
                 path: "/cache".to_owned(),
                 limit: 1000,
@@ -686,11 +671,44 @@ mod tests {
             }),
             "the page cache and slab the group holds are taken back for the run"
         );
-        // A group held by its programs' own memory lets a run take only
-        // what is left: build17's gate run at 03:24:02 UTC 2026-12-27,
-        // guests and builds holding 225 GiB anonymous, under its user
-        // slice's memory.max, while the machine had 21 GiB available.
-        let held = hierarchy(&[("user.slice", Some("243223302144"), Some("242598453248"))]);
+        let unlimited = Free::of(meminfo, tree.path(), "0::/user.slice\n").expect("read");
+        assert_eq!(unlimited.group, None, "`max` is no limit");
+        assert_eq!(unlimited.left(), 5_120_000_000);
+        for leaving in [
+            "0::/../etc\n",
+            "0::/user.slice/./build.scope\n",
+            "0::/not/shown\n",
+            "",
+            "1:cpu:/x\n",
+        ] {
+            assert_eq!(
+                Free::of(meminfo, tree.path(), leaving)
+                    .expect("nothing to read")
+                    .group,
+                None,
+                "{leaving:?}"
+            );
+        }
+        let unsaid =
+            Free::of("MemAvailable: many kB\nSwapFree: 12\n", tree.path(), "").expect("no group");
+        assert_eq!((unsaid.memory, unsaid.swap, unsaid.left()), (0, 0, 0));
+        // What a bounded group holds that cannot be read is named, never
+        // taken for nothing held.
+        let current = tree.path().join("user.slice/build.scope/memory.current");
+        std::fs::remove_file(&current).expect("removed");
+        assert!(matches!(
+            Free::of(meminfo, tree.path(), named),
+            Err(control_group::Error::Io { path, .. }) if path == current
+        ));
+    }
+
+    /// Verifies: Q-308. Technique: scenario (build17's gate run at 03:24:02 UTC 2026-12-27). Oracle: specification (cgroups(7)'s `memory.max`, `memory.current` and `memory.stat`).
+    /// A group held by its programs' own memory lets a run take only what
+    /// is left: guests and builds held 225 GiB anonymous under the user
+    /// slice's `memory.max` while the machine had 21 GiB available.
+    #[test]
+    fn a_group_held_by_its_programs_own_memory_lets_a_run_take_only_what_is_left() {
+        let held = hierarchy(&[("user.slice", Some("243223302144"), 242_598_453_248)]);
         std::fs::write(
             held.path().join("user.slice/memory.stat"),
             "anon 241747058688\nfile 38965248\nkernel 810414080\nshmem 0\n\
@@ -702,27 +720,15 @@ mod tests {
             "MemAvailable: 22305984 kB\nSwapFree: 0 kB\n",
             held.path(),
             "0::/user.slice\n",
-        );
+        )
+        .expect("read");
         assert_eq!(guests.left(), 243_223_302_144 - 242_369_013_912);
         assert_eq!(guests.clone().holds(Room::mebibytes(814, 204_708)), Ok(()));
         assert!(
             guests.holds(Room::mebibytes(815, 204_708)).is_err(),
             "a step past what the group has left is refused, the machine's memory notwithstanding"
         );
-        let unlimited = Free::of(meminfo, tree.path(), "0::/user.slice\n");
-        assert_eq!(unlimited.group, None, "`max` is no limit");
-        assert_eq!(unlimited.left(), 5_120_000_000);
-        for leaving in ["0::/../etc\n", "0::/user.slice/./run\n", "", "1:cpu:/x\n"] {
-            assert_eq!(
-                Free::of(meminfo, tree.path(), leaving).group,
-                None,
-                "{leaving:?}"
-            );
-        }
-        let unsaid = Free::of("MemAvailable: many kB\nSwapFree: 12\n", tree.path(), "");
-        assert_eq!((unsaid.memory, unsaid.swap, unsaid.left()), (0, 0, 0));
     }
-
     /// Verifies: Q-308. Technique: boundary (a byte each side of what is free, under a group and without). Oracle: specification (the coordinator's ruling of 2026-12-25 on the review's finding 1).
     /// A run's room is held to what is free as it starts: up to the byte,
     /// and refused past it naming the room and what there is.

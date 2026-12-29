@@ -12,8 +12,9 @@
 //!   administrator bounds it). What a group has left is its bound less what
 //!   it holds that the kernel cannot take back at once
 //!   (`atomos_syscall_process::control_group::Group::memory_held`, the one
-//!   reader of it), and every group from the run's to the root is read
-//!   (`atomos_syscall_process::control_group::bounded`), the root of a
+//!   reader of it, and `control_group::least_left`, the one way the least
+//!   of several is read), and every group from the run's to the root is
+//!   read (`atomos_syscall_process::control_group::bounded`), the root of a
 //!   control-group namespace among them, where the run lies in one. A
 //!   bound that cannot be read -- no group of the unified hierarchy named,
 //!   a group's files gone -- is an error, never "no bound": the run starts
@@ -414,13 +415,10 @@ impl Host {
         let account = self.account()?;
         let available = said(account.bytes("MemAvailable"), "MemAvailable in kilobytes")?;
         let least = |groups: &[(PathBuf, u64)]| -> Result<Option<u64>, Error> {
-            let mut least: Option<u64> = None;
-            for (group, bound) in groups {
-                let its =
-                    bound.saturating_sub(Group::at(group.as_path()).memory_held()?) / MEBIBYTE;
-                least = Some(least.map_or(its, |least| least.min(its)));
-            }
-            Ok(least)
+            let bounded = groups
+                .iter()
+                .map(|(group, bound)| (Group::at(group.as_path()), *bound));
+            Ok(control_group::least_left(bounded)?.map(|least| least.left / MEBIBYTE))
         };
         let own = least(&self.own)?;
         let left = match (own, least(&self.shared)?) {
