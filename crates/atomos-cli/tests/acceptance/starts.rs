@@ -270,11 +270,15 @@ fn presented_after(
 /// Where the guest's tracefs is, and the script that empties its trace and
 /// records every `execve` (`sched_process_exec`) from then on, as root.
 const TRACE_STARTED: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && echo > trace && \
+     echo mono > trace_clock && { echo 'p:ftopen __x64_sys_openat name=+0(+104(%di)):ustring' >> \
+     kprobe_events 2>/dev/null; echo 'p:ftconn __x64_sys_connect fd=+112(%di):s32 path=+2(+104(%di)):ustring' \
+     >> kprobe_events 2>/dev/null; echo 'p:ftsend __x64_sys_sendmsg fd=+112(%di):s32' >> kprobe_events \
+     2>/dev/null; echo 1 > events/kprobes/enable; true; } && \
      echo 1 > events/sched/sched_process_exec/enable && echo 1 > tracing_on";
 
 /// The script that stops the recording and says the trace, as root.
 const TRACE_READ: &str = "cd /sys/kernel/tracing && echo 0 > tracing_on && cat trace && echo 0 > \
-     events/sched/sched_process_exec/enable";
+     events/sched/sched_process_exec/enable && { echo 0 > events/kprobes/enable; true; }";
 
 /// The launcher whose `execve` is a launch's request.
 const LAUNCHER: &str = "/usr/bin/busctl";
@@ -374,6 +378,12 @@ pub(crate) fn app_started(
             tail(&trace)
         )
     });
+    println!(
+        "{MEASURED} phases: {} {}: {}",
+        app.name,
+        cache.word(),
+        scratch_phases(&trace, pid, at)
+    );
     let host = Contention::now().processors.map(|pressure| pressure.ten);
     let steal = stolen(&after)
         .zip(before)
@@ -807,3 +817,106 @@ fn workers_started(start: &str) -> String {
 /// The script that stops every worker, wherever it runs.
 const WORKERS_STOPPED: &str = "systemctl stop 'spinning-*' ; systemctl --user --machine=ada@ \
      stop 'spinning-*' 'app-spinning-*' ; true";
+
+/// Scratch: the main thread's marks of a start, in ms from its own execve.
+fn scratch_phases(trace: &str, pid: i64, presented: i64) -> String {
+    let mut exec = None;
+    let mut marks: Vec<(i64, String, String, String)> = Vec::new();
+    for line in trace.lines() {
+        let Some((head, rest)) = line.split_once(" [") else {
+            continue;
+        };
+        let Some(tid) = head.trim().rsplit_once('-').and_then(|(_, tid)| tid.parse::<i64>().ok()) else {
+            continue;
+        };
+        if tid != pid {
+            continue;
+        }
+        let mut words = rest.split_whitespace();
+        let Some(at) = words.find_map(|word| {
+            let (seconds, micros) = word.strip_suffix(':')?.split_once('.')?;
+            Some(seconds.parse::<i64>().ok()? * 1_000_000 + micros.parse::<i64>().ok()?)
+        }) else {
+            continue;
+        };
+        let Some(event) = words.next().and_then(|word| word.strip_suffix(':')) else {
+            continue;
+        };
+        let fields = rest.split_once(&format!(" {event}: ")).map_or("", |(_, fields)| fields);
+        let field = |name: &str| {
+            fields
+                .split_once(&format!("{name}="))
+                .map_or(String::new(), |(_, after)| {
+                    let after = after.trim_start_matches('"');
+                    after.split(['"', ' ']).next().unwrap_or("").to_owned()
+                })
+        };
+        match event {
+            "sched_process_exec" => {
+                exec = Some(at);
+                marks.clear();
+            }
+            "ftopen" => marks.push((at, "open".to_owned(), field("name"), String::new())),
+            "ftconn" => marks.push((at, "connect".to_owned(), field("path"), field("fd"))),
+            "ftsend" => marks.push((at, "send".to_owned(), String::new(), field("fd"))),
+            _ => {}
+        }
+    }
+    let Some(exec) = exec else {
+        return "no execve in the trace".to_owned();
+    };
+    let ms = |at: i64| format!("{:.1}", (at - exec) as f64 / 1000.0);
+    let library = |name: &str| name.contains(".so") || name.contains("glibc-hwcaps");
+    let opens = || marks.iter().filter(|mark| mark.1 == "open");
+    let first_other = opens().find(|mark| !library(&mark.2)).map(|mark| mark.0);
+    let first_load_end = opens()
+        .filter(|mark| first_other.is_none_or(|other| mark.0 < other))
+        .last()
+        .map(|mark| ms(mark.0));
+    let first_open = |test: &dyn Fn(&str) -> bool| {
+        opens()
+            .find(|mark| test(&mark.2))
+            .map(|mark| format!("{} {}", ms(mark.0), mark.2))
+    };
+    let last_open = |test: &dyn Fn(&str) -> bool| {
+        opens()
+            .filter(|mark| test(&mark.2))
+            .last()
+            .map(|mark| format!("{} {}", ms(mark.0), mark.2))
+    };
+    let wayland_fd = marks
+        .iter()
+        .find(|mark| mark.1 == "connect" && mark.2.contains("wayland"))
+        .map(|mark| mark.3.clone());
+    let wayland_sends: Vec<i64> = marks
+        .iter()
+        .filter(|mark| mark.1 == "send" && Some(&mark.3) == wayland_fd.as_ref() && mark.0 <= presented)
+        .map(|mark| mark.0)
+        .collect();
+    let dri = opens().find(|mark| mark.2.starts_with("/dev/dri")).map(|mark| mark.0);
+    let sends_after_dri: Vec<String> = wayland_sends
+        .iter()
+        .filter(|at| dri.is_some_and(|dri| **at > dri))
+        .map(|at| ms(*at))
+        .collect();
+    format!(
+        "first load ends {first_load_end:?}; wayland connect {:?}; first font {:?}; first icon {:?}; \
+         driver {:?}; last library {:?}; dri {:?}; shader cache {:?}, last {:?}; wayland sends \
+         after dri {} [{}]; frame {}; {} opens",
+        marks
+            .iter()
+            .find(|mark| mark.1 == "connect" && mark.2.contains("wayland"))
+            .map(|mark| ms(mark.0)),
+        first_open(&|name| [".ttf", ".otf", ".ttc", ".woff2"].iter().any(|end| name.ends_with(end))),
+        first_open(&|name| name.contains("/icons/")),
+        first_open(&|name| ["_dri.so", "libgallium", "swrast", "llvmpipe", "libvulkan_"].iter().any(|part| name.contains(part))),
+        last_open(&|name| library(name)),
+        first_open(&|name| name.starts_with("/dev/dri")),
+        first_open(&|name| name.contains("shader") || name.contains("mesa_cache")),
+        last_open(&|name| name.contains("shader") || name.contains("mesa_cache")),
+        sends_after_dri.len(),
+        sends_after_dri.join(" "),
+        ms(presented),
+        opens().count()
+    )
+}
