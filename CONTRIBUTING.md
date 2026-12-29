@@ -1799,7 +1799,14 @@ update's rollout across a project's machines -- the wave plan derived as
 data, its one text and its course halted at any deviation from it -- a
 pure crate of its own, `atomos-rollout`, so that `atomos publish` without a
 Management Server and the executor of `atomos-migrate` with one carry out
-one plan one way, and the updater on the machine links none of it.
+one plan one way, and the updater on the machine links none of it;
+and the owner's decisions of 2026-12-23 that took fish in as the atomos
+Shell (D-20261223-0301, D-20261223-0426, D-20261223-0659-2), whose crates,
+`atomos-aosh` and `atomos-aosh-<part>`, are its own because they are
+conveyed under GPL-2.0-only, which no crate of atomos's Apache-2.0 may link
+or be linked by (D-20261223-0532): fish's sub-crates stay crates, and
+fish's `rust-pcre2` fork, the one binding that matches UTF-32 text, is
+`atomos-aosh-pcre2`.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -2121,6 +2128,19 @@ can test.
 | `atomos-test-harness` | The test harness of the targets of harness = false: a test program's tests chosen, run and said as libtest does, with libtest's options read by atomos-arguments, on the program's main thread where its tests need it (adopted from libtest-mimic) |
 | `atomos-roadmap` | The workspace's one reader of the roadmap, docs/planning/roadmap.md: its rows by their id, line, part and Done, a Done's share in per cent, and the rows its table of what was dropped or changed names -- for the repository's rules and the manual's build, depending on nothing of the workspace |
 | `atomos-quic` | QUIC's transport without input or output, adopted from quinn-proto (decision 0382): packets, frames, streams, loss recovery and congestion control, address validation and the amplification limit, connection IDs that carry their HMAC, the Retry token sealed; its packet protection and handshake the QUIC provider of `atomos-cryptography`; and the link attestation's pre-filter in front of an endpoint, silent to everyone without the project's contact key |
+| `atomos-aosh` | The atomos Shell, aosh: fish 4.10.0 adopted under a name of its own -- the language's parser and executor, job control, the line editor, history, completion and the builtins -- a program of its own under GPL-2.0-only that links nothing of atomos (D-20261223-0301, D-20261223-0532) |
+| `atomos-aosh-color` | The atomos Shell's colours: the named, 256-colour and RGB colours of `set_color` and the theme variables, read and written (adopted from fish) |
+| `atomos-aosh-common` | What the atomos Shell's crates share: the language's escaping and unescaping of strings and its process-wide flags (adopted from fish) |
+| `atomos-aosh-fallback` | The atomos Shell's own answers where the C library's are wrong for it: a character's width with the emoji and ambiguous widths a person sets, and comparison without case (adopted from fish) |
+| `atomos-aosh-feature-flags` | The atomos Shell's feature flags: the language's changes a person turns on or off, `$fish_features`, read once (adopted from fish) |
+| `atomos-aosh-pcre2` | The atomos Shell's regular expressions: PCRE2 over UTF-32 text, the syntax `string match -r` and `string replace -r` document, PCRE2 linked dynamically (adopted from fish's rust-pcre2) |
+| `atomos-aosh-printf` | The atomos Shell's formatting of values by a printf format, its builtin's and its own messages' (adopted from fish, after musl) |
+| `atomos-aosh-tempfile` | The atomos Shell's temporary files and directories, made beside where they are used (adopted from fish) |
+| `atomos-aosh-util` | The atomos Shell's small helpers: the natural order of file names, the time and the seeded random numbers of `random` (adopted from fish) |
+| `atomos-aosh-wcstringutil` | The atomos Shell's operations on its wide strings: prefixes, suffixes, splitting, joining and matching with and without case (adopted from fish) |
+| `atomos-aosh-wgetopt` | The atomos Shell's reader of its builtins' options, long and short, over wide strings (adopted from fish) |
+| `atomos-aosh-widecharwidth` | The atomos Shell's table of the columns each character takes, generated from the Unicode Character Database (adopted from fish's widecharwidth) |
+| `atomos-aosh-widestring` | The atomos Shell's text: wide strings of Unicode scalar values and the bytes that are not text kept in them, to and from the system's bytes (adopted from fish) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -6944,10 +6964,14 @@ review: a trait reached through an alias or another crate's re-export.
       adopted, is aosh, the atomos Shell; Microsoft Edit is texed; bottom
       is resmon, the resource monitor of the terminal (04:15,
       D-20261223-0415). Upstream's name stays where the origin is said:
-      `ATTRIBUTION.md`, the about text and the licence notice. The
-      unmodified fish that people get until aosh is ready keeps its name
-      (06:59, D-20261223-0659-3), and only for a short time (08:24,
-      D-20261223-0824).
+      `ATTRIBUTION.md`, the about text and the licence notice. No interim
+      fish comes before aosh (D-20261226-1701, which withdrew
+      D-20261223-0659-3's unmodified fish): the login shell stays as it is
+      until aosh is on the image. The atomos Shell's crates,
+      `atomos-aosh` and `atomos-aosh-<part>` in the commands' domain, are
+      conveyed under fish's GPL-2.0-only and link nothing of atomos, whose
+      Apache-2.0 cannot be joined with it (D-20261223-0532); they share
+      with atomos only data it generates and programs it runs.
 
 **Enforcement of rule 47:** the `deps` stage's graph job
 (`atomos-ci`) parses both manifests and fails a `[patch]` or `[replace]`

@@ -1,0 +1,33 @@
+[package]
+name = "atomos-aosh-widestring"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's text: wide strings of Unicode scalar values and the bytes that are not text kept in them, to and from the system's bytes (adopted from fish)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+[dependencies]
+# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+libc = { workspace = true }
+# Characters' widths.
+unicode-width = { workspace = true }
+# UTF-32 strings.
+widestring = { workspace = true }
+
+[lints]
+workspace = true

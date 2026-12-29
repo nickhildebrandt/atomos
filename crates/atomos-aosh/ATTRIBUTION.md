@@ -1,0 +1,2098 @@
+# Attribution
+
+| Upstream | Source | Version | Follows | Licence |
+| --- | --- | --- | --- | --- |
+| fish-shell | git+https://github.com/fish-shell/fish-shell | 4.10.0 | 4.10.0 | GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0 |
+
+This crate, the atomos Shell (`aosh`), is adopted code: fish 4.10.0 (released 2026-12-21; the release tarball
+`https://github.com/fish-shell/fish-shell/releases/download/4.10.0/fish-4.10.0.tar.xz`,
+SHA-256 `bb9e3147840f6160f0e45c495981ae78409e699df1f99df81f93f0b408482e98`),
+"Copyright (C) 2005-2009 Axel Liljencrantz, Copyright (C) 2009- fish-shell
+contributors",
+taken in under a name of its own (D-20261223-0426, D-20261223-0659-2) and
+held to atomos's whole standard (D-20261223-0659). fish is named here, in
+`aosh --version` and in the licence notices as the origin; the program,
+its executable, its messages' program name and its documentation's product
+name are the atomos Shell's. The language's own names -- the `fish_*`
+functions and variables, `.fish` files, `~/.config/fish`, `/etc/fish` and
+`/usr/share/fish` with its `vendor_*.d` directories -- stay: they are the
+language's interface, which people's configurations and upstream programs'
+completions are written to.
+
+## Licence
+
+fish is free software. Its `COPYING`, kept word for word in the
+`atomos-aosh` crate, says: "Most of fish is licensed under the GNU General
+Public License version 2, and you can redistribute it and/or modify it
+under the terms of the GNU GPL as published by the Free Software
+Foundation. fish also includes software licensed under the Python Software
+Foundation License version 2, the MIT license, and the GNU Library General
+Public License version 2." Its full licensing information,
+`doc_src/license.rst`, is kept word for word beside it, with the text of the
+GNU General Public License, version 2.
+
+This crate is conveyed under the GNU General Public License, version 2
+only (`GPL-2.0-only`), as fish is (decision D-20261223-0426: the atomos
+Shell keeps fish's licence). It links nothing of atomos, whose own licence,
+Apache-2.0, cannot be joined with it (D-20261223-0532), and nothing of
+atomos links it. Every file atomos changed carries, as section 2(a) of that
+licence asks, a notice that it was changed and the date; the list below
+marks each changed file.
+
+## What was taken
+
+The program (fish's `src/`), the language's own functions, completions,
+prompts and themes (`share/`), the system configuration file (`etc/`), the
+help texts of the builtins (`doc_src/cmds/`, which each builtin's
+`--help` is to be compiled from; until then `--help` points to `help`) and
+the upstream tests that hold the behaviour kept (`tests/checks/` and its
+fixtures). Its sub-crates are crates of their own,
+`atomos-aosh-<part>`, each with its own list; fish's `rust-pcre2` fork is
+`atomos-aosh-pcre2`.
+
+Cut, as the study's plan records (shellname A.3.3, shell2 B and C): the web
+configuration and its Python (a local web server; CVE-2014-2914's
+surface); `fish_update_completions` and its Python, which made completions
+from manual pages, none of which an image carries; the embedding of
+`share/` into the program (`rust-embed`, whose procedural macros bring
+MPL-2.0 code): the files are on disk in `/usr/share/fish`, and `status
+get-file` and `status list-files` read them there; fish's manual pages and
+their embedding; the prompts' version-control part (CVE-2022-20001's
+surface: a repository's configuration ran commands through the prompt);
+every other platform's code (macOS's notifyd, the BSDs' `getexecpath`,
+Windows, Cygwin, WSL); the message catalogues and their look-up (gettext
+and Fluent): what a command-line program prints is English (D-20261227-1936-3,
+the coordinator's ruling of 2026-12-27 20:28), so `status language` is cut
+and `_` returns its argument; the CMake, Python and packaging files of the
+release; and the `fish_indent` and `fish_key_reader` executables, which
+stay builtins of the Shell, no file of their names on an image.
+
+## Upstream tests
+
+fish's own tests are the Shell's oracle. Its 216 `tests/checks/*.fish`
+littlecheck files are kept unmodified. The plan (blocks D1 and D2 of the
+Shell's) runs each one that holds behaviour the Shell keeps through
+atomos's one transcript runner (`atomos_testkit::transcript`), lists each
+one of a cut feature with its cut, and ports the 43 `tests/pexpects/*.py`
+interactive tests, Python, which no atomos check is written in (decision
+0200), to Rust tests that drive `aosh` through a pseudo-terminal, each
+named with the file it ports; until those blocks land, neither runs in the
+CI. fish's unit tests (`#[test]` in `src/`) are kept in the files they
+test. The test drivers `tests/test_driver.py`, `tests/littlecheck.py` and
+`tests/pexpect_helper.py` are replaced by those runners and not taken.
+
+## Not taken
+
+What of its upstream the crates of the atomos Shell did not take, a unit
+each, and why (CONTRIBUTING §5d rule 47; the units are
+`ci/adopted/fish-shell.units`).
+
+- `fish-shell:.cargo/` -- Cargo's configuration of fish's own workspace; the atomos workspace's applies
+- `fish-shell:.clang-format` -- formatting of C, of which the Shell has none
+- `fish-shell:.editorconfig` -- an editor's settings for fish's tree
+- `fish-shell:.rustfmt.toml` -- fish's formatting settings; atomos's rustfmt applies
+- `fish-shell:BSDmakefile` -- a build file for other systems' make; Cargo builds the Shell
+- `fish-shell:CHANGELOG.rst` -- fish's release notes; the upstream watch reads them at each release
+- `fish-shell:CMakeLists.txt` -- CMake, which the Shell is not built with
+- `fish-shell:CODE_OF_CONDUCT.md` -- fish's community's text
+- `fish-shell:CONTRIBUTING.rst` -- fish's contribution guide; atomos's CONTRIBUTING.md applies
+- `fish-shell:Cargo.lock` -- fish's lock; the atomos workspace's lock resolves the Shell
+- `fish-shell:Cargo.toml` -- fish's manifest; the crates' manifests are atomos's
+- `fish-shell:GNUmakefile` -- a build file wrapping CMake; Cargo builds the Shell
+- `fish-shell:README.rst` -- fish's introduction; the atomos Manual describes the Shell
+- `fish-shell:SECURITY.md` -- fish's reporting address; the upstream watch reads its advisories
+- `fish-shell:benchmarks/` -- fish's benchmark scripts, run by Python
+- `fish-shell:build_tools/` -- fish's release and packaging scripts, and the version script the build ran (no command runs in atomos's build, CONTRIBUTING §3)
+- `fish-shell:clippy.toml` -- fish's lint settings; atomos's apply
+- `fish-shell:cmake/` -- CMake, which the Shell is not built with
+- `fish-shell:contrib/` -- editor and packaging extras
+- `fish-shell:crates/build-helper/` -- helpers of fish's build scripts, which atomos's build script does not need
+- `fish-shell:crates/build-man-pages/` -- fish's manual pages; no image carries manual pages (D-20261227-1912-7)
+- `fish-shell:crates/color/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/common/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/common/build.rs` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/fallback/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/fallback/build.rs` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/feature-flags/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/fluent/` -- Fluent message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/fluent-extraction/` -- Fluent message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/gettext/` -- gettext message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/gettext-extraction/` -- gettext message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/gettext-maps/` -- gettext message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/gettext-mo-file-parser/` -- gettext message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/localization/` -- the message language's settings; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:crates/printf/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/printf/README.md` -- the crate's introduction
+- `fish-shell:crates/printf/clippy.toml` -- the crate's lint settings; atomos's apply
+- `fish-shell:crates/tempfile/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/util/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/wcstringutil/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/wcstringutil/build.rs` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/wgetopt/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/widecharwidth/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/widestring/Cargo.toml` -- fish's manifest or build script of the crate; the configuration it detected is fixed for atomos's one target
+- `fish-shell:crates/xtask/` -- fish's development tasks, among them the Python test driver's start (decision 0200: atomos's checks are Rust)
+- `fish-shell:deny.toml` -- fish's cargo-deny settings; atomos's apply
+- `fish-shell:doc_internal/` -- notes for fish's developers
+- `fish-shell:doc_src/commands.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/completions.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/conf.py` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/contributing.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/design.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/faq.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/fish_for_bash_users.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/fish_indent_lexer.py` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/fish_synopsis.py` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/index.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/interactive.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/language.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/prompt.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/python_docs_theme/` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/relnotes.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/terminal-compatibility.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:doc_src/tutorial.rst` -- fish's Sphinx documentation; the atomos Manual describes the Shell, and only the builtins' texts (doc_src/cmds/) are taken
+- `fish-shell:docker/` -- fish's container images for its CI
+- `fish-shell:fish.pc.in` -- a pkg-config file for other programs to find fish's directories
+- `fish-shell:fish.png` -- fish's logo
+- `fish-shell:fish.spec.in` -- an RPM package's specification
+- `fish-shell:localization/` -- the message catalogues; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:osx/` -- macOS packaging
+- `fish-shell:pyproject.toml` -- Python tooling of fish's tests and documentation
+- `fish-shell:share/__fish_build_paths.fish.in` -- a CMake template naming extra directories; none on atomos
+- `fish-shell:share/tools/` -- the web configuration and the completions made from manual pages, both Python
+- `fish-shell:src/localization/` -- the message look-up; what a command prints is English (D-20261227-1936-3)
+- `fish-shell:src/portable_atomic.rs` -- atomics for targets without 64-bit atomics; atomos has one target
+- `fish-shell:src/print_help.rs` -- the help of the standalone fish_indent and fish_key_reader programs, which the Shell does not ship
+- `fish-shell:tests/fish_test_helper.c` -- a C helper of the Python test driver
+- `fish-shell:tests/littlecheck.py` -- the Python runner of the checks; atomos's transcript runner runs them
+- `fish-shell:tests/pexpect_helper.py` -- the Python driver of the interactive tests; ported to Rust
+- `fish-shell:tests/pexpects/` -- the interactive tests, Python; each ported to a Rust test through a pseudo-terminal
+- `fish-shell:tests/test_driver.py` -- the Python test driver; atomos's Rust runners replace it (decision 0200)
+- `fish-shell:updatecli.d/` -- fish's dependency-update automation
+- `fish-shell:uv.lock` -- Python tooling of fish's tests and documentation
+- `fish-shell:vagrants/` -- virtual machines for other systems
+
+## Files
+
+- `fish-shell:COPYING` -> `COPYING`
+- `fish-shell:build.rs` -> `build.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:doc_src/cmds/_.rst` -> `doc_src/cmds/_.rst` -- changed for atomos, the change notice in the file
+- `fish-shell:doc_src/cmds/abbr.rst` -> `doc_src/cmds/abbr.rst`
+- `fish-shell:doc_src/cmds/alias.rst` -> `doc_src/cmds/alias.rst`
+- `fish-shell:doc_src/cmds/and.rst` -> `doc_src/cmds/and.rst`
+- `fish-shell:doc_src/cmds/argparse.rst` -> `doc_src/cmds/argparse.rst`
+- `fish-shell:doc_src/cmds/begin.rst` -> `doc_src/cmds/begin.rst`
+- `fish-shell:doc_src/cmds/bg.rst` -> `doc_src/cmds/bg.rst`
+- `fish-shell:doc_src/cmds/bind.rst` -> `doc_src/cmds/bind.rst`
+- `fish-shell:doc_src/cmds/block.rst` -> `doc_src/cmds/block.rst`
+- `fish-shell:doc_src/cmds/break.rst` -> `doc_src/cmds/break.rst`
+- `fish-shell:doc_src/cmds/breakpoint.rst` -> `doc_src/cmds/breakpoint.rst`
+- `fish-shell:doc_src/cmds/builtin.rst` -> `doc_src/cmds/builtin.rst`
+- `fish-shell:doc_src/cmds/case.rst` -> `doc_src/cmds/case.rst`
+- `fish-shell:doc_src/cmds/cd.rst` -> `doc_src/cmds/cd.rst`
+- `fish-shell:doc_src/cmds/cdh.rst` -> `doc_src/cmds/cdh.rst`
+- `fish-shell:doc_src/cmds/command.rst` -> `doc_src/cmds/command.rst`
+- `fish-shell:doc_src/cmds/commandline.rst` -> `doc_src/cmds/commandline.rst`
+- `fish-shell:doc_src/cmds/complete.rst` -> `doc_src/cmds/complete.rst`
+- `fish-shell:doc_src/cmds/contains.rst` -> `doc_src/cmds/contains.rst`
+- `fish-shell:doc_src/cmds/continue.rst` -> `doc_src/cmds/continue.rst`
+- `fish-shell:doc_src/cmds/count.rst` -> `doc_src/cmds/count.rst`
+- `fish-shell:doc_src/cmds/dirh.rst` -> `doc_src/cmds/dirh.rst`
+- `fish-shell:doc_src/cmds/dirs.rst` -> `doc_src/cmds/dirs.rst`
+- `fish-shell:doc_src/cmds/disown.rst` -> `doc_src/cmds/disown.rst`
+- `fish-shell:doc_src/cmds/echo.rst` -> `doc_src/cmds/echo.rst`
+- `fish-shell:doc_src/cmds/else.rst` -> `doc_src/cmds/else.rst`
+- `fish-shell:doc_src/cmds/emit.rst` -> `doc_src/cmds/emit.rst`
+- `fish-shell:doc_src/cmds/end.rst` -> `doc_src/cmds/end.rst`
+- `fish-shell:doc_src/cmds/eval.rst` -> `doc_src/cmds/eval.rst`
+- `fish-shell:doc_src/cmds/exec.rst` -> `doc_src/cmds/exec.rst`
+- `fish-shell:doc_src/cmds/exit.rst` -> `doc_src/cmds/exit.rst`
+- `fish-shell:doc_src/cmds/export.rst` -> `doc_src/cmds/export.rst`
+- `fish-shell:doc_src/cmds/false.rst` -> `doc_src/cmds/false.rst`
+- `fish-shell:doc_src/cmds/fg.rst` -> `doc_src/cmds/fg.rst`
+- `fish-shell:doc_src/cmds/fish.rst` -> `doc_src/cmds/fish.rst`
+- `fish-shell:doc_src/cmds/fish_add_path.rst` -> `doc_src/cmds/fish_add_path.rst`
+- `fish-shell:doc_src/cmds/fish_breakpoint_prompt.rst` -> `doc_src/cmds/fish_breakpoint_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_clipboard_copy.rst` -> `doc_src/cmds/fish_clipboard_copy.rst`
+- `fish-shell:doc_src/cmds/fish_clipboard_paste.rst` -> `doc_src/cmds/fish_clipboard_paste.rst`
+- `fish-shell:doc_src/cmds/fish_command_not_found.rst` -> `doc_src/cmds/fish_command_not_found.rst`
+- `fish-shell:doc_src/cmds/fish_config.rst` -> `doc_src/cmds/fish_config.rst`
+- `fish-shell:doc_src/cmds/fish_darcs_prompt.rst` -> `doc_src/cmds/fish_darcs_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_default_key_bindings.rst` -> `doc_src/cmds/fish_default_key_bindings.rst`
+- `fish-shell:doc_src/cmds/fish_delta.rst` -> `doc_src/cmds/fish_delta.rst`
+- `fish-shell:doc_src/cmds/fish_git_prompt.rst` -> `doc_src/cmds/fish_git_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_greeting.rst` -> `doc_src/cmds/fish_greeting.rst`
+- `fish-shell:doc_src/cmds/fish_hg_prompt.rst` -> `doc_src/cmds/fish_hg_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_hybrid_key_bindings.rst` -> `doc_src/cmds/fish_hybrid_key_bindings.rst`
+- `fish-shell:doc_src/cmds/fish_indent.rst` -> `doc_src/cmds/fish_indent.rst`
+- `fish-shell:doc_src/cmds/fish_is_root_user.rst` -> `doc_src/cmds/fish_is_root_user.rst`
+- `fish-shell:doc_src/cmds/fish_key_reader.rst` -> `doc_src/cmds/fish_key_reader.rst`
+- `fish-shell:doc_src/cmds/fish_mode_prompt.rst` -> `doc_src/cmds/fish_mode_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_opt.rst` -> `doc_src/cmds/fish_opt.rst`
+- `fish-shell:doc_src/cmds/fish_prompt.rst` -> `doc_src/cmds/fish_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_right_prompt.rst` -> `doc_src/cmds/fish_right_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_should_add_to_history.rst` -> `doc_src/cmds/fish_should_add_to_history.rst`
+- `fish-shell:doc_src/cmds/fish_status_to_signal.rst` -> `doc_src/cmds/fish_status_to_signal.rst`
+- `fish-shell:doc_src/cmds/fish_svn_prompt.rst` -> `doc_src/cmds/fish_svn_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_tab_title.rst` -> `doc_src/cmds/fish_tab_title.rst`
+- `fish-shell:doc_src/cmds/fish_title.inc.rst` -> `doc_src/cmds/fish_title.inc.rst`
+- `fish-shell:doc_src/cmds/fish_title.rst` -> `doc_src/cmds/fish_title.rst`
+- `fish-shell:doc_src/cmds/fish_update_completions.rst` -> `doc_src/cmds/fish_update_completions.rst`
+- `fish-shell:doc_src/cmds/fish_user_key_bindings.rst` -> `doc_src/cmds/fish_user_key_bindings.rst`
+- `fish-shell:doc_src/cmds/fish_vcs_prompt.rst` -> `doc_src/cmds/fish_vcs_prompt.rst`
+- `fish-shell:doc_src/cmds/fish_vi_key_bindings.rst` -> `doc_src/cmds/fish_vi_key_bindings.rst`
+- `fish-shell:doc_src/cmds/for.rst` -> `doc_src/cmds/for.rst`
+- `fish-shell:doc_src/cmds/funced.rst` -> `doc_src/cmds/funced.rst`
+- `fish-shell:doc_src/cmds/funcsave.rst` -> `doc_src/cmds/funcsave.rst`
+- `fish-shell:doc_src/cmds/function.rst` -> `doc_src/cmds/function.rst`
+- `fish-shell:doc_src/cmds/functions.rst` -> `doc_src/cmds/functions.rst`
+- `fish-shell:doc_src/cmds/help.rst` -> `doc_src/cmds/help.rst`
+- `fish-shell:doc_src/cmds/history.rst` -> `doc_src/cmds/history.rst`
+- `fish-shell:doc_src/cmds/if.rst` -> `doc_src/cmds/if.rst`
+- `fish-shell:doc_src/cmds/isatty.rst` -> `doc_src/cmds/isatty.rst`
+- `fish-shell:doc_src/cmds/jobs.rst` -> `doc_src/cmds/jobs.rst`
+- `fish-shell:doc_src/cmds/math.rst` -> `doc_src/cmds/math.rst`
+- `fish-shell:doc_src/cmds/nextd.rst` -> `doc_src/cmds/nextd.rst`
+- `fish-shell:doc_src/cmds/not.rst` -> `doc_src/cmds/not.rst`
+- `fish-shell:doc_src/cmds/open.rst` -> `doc_src/cmds/open.rst`
+- `fish-shell:doc_src/cmds/or.rst` -> `doc_src/cmds/or.rst`
+- `fish-shell:doc_src/cmds/path.rst` -> `doc_src/cmds/path.rst`
+- `fish-shell:doc_src/cmds/popd.rst` -> `doc_src/cmds/popd.rst`
+- `fish-shell:doc_src/cmds/prevd.rst` -> `doc_src/cmds/prevd.rst`
+- `fish-shell:doc_src/cmds/printf.rst` -> `doc_src/cmds/printf.rst`
+- `fish-shell:doc_src/cmds/prompt_hostname.rst` -> `doc_src/cmds/prompt_hostname.rst`
+- `fish-shell:doc_src/cmds/prompt_login.rst` -> `doc_src/cmds/prompt_login.rst`
+- `fish-shell:doc_src/cmds/prompt_pwd.rst` -> `doc_src/cmds/prompt_pwd.rst`
+- `fish-shell:doc_src/cmds/psub.rst` -> `doc_src/cmds/psub.rst`
+- `fish-shell:doc_src/cmds/pushd.rst` -> `doc_src/cmds/pushd.rst`
+- `fish-shell:doc_src/cmds/pwd.rst` -> `doc_src/cmds/pwd.rst`
+- `fish-shell:doc_src/cmds/random.rst` -> `doc_src/cmds/random.rst`
+- `fish-shell:doc_src/cmds/read.rst` -> `doc_src/cmds/read.rst`
+- `fish-shell:doc_src/cmds/realpath.rst` -> `doc_src/cmds/realpath.rst`
+- `fish-shell:doc_src/cmds/return.rst` -> `doc_src/cmds/return.rst`
+- `fish-shell:doc_src/cmds/set.rst` -> `doc_src/cmds/set.rst`
+- `fish-shell:doc_src/cmds/set_color.rst` -> `doc_src/cmds/set_color.rst`
+- `fish-shell:doc_src/cmds/source.rst` -> `doc_src/cmds/source.rst`
+- `fish-shell:doc_src/cmds/status.rst` -> `doc_src/cmds/status.rst` -- changed for atomos, the change notice in the file
+- `fish-shell:doc_src/cmds/string-collect.rst` -> `doc_src/cmds/string-collect.rst`
+- `fish-shell:doc_src/cmds/string-escape.rst` -> `doc_src/cmds/string-escape.rst`
+- `fish-shell:doc_src/cmds/string-join.rst` -> `doc_src/cmds/string-join.rst`
+- `fish-shell:doc_src/cmds/string-join0.rst` -> `doc_src/cmds/string-join0.rst`
+- `fish-shell:doc_src/cmds/string-length.rst` -> `doc_src/cmds/string-length.rst`
+- `fish-shell:doc_src/cmds/string-lower.rst` -> `doc_src/cmds/string-lower.rst`
+- `fish-shell:doc_src/cmds/string-match.rst` -> `doc_src/cmds/string-match.rst`
+- `fish-shell:doc_src/cmds/string-pad.rst` -> `doc_src/cmds/string-pad.rst`
+- `fish-shell:doc_src/cmds/string-repeat.rst` -> `doc_src/cmds/string-repeat.rst`
+- `fish-shell:doc_src/cmds/string-replace.rst` -> `doc_src/cmds/string-replace.rst`
+- `fish-shell:doc_src/cmds/string-shorten.rst` -> `doc_src/cmds/string-shorten.rst`
+- `fish-shell:doc_src/cmds/string-split.rst` -> `doc_src/cmds/string-split.rst`
+- `fish-shell:doc_src/cmds/string-split0.rst` -> `doc_src/cmds/string-split0.rst`
+- `fish-shell:doc_src/cmds/string-sub.rst` -> `doc_src/cmds/string-sub.rst`
+- `fish-shell:doc_src/cmds/string-trim.rst` -> `doc_src/cmds/string-trim.rst`
+- `fish-shell:doc_src/cmds/string-unescape.rst` -> `doc_src/cmds/string-unescape.rst`
+- `fish-shell:doc_src/cmds/string-upper.rst` -> `doc_src/cmds/string-upper.rst`
+- `fish-shell:doc_src/cmds/string.rst` -> `doc_src/cmds/string.rst`
+- `fish-shell:doc_src/cmds/suspend.rst` -> `doc_src/cmds/suspend.rst`
+- `fish-shell:doc_src/cmds/switch.rst` -> `doc_src/cmds/switch.rst`
+- `fish-shell:doc_src/cmds/test.rst` -> `doc_src/cmds/test.rst`
+- `fish-shell:doc_src/cmds/time.rst` -> `doc_src/cmds/time.rst`
+- `fish-shell:doc_src/cmds/trap.rst` -> `doc_src/cmds/trap.rst`
+- `fish-shell:doc_src/cmds/true.rst` -> `doc_src/cmds/true.rst`
+- `fish-shell:doc_src/cmds/type.rst` -> `doc_src/cmds/type.rst`
+- `fish-shell:doc_src/cmds/ulimit.rst` -> `doc_src/cmds/ulimit.rst`
+- `fish-shell:doc_src/cmds/umask.rst` -> `doc_src/cmds/umask.rst`
+- `fish-shell:doc_src/cmds/vared.rst` -> `doc_src/cmds/vared.rst`
+- `fish-shell:doc_src/cmds/wait.rst` -> `doc_src/cmds/wait.rst`
+- `fish-shell:doc_src/cmds/while.rst` -> `doc_src/cmds/while.rst`
+- `fish-shell:doc_src/license.rst` -> `doc_src/license.rst`
+- `fish-shell:etc/config.fish` -> `etc/config.fish`
+- `fish-shell:share/completions/!.fish` -> `share/completions/!.fish`
+- `fish-shell:share/completions/..fish` -> `share/completions/..fish`
+- `fish-shell:share/completions/7z.fish` -> `share/completions/7z.fish`
+- `fish-shell:share/completions/7za.fish` -> `share/completions/7za.fish`
+- `fish-shell:share/completions/7zr.fish` -> `share/completions/7zr.fish`
+- `fish-shell:share/completions/VBoxHeadless.fish` -> `share/completions/VBoxHeadless.fish`
+- `fish-shell:share/completions/VBoxSDL.fish` -> `share/completions/VBoxSDL.fish`
+- `fish-shell:share/completions/[.fish` -> `share/completions/[.fish`
+- `fish-shell:share/completions/a2disconf.fish` -> `share/completions/a2disconf.fish`
+- `fish-shell:share/completions/a2dismod.fish` -> `share/completions/a2dismod.fish`
+- `fish-shell:share/completions/a2dissite.fish` -> `share/completions/a2dissite.fish`
+- `fish-shell:share/completions/a2enconf.fish` -> `share/completions/a2enconf.fish`
+- `fish-shell:share/completions/a2enmod.fish` -> `share/completions/a2enmod.fish`
+- `fish-shell:share/completions/a2ensite.fish` -> `share/completions/a2ensite.fish`
+- `fish-shell:share/completions/abbr.fish` -> `share/completions/abbr.fish`
+- `fish-shell:share/completions/abook.fish` -> `share/completions/abook.fish`
+- `fish-shell:share/completions/acat.fish` -> `share/completions/acat.fish`
+- `fish-shell:share/completions/accept.fish` -> `share/completions/accept.fish`
+- `fish-shell:share/completions/ack.fish` -> `share/completions/ack.fish`
+- `fish-shell:share/completions/acpi.fish` -> `share/completions/acpi.fish`
+- `fish-shell:share/completions/actionlint.fish` -> `share/completions/actionlint.fish`
+- `fish-shell:share/completions/adb.fish` -> `share/completions/adb.fish`
+- `fish-shell:share/completions/adduser.fish` -> `share/completions/adduser.fish`
+- `fish-shell:share/completions/adiff.fish` -> `share/completions/adiff.fish`
+- `fish-shell:share/completions/age-keygen.fish` -> `share/completions/age-keygen.fish`
+- `fish-shell:share/completions/age.fish` -> `share/completions/age.fish`
+- `fish-shell:share/completions/airmon-ng.fish` -> `share/completions/airmon-ng.fish`
+- `fish-shell:share/completions/alias.fish` -> `share/completions/alias.fish`
+- `fish-shell:share/completions/als.fish` -> `share/completions/als.fish`
+- `fish-shell:share/completions/alsactl.fish` -> `share/completions/alsactl.fish`
+- `fish-shell:share/completions/alsamixer.fish` -> `share/completions/alsamixer.fish`
+- `fish-shell:share/completions/alternatives.fish` -> `share/completions/alternatives.fish`
+- `fish-shell:share/completions/amixer.fish` -> `share/completions/amixer.fish`
+- `fish-shell:share/completions/and.fish` -> `share/completions/and.fish`
+- `fish-shell:share/completions/animate.fish` -> `share/completions/animate.fish`
+- `fish-shell:share/completions/ansible-galaxy.fish` -> `share/completions/ansible-galaxy.fish`
+- `fish-shell:share/completions/ansible-playbook.fish` -> `share/completions/ansible-playbook.fish`
+- `fish-shell:share/completions/ansible-vault.fish` -> `share/completions/ansible-vault.fish`
+- `fish-shell:share/completions/ansible.fish` -> `share/completions/ansible.fish`
+- `fish-shell:share/completions/ant.fish` -> `share/completions/ant.fish`
+- `fish-shell:share/completions/fish.fish` -> `share/completions/aosh.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/completions/apack.fish` -> `share/completions/apack.fish`
+- `fish-shell:share/completions/apk.fish` -> `share/completions/apk.fish`
+- `fish-shell:share/completions/apkanalyzer.fish` -> `share/completions/apkanalyzer.fish`
+- `fish-shell:share/completions/apm.fish` -> `share/completions/apm.fish`
+- `fish-shell:share/completions/apropos.fish` -> `share/completions/apropos.fish`
+- `fish-shell:share/completions/apt-build.fish` -> `share/completions/apt-build.fish`
+- `fish-shell:share/completions/apt-cache.fish` -> `share/completions/apt-cache.fish`
+- `fish-shell:share/completions/apt-cdrom.fish` -> `share/completions/apt-cdrom.fish`
+- `fish-shell:share/completions/apt-config.fish` -> `share/completions/apt-config.fish`
+- `fish-shell:share/completions/apt-extracttemplates.fish` -> `share/completions/apt-extracttemplates.fish`
+- `fish-shell:share/completions/apt-file.fish` -> `share/completions/apt-file.fish`
+- `fish-shell:share/completions/apt-ftparchive.fish` -> `share/completions/apt-ftparchive.fish`
+- `fish-shell:share/completions/apt-get.fish` -> `share/completions/apt-get.fish`
+- `fish-shell:share/completions/apt-key.fish` -> `share/completions/apt-key.fish`
+- `fish-shell:share/completions/apt-listbugs.fish` -> `share/completions/apt-listbugs.fish`
+- `fish-shell:share/completions/apt-listchanges.fish` -> `share/completions/apt-listchanges.fish`
+- `fish-shell:share/completions/apt-mark.fish` -> `share/completions/apt-mark.fish`
+- `fish-shell:share/completions/apt-move.fish` -> `share/completions/apt-move.fish`
+- `fish-shell:share/completions/apt-proxy-import.fish` -> `share/completions/apt-proxy-import.fish`
+- `fish-shell:share/completions/apt-rdepends.fish` -> `share/completions/apt-rdepends.fish`
+- `fish-shell:share/completions/apt-setup.fish` -> `share/completions/apt-setup.fish`
+- `fish-shell:share/completions/apt-show-source.fish` -> `share/completions/apt-show-source.fish`
+- `fish-shell:share/completions/apt-show-versions.fish` -> `share/completions/apt-show-versions.fish`
+- `fish-shell:share/completions/apt-sortpkgs.fish` -> `share/completions/apt-sortpkgs.fish`
+- `fish-shell:share/completions/apt-spy.fish` -> `share/completions/apt-spy.fish`
+- `fish-shell:share/completions/apt-src.fish` -> `share/completions/apt-src.fish`
+- `fish-shell:share/completions/apt-zip-inst.fish` -> `share/completions/apt-zip-inst.fish`
+- `fish-shell:share/completions/apt-zip-list.fish` -> `share/completions/apt-zip-list.fish`
+- `fish-shell:share/completions/apt.fish` -> `share/completions/apt.fish`
+- `fish-shell:share/completions/aptitude.fish` -> `share/completions/aptitude.fish`
+- `fish-shell:share/completions/aqua.fish` -> `share/completions/aqua.fish`
+- `fish-shell:share/completions/ar.fish` -> `share/completions/ar.fish`
+- `fish-shell:share/completions/arc.fish` -> `share/completions/arc.fish`
+- `fish-shell:share/completions/archlinux-java.fish` -> `share/completions/archlinux-java.fish`
+- `fish-shell:share/completions/arepack.fish` -> `share/completions/arepack.fish`
+- `fish-shell:share/completions/argocd.fish` -> `share/completions/argocd.fish`
+- `fish-shell:share/completions/argparse.fish` -> `share/completions/argparse.fish`
+- `fish-shell:share/completions/ark.fish` -> `share/completions/ark.fish`
+- `fish-shell:share/completions/arp-scan.fish` -> `share/completions/arp-scan.fish`
+- `fish-shell:share/completions/arp.fish` -> `share/completions/arp.fish`
+- `fish-shell:share/completions/arping.fish` -> `share/completions/arping.fish`
+- `fish-shell:share/completions/as.fish` -> `share/completions/as.fish`
+- `fish-shell:share/completions/asciidoctor.fish` -> `share/completions/asciidoctor.fish`
+- `fish-shell:share/completions/asciinema.fish` -> `share/completions/asciinema.fish`
+- `fish-shell:share/completions/asd.fish` -> `share/completions/asd.fish`
+- `fish-shell:share/completions/asp.fish` -> `share/completions/asp.fish`
+- `fish-shell:share/completions/at.fish` -> `share/completions/at.fish`
+- `fish-shell:share/completions/atd.fish` -> `share/completions/atd.fish`
+- `fish-shell:share/completions/atom.fish` -> `share/completions/atom.fish`
+- `fish-shell:share/completions/atool.fish` -> `share/completions/atool.fish`
+- `fish-shell:share/completions/atq.fish` -> `share/completions/atq.fish`
+- `fish-shell:share/completions/atrm.fish` -> `share/completions/atrm.fish`
+- `fish-shell:share/completions/attrib.fish` -> `share/completions/attrib.fish`
+- `fish-shell:share/completions/attributes.fish` -> `share/completions/attributes.fish`
+- `fish-shell:share/completions/aunpack.fish` -> `share/completions/aunpack.fish`
+- `fish-shell:share/completions/aura.fish` -> `share/completions/aura.fish`
+- `fish-shell:share/completions/avifdec.fish` -> `share/completions/avifdec.fish`
+- `fish-shell:share/completions/avifenc.fish` -> `share/completions/avifenc.fish`
+- `fish-shell:share/completions/awk.fish` -> `share/completions/awk.fish`
+- `fish-shell:share/completions/aws.fish` -> `share/completions/aws.fish`
+- `fish-shell:share/completions/az.fish` -> `share/completions/az.fish`
+- `fish-shell:share/completions/badblocks.fish` -> `share/completions/badblocks.fish`
+- `fish-shell:share/completions/base64.fish` -> `share/completions/base64.fish`
+- `fish-shell:share/completions/basename.fish` -> `share/completions/basename.fish`
+- `fish-shell:share/completions/batsh.fish` -> `share/completions/batsh.fish`
+- `fish-shell:share/completions/bb-wrapper.fish` -> `share/completions/bb-wrapper.fish`
+- `fish-shell:share/completions/bc.fish` -> `share/completions/bc.fish`
+- `fish-shell:share/completions/bd.fish` -> `share/completions/bd.fish`
+- `fish-shell:share/completions/begin.fish` -> `share/completions/begin.fish`
+- `fish-shell:share/completions/bg.fish` -> `share/completions/bg.fish`
+- `fish-shell:share/completions/bind.fish` -> `share/completions/bind.fish`
+- `fish-shell:share/completions/bison.fish` -> `share/completions/bison.fish`
+- `fish-shell:share/completions/black.fish` -> `share/completions/black.fish`
+- `fish-shell:share/completions/blender.fish` -> `share/completions/blender.fish`
+- `fish-shell:share/completions/block.fish` -> `share/completions/block.fish`
+- `fish-shell:share/completions/bluetoothctl.fish` -> `share/completions/bluetoothctl.fish`
+- `fish-shell:share/completions/bootctl.fish` -> `share/completions/bootctl.fish`
+- `fish-shell:share/completions/bosh.fish` -> `share/completions/bosh.fish`
+- `fish-shell:share/completions/bower.fish` -> `share/completions/bower.fish`
+- `fish-shell:share/completions/break.fish` -> `share/completions/break.fish`
+- `fish-shell:share/completions/brew.fish` -> `share/completions/brew.fish`
+- `fish-shell:share/completions/brightnessctl.fish` -> `share/completions/brightnessctl.fish`
+- `fish-shell:share/completions/bru.fish` -> `share/completions/bru.fish`
+- `fish-shell:share/completions/btdownloadcurses.py.fish` -> `share/completions/btdownloadcurses.py.fish`
+- `fish-shell:share/completions/btdownloadheadless.py.fish` -> `share/completions/btdownloadheadless.py.fish`
+- `fish-shell:share/completions/btrbk.fish` -> `share/completions/btrbk.fish`
+- `fish-shell:share/completions/btrfs.fish` -> `share/completions/btrfs.fish`
+- `fish-shell:share/completions/buf.fish` -> `share/completions/buf.fish`
+- `fish-shell:share/completions/builtin.fish` -> `share/completions/builtin.fish`
+- `fish-shell:share/completions/bundle.fish` -> `share/completions/bundle.fish`
+- `fish-shell:share/completions/bunzip2.fish` -> `share/completions/bunzip2.fish`
+- `fish-shell:share/completions/busctl.fish` -> `share/completions/busctl.fish`
+- `fish-shell:share/completions/bws.fish` -> `share/completions/bws.fish`
+- `fish-shell:share/completions/bzcat.fish` -> `share/completions/bzcat.fish`
+- `fish-shell:share/completions/bzip2.fish` -> `share/completions/bzip2.fish`
+- `fish-shell:share/completions/bzip2recover.fish` -> `share/completions/bzip2recover.fish`
+- `fish-shell:share/completions/bzr.fish` -> `share/completions/bzr.fish`
+- `fish-shell:share/completions/cabal-dev.fish` -> `share/completions/cabal-dev.fish`
+- `fish-shell:share/completions/cabal.fish` -> `share/completions/cabal.fish`
+- `fish-shell:share/completions/caddy.fish` -> `share/completions/caddy.fish`
+- `fish-shell:share/completions/caffeinate.fish` -> `share/completions/caffeinate.fish`
+- `fish-shell:share/completions/calendar.fish` -> `share/completions/calendar.fish`
+- `fish-shell:share/completions/camcontrol.fish` -> `share/completions/camcontrol.fish`
+- `fish-shell:share/completions/cancel.fish` -> `share/completions/cancel.fish`
+- `fish-shell:share/completions/canto.fish` -> `share/completions/canto.fish`
+- `fish-shell:share/completions/cargo.fish` -> `share/completions/cargo.fish`
+- `fish-shell:share/completions/cascadia.fish` -> `share/completions/cascadia.fish`
+- `fish-shell:share/completions/castnow.fish` -> `share/completions/castnow.fish`
+- `fish-shell:share/completions/cat.fish` -> `share/completions/cat.fish`
+- `fish-shell:share/completions/cd.fish` -> `share/completions/cd.fish`
+- `fish-shell:share/completions/cdh.fish` -> `share/completions/cdh.fish`
+- `fish-shell:share/completions/cdrecord.fish` -> `share/completions/cdrecord.fish`
+- `fish-shell:share/completions/cf.fish` -> `share/completions/cf.fish`
+- `fish-shell:share/completions/checkinstall.fish` -> `share/completions/checkinstall.fish`
+- `fish-shell:share/completions/chezmoi.fish` -> `share/completions/chezmoi.fish`
+- `fish-shell:share/completions/chgrp.fish` -> `share/completions/chgrp.fish`
+- `fish-shell:share/completions/chmod.fish` -> `share/completions/chmod.fish`
+- `fish-shell:share/completions/choice.fish` -> `share/completions/choice.fish`
+- `fish-shell:share/completions/choose.fish` -> `share/completions/choose.fish`
+- `fish-shell:share/completions/chown.fish` -> `share/completions/chown.fish`
+- `fish-shell:share/completions/chronyc.fish` -> `share/completions/chronyc.fish`
+- `fish-shell:share/completions/chsh.fish` -> `share/completions/chsh.fish`
+- `fish-shell:share/completions/cilium.fish` -> `share/completions/cilium.fish`
+- `fish-shell:share/completions/cjpm.fish` -> `share/completions/cjpm.fish`
+- `fish-shell:share/completions/cjxl.fish` -> `share/completions/cjxl.fish`
+- `fish-shell:share/completions/clang++.fish` -> `share/completions/clang++.fish`
+- `fish-shell:share/completions/clang.fish` -> `share/completions/clang.fish`
+- `fish-shell:share/completions/clasp.fish` -> `share/completions/clasp.fish`
+- `fish-shell:share/completions/claude.fish` -> `share/completions/claude.fish`
+- `fish-shell:share/completions/clean.fish` -> `share/completions/clean.fish`
+- `fish-shell:share/completions/cleanmgr.fish` -> `share/completions/cleanmgr.fish`
+- `fish-shell:share/completions/climate.fish` -> `share/completions/climate.fish`
+- `fish-shell:share/completions/clj.fish` -> `share/completions/clj.fish`
+- `fish-shell:share/completions/clojure.fish` -> `share/completions/clojure.fish`
+- `fish-shell:share/completions/cmark.fish` -> `share/completions/cmark.fish`
+- `fish-shell:share/completions/cmd.fish` -> `share/completions/cmd.fish`
+- `fish-shell:share/completions/cmdkey.fish` -> `share/completions/cmdkey.fish`
+- `fish-shell:share/completions/cobra-cli.fish` -> `share/completions/cobra-cli.fish`
+- `fish-shell:share/completions/code-exploration.fish` -> `share/completions/code-exploration.fish`
+- `fish-shell:share/completions/code-insiders.fish` -> `share/completions/code-insiders.fish`
+- `fish-shell:share/completions/code.fish` -> `share/completions/code.fish`
+- `fish-shell:share/completions/codesign.fish` -> `share/completions/codesign.fish`
+- `fish-shell:share/completions/color.fish` -> `share/completions/color.fish`
+- `fish-shell:share/completions/colordiff.fish` -> `share/completions/colordiff.fish`
+- `fish-shell:share/completions/colorsvn.fish` -> `share/completions/colorsvn.fish`
+- `fish-shell:share/completions/combine.fish` -> `share/completions/combine.fish`
+- `fish-shell:share/completions/command.fish` -> `share/completions/command.fish`
+- `fish-shell:share/completions/commandline.fish` -> `share/completions/commandline.fish`
+- `fish-shell:share/completions/comp.fish` -> `share/completions/comp.fish`
+- `fish-shell:share/completions/compare.fish` -> `share/completions/compare.fish`
+- `fish-shell:share/completions/complete.fish` -> `share/completions/complete.fish`
+- `fish-shell:share/completions/composer.fish` -> `share/completions/composer.fish`
+- `fish-shell:share/completions/composer.phar.fish` -> `share/completions/composer.phar.fish`
+- `fish-shell:share/completions/composite.fish` -> `share/completions/composite.fish`
+- `fish-shell:share/completions/conda.fish` -> `share/completions/conda.fish`
+- `fish-shell:share/completions/configure.fish` -> `share/completions/configure.fish`
+- `fish-shell:share/completions/conjure.fish` -> `share/completions/conjure.fish`
+- `fish-shell:share/completions/connmanctl.fish` -> `share/completions/connmanctl.fish`
+- `fish-shell:share/completions/container.fish` -> `share/completions/container.fish`
+- `fish-shell:share/completions/contains.fish` -> `share/completions/contains.fish`
+- `fish-shell:share/completions/continue.fish` -> `share/completions/continue.fish`
+- `fish-shell:share/completions/convert.fish` -> `share/completions/convert.fish`
+- `fish-shell:share/completions/coredumpctl.fish` -> `share/completions/coredumpctl.fish`
+- `fish-shell:share/completions/cowsay.fish` -> `share/completions/cowsay.fish`
+- `fish-shell:share/completions/cowthink.fish` -> `share/completions/cowthink.fish`
+- `fish-shell:share/completions/cp.fish` -> `share/completions/cp.fish`
+- `fish-shell:share/completions/cpan.fish` -> `share/completions/cpan.fish`
+- `fish-shell:share/completions/cpupower.fish` -> `share/completions/cpupower.fish`
+- `fish-shell:share/completions/crc.fish` -> `share/completions/crc.fish`
+- `fish-shell:share/completions/create_ap.fish` -> `share/completions/create_ap.fish`
+- `fish-shell:share/completions/createdb.fish` -> `share/completions/createdb.fish`
+- `fish-shell:share/completions/cryptsetup.fish` -> `share/completions/cryptsetup.fish`
+- `fish-shell:share/completions/csc.fish` -> `share/completions/csc.fish`
+- `fish-shell:share/completions/csh.fish` -> `share/completions/csh.fish`
+- `fish-shell:share/completions/csharp.fish` -> `share/completions/csharp.fish`
+- `fish-shell:share/completions/csi.fish` -> `share/completions/csi.fish`
+- `fish-shell:share/completions/csrutil.fish` -> `share/completions/csrutil.fish`
+- `fish-shell:share/completions/csvlens.fish` -> `share/completions/csvlens.fish`
+- `fish-shell:share/completions/cue.fish` -> `share/completions/cue.fish`
+- `fish-shell:share/completions/cupsaccept.fish` -> `share/completions/cupsaccept.fish`
+- `fish-shell:share/completions/cupsdisable.fish` -> `share/completions/cupsdisable.fish`
+- `fish-shell:share/completions/cupsenable.fish` -> `share/completions/cupsenable.fish`
+- `fish-shell:share/completions/cupsreject.fish` -> `share/completions/cupsreject.fish`
+- `fish-shell:share/completions/curl.fish` -> `share/completions/curl.fish`
+- `fish-shell:share/completions/cut.fish` -> `share/completions/cut.fish`
+- `fish-shell:share/completions/cvs.fish` -> `share/completions/cvs.fish`
+- `fish-shell:share/completions/cwebp.fish` -> `share/completions/cwebp.fish`
+- `fish-shell:share/completions/cygpath.fish` -> `share/completions/cygpath.fish`
+- `fish-shell:share/completions/cygport.fish` -> `share/completions/cygport.fish`
+- `fish-shell:share/completions/cygstart.fish` -> `share/completions/cygstart.fish`
+- `fish-shell:share/completions/dagger.fish` -> `share/completions/dagger.fish`
+- `fish-shell:share/completions/darcs.fish` -> `share/completions/darcs.fish`
+- `fish-shell:share/completions/dart.fish` -> `share/completions/dart.fish`
+- `fish-shell:share/completions/date.fish` -> `share/completions/date.fish`
+- `fish-shell:share/completions/dconf.fish` -> `share/completions/dconf.fish`
+- `fish-shell:share/completions/dd.fish` -> `share/completions/dd.fish`
+- `fish-shell:share/completions/defaults.fish` -> `share/completions/defaults.fish`
+- `fish-shell:share/completions/delta.fish` -> `share/completions/delta.fish`
+- `fish-shell:share/completions/deno.fish` -> `share/completions/deno.fish`
+- `fish-shell:share/completions/devspace.fish` -> `share/completions/devspace.fish`
+- `fish-shell:share/completions/df.fish` -> `share/completions/df.fish`
+- `fish-shell:share/completions/dhclient.fish` -> `share/completions/dhclient.fish`
+- `fish-shell:share/completions/dhcpcd.fish` -> `share/completions/dhcpcd.fish`
+- `fish-shell:share/completions/diff.fish` -> `share/completions/diff.fish`
+- `fish-shell:share/completions/dig.fish` -> `share/completions/dig.fish`
+- `fish-shell:share/completions/direnv.fish` -> `share/completions/direnv.fish`
+- `fish-shell:share/completions/diskutil.fish` -> `share/completions/diskutil.fish`
+- `fish-shell:share/completions/disown.fish` -> `share/completions/disown.fish`
+- `fish-shell:share/completions/display.fish` -> `share/completions/display.fish`
+- `fish-shell:share/completions/distrobox.fish` -> `share/completions/distrobox.fish`
+- `fish-shell:share/completions/dive.fish` -> `share/completions/dive.fish`
+- `fish-shell:share/completions/djview.fish` -> `share/completions/djview.fish`
+- `fish-shell:share/completions/djview4.fish` -> `share/completions/djview4.fish`
+- `fish-shell:share/completions/djxl.fish` -> `share/completions/djxl.fish`
+- `fish-shell:share/completions/dlocate.fish` -> `share/completions/dlocate.fish`
+- `fish-shell:share/completions/dlv.fish` -> `share/completions/dlv.fish`
+- `fish-shell:share/completions/dm-tool.fish` -> `share/completions/dm-tool.fish`
+- `fish-shell:share/completions/dmesg.fish` -> `share/completions/dmesg.fish`
+- `fish-shell:share/completions/dmidecode.fish` -> `share/completions/dmidecode.fish`
+- `fish-shell:share/completions/dnf.fish` -> `share/completions/dnf.fish`
+- `fish-shell:share/completions/doas.fish` -> `share/completions/doas.fish`
+- `fish-shell:share/completions/docker.fish` -> `share/completions/docker.fish`
+- `fish-shell:share/completions/doctl.fish` -> `share/completions/doctl.fish`
+- `fish-shell:share/completions/dolphin.fish` -> `share/completions/dolphin.fish`
+- `fish-shell:share/completions/dotnet.fish` -> `share/completions/dotnet.fish`
+- `fish-shell:share/completions/dotslash.fish` -> `share/completions/dotslash.fish`
+- `fish-shell:share/completions/downgrade.fish` -> `share/completions/downgrade.fish`
+- `fish-shell:share/completions/dpkg-reconfigure.fish` -> `share/completions/dpkg-reconfigure.fish`
+- `fish-shell:share/completions/dpkg.fish` -> `share/completions/dpkg.fish`
+- `fish-shell:share/completions/dput.fish` -> `share/completions/dput.fish`
+- `fish-shell:share/completions/dropdb.fish` -> `share/completions/dropdb.fish`
+- `fish-shell:share/completions/dscacheutil.fish` -> `share/completions/dscacheutil.fish`
+- `fish-shell:share/completions/dscl.fish` -> `share/completions/dscl.fish`
+- `fish-shell:share/completions/dseditgroup.fish` -> `share/completions/dseditgroup.fish`
+- `fish-shell:share/completions/du.fish` -> `share/completions/du.fish`
+- `fish-shell:share/completions/dua.fish` -> `share/completions/dua.fish`
+- `fish-shell:share/completions/duf.fish` -> `share/completions/duf.fish`
+- `fish-shell:share/completions/dumpcap.fish` -> `share/completions/dumpcap.fish`
+- `fish-shell:share/completions/duply.fish` -> `share/completions/duply.fish`
+- `fish-shell:share/completions/dvipdf.fish` -> `share/completions/dvipdf.fish`
+- `fish-shell:share/completions/dvipdfm.fish` -> `share/completions/dvipdfm.fish`
+- `fish-shell:share/completions/ebuild.fish` -> `share/completions/ebuild.fish`
+- `fish-shell:share/completions/echo.fish` -> `share/completions/echo.fish`
+- `fish-shell:share/completions/efibootmgr.fish` -> `share/completions/efibootmgr.fish`
+- `fish-shell:share/completions/efivar.fish` -> `share/completions/efivar.fish`
+- `fish-shell:share/completions/eg.fish` -> `share/completions/eg.fish`
+- `fish-shell:share/completions/egrep.fish` -> `share/completions/egrep.fish`
+- `fish-shell:share/completions/eix-sync.fish` -> `share/completions/eix-sync.fish`
+- `fish-shell:share/completions/eix.fish` -> `share/completions/eix.fish`
+- `fish-shell:share/completions/elatex.fish` -> `share/completions/elatex.fish`
+- `fish-shell:share/completions/elixir.fish` -> `share/completions/elixir.fish`
+- `fish-shell:share/completions/elm.fish` -> `share/completions/elm.fish`
+- `fish-shell:share/completions/elvish.fish` -> `share/completions/elvish.fish`
+- `fish-shell:share/completions/emacs.fish` -> `share/completions/emacs.fish`
+- `fish-shell:share/completions/emaint.fish` -> `share/completions/emaint.fish`
+- `fish-shell:share/completions/emerge.fish` -> `share/completions/emerge.fish`
+- `fish-shell:share/completions/emit.fish` -> `share/completions/emit.fish`
+- `fish-shell:share/completions/encfs.fish` -> `share/completions/encfs.fish`
+- `fish-shell:share/completions/entr.fish` -> `share/completions/entr.fish`
+- `fish-shell:share/completions/env.fish` -> `share/completions/env.fish`
+- `fish-shell:share/completions/eopkg.fish` -> `share/completions/eopkg.fish`
+- `fish-shell:share/completions/epkginfo.fish` -> `share/completions/epkginfo.fish`
+- `fish-shell:share/completions/equery.fish` -> `share/completions/equery.fish`
+- `fish-shell:share/completions/es.fish` -> `share/completions/es.fish`
+- `fish-shell:share/completions/eselect.fish` -> `share/completions/eselect.fish`
+- `fish-shell:share/completions/etex.fish` -> `share/completions/etex.fish`
+- `fish-shell:share/completions/ethtool.fish` -> `share/completions/ethtool.fish`
+- `fish-shell:share/completions/eval.fish` -> `share/completions/eval.fish`
+- `fish-shell:share/completions/evi.fish` -> `share/completions/evi.fish`
+- `fish-shell:share/completions/evince.fish` -> `share/completions/evince.fish`
+- `fish-shell:share/completions/exec.fish` -> `share/completions/exec.fish`
+- `fish-shell:share/completions/exercism.fish` -> `share/completions/exercism.fish`
+- `fish-shell:share/completions/exif.fish` -> `share/completions/exif.fish`
+- `fish-shell:share/completions/exit.fish` -> `share/completions/exit.fish`
+- `fish-shell:share/completions/expand.fish` -> `share/completions/expand.fish`
+- `fish-shell:share/completions/expect.fish` -> `share/completions/expect.fish`
+- `fish-shell:share/completions/ezjail-admin.fish` -> `share/completions/ezjail-admin.fish`
+- `fish-shell:share/completions/fab.fish` -> `share/completions/fab.fish`
+- `fish-shell:share/completions/fail2ban-client.fish` -> `share/completions/fail2ban-client.fish`
+- `fish-shell:share/completions/fastboot.fish` -> `share/completions/fastboot.fish`
+- `fish-shell:share/completions/fcitx5-remote.fish` -> `share/completions/fcitx5-remote.fish`
+- `fish-shell:share/completions/fdesetup.fish` -> `share/completions/fdesetup.fish`
+- `fish-shell:share/completions/feh.fish` -> `share/completions/feh.fish`
+- `fish-shell:share/completions/ffmpeg.fish` -> `share/completions/ffmpeg.fish`
+- `fish-shell:share/completions/ffplay.fish` -> `share/completions/ffplay.fish`
+- `fish-shell:share/completions/ffprobe.fish` -> `share/completions/ffprobe.fish`
+- `fish-shell:share/completions/fg.fish` -> `share/completions/fg.fish`
+- `fish-shell:share/completions/fgrep.fish` -> `share/completions/fgrep.fish`
+- `fish-shell:share/completions/figlet.fish` -> `share/completions/figlet.fish`
+- `fish-shell:share/completions/file.fish` -> `share/completions/file.fish`
+- `fish-shell:share/completions/find.fish` -> `share/completions/find.fish`
+- `fish-shell:share/completions/findstr.fish` -> `share/completions/findstr.fish`
+- `fish-shell:share/completions/firefox-developer-edition.fish` -> `share/completions/firefox-developer-edition.fish`
+- `fish-shell:share/completions/firefox.fish` -> `share/completions/firefox.fish`
+- `fish-shell:share/completions/firejail.fish` -> `share/completions/firejail.fish`
+- `fish-shell:share/completions/firewall-cmd.fish` -> `share/completions/firewall-cmd.fish`
+- `fish-shell:share/completions/fish-lsp.fish` -> `share/completions/fish-lsp.fish`
+- `fish-shell:share/completions/fish_add_path.fish` -> `share/completions/fish_add_path.fish`
+- `fish-shell:share/completions/fish_config.fish` -> `share/completions/fish_config.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/completions/fish_delta.fish` -> `share/completions/fish_delta.fish`
+- `fish-shell:share/completions/fish_indent.fish` -> `share/completions/fish_indent.fish`
+- `fish-shell:share/completions/fish_key_reader.fish` -> `share/completions/fish_key_reader.fish`
+- `fish-shell:share/completions/fish_opt.fish` -> `share/completions/fish_opt.fish`
+- `fish-shell:share/completions/flac.fish` -> `share/completions/flac.fish`
+- `fish-shell:share/completions/flatpak.fish` -> `share/completions/flatpak.fish`
+- `fish-shell:share/completions/flux.fish` -> `share/completions/flux.fish`
+- `fish-shell:share/completions/fluxbox-remote.fish` -> `share/completions/fluxbox-remote.fish`
+- `fish-shell:share/completions/folderify.fish` -> `share/completions/folderify.fish`
+- `fish-shell:share/completions/for.fish` -> `share/completions/for.fish`
+- `fish-shell:share/completions/forfiles.fish` -> `share/completions/forfiles.fish`
+- `fish-shell:share/completions/fortune.fish` -> `share/completions/fortune.fish`
+- `fish-shell:share/completions/fossil.fish` -> `share/completions/fossil.fish`
+- `fish-shell:share/completions/fsharpc.fish` -> `share/completions/fsharpc.fish`
+- `fish-shell:share/completions/fsharpi.fish` -> `share/completions/fsharpi.fish`
+- `fish-shell:share/completions/ftp.fish` -> `share/completions/ftp.fish`
+- `fish-shell:share/completions/funced.fish` -> `share/completions/funced.fish`
+- `fish-shell:share/completions/funcsave.fish` -> `share/completions/funcsave.fish`
+- `fish-shell:share/completions/function.fish` -> `share/completions/function.fish`
+- `fish-shell:share/completions/functions.fish` -> `share/completions/functions.fish`
+- `fish-shell:share/completions/fuser.fish` -> `share/completions/fuser.fish`
+- `fish-shell:share/completions/fusermount.fish` -> `share/completions/fusermount.fish`
+- `fish-shell:share/completions/fzf.fish` -> `share/completions/fzf.fish`
+- `fish-shell:share/completions/g++.fish` -> `share/completions/g++.fish`
+- `fish-shell:share/completions/gacutil.fish` -> `share/completions/gacutil.fish`
+- `fish-shell:share/completions/gapplication.fish` -> `share/completions/gapplication.fish`
+- `fish-shell:share/completions/gcc.fish` -> `share/completions/gcc.fish`
+- `fish-shell:share/completions/gcloud.fish` -> `share/completions/gcloud.fish`
+- `fish-shell:share/completions/gdb.fish` -> `share/completions/gdb.fish`
+- `fish-shell:share/completions/gdbserver.fish` -> `share/completions/gdbserver.fish`
+- `fish-shell:share/completions/gdbus.fish` -> `share/completions/gdbus.fish`
+- `fish-shell:share/completions/gem.fish` -> `share/completions/gem.fish`
+- `fish-shell:share/completions/gendarme.fish` -> `share/completions/gendarme.fish`
+- `fish-shell:share/completions/gh.fish` -> `share/completions/gh.fish`
+- `fish-shell:share/completions/gimp.fish` -> `share/completions/gimp.fish`
+- `fish-shell:share/completions/gio.fish` -> `share/completions/gio.fish`
+- `fish-shell:share/completions/git-lfs.fish` -> `share/completions/git-lfs.fish`
+- `fish-shell:share/completions/git-sizer.fish` -> `share/completions/git-sizer.fish`
+- `fish-shell:share/completions/git-subtree.fish` -> `share/completions/git-subtree.fish`
+- `fish-shell:share/completions/git.fish` -> `share/completions/git.fish`
+- `fish-shell:share/completions/gitk.fish` -> `share/completions/gitk.fish`
+- `fish-shell:share/completions/glow.fish` -> `share/completions/glow.fish`
+- `fish-shell:share/completions/gnome-extensions.fish` -> `share/completions/gnome-extensions.fish`
+- `fish-shell:share/completions/go.fish` -> `share/completions/go.fish`
+- `fish-shell:share/completions/godoc.fish` -> `share/completions/godoc.fish`
+- `fish-shell:share/completions/gofmt.fish` -> `share/completions/gofmt.fish`
+- `fish-shell:share/completions/goimports.fish` -> `share/completions/goimports.fish`
+- `fish-shell:share/completions/gojq.fish` -> `share/completions/gojq.fish`
+- `fish-shell:share/completions/golint.fish` -> `share/completions/golint.fish`
+- `fish-shell:share/completions/gorename.fish` -> `share/completions/gorename.fish`
+- `fish-shell:share/completions/gpasswd.fish` -> `share/completions/gpasswd.fish`
+- `fish-shell:share/completions/gpg.fish` -> `share/completions/gpg.fish`
+- `fish-shell:share/completions/gpg1.fish` -> `share/completions/gpg1.fish`
+- `fish-shell:share/completions/gpg2.fish` -> `share/completions/gpg2.fish`
+- `fish-shell:share/completions/gphoto2.fish` -> `share/completions/gphoto2.fish`
+- `fish-shell:share/completions/gping.fish` -> `share/completions/gping.fish`
+- `fish-shell:share/completions/gprof.fish` -> `share/completions/gprof.fish`
+- `fish-shell:share/completions/gradle.fish` -> `share/completions/gradle.fish`
+- `fish-shell:share/completions/gradlew.fish` -> `share/completions/gradlew.fish`
+- `fish-shell:share/completions/grep.fish` -> `share/completions/grep.fish`
+- `fish-shell:share/completions/gresource.fish` -> `share/completions/gresource.fish`
+- `fish-shell:share/completions/groupadd.fish` -> `share/completions/groupadd.fish`
+- `fish-shell:share/completions/groupdel.fish` -> `share/completions/groupdel.fish`
+- `fish-shell:share/completions/groups.fish` -> `share/completions/groups.fish`
+- `fish-shell:share/completions/grub-file.fish` -> `share/completions/grub-file.fish`
+- `fish-shell:share/completions/grub-install.fish` -> `share/completions/grub-install.fish`
+- `fish-shell:share/completions/grub-mkrescue.fish` -> `share/completions/grub-mkrescue.fish`
+- `fish-shell:share/completions/grunt.fish` -> `share/completions/grunt.fish`
+- `fish-shell:share/completions/gsettings.fish` -> `share/completions/gsettings.fish`
+- `fish-shell:share/completions/gsutil.fish` -> `share/completions/gsutil.fish`
+- `fish-shell:share/completions/guild.fish` -> `share/completions/guild.fish`
+- `fish-shell:share/completions/guile.fish` -> `share/completions/guile.fish`
+- `fish-shell:share/completions/gunzip.fish` -> `share/completions/gunzip.fish`
+- `fish-shell:share/completions/gv.fish` -> `share/completions/gv.fish`
+- `fish-shell:share/completions/gvim.fish` -> `share/completions/gvim.fish`
+- `fish-shell:share/completions/gvimdiff.fish` -> `share/completions/gvimdiff.fish`
+- `fish-shell:share/completions/gw.fish` -> `share/completions/gw.fish`
+- `fish-shell:share/completions/gzip.fish` -> `share/completions/gzip.fish`
+- `fish-shell:share/completions/hashcat.fish` -> `share/completions/hashcat.fish`
+- `fish-shell:share/completions/hdiutil.fish` -> `share/completions/hdiutil.fish`
+- `fish-shell:share/completions/head.fish` -> `share/completions/head.fish`
+- `fish-shell:share/completions/helm.fish` -> `share/completions/helm.fish`
+- `fish-shell:share/completions/help.fish` -> `share/completions/help.fish`
+- `fish-shell:share/completions/heroku.fish` -> `share/completions/heroku.fish`
+- `fish-shell:share/completions/hexyl.fish` -> `share/completions/hexyl.fish`
+- `fish-shell:share/completions/hf.fish` -> `share/completions/hf.fish`
+- `fish-shell:share/completions/hg.fish` -> `share/completions/hg.fish`
+- `fish-shell:share/completions/hikari.fish` -> `share/completions/hikari.fish`
+- `fish-shell:share/completions/history.fish` -> `share/completions/history.fish`
+- `fish-shell:share/completions/hjson.fish` -> `share/completions/hjson.fish`
+- `fish-shell:share/completions/hledger.fish` -> `share/completions/hledger.fish`
+- `fish-shell:share/completions/homectl.fish` -> `share/completions/homectl.fish`
+- `fish-shell:share/completions/horcrux.fish` -> `share/completions/horcrux.fish`
+- `fish-shell:share/completions/hostnamectl.fish` -> `share/completions/hostnamectl.fish`
+- `fish-shell:share/completions/htop.fish` -> `share/completions/htop.fish`
+- `fish-shell:share/completions/hubble.fish` -> `share/completions/hubble.fish`
+- `fish-shell:share/completions/hugo.fish` -> `share/completions/hugo.fish`
+- `fish-shell:share/completions/hwinfo.fish` -> `share/completions/hwinfo.fish`
+- `fish-shell:share/completions/i3-msg.fish` -> `share/completions/i3-msg.fish`
+- `fish-shell:share/completions/ibmcloud.fish` -> `share/completions/ibmcloud.fish`
+- `fish-shell:share/completions/ibus.fish` -> `share/completions/ibus.fish`
+- `fish-shell:share/completions/icdiff.fish` -> `share/completions/icdiff.fish`
+- `fish-shell:share/completions/iconutil.fish` -> `share/completions/iconutil.fish`
+- `fish-shell:share/completions/iconv.fish` -> `share/completions/iconv.fish`
+- `fish-shell:share/completions/id.fish` -> `share/completions/id.fish`
+- `fish-shell:share/completions/identify.fish` -> `share/completions/identify.fish`
+- `fish-shell:share/completions/iex.fish` -> `share/completions/iex.fish`
+- `fish-shell:share/completions/if.fish` -> `share/completions/if.fish`
+- `fish-shell:share/completions/ifconfig.fish` -> `share/completions/ifconfig.fish`
+- `fish-shell:share/completions/ifdata.fish` -> `share/completions/ifdata.fish`
+- `fish-shell:share/completions/ifdown.fish` -> `share/completions/ifdown.fish`
+- `fish-shell:share/completions/iftop.fish` -> `share/completions/iftop.fish`
+- `fish-shell:share/completions/ifup.fish` -> `share/completions/ifup.fish`
+- `fish-shell:share/completions/ijq.fish` -> `share/completions/ijq.fish`
+- `fish-shell:share/completions/ikdasm.fish` -> `share/completions/ikdasm.fish`
+- `fish-shell:share/completions/ilasm.fish` -> `share/completions/ilasm.fish`
+- `fish-shell:share/completions/import.fish` -> `share/completions/import.fish`
+- `fish-shell:share/completions/imv.fish` -> `share/completions/imv.fish`
+- `fish-shell:share/completions/installer.fish` -> `share/completions/installer.fish`
+- `fish-shell:share/completions/invoke-rc.d.fish` -> `share/completions/invoke-rc.d.fish`
+- `fish-shell:share/completions/ip.fish` -> `share/completions/ip.fish`
+- `fish-shell:share/completions/ipset.fish` -> `share/completions/ipset.fish`
+- `fish-shell:share/completions/iptables.fish` -> `share/completions/iptables.fish`
+- `fish-shell:share/completions/irb.fish` -> `share/completions/irb.fish`
+- `fish-shell:share/completions/isatty.fish` -> `share/completions/isatty.fish`
+- `fish-shell:share/completions/istioctl.fish` -> `share/completions/istioctl.fish`
+- `fish-shell:share/completions/iw.fish` -> `share/completions/iw.fish`
+- `fish-shell:share/completions/iwctl.fish` -> `share/completions/iwctl.fish`
+- `fish-shell:share/completions/j.fish` -> `share/completions/j.fish`
+- `fish-shell:share/completions/java_home.fish` -> `share/completions/java_home.fish`
+- `fish-shell:share/completions/jbake.fish` -> `share/completions/jbake.fish`
+- `fish-shell:share/completions/jest.fish` -> `share/completions/jest.fish`
+- `fish-shell:share/completions/jhipster.fish` -> `share/completions/jhipster.fish`
+- `fish-shell:share/completions/jj.fish` -> `share/completions/jj.fish`
+- `fish-shell:share/completions/jnv.fish` -> `share/completions/jnv.fish`
+- `fish-shell:share/completions/jobs.fish` -> `share/completions/jobs.fish`
+- `fish-shell:share/completions/john.fish` -> `share/completions/john.fish`
+- `fish-shell:share/completions/journalctl.fish` -> `share/completions/journalctl.fish`
+- `fish-shell:share/completions/jq.fish` -> `share/completions/jq.fish`
+- `fish-shell:share/completions/julia.fish` -> `share/completions/julia.fish`
+- `fish-shell:share/completions/just.fish` -> `share/completions/just.fish`
+- `fish-shell:share/completions/jv.fish` -> `share/completions/jv.fish`
+- `fish-shell:share/completions/k3d.fish` -> `share/completions/k3d.fish`
+- `fish-shell:share/completions/k9s.fish` -> `share/completions/k9s.fish`
+- `fish-shell:share/completions/kak.fish` -> `share/completions/kak.fish`
+- `fish-shell:share/completions/kb.fish` -> `share/completions/kb.fish`
+- `fish-shell:share/completions/kcmshell5.fish` -> `share/completions/kcmshell5.fish`
+- `fish-shell:share/completions/kdeconnect-cli.fish` -> `share/completions/kdeconnect-cli.fish`
+- `fish-shell:share/completions/keepassxc-cli.fish` -> `share/completions/keepassxc-cli.fish`
+- `fish-shell:share/completions/keybase.fish` -> `share/completions/keybase.fish`
+- `fish-shell:share/completions/kill.fish` -> `share/completions/kill.fish`
+- `fish-shell:share/completions/killall.fish` -> `share/completions/killall.fish`
+- `fish-shell:share/completions/kind.fish` -> `share/completions/kind.fish`
+- `fish-shell:share/completions/kitchen.fish` -> `share/completions/kitchen.fish`
+- `fish-shell:share/completions/kldload.fish` -> `share/completions/kldload.fish`
+- `fish-shell:share/completions/kldunload.fish` -> `share/completions/kldunload.fish`
+- `fish-shell:share/completions/kmutil.fish` -> `share/completions/kmutil.fish`
+- `fish-shell:share/completions/konsole.fish` -> `share/completions/konsole.fish`
+- `fish-shell:share/completions/kops.fish` -> `share/completions/kops.fish`
+- `fish-shell:share/completions/krita.fish` -> `share/completions/krita.fish`
+- `fish-shell:share/completions/ksh.fish` -> `share/completions/ksh.fish`
+- `fish-shell:share/completions/kubebuilder.fish` -> `share/completions/kubebuilder.fish`
+- `fish-shell:share/completions/kubectl.fish` -> `share/completions/kubectl.fish`
+- `fish-shell:share/completions/kustomize.fish` -> `share/completions/kustomize.fish`
+- `fish-shell:share/completions/latex.fish` -> `share/completions/latex.fish`
+- `fish-shell:share/completions/latexmk.fish` -> `share/completions/latexmk.fish`
+- `fish-shell:share/completions/launchctl.fish` -> `share/completions/launchctl.fish`
+- `fish-shell:share/completions/lazygit.fish` -> `share/completions/lazygit.fish`
+- `fish-shell:share/completions/ldapsearch.fish` -> `share/completions/ldapsearch.fish`
+- `fish-shell:share/completions/lein.fish` -> `share/completions/lein.fish`
+- `fish-shell:share/completions/less.fish` -> `share/completions/less.fish`
+- `fish-shell:share/completions/light.fish` -> `share/completions/light.fish`
+- `fish-shell:share/completions/lightdm.fish` -> `share/completions/lightdm.fish`
+- `fish-shell:share/completions/llm.fish` -> `share/completions/llm.fish`
+- `fish-shell:share/completions/ln.fish` -> `share/completions/ln.fish`
+- `fish-shell:share/completions/loadkeys.fish` -> `share/completions/loadkeys.fish`
+- `fish-shell:share/completions/localectl.fish` -> `share/completions/localectl.fish`
+- `fish-shell:share/completions/locate.fish` -> `share/completions/locate.fish`
+- `fish-shell:share/completions/loginctl.fish` -> `share/completions/loginctl.fish`
+- `fish-shell:share/completions/logkeys.fish` -> `share/completions/logkeys.fish`
+- `fish-shell:share/completions/losetup.fish` -> `share/completions/losetup.fish`
+- `fish-shell:share/completions/lp.fish` -> `share/completions/lp.fish`
+- `fish-shell:share/completions/lpadmin.fish` -> `share/completions/lpadmin.fish`
+- `fish-shell:share/completions/lpinfo.fish` -> `share/completions/lpinfo.fish`
+- `fish-shell:share/completions/lpmove.fish` -> `share/completions/lpmove.fish`
+- `fish-shell:share/completions/lpoptions.fish` -> `share/completions/lpoptions.fish`
+- `fish-shell:share/completions/lppasswd.fish` -> `share/completions/lppasswd.fish`
+- `fish-shell:share/completions/lpq.fish` -> `share/completions/lpq.fish`
+- `fish-shell:share/completions/lpr.fish` -> `share/completions/lpr.fish`
+- `fish-shell:share/completions/lprm.fish` -> `share/completions/lprm.fish`
+- `fish-shell:share/completions/lpstat.fish` -> `share/completions/lpstat.fish`
+- `fish-shell:share/completions/ls.fish` -> `share/completions/ls.fish`
+- `fish-shell:share/completions/lsb_release.fish` -> `share/completions/lsb_release.fish`
+- `fish-shell:share/completions/lsblk.fish` -> `share/completions/lsblk.fish`
+- `fish-shell:share/completions/lscpu.fish` -> `share/completions/lscpu.fish`
+- `fish-shell:share/completions/lsof.fish` -> `share/completions/lsof.fish`
+- `fish-shell:share/completions/lsusb.fish` -> `share/completions/lsusb.fish`
+- `fish-shell:share/completions/lua.fish` -> `share/completions/lua.fish`
+- `fish-shell:share/completions/lualatex.fish` -> `share/completions/lualatex.fish`
+- `fish-shell:share/completions/lunchy.fish` -> `share/completions/lunchy.fish`
+- `fish-shell:share/completions/lxc.fish` -> `share/completions/lxc.fish`
+- `fish-shell:share/completions/lxpanel.fish` -> `share/completions/lxpanel.fish`
+- `fish-shell:share/completions/lz4.fish` -> `share/completions/lz4.fish`
+- `fish-shell:share/completions/lz4c.fish` -> `share/completions/lz4c.fish`
+- `fish-shell:share/completions/lz4cat.fish` -> `share/completions/lz4cat.fish`
+- `fish-shell:share/completions/m4.fish` -> `share/completions/m4.fish`
+- `fish-shell:share/completions/machinectl.fish` -> `share/completions/machinectl.fish`
+- `fish-shell:share/completions/magento.fish` -> `share/completions/magento.fish`
+- `fish-shell:share/completions/magick.fish` -> `share/completions/magick.fish`
+- `fish-shell:share/completions/make.fish` -> `share/completions/make.fish`
+- `fish-shell:share/completions/makedepend.fish` -> `share/completions/makedepend.fish`
+- `fish-shell:share/completions/makensis.fish` -> `share/completions/makensis.fish`
+- `fish-shell:share/completions/makepkg.fish` -> `share/completions/makepkg.fish`
+- `fish-shell:share/completions/man.fish` -> `share/completions/man.fish`
+- `fish-shell:share/completions/mariner.fish` -> `share/completions/mariner.fish`
+- `fish-shell:share/completions/math.fish` -> `share/completions/math.fish`
+- `fish-shell:share/completions/matlab.fish` -> `share/completions/matlab.fish`
+- `fish-shell:share/completions/mc.fish` -> `share/completions/mc.fish`
+- `fish-shell:share/completions/md-to-clip.fish` -> `share/completions/md-to-clip.fish`
+- `fish-shell:share/completions/md5sum.fish` -> `share/completions/md5sum.fish`
+- `fish-shell:share/completions/mdadm.fish` -> `share/completions/mdadm.fish`
+- `fish-shell:share/completions/mdbook.fish` -> `share/completions/mdbook.fish`
+- `fish-shell:share/completions/mddiagnose.fish` -> `share/completions/mddiagnose.fish`
+- `fish-shell:share/completions/mdfind.fish` -> `share/completions/mdfind.fish`
+- `fish-shell:share/completions/mdimport.fish` -> `share/completions/mdimport.fish`
+- `fish-shell:share/completions/mdls.fish` -> `share/completions/mdls.fish`
+- `fish-shell:share/completions/mdutil.fish` -> `share/completions/mdutil.fish`
+- `fish-shell:share/completions/meson.fish` -> `share/completions/meson.fish`
+- `fish-shell:share/completions/micro.fish` -> `share/completions/micro.fish`
+- `fish-shell:share/completions/minikube.fish` -> `share/completions/minikube.fish`
+- `fish-shell:share/completions/mise.fish` -> `share/completions/mise.fish`
+- `fish-shell:share/completions/mix.fish` -> `share/completions/mix.fish`
+- `fish-shell:share/completions/mkbundle.fish` -> `share/completions/mkbundle.fish`
+- `fish-shell:share/completions/mkdir.fish` -> `share/completions/mkdir.fish`
+- `fish-shell:share/completions/mkdocs.fish` -> `share/completions/mkdocs.fish`
+- `fish-shell:share/completions/mkdosfs.fish` -> `share/completions/mkdosfs.fish`
+- `fish-shell:share/completions/mkfs.fat.fish` -> `share/completions/mkfs.fat.fish`
+- `fish-shell:share/completions/mkfs.vfat.fish` -> `share/completions/mkfs.vfat.fish`
+- `fish-shell:share/completions/mkinitcpio.fish` -> `share/completions/mkinitcpio.fish`
+- `fish-shell:share/completions/mkpasswd.fish` -> `share/completions/mkpasswd.fish`
+- `fish-shell:share/completions/mksquashfs.fish` -> `share/completions/mksquashfs.fish`
+- `fish-shell:share/completions/mktemp.fish` -> `share/completions/mktemp.fish`
+- `fish-shell:share/completions/mkvextract.fish` -> `share/completions/mkvextract.fish`
+- `fish-shell:share/completions/mocha.fish` -> `share/completions/mocha.fish`
+- `fish-shell:share/completions/mocp.fish` -> `share/completions/mocp.fish`
+- `fish-shell:share/completions/modinfo.fish` -> `share/completions/modinfo.fish`
+- `fish-shell:share/completions/modprobe.fish` -> `share/completions/modprobe.fish`
+- `fish-shell:share/completions/mogrify.fish` -> `share/completions/mogrify.fish`
+- `fish-shell:share/completions/mono.fish` -> `share/completions/mono.fish`
+- `fish-shell:share/completions/monodis.fish` -> `share/completions/monodis.fish`
+- `fish-shell:share/completions/monop.fish` -> `share/completions/monop.fish`
+- `fish-shell:share/completions/montage.fish` -> `share/completions/montage.fish`
+- `fish-shell:share/completions/mosh.fish` -> `share/completions/mosh.fish`
+- `fish-shell:share/completions/moss.fish` -> `share/completions/moss.fish`
+- `fish-shell:share/completions/mount.fish` -> `share/completions/mount.fish`
+- `fish-shell:share/completions/mpc.fish` -> `share/completions/mpc.fish`
+- `fish-shell:share/completions/mplayer.fish` -> `share/completions/mplayer.fish`
+- `fish-shell:share/completions/mpv.fish` -> `share/completions/mpv.fish`
+- `fish-shell:share/completions/msfconsole.fish` -> `share/completions/msfconsole.fish`
+- `fish-shell:share/completions/msfdb.fish` -> `share/completions/msfdb.fish`
+- `fish-shell:share/completions/msfvenom.fish` -> `share/completions/msfvenom.fish`
+- `fish-shell:share/completions/msgfmt.fish` -> `share/completions/msgfmt.fish`
+- `fish-shell:share/completions/mtr.fish` -> `share/completions/mtr.fish`
+- `fish-shell:share/completions/mupdf.fish` -> `share/completions/mupdf.fish`
+- `fish-shell:share/completions/mutt.fish` -> `share/completions/mutt.fish`
+- `fish-shell:share/completions/mv.fish` -> `share/completions/mv.fish`
+- `fish-shell:share/completions/mvn.fish` -> `share/completions/mvn.fish`
+- `fish-shell:share/completions/mycli.fish` -> `share/completions/mycli.fish`
+- `fish-shell:share/completions/mysql.fish` -> `share/completions/mysql.fish`
+- `fish-shell:share/completions/mysqldump.fish` -> `share/completions/mysqldump.fish`
+- `fish-shell:share/completions/namei.fish` -> `share/completions/namei.fish`
+- `fish-shell:share/completions/native2ascii.fish` -> `share/completions/native2ascii.fish`
+- `fish-shell:share/completions/navi.fish` -> `share/completions/navi.fish`
+- `fish-shell:share/completions/nc.fish` -> `share/completions/nc.fish`
+- `fish-shell:share/completions/nc.openbsd.fish` -> `share/completions/nc.openbsd.fish`
+- `fish-shell:share/completions/nc.traditional.fish` -> `share/completions/nc.traditional.fish`
+- `fish-shell:share/completions/ncat.fish` -> `share/completions/ncat.fish`
+- `fish-shell:share/completions/ncdu.fish` -> `share/completions/ncdu.fish`
+- `fish-shell:share/completions/netcat.fish` -> `share/completions/netcat.fish`
+- `fish-shell:share/completions/netctl-auto.fish` -> `share/completions/netctl-auto.fish`
+- `fish-shell:share/completions/netctl.fish` -> `share/completions/netctl.fish`
+- `fish-shell:share/completions/nethack.fish` -> `share/completions/nethack.fish`
+- `fish-shell:share/completions/networkctl.fish` -> `share/completions/networkctl.fish`
+- `fish-shell:share/completions/networksetup.fish` -> `share/completions/networksetup.fish`
+- `fish-shell:share/completions/nextd.fish` -> `share/completions/nextd.fish`
+- `fish-shell:share/completions/ng.fish` -> `share/completions/ng.fish`
+- `fish-shell:share/completions/ngrok.fish` -> `share/completions/ngrok.fish`
+- `fish-shell:share/completions/nice.fish` -> `share/completions/nice.fish`
+- `fish-shell:share/completions/ninja.fish` -> `share/completions/ninja.fish`
+- `fish-shell:share/completions/niri.fish` -> `share/completions/niri.fish`
+- `fish-shell:share/completions/nl.fish` -> `share/completions/nl.fish`
+- `fish-shell:share/completions/nm.fish` -> `share/completions/nm.fish`
+- `fish-shell:share/completions/nmap.fish` -> `share/completions/nmap.fish`
+- `fish-shell:share/completions/nmcli.fish` -> `share/completions/nmcli.fish`
+- `fish-shell:share/completions/node.fish` -> `share/completions/node.fish`
+- `fish-shell:share/completions/nodeenv.fish` -> `share/completions/nodeenv.fish`
+- `fish-shell:share/completions/not.fish` -> `share/completions/not.fish`
+- `fish-shell:share/completions/notify-send.fish` -> `share/completions/notify-send.fish`
+- `fish-shell:share/completions/npm.fish` -> `share/completions/npm.fish`
+- `fish-shell:share/completions/nu.fish` -> `share/completions/nu.fish`
+- `fish-shell:share/completions/nvim.fish` -> `share/completions/nvim.fish`
+- `fish-shell:share/completions/nvme.fish` -> `share/completions/nvme.fish`
+- `fish-shell:share/completions/nvram.fish` -> `share/completions/nvram.fish`
+- `fish-shell:share/completions/objdump.fish` -> `share/completions/objdump.fish`
+- `fish-shell:share/completions/obnam.fish` -> `share/completions/obnam.fish`
+- `fish-shell:share/completions/oc.fish` -> `share/completions/oc.fish`
+- `fish-shell:share/completions/octave.fish` -> `share/completions/octave.fish`
+- `fish-shell:share/completions/od.fish` -> `share/completions/od.fish`
+- `fish-shell:share/completions/oggenc.fish` -> `share/completions/oggenc.fish`
+- `fish-shell:share/completions/oksh.fish` -> `share/completions/oksh.fish`
+- `fish-shell:share/completions/okular.fish` -> `share/completions/okular.fish`
+- `fish-shell:share/completions/ollama.fish` -> `share/completions/ollama.fish`
+- `fish-shell:share/completions/omega.fish` -> `share/completions/omega.fish`
+- `fish-shell:share/completions/op.fish` -> `share/completions/op.fish`
+- `fish-shell:share/completions/opam.fish` -> `share/completions/opam.fish`
+- `fish-shell:share/completions/open.fish` -> `share/completions/open.fish`
+- `fish-shell:share/completions/openocd.fish` -> `share/completions/openocd.fish`
+- `fish-shell:share/completions/openssl.fish` -> `share/completions/openssl.fish`
+- `fish-shell:share/completions/opkg.fish` -> `share/completions/opkg.fish`
+- `fish-shell:share/completions/optimus-manager.fish` -> `share/completions/optimus-manager.fish`
+- `fish-shell:share/completions/optipng.fish` -> `share/completions/optipng.fish`
+- `fish-shell:share/completions/or.fish` -> `share/completions/or.fish`
+- `fish-shell:share/completions/osascript.fish` -> `share/completions/osascript.fish`
+- `fish-shell:share/completions/otool.fish` -> `share/completions/otool.fish`
+- `fish-shell:share/completions/ouch.fish` -> `share/completions/ouch.fish`
+- `fish-shell:share/completions/p4.fish` -> `share/completions/p4.fish`
+- `fish-shell:share/completions/pabcnetcclear.fish` -> `share/completions/pabcnetcclear.fish`
+- `fish-shell:share/completions/pacaur.fish` -> `share/completions/pacaur.fish`
+- `fish-shell:share/completions/pacman-color.fish` -> `share/completions/pacman-color.fish`
+- `fish-shell:share/completions/pacman-key.fish` -> `share/completions/pacman-key.fish`
+- `fish-shell:share/completions/pacman.fish` -> `share/completions/pacman.fish`
+- `fish-shell:share/completions/pacmatic.fish` -> `share/completions/pacmatic.fish`
+- `fish-shell:share/completions/pacmd.fish` -> `share/completions/pacmd.fish`
+- `fish-shell:share/completions/pactl.fish` -> `share/completions/pactl.fish`
+- `fish-shell:share/completions/pactree.fish` -> `share/completions/pactree.fish`
+- `fish-shell:share/completions/pandoc.fish` -> `share/completions/pandoc.fish`
+- `fish-shell:share/completions/passwd.fish` -> `share/completions/passwd.fish`
+- `fish-shell:share/completions/patch.fish` -> `share/completions/patch.fish`
+- `fish-shell:share/completions/path.fish` -> `share/completions/path.fish`
+- `fish-shell:share/completions/patool.fish` -> `share/completions/patool.fish`
+- `fish-shell:share/completions/pbget.fish` -> `share/completions/pbget.fish`
+- `fish-shell:share/completions/pbpaste.fish` -> `share/completions/pbpaste.fish`
+- `fish-shell:share/completions/pdfelatex.fish` -> `share/completions/pdfelatex.fish`
+- `fish-shell:share/completions/pdfetex.fish` -> `share/completions/pdfetex.fish`
+- `fish-shell:share/completions/pdflatex.fish` -> `share/completions/pdflatex.fish`
+- `fish-shell:share/completions/pdftex.fish` -> `share/completions/pdftex.fish`
+- `fish-shell:share/completions/pdftotext.fish` -> `share/completions/pdftotext.fish`
+- `fish-shell:share/completions/perl.fish` -> `share/completions/perl.fish`
+- `fish-shell:share/completions/pfctl.fish` -> `share/completions/pfctl.fish`
+- `fish-shell:share/completions/pftp.fish` -> `share/completions/pftp.fish`
+- `fish-shell:share/completions/pg_dump.fish` -> `share/completions/pg_dump.fish`
+- `fish-shell:share/completions/pg_dumpall.fish` -> `share/completions/pg_dumpall.fish`
+- `fish-shell:share/completions/pg_restore.fish` -> `share/completions/pg_restore.fish`
+- `fish-shell:share/completions/pgrep.fish` -> `share/completions/pgrep.fish`
+- `fish-shell:share/completions/phpunit.fish` -> `share/completions/phpunit.fish`
+- `fish-shell:share/completions/pidof.fish` -> `share/completions/pidof.fish`
+- `fish-shell:share/completions/pine.fish` -> `share/completions/pine.fish`
+- `fish-shell:share/completions/ping.fish` -> `share/completions/ping.fish`
+- `fish-shell:share/completions/pinky.fish` -> `share/completions/pinky.fish`
+- `fish-shell:share/completions/pip.fish` -> `share/completions/pip.fish`
+- `fish-shell:share/completions/pip2.fish` -> `share/completions/pip2.fish`
+- `fish-shell:share/completions/pip3.fish` -> `share/completions/pip3.fish`
+- `fish-shell:share/completions/pipenv.fish` -> `share/completions/pipenv.fish`
+- `fish-shell:share/completions/pix.fish` -> `share/completions/pix.fish`
+- `fish-shell:share/completions/pkg-config.fish` -> `share/completions/pkg-config.fish`
+- `fish-shell:share/completions/pkg.fish` -> `share/completions/pkg.fish`
+- `fish-shell:share/completions/pkg_add.fish` -> `share/completions/pkg_add.fish`
+- `fish-shell:share/completions/pkg_delete.fish` -> `share/completions/pkg_delete.fish`
+- `fish-shell:share/completions/pkg_info.fish` -> `share/completions/pkg_info.fish`
+- `fish-shell:share/completions/pkgadd.fish` -> `share/completions/pkgadd.fish`
+- `fish-shell:share/completions/pkgconf.fish` -> `share/completions/pkgconf.fish`
+- `fish-shell:share/completions/pkgfile.fish` -> `share/completions/pkgfile.fish`
+- `fish-shell:share/completions/pkginfo.fish` -> `share/completions/pkginfo.fish`
+- `fish-shell:share/completions/pkgmk.fish` -> `share/completions/pkgmk.fish`
+- `fish-shell:share/completions/pkgrm.fish` -> `share/completions/pkgrm.fish`
+- `fish-shell:share/completions/pkgutil.fish` -> `share/completions/pkgutil.fish`
+- `fish-shell:share/completions/pkill.fish` -> `share/completions/pkill.fish`
+- `fish-shell:share/completions/plutil.fish` -> `share/completions/plutil.fish`
+- `fish-shell:share/completions/pmset.fish` -> `share/completions/pmset.fish`
+- `fish-shell:share/completions/pnpm.fish` -> `share/completions/pnpm.fish`
+- `fish-shell:share/completions/podman.fish` -> `share/completions/podman.fish`
+- `fish-shell:share/completions/poff.fish` -> `share/completions/poff.fish`
+- `fish-shell:share/completions/pon.fish` -> `share/completions/pon.fish`
+- `fish-shell:share/completions/port.fish` -> `share/completions/port.fish`
+- `fish-shell:share/completions/portmaster.fish` -> `share/completions/portmaster.fish`
+- `fish-shell:share/completions/ports.fish` -> `share/completions/ports.fish`
+- `fish-shell:share/completions/poweroff.fish` -> `share/completions/poweroff.fish`
+- `fish-shell:share/completions/powerpill.fish` -> `share/completions/powerpill.fish`
+- `fish-shell:share/completions/powershell.fish` -> `share/completions/powershell.fish`
+- `fish-shell:share/completions/pre-commit.fish` -> `share/completions/pre-commit.fish`
+- `fish-shell:share/completions/prek.fish` -> `share/completions/prek.fish`
+- `fish-shell:share/completions/prevd.fish` -> `share/completions/prevd.fish`
+- `fish-shell:share/completions/prime-run.fish` -> `share/completions/prime-run.fish`
+- `fish-shell:share/completions/profiles.fish` -> `share/completions/profiles.fish`
+- `fish-shell:share/completions/protontricks-launch.fish` -> `share/completions/protontricks-launch.fish`
+- `fish-shell:share/completions/protontricks.fish` -> `share/completions/protontricks.fish`
+- `fish-shell:share/completions/proxychains.fish` -> `share/completions/proxychains.fish`
+- `fish-shell:share/completions/prt-get.fish` -> `share/completions/prt-get.fish`
+- `fish-shell:share/completions/ps.fish` -> `share/completions/ps.fish`
+- `fish-shell:share/completions/ps2pdf.fish` -> `share/completions/ps2pdf.fish`
+- `fish-shell:share/completions/ps2pdf12.fish` -> `share/completions/ps2pdf12.fish`
+- `fish-shell:share/completions/ps2pdf13.fish` -> `share/completions/ps2pdf13.fish`
+- `fish-shell:share/completions/ps2pdf14.fish` -> `share/completions/ps2pdf14.fish`
+- `fish-shell:share/completions/ps2pdfwr.fish` -> `share/completions/ps2pdfwr.fish`
+- `fish-shell:share/completions/psql.fish` -> `share/completions/psql.fish`
+- `fish-shell:share/completions/pstack.fish` -> `share/completions/pstack.fish`
+- `fish-shell:share/completions/pstree.fish` -> `share/completions/pstree.fish`
+- `fish-shell:share/completions/psub.fish` -> `share/completions/psub.fish`
+- `fish-shell:share/completions/pulumi.fish` -> `share/completions/pulumi.fish`
+- `fish-shell:share/completions/pushd.fish` -> `share/completions/pushd.fish`
+- `fish-shell:share/completions/pv.fish` -> `share/completions/pv.fish`
+- `fish-shell:share/completions/pwd.fish` -> `share/completions/pwd.fish`
+- `fish-shell:share/completions/pwn.fish` -> `share/completions/pwn.fish`
+- `fish-shell:share/completions/pydf.fish` -> `share/completions/pydf.fish`
+- `fish-shell:share/completions/pyenv.fish` -> `share/completions/pyenv.fish`
+- `fish-shell:share/completions/pygmentize.fish` -> `share/completions/pygmentize.fish`
+- `fish-shell:share/completions/python.fish` -> `share/completions/python.fish`
+- `fish-shell:share/completions/python2.fish` -> `share/completions/python2.fish`
+- `fish-shell:share/completions/python3.fish` -> `share/completions/python3.fish`
+- `fish-shell:share/completions/pzstd.fish` -> `share/completions/pzstd.fish`
+- `fish-shell:share/completions/qdbus.fish` -> `share/completions/qdbus.fish`
+- `fish-shell:share/completions/qjs.fish` -> `share/completions/qjs.fish`
+- `fish-shell:share/completions/qjsc.fish` -> `share/completions/qjsc.fish`
+- `fish-shell:share/completions/qmk.fish` -> `share/completions/qmk.fish`
+- `fish-shell:share/completions/qshell.fish` -> `share/completions/qshell.fish`
+- `fish-shell:share/completions/qubes-gpg-client.fish` -> `share/completions/qubes-gpg-client.fish`
+- `fish-shell:share/completions/quilt.fish` -> `share/completions/quilt.fish`
+- `fish-shell:share/completions/rakudo.fish` -> `share/completions/rakudo.fish`
+- `fish-shell:share/completions/random.fish` -> `share/completions/random.fish`
+- `fish-shell:share/completions/ranger.fish` -> `share/completions/ranger.fish`
+- `fish-shell:share/completions/rbenv.fish` -> `share/completions/rbenv.fish`
+- `fish-shell:share/completions/rc-service.fish` -> `share/completions/rc-service.fish`
+- `fish-shell:share/completions/rc-status.fish` -> `share/completions/rc-status.fish`
+- `fish-shell:share/completions/rc-update.fish` -> `share/completions/rc-update.fish`
+- `fish-shell:share/completions/rc.fish` -> `share/completions/rc.fish`
+- `fish-shell:share/completions/rcctl.fish` -> `share/completions/rcctl.fish`
+- `fish-shell:share/completions/rclone.fish` -> `share/completions/rclone.fish`
+- `fish-shell:share/completions/read.fish` -> `share/completions/read.fish`
+- `fish-shell:share/completions/readelf.fish` -> `share/completions/readelf.fish`
+- `fish-shell:share/completions/readlink.fish` -> `share/completions/readlink.fish`
+- `fish-shell:share/completions/realpath.fish` -> `share/completions/realpath.fish`
+- `fish-shell:share/completions/reflector.fish` -> `share/completions/reflector.fish`
+- `fish-shell:share/completions/reg.fish` -> `share/completions/reg.fish`
+- `fish-shell:share/completions/reject.fish` -> `share/completions/reject.fish`
+- `fish-shell:share/completions/rejmerge.fish` -> `share/completions/rejmerge.fish`
+- `fish-shell:share/completions/rename.fish` -> `share/completions/rename.fish`
+- `fish-shell:share/completions/renice.fish` -> `share/completions/renice.fish`
+- `fish-shell:share/completions/resolvectl.fish` -> `share/completions/resolvectl.fish`
+- `fish-shell:share/completions/return.fish` -> `share/completions/return.fish`
+- `fish-shell:share/completions/reuse.fish` -> `share/completions/reuse.fish`
+- `fish-shell:share/completions/rex.fish` -> `share/completions/rex.fish`
+- `fish-shell:share/completions/rfkill.fish` -> `share/completions/rfkill.fish`
+- `fish-shell:share/completions/rgrep.fish` -> `share/completions/rgrep.fish`
+- `fish-shell:share/completions/rm.fish` -> `share/completions/rm.fish`
+- `fish-shell:share/completions/rmdir.fish` -> `share/completions/rmdir.fish`
+- `fish-shell:share/completions/rmmod.fish` -> `share/completions/rmmod.fish`
+- `fish-shell:share/completions/root.fish` -> `share/completions/root.fish`
+- `fish-shell:share/completions/roswell.fish` -> `share/completions/roswell.fish`
+- `fish-shell:share/completions/rpm-ostree.fish` -> `share/completions/rpm-ostree.fish`
+- `fish-shell:share/completions/rpm.fish` -> `share/completions/rpm.fish`
+- `fish-shell:share/completions/rst2html.fish` -> `share/completions/rst2html.fish`
+- `fish-shell:share/completions/rst2html4.fish` -> `share/completions/rst2html4.fish`
+- `fish-shell:share/completions/rst2html5.fish` -> `share/completions/rst2html5.fish`
+- `fish-shell:share/completions/rst2latex.fish` -> `share/completions/rst2latex.fish`
+- `fish-shell:share/completions/rst2man.fish` -> `share/completions/rst2man.fish`
+- `fish-shell:share/completions/rst2odt.fish` -> `share/completions/rst2odt.fish`
+- `fish-shell:share/completions/rst2pseudoxml.fish` -> `share/completions/rst2pseudoxml.fish`
+- `fish-shell:share/completions/rst2s5.fish` -> `share/completions/rst2s5.fish`
+- `fish-shell:share/completions/rst2xetex.fish` -> `share/completions/rst2xetex.fish`
+- `fish-shell:share/completions/rst2xml.fish` -> `share/completions/rst2xml.fish`
+- `fish-shell:share/completions/rstpep2html.fish` -> `share/completions/rstpep2html.fish`
+- `fish-shell:share/completions/rsync.fish` -> `share/completions/rsync.fish`
+- `fish-shell:share/completions/ruby-build.fish` -> `share/completions/ruby-build.fish`
+- `fish-shell:share/completions/ruby.fish` -> `share/completions/ruby.fish`
+- `fish-shell:share/completions/ruff.fish` -> `share/completions/ruff.fish`
+- `fish-shell:share/completions/rumdl.fish` -> `share/completions/rumdl.fish`
+- `fish-shell:share/completions/run0.fish` -> `share/completions/run0.fish`
+- `fish-shell:share/completions/rustc.fish` -> `share/completions/rustc.fish`
+- `fish-shell:share/completions/rustup.fish` -> `share/completions/rustup.fish`
+- `fish-shell:share/completions/s3cmd.fish` -> `share/completions/s3cmd.fish`
+- `fish-shell:share/completions/sad.fish` -> `share/completions/sad.fish`
+- `fish-shell:share/completions/sass-convert.fish` -> `share/completions/sass-convert.fish`
+- `fish-shell:share/completions/sass.fish` -> `share/completions/sass.fish`
+- `fish-shell:share/completions/sbcl.fish` -> `share/completions/sbcl.fish`
+- `fish-shell:share/completions/sbt.fish` -> `share/completions/sbt.fish`
+- `fish-shell:share/completions/scanimage.fish` -> `share/completions/scanimage.fish`
+- `fish-shell:share/completions/schtasks.fish` -> `share/completions/schtasks.fish`
+- `fish-shell:share/completions/scons.fish` -> `share/completions/scons.fish`
+- `fish-shell:share/completions/scp.fish` -> `share/completions/scp.fish`
+- `fish-shell:share/completions/screen.fish` -> `share/completions/screen.fish`
+- `fish-shell:share/completions/screencapture.fish` -> `share/completions/screencapture.fish`
+- `fish-shell:share/completions/scrot.fish` -> `share/completions/scrot.fish`
+- `fish-shell:share/completions/scrypt.fish` -> `share/completions/scrypt.fish`
+- `fish-shell:share/completions/scss.fish` -> `share/completions/scss.fish`
+- `fish-shell:share/completions/scutil.fish` -> `share/completions/scutil.fish`
+- `fish-shell:share/completions/searchsploit.fish` -> `share/completions/searchsploit.fish`
+- `fish-shell:share/completions/security.fish` -> `share/completions/security.fish`
+- `fish-shell:share/completions/sed.fish` -> `share/completions/sed.fish`
+- `fish-shell:share/completions/seq.fish` -> `share/completions/seq.fish`
+- `fish-shell:share/completions/serve.fish` -> `share/completions/serve.fish`
+- `fish-shell:share/completions/service.fish` -> `share/completions/service.fish`
+- `fish-shell:share/completions/set.fish` -> `share/completions/set.fish`
+- `fish-shell:share/completions/set_color.fish` -> `share/completions/set_color.fish`
+- `fish-shell:share/completions/setfacl.fish` -> `share/completions/setfacl.fish`
+- `fish-shell:share/completions/setsid.fish` -> `share/completions/setsid.fish`
+- `fish-shell:share/completions/setx.fish` -> `share/completions/setx.fish`
+- `fish-shell:share/completions/setxkbmap.fish` -> `share/completions/setxkbmap.fish`
+- `fish-shell:share/completions/sfdx.fish` -> `share/completions/sfdx.fish`
+- `fish-shell:share/completions/sftp.fish` -> `share/completions/sftp.fish`
+- `fish-shell:share/completions/sha1sum.fish` -> `share/completions/sha1sum.fish`
+- `fish-shell:share/completions/sha224sum.fish` -> `share/completions/sha224sum.fish`
+- `fish-shell:share/completions/sha256sum.fish` -> `share/completions/sha256sum.fish`
+- `fish-shell:share/completions/sha384sum.fish` -> `share/completions/sha384sum.fish`
+- `fish-shell:share/completions/sha512sum.fish` -> `share/completions/sha512sum.fish`
+- `fish-shell:share/completions/shortcuts.fish` -> `share/completions/shortcuts.fish`
+- `fish-shell:share/completions/signify.fish` -> `share/completions/signify.fish`
+- `fish-shell:share/completions/sips.fish` -> `share/completions/sips.fish`
+- `fish-shell:share/completions/skaffold.fish` -> `share/completions/skaffold.fish`
+- `fish-shell:share/completions/smerge.fish` -> `share/completions/smerge.fish`
+- `fish-shell:share/completions/snap.fish` -> `share/completions/snap.fish`
+- `fish-shell:share/completions/softwareupdate.fish` -> `share/completions/softwareupdate.fish`
+- `fish-shell:share/completions/sops.fish` -> `share/completions/sops.fish`
+- `fish-shell:share/completions/sort.fish` -> `share/completions/sort.fish`
+- `fish-shell:share/completions/source.fish` -> `share/completions/source.fish`
+- `fish-shell:share/completions/spago.fish` -> `share/completions/spago.fish`
+- `fish-shell:share/completions/spctl.fish` -> `share/completions/spctl.fish`
+- `fish-shell:share/completions/speedtest-cli.fish` -> `share/completions/speedtest-cli.fish`
+- `fish-shell:share/completions/speedtest.fish` -> `share/completions/speedtest.fish`
+- `fish-shell:share/completions/sphinx-apidoc.fish` -> `share/completions/sphinx-apidoc.fish`
+- `fish-shell:share/completions/sphinx-autogen.fish` -> `share/completions/sphinx-autogen.fish`
+- `fish-shell:share/completions/sphinx-build.fish` -> `share/completions/sphinx-build.fish`
+- `fish-shell:share/completions/sphinx-quickstart.fish` -> `share/completions/sphinx-quickstart.fish`
+- `fish-shell:share/completions/sqlsharp.fish` -> `share/completions/sqlsharp.fish`
+- `fish-shell:share/completions/src.fish` -> `share/completions/src.fish`
+- `fish-shell:share/completions/ssh-copy-id.fish` -> `share/completions/ssh-copy-id.fish`
+- `fish-shell:share/completions/ssh-keygen.fish` -> `share/completions/ssh-keygen.fish`
+- `fish-shell:share/completions/ssh.fish` -> `share/completions/ssh.fish`
+- `fish-shell:share/completions/sshfs.fish` -> `share/completions/sshfs.fish`
+- `fish-shell:share/completions/stack.fish` -> `share/completions/stack.fish`
+- `fish-shell:share/completions/stackit.fish` -> `share/completions/stackit.fish`
+- `fish-shell:share/completions/starship.fish` -> `share/completions/starship.fish`
+- `fish-shell:share/completions/stat.fish` -> `share/completions/stat.fish`
+- `fish-shell:share/completions/status.fish` -> `share/completions/status.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/completions/stow.fish` -> `share/completions/stow.fish`
+- `fish-shell:share/completions/strace.fish` -> `share/completions/strace.fish`
+- `fish-shell:share/completions/stream.fish` -> `share/completions/stream.fish`
+- `fish-shell:share/completions/string.fish` -> `share/completions/string.fish`
+- `fish-shell:share/completions/su.fish` -> `share/completions/su.fish`
+- `fish-shell:share/completions/subfinder.fish` -> `share/completions/subfinder.fish`
+- `fish-shell:share/completions/subl.fish` -> `share/completions/subl.fish`
+- `fish-shell:share/completions/sudo-rs.fish` -> `share/completions/sudo-rs.fish`
+- `fish-shell:share/completions/sudo.fish` -> `share/completions/sudo.fish`
+- `fish-shell:share/completions/sv.fish` -> `share/completions/sv.fish`
+- `fish-shell:share/completions/svn.fish` -> `share/completions/svn.fish`
+- `fish-shell:share/completions/sylpheed.fish` -> `share/completions/sylpheed.fish`
+- `fish-shell:share/completions/synclient.fish` -> `share/completions/synclient.fish`
+- `fish-shell:share/completions/sysadminctl.fish` -> `share/completions/sysadminctl.fish`
+- `fish-shell:share/completions/sysbench.fish` -> `share/completions/sysbench.fish`
+- `fish-shell:share/completions/sysctl.fish` -> `share/completions/sysctl.fish`
+- `fish-shell:share/completions/system_profiler.fish` -> `share/completions/system_profiler.fish`
+- `fish-shell:share/completions/systemctl.fish` -> `share/completions/systemctl.fish`
+- `fish-shell:share/completions/systemd-analyze.fish` -> `share/completions/systemd-analyze.fish`
+- `fish-shell:share/completions/systemd-cryptenroll.fish` -> `share/completions/systemd-cryptenroll.fish`
+- `fish-shell:share/completions/systemd-nspawn.fish` -> `share/completions/systemd-nspawn.fish`
+- `fish-shell:share/completions/systemsetup.fish` -> `share/completions/systemsetup.fish`
+- `fish-shell:share/completions/t-rec.fish` -> `share/completions/t-rec.fish`
+- `fish-shell:share/completions/tail.fish` -> `share/completions/tail.fish`
+- `fish-shell:share/completions/tailscale.fish` -> `share/completions/tailscale.fish`
+- `fish-shell:share/completions/tar.fish` -> `share/completions/tar.fish`
+- `fish-shell:share/completions/tcpdump.fish` -> `share/completions/tcpdump.fish`
+- `fish-shell:share/completions/tcsh.fish` -> `share/completions/tcsh.fish`
+- `fish-shell:share/completions/tee.fish` -> `share/completions/tee.fish`
+- `fish-shell:share/completions/telnet.fish` -> `share/completions/telnet.fish`
+- `fish-shell:share/completions/termite.fish` -> `share/completions/termite.fish`
+- `fish-shell:share/completions/terraform.fish` -> `share/completions/terraform.fish`
+- `fish-shell:share/completions/test-spice.fish` -> `share/completions/test-spice.fish`
+- `fish-shell:share/completions/test.fish` -> `share/completions/test.fish`
+- `fish-shell:share/completions/tex-fmt.fish` -> `share/completions/tex-fmt.fish`
+- `fish-shell:share/completions/tex.fish` -> `share/completions/tex.fish`
+- `fish-shell:share/completions/tflint.fish` -> `share/completions/tflint.fish`
+- `fish-shell:share/completions/tig.fish` -> `share/completions/tig.fish`
+- `fish-shell:share/completions/time.fish` -> `share/completions/time.fish`
+- `fish-shell:share/completions/timedatectl.fish` -> `share/completions/timedatectl.fish`
+- `fish-shell:share/completions/timeout.fish` -> `share/completions/timeout.fish`
+- `fish-shell:share/completions/tmutil.fish` -> `share/completions/tmutil.fish`
+- `fish-shell:share/completions/tmux.fish` -> `share/completions/tmux.fish`
+- `fish-shell:share/completions/tmuxinator.fish` -> `share/completions/tmuxinator.fish`
+- `fish-shell:share/completions/tmuxp.fish` -> `share/completions/tmuxp.fish`
+- `fish-shell:share/completions/tofu.fish` -> `share/completions/tofu.fish`
+- `fish-shell:share/completions/tokei.fish` -> `share/completions/tokei.fish`
+- `fish-shell:share/completions/toot.fish` -> `share/completions/toot.fish`
+- `fish-shell:share/completions/top.fish` -> `share/completions/top.fish`
+- `fish-shell:share/completions/topgrade.fish` -> `share/completions/topgrade.fish`
+- `fish-shell:share/completions/totem.fish` -> `share/completions/totem.fish`
+- `fish-shell:share/completions/touch.fish` -> `share/completions/touch.fish`
+- `fish-shell:share/completions/tox.fish` -> `share/completions/tox.fish`
+- `fish-shell:share/completions/tr.fish` -> `share/completions/tr.fish`
+- `fish-shell:share/completions/tracepath.fish` -> `share/completions/tracepath.fish`
+- `fish-shell:share/completions/traceroute.fish` -> `share/completions/traceroute.fish`
+- `fish-shell:share/completions/transmission-remote.fish` -> `share/completions/transmission-remote.fish`
+- `fish-shell:share/completions/trap.fish` -> `share/completions/trap.fish`
+- `fish-shell:share/completions/trash-empty.fish` -> `share/completions/trash-empty.fish`
+- `fish-shell:share/completions/trash-list.fish` -> `share/completions/trash-list.fish`
+- `fish-shell:share/completions/trash-put.fish` -> `share/completions/trash-put.fish`
+- `fish-shell:share/completions/trash-restore.fish` -> `share/completions/trash-restore.fish`
+- `fish-shell:share/completions/trash.fish` -> `share/completions/trash.fish`
+- `fish-shell:share/completions/travis.fish` -> `share/completions/travis.fish`
+- `fish-shell:share/completions/tree.fish` -> `share/completions/tree.fish`
+- `fish-shell:share/completions/tsc.fish` -> `share/completions/tsc.fish`
+- `fish-shell:share/completions/tshark.fish` -> `share/completions/tshark.fish`
+- `fish-shell:share/completions/ttx.fish` -> `share/completions/ttx.fish`
+- `fish-shell:share/completions/tuned-adm.fish` -> `share/completions/tuned-adm.fish`
+- `fish-shell:share/completions/type.fish` -> `share/completions/type.fish`
+- `fish-shell:share/completions/typst.fish` -> `share/completions/typst.fish`
+- `fish-shell:share/completions/udevadm.fish` -> `share/completions/udevadm.fish`
+- `fish-shell:share/completions/udevil.fish` -> `share/completions/udevil.fish`
+- `fish-shell:share/completions/udisksctl.fish` -> `share/completions/udisksctl.fish`
+- `fish-shell:share/completions/ulimit.fish` -> `share/completions/ulimit.fish`
+- `fish-shell:share/completions/umask.fish` -> `share/completions/umask.fish`
+- `fish-shell:share/completions/umount.fish` -> `share/completions/umount.fish`
+- `fish-shell:share/completions/uname.fish` -> `share/completions/uname.fish`
+- `fish-shell:share/completions/unblob.fish` -> `share/completions/unblob.fish`
+- `fish-shell:share/completions/unbuffer.fish` -> `share/completions/unbuffer.fish`
+- `fish-shell:share/completions/unexpand.fish` -> `share/completions/unexpand.fish`
+- `fish-shell:share/completions/uniq.fish` -> `share/completions/uniq.fish`
+- `fish-shell:share/completions/unlz4.fish` -> `share/completions/unlz4.fish`
+- `fish-shell:share/completions/unrar.fish` -> `share/completions/unrar.fish`
+- `fish-shell:share/completions/unzip.fish` -> `share/completions/unzip.fish`
+- `fish-shell:share/completions/unzstd.fish` -> `share/completions/unzstd.fish`
+- `fish-shell:share/completions/update-eix-remote.fish` -> `share/completions/update-eix-remote.fish`
+- `fish-shell:share/completions/update-eix.fish` -> `share/completions/update-eix.fish`
+- `fish-shell:share/completions/usbip.fish` -> `share/completions/usbip.fish`
+- `fish-shell:share/completions/useradd.fish` -> `share/completions/useradd.fish`
+- `fish-shell:share/completions/userdbctl.fish` -> `share/completions/userdbctl.fish`
+- `fish-shell:share/completions/userdel.fish` -> `share/completions/userdel.fish`
+- `fish-shell:share/completions/usermod.fish` -> `share/completions/usermod.fish`
+- `fish-shell:share/completions/uv.fish` -> `share/completions/uv.fish`
+- `fish-shell:share/completions/uvx.fish` -> `share/completions/uvx.fish`
+- `fish-shell:share/completions/vagrant.fish` -> `share/completions/vagrant.fish`
+- `fish-shell:share/completions/valgrind.fish` -> `share/completions/valgrind.fish`
+- `fish-shell:share/completions/validate-spice.fish` -> `share/completions/validate-spice.fish`
+- `fish-shell:share/completions/vared.fish` -> `share/completions/vared.fish`
+- `fish-shell:share/completions/vbc.fish` -> `share/completions/vbc.fish`
+- `fish-shell:share/completions/vi.fish` -> `share/completions/vi.fish`
+- `fish-shell:share/completions/vim-addons.fish` -> `share/completions/vim-addons.fish`
+- `fish-shell:share/completions/vim.fish` -> `share/completions/vim.fish`
+- `fish-shell:share/completions/vimdiff.fish` -> `share/completions/vimdiff.fish`
+- `fish-shell:share/completions/vips.fish` -> `share/completions/vips.fish`
+- `fish-shell:share/completions/virsh.fish` -> `share/completions/virsh.fish`
+- `fish-shell:share/completions/vmctl.fish` -> `share/completions/vmctl.fish`
+- `fish-shell:share/completions/volta.fish` -> `share/completions/volta.fish`
+- `fish-shell:share/completions/w.fish` -> `share/completions/w.fish`
+- `fish-shell:share/completions/wait.fish` -> `share/completions/wait.fish`
+- `fish-shell:share/completions/wajig.fish` -> `share/completions/wajig.fish`
+- `fish-shell:share/completions/warp-cli.fish` -> `share/completions/warp-cli.fish`
+- `fish-shell:share/completions/watch.fish` -> `share/completions/watch.fish`
+- `fish-shell:share/completions/watchexec.fish` -> `share/completions/watchexec.fish`
+- `fish-shell:share/completions/waydroid.fish` -> `share/completions/waydroid.fish`
+- `fish-shell:share/completions/wc.fish` -> `share/completions/wc.fish`
+- `fish-shell:share/completions/web-ext.fish` -> `share/completions/web-ext.fish`
+- `fish-shell:share/completions/wesnoth.fish` -> `share/completions/wesnoth.fish`
+- `fish-shell:share/completions/wg-quick.fish` -> `share/completions/wg-quick.fish`
+- `fish-shell:share/completions/wg.fish` -> `share/completions/wg.fish`
+- `fish-shell:share/completions/wget.fish` -> `share/completions/wget.fish`
+- `fish-shell:share/completions/whatis.fish` -> `share/completions/whatis.fish`
+- `fish-shell:share/completions/which.fish` -> `share/completions/which.fish`
+- `fish-shell:share/completions/while.fish` -> `share/completions/while.fish`
+- `fish-shell:share/completions/who.fish` -> `share/completions/who.fish`
+- `fish-shell:share/completions/wicd-cli.fish` -> `share/completions/wicd-cli.fish`
+- `fish-shell:share/completions/wicd-client.fish` -> `share/completions/wicd-client.fish`
+- `fish-shell:share/completions/wicd-gtk.fish` -> `share/completions/wicd-gtk.fish`
+- `fish-shell:share/completions/windscribe.fish` -> `share/completions/windscribe.fish`
+- `fish-shell:share/completions/wine.fish` -> `share/completions/wine.fish`
+- `fish-shell:share/completions/wineboot.fish` -> `share/completions/wineboot.fish`
+- `fish-shell:share/completions/winemaker.fish` -> `share/completions/winemaker.fish`
+- `fish-shell:share/completions/winetricks.fish` -> `share/completions/winetricks.fish`
+- `fish-shell:share/completions/wireshark.fish` -> `share/completions/wireshark.fish`
+- `fish-shell:share/completions/wish.fish` -> `share/completions/wish.fish`
+- `fish-shell:share/completions/wlr-randr.fish` -> `share/completions/wlr-randr.fish`
+- `fish-shell:share/completions/wpa_cli.fish` -> `share/completions/wpa_cli.fish`
+- `fish-shell:share/completions/wpctl.fish` -> `share/completions/wpctl.fish`
+- `fish-shell:share/completions/wslpath.fish` -> `share/completions/wslpath.fish`
+- `fish-shell:share/completions/wvdial.fish` -> `share/completions/wvdial.fish`
+- `fish-shell:share/completions/xargs.fish` -> `share/completions/xargs.fish`
+- `fish-shell:share/completions/xbps-alternatives.fish` -> `share/completions/xbps-alternatives.fish`
+- `fish-shell:share/completions/xbps-checkvers.fish` -> `share/completions/xbps-checkvers.fish`
+- `fish-shell:share/completions/xbps-create.fish` -> `share/completions/xbps-create.fish`
+- `fish-shell:share/completions/xbps-dgraph.fish` -> `share/completions/xbps-dgraph.fish`
+- `fish-shell:share/completions/xbps-digest.fish` -> `share/completions/xbps-digest.fish`
+- `fish-shell:share/completions/xbps-fbulk.fish` -> `share/completions/xbps-fbulk.fish`
+- `fish-shell:share/completions/xbps-fetch.fish` -> `share/completions/xbps-fetch.fish`
+- `fish-shell:share/completions/xbps-install.fish` -> `share/completions/xbps-install.fish`
+- `fish-shell:share/completions/xbps-pkgdb.fish` -> `share/completions/xbps-pkgdb.fish`
+- `fish-shell:share/completions/xbps-query.fish` -> `share/completions/xbps-query.fish`
+- `fish-shell:share/completions/xbps-reconfigure.fish` -> `share/completions/xbps-reconfigure.fish`
+- `fish-shell:share/completions/xbps-remove.fish` -> `share/completions/xbps-remove.fish`
+- `fish-shell:share/completions/xbps-rindex.fish` -> `share/completions/xbps-rindex.fish`
+- `fish-shell:share/completions/xbps-uchroot.fish` -> `share/completions/xbps-uchroot.fish`
+- `fish-shell:share/completions/xbps-uhelper.fish` -> `share/completions/xbps-uhelper.fish`
+- `fish-shell:share/completions/xclip.fish` -> `share/completions/xclip.fish`
+- `fish-shell:share/completions/xcodes.fish` -> `share/completions/xcodes.fish`
+- `fish-shell:share/completions/xdg-mime.fish` -> `share/completions/xdg-mime.fish`
+- `fish-shell:share/completions/xdvi.fish` -> `share/completions/xdvi.fish`
+- `fish-shell:share/completions/xed.fish` -> `share/completions/xed.fish`
+- `fish-shell:share/completions/xelatex.fish` -> `share/completions/xelatex.fish`
+- `fish-shell:share/completions/xgettext.fish` -> `share/completions/xgettext.fish`
+- `fish-shell:share/completions/xinput.fish` -> `share/completions/xinput.fish`
+- `fish-shell:share/completions/xmms.fish` -> `share/completions/xmms.fish`
+- `fish-shell:share/completions/xonsh.fish` -> `share/completions/xonsh.fish`
+- `fish-shell:share/completions/xpdf.fish` -> `share/completions/xpdf.fish`
+- `fish-shell:share/completions/xplayer.fish` -> `share/completions/xplayer.fish`
+- `fish-shell:share/completions/xprop.fish` -> `share/completions/xprop.fish`
+- `fish-shell:share/completions/xrandr.fish` -> `share/completions/xrandr.fish`
+- `fish-shell:share/completions/xrdb.fish` -> `share/completions/xrdb.fish`
+- `fish-shell:share/completions/xreader.fish` -> `share/completions/xreader.fish`
+- `fish-shell:share/completions/xsel.fish` -> `share/completions/xsel.fish`
+- `fish-shell:share/completions/xsp.fish` -> `share/completions/xsp.fish`
+- `fish-shell:share/completions/xsv.fish` -> `share/completions/xsv.fish`
+- `fish-shell:share/completions/xterm.fish` -> `share/completions/xterm.fish`
+- `fish-shell:share/completions/xviewer.fish` -> `share/completions/xviewer.fish`
+- `fish-shell:share/completions/xxd.fish` -> `share/completions/xxd.fish`
+- `fish-shell:share/completions/xxh128sum.fish` -> `share/completions/xxh128sum.fish`
+- `fish-shell:share/completions/xxh32sum.fish` -> `share/completions/xxh32sum.fish`
+- `fish-shell:share/completions/xxh64sum.fish` -> `share/completions/xxh64sum.fish`
+- `fish-shell:share/completions/xxhsum.fish` -> `share/completions/xxhsum.fish`
+- `fish-shell:share/completions/xz.fish` -> `share/completions/xz.fish`
+- `fish-shell:share/completions/yadm.fish` -> `share/completions/yadm.fish`
+- `fish-shell:share/completions/yajsv.fish` -> `share/completions/yajsv.fish`
+- `fish-shell:share/completions/yaourt.fish` -> `share/completions/yaourt.fish`
+- `fish-shell:share/completions/yarn.fish` -> `share/completions/yarn.fish`
+- `fish-shell:share/completions/yash.fish` -> `share/completions/yash.fish`
+- `fish-shell:share/completions/yast2.fish` -> `share/completions/yast2.fish`
+- `fish-shell:share/completions/ykman.fish` -> `share/completions/ykman.fish`
+- `fish-shell:share/completions/yo.fish` -> `share/completions/yo.fish`
+- `fish-shell:share/completions/yubico-piv-tool.fish` -> `share/completions/yubico-piv-tool.fish`
+- `fish-shell:share/completions/yum.fish` -> `share/completions/yum.fish`
+- `fish-shell:share/completions/zabbix_agent2.fish` -> `share/completions/zabbix_agent2.fish`
+- `fish-shell:share/completions/zabbix_agentd.fish` -> `share/completions/zabbix_agentd.fish`
+- `fish-shell:share/completions/zabbix_get.fish` -> `share/completions/zabbix_get.fish`
+- `fish-shell:share/completions/zabbix_js.fish` -> `share/completions/zabbix_js.fish`
+- `fish-shell:share/completions/zabbix_proxy.fish` -> `share/completions/zabbix_proxy.fish`
+- `fish-shell:share/completions/zabbix_sender.fish` -> `share/completions/zabbix_sender.fish`
+- `fish-shell:share/completions/zabbix_server.fish` -> `share/completions/zabbix_server.fish`
+- `fish-shell:share/completions/zabbix_web_service.fish` -> `share/completions/zabbix_web_service.fish`
+- `fish-shell:share/completions/zcat.fish` -> `share/completions/zcat.fish`
+- `fish-shell:share/completions/zed-preview.fish` -> `share/completions/zed-preview.fish`
+- `fish-shell:share/completions/zed.fish` -> `share/completions/zed.fish`
+- `fish-shell:share/completions/zef.fish` -> `share/completions/zef.fish`
+- `fish-shell:share/completions/zellij.fish` -> `share/completions/zellij.fish`
+- `fish-shell:share/completions/zfs.fish` -> `share/completions/zfs.fish`
+- `fish-shell:share/completions/zig.fish` -> `share/completions/zig.fish`
+- `fish-shell:share/completions/zip.fish` -> `share/completions/zip.fish`
+- `fish-shell:share/completions/zizmor.fish` -> `share/completions/zizmor.fish`
+- `fish-shell:share/completions/zopfli.fish` -> `share/completions/zopfli.fish`
+- `fish-shell:share/completions/zopflipng.fish` -> `share/completions/zopflipng.fish`
+- `fish-shell:share/completions/zpaq.fish` -> `share/completions/zpaq.fish`
+- `fish-shell:share/completions/zpool.fish` -> `share/completions/zpool.fish`
+- `fish-shell:share/completions/zstd.fish` -> `share/completions/zstd.fish`
+- `fish-shell:share/completions/zstdcat.fish` -> `share/completions/zstdcat.fish`
+- `fish-shell:share/completions/zstdgrep.fish` -> `share/completions/zstdgrep.fish`
+- `fish-shell:share/completions/zstdless.fish` -> `share/completions/zstdless.fish`
+- `fish-shell:share/completions/zstdmt.fish` -> `share/completions/zstdmt.fish`
+- `fish-shell:share/completions/zypper.fish` -> `share/completions/zypper.fish`
+- `fish-shell:share/config.fish` -> `share/config.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/N_.fish` -> `share/functions/N_.fish`
+- `fish-shell:share/functions/__fish_any_arg_in.fish` -> `share/functions/__fish_any_arg_in.fish`
+- `fish-shell:share/functions/__fish_anyeditor.fish` -> `share/functions/__fish_anyeditor.fish`
+- `fish-shell:share/functions/__fish_anypager.fish` -> `share/functions/__fish_anypager.fish`
+- `fish-shell:share/functions/__fish_anypython.fish` -> `share/functions/__fish_anypython.fish`
+- `fish-shell:share/functions/__fish_append.fish` -> `share/functions/__fish_append.fish`
+- `fish-shell:share/functions/__fish_apropos.fish` -> `share/functions/__fish_apropos.fish`
+- `fish-shell:share/functions/__fish_argcomplete_complete.fish` -> `share/functions/__fish_argcomplete_complete.fish`
+- `fish-shell:share/functions/__fish_backup_config_files.fish` -> `share/functions/__fish_backup_config_files.fish`
+- `fish-shell:share/functions/__fish_cache_put.fish` -> `share/functions/__fish_cache_put.fish`
+- `fish-shell:share/functions/__fish_cache_sourced_completions.fish` -> `share/functions/__fish_cache_sourced_completions.fish`
+- `fish-shell:share/functions/__fish_cached.fish` -> `share/functions/__fish_cached.fish`
+- `fish-shell:share/functions/__fish_cancel_commandline.fish` -> `share/functions/__fish_cancel_commandline.fish`
+- `fish-shell:share/functions/__fish_canonicalize_builtin.fish` -> `share/functions/__fish_canonicalize_builtin.fish`
+- `fish-shell:share/functions/__fish_change_key_bindings.fish` -> `share/functions/__fish_change_key_bindings.fish`
+- `fish-shell:share/functions/__fish_cmd__complete_args.fish` -> `share/functions/__fish_cmd__complete_args.fish`
+- `fish-shell:share/functions/__fish_commandline_is_singlequoted.fish` -> `share/functions/__fish_commandline_is_singlequoted.fish`
+- `fish-shell:share/functions/__fish_complete_atool_archive_contents.fish` -> `share/functions/__fish_complete_atool_archive_contents.fish`
+- `fish-shell:share/functions/__fish_complete_bittorrent.fish` -> `share/functions/__fish_complete_bittorrent.fish`
+- `fish-shell:share/functions/__fish_complete_blockdevice.fish` -> `share/functions/__fish_complete_blockdevice.fish`
+- `fish-shell:share/functions/__fish_complete_cd.fish` -> `share/functions/__fish_complete_cd.fish`
+- `fish-shell:share/functions/__fish_complete_clang.fish` -> `share/functions/__fish_complete_clang.fish`
+- `fish-shell:share/functions/__fish_complete_command.fish` -> `share/functions/__fish_complete_command.fish`
+- `fish-shell:share/functions/__fish_complete_directories.fish` -> `share/functions/__fish_complete_directories.fish`
+- `fish-shell:share/functions/__fish_complete_docutils.fish` -> `share/functions/__fish_complete_docutils.fish`
+- `fish-shell:share/functions/__fish_complete_firefox.fish` -> `share/functions/__fish_complete_firefox.fish`
+- `fish-shell:share/functions/__fish_complete_freedesktop_icons.fish` -> `share/functions/__fish_complete_freedesktop_icons.fish`
+- `fish-shell:share/functions/__fish_complete_ftp.fish` -> `share/functions/__fish_complete_ftp.fish`
+- `fish-shell:share/functions/__fish_complete_gpg.fish` -> `share/functions/__fish_complete_gpg.fish`
+- `fish-shell:share/functions/__fish_complete_gpg_key_id.fish` -> `share/functions/__fish_complete_gpg_key_id.fish`
+- `fish-shell:share/functions/__fish_complete_gpg_user_id.fish` -> `share/functions/__fish_complete_gpg_user_id.fish`
+- `fish-shell:share/functions/__fish_complete_group_ids.fish` -> `share/functions/__fish_complete_group_ids.fish`
+- `fish-shell:share/functions/__fish_complete_groups.fish` -> `share/functions/__fish_complete_groups.fish`
+- `fish-shell:share/functions/__fish_complete_job_pids.fish` -> `share/functions/__fish_complete_job_pids.fish`
+- `fish-shell:share/functions/__fish_complete_list.fish` -> `share/functions/__fish_complete_list.fish`
+- `fish-shell:share/functions/__fish_complete_lpr.fish` -> `share/functions/__fish_complete_lpr.fish`
+- `fish-shell:share/functions/__fish_complete_lpr_option.fish` -> `share/functions/__fish_complete_lpr_option.fish`
+- `fish-shell:share/functions/__fish_complete_magick.fish` -> `share/functions/__fish_complete_magick.fish`
+- `fish-shell:share/functions/__fish_complete_magick_options.fish` -> `share/functions/__fish_complete_magick_options.fish`
+- `fish-shell:share/functions/__fish_complete_man.fish` -> `share/functions/__fish_complete_man.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/__fish_complete_mount_opts.fish` -> `share/functions/__fish_complete_mount_opts.fish`
+- `fish-shell:share/functions/__fish_complete_mysql.fish` -> `share/functions/__fish_complete_mysql.fish`
+- `fish-shell:share/functions/__fish_complete_netcat.fish` -> `share/functions/__fish_complete_netcat.fish`
+- `fish-shell:share/functions/__fish_complete_path.fish` -> `share/functions/__fish_complete_path.fish`
+- `fish-shell:share/functions/__fish_complete_pg_database.fish` -> `share/functions/__fish_complete_pg_database.fish`
+- `fish-shell:share/functions/__fish_complete_pg_user.fish` -> `share/functions/__fish_complete_pg_user.fish`
+- `fish-shell:share/functions/__fish_complete_pgrep.fish` -> `share/functions/__fish_complete_pgrep.fish`
+- `fish-shell:share/functions/__fish_complete_pids.fish` -> `share/functions/__fish_complete_pids.fish`
+- `fish-shell:share/functions/__fish_complete_ppp_peer.fish` -> `share/functions/__fish_complete_ppp_peer.fish`
+- `fish-shell:share/functions/__fish_complete_proc.fish` -> `share/functions/__fish_complete_proc.fish`
+- `fish-shell:share/functions/__fish_complete_ssh.fish` -> `share/functions/__fish_complete_ssh.fish`
+- `fish-shell:share/functions/__fish_complete_subcommand.fish` -> `share/functions/__fish_complete_subcommand.fish`
+- `fish-shell:share/functions/__fish_complete_sudo.fish` -> `share/functions/__fish_complete_sudo.fish`
+- `fish-shell:share/functions/__fish_complete_suffix.fish` -> `share/functions/__fish_complete_suffix.fish`
+- `fish-shell:share/functions/__fish_complete_user_at_hosts.fish` -> `share/functions/__fish_complete_user_at_hosts.fish`
+- `fish-shell:share/functions/__fish_complete_user_ids.fish` -> `share/functions/__fish_complete_user_ids.fish`
+- `fish-shell:share/functions/__fish_complete_users.fish` -> `share/functions/__fish_complete_users.fish`
+- `fish-shell:share/functions/__fish_complete_wireshark.fish` -> `share/functions/__fish_complete_wireshark.fish`
+- `fish-shell:share/functions/__fish_complete_zfs_mountpoint_properties.fish` -> `share/functions/__fish_complete_zfs_mountpoint_properties.fish`
+- `fish-shell:share/functions/__fish_complete_zfs_pools.fish` -> `share/functions/__fish_complete_zfs_pools.fish`
+- `fish-shell:share/functions/__fish_complete_zfs_ro_properties.fish` -> `share/functions/__fish_complete_zfs_ro_properties.fish`
+- `fish-shell:share/functions/__fish_complete_zfs_rw_properties.fish` -> `share/functions/__fish_complete_zfs_rw_properties.fish`
+- `fish-shell:share/functions/__fish_complete_zfs_write_once_properties.fish` -> `share/functions/__fish_complete_zfs_write_once_properties.fish`
+- `fish-shell:share/functions/__fish_concat_completions.fish` -> `share/functions/__fish_concat_completions.fish`
+- `fish-shell:share/functions/__fish_config_files.fish` -> `share/functions/__fish_config_files.fish`
+- `fish-shell:share/functions/__fish_config_interactive.fish` -> `share/functions/__fish_config_interactive.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/__fish_config_with_file.fish` -> `share/functions/__fish_config_with_file.fish`
+- `fish-shell:share/functions/__fish_contains_opt.fish` -> `share/functions/__fish_contains_opt.fish`
+- `fish-shell:share/functions/__fish_crux_packages.fish` -> `share/functions/__fish_crux_packages.fish`
+- `fish-shell:share/functions/__fish_cursor_xterm.fish` -> `share/functions/__fish_cursor_xterm.fish`
+- `fish-shell:share/functions/__fish_cygwin_noacl.fish` -> `share/functions/__fish_cygwin_noacl.fish`
+- `fish-shell:share/functions/__fish_data_with_directory.fish` -> `share/functions/__fish_data_with_directory.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/__fish_default_command_not_found_handler.fish` -> `share/functions/__fish_default_command_not_found_handler.fish`
+- `fish-shell:share/functions/__fish_describe_command.fish` -> `share/functions/__fish_describe_command.fish`
+- `fish-shell:share/functions/__fish_echo.fish` -> `share/functions/__fish_echo.fish`
+- `fish-shell:share/functions/__fish_edit_command_if_at_cursor.fish` -> `share/functions/__fish_edit_command_if_at_cursor.fish`
+- `fish-shell:share/functions/__fish_expand_pid_args.fish` -> `share/functions/__fish_expand_pid_args.fish`
+- `fish-shell:share/functions/__fish_first_token.fish` -> `share/functions/__fish_first_token.fish`
+- `fish-shell:share/functions/__fish_gnu_complete.fish` -> `share/functions/__fish_gnu_complete.fish`
+- `fish-shell:share/functions/__fish_is_cygwin.fish` -> `share/functions/__fish_is_cygwin.fish`
+- `fish-shell:share/functions/__fish_is_first_arg.fish` -> `share/functions/__fish_is_first_arg.fish`
+- `fish-shell:share/functions/__fish_is_first_token.fish` -> `share/functions/__fish_is_first_token.fish`
+- `fish-shell:share/functions/__fish_is_git_repository.fish` -> `share/functions/__fish_is_git_repository.fish`
+- `fish-shell:share/functions/__fish_is_nth_token.fish` -> `share/functions/__fish_is_nth_token.fish`
+- `fish-shell:share/functions/__fish_is_switch.fish` -> `share/functions/__fish_is_switch.fish`
+- `fish-shell:share/functions/__fish_is_zfs_feature_enabled.fish` -> `share/functions/__fish_is_zfs_feature_enabled.fish`
+- `fish-shell:share/functions/__fish_list_current_token.fish` -> `share/functions/__fish_list_current_token.fish`
+- `fish-shell:share/functions/__fish_locale_vars.fish` -> `share/functions/__fish_locale_vars.fish`
+- `fish-shell:share/functions/__fish_macos_set_env.fish` -> `share/functions/__fish_macos_set_env.fish`
+- `fish-shell:share/functions/__fish_make_cache_dir.fish` -> `share/functions/__fish_make_cache_dir.fish`
+- `fish-shell:share/functions/__fish_make_completion_signals.fish` -> `share/functions/__fish_make_completion_signals.fish`
+- `fish-shell:share/functions/__fish_man_page.fish` -> `share/functions/__fish_man_page.fish`
+- `fish-shell:share/functions/__fish_md5.fish` -> `share/functions/__fish_md5.fish`
+- `fish-shell:share/functions/__fish_mktemp_relative.fish` -> `share/functions/__fish_mktemp_relative.fish`
+- `fish-shell:share/functions/__fish_move_last.fish` -> `share/functions/__fish_move_last.fish`
+- `fish-shell:share/functions/__fish_no_arguments.fish` -> `share/functions/__fish_no_arguments.fish`
+- `fish-shell:share/functions/__fish_not_contain_opt.fish` -> `share/functions/__fish_not_contain_opt.fish`
+- `fish-shell:share/functions/__fish_npm_helper.fish` -> `share/functions/__fish_npm_helper.fish`
+- `fish-shell:share/functions/__fish_nth_token.fish` -> `share/functions/__fish_nth_token.fish`
+- `fish-shell:share/functions/__fish_number_of_cmd_args_wo_opts.fish` -> `share/functions/__fish_number_of_cmd_args_wo_opts.fish`
+- `fish-shell:share/functions/__fish_paginate.fish` -> `share/functions/__fish_paginate.fish`
+- `fish-shell:share/functions/__fish_parent_directories.fish` -> `share/functions/__fish_parent_directories.fish`
+- `fish-shell:share/functions/__fish_paste.fish` -> `share/functions/__fish_paste.fish`
+- `fish-shell:share/functions/__fish_posix_quote.fish` -> `share/functions/__fish_posix_quote.fish`
+- `fish-shell:share/functions/__fish_posix_shell.fish` -> `share/functions/__fish_posix_shell.fish`
+- `fish-shell:share/functions/__fish_prepend_sudo.fish` -> `share/functions/__fish_prepend_sudo.fish`
+- `fish-shell:share/functions/__fish_prev_arg_in.fish` -> `share/functions/__fish_prev_arg_in.fish`
+- `fish-shell:share/functions/__fish_preview_current_file.fish` -> `share/functions/__fish_preview_current_file.fish`
+- `fish-shell:share/functions/__fish_print_VBox_vms.fish` -> `share/functions/__fish_print_VBox_vms.fish`
+- `fish-shell:share/functions/__fish_print_addresses.fish` -> `share/functions/__fish_print_addresses.fish`
+- `fish-shell:share/functions/__fish_print_apt_packages.fish` -> `share/functions/__fish_print_apt_packages.fish`
+- `fish-shell:share/functions/__fish_print_cmd_args.fish` -> `share/functions/__fish_print_cmd_args.fish`
+- `fish-shell:share/functions/__fish_print_cmd_args_without_options.fish` -> `share/functions/__fish_print_cmd_args_without_options.fish`
+- `fish-shell:share/functions/__fish_print_debian_apache_confs.fish` -> `share/functions/__fish_print_debian_apache_confs.fish`
+- `fish-shell:share/functions/__fish_print_debian_apache_mods.fish` -> `share/functions/__fish_print_debian_apache_mods.fish`
+- `fish-shell:share/functions/__fish_print_debian_apache_sites.fish` -> `share/functions/__fish_print_debian_apache_sites.fish`
+- `fish-shell:share/functions/__fish_print_encodings.fish` -> `share/functions/__fish_print_encodings.fish`
+- `fish-shell:share/functions/__fish_print_eopkg_packages.fish` -> `share/functions/__fish_print_eopkg_packages.fish`
+- `fish-shell:share/functions/__fish_print_filesystems.fish` -> `share/functions/__fish_print_filesystems.fish`
+- `fish-shell:share/functions/__fish_print_gpg_algo.fish` -> `share/functions/__fish_print_gpg_algo.fish`
+- `fish-shell:share/functions/__fish_print_groups.fish` -> `share/functions/__fish_print_groups.fish`
+- `fish-shell:share/functions/__fish_print_help.fish` -> `share/functions/__fish_print_help.fish`
+- `fish-shell:share/functions/__fish_print_hostnames.fish` -> `share/functions/__fish_print_hostnames.fish`
+- `fish-shell:share/functions/__fish_print_interfaces.fish` -> `share/functions/__fish_print_interfaces.fish`
+- `fish-shell:share/functions/__fish_print_lpr_options.fish` -> `share/functions/__fish_print_lpr_options.fish`
+- `fish-shell:share/functions/__fish_print_lpr_printers.fish` -> `share/functions/__fish_print_lpr_printers.fish`
+- `fish-shell:share/functions/__fish_print_modules.fish` -> `share/functions/__fish_print_modules.fish`
+- `fish-shell:share/functions/__fish_print_mounted.fish` -> `share/functions/__fish_print_mounted.fish`
+- `fish-shell:share/functions/__fish_print_opkg_packages.fish` -> `share/functions/__fish_print_opkg_packages.fish`
+- `fish-shell:share/functions/__fish_print_packages.fish` -> `share/functions/__fish_print_packages.fish`
+- `fish-shell:share/functions/__fish_print_pacman_packages.fish` -> `share/functions/__fish_print_pacman_packages.fish`
+- `fish-shell:share/functions/__fish_print_pacman_repos.fish` -> `share/functions/__fish_print_pacman_repos.fish`
+- `fish-shell:share/functions/__fish_print_pipestatus.fish` -> `share/functions/__fish_print_pipestatus.fish`
+- `fish-shell:share/functions/__fish_print_pkg_add_packages.fish` -> `share/functions/__fish_print_pkg_add_packages.fish`
+- `fish-shell:share/functions/__fish_print_pkg_packages.fish` -> `share/functions/__fish_print_pkg_packages.fish`
+- `fish-shell:share/functions/__fish_print_port_packages.fish` -> `share/functions/__fish_print_port_packages.fish`
+- `fish-shell:share/functions/__fish_print_portage_available_pkgs.fish` -> `share/functions/__fish_print_portage_available_pkgs.fish`
+- `fish-shell:share/functions/__fish_print_portage_installed_pkgs.fish` -> `share/functions/__fish_print_portage_installed_pkgs.fish`
+- `fish-shell:share/functions/__fish_print_portage_packages.fish` -> `share/functions/__fish_print_portage_packages.fish`
+- `fish-shell:share/functions/__fish_print_portage_repository_paths.fish` -> `share/functions/__fish_print_portage_repository_paths.fish`
+- `fish-shell:share/functions/__fish_print_rpm_packages.fish` -> `share/functions/__fish_print_rpm_packages.fish`
+- `fish-shell:share/functions/__fish_print_service_names.fish` -> `share/functions/__fish_print_service_names.fish`
+- `fish-shell:share/functions/__fish_print_svn_rev.fish` -> `share/functions/__fish_print_svn_rev.fish`
+- `fish-shell:share/functions/__fish_print_users.fish` -> `share/functions/__fish_print_users.fish`
+- `fish-shell:share/functions/__fish_print_windows_drives.fish` -> `share/functions/__fish_print_windows_drives.fish`
+- `fish-shell:share/functions/__fish_print_windows_users.fish` -> `share/functions/__fish_print_windows_users.fish`
+- `fish-shell:share/functions/__fish_print_xbps_packages.fish` -> `share/functions/__fish_print_xbps_packages.fish`
+- `fish-shell:share/functions/__fish_print_xdg_applications_directories.fish` -> `share/functions/__fish_print_xdg_applications_directories.fish`
+- `fish-shell:share/functions/__fish_print_xdg_data_directories.fish` -> `share/functions/__fish_print_xdg_data_directories.fish`
+- `fish-shell:share/functions/__fish_print_xdg_mimetypes.fish` -> `share/functions/__fish_print_xdg_mimetypes.fish`
+- `fish-shell:share/functions/__fish_print_xwindows.fish` -> `share/functions/__fish_print_xwindows.fish`
+- `fish-shell:share/functions/__fish_print_zfs_snapshots.fish` -> `share/functions/__fish_print_zfs_snapshots.fish`
+- `fish-shell:share/functions/__fish_protontricks_complete_appid.fish` -> `share/functions/__fish_protontricks_complete_appid.fish`
+- `fish-shell:share/functions/__fish_ps.fish` -> `share/functions/__fish_ps.fish`
+- `fish-shell:share/functions/__fish_pwd.fish` -> `share/functions/__fish_pwd.fish`
+- `fish-shell:share/functions/__fish_reg__complete_keys.fish` -> `share/functions/__fish_reg__complete_keys.fish`
+- `fish-shell:share/functions/__fish_seen_argument.fish` -> `share/functions/__fish_seen_argument.fish`
+- `fish-shell:share/functions/__fish_seen_subcommand_from.fish` -> `share/functions/__fish_seen_subcommand_from.fish`
+- `fish-shell:share/functions/__fish_set_locale.fish` -> `share/functions/__fish_set_locale.fish`
+- `fish-shell:share/functions/__fish_shared_key_bindings.fish` -> `share/functions/__fish_shared_key_bindings.fish`
+- `fish-shell:share/functions/__fish_should_complete_switches.fish` -> `share/functions/__fish_should_complete_switches.fish`
+- `fish-shell:share/functions/__fish_strip_control_characters.fish` -> `share/functions/__fish_strip_control_characters.fish`
+- `fish-shell:share/functions/__fish_supports_version.fish` -> `share/functions/__fish_supports_version.fish`
+- `fish-shell:share/functions/__fish_systemctl.fish` -> `share/functions/__fish_systemctl.fish`
+- `fish-shell:share/functions/__fish_systemctl_services.fish` -> `share/functions/__fish_systemctl_services.fish`
+- `fish-shell:share/functions/__fish_systemd_machine_images.fish` -> `share/functions/__fish_systemd_machine_images.fish`
+- `fish-shell:share/functions/__fish_systemd_machines.fish` -> `share/functions/__fish_systemd_machines.fish`
+- `fish-shell:share/functions/__fish_theme_cat.fish` -> `share/functions/__fish_theme_cat.fish`
+- `fish-shell:share/functions/__fish_theme_dir.fish` -> `share/functions/__fish_theme_dir.fish`
+- `fish-shell:share/functions/__fish_theme_for_each.fish` -> `share/functions/__fish_theme_for_each.fish`
+- `fish-shell:share/functions/__fish_theme_freeze.fish` -> `share/functions/__fish_theme_freeze.fish`
+- `fish-shell:share/functions/__fish_theme_migrate.fish` -> `share/functions/__fish_theme_migrate.fish`
+- `fish-shell:share/functions/__fish_theme_names.fish` -> `share/functions/__fish_theme_names.fish`
+- `fish-shell:share/functions/__fish_theme_paths.fish` -> `share/functions/__fish_theme_paths.fish`
+- `fish-shell:share/functions/__fish_theme_variable_filter.fish` -> `share/functions/__fish_theme_variable_filter.fish`
+- `fish-shell:share/functions/__fish_theme_variables.fish` -> `share/functions/__fish_theme_variables.fish`
+- `fish-shell:share/functions/__fish_toggle_comment_commandline.fish` -> `share/functions/__fish_toggle_comment_commandline.fish`
+- `fish-shell:share/functions/__fish_tokenizer_state.fish` -> `share/functions/__fish_tokenizer_state.fish`
+- `fish-shell:share/functions/__fish_uname.fish` -> `share/functions/__fish_uname.fish`
+- `fish-shell:share/functions/__fish_unexpand_tilde.fish` -> `share/functions/__fish_unexpand_tilde.fish`
+- `fish-shell:share/functions/__fish_use_subcommand.fish` -> `share/functions/__fish_use_subcommand.fish`
+- `fish-shell:share/functions/__fish_whatis.fish` -> `share/functions/__fish_whatis.fish`
+- `fish-shell:share/functions/__fish_whatis_current_token.fish` -> `share/functions/__fish_whatis_current_token.fish`
+- `fish-shell:share/functions/__fish_with_status.fish` -> `share/functions/__fish_with_status.fish`
+- `fish-shell:share/functions/__fish_without_manpager.fish` -> `share/functions/__fish_without_manpager.fish`
+- `fish-shell:share/functions/__ssh_history_completions.fish` -> `share/functions/__ssh_history_completions.fish`
+- `fish-shell:share/functions/_validate_int.fish` -> `share/functions/_validate_int.fish`
+- `fish-shell:share/functions/abbr.fish` -> `share/functions/abbr.fish`
+- `fish-shell:share/functions/alias.fish` -> `share/functions/alias.fish`
+- `fish-shell:share/functions/bg.fish` -> `share/functions/bg.fish`
+- `fish-shell:share/functions/cd.fish` -> `share/functions/cd.fish`
+- `fish-shell:share/functions/cdh.fish` -> `share/functions/cdh.fish`
+- `fish-shell:share/functions/contains_seq.fish` -> `share/functions/contains_seq.fish`
+- `fish-shell:share/functions/diff.fish` -> `share/functions/diff.fish`
+- `fish-shell:share/functions/dirh.fish` -> `share/functions/dirh.fish`
+- `fish-shell:share/functions/dirs.fish` -> `share/functions/dirs.fish`
+- `fish-shell:share/functions/disown.fish` -> `share/functions/disown.fish`
+- `fish-shell:share/functions/down-or-search.fish` -> `share/functions/down-or-search.fish`
+- `fish-shell:share/functions/edit_command_buffer.fish` -> `share/functions/edit_command_buffer.fish`
+- `fish-shell:share/functions/export.fish` -> `share/functions/export.fish`
+- `fish-shell:share/functions/fg.fish` -> `share/functions/fg.fish`
+- `fish-shell:share/functions/fish_add_path.fish` -> `share/functions/fish_add_path.fish`
+- `fish-shell:share/functions/fish_breakpoint_prompt.fish` -> `share/functions/fish_breakpoint_prompt.fish`
+- `fish-shell:share/functions/fish_clipboard_copy.fish` -> `share/functions/fish_clipboard_copy.fish`
+- `fish-shell:share/functions/fish_clipboard_paste.fish` -> `share/functions/fish_clipboard_paste.fish`
+- `fish-shell:share/functions/fish_command_not_found.fish` -> `share/functions/fish_command_not_found.fish`
+- `fish-shell:share/functions/fish_commandline_append.fish` -> `share/functions/fish_commandline_append.fish`
+- `fish-shell:share/functions/fish_commandline_prepend.fish` -> `share/functions/fish_commandline_prepend.fish`
+- `fish-shell:share/functions/fish_config.fish` -> `share/functions/fish_config.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/fish_darcs_prompt.fish` -> `share/functions/fish_darcs_prompt.fish`
+- `fish-shell:share/functions/fish_default_key_bindings.fish` -> `share/functions/fish_default_key_bindings.fish`
+- `fish-shell:share/functions/fish_default_mode_prompt.fish` -> `share/functions/fish_default_mode_prompt.fish`
+- `fish-shell:share/functions/fish_delta.fish` -> `share/functions/fish_delta.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/fish_greeting.fish` -> `share/functions/fish_greeting.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/fish_hybrid_key_bindings.fish` -> `share/functions/fish_hybrid_key_bindings.fish`
+- `fish-shell:share/functions/fish_in_macos_terminal.fish` -> `share/functions/fish_in_macos_terminal.fish`
+- `fish-shell:share/functions/fish_is_root_user.fish` -> `share/functions/fish_is_root_user.fish`
+- `fish-shell:share/functions/fish_jj_prompt.fish` -> `share/functions/fish_jj_prompt.fish`
+- `fish-shell:share/functions/fish_job_summary.fish` -> `share/functions/fish_job_summary.fish`
+- `fish-shell:share/functions/fish_mode_prompt.fish` -> `share/functions/fish_mode_prompt.fish`
+- `fish-shell:share/functions/fish_opt.fish` -> `share/functions/fish_opt.fish`
+- `fish-shell:share/functions/fish_prompt.fish` -> `share/functions/fish_prompt.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/fish_status_to_signal.fish` -> `share/functions/fish_status_to_signal.fish`
+- `fish-shell:share/functions/fish_title.fish` -> `share/functions/fish_title.fish`
+- `fish-shell:share/functions/fish_vi_cursor.fish` -> `share/functions/fish_vi_cursor.fish`
+- `fish-shell:share/functions/fish_vi_key_bindings.fish` -> `share/functions/fish_vi_key_bindings.fish`
+- `fish-shell:share/functions/funced.fish` -> `share/functions/funced.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/functions/funcsave.fish` -> `share/functions/funcsave.fish`
+- `fish-shell:share/functions/grep.fish` -> `share/functions/grep.fish`
+- `fish-shell:share/functions/help.fish` -> `share/functions/help.fish`
+- `fish-shell:share/functions/history.fish` -> `share/functions/history.fish`
+- `fish-shell:share/functions/isatty.fish` -> `share/functions/isatty.fish`
+- `fish-shell:share/functions/kill.fish` -> `share/functions/kill.fish`
+- `fish-shell:share/functions/la.fish` -> `share/functions/la.fish`
+- `fish-shell:share/functions/ll.fish` -> `share/functions/ll.fish`
+- `fish-shell:share/functions/ls.fish` -> `share/functions/ls.fish`
+- `fish-shell:share/functions/nextd-or-forward-token.fish` -> `share/functions/nextd-or-forward-token.fish`
+- `fish-shell:share/functions/nextd.fish` -> `share/functions/nextd.fish`
+- `fish-shell:share/functions/open.fish` -> `share/functions/open.fish`
+- `fish-shell:share/functions/popd.fish` -> `share/functions/popd.fish`
+- `fish-shell:share/functions/prevd-or-backward-token.fish` -> `share/functions/prevd-or-backward-token.fish`
+- `fish-shell:share/functions/prevd.fish` -> `share/functions/prevd.fish`
+- `fish-shell:share/functions/prompt_hostname.fish` -> `share/functions/prompt_hostname.fish`
+- `fish-shell:share/functions/prompt_login.fish` -> `share/functions/prompt_login.fish`
+- `fish-shell:share/functions/prompt_pwd.fish` -> `share/functions/prompt_pwd.fish`
+- `fish-shell:share/functions/psub.fish` -> `share/functions/psub.fish`
+- `fish-shell:share/functions/pushd.fish` -> `share/functions/pushd.fish`
+- `fish-shell:share/functions/realpath.fish` -> `share/functions/realpath.fish`
+- `fish-shell:share/functions/seq.fish` -> `share/functions/seq.fish`
+- `fish-shell:share/functions/setenv.fish` -> `share/functions/setenv.fish`
+- `fish-shell:share/functions/suspend.fish` -> `share/functions/suspend.fish`
+- `fish-shell:share/functions/trap.fish` -> `share/functions/trap.fish`
+- `fish-shell:share/functions/umask.fish` -> `share/functions/umask.fish`
+- `fish-shell:share/functions/up-or-search.fish` -> `share/functions/up-or-search.fish`
+- `fish-shell:share/functions/vared.fish` -> `share/functions/vared.fish`
+- `fish-shell:share/functions/wait.fish` -> `share/functions/wait.fish`
+- `fish-shell:share/help_sections` -> `share/help_sections`
+- `fish-shell:share/prompts/acidhub.fish` -> `share/prompts/acidhub.fish`
+- `fish-shell:share/prompts/astronaut.fish` -> `share/prompts/astronaut.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/prompts/default.fish` -> `share/prompts/default.fish` -- changed for atomos, the change notice in the file
+- `fish-shell:share/prompts/informative.fish` -> `share/prompts/informative.fish`
+- `fish-shell:share/prompts/minimalist.fish` -> `share/prompts/minimalist.fish`
+- `fish-shell:share/prompts/pythonista.fish` -> `share/prompts/pythonista.fish`
+- `fish-shell:share/prompts/simple.fish` -> `share/prompts/simple.fish`
+- `fish-shell:share/themes/ayu-mirage.theme` -> `share/themes/ayu-mirage.theme`
+- `fish-shell:share/themes/ayu.theme` -> `share/themes/ayu.theme`
+- `fish-shell:share/themes/base16-default.theme` -> `share/themes/base16-default.theme`
+- `fish-shell:share/themes/base16-eighties.theme` -> `share/themes/base16-eighties.theme`
+- `fish-shell:share/themes/bay-cruise.theme` -> `share/themes/bay-cruise.theme`
+- `fish-shell:share/themes/catppuccin-frappe.theme` -> `share/themes/catppuccin-frappe.theme`
+- `fish-shell:share/themes/catppuccin-macchiato.theme` -> `share/themes/catppuccin-macchiato.theme`
+- `fish-shell:share/themes/catppuccin-mocha.theme` -> `share/themes/catppuccin-mocha.theme`
+- `fish-shell:share/themes/coolbeans.theme` -> `share/themes/coolbeans.theme`
+- `fish-shell:share/themes/default-rgb.theme` -> `share/themes/default-rgb.theme`
+- `fish-shell:share/themes/default.theme` -> `share/themes/default.theme`
+- `fish-shell:share/themes/dracula.theme` -> `share/themes/dracula.theme`
+- `fish-shell:share/themes/fairground.theme` -> `share/themes/fairground.theme`
+- `fish-shell:share/themes/gruvbox.theme` -> `share/themes/gruvbox.theme`
+- `fish-shell:share/themes/just-a-touch.theme` -> `share/themes/just-a-touch.theme`
+- `fish-shell:share/themes/lava.theme` -> `share/themes/lava.theme`
+- `fish-shell:share/themes/mono-lace.theme` -> `share/themes/mono-lace.theme`
+- `fish-shell:share/themes/mono-smoke.theme` -> `share/themes/mono-smoke.theme`
+- `fish-shell:share/themes/none.theme` -> `share/themes/none.theme`
+- `fish-shell:share/themes/nord.theme` -> `share/themes/nord.theme`
+- `fish-shell:share/themes/old-school.theme` -> `share/themes/old-school.theme`
+- `fish-shell:share/themes/seaweed.theme` -> `share/themes/seaweed.theme`
+- `fish-shell:share/themes/snow-day.theme` -> `share/themes/snow-day.theme`
+- `fish-shell:share/themes/solarized.theme` -> `share/themes/solarized.theme`
+- `fish-shell:share/themes/tomorrow-night-bright.theme` -> `share/themes/tomorrow-night-bright.theme`
+- `fish-shell:share/themes/tomorrow.theme` -> `share/themes/tomorrow.theme`
+- `fish-shell:src/abbrs.rs` -> `src/abbrs.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/ast.rs` -> `src/ast.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/autoload.rs` -> `src/autoload.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/bin/fish.rs` -> `src/bin/aosh.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/abbr.rs` -> `src/builtins/abbr.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/argparse.rs` -> `src/builtins/argparse.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/bg.rs` -> `src/builtins/bg.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/bind.rs` -> `src/builtins/bind.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/block.rs` -> `src/builtins/block.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/break.rs` -> `src/builtins/break.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/breakpoint.rs` -> `src/builtins/breakpoint.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/builtin.rs` -> `src/builtins/builtin.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/cd.rs` -> `src/builtins/cd.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/command.rs` -> `src/builtins/command.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/commandline.rs` -> `src/builtins/commandline.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/complete.rs` -> `src/builtins/complete.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/contains.rs` -> `src/builtins/contains.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/continue.rs` -> `src/builtins/continue.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/count.rs` -> `src/builtins/count.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/disown.rs` -> `src/builtins/disown.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/echo.rs` -> `src/builtins/echo.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/emit.rs` -> `src/builtins/emit.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/eval.rs` -> `src/builtins/eval.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/exit.rs` -> `src/builtins/exit.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/false.rs` -> `src/builtins/false.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/fg.rs` -> `src/builtins/fg.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/fish_indent.rs` -> `src/builtins/fish_indent.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/fish_key_reader.rs` -> `src/builtins/fish_key_reader.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/function.rs` -> `src/builtins/function.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/functions.rs` -> `src/builtins/functions.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/gettext.rs` -> `src/builtins/gettext.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/history.rs` -> `src/builtins/history.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/jobs.rs` -> `src/builtins/jobs.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/math.rs` -> `src/builtins/math.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/mod.rs` -> `src/builtins/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/path.rs` -> `src/builtins/path.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/printf.rs` -> `src/builtins/printf.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/pwd.rs` -> `src/builtins/pwd.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/random.rs` -> `src/builtins/random.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/read.rs` -> `src/builtins/read.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/realpath.rs` -> `src/builtins/realpath.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/return.rs` -> `src/builtins/return.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/set.rs` -> `src/builtins/set.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/set_color.rs` -> `src/builtins/set_color.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/shared/error.rs` -> `src/builtins/shared/error.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/shared/misc.rs` -> `src/builtins/shared/misc.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/shared/mod.rs` -> `src/builtins/shared/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/source.rs` -> `src/builtins/source.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/status.rs` -> `src/builtins/status.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string.rs` -> `src/builtins/string.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/collect.rs` -> `src/builtins/string/collect.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/escape.rs` -> `src/builtins/string/escape.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/join.rs` -> `src/builtins/string/join.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/length.rs` -> `src/builtins/string/length.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/match.rs` -> `src/builtins/string/match.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/pad.rs` -> `src/builtins/string/pad.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/repeat.rs` -> `src/builtins/string/repeat.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/replace.rs` -> `src/builtins/string/replace.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/shorten.rs` -> `src/builtins/string/shorten.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/split.rs` -> `src/builtins/string/split.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/sub.rs` -> `src/builtins/string/sub.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/test_helpers.rs` -> `src/builtins/string/test_helpers.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/transform.rs` -> `src/builtins/string/transform.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/trim.rs` -> `src/builtins/string/trim.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/string/unescape.rs` -> `src/builtins/string/unescape.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/test.rs` -> `src/builtins/test.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/true.rs` -> `src/builtins/true.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/type.rs` -> `src/builtins/type.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/ulimit.rs` -> `src/builtins/ulimit.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/builtins/wait.rs` -> `src/builtins/wait.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/common.rs` -> `src/common.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/complete.rs` -> `src/complete.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/editable_line.rs` -> `src/editable_line.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/config_paths.rs` -> `src/env/config_paths.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/environment.rs` -> `src/env/environment.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/impl/environment.rs` -> `src/env/impl/environment.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/impl/mod.rs` -> `src/env/impl/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/impl/var.rs` -> `src/env/impl/var.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/mod.rs` -> `src/env/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env/var.rs` -> `src/env/var.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env_dispatch.rs` -> `src/env_dispatch.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/env_universal_common.rs` -> `src/env_universal_common.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/event.rs` -> `src/event.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/exec.rs` -> `src/exec.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/expand.rs` -> `src/expand.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fd_monitor.rs` -> `src/fd_monitor.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fd_readable_set.rs` -> `src/fd_readable_set.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fds.rs` -> `src/fds.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/flog.rs` -> `src/flog.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fork_exec/flog_safe.rs` -> `src/fork_exec/flog_safe.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fork_exec/mod.rs` -> `src/fork_exec/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fork_exec/postfork.rs` -> `src/fork_exec/postfork.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fork_exec/spawn.rs` -> `src/fork_exec/spawn.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/fs.rs` -> `src/fs.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/function.rs` -> `src/function.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/global_safety.rs` -> `src/global_safety.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/highlight/file_tester.rs` -> `src/highlight/file_tester.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/highlight/highlight.rs` -> `src/highlight/highlight.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/highlight/mod.rs` -> `src/highlight/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/file.rs` -> `src/history/file.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/history.rs` -> `src/history/history.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/mod.rs` -> `src/history/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/history/yaml_backend.rs` -> `src/history/yaml_backend.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/input/binding.rs` -> `src/input/binding.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/input/decode.rs` -> `src/input/decode.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/input/input.rs` -> `src/input/input.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/input/mod.rs` -> `src/input/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/io.rs` -> `src/io.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/job_group.rs` -> `src/job_group.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/key.rs` -> `src/key.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/kill.rs` -> `src/kill.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/lib.rs` -> `src/lib.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/locale.rs` -> `src/locale.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/nix.rs` -> `src/nix.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/null_terminated_array.rs` -> `src/null_terminated_array.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/operation_context.rs` -> `src/operation_context.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/pager.rs` -> `src/pager.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/panic.rs` -> `src/panic.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_constants.rs` -> `src/parse_constants.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_execution.rs` -> `src/parse_execution.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_tree.rs` -> `src/parse_tree.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parse_util.rs` -> `src/parse_util.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parser.rs` -> `src/parser.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/parser_keywords.rs` -> `src/parser_keywords.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/path.rs` -> `src/path.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/prelude.rs` -> `src/prelude.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/proc.rs` -> `src/proc.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/re.rs` -> `src/re.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/history_search.rs` -> `src/reader/history_search.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/input.rs` -> `src/reader/input.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/iothreads.rs` -> `src/reader/iothreads.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/mod.rs` -> `src/reader/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/reader.rs` -> `src/reader/reader.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/reader/word_motion.rs` -> `src/reader/word_motion.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/redirection.rs` -> `src/redirection.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/screen.rs` -> `src/screen.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/signal.rs` -> `src/signal.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/stdx.rs` -> `src/stdx.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/terminal.rs` -> `src/terminal.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/termsize.rs` -> `src/termsize.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/tests/mod.rs` -> `src/tests/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/tests/prelude.rs` -> `src/tests/prelude.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/text_face.rs` -> `src/text_face.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/threads/debounce.rs` -> `src/threads/debounce.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/threads/mod.rs` -> `src/threads/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/threads/threads.rs` -> `src/threads/threads.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/timer.rs` -> `src/timer.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/tinyexpr.rs` -> `src/tinyexpr.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/tokenizer.rs` -> `src/tokenizer.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/topic_monitor.rs` -> `src/topic_monitor.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/trace.rs` -> `src/trace.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/tty_handoff.rs` -> `src/tty_handoff.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/universal_notifier/inotify.rs` -> `src/universal_notifier/inotify.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/universal_notifier/mod.rs` -> `src/universal_notifier/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/universal_notifier/test_helpers.rs` -> `src/universal_notifier/test_helpers.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wait_handle.rs` -> `src/wait_handle.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wildcard.rs` -> `src/wildcard.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/dir_iter.rs` -> `src/wutil/dir_iter.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/errors.rs` -> `src/wutil/errors.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/fileid.rs` -> `src/wutil/fileid.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/hex_float.rs` -> `src/wutil/hex_float.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/mod.rs` -> `src/wutil/mod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/printf.rs` -> `src/wutil/printf.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/wcstod.rs` -> `src/wutil/wcstod.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:src/wutil/wcstoi.rs` -> `src/wutil/wcstoi.rs` -- changed for atomos, the change notice in the file
+- `fish-shell:tests/checks/__fish_complete_path.fish` -> `tests/checks/__fish_complete_path.fish`
+- `fish-shell:tests/checks/__fish_macos_set_env.fish` -> `tests/checks/__fish_macos_set_env.fish`
+- `fish-shell:tests/checks/__fish_posix_shell.fish` -> `tests/checks/__fish_posix_shell.fish`
+- `fish-shell:tests/checks/__fish_theme_migrate.fish` -> `tests/checks/__fish_theme_migrate.fish`
+- `fish-shell:tests/checks/__fish_tried_to_embed_manpages.fish` -> `tests/checks/__fish_tried_to_embed_manpages.fish`
+- `fish-shell:tests/checks/abbr.fish` -> `tests/checks/abbr.fish`
+- `fish-shell:tests/checks/alias.fish` -> `tests/checks/alias.fish`
+- `fish-shell:tests/checks/andandoror.fish` -> `tests/checks/andandoror.fish`
+- `fish-shell:tests/checks/andor.fish` -> `tests/checks/andor.fish`
+- `fish-shell:tests/checks/argparse.fish` -> `tests/checks/argparse.fish`
+- `fish-shell:tests/checks/autoload.fish` -> `tests/checks/autoload.fish`
+- `fish-shell:tests/checks/bad-option.fish` -> `tests/checks/bad-option.fish`
+- `fish-shell:tests/checks/basic.fish` -> `tests/checks/basic.fish`
+- `fish-shell:tests/checks/bg.fish` -> `tests/checks/bg.fish`
+- `fish-shell:tests/checks/bind.fish` -> `tests/checks/bind.fish`
+- `fish-shell:tests/checks/braces.fish` -> `tests/checks/braces.fish`
+- `fish-shell:tests/checks/breakpoint.fish` -> `tests/checks/breakpoint.fish`
+- `fish-shell:tests/checks/broken-config.fish` -> `tests/checks/broken-config.fish`
+- `fish-shell:tests/checks/broken-config/fish/config.fish` -> `tests/checks/broken-config/fish/config.fish`
+- `fish-shell:tests/checks/build-info.fish` -> `tests/checks/build-info.fish`
+- `fish-shell:tests/checks/builtinbuiltin.fish` -> `tests/checks/builtinbuiltin.fish`
+- `fish-shell:tests/checks/caller-exit.fish` -> `tests/checks/caller-exit.fish`
+- `fish-shell:tests/checks/caller-observer.fish` -> `tests/checks/caller-observer.fish`
+- `fish-shell:tests/checks/cd.fish` -> `tests/checks/cd.fish`
+- `fish-shell:tests/checks/check-all-fish-files.fish` -> `tests/checks/check-all-fish-files.fish`
+- `fish-shell:tests/checks/check-completions.fish` -> `tests/checks/check-completions.fish`
+- `fish-shell:tests/checks/cmdsub-limit.fish` -> `tests/checks/cmdsub-limit.fish`
+- `fish-shell:tests/checks/cmdsub.fish` -> `tests/checks/cmdsub.fish`
+- `fish-shell:tests/checks/colon-delimited-var.fish` -> `tests/checks/colon-delimited-var.fish`
+- `fish-shell:tests/checks/command-1.fish` -> `tests/checks/command-1.fish`
+- `fish-shell:tests/checks/command-2.fish` -> `tests/checks/command-2.fish`
+- `fish-shell:tests/checks/command-not-found.fish` -> `tests/checks/command-not-found.fish`
+- `fish-shell:tests/checks/command-vars-persist.fish` -> `tests/checks/command-vars-persist.fish`
+- `fish-shell:tests/checks/commandline.fish` -> `tests/checks/commandline.fish`
+- `fish-shell:tests/checks/complete-cygwin.fish` -> `tests/checks/complete-cygwin.fish`
+- `fish-shell:tests/checks/complete-group-order.fish` -> `tests/checks/complete-group-order.fish`
+- `fish-shell:tests/checks/complete.fish` -> `tests/checks/complete.fish`
+- `fish-shell:tests/checks/complete_directories.fish` -> `tests/checks/complete_directories.fish`
+- `fish-shell:tests/checks/completion-autoload-tombstone.fish` -> `tests/checks/completion-autoload-tombstone.fish`
+- `fish-shell:tests/checks/config-paths.fish` -> `tests/checks/config-paths.fish`
+- `fish-shell:tests/checks/contains_opt.fish` -> `tests/checks/contains_opt.fish`
+- `fish-shell:tests/checks/count.fish` -> `tests/checks/count.fish`
+- `fish-shell:tests/checks/create-base-directories.fish` -> `tests/checks/create-base-directories.fish`
+- `fish-shell:tests/checks/decorator-double-dash.fish` -> `tests/checks/decorator-double-dash.fish`
+- `fish-shell:tests/checks/deep-cmdsub.fish` -> `tests/checks/deep-cmdsub.fish`
+- `fish-shell:tests/checks/default-setup-path.fish` -> `tests/checks/default-setup-path.fish`
+- `fish-shell:tests/checks/directory-redirect.fish` -> `tests/checks/directory-redirect.fish`
+- `fish-shell:tests/checks/disown-parent.fish` -> `tests/checks/disown-parent.fish`
+- `fish-shell:tests/checks/disown.fish` -> `tests/checks/disown.fish`
+- `fish-shell:tests/checks/empty.fish` -> `tests/checks/empty.fish`
+- `fish-shell:tests/checks/env.fish` -> `tests/checks/env.fish`
+- `fish-shell:tests/checks/eval.fish` -> `tests/checks/eval.fish`
+- `fish-shell:tests/checks/exec.fish` -> `tests/checks/exec.fish`
+- `fish-shell:tests/checks/exit-status-with-closing-stderr.fish` -> `tests/checks/exit-status-with-closing-stderr.fish`
+- `fish-shell:tests/checks/expansion.fish` -> `tests/checks/expansion.fish`
+- `fish-shell:tests/checks/export.fish` -> `tests/checks/export.fish`
+- `fish-shell:tests/checks/fds.fish` -> `tests/checks/fds.fish`
+- `fish-shell:tests/checks/features-ampersand-nobg-in-token1.fish` -> `tests/checks/features-ampersand-nobg-in-token1.fish`
+- `fish-shell:tests/checks/features-ignore-terminfo.fish` -> `tests/checks/features-ignore-terminfo.fish`
+- `fish-shell:tests/checks/features-nocaret1.fish` -> `tests/checks/features-nocaret1.fish`
+- `fish-shell:tests/checks/features-nocaret2.fish` -> `tests/checks/features-nocaret2.fish`
+- `fish-shell:tests/checks/features-nocaret3.fish` -> `tests/checks/features-nocaret3.fish`
+- `fish-shell:tests/checks/features-nocaret4.fish` -> `tests/checks/features-nocaret4.fish`
+- `fish-shell:tests/checks/features-percent-self1.fish` -> `tests/checks/features-percent-self1.fish`
+- `fish-shell:tests/checks/features-percent-self2.fish` -> `tests/checks/features-percent-self2.fish`
+- `fish-shell:tests/checks/features-qmark1.fish` -> `tests/checks/features-qmark1.fish`
+- `fish-shell:tests/checks/features-qmark2.fish` -> `tests/checks/features-qmark2.fish`
+- `fish-shell:tests/checks/features-string-backslashes-off.fish` -> `tests/checks/features-string-backslashes-off.fish`
+- `fish-shell:tests/checks/features-string-backslashes.fish` -> `tests/checks/features-string-backslashes.fish`
+- `fish-shell:tests/checks/fg.fish` -> `tests/checks/fg.fish`
+- `fish-shell:tests/checks/fish_add_path.fish` -> `tests/checks/fish_add_path.fish`
+- `fish-shell:tests/checks/fish_config.fish` -> `tests/checks/fish_config.fish`
+- `fish-shell:tests/checks/fish_delta.fish` -> `tests/checks/fish_delta.fish`
+- `fish-shell:tests/checks/fish_exit.fish` -> `tests/checks/fish_exit.fish`
+- `fish-shell:tests/checks/fish_key_reader.fish` -> `tests/checks/fish_key_reader.fish`
+- `fish-shell:tests/checks/fish_update_completions.fish` -> `tests/checks/fish_update_completions.fish`
+- `fish-shell:tests/checks/fish_user_paths.fish` -> `tests/checks/fish_user_paths.fish`
+- `fish-shell:tests/checks/fish_vi_key_bindings.fish` -> `tests/checks/fish_vi_key_bindings.fish`
+- `fish-shell:tests/checks/for.fish` -> `tests/checks/for.fish`
+- `fish-shell:tests/checks/func-path-mutation.fish` -> `tests/checks/func-path-mutation.fish`
+- `fish-shell:tests/checks/funced.fish` -> `tests/checks/funced.fish`
+- `fish-shell:tests/checks/function-capture.fish` -> `tests/checks/function-capture.fish`
+- `fish-shell:tests/checks/function-definition.fish` -> `tests/checks/function-definition.fish`
+- `fish-shell:tests/checks/function.fish` -> `tests/checks/function.fish`
+- `fish-shell:tests/checks/functions.fish` -> `tests/checks/functions.fish`
+- `fish-shell:tests/checks/git.fish` -> `tests/checks/git.fish`
+- `fish-shell:tests/checks/glob.fish` -> `tests/checks/glob.fish`
+- `fish-shell:tests/checks/help-completions.fish` -> `tests/checks/help-completions.fish`
+- `fish-shell:tests/checks/history.fish` -> `tests/checks/history.fish`
+- `fish-shell:tests/checks/hostnames.fish` -> `tests/checks/hostnames.fish`
+- `fish-shell:tests/checks/indent.fish` -> `tests/checks/indent.fish`
+- `fish-shell:tests/checks/init-command-2.fish` -> `tests/checks/init-command-2.fish`
+- `fish-shell:tests/checks/init-command-mix-ordering.fish` -> `tests/checks/init-command-mix-ordering.fish`
+- `fish-shell:tests/checks/init-command-mix.fish` -> `tests/checks/init-command-mix.fish`
+- `fish-shell:tests/checks/init-command.fish` -> `tests/checks/init-command.fish`
+- `fish-shell:tests/checks/init-unreadable-config-paths.fish` -> `tests/checks/init-unreadable-config-paths.fish`
+- `fish-shell:tests/checks/init-unreadable-cwd.fish` -> `tests/checks/init-unreadable-cwd.fish`
+- `fish-shell:tests/checks/invocation.fish` -> `tests/checks/invocation.fish`
+- `fish-shell:tests/checks/job-control-noninteractive.fish` -> `tests/checks/job-control-noninteractive.fish`
+- `fish-shell:tests/checks/job-control-not-a-tty.fish` -> `tests/checks/job-control-not-a-tty.fish`
+- `fish-shell:tests/checks/job-ids.fish` -> `tests/checks/job-ids.fish`
+- `fish-shell:tests/checks/jobs-are-escaped.fish` -> `tests/checks/jobs-are-escaped.fish`
+- `fish-shell:tests/checks/jobs.fish` -> `tests/checks/jobs.fish`
+- `fish-shell:tests/checks/line-continuation.fish` -> `tests/checks/line-continuation.fish`
+- `fish-shell:tests/checks/line-number.fish` -> `tests/checks/line-number.fish`
+- `fish-shell:tests/checks/locale-numeric.fish` -> `tests/checks/locale-numeric.fish`
+- `fish-shell:tests/checks/locale.fish` -> `tests/checks/locale.fish`
+- `fish-shell:tests/checks/loops.fish` -> `tests/checks/loops.fish`
+- `fish-shell:tests/checks/macos-completions.fish` -> `tests/checks/macos-completions.fish`
+- `fish-shell:tests/checks/man.fish` -> `tests/checks/man.fish`
+- `fish-shell:tests/checks/manpage-completions-groff-x.fish` -> `tests/checks/manpage-completions-groff-x.fish`
+- `fish-shell:tests/checks/math.fish` -> `tests/checks/math.fish`
+- `fish-shell:tests/checks/message-localization-tier-is-declared.fish` -> `tests/checks/message-localization-tier-is-declared.fish`
+- `fish-shell:tests/checks/message-localization.fish` -> `tests/checks/message-localization.fish`
+- `fish-shell:tests/checks/no-config.fish` -> `tests/checks/no-config.fish`
+- `fish-shell:tests/checks/no-execute.fish` -> `tests/checks/no-execute.fish`
+- `fish-shell:tests/checks/noshebang.fish` -> `tests/checks/noshebang.fish`
+- `fish-shell:tests/checks/not.fish` -> `tests/checks/not.fish`
+- `fish-shell:tests/checks/nuls.fish` -> `tests/checks/nuls.fish`
+- `fish-shell:tests/checks/output-buffering.fish` -> `tests/checks/output-buffering.fish`
+- `fish-shell:tests/checks/path.fish` -> `tests/checks/path.fish`
+- `fish-shell:tests/checks/pipeline-pgroup.fish` -> `tests/checks/pipeline-pgroup.fish`
+- `fish-shell:tests/checks/pipestatus.fish` -> `tests/checks/pipestatus.fish`
+- `fish-shell:tests/checks/po-files-well-formed.fish` -> `tests/checks/po-files-well-formed.fish`
+- `fish-shell:tests/checks/print-help.fish` -> `tests/checks/print-help.fish`
+- `fish-shell:tests/checks/printf.fish` -> `tests/checks/printf.fish`
+- `fish-shell:tests/checks/prompt.fish` -> `tests/checks/prompt.fish`
+- `fish-shell:tests/checks/psub.fish` -> `tests/checks/psub.fish`
+- `fish-shell:tests/checks/python-user-facing-tools-compat.fish` -> `tests/checks/python-user-facing-tools-compat.fish`
+- `fish-shell:tests/checks/random.fish` -> `tests/checks/random.fish`
+- `fish-shell:tests/checks/rc-returned.fish` -> `tests/checks/rc-returned.fish`
+- `fish-shell:tests/checks/read.fish` -> `tests/checks/read.fish`
+- `fish-shell:tests/checks/realpath.fish` -> `tests/checks/realpath.fish`
+- `fish-shell:tests/checks/redirect.fish` -> `tests/checks/redirect.fish`
+- `fish-shell:tests/checks/regex-import.fish` -> `tests/checks/regex-import.fish`
+- `fish-shell:tests/checks/return.fish` -> `tests/checks/return.fish`
+- `fish-shell:tests/checks/scoping.fish` -> `tests/checks/scoping.fish`
+- `fish-shell:tests/checks/self-signal-usr1.fish` -> `tests/checks/self-signal-usr1.fish`
+- `fish-shell:tests/checks/set.fish` -> `tests/checks/set.fish`
+- `fish-shell:tests/checks/set_color.fish` -> `tests/checks/set_color.fish`
+- `fish-shell:tests/checks/setenv.fish` -> `tests/checks/setenv.fish`
+- `fish-shell:tests/checks/sigint.fish` -> `tests/checks/sigint.fish`
+- `fish-shell:tests/checks/sigint2.fish` -> `tests/checks/sigint2.fish`
+- `fish-shell:tests/checks/signal.fish` -> `tests/checks/signal.fish`
+- `fish-shell:tests/checks/slices.fish` -> `tests/checks/slices.fish`
+- `fish-shell:tests/checks/source.fish` -> `tests/checks/source.fish`
+- `fish-shell:tests/checks/sphinx-html.fish` -> `tests/checks/sphinx-html.fish`
+- `fish-shell:tests/checks/sphinx-man.fish` -> `tests/checks/sphinx-man.fish`
+- `fish-shell:tests/checks/sphinx-markdown-changelog.fish` -> `tests/checks/sphinx-markdown-changelog.fish`
+- `fish-shell:tests/checks/stack-overflow.fish` -> `tests/checks/stack-overflow.fish`
+- `fish-shell:tests/checks/status-command.fish` -> `tests/checks/status-command.fish`
+- `fish-shell:tests/checks/status-value.fish` -> `tests/checks/status-value.fish`
+- `fish-shell:tests/checks/status.fish` -> `tests/checks/status.fish`
+- `fish-shell:tests/checks/string-advanced.fish` -> `tests/checks/string-advanced.fish`
+- `fish-shell:tests/checks/string.fish` -> `tests/checks/string.fish`
+- `fish-shell:tests/checks/switch.fish` -> `tests/checks/switch.fish`
+- `fish-shell:tests/checks/symlinks-not-overwritten.fish` -> `tests/checks/symlinks-not-overwritten.fish`
+- `fish-shell:tests/checks/syntax-error-location.fish` -> `tests/checks/syntax-error-location.fish`
+- `fish-shell:tests/checks/test-posix.fish` -> `tests/checks/test-posix.fish`
+- `fish-shell:tests/checks/test.fish` -> `tests/checks/test.fish`
+- `fish-shell:tests/checks/threads.fish` -> `tests/checks/threads.fish`
+- `fish-shell:tests/checks/time.fish` -> `tests/checks/time.fish`
+- `fish-shell:tests/checks/tmux-abbr.fish` -> `tests/checks/tmux-abbr.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-prompt.fish` -> `tests/checks/tmux-autosuggestion-multiline-resizing-prompt.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline-resizing-window.fish` -> `tests/checks/tmux-autosuggestion-multiline-resizing-window.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion-multiline.fish` -> `tests/checks/tmux-autosuggestion-multiline.fish`
+- `fish-shell:tests/checks/tmux-autosuggestion.fish` -> `tests/checks/tmux-autosuggestion.fish`
+- `fish-shell:tests/checks/tmux-bind.fish` -> `tests/checks/tmux-bind.fish`
+- `fish-shell:tests/checks/tmux-bind2.fish` -> `tests/checks/tmux-bind2.fish`
+- `fish-shell:tests/checks/tmux-breakpoint.fish` -> `tests/checks/tmux-breakpoint.fish`
+- `fish-shell:tests/checks/tmux-commandline.fish` -> `tests/checks/tmux-commandline.fish`
+- `fish-shell:tests/checks/tmux-complete.fish` -> `tests/checks/tmux-complete.fish`
+- `fish-shell:tests/checks/tmux-complete2.fish` -> `tests/checks/tmux-complete2.fish`
+- `fish-shell:tests/checks/tmux-complete3.fish` -> `tests/checks/tmux-complete3.fish`
+- `fish-shell:tests/checks/tmux-complete4.fish` -> `tests/checks/tmux-complete4.fish`
+- `fish-shell:tests/checks/tmux-empty-prompt.fish` -> `tests/checks/tmux-empty-prompt.fish`
+- `fish-shell:tests/checks/tmux-first-prompt.fish` -> `tests/checks/tmux-first-prompt.fish`
+- `fish-shell:tests/checks/tmux-fish_config.fish` -> `tests/checks/tmux-fish_config.fish`
+- `fish-shell:tests/checks/tmux-history-pager.fish` -> `tests/checks/tmux-history-pager.fish`
+- `fish-shell:tests/checks/tmux-history-search.fish` -> `tests/checks/tmux-history-search.fish`
+- `fish-shell:tests/checks/tmux-history-search2.fish` -> `tests/checks/tmux-history-search2.fish`
+- `fish-shell:tests/checks/tmux-invocation.fish` -> `tests/checks/tmux-invocation.fish`
+- `fish-shell:tests/checks/tmux-job.fish` -> `tests/checks/tmux-job.fish`
+- `fish-shell:tests/checks/tmux-multiline-prompt.fish` -> `tests/checks/tmux-multiline-prompt.fish`
+- `fish-shell:tests/checks/tmux-omitted-newline.fish` -> `tests/checks/tmux-omitted-newline.fish`
+- `fish-shell:tests/checks/tmux-pager.fish` -> `tests/checks/tmux-pager.fish`
+- `fish-shell:tests/checks/tmux-prefix.fish` -> `tests/checks/tmux-prefix.fish`
+- `fish-shell:tests/checks/tmux-prompt.fish` -> `tests/checks/tmux-prompt.fish`
+- `fish-shell:tests/checks/tmux-read.fish` -> `tests/checks/tmux-read.fish`
+- `fish-shell:tests/checks/tmux-repaint.fish` -> `tests/checks/tmux-repaint.fish`
+- `fish-shell:tests/checks/tmux-reporting.fish` -> `tests/checks/tmux-reporting.fish`
+- `fish-shell:tests/checks/tmux-right-prompt.fish` -> `tests/checks/tmux-right-prompt.fish`
+- `fish-shell:tests/checks/tmux-scrollback.fish` -> `tests/checks/tmux-scrollback.fish`
+- `fish-shell:tests/checks/tmux-set.fish` -> `tests/checks/tmux-set.fish`
+- `fish-shell:tests/checks/tmux-signal.fish` -> `tests/checks/tmux-signal.fish`
+- `fish-shell:tests/checks/tmux-source.fish` -> `tests/checks/tmux-source.fish`
+- `fish-shell:tests/checks/tmux-transient-prompt.fish` -> `tests/checks/tmux-transient-prompt.fish`
+- `fish-shell:tests/checks/tmux-transient-prompt2.fish` -> `tests/checks/tmux-transient-prompt2.fish`
+- `fish-shell:tests/checks/tmux-vi-key-bindings.fish` -> `tests/checks/tmux-vi-key-bindings.fish`
+- `fish-shell:tests/checks/tmux-wrapping.fish` -> `tests/checks/tmux-wrapping.fish`
+- `fish-shell:tests/checks/trace.fish` -> `tests/checks/trace.fish`
+- `fish-shell:tests/checks/trap.fish` -> `tests/checks/trap.fish`
+- `fish-shell:tests/checks/trap_print.fish` -> `tests/checks/trap_print.fish`
+- `fish-shell:tests/checks/type.fish` -> `tests/checks/type.fish`
+- `fish-shell:tests/checks/ulimit.fish` -> `tests/checks/ulimit.fish`
+- `fish-shell:tests/checks/umask.fish` -> `tests/checks/umask.fish`
+- `fish-shell:tests/checks/variable-assignment.fish` -> `tests/checks/variable-assignment.fish`
+- `fish-shell:tests/checks/vars_as_commands.fish` -> `tests/checks/vars_as_commands.fish`
+- `fish-shell:tests/checks/vcs-prompts.fish` -> `tests/checks/vcs-prompts.fish`
+- `fish-shell:tests/checks/version.fish` -> `tests/checks/version.fish`
+- `fish-shell:tests/checks/vi.fish` -> `tests/checks/vi.fish`
+- `fish-shell:tests/checks/wait.fish` -> `tests/checks/wait.fish`
+- `fish-shell:tests/checks/wildcard.fish` -> `tests/checks/wildcard.fish`
+- `fish-shell:tests/checks/wraps.fish` -> `tests/checks/wraps.fish`
+- `fish-shell:tests/checks/xdg-data-dirs-default.fish` -> `tests/checks/xdg-data-dirs-default.fish`
+- `fish-shell:tests/checks/zero_based_array.fish` -> `tests/checks/zero_based_array.fish`
+- `fish-shell:tests/history_sample_bash` -> `tests/history_sample_bash`
+- `fish-shell:tests/history_sample_corrupt1` -> `tests/history_sample_corrupt1`
+- `fish-shell:tests/history_sample_fish_1_x` -> `tests/history_sample_fish_1_x`
+- `fish-shell:tests/history_sample_fish_2_0` -> `tests/history_sample_fish_2_0`
+- `fish-shell:tests/interactive.config` -> `tests/interactive.config`
+- `fish-shell:tests/test_functions/__fish_print_help.fish` -> `tests/test_functions/__fish_print_help.fish`
+- `fish-shell:tests/test_functions/cygwin_noacl.fish` -> `tests/test_functions/cygwin_noacl.fish`
+- `fish-shell:tests/test_functions/cygwin_nosymlinks.fish` -> `tests/test_functions/cygwin_nosymlinks.fish`
+- `fish-shell:tests/test_functions/display_bytes.fish` -> `tests/test_functions/display_bytes.fish`
+- `fish-shell:tests/test_functions/fish_test_constant.fish` -> `tests/test_functions/fish_test_constant.fish`
+- `fish-shell:tests/test_functions/fish_test_modpath.fish` -> `tests/test_functions/fish_test_modpath.fish`
+- `fish-shell:tests/test_functions/isolated-tmux-start.fish` -> `tests/test_functions/isolated-tmux-start.fish`
+- `fish-shell:tests/test_functions/mktemp.fish` -> `tests/test_functions/mktemp.fish`
+- `fish-shell:tests/test_functions/r2l.fish` -> `tests/test_functions/r2l.fish`
+- `fish-shell:tests/test_functions/sphinx-shared.sh` -> `tests/test_functions/sphinx-shared.sh` -- changed for atomos, the change notice in the file
