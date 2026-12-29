@@ -2579,7 +2579,6 @@ dependencies = [
  "atomos-ledger",
  "atomos-register",
  "atomos-statement",
- "atomos-syscall-process",
  "atomos-vault",
  "hex",
  "thiserror",
