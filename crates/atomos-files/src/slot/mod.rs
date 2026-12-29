@@ -173,6 +173,9 @@ impl Slot {
         }
         let browser = self.browser();
         let view = View::of(&self.settings());
+        // The page shown that holds the keyboard hands it to the page shown
+        // in its place: an item come to an empty folder, the last gone.
+        let kept = self.holds_keyboard();
         match browser.state() {
             State::Loading => {
                 let source = glib::timeout_add_local_once(
@@ -190,7 +193,7 @@ impl Slot {
             }
             State::Items => {
                 imp.pages.set_visible_child_name(view_page(view));
-                self.view_focused();
+                self.keyboard_handed(kept);
             }
             State::Empty | State::NoResults | State::Failed => {
                 let (icon, title, description) = self.emptiness(browser.state());
@@ -198,6 +201,7 @@ impl Slot {
                 imp.empty_page.set_title(&title);
                 imp.empty_page.set_description(description.as_deref());
                 imp.pages.set_visible_child_name(EMPTY_PAGE);
+                self.keyboard_handed(kept);
             }
         }
         self.placed();
@@ -384,9 +388,45 @@ impl Slot {
         }
     }
 
-    /// Gives the view shown the keyboard once its items are there, as
-    /// upstream's slot gives its view the focus when a place loads, so that
-    /// the view's keys -- `Ctrl+A`, `Ctrl+O`, the arrows -- work at once;
+    /// Whether the views or the pages in their place hold the keyboard --
+    /// or a widget the window no longer holds does: the row of an item the
+    /// view let go of as the item went keeps the window's focus, which
+    /// nothing has then.
+    fn holds_keyboard(&self) -> bool {
+        let pages = self.imp().pages.get();
+        pages
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| focus.is_ancestor(&pages) || focus.root().is_none())
+    }
+
+    /// Gives the page now shown the keyboard where the one before held it
+    /// (`kept`) and the tab is the one shown, else once for each place
+    /// ([`Self::view_focused`]).
+    fn keyboard_handed(&self, kept: bool) {
+        if kept && self.shown() {
+            // The place counts as given the keyboard: a read of it again
+            // leaves the keyboard where the person moves it next.
+            self.imp().focused_for.replace(Some(self.browser().place()));
+            // Within the page shown -- an item of the view, a read again --
+            // the keyboard stays where it is.
+            let owner = self.menu_owner();
+            let within = owner
+                .root()
+                .and_then(|root| root.focus())
+                .is_some_and(|focus| focus == owner || focus.is_ancestor(&owner));
+            if !within {
+                owner.grab_focus();
+            }
+        } else {
+            self.view_focused();
+        }
+    }
+
+    /// Gives the view shown the keyboard once its items are there, or the
+    /// page that says why the place shows none, as upstream's slot gives
+    /// its view the focus when a place loads, so that the view's keys --
+    /// `Ctrl+A`, `Ctrl+O`, `Ctrl+V`, the arrows -- work at once;
     /// unless a text entry, the location's or the search's, has it, where
     /// the person is typing, or the tab is not the one shown. Once for each
     /// place shown: a place read again -- a file changed in it, a reload --
@@ -404,14 +444,15 @@ impl Slot {
             .and_then(|window| GtkWindowExt::focus(&window))
             .is_some_and(|focus| focus.dynamic_cast::<gtk::Editable>().is_ok());
         if !typing {
-            self.view_widget().grab_focus();
+            self.menu_owner().grab_focus();
         }
     }
 
-    /// Gives the keyboard to the view shown, as a tab selected takes it.
+    /// Gives the keyboard to the view shown, or to the page that says why
+    /// the place shows no items, as a tab selected takes it.
     pub(crate) fn focus_view(&self) {
-        if self.browser().state() == State::Items {
-            self.view_widget().grab_focus();
+        if self.browser().state() != State::Loading {
+            self.menu_owner().grab_focus();
         }
     }
 

@@ -113,15 +113,6 @@ msgstr "S_kopiuj"
 msgid "Rena_me"
 msgstr "Zmień _nazwę"
 
-msgid "Mo_ve to Trash"
-msgstr "Pr_zenieś do kosza"
-
-msgid "_Restore From Trash"
-msgstr "_Przywróć z kosza"
-
-msgid "_Delete Permanently"
-msgstr "Usuń t_rwale"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 # atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
 msgid "_Star"
@@ -137,6 +128,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Przywróć z kosza"
+
+msgid "Mo_ve to Trash"
+msgstr "Pr_zenieś do kosza"
+
+msgid "_Delete Permanently"
+msgstr "Usuń t_rwale"
 
 msgid "New _Folder"
 msgstr "Nowy _katalog"
@@ -506,15 +506,6 @@ msgstr "Brak zainstalowanej aplikacji obsługującej pliki „%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Nie można uzyskać dostępu do pliku „%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Nie można wklejać plików do ulubionych"
-
-msgid "Cannot paste files into Recent"
-msgstr "Nie można wklejać plików do ostatnio używanych"
-
-msgid "Cannot paste files into Trash"
-msgstr "Nie można wklejać plików do kosza"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

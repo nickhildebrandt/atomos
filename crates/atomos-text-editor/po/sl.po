@@ -50,6 +50,12 @@ msgstr "_Odpri v Datotekah"
 msgid "_Close Folder"
 msgstr "_Zapri mapo"
 
+msgid "_Open"
+msgstr "_Odpri"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Vrsta dokumenta"
 
@@ -308,9 +314,6 @@ msgstr "Dokument je spremenjen"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Pokaži mapo"
-
-msgid "_Open"
-msgstr "_Odpri"
 
 msgid "New Tab"
 msgstr "Nov zavihek"
