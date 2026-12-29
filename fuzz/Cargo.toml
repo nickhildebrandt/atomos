@@ -212,10 +212,14 @@ atomos-systemd-client = { path = "../crates/atomos-systemd-client" }
 # `read_release_file`, `read_packages_index`, `read_deb_members`).
 atomos-debian = { path = "../crates/atomos-debian" }
 # DNS's wire format, read once for the project (decision 0271): a message
-# and a name (`read_dns_message`, `read_dns_name`), the code of an
-# answer believed (`read_dns_answer`), and messages on a stream after their
-# lengths (`read_dns_frames`).
+# and a name (`read_dns_message`, `read_dns_name`), EDNS's and DNSSEC's
+# records (`read_dns_records`), the code of an answer believed
+# (`read_dns_answer`), and messages on a stream after their lengths
+# (`read_dns_frames`).
 atomos-dns = { path = "../crates/atomos-dns" }
+# One exchange with a server over a stream, its answer held to the query
+# (`ask_dns_exchange`).
+atomos-dns-exchange = { path = "../crates/atomos-dns-exchange" }
 # What the dynamic DNS client reads from servers somebody else runs: a
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
@@ -1174,6 +1178,10 @@ name = "read_dns_name"
 path = "targets/read_dns_name.rs"
 
 [[bin]]
+name = "read_dns_records"
+path = "targets/read_dns_records.rs"
+
+[[bin]]
 name = "read_ruleset"
 path = "targets/read_ruleset.rs"
 
@@ -1387,6 +1395,10 @@ path = "targets/read_etcd_answers.rs"
 [[bin]]
 name = "read_dns_frames"
 path = "targets/read_dns_frames.rs"
+
+[[bin]]
+name = "ask_dns_exchange"
+path = "targets/ask_dns_exchange.rs"
 
 [[bin]]
 name = "read_quic_handshake"

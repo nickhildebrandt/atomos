@@ -188,28 +188,20 @@ impl FromStr for Key {
 }
 
 /// A domain the service answers virtual-hosted requests under: a host
-/// name of labels of letters, digits and `-`, kept in lower case. A
-/// request whose host is `<bucket>.<domain>` addresses that bucket.
+/// name by DNS's one rule ([`atomos_dns::name::host`], RFC 1123 section
+/// 2.1), kept normalised, in lower case. A request whose host is
+/// `<bucket>.<domain>` addresses that bucket.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Domain(String);
 
 impl FromStr for Domain {
     type Err = Error;
 
-    /// A host name of labels of letters, digits and `-`, without a port.
+    /// A host name's text, without a port or a final dot.
     fn from_str(name: &str) -> Result<Self, Error> {
-        let labelled = !name.is_empty()
-            && name.split('.').all(|label| {
-                !label.is_empty()
-                    && label
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-            });
-        if labelled {
-            Ok(Self(name.to_ascii_lowercase()))
-        } else {
-            Err(Error::Domain)
-        }
+        atomos_dns::name::host(name)
+            .map(|name| Self(name.normalised()))
+            .map_err(|_| Error::Domain)
     }
 }
 
@@ -410,6 +402,13 @@ mod tests {
             read(Some("192.0.2.7:9000"), "/bkt/k", &domains),
             Ok(object("bkt", "k"))
         );
+        // An IPv4 address, as a backup target given by address names the
+        // service: no host name (`Domain` reads the configured domains
+        // alone, never a request's host), so path-style.
+        assert_eq!(
+            read(Some("192.0.2.10:9000"), "/bkt/k", &domains),
+            Ok(object("bkt", "k"))
+        );
         assert_eq!(
             read(Some("Photos.S3.Example.org.:"), "/k", &domains),
             Ok(object("photos", "k"))
@@ -562,7 +561,18 @@ mod tests {
             "S3.Example.ORG".parse(),
             Ok(Domain("s3.example.org".to_owned()))
         );
-        for refused in ["", "a..b", ".a", "a.", "a:80", "a_b"] {
+        for refused in [
+            "",
+            "a..b",
+            ".a",
+            "a.",
+            "a:80",
+            "a_b",
+            "-s3.example.org",
+            // An address's text: a number last.
+            "127.1",
+            "192.0.2.1",
+        ] {
             assert_eq!(refused.parse::<Domain>(), Err(Error::Domain), "{refused:?}");
         }
     }

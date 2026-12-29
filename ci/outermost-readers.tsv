@@ -45,7 +45,7 @@ atomos_http::server::Receiving::read	read_http_request	-	a client's requests to 
 atomos_http::http2::Server::receive	read_http2_requests	drive_http2_server	a client's bytes to an HTTP/2 server of atomos's, over TLS: its frames, their field blocks through HPACK's decoder and its streams, read by atomos-http's HTTP/2 server machine; the driver writes each frame well framed beside it
 atomos_http::http2::Client::receive	read_http2_responses	-	a server's bytes over TLS to atomos's HTTP/2 client: its frames, their field blocks through HPACK's decoder and its streams, read by atomos-http's HTTP/2 client machine
 atomos_dns::message::read	read_dns_message	-	a DNS answer off the network, read by every resolver of atomos's
-atomos_dns::tcp::read	read_dns_frames	-	DNS answers over TCP, each framed by its length
+atomos_dns::tcp::read	read_dns_frames	ask_dns_exchange	DNS answers over TCP, each framed by its length
 atomos_time::lookup::read	read_server_addresses	-	the DNS answers the time service reads its servers' addresses from
 atomos_feeds::asked::read	read_threat_feeds	-	the DNS answers and the feeds the threat protection reads
 atomos_port_access::eapol::Pdu::read	read_eapol_pdu	drive_port_authenticator	a station's EAPOL frames on a port the wired 802.1X authenticator guards: anybody plugged into the port, before the port is authorized, and every EAP packet they carry; the driver writes each frame well framed beside it

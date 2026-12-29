@@ -201,7 +201,6 @@ fn a_dyndns_server_is_reached_at_its_host_its_port_and_its_path() {
     }
     // DNS over TLS's port where the block names none (RFC 7858 section
     // 3.1).
-    assert_eq!(atomos_config::schema::dns::TLS_PORT, 853);
     assert_eq!(
         primary_at("NS1.example.net"),
         Some(("ns1.example.net".to_owned(), 853))

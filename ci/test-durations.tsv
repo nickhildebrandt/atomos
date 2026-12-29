@@ -83,6 +83,7 @@ crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(20)	un
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(30)	until: 2027-01-31	row: M0.162	the bound under test, which a scripted answer outlasts
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(40)	how long a scripted socket takes to answer, past the bound under test
 crates/atomos-cryptography/src/tls/uninterrupted.rs	Duration::from_millis(50)	the deadline under test, which a scripted peer's bytes outlast
+crates/atomos-dns-exchange/tests/exchange.rs	Duration::from_millis(300)	the deadline handed to the exchange under test, its end the test's subject: a server that never answers given up on there, and what is no answer passed over until it; held on the asking thread's own time, never the clock
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(30)	a value handed to the code: the provider's wait, and the time computed with it
 crates/atomos-dyndns/src/main.rs	Duration::from_secs(1)	a time computed with: a change of address a second after the last update
 crates/atomos-dyndns/src/main.rs	Duration::from_mins(1)	until: 2027-01-31	row: M0.162	the claim: the service's spacing between updates, and its wait before a provider out of reach is asked again

@@ -23,6 +23,34 @@ links, amended 2026-12-24) · **Paragraphs:** §4, §5, §5d rules 11, 17 and
 > option 119's labels are read. "It does no input or output" below reads:
 > it opens nothing.
 
+> **Amended 2026-12-27** (block dnsonce2, roadmap M0.511; coretech-r1,
+> D-20261226-2153): the rest of DNS's wire format that crates wrote by hand
+> is the crate's. **EDNS** (`edns`): the OPT record's payload, extended
+> code, version, DO bit and attributes, and RFC 8914's Extended DNS Error
+> among them. **DNSSEC's records** (`dnssec`): a DNSKEY and its tag (RFC
+> 4034 appendix B), an RRSIG and what it is computed over -- the set in
+> canonical form and order (section 6, NSEC's next name kept as RFC 6840
+> section 5.1 has it) -- and an NSEC with its type bitmap; the signing and
+> verifying stay the caller's, so the crate still links no cryptography. **A
+> record's presentation line** (`presentation`): RFC 1035 section 5.1's
+> text, which Unbound's `local-data` reads. **A reply's start**
+> (`Message::reply_to`) and **a header read alone** (`message::header`), DNS's
+> ports (`PORT`, `TLS_PORT`), and **one rule of a host name's text** --
+> `name::host`, its lower-case form, and the project's name rule
+> (`name::is_name`, one lower-case label, a letter first), which the
+> configuration, the settings, the updater, the keyring, the brake and its
+> kept entries, S3 and the Public Suffix List's reader each wrote again. **One exchange with one server** -- a
+> query over UDP from a port of its own, an answer held to its id and
+> question, a truncated one asked again over TCP, every step by the
+> caller's deadline, no retry of its own -- is not the crate's: it opens a
+> socket and keeps a clock, which this decision keeps out of the leaf, so
+> it is `atomos-dns-exchange`, a crate above it, which the time service,
+> the threat feeds, the dynamic DNS client and the configuration's probe
+> ask through. The brief proposed it as a feature of this crate; a feature
+> would have given the leaf a dependency on `atomos-cryptography`, whose
+> `Uninterrupted` every socket with a timeout is read through (§5d rule
+> 38), against "depending on nothing of this project".
+
 ## Context
 
 Six places read DNS's wire format, each with a reader of its own:

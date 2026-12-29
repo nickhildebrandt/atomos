@@ -292,7 +292,7 @@ fn named(test: &Test, name: &Spanned<String>) -> Made {
             },
         )
     } else {
-        super::dropped_on_the_way_out("udp dport 53")
+        super::dropped_on_the_way_out(&format!("udp dport {}", atomos_dns::PORT))
     };
     let (seconds, flag) = given(test);
     (

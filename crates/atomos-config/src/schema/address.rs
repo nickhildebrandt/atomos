@@ -47,7 +47,7 @@ impl Site {
     /// read as one, is not (IPv4 only, Q-570).
     pub(crate) fn is_named_or_ipv4(&self) -> bool {
         match &self.host {
-            Host::Name(name) => super::dns_name(name.as_str()),
+            Host::Name(name) => atomos_dns::name::is_host_name(name.as_str()),
             Host::V4(_) => true,
             Host::V6(_) => false,
         }

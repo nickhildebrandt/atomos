@@ -138,32 +138,20 @@ fn assembled_from_text(
 }
 
 #[test]
-fn the_names_settings_take_are_the_names_an_image_gives() {
-    // The settings crate depends on no crate of the configuration's, so it
-    // holds the image's naming rule
-    // in a copy of its own. A copy that drifted would accept a binding to a
-    // name no image can have, or refuse one an image does; this is where both
-    // crates are in reach to be asked the same question.
-    let long = |n: usize| "n".repeat(n);
+fn the_longest_names_settings_take_are_the_longest_an_image_gives() {
+    // A network's and a pool's name are held to the project's one name rule
+    // on both sides, DNS's; its bound is each side's own -- the settings
+    // crate depends on no crate of the configuration's (Q-054), so it writes
+    // the fifteen bytes of an interface's name and the 32 characters of a
+    // pool's itself. A bound that drifted would accept a binding to a name no
+    // image can have, or refuse one an image does; this is where both crates
+    // are in reach to be asked the same question. Technique: boundary, each
+    // bound and one past it.
     let names = [
-        "wan".to_owned(),
-        "guest_2".to_owned(),
-        "a".to_owned(),
-        long(15),
-        long(16),
-        long(32),
-        long(33),
-        long(63),
-        long(64),
-        String::new(),
-        "Wan".to_owned(),
-        "1wan".to_owned(),
-        "_wan".to_owned(),
-        "wan-1".to_owned(),
-        "wan-".to_owned(),
-        "wan.1".to_owned(),
-        "wan 1".to_owned(),
-        "w\u{e4}n".to_owned(),
+        "n".repeat(15),
+        "n".repeat(16),
+        "n".repeat(32),
+        "n".repeat(33),
     ];
     for name in &names {
         let image = assembled_from_text(

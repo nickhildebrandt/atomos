@@ -316,10 +316,10 @@ pub fn read(bytes: &[u8]) -> Result<Report, Error> {
     if lines.first() != Some(&format!("{FIRST_LINE}\n").as_str()) {
         return Err(Error::Name);
     }
-    let (project, refused) = line(2, "project", "the project's name, `project <name>`")?;
-    let project = atomos_update_interface::well_named(project).ok_or(refused)?;
-    let (machine, refused) = line(3, "machine", "the machine's name, `machine <name>`")?;
-    let machine = atomos_update_interface::well_named(machine).ok_or(refused)?;
+    let project =
+        crate::manifest::named(line(2, "project", "the project's name, `project <name>`")?)?;
+    let machine =
+        crate::manifest::named(line(3, "machine", "the machine's name, `machine <name>`")?)?;
     let (version, refused) = line(4, "version", "the version that runs, `version <moment>`")?;
     if !atomos_update_interface::is_version(version) {
         return Err(refused);
