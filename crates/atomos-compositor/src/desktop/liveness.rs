@@ -591,7 +591,8 @@ impl Desktop {
     /// the close dialog directly above it.
     pub(super) fn place_unanswered(&self, window: &super::Window, placed: &mut Vec<Placed>) {
         let size = self.geometry(window.toplevel.wl_surface()).size;
-        placed.extend(window.location.map(|at| Placed::Fill {
+        placed.extend(window.location.map(|at| Placed::Shade {
+            of: window.toplevel.wl_surface().clone(),
             rect: Rectangle::new(at, size),
             colour: dimming(),
         }));

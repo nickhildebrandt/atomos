@@ -54,6 +54,7 @@ use atomos_syscall_process::Errno;
 use atomos_systemd_client::unit::UnitPath;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland_protocols::role::ShellRole;
 
 use common::logind::Bus;
 use common::world::{HEIGHT, WIDTH, World, background, covers, cursor_drawn, near, pixel};
@@ -662,6 +663,99 @@ fn a_caller_outside_the_units_allowed_is_denied_and_it_is_said() {
     assert_eq!(fields[0].0, CALLER.word());
     assert!(fields[0].1.starts_with(":1."), "{fields:?}");
     assert_eq!(place.interfaces.judging(), 0);
+}
+
+/// Verifies: REQ-COMPOSITOR-6. Technique: state-transition. Oracle: specification.
+///
+/// Roadmap M22.83 ("no capture while the session is locked ..., refused
+/// as such"): a caller allowed asks while the session is locked, and is
+/// refused as by a security restriction, the reason said and the refusal
+/// in the journal; unlocked, the same call takes the picture.
+#[test]
+fn a_capture_asked_while_the_session_is_locked_is_denied_and_said_why() {
+    let mut place = Place::in_unit(&ASKING);
+    let mut locker = place.world.shell(ShellRole::Lock);
+    let lock = place.world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+        // Shown and told `locked`: the lock may let go of the session.
+        let surface = world.lock_surface(&lock, 0xff00_00ff);
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+        std::mem::forget(surface);
+        lock
+    });
+    let (name, text) = refusal(&place.asked(&screen(false)));
+    assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+    assert_eq!(text, "the session is locked");
+    let said = place.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Notice);
+    assert!(said[0].2.ends_with(": the session is locked"), "{said:?}");
+    place.world.as_guest(&mut locker, |world| {
+        lock.unlock_and_destroy();
+        world.until_session(|session| !session.desktop().is_locked(), "the unlock");
+    });
+    let (width, height, _) = picture(place.asked(&screen(false)));
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+}
+
+/// Verifies: REQ-COMPOSITOR-7. Technique: state-transition. Oracle: specification.
+///
+/// The turn between a picture handed over and its answer: in the loop, the
+/// session's source delivers a picture read back, a client's request in
+/// the same turn locks the session, and only then do the interfaces
+/// answer (the security list's L13). The picture, taken and delivered
+/// unlocked, is answered locked: denied, and said why -- the interfaces
+/// hand nothing on that the session took before it last locked, whenever
+/// the session delivered it.
+#[test]
+fn a_picture_delivered_before_the_lock_and_answered_after_it_is_denied_and_said_why() {
+    let mut place = Place::in_unit(&ASKING);
+    let mut locker = place.world.shell(ShellRole::Lock);
+    let started_us = place.world.now_us();
+    let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
+    let _question = place.manager_asked(started_us);
+    let start = Instant::now();
+    while place.interfaces.judging() > 0 {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "the call was not judged");
+        readable(&[place.interfaces.as_fd()], left);
+        place
+            .interfaces
+            .serve(&mut place.world.session, started_us)
+            .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+    }
+    // Started, and read back by the session's turn alone: its picture
+    // delivered to the interfaces, the session unlocked.
+    assert_eq!(place.world.session.capturing(), 1, "the capture started");
+    while place.world.session.capturing() > 0 {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "the picture was not read back");
+        readable(&[place.world.session.readbacks()], left);
+        place.world.session.read_back();
+    }
+    assert!(!place.world.session.desktop().is_locked());
+    // Locked before the interfaces' turn.
+    place.world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock");
+        let surface = world.lock_surface(&lock, 0xff00_00ff);
+        world.until(|told| told.lock == ["locked"], "the lock told locked");
+        std::mem::forget((lock, surface));
+    });
+    let now = place.world.now_us();
+    let (name, text) = refusal(&place.answer_at(serial, now));
+    assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
+    assert_eq!(text, "the session locked since the capture was taken");
+    let said = place.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Notice);
+    assert!(
+        said[0]
+            .2
+            .ends_with(": the session locked since the capture was taken"),
+        "{said:?}"
+    );
 }
 
 #[test]

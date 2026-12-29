@@ -25,7 +25,7 @@ mod common;
 use std::rc::Rc;
 use std::sync::mpsc;
 
-use atomos_compositor::capture::{self, Asked, Delivery, FLASH_US, Picture};
+use atomos_compositor::capture::{self, Asked, Delivery, FLASH_US};
 use atomos_compositor::desktop::{
     ANIMATION_US, Desktop, Drawn, Mode, RETIRED_FOR, SUSPEND_AFTER_US, Side, Snap, Suspension,
 };
@@ -50,13 +50,13 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_output;
 
-use common::captures::taken_picture;
+use common::captures::{pixel_of, taken_picture};
 use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
 use common::logind::{Bus, Keeping, LogindStandIn, Say, seat, seat_with};
 use common::motion::BLACK;
-use common::world::{Told, Window, World, background, id, last_configure, near, pixel};
+use common::world::{Told, Window, World, background, id, last_configure, near};
 
 /// The Super key, which a window is dragged by.
 const KEY_LEFTMETA: u32 = 125;
@@ -369,11 +369,6 @@ fn clock_states(world: &World<Pair>) -> Vec<atomos_compositor::frame_clock::Stat
                 .state()
         })
         .collect()
-}
-
-/// The pixel at `x`, `y` of `picture`, as RGBA.
-fn pixel_of(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
-    pixel(&picture.pixels, picture.width, x, y)
 }
 
 /// The area of the window `world`'s desktop shows first.

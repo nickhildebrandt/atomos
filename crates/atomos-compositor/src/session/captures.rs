@@ -15,12 +15,26 @@ use super::{Error, Screen, Session, screen_space};
 use crate::capture::{self, Asked, Delivery, Picture};
 use crate::paint::View;
 
+/// A capture whose pixels the GPU has still to finish.
+#[derive(Debug)]
+pub(super) struct Pending {
+    /// The picture's area, in its own pixels.
+    area: Rect,
+    /// Where its picture goes.
+    delivery: Delivery,
+    /// How many times the session had locked when it was taken
+    /// ([`crate::desktop::Desktop::locks`]): it delivers no picture once
+    /// the session has locked again.
+    locks: u64,
+}
+
 impl<S: Screen> Session<S> {
     /// A picture of the desktop as `asked` -- the whole screen, every
     /// output as they are laid side by side, or an area of it in logical
     /// pixels, the pointer in it or not -- drawn at the highest scale of the
-    /// outputs it shows, taken at `now_us` and shown to the person by its
-    /// flash, which the next frames draw from its start
+    /// outputs it shows, every surface of a trusted role left out
+    /// ([`capture::elements`]), taken at `now_us` and shown to the person
+    /// by its flash, which the next frames draw from its start
     /// ([`crate::capture`]). A capture waits for the last one's flash to
     /// end. Its picture comes once the GPU has read it back, through
     /// `delivery`, under the ticket returned ([`Session::read_back`]); the
@@ -28,9 +42,10 @@ impl<S: Screen> Session<S> {
     ///
     /// # Errors
     ///
-    /// [`capture::Error`]: the session not in front of its seat, an area
-    /// not wholly on the screen, the last capture still flashing, or the
-    /// renderer failing -- one older than OpenGL ES 3.0 among its
+    /// [`capture::Error`]: the session not in front of its seat, locked,
+    /// or showing a question of the protected dialog ([`capture::admitted`]),
+    /// an area not wholly on the screen, the last capture still flashing,
+    /// or the renderer failing -- one older than OpenGL ES 3.0 among its
     /// failures.
     pub fn capture(
         &mut self,
@@ -41,6 +56,7 @@ impl<S: Screen> Session<S> {
         if !self.in_front {
             return Err(capture::Error::Away);
         }
+        capture::admitted(&self.desktop)?;
         let space = screen_space(&self.heads);
         let area = capture::area(asked.area, space)?;
         // The picture at the highest scale of the outputs it shows, as
@@ -78,8 +94,14 @@ impl<S: Screen> Session<S> {
             &view,
             asked.cursor,
         )?;
-        self.capturing
-            .insert(ticket, (Rect::of(view.size), delivery));
+        self.capturing.insert(
+            ticket,
+            Pending {
+                area: Rect::of(view.size),
+                delivery,
+                locks: self.desktop.locks(),
+            },
+        );
         self.captured_us = Some(now_us);
         self.flashing = Some(area);
         self.want_flash_frames(now_us);
@@ -90,7 +112,9 @@ impl<S: Screen> Session<S> {
     /// since the last call -- its copy sent once its drawing is done -- and
     /// delivers each picture read back where its capture said, waking its
     /// taker: what the loop does when [`Session::readbacks`] is readable,
-    /// and what a taker without a loop calls itself.
+    /// and what a taker without a loop calls itself. A capture taken before
+    /// the session last locked delivers no picture: its taker is told the
+    /// session locked since ([`capture::released`]).
     pub fn read_back(&mut self) {
         let renderer = self.screen.renderer();
         // The read backs are the renderer's own: finished refuses no other.
@@ -98,22 +122,39 @@ impl<S: Screen> Session<S> {
         let read: Vec<_> = finished
             .into_iter()
             .filter_map(|(ticket, pixels)| {
-                let (area, delivery) = self.capturing.remove(&ticket)?;
-                Some((ticket, area, delivery, pixels))
+                let pending = self.capturing.remove(&ticket)?;
+                Some((ticket, pending, pixels))
             })
             .collect();
-        for (ticket, area, delivery, pixels) in read {
-            let picture = pixels.map_err(capture::Error::from).map(|pixels| Picture {
-                width: area.width,
-                height: area.height,
-                pixels,
-            });
+        let locks = self.desktop.locks();
+        for (ticket, pending, pixels) in read {
+            let Pending {
+                area,
+                delivery,
+                locks: taken_at,
+            } = pending;
+            let picture = capture::released(
+                pixels.map_err(capture::Error::from).map(|pixels| Picture {
+                    width: area.width,
+                    height: area.height,
+                    pixels,
+                }),
+                taken_at,
+                locks,
+            );
             // A taker gone takes nothing: its picture goes with the send.
             let _delivered = delivery.to.send((ticket, picture));
             // Pinged, then dropped: a source whose last ping goes leaves
             // the loop.
             delivery.wake.iter().for_each(Ping::ping);
         }
+    }
+
+    /// How many captures started are still read back: none once every
+    /// capture's picture, or its refusal, is delivered to its taker.
+    #[must_use]
+    pub fn capturing(&self) -> usize {
+        self.capturing.len()
     }
 
     /// The descriptor that is readable once a capture's read back took a

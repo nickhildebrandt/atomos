@@ -30,7 +30,7 @@ use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
-use common::desktop::{active, held, server_id};
+use common::desktop::{active, held, server_id, settled};
 use common::returns::{
     DARK_AFTER_A_SECOND, dark_until_suspended_and_lit, darkening_session, shown_full,
 };
@@ -160,15 +160,6 @@ fn overview_settled(world: &mut World, open: bool) {
         "the overview's passage",
     );
     settled(world);
-}
-
-/// Waits until a frame shows every change made so far, and nothing
-/// moves any more.
-fn settled<S: Screen>(world: &mut World<S>) {
-    world.until_session(
-        |session| !session.desktop().is_damaged() && !session.desktop().is_animating(),
-        "the frame drawn",
-    );
 }
 
 /// Holds the screen to the golden picture `name` of this target.

@@ -159,7 +159,7 @@ use pointer::Pointer;
 
 pub use bar::BAR_AWAITED_US;
 pub use liveness::{ANSWER_BOUND_US, DIMMED, dimming};
-pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension, drawn_anew};
+pub use occlusion::{SUSPEND_AFTER_US, ShownAgain, Suspension};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Caption, Direction};
 pub use pointer::Cursor;
@@ -623,9 +623,19 @@ pub(crate) enum Placed {
         rect: Rectangle<Logical>,
         colour: Colour,
     },
-    /// The close button of a window highlighted in the overview, at
-    /// `opacity`, under the pointer where `hovered`.
+    /// A rectangle of colour over the window whose root surface is `of` --
+    /// its dimming while its client does not answer --, blended over what
+    /// is beneath as a fill is, and left out wherever its window is.
+    Shade {
+        of: WlSurface,
+        rect: Rectangle<Logical>,
+        colour: Colour,
+    },
+    /// The close button of the window whose root surface is `of`,
+    /// highlighted in the overview, at `opacity`, under the pointer where
+    /// `hovered`: left out wherever its window is.
     Close {
+        of: WlSurface,
         place: Rectangle<Logical>,
         hovered: bool,
         opacity: f64,
@@ -1310,7 +1320,7 @@ impl Desktop {
             .into_iter()
             .filter_map(|placed| match placed {
                 Placed::Surface { root, .. } => Some(root),
-                Placed::Fill { .. } | Placed::Close { .. } => None,
+                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => None,
             })
             .chain(self.drag_icon().map(|(icon, _)| icon))
             .chain(self.pointer.cursor_surface())
@@ -1502,7 +1512,7 @@ impl Desktop {
         if !withheld.is_empty() {
             placed.retain(|placed| match placed {
                 Placed::Surface { root, .. } => !withheld.contains(&root.id()),
-                Placed::Fill { .. } | Placed::Close { .. } => true,
+                Placed::Fill { .. } | Placed::Shade { .. } | Placed::Close { .. } => true,
             });
         }
         placed
@@ -1743,6 +1753,7 @@ impl Desktop {
             if overlay > 0.0 {
                 // Its close button fades in as it lifts.
                 placed.push(Placed::Close {
+                    of: root.clone(),
                     place: close_place(into),
                     hovered: self.management.overview.on_close && highlighted == Some(&root.id()),
                     opacity: overlay,
@@ -1829,26 +1840,40 @@ impl Desktop {
     /// no client's menu covers another window further than its shadow
     /// reaches (D-8). A drag's icon comes last, above every window.
     pub fn visible(&self, area: Rectangle<Logical>) -> impl Iterator<Item = Drawn<'_>> {
-        self.drawn_of(self.placed(), area)
+        self.drawn_of(self.placed(), area, every_surface)
     }
 
     /// What `placed` draws on `area`, as [`Desktop::visible`] draws what a
-    /// frame shows.
-    fn drawn_of(
+    /// frame shows, of the surfaces' trees whose root `kept` keeps -- a
+    /// window's, a popup's, a lock surface's and a drag's icon's -- alone,
+    /// with what is drawn for a window kept -- its dimming, its close
+    /// button: nothing else of a window is drawn, and what lies beneath it
+    /// shows in its place (what a capture leaves out,
+    /// [`crate::capture::elements`]).
+    pub(crate) fn drawn_of(
         &self,
         placed: Vec<Placed>,
         area: Rectangle<Logical>,
+        kept: fn(&WlSurface) -> bool,
     ) -> impl Iterator<Item = Drawn<'_>> {
         let output = area;
         placed
             .into_iter()
+            .filter(move |placed| match placed {
+                Placed::Surface { root, .. } => kept(root),
+                Placed::Shade { of, .. } | Placed::Close { of, .. } => kept(of),
+                Placed::Fill { .. } => true,
+            })
             .flat_map(move |placed| -> Vec<Drawn<'_>> {
                 match placed {
-                    Placed::Fill { rect, colour } => vec![Drawn::Fill { rect, colour }],
+                    Placed::Fill { rect, colour } | Placed::Shade { rect, colour, .. } => {
+                        vec![Drawn::Fill { rect, colour }]
+                    }
                     Placed::Close {
                         place,
                         hovered,
                         opacity,
+                        ..
                     } => self
                         .close_button
                         .textures()
@@ -1889,7 +1914,7 @@ impl Desktop {
                 // it takes no input, so is in no list `pick` reads. None
                 // while the pointer is the compositor's own.
                 self.drag_icon()
-                    .filter(|_| !self.guards_pointer())
+                    .filter(|(icon, _)| !self.guards_pointer() && kept(icon))
                     .into_iter()
                     .flat_map(move |(icon, at)| {
                         self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
@@ -1956,9 +1981,21 @@ impl Desktop {
     /// ([`Self::guards_pointer`]).
     #[must_use]
     pub fn cursor(&self, scale: Scale) -> Option<Cursor<'_>> {
+        self.cursor_of(scale, every_surface)
+    }
+
+    /// What the pointer shows on an output of `scale`, as
+    /// [`Desktop::cursor`] says, where a client's cursor surface shows only
+    /// where `kept` keeps it: none in its place, as nothing of a surface
+    /// left out of a capture is drawn ([`crate::capture::elements`]).
+    pub(crate) fn cursor_of(
+        &self,
+        scale: Scale,
+        kept: fn(&WlSurface) -> bool,
+    ) -> Option<Cursor<'_>> {
         self.pointer.drawn(
             self.guards_pointer(),
-            |surface| self.cursor_drawn(surface),
+            |surface| self.cursor_drawn(surface).filter(|_| kept(surface)),
             scale,
         )
     }
@@ -2095,6 +2132,13 @@ impl Desktop {
             .iter()
             .position(|window| window.toplevel.wl_surface() == surface)
     }
+}
+
+/// Every surface is kept: what the person in front of the screen is shown,
+/// where a capture keeps only what it does not leave out
+/// ([`crate::capture::elements`]).
+const fn every_surface(_surface: &WlSurface) -> bool {
+    true
 }
 
 /// An opacity from 0 to 1 as the painter's alpha.

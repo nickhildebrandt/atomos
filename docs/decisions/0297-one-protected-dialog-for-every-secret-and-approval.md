@@ -527,3 +527,28 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
   `login1.power-off` and `login1.reboot`), is ordinary (the coordinator,
   2026-12-24 19:20): it adds a line of text to the message of a shutdown
   the same person may already start.
+- **2026-12-27, trustedcapture (M22.83): what a capture leaves out.**
+  The trusted roles are one list, `ShellRole::is_trusted`: the lock
+  screen, the login screen and the Prompt role (the question and its
+  badge, both its windows). Every capture draws by one function of the
+  compositor, `capture::elements`, which leaves out every surface of a
+  client of a trusted role -- windows, popups, subsurfaces, a cursor
+  surface, a drag's icon, and what is drawn for its window -- and the
+  pointer while it is the compositor's own, and draws what lies beneath
+  in their place: during a question, the dimmed desktop where the
+  question stands and the top bar's region where the badge stands, as
+  M22.83 asks ("its area drawn as the background beneath"), never a fill
+  in the dialog's shape. That is the one form for every cause (the
+  coordinator, 2026-12-27): a surface its client marks protected is left
+  out the same way, through the same predicate, `capture::leaves_out` --
+  a protected subsurface shows its parent's pixels, and where nothing is
+  beneath, the background --, so that no capture shows that something was
+  hidden there; the user interface library's design, section 2.3, notes
+  it, and its block uiprotectedsurface builds it so. A capture asked while a question shows or the
+  session is locked is refused, the lock named first where both hold; one
+  taken before a lock hands on no picture once the session locked,
+  whether or not it was unlocked since (the security list's L13). The
+  login passage's baton (0294 point 4) is not built yet: the block that
+  builds it (M22.16) keeps it out of `capture::elements` and tests that it
+  is. The windows' return after suspension reads the same list (a window
+  of a trusted role is drawn anew).
