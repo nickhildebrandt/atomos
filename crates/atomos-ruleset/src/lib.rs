@@ -23,12 +23,15 @@
 //!   kernel's order, with first-match semantics, every rule splitting the
 //!   class into what it matches and what it does not. What the build cannot
 //!   know -- what a threat feed lists, how fast a client sends -- is never
-//!   guessed: a set filled at run time may hold anything, a limit may be
-//!   over or not, and each path records what it assumed.
+//!   guessed: a set filled at run time may hold anything -- or, where the
+//!   caller bounds it, what the ruleset gives it and its one writer may
+//!   add -- a limit may be over or not, and each path records what it
+//!   assumed.
 //! - [`proof`]: the properties a version's ruleset must hold against the
-//!   plan's intent -- V1, the isolation matrix, and V2, the administrators'
-//!   way in, which no run-time set can cut -- each refuted with a packet of
-//!   the failing class, the rule that decided it and what was assumed.
+//!   plan's intent -- V1, the isolation matrix, V2, the administrators'
+//!   way in, which no run-time set can cut, and V6, the IPv6 boundary --
+//!   each refuted with a packet of the failing class, the rule that
+//!   decided it and what was assumed.
 //! - [`reach`]: who reaches what, asked of the same evaluation -- whether a
 //!   new conversation from some addresses on an interface reaches the
 //!   machine or crosses it, at a port -- answered with the rule that

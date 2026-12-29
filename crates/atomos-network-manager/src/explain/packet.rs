@@ -435,6 +435,7 @@ fn dimension_word(dimension: Dimension) -> &'static str {
         Dimension::Ipv4Destination => "its destination",
         Dimension::Ipv6Source => "its IPv6 source",
         Dimension::Ipv6Destination => "its IPv6 destination",
+        Dimension::HopLimit => "its IPv6 hop limit",
         Dimension::SourcePort => "its source port",
         Dimension::DestinationPort => "its destination port",
         Dimension::OriginalDestinationPort => "the port its connection began to",
@@ -595,7 +596,10 @@ pub fn fates(
             .iter()
             .map(|include| (include.path.as_str(), Included::Elements(Vec::new()))),
     );
-    let evaluation = Evaluation::new(&loaded.ruleset, &included, &Boundaries::default())
+    // No set is bounded by what its writer may add: the sets the model
+    // holds are asked of it, and every other is taken as able to hold
+    // anything, the most a packet's way can be.
+    let evaluation = Evaluation::new(&loaded.ruleset, &included, &[], &Boundaries::default())
         .map_err(Unexplained::Unmodelled)?;
     let space = evaluation.space();
     let class = class_of(space, packet, model)?;
