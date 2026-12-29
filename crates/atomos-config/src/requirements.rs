@@ -1199,7 +1199,7 @@ fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
 #[must_use]
 pub fn configuration(config: &Config) -> Configuration {
     Configuration {
-        microcode: crate::proprietary::parts(config).microcode_and_firmware,
+        microcode: crate::proprietary::microcode_and_firmware(config),
     }
 }
 
@@ -2185,9 +2185,10 @@ mod tests {
 
     /// Requirement: D-20261224-0220 item 4 -- a processor's flaw is held as
     /// `processor-vulnerable` until acknowledged; a flaw lacking microcode
-    /// lacks the one running now, which is `proprietary-left-out`'s where
-    /// the image takes none and not judged where it takes it. Technique:
-    /// decision table over the image taking microcode and the
+    /// lacks the one running now, which is the host's where the image
+    /// carries none -- a virtual machine's -- and not judged where it
+    /// carries it. Technique: decision table over the image carrying
+    /// microcode and the
     /// acknowledgement; golden file of the refusal as the installer says it
     /// (`tests/golden/processor-vulnerable/held.txt`, `ATOMOS_BLESS=1`
     /// writes it again). Oracle: the catalogue's entry and decision 0154.
@@ -2249,9 +2250,9 @@ mod tests {
         assert!(flaw.because.is_some());
         // Without microcode in the image, its own flaw is no finding of the
         // hardware's: only the other is said.
-        let mut free = config("");
-        free.proprietary.value = false;
-        let without = super::configuration(&free);
+        let mut virtual_machine = config("");
+        virtual_machine.target.value = crate::schema::Target::Vm;
+        let without = super::configuration(&virtual_machine);
         assert_eq!(without, Configuration { microcode: false });
         let judgement = judged(
             &needs,

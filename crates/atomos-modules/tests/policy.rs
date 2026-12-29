@@ -201,8 +201,7 @@ fn archive() -> (BTreeMap<String, Vec<u8>>, String) {
 )]
 fn every_claim(work: &Path) -> (usize, usize) {
     let (files, table) = archive();
-    let catalogue = Catalogue::of(&table, ARCHIVE, Some(atomos_engine::index::Component::Main))
-        .expect("a table");
+    let catalogue = Catalogue::of(&table, ARCHIVE).expect("a table");
     let universe = atomos_engine::resolve::Universe::of(&catalogue);
     let fetch = |path: &str, _: u64| -> Result<Vec<u8>, Unfetched> {
         Ok(files.get(path).cloned().unwrap_or_default())

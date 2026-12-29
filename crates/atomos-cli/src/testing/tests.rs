@@ -1893,7 +1893,7 @@ fn the_office_s_gw(at: &Path) -> crate::reading::Place {
         at.join("atomos.project.yaml"),
         "name: office\norganisation: Example office\ntitle: The office's machines\nlanguage: \
          en\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 1\nmachines:\n  - \
-         name: gw\n    instances: one\nproprietary: true\nretention:\n  security_evidence: 90d\n",
+         name: gw\n    instances: one\nretention:\n  security_evidence: 90d\n",
     )
     .expect("written");
     std::fs::write(

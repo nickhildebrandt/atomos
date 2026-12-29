@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A recording's table (decision 0330): the first row the machine encodes
-//! and plays -- every combination of the project's consent to patent-pool
-//! formats, the graphics card's encoders and the machine's decoders --, the
+//! and plays -- every combination of the `GStreamer` sets the registry
+//! holds, the graphics card's encoders and the machine's decoders --, the
 //! codec a person chose first, and the settings the row and the steps
 //! make.
 //!
@@ -47,18 +47,18 @@ fn row(element: &str) -> Row {
         .unwrap_or_else(|| panic!("{element} is in the table"))
 }
 
-/// The elements of a machine without the consent to patent-pool formats:
-/// `GStreamer`'s base and good sets alone (atomos-modules' `media`), so
-/// libvpx and the two muxers, no VA-API, no SVT-AV1, no parser of the bad
-/// set.
-const FREE: &[&str] = &["vp9enc", "opusenc", "webmmux", "mp4mux"];
+/// The elements of a registry that holds `GStreamer`'s base and good sets
+/// alone -- one whose bad set's plugins failed to load: libvpx and the two
+/// muxers, no VA-API, no SVT-AV1, no parser of the bad set.
+const BASE: &[&str] = &["vp9enc", "opusenc", "webmmux", "mp4mux"];
 
-/// The elements the consent adds on a machine whose card encodes nothing:
-/// the bad set's parsers and SVT-AV1, and FFmpeg's AAC.
-const CONSENTED: &[&str] = &["h264parse", "av1parse", "svtav1enc", "avenc_aac"];
+/// The elements of the bad set and of FFmpeg's plugins on a machine whose
+/// card encodes nothing: the bad set's parsers and SVT-AV1, and FFmpeg's
+/// AAC -- every desktop session's.
+const BAD_AND_LIBAV: &[&str] = &["h264parse", "av1parse", "svtav1enc", "avenc_aac"];
 
-/// The elements a card's VA-API driver adds with the consent: the
-/// post-processor and the encoders `card` names.
+/// The elements a card's VA-API driver adds: the post-processor and the
+/// encoders `card` names.
 fn card<'a>(card: &'a [&'a str]) -> impl Iterator<Item = &'a str> {
     card.iter().copied().chain([POST_PROCESSOR])
 }
@@ -68,11 +68,11 @@ fn machine_of(elements: BTreeSet<&str>) -> impl Fn(&str) -> bool {
     move |element| elements.contains(element)
 }
 
-/// The elements of a machine with the consent, `FREE` and `CONSENTED`,
-/// and a card that encodes what `encoders` name.
-fn consented<'a>(encoders: &'a [&'a str]) -> Vec<&'a str> {
-    FREE.iter()
-        .chain(CONSENTED)
+/// The elements of a desktop session's machine, `BASE` and
+/// `BAD_AND_LIBAV`, and a card that encodes what `encoders` name.
+fn session<'a>(encoders: &'a [&'a str]) -> Vec<&'a str> {
+    BASE.iter()
+        .chain(BAD_AND_LIBAV)
         .copied()
         .chain(if encoders.is_empty() {
             Vec::new()
@@ -92,7 +92,7 @@ fn chosen(elements: &[&str], played: &[VideoCodec]) -> Option<(&'static str, boo
         .map(|chosen| (chosen.row.encoder.element, chosen.plays))
 }
 
-/// The codecs the decision's table plays on a machine with the consent.
+/// The codecs the decision's table plays on a desktop session's machine.
 const EVERY: [VideoCodec; 3] = [VideoCodec::H264, VideoCodec::Av1, VideoCodec::Vp9];
 
 #[test]
@@ -203,48 +203,48 @@ fn mp4_s_sound_is_aac_where_the_machine_encodes_it_and_opus_otherwise_webm_s_opu
 }
 
 #[test]
-fn with_the_consent_a_card_that_encodes_h264_records_h264_in_mp4_low_power_first() {
+fn a_card_that_encodes_h264_records_h264_in_mp4_low_power_first() {
     let every = ["vah264lpenc", "vah264enc", "vaav1enc", "vavp9enc"];
     assert_eq!(
-        chosen(&consented(&every), &EVERY),
+        chosen(&session(&every), &EVERY),
         Some(("vah264lpenc", true))
     );
     // A card without the low-power entry point (most of AMD's).
     assert_eq!(
-        chosen(&consented(&["vah264enc", "vavp9enc"]), &EVERY),
+        chosen(&session(&["vah264enc", "vavp9enc"]), &EVERY),
         Some(("vah264enc", true))
     );
 }
 
 #[test]
-fn with_the_consent_a_card_without_h264_records_av1_then_vp9_on_the_card() {
+fn a_card_without_h264_records_av1_then_vp9_on_the_card() {
     assert_eq!(
-        chosen(&consented(&["vaav1enc", "vavp9enc"]), &EVERY),
+        chosen(&session(&["vaav1enc", "vavp9enc"]), &EVERY),
         Some(("vaav1enc", true))
     );
     assert_eq!(
-        chosen(&consented(&["vaav1lpenc", "vaav1enc"]), &EVERY),
+        chosen(&session(&["vaav1lpenc", "vaav1enc"]), &EVERY),
         Some(("vaav1lpenc", true))
     );
     assert_eq!(
-        chosen(&consented(&["vavp9lpenc", "vavp9enc"]), &EVERY),
+        chosen(&session(&["vavp9lpenc", "vavp9enc"]), &EVERY),
         Some(("vavp9lpenc", true))
     );
     assert_eq!(
-        chosen(&consented(&["vavp9enc"]), &EVERY),
+        chosen(&session(&["vavp9enc"]), &EVERY),
         Some(("vavp9enc", true))
     );
 }
 
 #[test]
-fn with_the_consent_a_card_that_encodes_nothing_records_vp9_by_libvpx() {
-    assert_eq!(chosen(&consented(&[]), &EVERY), Some(("vp9enc", true)));
+fn a_card_that_encodes_nothing_records_vp9_by_libvpx() {
+    assert_eq!(chosen(&session(&[]), &EVERY), Some(("vp9enc", true)));
 }
 
 #[test]
 fn a_card_s_encoder_without_the_post_processor_or_the_parser_is_passed_over() {
     let without = |left_out: &str| -> Vec<&str> {
-        consented(&["vah264lpenc"])
+        session(&["vah264lpenc"])
             .into_iter()
             .filter(|element| *element != left_out)
             .collect()
@@ -259,16 +259,15 @@ fn a_card_s_encoder_without_the_post_processor_or_the_parser_is_passed_over() {
 }
 
 #[test]
-fn without_the_consent_the_machine_records_vp9_by_libvpx_and_plays_it_only_where_a_decoder_is_ranked()
- {
-    assert_eq!(chosen(FREE, &[]), Some(("vp9enc", false)));
-    assert_eq!(chosen(FREE, &[VideoCodec::Vp9]), Some(("vp9enc", true)));
-    assert_eq!(chosen(FREE, &[VideoCodec::Av1]), Some(("vp9enc", false)));
+fn the_base_and_good_sets_alone_record_vp9_by_libvpx_played_only_where_a_decoder_is_ranked() {
+    assert_eq!(chosen(BASE, &[]), Some(("vp9enc", false)));
+    assert_eq!(chosen(BASE, &[VideoCodec::Vp9]), Some(("vp9enc", true)));
+    assert_eq!(chosen(BASE, &[VideoCodec::Av1]), Some(("vp9enc", false)));
 }
 
 #[test]
 fn where_vp9_does_not_play_and_av1_does_svt_av1_records() {
-    let elements: Vec<&str> = FREE
+    let elements: Vec<&str> = BASE
         .iter()
         .copied()
         .chain(["svtav1enc", "av1parse"])
@@ -287,11 +286,11 @@ fn where_vp9_does_not_play_and_av1_does_svt_av1_records() {
 #[test]
 fn a_card_whose_codec_does_not_play_here_gives_way_to_one_that_does() {
     assert_eq!(
-        chosen(&consented(&["vah264enc", "vaav1enc"]), &[VideoCodec::Av1]),
+        chosen(&session(&["vah264enc", "vaav1enc"]), &[VideoCodec::Av1]),
         Some(("vaav1enc", true))
     );
     assert_eq!(
-        chosen(&consented(&["vah264enc"]), &[]),
+        chosen(&session(&["vah264enc"]), &[]),
         Some(("vah264enc", false))
     );
 }
@@ -305,7 +304,7 @@ fn a_machine_without_any_encoder_records_no_video() {
 
 #[test]
 fn the_encoders_are_tried_the_played_first_in_the_table_s_order_then_the_unplayed() {
-    let present = machine_of(consented(&["vah264enc", "vaav1enc"]).into_iter().collect());
+    let present = machine_of(session(&["vah264enc", "vaav1enc"]).into_iter().collect());
     let tried: Vec<(&str, bool)> = encoders(present, |codec| codec != VideoCodec::H264, None)
         .into_iter()
         .map(|chosen| (chosen.row.encoder.element, chosen.plays))
@@ -323,11 +322,7 @@ fn the_encoders_are_tried_the_played_first_in_the_table_s_order_then_the_unplaye
 
 #[test]
 fn a_codec_the_person_chose_is_tried_first_and_the_rest_follow_in_the_table_s_order() {
-    let present = machine_of(
-        consented(&["vah264lpenc", "vaav1enc"])
-            .into_iter()
-            .collect(),
-    );
+    let present = machine_of(session(&["vah264lpenc", "vaav1enc"]).into_iter().collect());
     let tried = |wanted| -> Vec<&str> {
         encoders(&present, |_| true, wanted)
             .into_iter()
@@ -368,7 +363,7 @@ fn a_codec_the_person_chose_is_tried_first_and_the_rest_follow_in_the_table_s_or
 #[test]
 fn a_person_chooses_among_the_codecs_the_machine_records_and_plays() {
     let present = machine_of(
-        consented(&["vah264lpenc", "vah264enc", "vaav1enc"])
+        session(&["vah264lpenc", "vah264enc", "vaav1enc"])
             .into_iter()
             .collect(),
     );
@@ -381,7 +376,7 @@ fn a_person_chooses_among_the_codecs_the_machine_records_and_plays() {
         [VideoCodec::Av1]
     );
     assert_eq!(
-        choices(machine_of(FREE.iter().copied().collect()), |_| false),
+        choices(machine_of(BASE.iter().copied().collect()), |_| false),
         []
     );
 }
