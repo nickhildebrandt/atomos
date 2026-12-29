@@ -77,6 +77,11 @@ method	libc::execvpe	crates/atomos-syscall/src/raw/process.rs	where-depended	bec
 method	libc::execl	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
 method	libc::execle	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
 method	libc::execlp	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program found on PATH: a build depends on no program being installed (§3)
+method	libc::mmap	crates/atomos-syscall-process/src/raw/mapping.rs	where-depended	maps, moves or unprotects memory: the one mapping call, each use a kind of its own under SC-19 (§3; the coordinator's ruling of 2026-12-27, 12:25)
+method	libc::mmap64	-	where-depended	maps, moves or unprotects memory: the one mapping call, each use a kind of its own under SC-19 (§3; the coordinator's ruling of 2026-12-27, 12:25)
+method	libc::munmap	crates/atomos-syscall-process/src/raw/mapping.rs	where-depended	maps, moves or unprotects memory: the one mapping call, each use a kind of its own under SC-19 (§3; the coordinator's ruling of 2026-12-27, 12:25)
+method	libc::mremap	-	where-depended	maps, moves or unprotects memory: the one mapping call, each use a kind of its own under SC-19 (§3; the coordinator's ruling of 2026-12-27, 12:25)
+method	libc::mprotect	-	where-depended	maps, moves or unprotects memory: the one mapping call, each use a kind of its own under SC-19 (§3; the coordinator's ruling of 2026-12-27, 12:25)
 method	libc::fexecve	crates/atomos-syscall/src/raw/process.rs	where-depended	becomes another program: a build depends on no program being installed (§3)
 method	libc::posix_spawn	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program: a build depends on no program being installed (§3)
 method	libc::posix_spawnp	crates/atomos-syscall/src/raw/process.rs	where-depended	starts a program found on PATH: a build depends on no program being installed (§3)
@@ -107,6 +112,13 @@ method	atomos_syscall::spawn::pidfd_spawn	crates/atomos-confinement/src/launch.r
 # and the processes test program's child asks it of a kernel a seccomp
 # filter makes lack it, to see `ENOSYS` handed on and no emulation made.
 method	atomos_syscall::fs::fchmodat2	crates/atomos-syscall/tests/processes/seccomp.rs	where-depended	changes a file's bits by Linux 6.6's call, which the image's kernel has and a build machine's may not: the image's own commands alone (roadmap M24.31, decision 0125)
+# The userfaultfd of atomos-syscall, which holds atomos-syscall-process's
+# SC-20 to the kernel -- a shared mapping of a memory file sealed against
+# writing is refused registration -- and which no program of an image opens:
+# its crate's process test asks it on the build machines' kernel, and the
+# test daemon's claim `desktop:fonts/mapped` is to ask it on the image's own
+# (the coordinator's ruling of 2026-12-29 on SC-20).
+method	atomos_syscall::userfaultfd::Userfaultfd::open	crates/atomos-syscall/tests/processes/system.rs	where-depended	opens a userfaultfd, through which a process fills the pages of the ranges it registers: the tests that hold atomos-syscall-process's SC-20 to the kernel alone, never a program of an image but the test daemon (§3)
 # A test's directory is a tempfile::TempDir, removed when the test ends and
 # made under CARGO_TARGET_TMPDIR in an integration test (CONTRIBUTING.md §5d
 # rule 31, decision 0052). Code outside the tests that needs the system's

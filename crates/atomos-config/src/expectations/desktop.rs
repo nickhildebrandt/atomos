@@ -24,6 +24,17 @@
 //! faces are there for, so that a package that drops a script is a failed
 //! claim, not a document silently drawn from the standard 14.
 //!
+//! **The image's fonts are mapped, a person's squashfs read** (decision
+//! 0393, SC-20; decision 0061, amended 2026-12-27): the record of the
+//! verified layer's device atomos-init wrote is root's alone to change; a
+//! face of the machine's own is mapped as the user interface library maps
+//! it -- a file of the verified layer, its mapping the bytes a read gives;
+//! a face copied up into the root's layer in memory by root is mapped
+//! still, and once given to another user is refused a mapping and read
+//! (the coordinator's ruling D-20261227-1526-33); and the same face of the partition the system was read from,
+//! mounted as squashfs through a loop device, as a person's image is, past
+//! dm-verity, is refused a mapping and read (`atomos-testd mapping`).
+//!
 //! **The kiosk's login is not there** (the owner, 2026-12-22): the kiosk's
 //! unit logs its account in at boot with no password, and a machine with a
 //! session for people never carries it -- systemd knows no such unit, and
@@ -177,6 +188,11 @@ const APPLICATIONS: &str = "/usr/share/applications";
 /// not embed from (decision 0254 section 5), and a breaker hides.
 const FONTS: &str = "/usr/share/fonts";
 
+/// The partition the system was read from, as atomos-init names it for
+/// systemd (`atomos_init::slot::VOLATILE_ROOT`): the image's squashfs, read
+/// past dm-verity when mounted from it.
+const VOLATILE_ROOT: &str = "/run/systemd/volatile-root";
+
 /// Whether a project's own files lay a list of defaults GIO reads: a
 /// `mimeapps.list` -- or a desktop's own `<desktop>-mimeapps.list` -- in a
 /// directory it reads, or a tree copied into one.
@@ -253,6 +269,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             directory: FONTS.to_owned(),
         },
     });
+    out.push(fonts_mapped(origin()));
     out.push(no_kiosk_login(origin()));
     // What the Desktop root takes with the applications the block chooses.
     let carried = atomos_programs::desktop_of(desktop.value.chosen());
@@ -524,6 +541,34 @@ pub(super) fn compositor_watched(unit: &str, id: &str, origin: Origin) -> Expect
                 unit.to_owned(),
             ],
             needle: format!("WatchdogUSec={COMPOSITOR_WATCHDOG}"),
+        },
+    }
+}
+
+/// `desktop:fonts/mapped` (decision 0393, SC-20): the image's fonts mapped
+/// as the user interface library maps them, and a file another than root
+/// may write or a squashfs reached another way read (`atomos-testd
+/// mapping`). Its breaker lays a face of a file system in memory over the
+/// fonts, for as long as it holds: the first face is no file of the
+/// verified layer, and is read, not mapped -- and the only one, none left
+/// to copy up.
+fn fonts_mapped(origin: Origin) -> Expectation {
+    Expectation {
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "mount -t tmpfs -o mode=0755 atomos-broken-fonts {FONTS} && \
+                 printf 'glyphs\\n' > {FONTS}/face.ttf"
+            ),
+            mends: format!("umount {FONTS}"),
+        },
+        id: "desktop:fonts/mapped".to_owned(),
+        level: Level::Three,
+        origin,
+        check: Check::CommandSucceeds {
+            argv: [super::reading::TESTD, "mapping", FONTS, VOLATILE_ROOT]
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
         },
     }
 }

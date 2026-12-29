@@ -47,7 +47,9 @@ atomos-syscall = { workspace = true }
 # The kernel's error numbers as atomos-syscall answers them: `ENODEV`, a
 # module written for hardware the machine does not have; and a boot
 # entry's counted name moved without replacing another (rename(2)'s
-# RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement).
+# RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement);
+# and the record of the verified layer's device a program maps a file of
+# the image by, as `mapping` reads it (decision 0061, amended 2026-12-27).
 atomos-syscall-process = { workspace = true }
 # systemd's manager asked in emergency and rescue mode -- the units it
 # holds failed, and the start tried again -- by the one client of
