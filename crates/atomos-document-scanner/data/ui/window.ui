@@ -5,8 +5,10 @@
      end; the status page that searches for scanners and lets one be chosen; and the
      document: its pages side by side above the action bar of the page selected. The
      crop is a menu of the action bar's, as upstream's context menu has it, and its
-     edges and middle are dragged on the page. A banner says where the scanner compresses
-     every page with loss (SC-11). The window works down to 360x294. -->
+     edges and middle are dragged on the page. A page's context menu, upstream's page
+     menu, opens on a secondary click, a touch held, the menu key or Shift+F10. A banner
+     says where the scanner compresses every page with loss (SC-11). The window works
+     down to 360x294. -->
 <interface domain="atomos-document-scanner">
   <requires lib="gtk" version="4.18"/>
   <requires lib="libadwaita" version="1.7"/>
@@ -62,6 +64,40 @@
       <item>
         <attribute name="label" translatable="yes" comments="Menu item to rotate the crop area">_Rotate Crop</attribute>
         <attribute name="action">win.rotate-crop</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- A page's context menu (the rulebook, R23.18), in upstream's page menu's order: the
+       page turned and cropped, moved, deleted. Its crop submenu is given the crop menu's
+       choices as the window is built, the one model of them. -->
+  <menu id="page_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" comments="Context menu item to rotate the page to the left">Rotate _Left</attribute>
+        <attribute name="action">win.rotate-left</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Context menu item to rotate the page to the right">Rotate _Right</attribute>
+        <attribute name="action">win.rotate-right</attribute>
+      </item>
+      <submenu id="page_crop_menu">
+        <attribute name="label" translatable="yes" comments="Context menu item: the submenu of the page's crops">_Crop</attribute>
+      </submenu>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" comments="Context menu item to move the page before the one at its left">_Move Left</attribute>
+        <attribute name="action">win.move-left</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes" comments="Context menu item to move the page after the one at its right">Move Ri_ght</attribute>
+        <attribute name="action">win.move-right</attribute>
+      </item>
+    </section>
+    <section>
+      <item>
+        <attribute name="label" translatable="yes" comments="Context menu item to delete the page">_Delete</attribute>
+        <attribute name="action">win.delete-page</attribute>
       </item>
     </section>
   </menu>
@@ -258,7 +294,9 @@
                   <object class="AdwViewStackPage">
                     <property name="name">document</property>
                     <property name="child">
-                      <object class="GtkBox">
+                      <!-- The host of the pages' context menu (atomos_desktop_kit::menu::Host): -->
+                      <!-- it presents it as it is allocated, as the list does not. -->
+                      <object class="GtkBox" id="menu_host">
                         <property name="orientation">vertical</property>
                         <child>
                           <object class="GtkScrolledWindow">

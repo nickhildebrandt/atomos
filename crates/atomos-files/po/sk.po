@@ -106,15 +106,6 @@ msgstr "_Kopírovať"
 msgid "Rena_me"
 msgstr "Pre_menovať"
 
-msgid "Mo_ve to Trash"
-msgstr "Presunúť do _koša"
-
-msgid "_Restore From Trash"
-msgstr "O_bnoviť z koša"
-
-msgid "_Delete Permanently"
-msgstr "Trvale o_dstrániť"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "O_bnoviť z koša"
+
+msgid "Mo_ve to Trash"
+msgstr "Presunúť do _koša"
+
+msgid "_Delete Permanently"
+msgstr "Trvale o_dstrániť"
 
 msgid "New _Folder"
 msgstr "Nový _priečinok"
@@ -472,15 +472,6 @@ msgstr "Pre súbory „%s“ nie je nainštalovaná žiadna aplikácia"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Nepodarilo sa získať prístup k „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Nie je možné vložiť súbory do Označené hviezdičkou"
-
-msgid "Cannot paste files into Recent"
-msgstr "Nie je možné vložiť súbory do Nedávnych"
-
-msgid "Cannot paste files into Trash"
-msgstr "Nie je možné vložiť súbory do koša"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

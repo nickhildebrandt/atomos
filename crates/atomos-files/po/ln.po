@@ -106,15 +106,6 @@ msgstr "_Kopi"
 msgid "Rena_me"
 msgstr ""
 
-msgid "Mo_ve to Trash"
-msgstr "Me_ma na ekundé"
-
-msgid "_Restore From Trash"
-msgstr "_Bozongisi ya ekundé"
-
-msgid "_Delete Permanently"
-msgstr ""
-
 msgid "_Star"
 msgstr ""
 
@@ -125,6 +116,15 @@ msgid "_Earlier Versions"
 msgstr ""
 
 msgid "Save a Copy in This _Folder"
+msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Bozongisi ya ekundé"
+
+msgid "Mo_ve to Trash"
+msgstr "Me_ma na ekundé"
+
+msgid "_Delete Permanently"
 msgstr ""
 
 msgid "New _Folder"
@@ -452,15 +452,6 @@ msgstr ""
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Okokí tɛ̂ koyíngela na “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr ""
-
-msgid "Cannot paste files into Recent"
-msgstr ""
-
-msgid "Cannot paste files into Trash"
-msgstr ""
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

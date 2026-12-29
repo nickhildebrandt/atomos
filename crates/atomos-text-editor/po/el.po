@@ -50,6 +50,12 @@ msgstr "Ά_νοιγμα στα Αρχεία"
 msgid "_Close Folder"
 msgstr "Κλεί_σιμο φακέλου"
 
+msgid "_Open"
+msgstr "Ά_νοιγμα"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Τύπος εγγράφου"
 
@@ -300,9 +306,6 @@ msgstr "Το έγγραφο τροποποιήθηκε"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Εμφάνιση φακέλου"
-
-msgid "_Open"
-msgstr "Ά_νοιγμα"
 
 msgid "New Tab"
 msgstr "Νέα καρτέλα"

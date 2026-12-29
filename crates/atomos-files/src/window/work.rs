@@ -32,7 +32,7 @@ use atomos_journal::Priority;
 use atomos_journal::message::files::FILES_STARS_NOT_MOVED;
 
 use super::Window;
-use crate::browser::{Browser, starred_file};
+use crate::browser::starred_file;
 use crate::item::Item;
 use crate::messages::{self, counted, filled, said, translated};
 use crate::slot::Slot;
@@ -82,18 +82,10 @@ impl Window {
         let _ = self.clipboard().set_content(Some(&provider));
     }
 
-    /// Pastes the clipboard's files into the folder `browser` shows, the
-    /// tab shown's: moved where they were cut, copied otherwise.
-    pub(super) fn paste(&self, browser: &Browser) {
-        let Some(folder) = browser.folder() else {
-            let reason = match browser.place() {
-                Location::Starred => messages::PASTE_INTO_STARRED,
-                Location::Recent => messages::PASTE_INTO_RECENT,
-                _ => messages::PASTE_INTO_TRASH,
-            };
-            self.toast(&translated(reason), None);
-            return;
-        };
+    /// Pastes the clipboard's files into `folder`, the one the tab shown
+    /// takes them in ([`crate::browser::Browser::takes_files`]): moved
+    /// where they were cut, copied otherwise.
+    pub(super) fn paste(&self, folder: PathBuf) {
         let clipboard = self.clipboard();
         // The tab pasted in, taken before the clipboard is read: the
         // person may show another while it is.

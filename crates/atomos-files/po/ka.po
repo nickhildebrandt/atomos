@@ -116,16 +116,6 @@ msgstr "_კოპირება"
 msgid "Rena_me"
 msgstr "გ_ადარქმევა"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "სანაგვე _ყუთში გადატანა"
-
-msgid "_Restore From Trash"
-msgstr "_ნაგვიდან აღდგენა"
-
-msgid "_Delete Permanently"
-msgstr "_სამუდამოდ წაშლა"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_ვარსკვლავის დასმა"
@@ -139,6 +129,16 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_ნაგვიდან აღდგენა"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "სანაგვე _ყუთში გადატანა"
+
+msgid "_Delete Permanently"
+msgstr "_სამუდამოდ წაშლა"
 
 msgid "New _Folder"
 msgstr "_ახალი საქაღალდე"
@@ -491,15 +491,6 @@ msgstr "ამ ტიპის (%s) ფაილის გახსნისთ�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "\"%s\"-სთან წვდომის შეცდომა"
-
-msgid "Cannot paste files into Starred"
-msgstr "ვარსკვლავიანში ფაილებს ვერ ჩასვამთ"
-
-msgid "Cannot paste files into Recent"
-msgstr "უახლესებში ფაილებს ვერ ჩასვამთ"
-
-msgid "Cannot paste files into Trash"
-msgstr "ნაგვის ყუთში ფაილებს ვერ ჩასვამთ"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

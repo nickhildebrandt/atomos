@@ -26,6 +26,7 @@ use crate::slot::Slot;
 /// Installs the window's actions on its class.
 pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     install_places(class);
+    install_place_menu(class);
     install_tabs(class);
     class.install_action("win.open", None, |window, _, _| {
         window.open(&window.selected());
@@ -51,7 +52,13 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
     class.install_action("win.copy", None, |window, _, _| window.clip(false));
     class.install_action("win.cut", None, |window, _, _| window.clip(true));
     class.install_action("win.paste", None, |window, _, _| {
-        window.in_slot(|slot| window.paste(&slot.browser()));
+        // Enabled only where the place takes files.
+        window.in_slot(|slot| {
+            slot.browser()
+                .takes_files()
+                .into_iter()
+                .for_each(|folder| window.paste(folder));
+        });
     });
     class.install_action("win.star", None, |window, _, _| window.star(true));
     class.install_action("win.unstar", None, |window, _, _| window.star(false));
@@ -104,6 +111,24 @@ pub(super) fn install(class: &mut <imp::Window as ObjectSubclass>::Class) {
         },
     );
     class.install_property_action("win.show-sidebar", "sidebar-shown");
+}
+
+/// Installs the place menu's actions, which act on the place of the
+/// sidebar or the folder of the path bar whose menu is open
+/// ([`Window::set_menu_place`]).
+fn install_place_menu(class: &mut <imp::Window as ObjectSubclass>::Class) {
+    class.install_action("place.open", None, |window, _, _| {
+        window.menu_place_opened(None);
+    });
+    class.install_action("place.open-in-new-tab", None, |window, _, _| {
+        window.menu_place_opened(Some(super::Opened::Behind));
+    });
+    class.install_action("place.open-in-new-window", None, |window, _, _| {
+        window.menu_place_opened(Some(super::Opened::Shown));
+    });
+    class.install_action("place.empty-trash", None, |window, _, _| {
+        window.empty_trash();
+    });
 }
 
 /// Installs the actions that move the tab shown between places, and the
@@ -380,11 +405,16 @@ pub(super) fn enabled(window: &Window) {
     } = window.versions_of_folder();
     let in_version = version.is_some();
     let written = !in_trash && !kept;
-    let folder_shown = browser
+    // What puts files in the place is offered only where the place takes
+    // them: not in Recent, Starred or the trash, a search's hits, a folder
+    // that could not be read, or an earlier version.
+    let takes = browser
         .as_ref()
-        .is_some_and(|browser| browser.property::<bool>("folder-shown"));
-    window.action_set_enabled("win.new-folder", folder_shown && written);
-    window.action_set_enabled("win.paste", slot.is_some() && !kept);
+        .and_then(crate::browser::Browser::takes_files)
+        .is_some()
+        && !kept;
+    window.action_set_enabled("win.new-folder", takes);
+    window.action_set_enabled("win.paste", takes);
     window.action_set_enabled("win.open", some);
     // Upstream offers them where every item selected opens in a view.
     let folders = some && selected.iter().all(crate::item::Item::folder);

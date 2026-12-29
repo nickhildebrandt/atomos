@@ -51,6 +51,12 @@ msgstr "เ_ปิดใน “ไฟล์”"
 msgid "_Close Folder"
 msgstr "ปิ_ดโฟลเดอร์"
 
+msgid "_Open"
+msgstr "เ_ปิด"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "ชนิดเอกสาร"
 
@@ -301,9 +307,6 @@ msgstr "เอกสารถูกแก้ไข"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "แสดงโฟลเดอร์"
-
-msgid "_Open"
-msgstr "เ_ปิด"
 
 msgid "New Tab"
 msgstr "แท็บใหม่"
