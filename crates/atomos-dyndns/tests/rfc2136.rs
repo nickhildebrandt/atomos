@@ -18,8 +18,10 @@ use std::process::Stdio;
 use std::thread::JoinHandle;
 
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
-use atomos_dns::message::{self, CLASS_ANY, CLASS_IN, Data, HEADER, Record, TYPE_SOA, TYPE_TSIG};
-use atomos_dns::name::{self, Name};
+use atomos_dns::message::{
+    self, CLASS_ANY, CLASS_IN, Data, Flag, Message, RCODE_NXDOMAIN, Record, TYPE_SOA, TYPE_TSIG,
+};
+use atomos_dns::name::Name;
 use atomos_dns::tcp;
 use atomos_dns::tsig::hmac_sha256;
 use atomos_dyndns::tsig::{self, FUDGE, Key, Unbelieved};
@@ -149,12 +151,9 @@ fn wire(text: &str) -> Vec<u8> {
 fn answer(request: &[u8], rcode: u8, error: u16, time: u64) -> Vec<u8> {
     let asked = signature(request);
     // The zone section, as the request has it; no records.
-    let (_, after_zone) = name::read(&asked.unsigned, HEADER, HEADER).expect("a zone");
-    let mut answer = asked.unsigned[..after_zone + 4].to_vec();
-    answer[2] = 0x80 | (asked.unsigned[2] & 0x78);
-    answer[3] = rcode;
-    answer[4..12].copy_from_slice(&[0, 1, 0, 0, 0, 0, 0, 0]);
-    signed_as_a_server(&asked, answer, error, time)
+    let mut answer = Message::reply_to(&message::read(&asked.unsigned).expect("a request"));
+    answer.flags = answer.flags.with_rcode(rcode);
+    signed_as_a_server(&asked, answer.bytes().expect("an answer"), error, time)
 }
 
 /// `answer`, a message with no additional record, signed as RFC 8945 §5.3
@@ -376,6 +375,43 @@ fn a_signed_answer_that_says_done_is_done() {
     sent(0, 0, |time| time).expect("kept");
 }
 
+/// A signed answer that says done and leaves the zone section out is done,
+/// as RFC 2136 section 3.8 lets a server answer with every count zero; and
+/// an answer that is no DNS message is said to be one. Technique:
+/// equivalence partitioning, the two forms of an answer and a malformed
+/// one. Oracle: RFC 2136 section 3.8.
+#[test]
+fn an_answer_without_its_zone_is_done_and_one_that_does_not_read_is_malformed() {
+    let send = |server: &Server, certificate: &str| {
+        update::send(
+            server,
+            &client(certificate),
+            &key(),
+            (ZONE, DOMAIN),
+            ADDRESS,
+            (0x4243, now()),
+        )
+    };
+    let (server, certificate, listening) = serve_dns(|request| {
+        let asked = signature(request);
+        let mut answer = Message::reply_to(&message::read(&asked.unsigned).expect("a request"));
+        answer.questions.clear();
+        let time = asked.time;
+        signed_as_a_server(&asked, answer.bytes().expect("an answer"), 0, time)
+    });
+    send(&server, &certificate).expect("kept");
+    listening.join().expect("served");
+
+    // The id and four bytes of a header: no message.
+    let (server, certificate, listening) = serve_dns(|request| request[..6].to_vec());
+    let malformed = send(&server, &certificate);
+    assert!(
+        matches!(malformed, Err(Error::Malformed(_))),
+        "{malformed:?}"
+    );
+    listening.join().expect("served");
+}
+
 /// Every RCODE RFC 2136 section 2.2 gives, signed, and one it gives none
 /// (equivalence classes, the RFC's table the oracle: refusals that only a
 /// changed key, zone or server mend -- FORMERR, NOTIMP, REFUSED, NOTAUTH;
@@ -510,28 +546,35 @@ fn soa_answer(query: &[u8], signing: bool) -> Vec<u8> {
         again, query,
         "the zone's question signed as this crate signs"
     );
-    let unsigned = &asked.unsigned;
-    let (name, after) = name::read(unsigned, HEADER, HEADER).expect("a question");
-    assert_eq!(name.to_string(), DOMAIN);
+    let question = message::read(&asked.unsigned).expect("a question");
     assert_eq!(
-        unsigned[after..after + 4],
-        [&TYPE_SOA.to_be_bytes()[..], &CLASS_IN.to_be_bytes()].concat()
+        question
+            .questions
+            .iter()
+            .map(|asked| (asked.name.to_string(), asked.kind, asked.class))
+            .collect::<Vec<_>>(),
+        [(DOMAIN.to_owned(), TYPE_SOA, CLASS_IN)]
     );
-    let mut answered = unsigned[..after + 4].to_vec();
-    answered[2] = 0x84;
-    answered[3] = 0x03;
-    answered[8..10].copy_from_slice(&1u16.to_be_bytes());
-    answered.extend_from_slice(&wire(ZONE));
-    answered.extend_from_slice(&TYPE_SOA.to_be_bytes());
-    answered.extend_from_slice(&CLASS_IN.to_be_bytes());
-    answered.extend_from_slice(&3600u32.to_be_bytes());
-    let mut soa = wire("ns1.example.com");
-    soa.extend_from_slice(&wire("hostmaster.example.com"));
-    for value in [1u32, 3600, 600, 86400, 60] {
-        soa.extend_from_slice(&value.to_be_bytes());
-    }
-    answered.extend_from_slice(&u16::try_from(soa.len()).expect("short").to_be_bytes());
-    answered.extend_from_slice(&soa);
+    let mut answer = Message::reply_to(&question);
+    answer.flags = answer
+        .flags
+        .with(Flag::Authoritative, true)
+        .with_rcode(RCODE_NXDOMAIN);
+    answer.authorities.push(Record {
+        name: ZONE.parse().expect("a name"),
+        class: CLASS_IN,
+        ttl: 3600,
+        data: Data::StartOfAuthority {
+            primary: "ns1.example.com".parse().expect("a name"),
+            mailbox: "hostmaster.example.com".parse().expect("a name"),
+            serial: 1,
+            refresh: 3600,
+            retry: 600,
+            expire: 86400,
+            minimum: 60,
+        },
+    });
+    let answered = answer.bytes().expect("an answer");
     if signing {
         let time = asked.time;
         signed_as_a_server(&asked, answered, 0, time)
@@ -762,7 +805,7 @@ fn a_primary_with_nothing_on_its_port_is_said_to_need_dns_over_tls() {
 fn a_primary_out_of_reach_is_said_with_what_the_system_said() {
     let server = Server {
         host: Ipv4Addr::BROADCAST.to_string(),
-        port: update::PORT,
+        port: atomos_dns::TLS_PORT,
     };
     let unseen = tls::Server::self_certified(HOST).expect("a certificate");
     let Err(error) = update::zone_of(

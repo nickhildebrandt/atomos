@@ -11,8 +11,19 @@
 //! Nothing here is about *whether the hardware is there* — that is the
 //! installer's live confirmation, and it needs the machine. These are the
 //! contradictions a file can hold on its own.
+//!
+//! A name the settings bind -- the machine's, a network's, a bond's, a
+//! pool's -- is one the image could have given: the project's one name rule
+//! ([`atomos_dns::name::is_name`]), which the image's configuration holds
+//! every name it gives to. The settings only *bind* names; the image
+//! declared them. So a name that rule refuses is a binding to nothing in any
+//! image, and it is cheaper to say that now than when the installer looks
+//! for it. The rule is DNS's leaf, no crate of the configuration's, of which
+//! this crate depends on none (Q-054).
 
 use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_dns::name::{LONGEST_LABEL, is_name};
 
 use crate::{Naming, Settings};
 
@@ -232,25 +243,6 @@ pub(crate) fn bindings(settings: &Settings) -> Result<(), Error> {
     Ok(())
 }
 
-/// A name the image could have given, by the rule the image's own schema
-/// holds its names to.
-///
-/// The settings only *bind* names; the image declared them. So a name that
-/// rule refuses is a binding to nothing in any image, and it is cheaper to say
-/// that now than when the installer looks for it. The two rules are written
-/// twice because this crate depends on no crate of the configuration's
-/// (Q-054), and `the_names_settings_take_are_the_names_an_image_gives` and
-/// `the_host_names_settings_take_are_the_names_a_machine_is_given` keep
-/// them one rule.
-fn named_by_an_image(value: &str, longest: usize) -> bool {
-    value.len() <= longest
-        && value.starts_with(|first: char| first.is_ascii_lowercase())
-        && !value.ends_with('-')
-        && value
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
-
 /// Free text the machine reports and a terminal can show.
 ///
 /// A serial number comes from the disk's own firmware through udev, which
@@ -269,7 +261,7 @@ fn printable(value: &str) -> bool {
 /// the domain is the image's business and the same for a fleet, while this
 /// is the one word that differs per machine.
 pub(crate) fn hostname(name: &str) -> Result<(), Error> {
-    if named_by_an_image(name, 63) {
+    if is_name(name, LONGEST_LABEL) {
         return Ok(());
     }
     Err(Error::Unusable {
@@ -287,7 +279,7 @@ fn bonds(settings: &Settings) -> Result<(), Error> {
     let mut names: BTreeSet<&str> = BTreeSet::new();
     let mut sockets: BTreeMap<&str, &str> = BTreeMap::new();
     for bond in &settings.bonds {
-        if !named_by_an_image(&bond.name, 15) {
+        if !is_name(&bond.name, 15) {
             return Err(Error::Unusable {
                 field: "bonds.name",
                 value: bond.name.clone(),
@@ -348,7 +340,7 @@ fn networks(settings: &Settings) -> Result<(), Error> {
     for wiring in &settings.networks {
         // Fifteen: the name becomes an interface's, and the kernel holds those
         // to fifteen bytes.
-        if !named_by_an_image(&wiring.network, 15) {
+        if !is_name(&wiring.network, 15) {
             return Err(Error::Unusable {
                 field: "networks.network",
                 value: wiring.network.clone(),
@@ -445,7 +437,7 @@ fn pools(settings: &Settings) -> Result<(), Error> {
     for pool in &settings.pools {
         // 32 at most, as the image's: each disk's partition is named for the
         // pool, and a GPT entry holds 36 characters (Q-370).
-        if !named_by_an_image(&pool.pool, 32) {
+        if !is_name(&pool.pool, 32) {
             return Err(Error::Unusable {
                 field: "pools.pool",
                 value: pool.pool.clone(),

@@ -4,40 +4,39 @@
 //! loopback (decision 0207): over UDP, over TCP where the answer came
 //! truncated, with checking disabled, and every way a resolver can fail.
 
-use std::io::{Read, Write};
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, TcpListener, UdpSocket};
 use std::thread::JoinHandle;
 use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_dns::message::{self, CLASS_IN, Data, Flags, Message, Record};
 use atomos_testkit::timeout::Timeout;
 use atomos_time::lookup::{Error, Malformed, addresses};
 
 /// `asked` answered with `flags` and an address record of each of
-/// `addresses` whose type is the one asked for.
+/// `addresses` whose type is the one asked for: the reply a resolver makes
+/// ([`Message::reply_to`]), its flags the test's.
 fn answer(asked: &[u8], flags: [u8; 2], given: &[IpAddr]) -> Vec<u8> {
-    let mut out = asked.to_vec();
-    out[2] = flags[0];
-    out[3] = flags[1];
-    let wanted = u16::from_be_bytes([asked[asked.len() - 4], asked[asked.len() - 3]]);
-    let mut count = 0_u16;
+    let query = message::read(asked).expect("a query");
+    let mut reply = Message::reply_to(&query);
+    reply.flags = Flags::from_bits(u16::from_be_bytes(flags));
+    let question = &query.questions[0];
     for address in given {
-        let (record_type, data) = match address {
-            IpAddr::V4(address) => (1_u16, address.octets().to_vec()),
-            IpAddr::V6(address) => (28, address.octets().to_vec()),
+        let data = match address {
+            IpAddr::V4(address) => Data::Address4(*address),
+            IpAddr::V6(address) => Data::Address6(*address),
         };
-        if record_type != wanted {
+        if data.kind() != question.kind {
             continue;
         }
-        count += 1;
-        out.extend_from_slice(&[0xc0, 12]);
-        out.extend_from_slice(&record_type.to_be_bytes());
-        out.extend_from_slice(&[0, 1, 0, 0, 0, 60]);
-        out.extend_from_slice(&u16::try_from(data.len()).expect("short").to_be_bytes());
-        out.extend_from_slice(&data);
+        reply.answers.push(Record {
+            name: question.name.clone(),
+            class: CLASS_IN,
+            ttl: 60,
+            data,
+        });
     }
-    out[6..8].copy_from_slice(&count.to_be_bytes());
-    out
+    reply.bytes().expect("an answer")
 }
 
 /// A resolver on a port of the loopback's, bound to port 0 and held
@@ -186,18 +185,12 @@ fn a_truncated_answer_is_asked_again_over_tcp() {
                 .send_to(&answer(asked, [0x83, 0x80], &[]), from)
                 .expect("truncated");
             let (mut stream, _) = listener.accept().expect("a connection");
-            let mut size = [0_u8; 2];
-            stream.read_exact(&mut size).expect("its length");
-            let mut again = vec![0_u8; usize::from(u16::from_be_bytes(size))];
-            stream.read_exact(&mut again).expect("the question");
+            let again = atomos_dns::tcp::read(&mut stream)
+                .expect("the question")
+                .expect("one");
             assert_eq!(again, asked);
-            let whole = answer(asked, [0x81, 0x80], &given);
-            let mut framed = u16::try_from(whole.len())
-                .expect("short")
-                .to_be_bytes()
-                .to_vec();
-            framed.extend_from_slice(&whole);
-            stream.write_all(&framed).expect("answered");
+            atomos_dns::tcp::write(&mut stream, &answer(asked, [0x81, 0x80], &given))
+                .expect("answered");
         }
     });
     let found = addresses(
@@ -267,7 +260,7 @@ fn the_next_resolver_is_asked_where_one_refuses_the_datagram() {
     )
     .expect_err("refused");
     assert!(
-        matches!(error, Error::Unasked(_)),
+        matches!(error, Error::Unanswered(_)),
         "{}",
         atomos_error::said(&error)
     );
@@ -339,7 +332,7 @@ fn strays_that_keep_coming_end_the_wait_at_its_bound() {
         addresses("nts.example", &[address], within, &mut counting()).expect_err("no answer");
     let took = started.elapsed();
     assert!(
-        matches!(error, Error::Unasked(_)),
+        matches!(error, Error::Unanswered(_)),
         "{}",
         atomos_error::said(&error)
     );
