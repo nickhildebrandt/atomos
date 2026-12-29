@@ -113,6 +113,33 @@ pub fn write(path: impl AsRef<Path>, contents: impl AsRef<[u8]>, mode: u32) {
     );
 }
 
+/// This test program, hard-linked under `name` in `directory`: a program
+/// that tells by the name it was started under which part it plays -- a
+/// helper, an app, a peer of the test's -- started by a test of its own
+/// binary. A hard link, never a copy: the test process opens no file for
+/// it, so no fork of the test holds it open for writing (the module's
+/// hazard). `directory` lies on the file system of the test's program: the
+/// target directory's, as a test's `CARGO_TARGET_TMPDIR` does.
+///
+/// # Panics
+///
+/// Where this program's path cannot be read, or the link cannot be made --
+/// `directory` on another file system, or `name` taken there -- saying why.
+#[must_use]
+pub fn linked(directory: &Path, name: &str) -> PathBuf {
+    let path = directory.join(name);
+    std::env::current_exe()
+        .and_then(|program| std::fs::hard_link(program, &path))
+        .unwrap_or_else(|error| {
+            panic!(
+                "this program could not be linked as {}: {}",
+                path.display(),
+                atomos_error::said(&error)
+            )
+        });
+    path
+}
+
 /// What a process that uses the copy in a directory of [`alone`]'s holds
 /// shared, for as long as it lives -- the copy made, or being made, first
 /// -- and what a process that takes the directory away holds alone, which
@@ -356,7 +383,7 @@ mod tests {
     use atomos_syscall_process::process::Pid;
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{alone, write};
+    use super::{alone, linked, write};
     use crate::timeout::Timeout;
 
     const SCRIPT: &[u8] = b"#!/bin/sh\nexit 0\n";
@@ -1191,5 +1218,34 @@ mod tests {
     fn a_program_that_is_not_there_is_refused() {
         let temporary = directory();
         drop(alone(&temporary.path().join("absent"), temporary.path()));
+    }
+
+    /// Verifies: C-TESTCODE-3. Technique: partition -- a name free in a
+    /// directory beside this program, and the same name taken. Oracle:
+    /// specification -- the file is this program itself, by its device and
+    /// inode, under the name asked, never a copy; a name taken is refused.
+    #[test]
+    fn this_program_is_linked_under_the_name_asked_and_a_taken_name_is_refused() {
+        let program = std::env::current_exe().expect("this program's path");
+        let beside = tempfile::Builder::new()
+            .prefix("atomos-linked-")
+            .tempdir_in(program.parent().expect("the program's directory"))
+            .expect("a directory beside this program");
+        let path = linked(beside.path(), "a-peer");
+        assert_eq!(path, beside.path().join("a-peer"));
+        let (made, own) = (
+            std::fs::metadata(&path).expect("the link"),
+            std::fs::metadata(&program).expect("this program"),
+        );
+        assert_eq!((made.dev(), made.ino()), (own.dev(), own.ino()));
+        let taken = std::panic::catch_unwind(|| linked(beside.path(), "a-peer"));
+        let said = taken
+            .expect_err("a taken name is refused")
+            .downcast::<String>()
+            .expect("said as text");
+        assert!(
+            said.contains("could not be linked as") && said.contains("a-peer"),
+            "{said}"
+        );
     }
 }

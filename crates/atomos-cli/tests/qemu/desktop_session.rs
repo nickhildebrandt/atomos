@@ -506,10 +506,11 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     nothing_failed_to_start(&plain(&machine.said()));
 }
 
-/// Verifies: REQ-PERM-97. Technique: scenario. Oracle: specification --
-/// the owner's Q-629 b and decision 0227, amended 2026-12-26: the dock
-/// takes an app's progress from the app's own unit alone, and none from
-/// the host.
+/// Verifies: REQ-PERM-97, REQ-BUS-126. Technique: scenario. Oracle:
+/// specification -- the owner's Q-629 b and decision 0227, amended
+/// 2026-12-26: the dock takes an app's progress from the app's own unit
+/// alone, and none from the host; the broker hands the sender's pidfd it
+/// tells the unit by.
 #[test]
 fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     // Roadmap M22.385: on the image as built -- the shell a system unit of
