@@ -648,6 +648,8 @@ fn any_exchange() -> impl Strategy<Value = Exchange> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    /// Verifies: REQ-HTTP-16, REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition,
+    /// property, metamorphic. Oracle: specification (a model written from RFC 9112 and 9110).
     #[test]
     fn a_connection_is_served_as_rfc_9112_s_model_predicts_whole_and_in_pieces(
         exchanges in proptest::collection::vec(any_exchange(), 1..=8),

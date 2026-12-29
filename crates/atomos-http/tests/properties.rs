@@ -94,6 +94,7 @@ fn ended_otherwise(written: &[u8], which: usize, end: &[u8]) -> Vec<u8> {
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-3. Technique: property. Oracle: relation (a round trip).
     #[test]
     fn a_written_request_reads_back_whole_and_each_beginning_is_waited_for(
         request in requests(),
@@ -102,6 +103,7 @@ proptest! {
         lawful(&request, &after)?;
     }
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-3. Technique: property. Oracle: relation (a round trip).
     #[test]
     fn a_written_response_reads_back_whole_and_each_beginning_is_waited_for(
         response in responses(),
@@ -110,6 +112,7 @@ proptest! {
         lawful(&response, &after)?;
     }
 
+    /// Verifies: REQ-HTTP-1. Technique: syntax, property. Oracle: specification.
     #[test]
     fn a_line_feed_alone_is_refused_wherever_it_ends_a_line(
         request in requests(),
@@ -125,6 +128,7 @@ proptest! {
         );
     }
 
+    /// Verifies: REQ-HTTP-1. Technique: property, metamorphic. Oracle: specification.
     #[test]
     fn a_field_folded_over_lines_is_refused_wherever_it_stands(
         response in responses(),
@@ -147,6 +151,7 @@ proptest! {
         );
     }
 
+    /// Verifies: REQ-HTTP-2. Technique: boundary, property. Oracle: specification.
     #[test]
     fn a_head_is_refused_once_it_outgrows_its_limit_and_read_within_it(
         request in requests(),
@@ -159,6 +164,7 @@ proptest! {
         prop_assert_eq!(Request::read(&written, &short), Err(Error::Large { most: written.len() - 1 }));
     }
 
+    /// Verifies: REQ-HTTP-2, REQ-HTTP-3. Technique: property. Oracle: invariant.
     #[test]
     fn any_input_is_read_refused_or_waited_for_and_what_reads_writes_itself_again(
         input in proptest::collection::vec(
