@@ -9,6 +9,12 @@
 //! names it (C-UNSAFE-2). What stays here the coordinator decides, file by
 //! file, after the Shell's blocks U1 to U4 (the coordinator's ruling 6 of
 //! 2026-12-29, D-20261227-1526-33).
+//!
+//! - [`projection`] (block M4, the language): a reference into a value an
+//!   [`Arc`](std::sync::Arc) owns, kept beside the `Arc` so that both live
+//!   as long as each other -- a node of a parsed script held by the job
+//!   that runs it.
+//! - [`reader`] (block M3, the line editor): the terminal's calls.
 
 // The one place the crate lifts the lint, and the reason §3 names this
 // module.
@@ -18,4 +24,5 @@
 )]
 #![allow(unsafe_code)] // §3, exception AS: the atomos Shell's calls of the system and of PCRE2 that no safe call makes, and nothing beyond them.
 
+pub(crate) mod projection;
 pub(crate) mod reader;
