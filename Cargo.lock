@@ -4932,6 +4932,7 @@ dependencies = [
  "atomos-error",
  "atomos-escl-simulator",
  "atomos-etcd",
+ "atomos-frametrace",
  "atomos-gettext",
  "atomos-hardware",
  "atomos-http",

@@ -1333,6 +1333,7 @@ release	atomos-code-coverage 0.1.0	-
 release	atomos-colour 0.1.0	-
 release	atomos-compliance 0.1.0	-
 release	atomos-composition 0.1.0	-
+release	atomos-compositor-interface 0.1.0	-
 release	atomos-config 0.1.0	-
 release	atomos-confinement 0.1.0	-
 release	atomos-connection-table 0.1.0	-
@@ -1370,6 +1371,7 @@ release	atomos-feeds 0.1.0	-
 release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
+release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
 release	atomos-grafana 0.1.0	-
 release	atomos-graph 0.1.0	-

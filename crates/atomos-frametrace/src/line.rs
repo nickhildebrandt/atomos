@@ -84,6 +84,10 @@ pub struct Stamped<'a> {
     pub pid: u32,
     /// The CPU it was recorded on.
     pub cpu: u32,
+    /// The context's flags, where the `irq-info` option writes them:
+    /// `d.h1.`, interrupts off, a hard interrupt's context, one level of
+    /// preemption off ([`Stamped::in_interrupt`]).
+    pub flags: Option<&'a str>,
     /// When, on the trace's clock, in nanoseconds; the trace says it to the
     /// microsecond.
     pub time_ns: i64,
@@ -137,7 +141,7 @@ pub fn read(line: &str) -> Result<Line<'_>, Error> {
             .map(Line::Frame)
             .ok_or(Error::Context);
     };
-    let (time_ns, rest) = stamped(rest).ok_or(Error::Context)?;
+    let (flags, time_ns, rest) = stamped(rest).ok_or(Error::Context)?;
     let (name, text) = if rest == STACK {
         (STACK, "")
     } else {
@@ -147,6 +151,7 @@ pub fn read(line: &str) -> Result<Line<'_>, Error> {
         task,
         pid,
         cpu,
+        flags,
         time_ns,
         name,
         text,
@@ -212,17 +217,17 @@ fn context(line: &str) -> Option<(&str, u32, u32, &str)> {
     None
 }
 
-/// The time after the CPU's bracket -- behind the context's flags, where
-/// the `irq-info` option writes them -- in nanoseconds, and the line after
-/// its `": "`.
-fn stamped(rest: &str) -> Option<(i64, &str)> {
+/// The context's flags after the CPU's bracket, where the `irq-info`
+/// option writes them, the time behind them in nanoseconds, and the line
+/// after its `": "`.
+fn stamped(rest: &str) -> Option<(Option<&str>, i64, &str)> {
     let rest = rest.trim_start();
     let (first, after) = rest.split_once(' ')?;
-    let (stamp, after) = if let Some(stamp) = first.strip_suffix(':') {
-        (stamp, after)
+    let (flags, stamp, after) = if let Some(stamp) = first.strip_suffix(':') {
+        (None, stamp, after)
     } else {
         let (stamp, after) = after.trim_start().split_once(' ')?;
-        (stamp.strip_suffix(':')?, after)
+        (Some(first), stamp.strip_suffix(':')?, after)
     };
     let (seconds, micros) = stamp.split_once('.')?;
     if micros.len() != 6 {
@@ -233,7 +238,23 @@ fn stamped(rest: &str) -> Option<(i64, &str)> {
     let time_ns = seconds
         .checked_mul(1_000_000_000)?
         .checked_add(micros * 1000)?;
-    (time_ns <= LATEST_NS).then_some((time_ns, after))
+    (time_ns <= LATEST_NS).then_some((flags, time_ns, after))
+}
+
+impl Stamped<'_> {
+    /// Whether the event happened in an interrupt's context, not a task's:
+    /// a hard interrupt, a soft one or a non-maskable one, as the flags'
+    /// third character says (`h`, `s`, `H` for a hard one within a soft
+    /// one, `z` and `Z` for a non-maskable one; `kernel/trace/
+    /// trace_output.c`, `trace_print_lat_fmt`). The task it names is then
+    /// only the one the interrupt came upon. Without the flags it is not
+    /// known, and said as a task's.
+    #[must_use]
+    pub fn in_interrupt(&self) -> bool {
+        self.flags
+            .and_then(|flags| flags.chars().nth(2))
+            .is_some_and(|context| matches!(context, 'h' | 's' | 'H' | 'z' | 'Z'))
+    }
 }
 
 /// A decimal number of ASCII digits alone, as the kernel prints `%u`: no
@@ -270,6 +291,7 @@ mod tests {
                 task: "systemd-sleep",
                 pid: 4130,
                 cpu: 3,
+                flags: Some("....."),
                 time_ns: 386_238_016_000,
                 name: "suspend_resume",
                 text: "dpm_resume_noirq[16] end",
@@ -283,6 +305,7 @@ mod tests {
                 task: "a-1 [2]x",
                 pid: 7,
                 cpu: 1,
+                flags: None,
                 time_ns: 1_000_002_000,
                 name: "tracing_mark_write",
                 text: "hello",
@@ -298,6 +321,7 @@ mod tests {
                 task: "kworker/3:1",
                 pid: 212,
                 cpu: 3,
+                flags: Some("d..2."),
                 time_ns: 326_004_812_000,
                 name: STACK,
                 text: "",
@@ -319,6 +343,7 @@ mod tests {
                 task: "=> fifteen-char",
                 pid: 42,
                 cpu: 1,
+                flags: None,
                 time_ns: 1_000_000_000,
                 name: "tracing_mark_write",
                 text: "x",
@@ -332,6 +357,33 @@ mod tests {
         ] {
             assert_eq!(read(line), Err(Error::Context), "{line}");
         }
+    }
+
+    #[test]
+    fn an_event_in_an_interrupt_s_context_is_told_from_a_task_s_by_its_flags() {
+        let context = |line: &str| match read(line) {
+            Ok(Line::Event(event)) => event.in_interrupt(),
+            other => panic!("{other:?}"),
+        };
+        for (flags, interrupt) in [
+            ("d.h1.", true),
+            ("d.s2.", true),
+            ("d.H2.", true),
+            ("d.z1.", true),
+            ("d.Z1.", true),
+            ("dN.1.", false),
+            (".....", false),
+        ] {
+            assert_eq!(
+                context(&format!(
+                    "  <idle>-0 [001] {flags} 1.000000: sched_waking: comm=a pid=2"
+                )),
+                interrupt,
+                "{flags}"
+            );
+        }
+        // Without the flags, it is not known: a task's.
+        assert!(!context("  a-1 [001] 1.000000: sched_waking: comm=a pid=2"));
     }
 
     #[test]

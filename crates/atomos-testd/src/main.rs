@@ -45,7 +45,9 @@
 //! summary, it says what coming up took -- as it started and as every claim
 //! was answered, the moment and the processor time the machine had spent,
 //! and the memory each unit holds -- which the bench's image scenarios
-//! compare ([`measured`]).
+//! compare ([`measured`]). And, run by the desktop session's QEMU test as
+//! root, it traces a rest of the desktop's through the kernel, its wakeups
+//! and its frames, as `trace-rest` ([`rest_trace`]).
 //!
 //! The format it reads and the report it writes are one document,
 //! [`docs/boot/testd.md`](../../../docs/boot/testd.md), because the other half
@@ -94,6 +96,7 @@ mod provider;
 mod quorum;
 mod radios;
 mod read_cost;
+mod rest_trace;
 mod restricted;
 mod scanners;
 mod service_manager;
@@ -587,6 +590,9 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // What reading the system from its slot costs, for a measurement
         // (measurement 0196).
         Some("read-cost") => read_cost::read_cost(rest),
+        // A desktop's rest traced by the kernel, its wakeups and frames
+        // (roadmap M22.456).
+        Some("trace-rest") => rest_trace::trace_rest(rest, &mut std::io::stdout()),
         // The kernel's PPP driven as a PPPoE client drives it, every
         // refusal on the way, in a QEMU test's guest (roadmap M21.7).
         Some("attach-ppp") => probe::ppp::attach_ppp(rest),
@@ -1667,6 +1673,7 @@ mod tests {
             "xdp-stopped",
             "horizon",
             "read-cost",
+            "trace-rest",
             "serve-scanners",
             "ask-scanner",
             "weighed",

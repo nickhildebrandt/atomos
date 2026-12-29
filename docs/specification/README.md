@@ -2711,6 +2711,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/quorum.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/radios.rs | major | Q-144 | the simulated access points of the WLANs the machine joins |
 | crates/atomos-testd/src/read_cost.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-testd/src/rest_trace.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/restricted.rs | critical | REQ-TEST-243; CONTRIBUTING §3 | the files only root may read that the prober writes -- the keys and the provider's terms the test hands it, a certificate's key -- and their directories, made with their mode from the start; an error lets another account read a key |
 | crates/atomos-testd/src/scanners/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/segment.rs | major | Q-144; [0440](../decisions/0440-one-reader-and-writer-of-a-packet-s-headers.md) | a TCP segment made and read on the one leaf of a packet's headers |

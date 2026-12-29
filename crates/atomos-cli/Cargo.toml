@@ -335,7 +335,10 @@ atomos-cyclonedx = { workspace = true }
 atomos-example-operation = { workspace = true }
 # The gates of the desktop's start suites with their noise model, the
 # host-load guard among it, and the readers of the compositor's and the
-# kernel's records they take (roadmap M22.32, measurement 0380).
+# kernel's records they take (roadmap M22.32, measurement 0380); and the
+# marks of a kernel trace's lines, which a desktop's rest traced in the
+# guest is told from: its wakeups by their timer or waker, and its frames
+# (roadmap M22.456).
 atomos-frametrace = { workspace = true }
 # A DRM descriptor's fdinfo read by the one reader of drm-usage-stats, and
 # which engine of a driver draws: whether the desktop's processes drew on a

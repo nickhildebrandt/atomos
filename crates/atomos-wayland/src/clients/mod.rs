@@ -586,9 +586,12 @@ pub enum Error {
     /// ready.
     #[error("the clients' sockets could not be polled")]
     Poll(#[source] io::Error),
-    /// The dispatching thread's processor clock, which the deadline
-    /// counts, could not be read.
-    #[error("the dispatching thread's processor clock could not be read")]
+    /// A dispatch's deadline could not be armed: the dispatching thread's
+    /// processor clock, which the deadline counts, could not be read, or
+    /// the deadline's alarm could not be set.
+    #[error(
+        "a dispatch's deadline could not be armed: its thread's processor clock read, or its alarm set"
+    )]
     Clock(#[source] atomos_syscall_process::Errno),
 }
 
@@ -598,7 +601,8 @@ impl Clients {
     ///
     /// # Errors
     ///
-    /// When the thread cannot be started, or no epoll instance made.
+    /// When the deadline's thread or its alarm cannot be made, or no epoll
+    /// instance.
     pub fn new() -> Result<Self, io::Error> {
         Self::on(Machine::of_this_process(), Monotonic, ThreadClocks)
     }
@@ -610,7 +614,8 @@ impl Clients {
     ///
     /// # Errors
     ///
-    /// When the thread cannot be started, or no epoll instance made.
+    /// When the deadline's thread or its alarm cannot be made, or no epoll
+    /// instance.
     pub fn on(
         machine: Machine,
         clock: impl Clock + 'static,
