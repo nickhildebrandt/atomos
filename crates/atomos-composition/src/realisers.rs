@@ -218,6 +218,8 @@ enum Of<'a> {
     File(&'a crate::resource::File),
     /// A directory.
     Directory(&'a crate::resource::Directory),
+    /// A symbolic link.
+    Link(&'a crate::resource::Link),
     /// A download.
     Download(&'a crate::resource::Download),
     /// An enablement.
@@ -244,6 +246,7 @@ impl Built {
             Resource::Directory(directory) if self.0 == ResourceKind::Directory => {
                 Ok(Of::Directory(directory))
             }
+            Resource::Link(link) if self.0 == ResourceKind::Link => Ok(Of::Link(link)),
             Resource::Download(download) if self.0 == ResourceKind::Download => {
                 Ok(Of::Download(download))
             }
@@ -266,21 +269,14 @@ impl Realiser for Built {
     }
 
     fn makes(&self, resource: &Resource) -> Result<(), Refusal> {
-        match self.of_its_kind(resource)? {
-            Of::File(file) => crate::realiser_file::makes(file),
-            Of::Directory(_)
-            | Of::Download(_)
-            | Of::Enablement(_)
-            | Of::Account(_)
-            | Of::Group(_)
-            | Of::Owns(_) => Ok(()),
-        }
+        self.of_its_kind(resource).map(|_| ())
     }
 
     fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
         match self.of_its_kind(resource)? {
             Of::File(file) => crate::realiser_file::realise(file, view),
             Of::Directory(directory) => crate::realiser_directory::realise(directory, view),
+            Of::Link(link) => crate::realiser_link::realise(link),
             Of::Download(download) => crate::realiser_download::realise(download, view),
             Of::Enablement(enablement) => crate::realiser_enablement::realise(enablement, view),
             Of::Account(account) => crate::realiser_account::realise(account, view),
@@ -307,9 +303,9 @@ impl Realisers {
         Ok(Self { by_kind })
     }
 
-    /// The realisers this crate holds, one a kind: the file (lines and a
-    /// download's bytes), the directory and the download (roadmap M3.139
-    /// and M3.144, their first parts), the enablement (roadmap M3.142;
+    /// The realisers this crate holds, one a kind: the file (every form of
+    /// its content), the directory and the symbolic link (roadmap M3.139),
+    /// the download (roadmap M3.144, its first part), the enablement (roadmap M3.142;
     /// the unit's and the drop-in's wait for their text to be rendered by
     /// the unit module), the account, the group and an aggregate's owner
     /// -- the accounts' composer (roadmap M3.140) --, each a resource at a
@@ -324,6 +320,7 @@ impl Realisers {
         let one = [
             ResourceKind::File,
             ResourceKind::Directory,
+            ResourceKind::Link,
             ResourceKind::Download,
             ResourceKind::Enablement,
             ResourceKind::Account,
@@ -548,6 +545,7 @@ mod tests {
                 "file",
                 "group",
                 "kmod",
+                "link",
                 "owns",
                 "sysctl"
             ]

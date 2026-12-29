@@ -625,11 +625,15 @@ mod tests {
         world.paths.insert("/etc/hosts".to_owned(), [2; 32]);
         world.projects.insert("motd".to_owned(), b"hello".to_vec());
         world.projects.insert("other".to_owned(), b"other".to_vec());
-        world.pins.insert("zfs".to_owned(), [3; 32]);
+        // The download's pin names its bytes: the realiser holds what the
+        // cache hands over to the pin.
+        let bytes = b"zfs's bytes";
+        world.pins.insert(
+            "zfs".to_owned(),
+            atomos_cryptography::digest::content(bytes),
+        );
         world.pins.insert("kea".to_owned(), [4; 32]);
-        world
-            .downloads
-            .insert("zfs".to_owned(), b"zfs's bytes".to_vec());
+        world.downloads.insert("zfs".to_owned(), bytes.to_vec());
         world.contributions.push(account(true));
         world.source_date = 1_766_000_000;
         world
@@ -807,6 +811,27 @@ mod tests {
             .into_iter()
             .collect()
         );
+    }
+
+    /// Verifies: REQ-BUILD-727, REQ-RESOURCE-80. Technique: metamorphic --
+    /// the bytes the cache hands over for a download changed, its pin kept.
+    /// Oracle: decision 0275 point 7 and Q-307 (the cache is addressed by
+    /// content, so a download's bytes are what its pin names): a file of a
+    /// download's is keyed by the pin, and realised from bytes held to it.
+    #[test]
+    fn a_download_s_file_is_keyed_by_its_pin_never_by_the_cache_s_bytes() {
+        let resource = file(Content::Download(name("zfs")));
+        let mut cached = world();
+        cached.downloads.insert("zfs".to_owned(), b"one".to_vec());
+        let before = keyed(&resource, &[7; 32], &FactsRead::new(), &mut cached).expect("keyed");
+        cached
+            .downloads
+            .insert("zfs".to_owned(), b"another".to_vec());
+        assert_eq!(
+            keyed(&resource, &[7; 32], &FactsRead::new(), &mut cached).expect("keyed"),
+            before
+        );
+        assert_eq!(cached.download(&name("zfs")), Some(b"another".to_vec()));
     }
 
     /// Verifies: REQ-BUILD-727. Technique: combinatorial, metamorphic --

@@ -38,9 +38,10 @@ Each is read by the same reader the build copies its sources with, so the
 version and the build never disagree about what a source is. A link the
 build copies as a link is held as a link; one it follows -- a tree's root
 named through a link, a variable's file, a document or a dashboard -- is
-held, and so is what it leads to. A source outside the project's directory, an absolute path not below
-it or one a link leads out to, is not part of a version; an absolute path
-below it is the project's like any other.
+held, and so is what it leads to. A configuration names files of the
+project alone: a source outside the project's directory -- an absolute
+path, a `..` that climbs out, or a link that leads out -- is refused where
+the configuration names it, so every source is part of a version.
 
 A link the build copies as a link must lead inside the project, followed
 as the kernel follows it, through every link on the way: `atomos validate`
@@ -59,8 +60,6 @@ project's directory that nothing reads, once, as a note:
 ```text
 note[project-file-unreferenced]: nothing the build reads is notes.txt: a version of the project holds what the build reads alone, and leaves it out
 ```
-
-The same note names each source the build reads from outside the project.
 
 A Git repository you keep over the directory yourself is not listed, nor
 are the files Git reads from it: `.gitignore`, `.gitattributes` and

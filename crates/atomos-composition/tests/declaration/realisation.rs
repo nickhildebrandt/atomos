@@ -79,7 +79,7 @@ impl View for World {
 
     fn pin(&mut self, _: &Name) -> Option<[u8; 32]> {
         self.asked += 1;
-        (!self.bare).then_some([2; 32])
+        (!self.bare).then(|| atomos_cryptography::digest::content(b"downloaded"))
     }
 
     fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
@@ -768,7 +768,10 @@ fn a_recording_records_each_method_as_its_read_and_answers_as_its_view() {
     assert!(recording.absent(&at));
     assert_eq!(recording.project(&project), Some(b"project".to_vec()));
     assert_eq!(recording.contributions(&Aggregate::Accounts), Vec::new());
-    assert_eq!(recording.pin(&name), Some([2; 32]));
+    assert_eq!(
+        recording.pin(&name),
+        Some(atomos_cryptography::digest::content(b"downloaded"))
+    );
     assert_eq!(recording.source_date(), 1_700_000_000);
     let expected: BTreeSet<Read> = [
         Read::Object(Object::Account(name.clone())),
@@ -898,11 +901,11 @@ fn a_file_of_lines_is_each_line_and_a_line_feed_its_identifiers_as_the_accounts_
     for (piece, refusal) in [
         (
             Piece::Uid(valid_name("nobody-here")),
-            "no account nobody-here gives its identifier",
+            "/etc/a names the uid of nobody-here, which the composition does not have",
         ),
         (
             Piece::Gid(valid_name("nobody-here")),
-            "no group nobody-here gives its identifier",
+            "/etc/a names the gid of nobody-here, which the composition does not have",
         ),
     ] {
         let resource = file(
@@ -918,7 +921,7 @@ fn a_file_of_lines_is_each_line_and_a_line_feed_its_identifiers_as_the_accounts_
 }
 
 /// Verifies: REQ-RESOURCE-39. Technique: state-transition -- a download
-/// the view has as pinned, and one it has not. Oracle: decision 0275
+/// the view has as pinned, and one the lock pins nothing for. Oracle: decision 0275
 /// point 1 and Q-307 (a download's bytes the lock's pin holds, read
 /// through the one cache).
 #[test]
@@ -943,63 +946,52 @@ fn a_file_of_a_download_holds_the_bytes_the_lock_pins_or_is_refused() {
     assert_eq!(
         made(&resource, &mut World::bare()),
         Err(
-            "the download noto-sans is not had as the lock pins it: `atomos lock` pins it, \
-             and the build fetches what it pins"
+            "/usr/share/fonts/noto/NotoSans.ttf is the download noto-sans, which the lock pins \
+             no digest for: `atomos lock` pins it"
                 .to_owned()
         )
     );
 }
 
 /// Verifies: REQ-RESOURCE-39. Technique: partition over the forms of a
-/// file this realiser does not make yet. Oracle: roadmap M3.139: a file of
-/// the project's, a template, a structured value and a file that takes
-/// the place of a package's file (held to the package's file list) are
-/// M3.139's rest, and refused here by their form, never made empty or laid
-/// unchecked -- and said so before anything is realised
-/// (`Realisers::unmade`), as the plan asks.
+/// file's content beside its lines -- a file of the project's, a template,
+/// a structured value -- and a file that takes the place of a package's
+/// file. Oracle: roadmap M3.139: the file's realiser makes every form, so
+/// the plan refuses none of them by its form before anything is realised
+/// (`Realisers::unmade`); whether a replacing file may replace is the
+/// composition's to judge against the package's list, never the
+/// realiser's (decision 0275 point 5 (b)). What each form's bytes are is
+/// held in `tests/tree_files.rs`.
 #[test]
-fn a_file_of_another_form_is_refused_by_its_form() {
+fn every_form_of_a_file_is_one_the_plan_lets_through() {
     let (edited, ..) = example(ResourceKind::Edit);
     let Resource::Edit(edit) = edited else {
         panic!("an edit");
     };
     let value = super::structured_of(Form::Text(edit.value.clone()));
-    for (content, form) in [
-        (
-            Content::Project(
-                ProjectPath::read("files/motd")
-                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-            ),
-            "file of the project's",
-        ),
-        (
-            Content::Template {
-                source: vec![super::line("{{ a }}")],
-                values: value.clone(),
-            },
-            "file rendered from a template",
-        ),
-        (
-            Content::Structured {
-                format: edit.format,
-                value: value.clone(),
-            },
-            "file of a structured value",
-        ),
-    ] {
-        let refused = format!("the realiser of the kind file makes no {form}");
-        let resource = file("/etc/a", content, ("root", "root"));
-        assert_eq!(made(&resource, &mut World::default()), Err(refused.clone()));
-        assert_eq!(
-            Realisers::built()
-                .unmade(&resource)
-                .map(|refusal| atomos_error::said(&refusal)),
-            Some(refused)
-        );
-    }
     let Resource::File(lines) = file("/etc/a", Content::Lines(Vec::new()), ("root", "root")) else {
         panic!("a file");
     };
+    for content in [
+        Content::Project(
+            ProjectPath::read("files/motd")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        ),
+        Content::Template {
+            source: vec![super::line("{{ a }}")],
+            values: value.clone(),
+        },
+        Content::Structured {
+            format: edit.format,
+            value,
+        },
+    ] {
+        let resource = Resource::File(File {
+            content,
+            ..lines.clone()
+        });
+        assert_eq!(Realisers::built().unmade(&resource), None);
+    }
     for replacing in [
         File {
             replaces: true,
@@ -1011,17 +1003,7 @@ fn a_file_of_another_form_is_refused_by_its_form() {
             ..lines
         },
     ] {
-        let refused = "the realiser of the kind file makes no file that takes the place of a \
-                       package's file"
-            .to_owned();
-        let resource = Resource::File(replacing);
-        assert_eq!(made(&resource, &mut World::default()), Err(refused.clone()));
-        assert_eq!(
-            Realisers::built()
-                .unmade(&resource)
-                .map(|refusal| atomos_error::said(&refusal)),
-            Some(refused)
-        );
+        assert_eq!(Realisers::built().unmade(&Resource::File(replacing)), None);
     }
 }
 
@@ -1039,12 +1021,14 @@ fn the_realisers_say_before_realising_what_they_do_not_make() {
     let lines = file("/etc/a", Content::Lines(Vec::new()), ("root", "root"));
     let (directory, _) = owned("root", "root");
     let (link, ..) = example(ResourceKind::Link);
+    let (unit, ..) = example(ResourceKind::Unit);
     let (sysctl, ..) = example(ResourceKind::Sysctl);
     assert_eq!(built.unmade(&lines), None);
     assert_eq!(built.unmade(&directory), None);
+    assert_eq!(built.unmade(&link), None);
     assert_eq!(
-        built.unmade(&link),
-        Some(Refusal::Unrealised(ResourceKind::Link))
+        built.unmade(&unit),
+        Some(Refusal::Unrealised(ResourceKind::Unit))
     );
     assert_eq!(
         built.unmade(&sysctl),
@@ -1076,12 +1060,20 @@ fn a_directory_is_made_with_its_mode_and_owner() {
         (
             "nobody-here",
             "root",
-            Err("no account nobody-here owns it".to_owned()),
+            Err(
+                "/usr/share/fonts/noto is owned by the account nobody-here, which the \
+                 composition does not have"
+                    .to_owned(),
+            ),
         ),
         (
             "root",
             "nobody-here",
-            Err("no group nobody-here owns it".to_owned()),
+            Err(
+                "/usr/share/fonts/noto belongs to the group nobody-here, which the \
+                 composition does not have"
+                    .to_owned(),
+            ),
         ),
     ] {
         let directory = Resource::Directory(Directory {

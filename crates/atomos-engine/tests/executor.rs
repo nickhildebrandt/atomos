@@ -762,9 +762,9 @@ fn a_path_a_declaring_and_a_legacy_module_both_write_is_refused_naming_both() {
 }
 
 /// Verifies: REQ-RESOURCE-42. Technique: partition -- a module that
-/// declares and plans legacy steps, one that declares a kind no realiser
-/// makes, and one that declares a file of a form its kind's realiser does
-/// not make. Oracle: the M3.137 ratchet and roadmap M15.79 (a module is
+/// declares and plans legacy steps, one that declares alone a resource of
+/// a kind realised a set at a time, and one that declares a kind no
+/// realiser makes. Oracle: the M3.137 ratchet and roadmap M15.79 (a module is
 /// realised by its declarations or its legacy steps, never by both) and
 /// decision 0275 point 1 (each kind's realisation): each is refused at the
 /// plan, before anything is built, naming the module and the resource.
@@ -789,15 +789,9 @@ fn a_twofold_module_and_a_resource_no_realiser_makes_are_refused_at_the_plan() {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
         value: Line::read("1").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     });
-    let project = Resource::File(File {
-        path: path("/etc/fonts/local.conf"),
-        content: Content::Project(
-            atomos_objects::ProjectPath::read("files/local.conf")
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
-        ),
-        mode: mode(0o644),
-        owner: root(),
-        replaces: false,
+    let critical = Resource::BootCritical(atomos_composition::resource::BootCritical {
+        unit: atomos_objects::UnitName::read("sshd.service")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
     });
     for (besides, why) in [
         (
@@ -806,8 +800,8 @@ fn a_twofold_module_and_a_resource_no_realiser_makes_are_refused_at_the_plan() {
              never alone",
         ),
         (
-            project,
-            "the realiser of the kind file makes no file of the project's",
+            critical,
+            "no realiser makes a resource of the kind boot-critical",
         ),
     ] {
         let unrealised = registry_of_modules(vec![Box::new(Faces {

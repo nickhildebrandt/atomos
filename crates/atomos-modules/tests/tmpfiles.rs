@@ -426,7 +426,7 @@ fn golden_tree(golden: &str) -> Rootfs {
             continue;
         }
         let laid = if !matches!(entry.content, Content::Directory)
-            && atomos_config::schema::in_systemd_s_directories(&path)
+            && atomos_objects::in_systemd_s_directories(&path)
         {
             image.place_unit(&path, entry, common::granted())
         } else {

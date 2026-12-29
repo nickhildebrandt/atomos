@@ -31,6 +31,9 @@ atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 atomos-graph = { workspace = true }
 atomos-hexadecimal = { workspace = true }
+# A file's typed structured value written as JSON, by atomos's one
+# canonical JSON writer (RFC 8785; the file realiser, roadmap M3.139).
+atomos-json = { workspace = true }
 # A kernel's modules, read by their one reader, whose edges the derivations
 # `kernel-dependency`, `softdep`, `weakdep` and `firmware` draw (roadmap
 # M15.71).
@@ -45,6 +48,10 @@ atomos-objects = { workspace = true }
 # drop-in's claims are made of (roadmap M3.142). A leaf but for the table
 # of atomos's programs, both pure.
 atomos-program-manifest = { workspace = true }
+# A file's template rendered with its values: the pure half of templating,
+# no process and no file system (the file realiser, roadmap M3.139; decision
+# 0275 point 2).
+atomos-template = { workspace = true }
 # Where a refusal of a term is -- its line and column -- and the kind of
 # what it found there, said in place of the value, which may be a secret
 # (C-REFUSALS-1, C-SECRET-1; REQ-RESOURCE-85).
