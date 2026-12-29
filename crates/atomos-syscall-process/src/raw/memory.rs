@@ -6,10 +6,11 @@
 //! itself does not map -- `memfd_secret(2)`'s -- held in guarded regions
 //! and cut into parts, each owned by one value (SC-17, SC-18).
 //!
-//! A [`Region`] is laid in calls whose precondition is theirs together: an
-//! anonymous reservation that nothing may touch (`PROT_NONE`), one page
-//! wider on each side than the secret memory, the secret memory file
-//! mapped over its middle (`MAP_FIXED`), and its pages made at once, each
+//! A [`Region`] is laid in calls whose precondition is theirs together: the
+//! one mapping's secret kind (`raw::mapping`) -- an anonymous reservation
+//! that nothing may touch (`PROT_NONE`), one page wider on each side than
+//! the secret memory, the secret memory file mapped over its middle
+//! (`MAP_FIXED`) by the same call --, and its pages made at once, each
 //! by the kernel writing a byte of it (`getrandom(2)`), so that a page the
 //! kernel refuses is refused while the region is laid, as an error
 //! (`EFAULT`). The pages on either
@@ -17,7 +18,8 @@
 //! a read before its start, faults rather than reaching anything else. The
 //! reservation is withheld from a forked child (`MADV_DONTFORK`): a mapping
 //! of a file is shared, and a child would otherwise read and write its
-//! parent's secrets. One `munmap` of the whole reservation ends it.
+//! parent's secrets. The mapping's one `munmap` of the whole reservation
+//! ends it.
 //!
 //! A region is cut into [`Part`]s by its [`Remainder`] alone, which hands
 //! each part the next bytes no part was given -- its count only rises --
@@ -29,12 +31,13 @@
 //! is made of the lent slice in safe code, checked.
 
 use std::num::NonZeroUsize;
-use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
-use std::ptr::NonNull;
+use std::os::fd::{BorrowedFd, OwnedFd};
 use std::sync::Arc;
 
+use super::mapping::{self, Mapping};
 use super::owned_long;
 use crate::Errno;
+use crate::mapping::Kind;
 use crate::memory::Plain;
 
 /// `sysconf(_SC_PAGESIZE)`: the size of a page of memory.
@@ -55,74 +58,20 @@ pub(crate) fn memfd_secret() -> Result<OwnedFd, Errno> {
     owned_long(unsafe { libc::syscall(libc::SYS_memfd_secret, libc::O_CLOEXEC) })
 }
 
-/// Address space reserved and kept untouchable (`PROT_NONE`), owned by
-/// this value alone and unmapped, with whatever was mapped over it, when it
-/// is dropped (SC-17).
-#[derive(Debug)]
-struct Reservation {
-    /// Where the kernel placed it: never null, a page's start.
-    start: NonNull<u8>,
-    /// How many bytes it spans: a multiple of the page size.
-    length: NonZeroUsize,
-}
-
-impl Reservation {
-    /// `mmap(2)`: `length` bytes of private, anonymous address space that
-    /// nothing may read, write or run (`PROT_NONE`), with no memory set
-    /// aside for it (`MAP_NORESERVE`), where the kernel chooses.
-    fn new(length: NonZeroUsize) -> Result<Self, Errno> {
-        // SAFETY: SC-16 -- integers and a null address, which asks the
-        // kernel to choose one (`mmap(2)`): no memory of the process is
-        // read, and nothing it maps is replaced, as no address is given;
-        // SC-17 for the reservation, owned from here by this value.
-        let start = unsafe {
-            libc::mmap(
-                std::ptr::null_mut(),
-                length.get(),
-                libc::PROT_NONE,
-                libc::MAP_PRIVATE | libc::MAP_ANONYMOUS | libc::MAP_NORESERVE,
-                -1,
-                0,
-            )
-        };
-        if start == libc::MAP_FAILED {
-            return Err(Errno::last());
-        }
-        let start = NonNull::new(start.cast::<u8>()).ok_or(Errno::INVAL)?;
-        Ok(Self { start, length })
-    }
-}
-
-impl Drop for Reservation {
-    fn drop(&mut self) {
-        // SAFETY: SC-17 -- the address and length `mmap` returned and was
-        // asked for, unmapped once, here, when the last part of the region
-        // laid over it is gone (the region is an `Arc` of the parts', and
-        // each part's borrows end before it is dropped), and nothing but
-        // the reservation, this value's own, is unmapped. It
-        // fails only for an address or a length that is not one of a
-        // mapping (`EINVAL`), which these never are.
-        unsafe { libc::munmap(self.start.as_ptr().cast(), self.length.get()) };
-    }
-}
-
 /// Secret memory, guarded: a file of `memfd_secret(2)` mapped readable and
-/// writable over the middle of a [`Reservation`] a page wider on each side,
-/// owned by the parts cut of it and unmapped when the last goes (SC-17).
+/// writable over the middle of a reservation a page wider on each side --
+/// the secret kind of the one mapping, which owns both --, owned by the
+/// parts cut of it and unmapped when the last goes (SC-17).
 #[derive(Debug)]
 pub(crate) struct Region {
     /// The reservation, the guard pages and the secret memory within it.
-    reservation: Reservation,
-    /// How far into the reservation the secret memory starts: a page.
-    guard: usize,
-    /// How many bytes of secret memory: the file's length.
-    length: NonZeroUsize,
+    mapping: Mapping,
 }
 
 // SAFETY: SC-18 -- the region's bytes are read and written only through
 // the parts cut of it, each of bytes no other part was given, and through a
 // part's borrow alone; a region sent to another thread is reached there
-// only as it is here. SC-17 -- it is unmapped once, by its reservation's
+// only as it is here. SC-17 -- it is unmapped once, by its mapping's
 // `Drop`, on whichever thread drops the last part.
 unsafe impl Send for Region {}
 
@@ -136,60 +85,32 @@ unsafe impl Send for Region {}
 unsafe impl Sync for Region {}
 
 impl Region {
-    /// `mmap(2)`, `getrandom(2)` and `madvise(2)`, the calls whose
-    /// precondition is theirs together: `file`, of `length` bytes -- a
-    /// multiple of `page`, the page size -- mapped readable and writable and
-    /// shared (`MAP_SHARED`, the one kind secret memory takes) over the
-    /// middle of a reservation of `length` and two pages more, a page in
-    /// (`MAP_FIXED`); every page of it made at once, by the kernel writing
-    /// its first byte -- set back to zero as a part is cut --, so that the
-    /// kernel's refusal of a page -- the memory-lock limit, which a kernel that
-    /// counts secret memory as it is touched (Linux 6.12.113 and newer,
-    /// mainline's 97d34aa65c29) answers with `SIGBUS` at a touch from the
-    /// program, and with `EFAULT` at a touch from a call -- is an error
-    /// here and never a signal later. (`MADV_POPULATE_WRITE` cannot make
-    /// them: it reaches pages as the kernel's page pinning does, which
-    /// refuses secret memory, `EINVAL`.) And the whole reservation withheld
-    /// from a forked child (`MADV_DONTFORK`).
+    /// The one mapping's secret kind -- `file`, of `length` bytes, a
+    /// multiple of `page`, the page size, mapped readable and writable and
+    /// shared (`MAP_SHARED`, the one kind secret memory takes) a page into
+    /// a reservation of `length` and two pages more, which the same call
+    /// makes and owns (`MAP_FIXED` there alone) --, then `getrandom(2)`
+    /// and `madvise(2)`, the calls whose precondition is theirs together:
+    /// every page of it made at once, by the kernel writing its first byte
+    /// -- set back to zero as a part is cut --, so that the kernel's refusal
+    /// of a page -- the memory-lock limit, which a kernel that counts
+    /// secret memory as it is touched (Linux 6.12.113 and newer, mainline's
+    /// 97d34aa65c29) answers with `SIGBUS` at a touch from the program, and
+    /// with `EFAULT` at a touch from a call -- is an error here and never a
+    /// signal later. (`MADV_POPULATE_WRITE` cannot make them: it reaches
+    /// pages as the kernel's page pinning does, which refuses secret
+    /// memory, `EINVAL`.) And the whole reservation withheld from a forked
+    /// child (`MADV_DONTFORK`).
     pub(crate) fn map(
         file: BorrowedFd<'_>,
         length: NonZeroUsize,
         page: usize,
     ) -> Result<Self, Errno> {
-        let guarded = length
-            .checked_add(page.checked_mul(2).ok_or(Errno::NOMEM)?)
-            .ok_or(Errno::NOMEM)?;
-        let reservation = Reservation::new(guarded)?;
-        // A page into the reservation, within it as `length` and two
-        // pages are its length.
-        let within = reservation.start.as_ptr().wrapping_add(page);
-        // SAFETY: SC-2 -- the descriptor is borrowed for the call; SC-17 --
-        // `MAP_FIXED` replaces only pages of the reservation this value
-        // owns, from its second page for `length` bytes, which nothing
-        // else maps or reads; the file is secret memory of `length` bytes,
-        // given that length before (`ftruncate`), so no page mapped lies
-        // past its end; the protection and the kind are constants.
-        let start = unsafe {
-            libc::mmap(
-                within.cast(),
-                length.get(),
-                libc::PROT_READ | libc::PROT_WRITE,
-                libc::MAP_SHARED | libc::MAP_FIXED,
-                file.as_raw_fd(),
-                0,
-            )
-        };
-        if start == libc::MAP_FAILED {
-            return Err(Errno::last());
-        }
-        debug_assert_eq!(
-            start.cast::<u8>(),
-            within,
-            "MAP_FIXED maps where it is told"
-        );
+        let mapping = mapping::map(length.get(), Kind::Secret { file, guard: page })?;
+        let (within, _) = mapping.reached();
         for first in (0..length.get()).step_by(page) {
             // SAFETY: SC-17 -- one byte, the first of a page of the secret
-            // memory this value laid over its reservation and no part was
+            // memory the mapping laid over its reservation and no part was
             // cut of yet, written by the kernel (`getrandom(2)`, which
             // `GRND_INSECURE` keeps from waiting), through `syscall(2)`:
             // the C library's `getrandom` writes from the process itself
@@ -209,42 +130,31 @@ impl Region {
                 return Err(Errno::last());
             }
         }
-        // SAFETY: SC-17 -- advice on the reservation this value owns, by
+        let (reserved, span) = mapping.whole();
+        // SAFETY: SC-17 -- advice on the reservation the mapping owns, by
         // its own address and length; `MADV_DONTFORK` changes what a child
         // is given, never what this process holds.
-        super::checked(unsafe {
-            libc::madvise(
-                reservation.start.as_ptr().cast(),
-                reservation.length.get(),
-                libc::MADV_DONTFORK,
-            )
-        })?;
-        Ok(Self {
-            reservation,
-            guard: page,
-            length,
-        })
+        super::checked(unsafe { libc::madvise(reserved.cast(), span, libc::MADV_DONTFORK) })?;
+        Ok(Self { mapping })
     }
 
     /// Where the secret memory starts: a page into the reservation, where
     /// `MAP_FIXED` laid it.
     fn start(&self) -> *mut u8 {
-        self.reservation.start.as_ptr().wrapping_add(self.guard)
+        self.mapping.reached().0
     }
 
     /// How many bytes of secret memory the region holds.
     pub(crate) fn length(&self) -> usize {
-        self.length.get()
+        self.mapping.reached().1
     }
 
     /// Where the reservation starts and how long it is, guard pages and
     /// all: what a test reads the process's map for.
     #[cfg(test)]
     pub(crate) fn reserved(&self) -> (usize, usize) {
-        (
-            self.reservation.start.as_ptr().addr(),
-            self.reservation.length.get(),
-        )
+        let (start, length) = self.mapping.whole();
+        (start.addr(), length)
     }
 
     /// Where the secret memory starts, for a test that reads the
