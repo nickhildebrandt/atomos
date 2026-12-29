@@ -2219,3 +2219,58 @@ fn every_unit_an_example_asks_at_a_console_with_starts_after_the_keymap_is_loade
         ["systemd-ask-password-console.service"]
     );
 }
+
+/// Verifies: REQ-RESOURCE-70. Technique: scenario -- an image atomos's own
+/// modules build, as they build it, and then with a second module's file
+/// of `sysctl.d`, laid by the system file module from its declared
+/// resource, setting a key the hardening sets to another value. Oracle:
+/// decision 0276 point 6 (atomos's own modules meet nowhere; two of
+/// atomos's own holders setting one key two ways is atomos's defect, the
+/// image refused naming both) and the run's record (each file by the step
+/// whose module wrote it).
+#[test]
+fn a_second_module_s_value_of_a_key_the_hardening_sets_is_told_by_the_run_s_record() {
+    use atomos_engine::kernel_set;
+    use atomos_modulekit::module::ModuleId;
+    use atomos_modules::systemfile;
+
+    let built = common::built("");
+    let notes =
+        kernel_set::the_run_sets_the_kernel_as_declared(&built.plan, &built.report, &built.image)
+            .unwrap_or_else(|carries| panic!("{}", atomos_error::said(&carries)));
+    assert_eq!(
+        notes,
+        Vec::new(),
+        "atomos's own modules set the kernel one way"
+    );
+
+    let late = ModuleId::new("late");
+    let mut image = built.image;
+    systemfile::install_kernel(
+        &mut image,
+        late,
+        (atomos_composition::ResourceKind::Sysctl, "95-late"),
+        "a later module's value of a key the hardening sets",
+        &[systemfile::parameter(late, "fs.suid_dumpable", "2")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))],
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let laid: std::collections::BTreeSet<String> = ["etc/sysctl.d/95-late.conf".to_owned()].into();
+    let writers = kernel_set::writers(
+        built
+            .plan
+            .steps
+            .iter()
+            .map(|step| step.module.word())
+            .zip(&built.report.wrote)
+            .chain([("late", &laid)]),
+    );
+    match kernel_set::the_kernel_is_set_as_declared(&image, &writers) {
+        Err(atomos_engine::audit::Carries::KernelSetTwoWays { findings }) => assert_eq!(
+            findings,
+            "/etc/sysctl.d/95-late.conf (the late module's) takes effect over \
+             /etc/sysctl.d/90-atomos.conf (the hardening module's) at sysctl:fs.suid_dumpable"
+        ),
+        other => panic!("not refused as set two ways: {other:?}"),
+    }
+}

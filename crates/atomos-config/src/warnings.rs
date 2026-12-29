@@ -778,6 +778,12 @@ entries! {
     /// (Q-398).
     PACKAGE_UNIT_DISABLED = "package-unit-disabled", Build, Information, Operation, None,
         "A package's unit is left disabled: a service runs only through a module";
+    /// A component's line that asks for a kernel module the machine keeps
+    /// from loading -- an alias, a command in its place, its options --,
+    /// left inert: the module stays blocked (the coordinator's ruling on
+    /// decision 0276 point 2, 2026-12-29; roadmap M3.164).
+    BLOCKED_MODULE_ASKED_FOR = "blocked-module-asked-for", Build, Information, Operation, None,
+        "A component asks for a kernel module the machine blocks, which stays blocked";
     /// A directory laying a package's archive made below a symbolic link
     /// that names nothing yet, so that the package's member could be laid:
     /// one no package laid, said with the package, its member and the link
