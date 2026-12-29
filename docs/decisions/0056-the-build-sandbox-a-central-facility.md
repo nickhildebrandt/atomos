@@ -21,7 +21,27 @@ every host, D-20261224-0027), [0371](0371-the-image-store.md)
 software is built, and no container image),
 [0402](0402-atomos-s-own-intrusion-detection-engine-replaces-suricata.md)
 (2026-12-27: no release builds Suricata, which D-20261222-2201 had a
-release build; atomos's own engine replaces it)
+release build; atomos's own engine replaces it),
+[0306](0306-image-native-packs.md) (2026-12-29: atomos's recipes run in
+the release alone, their results reaching a person's build as packs)
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): **what atomos's recipes make reaches
+> a person's build as packs.** The release runs every recipe of atomos's
+> and publishes each component it makes as an image-native pack, named in
+> the line's one signed release index; a person's build composes from
+> those packs and runs none of atomos's recipes -- "a verified hit in
+> atomos's signed artefacts" below is a pack's run, fetched and verified
+> by its digest. The rejected alternative "Prebuilt artefacts shipped with
+> atomos" is so taken, and atomos's recipes run at no person's build, for
+> everything atomos brings, OpenZFS's module included (it ships in the
+> kernel's pack, [0054](0054-zfs-the-one-filesystem.md) as amended). At a
+> person's build the facility keeps only what the amendment of 2026-12-27
+> leaves it ([0371](0371-the-image-store.md), Q-709): what a person brings
+> into the system itself by the commands and modules atomos gives, never a
+> person's software built from its source and never a container image. A
+> recipe's key -- its own inputs and nothing else -- is a pack's: no
+> component of atomos's is keyed by a chain of steps.
 
 > **Amended 2026-12-30** by the owner's word (in chat, 2026-12-30 00:15,
 > D-20261230-0015; and 00:55, D-20261230-0055-4; the question vm-1):
@@ -196,7 +216,7 @@ preparation or compilation at build time.**
 | | Why not |
 | --- | --- |
 | A sandbox per module that needs one | The same isolation, cache and record written several times; each a separate exception |
-| Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature |
+| Prebuilt artefacts shipped with atomos (as 0045 does for its own programs) | A kernel module must match the image's kernel and carry the operator's signature **Amended 2026-12-29** (pieceformat; decision 0306): taken -- the release ships everything atomos brings as packs, the module in its kernel's |
 | A build VM | `/dev/kvm` on every build machine; rejected with [0055](0055-packages-extracted-and-installed-by-dpkg.md). **Amended 2026-12-24** (recordsconform): reversed for people's project builds by Q-660 (W-1, W-3): each built once, in a throwaway VM of its own, the facility's sandbox inside it and only the supervisor, the fetcher and the cache on the host (roadmap M15.24 as changed 2026-12-20, M15.42-M15.47); Q-660's row says where atomos's own build runs. **Amended 2026-12-30** (the owner's D-20261230-0015 and D-20261230-0055-4; the amendment above): rejected again, for every build, on an administrator's machine and on the Management Plane; the reversal of 2026-12-24 falls |
 | Compiling on the machine (DKMS) | A compiler and a signing key in every image |
 
