@@ -44,6 +44,10 @@ pub(crate) const BINDINGS: Rule = Rule {
     // Positive (decision 0279): every binding of the repository's Rust is
     // named by a word, the form §5d rule 16 writes.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "err",
+        unreached: Some(crate::classes::NAMED),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

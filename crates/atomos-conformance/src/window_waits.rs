@@ -185,10 +185,20 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "\u{a7}5d rule 44 deadlines",
     holds: "a window test waits by the kit's main loop, or bounds a wait off it on the test's own \
             time, never by a deadline on the clock",
-    // A construction (decision 0279): the kit's waits, the kernel's events
-    // and `Within` are the ways, and no window test makes a bound of its
-    // own on the clock.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "harness",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "now",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     // A file is judged by whether its target's root names the harness: a
     // finding rests on another file.

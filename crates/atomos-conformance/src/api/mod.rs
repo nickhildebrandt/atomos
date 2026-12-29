@@ -275,6 +275,10 @@ pub(crate) const RULE: Rule = Rule {
     // The documents matched to the standard's rules, and the standard's
     // table matched to the lint's checks.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "z0",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // The standard's table against the lint's checks, whichever file
     // changed.

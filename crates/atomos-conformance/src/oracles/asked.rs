@@ -174,6 +174,24 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the groups and the list held to the
     // tests' call graphs, both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "atomos_testkit",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "path",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "pinned",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

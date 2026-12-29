@@ -54,6 +54,16 @@ pub(crate) const WORKSPACE_NAMES: Rule = Rule {
     // Each name matched to the one form the owner set (decision 0279's
     // class P).
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, "crates/", FUZZ],
