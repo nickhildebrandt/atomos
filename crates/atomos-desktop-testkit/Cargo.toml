@@ -113,6 +113,10 @@ atomos-namespace = { workspace = true }
 # The size of a recorded picture read from its PNG's header by the one
 # reader of a PNG's framing (decision 0251), no decoder run on it.
 atomos-png = { workspace = true }
+# The window's controls the portal tells every app of a session, which a
+# test holds drawn at the window's top right in a language written either
+# way (D-20261223-0742).
+atomos-portal-interface = { workspace = true }
 # A SHA-256 written as `sha256sum` writes it in the desktop image's
 # answers, by the one hex writer (decision 0053).
 hex = { workspace = true }
