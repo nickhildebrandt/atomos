@@ -4,7 +4,9 @@
 //! repository read by atomos-yaml as serde-saphyr 1.3.0 read it, the
 //! readings frozen in `tests/fixtures/corpus/readings.json` by the script
 //! beside it, since serde-saphyr is no dependency of the workspace any more
-//! (decision 0126).
+//! (decision 0126). A file's readings are kept by its content: a file that
+//! changes gets a reading of its new content appended beside the old ones,
+//! and no reading is ever rewritten.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -28,8 +30,9 @@ struct Frozen {
     /// The files atomos-yaml reads otherwise on purpose, each with the
     /// refusal it gives instead, as `Kind`'s `Debug` says it.
     by_design: BTreeMap<String, ByDesign>,
-    /// Every file, by its path from the repository's root.
-    files: BTreeMap<String, Former>,
+    /// Every file, by its path from the repository's root: a reading of
+    /// each content it was frozen with, the oldest first.
+    files: BTreeMap<String, Vec<Former>>,
 }
 
 /// A file atomos-yaml refuses where the former parser read it.
@@ -133,19 +136,25 @@ fn every_repository_file_reads_as_the_former_parser_read_it() {
         .unwrap_or_else(|error| panic!("the frozen readings: {}", said(&error)));
     assert_eq!(frozen.former, "serde-saphyr 1.3.0");
     let mut tally = Tally::default();
-    for (path, reading) in &frozen.files {
-        let Some((text, digest)) = content(path).filter(|(_, digest)| *digest == reading.sha256)
-        else {
+    for (path, readings) in &frozen.files {
+        let Some((text, digest, reading)) = content(path).and_then(|(text, digest)| {
+            let reading = readings.iter().find(|reading| reading.sha256 == digest)?;
+            Some((text, digest, reading))
+        }) else {
             tally.changed.push(path.clone());
             continue;
         };
         let read = atomos_yaml::read::<Value>(&text);
-        if let Some(design) = frozen.by_design.get(path) {
+        if let Some(design) = frozen
+            .by_design
+            .get(path)
+            .filter(|design| design.sha256 == digest)
+        {
             let refused = read
                 .as_ref()
                 .err()
                 .map(|error| format!("{:?}", error.kind()));
-            if design.sha256 == digest && refused.as_deref() == Some(design.kind.as_str()) {
+            if refused.as_deref() == Some(design.kind.as_str()) {
                 tally.by_design.push(path.clone());
             } else {
                 tally
@@ -179,14 +188,15 @@ fn every_repository_file_reads_as_the_former_parser_read_it() {
         tally.differ
     );
     // The differential must not decay to nothing as the files change: at
-    // least nine in ten of the frozen files are still as they were read.
-    // Past that, make-fixtures.sh freezes the readings again from the tree
-    // as it is: every tracked YAML file outside fuzz/, which rule §5d.32
-    // holds beneath PLACES.
+    // least nine in ten of the frozen files have a reading of their present
+    // content. Past that, make-fixtures.sh appends a reading of each changed
+    // file's new content -- of the files it is named, or of every tracked
+    // YAML file outside fuzz/, which rule §5d.32 holds beneath PLACES.
     let compared = frozen.files.len() - tally.changed.len();
     assert!(
         compared * 10 >= frozen.files.len() * 9,
-        "only {compared} of {} frozen files are as they were read; changed or gone: {:#?}",
+        "only {compared} of {} frozen files have a reading of their present content; changed \
+         or gone: {:#?}",
         frozen.files.len(),
         tally.changed
     );
@@ -199,12 +209,21 @@ fn every_file_refused_by_design_is_one_of_the_frozen_files() {
     for path in frozen.by_design.keys() {
         assert!(frozen.files.contains_key(path), "{path} is not frozen");
     }
-    for (path, reading) in &frozen.files {
-        assert!(
-            reading.reading.is_some() != reading.refused.is_some(),
-            "{path} has a reading or a refusal, not both or neither"
-        );
-        assert_eq!(reading.sha256.len(), 64, "{path}");
+    for (path, readings) in &frozen.files {
+        assert!(!readings.is_empty(), "{path} has no reading");
+        for (n, reading) in readings.iter().enumerate() {
+            assert!(
+                reading.reading.is_some() != reading.refused.is_some(),
+                "{path} has a reading or a refusal, not both or neither"
+            );
+            assert_eq!(reading.sha256.len(), 64, "{path}");
+            assert!(
+                readings[..n]
+                    .iter()
+                    .all(|earlier| earlier.sha256 != reading.sha256),
+                "{path} has two readings of one content"
+            );
+        }
     }
 }
 
@@ -281,7 +300,7 @@ fn a_file_taken_from_the_tree_is_found_at_each_line_that_names_it() {
 
     let found = gone(READINGS, &frozen, |path| path != alone && held(path));
     assert_eq!(found.len(), 1, "{found:#?}");
-    assert!(begins(&found[0]).starts_with(&format!("\"{alone}\": {{")));
+    assert!(begins(&found[0]).starts_with(&format!("\"{alone}\": [")));
     assert!(found[0].contains(&format!(
         ": {alone} is frozen, but the tree holds no such file"
     )));
@@ -290,7 +309,7 @@ fn a_file_taken_from_the_tree_is_found_at_each_line_that_names_it() {
     let found = gone(READINGS, &frozen, |path| path != designed && held(path));
     assert_eq!(found.len(), 2, "{found:#?}");
     assert!(begins(&found[0]).starts_with("\"by_design\": {"));
-    assert!(begins(&found[1]).starts_with(&format!("\"{designed}\": {{")));
+    assert!(begins(&found[1]).starts_with(&format!("\"{designed}\": [")));
 }
 
 /// Verifies: REQ-CI-31. Technique: exhaustive. Oracle: specification.

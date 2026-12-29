@@ -11,9 +11,13 @@
 # 0126); it is no dependency of the workspace any more, so its readings are
 # frozen here, made by a program of its own in a directory of its own.
 #
-# Each file is listed by its path from the repository's root with the
-# SHA-256 of its content and what the former parser read: the value as JSON,
-# its keys in order, or the reason it refused the file. The files are every
+# Each file is listed by its path from the repository's root with a reading
+# of each content it was frozen with: the SHA-256 of the content and what the
+# former parser read, the value as JSON, its keys in order, or the reason it
+# refused the file. A reading is appended for a content not frozen before,
+# and none is rewritten: a file that changed keeps its old readings, which
+# the readings of its other contents stand beside. The files are those named
+# as arguments, by their paths from the repository's root, or else every
 # tracked YAML file outside fuzz/: the fuzzing corpora hold inputs made to be
 # refused, not configurations. Each lies beneath a place the test names --
 # PLACES in tests/corpus.rs, the one list of them -- by the lint stage's
@@ -32,10 +36,11 @@
 # the differential's failure names it, with its kind and no digest: the
 # script then names the digest to write. The test
 # beside the differential holds every file frozen here to the tree, so the
-# commit that removes or renames one freezes the readings anew.
+# commit that removes or renames one freezes the readings anew: a file the
+# tree no longer holds loses its readings, whatever files are named.
 #
-# Run it from anywhere, on the tree as it is. Offline (CARGO_NET_OFFLINE)
-# it refuses at once, saying so, rather than when cargo finds no
+# Run it from anywhere, on the tree as it is: make-fixtures.sh [path...].
+# Offline (CARGO_NET_OFFLINE) it refuses at once, saying so, rather than when cargo finds no
 # serde-saphyr.
 set -eu
 case "${CARGO_NET_OFFLINE:-}" in
@@ -88,14 +93,14 @@ fn main() {
 }
 EOF
 
-git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/paths"
+git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/tracked"
 
 # The list kept by hand is judged before anything is built: a file refused
 # by design that the tree no longer holds, whose content is no longer the
 # one judged, or that has no digest yet, is a finding at its line of the
 # kept readings, and only a person says whether its entry goes, names the
 # file's new path, or takes the digest named (M0.198). Nothing is written.
-python3 -I - "$root" "$work/paths" "$here/readings.json" <<'EOF'
+python3 -I - "$root" "$work/tracked" "$here/readings.json" <<'EOF'
 import hashlib, json, os, re, sys
 
 root, paths, out = sys.argv[1:]
@@ -130,33 +135,45 @@ for finding in findings:
 sys.exit(1 if findings else 0)
 EOF
 
+if [ "$#" -gt 0 ]; then
+    printf '%s\0' "$@" >"$work/paths"
+else
+    cp "$work/tracked" "$work/paths"
+fi
 CARGO_TARGET_DIR="$work/target" cargo run --quiet --release \
     --manifest-path "$work/Cargo.toml" -- "$root" <"$work/paths" >"$work/readings.jsonl"
 
-python3 -I - "$root" "$work/readings.jsonl" "$here/readings.json" <<'EOF'
+python3 -I - "$root" "$work/readings.jsonl" "$here/readings.json" "$work/tracked" <<'EOF'
 import hashlib, json, os, sys
 
-root, lines, out = sys.argv[1:]
+root, lines, out, tracked = sys.argv[1:]
 by_design = {}
+files = {}
 if os.path.exists(out):
     with open(out, encoding="utf-8") as kept:
-        by_design = json.load(kept).get("by_design", {})
-files = {}
+        frozen = json.load(kept)
+        by_design = frozen.get("by_design", {})
+        files = frozen.get("files", {})
+with open(tracked, encoding="utf-8") as listed:
+    held = set(filter(None, listed.read().split("\0")))
+files = {path: readings for path, readings in files.items() if path in held}
 with open(lines, encoding="utf-8") as read:
     for line in read:
         entry = json.loads(line)
         path = entry.pop("path")
         with open(os.path.join(root, path), "rb") as file:
             entry = {"sha256": hashlib.sha256(file.read()).hexdigest(), **entry}
-        files[path] = entry
+        readings = files.setdefault(path, [])
+        if all(reading["sha256"] != entry["sha256"] for reading in readings):
+            readings.append(entry)
 document = {"former": "serde-saphyr 1.3.0", "by_design": by_design, "files": files}
 with open(out, "w", encoding="utf-8") as written:
     written.write("{\n")
     written.write(f'"former": {json.dumps(document["former"])},\n')
     written.write(f'"by_design": {json.dumps(by_design, sort_keys=True, ensure_ascii=False)},\n')
     written.write('"files": {\n')
-    rows = [f"{json.dumps(path)}: {json.dumps(entry, sort_keys=True, ensure_ascii=False, separators=(',', ':'))}"
-            for path, entry in sorted(files.items())]
+    rows = [f"{json.dumps(path)}: {json.dumps(readings, sort_keys=True, ensure_ascii=False, separators=(',', ':'))}"
+            for path, readings in sorted(files.items())]
     written.write(",\n".join(rows))
     written.write("\n}\n}\n")
 EOF
