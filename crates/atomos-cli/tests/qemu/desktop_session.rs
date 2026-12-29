@@ -63,7 +63,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance;
 use crate::acceptance::booted::{
     claim_held, every_attack_made, every_claim_it_makes_about_itself, it_handed_over,
-    nothing_failed_to_start, powered_off_at_once, reported, tail,
+    nothing_failed_to_start, powered_off_and_judged, powered_off_at_once, reported, tail,
 };
 use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
@@ -135,9 +135,8 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
         port,
         &at.join("keys/ssh-root"),
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Its power-off, the last stop, judged as every stop before it.
+    powered_off_and_judged(&mut machine);
 }
 
 #[test]
@@ -796,7 +795,7 @@ fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
         desktop.port,
         &desktop.key,
     );
-    nothing_failed_to_start(&plain(&desktop.machine.said()));
+    nothing_failed_to_start(&plain(&desktop.machine.said()), &desktop.machine);
 }
 
 /// Verifies: REQ-SECRETS-83, REQ-SECRETS-14. Technique: scenario, boundary.
@@ -852,12 +851,12 @@ fn a_desktop_app_s_unsaved_work_holds_the_session_s_end() {
     } = a_desktop_machine(&at).session();
     let said = plain(told.said());
     it_handed_over(&said);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     let root = at.join("keys/ssh-root");
     the_session_manager_serves(&machine, port, &key, &root);
     unsaved_work_holds_the_end(&machine, port, &key, &root);
     a_logout_ends_the_graphical_session_alone(port, &key);
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
 }
 
 /// Verifies: REQ-PERM-97, REQ-BUS-126. Technique: scenario. Oracle:
@@ -885,10 +884,10 @@ fn a_desktop_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing() {
     } = a_desktop_machine(&at).session();
     let said = plain(told.said());
     it_handed_over(&said);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     let root = at.join("keys/ssh-root");
     an_app_s_progress_is_told_as_its_own_and_the_host_s_sets_nothing(port, &key, &root);
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
 }
 
 /// Verifies: REQ-PERM-280. Technique: scenario, with a fault injected (the
@@ -914,10 +913,10 @@ fn the_archive_manager_extracts_beneath_a_folder_of_its_person_s_under_its_own_u
     } = a_desktop_machine(&at).session();
     let said = plain(told.said());
     it_handed_over(&said);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     let root = at.join("keys/ssh-root");
     the_archive_manager_extracts_beneath_its_destination_in_her_session(port, &key, &root);
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
 }
 
 /// Verifies: R23.15, roadmap M12.41. Technique: scenario. Oracle:
@@ -945,11 +944,11 @@ fn a_desktop_s_keep_awake_is_held_by_the_session_while_it_is_on() {
     } = a_desktop_machine(&at).session();
     let said = plain(told.said());
     it_handed_over(&said);
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     let root = at.join("keys/ssh-root");
     the_session_manager_serves(&machine, port, &key, &root);
     keep_awake_is_held_while_it_is_on(&machine, port, &key, &root);
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
 }
 
 #[test]
@@ -1309,7 +1308,7 @@ fn a_desktop_at_rest_holds_no_more_than_gnome_does_on_the_same_machine() {
         desktop.port,
         (&desktop.key, &at.join("keys/ssh-root")),
     );
-    nothing_failed_to_start(&plain(&desktop.machine.said()));
+    nothing_failed_to_start(&plain(&desktop.machine.said()), &desktop.machine);
 }
 
 #[test]
@@ -1407,7 +1406,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // target, the graphical session, the alarm service and the Secret
     // Service, and the shell's parts.
     acceptance::desktop_apps::the_session_s_own_units_run(port, &key);
-    its_first_boot_holds_what_it_claims(&told.said().plain(), port, &root);
+    its_first_boot_holds_what_it_claims(&told.said().plain(), &machine, port, &root);
     acceptance::journal::the_boot_said_no_error_and_its_sound_stack_no_warning(
         port,
         &at.join("keys/ssh-root"),
@@ -1501,16 +1500,15 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &root,
         "after the session's work",
     );
-    nothing_failed_to_start(&crate::desktop_places::but_her_places_failed_on_purpose(
-        &plain(&machine.said()),
-    ));
+    nothing_failed_to_start(
+        &crate::desktop_places::but_her_places_failed_on_purpose(&plain(&machine.said())),
+        &machine,
+    );
     // Its compositor stopped, last (archreview-r73 R73-22): systemd's
     // watchdog finds it, and the unit's restart is scheduled; what the
     // session does then is the owner's answer to wait for (nick-bericht M2).
     acceptance::desktop_shell::a_stalled_compositor_is_found_by_its_watchdog(port, &root);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    powered_off_and_judged(&mut machine);
 }
 
 /// Verifies: R22.63, roadmap M0.203. Technique: scenario. Oracle: observation.
@@ -1553,7 +1551,7 @@ fn a_desktop_session_s_compositor_ended_leaves_its_apps_closed() {
         port,
         (&key, &root),
     );
-    nothing_failed_to_start(&plain(&machine.said()));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
     // Shut down as a person ends a day, by the power button: held up by
     // nothing the session or the machine runs (measurement 0358).
     powered_off_at_once(&mut machine);
@@ -1615,13 +1613,13 @@ fn a_desktop_session_s_console_stays_its_holder_s_until_the_session_ends() {
 }
 
 /// What `a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws`'s
-/// machine `said` of its first boot -- its console, and its daemon's
-/// transcript -- held: DMA-BUF served, frames timed by
-/// their fences -- the compositor's entries, read by root through `port`
-/// with `root`'s key --, the screen handed over, no kiosk's login, the
-/// manual and its browser, every claim it makes about itself, nothing
-/// failed to start.
-fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
+/// `machine` said of its first boot, `said` -- its console, and its
+/// daemon's transcript -- and handed out in its journal, held: DMA-BUF
+/// served, frames timed by their fences -- the compositor's entries, read
+/// by root through `port` with `root`'s key --, the screen handed over, no
+/// kiosk's login, the manual and its browser, every claim it makes about
+/// itself, nothing failed to start.
+fn its_first_boot_holds_what_it_claims(said: &Said, machine: &Machine, port: u16, root: &Path) {
     // linux-dmabuf served at version 5, naming the device clients are told
     // to draw on: bochs-drm's card0, 226:0, which has no render node -- so
     // Mesa's Wayland platform in each app finds none to draw on, starts
@@ -1661,7 +1659,7 @@ fn its_first_boot_holds_what_it_claims(said: &Said, port: u16, root: &Path) {
         )],
         30,
     );
-    nothing_failed_to_start(said);
+    nothing_failed_to_start(said, machine);
 }
 
 #[test]
@@ -1789,10 +1787,8 @@ fn a_desktop_machine_carries_the_applications_its_configuration_chooses() {
             tail(said.transcript())
         );
         every_claim_it_makes_about_itself(&said, &[], 30);
-        nothing_failed_to_start(&said);
-        machine
-            .power_off(Timeout::Boot.duration())
-            .unwrap_or_else(|why| panic!("{why}"));
+        nothing_failed_to_start(&said, &machine);
+        powered_off_and_judged(&mut machine);
         broken_again(
             &its_raw_disk(&each),
             its_hardware(&each, user_network()),
@@ -1838,10 +1834,8 @@ fn a_german_desktop_session_s_toolkit_speaks_german() {
         println!("{line}");
     }
     every_claim_it_makes_about_itself(&said, &[], 30);
-    nothing_failed_to_start(&said);
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    nothing_failed_to_start(&said, &machine);
+    powered_off_and_judged(&mut machine);
     broken_again(
         &its_raw_disk(&at),
         its_hardware(&at, user_network()),
@@ -1908,10 +1902,8 @@ fn on_a_monitor_asking_for_1_5_an_app_is_drawn_at_its_logical_size_and_meets_its
     } = a_desktop_machine_on(&at, vec![DENSE]).session();
     println!("{}", the_compositor_chose_the_scale(&machine));
     an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn(&mut machine, port, &key);
-    nothing_failed_to_start(&plain(&machine.said()));
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    nothing_failed_to_start(&plain(&machine.said()), &machine);
+    powered_off_and_judged(&mut machine);
 }
 
 #[test]

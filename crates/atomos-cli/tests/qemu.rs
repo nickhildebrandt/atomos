@@ -728,7 +728,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
             tail(&sealed)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    nothing_failed_to_start_but(&started, &machine, &UNSET_WITHOUT_ITS_NETWORKS);
     nothing_to_raise_is_said_outstanding(&machine);
     // Its writer's claim asks the kernel first whether the clock is set,
     // and fails at once where it is not, the writer never started: it would
@@ -746,24 +746,15 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         ),
         "{writer_clock}"
     );
-    // Its journal handed out as it was written, which a failed run keeps:
-    // that of the start after the sealing, the one held to its claims. The
-    // machine starts twice by design -- the stand-in's start, Setup's
-    // installation, which ends by starting it again
-    // (`SuccessAction=reboot`), and the sealed one after it -- and the
-    // first may hand out entries of its own before it ends or none: the
-    // stand-in counts the minimum to the installed version's day a step at
-    // a time first, which takes the TPM some twenty seconds, while that
-    // start mounts its file systems and starts the journal's writer, or not
-    // yet; nothing orders the two. Those entries are Setup's start's, not
-    // the machine's, and are not counted.
-    its_journal_came_out_of_its_last_start(at, said);
+    // Its journal handed out as it was written, which a failed run keeps
+    // and its stops are judged by: that of the start after the sealing, the
+    // one held to its claims. The machine starts twice by design -- the
+    // stand-in's start, Setup's installation, which ends by starting it again
+    // (`SuccessAction=reboot`), and the sealed one after it --; the first's
+    // entries, handed out too, are Setup's start's, not the machine's, and
+    // are not counted here.
+    its_journal_came_out_of_its_last_start(&machine);
 }
-
-/// What systemd says as it starts the unit that writes the journal on the
-/// machine's port ([`its_journal_came_out_of_its_last_start`]): its kernel
-/// log's line, never the status line, which it cuts short.
-const JOURNAL_WRITER_STARTED: &str = "systemd[1]: Started atomos-test-journal.service ";
 
 /// What the minimum's raise says after its pass skipped for the clock,
 /// [`atomos_update::floor::Outstanding`]: the start of the sentence, and the
@@ -812,62 +803,34 @@ fn nothing_to_raise_is_said_outstanding(machine: &Machine) {
     never_said_outstanding(after_sealing(&said));
 }
 
-/// The journal the machine of the workspace `at` wrote on its port
-/// (docs/boot/testd.md, "Its journal, as it is written"): in journald's
-/// export format, the entries of its last start -- the one the test ran
-/// until, appended by QEMU after those of every start before it that
-/// reached its file systems --, with the fields the console's forwarded
-/// lines leave out, and the unit that writes it started by the port's
-/// appearance. Oracle: the export format, an entry its text fields,
-/// `NAME=value` a line, `__CURSOR=` the first, its boot `_BOOT_ID=`, an
-/// empty line after it; and the entry systemd writes as it starts a unit,
-/// `UNIT=` its name. `said`, what its console said in that start, says it
-/// started the journal's writer.
-fn its_journal_came_out_of_its_last_start(at: &Path, said: &str) {
-    assert!(
-        said.contains(JOURNAL_WRITER_STARTED),
-        "the start after the sealing never started its journal's writer:\n{}",
-        tail(said)
-    );
-    let path = at.join(atomos_testkit::qemu::JOURNAL);
-    let written = std::fs::read(&path)
-        .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
-    let written = String::from_utf8_lossy(&written);
-    // Each entry's lines, from its cursor on.
-    let mut entries: Vec<Vec<&str>> = Vec::new();
-    for line in written.lines() {
-        match entries.last_mut() {
-            Some(entry) if !line.starts_with("__CURSOR=") => entry.push(line),
-            _ => entries.push(vec![line]),
-        }
-    }
-    let boot_of = |entry: &[&str]| {
-        entry
-            .iter()
-            .find_map(|line| line.strip_prefix("_BOOT_ID="))
-            .map(str::to_owned)
-    };
-    let last = entries
-        .iter()
-        .rev()
-        .find_map(|entry| boot_of(entry))
-        .unwrap_or_else(|| panic!("no entry of a start in {}", path.display()));
-    let its_own: Vec<&Vec<&str>> = entries
-        .iter()
-        .filter(|entry| boot_of(entry).as_deref() == Some(last.as_str()))
-        .collect();
+/// The journal `machine` wrote on its port (docs/boot/testd.md, "Its
+/// journal, as it is written"): in journald's export format, the entries
+/// of its last start alone -- its own part of the workspace's file holding
+/// every start's, each stop its console shows ended handed over whole and
+/// no more cut short than one entry a start
+/// (`atomos_testkit::stops::last_start`) --, with the fields the console's forwarded lines leave
+/// out, handed over from the start of the socket journald forwards them
+/// to, which the port's appearance started. Oracle: the export format's
+/// text fields, `NAME=value` a line; and the entry systemd writes as it
+/// starts a unit, `UNIT=` its name: the socket's, which says it listened
+/// in that start. Judged from the port alone, never again from the
+/// console's forwarded line of the same entry.
+fn its_journal_came_out_of_its_last_start(machine: &Machine) {
+    let its_own = atomos_testkit::stops::last_start(&machine.own_journal(), &machine.said())
+        .unwrap_or_else(|unhanded| panic!("its journal is cut: {}", atomos_error::said(&unhanded)));
     for field in [
-        "__CURSOR=",
-        "_PID=",
-        "_SYSTEMD_UNIT=atomos-testd.service",
-        "UNIT=atomos-test-journal.service",
+        "__REALTIME_TIMESTAMP=".to_owned(),
+        "_PID=".to_owned(),
+        "_SYSTEMD_UNIT=atomos-testd.service".to_owned(),
+        format!("UNIT={}", atomos_test_world::JOURNAL_HANDED),
     ] {
         assert!(
-            its_own
-                .iter()
-                .any(|entry| entry.iter().any(|line| line.starts_with(field))),
-            "no entry of the start {last} with {field} in {}",
-            path.display()
+            its_own.iter().any(|entry| entry.iter().any(|each| {
+                [each.name.as_slice(), b"=", each.value.as_slice()]
+                    .concat()
+                    .starts_with(field.as_bytes())
+            })),
+            "no entry of its last start with {field}"
         );
     }
 }

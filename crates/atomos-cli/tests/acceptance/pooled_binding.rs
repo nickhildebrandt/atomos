@@ -227,7 +227,7 @@ pub(crate) fn changes_its_pool_whole_at_any_flush(at: &Path) {
     let said = machine
         .until(&["TESTD summary"], Timeout::Boot.duration())
         .plain();
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
     root_logs_in(&machine, port, &root);
     let handed: Vec<String> = [
         "ATOMOS-WRITE-LOG",
