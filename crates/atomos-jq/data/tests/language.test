@@ -1,0 +1,352 @@
+# SPDX-License-Identifier: Apache-2.0
+#
+# Cases that reach the language's every path: the lexer's, the parser's,
+# the compiler's and the interpreter's, each one a filter can reach.
+# Written for atomos (roadmap M24.46); each output is the one jq 1.7 gives
+# (/usr/bin/jq on the workstation, Debian's jq 1.7.1), the oracle, and each
+# filter that must not compile is one that jq 1.7.1 refuses with status 3.
+
+# load/lex.rs:87,236 -- an exponent without digits
+%%FAIL
+1e
+
+# load/lex.rs:88,227 -- a variable without a name
+%%FAIL
+$
+
+# load/lex.rs:95,288-289,313 -- an unknown string escape
+%%FAIL
+"\a"
+
+# load/lex.rs:96,263-267,275 -- a \u escape cut short
+%%FAIL
+"\u12"
+
+# load/lex.rs:96,263-267,279 -- a \u escape of a lone surrogate
+%%FAIL
+"\ud800"
+
+# load/lex.rs:257-258,260 -- the escapes \b, \f and \r
+"\b\f\r" | explode
+null
+[8,12,13]
+
+# load/lex.rs:195 -- a comment that ends the filter without a newline
+1 # comment
+null
+1
+
+# load/lex.rs:202 -- a comment that ends with a backslash
+1 # comment \
+null
+1
+
+# load/lex.rs:210-211, compile.rs:226,659,855-858 -- a call into a module not imported
+%%FAIL
+foo::bar
+
+# compile.rs:225,903 -- an undefined variable
+%%FAIL
+$undefined
+
+# compile.rs:227,909-910 -- a break without its label
+%%FAIL
+break $out
+
+# compile.rs:724 -- reduce with one argument
+%%FAIL
+reduce .[] as $x (0)
+
+# compile.rs:741 -- reduce with three arguments
+%%FAIL
+reduce .[] as $x (0; 1; 2)
+
+# compile.rs:741 -- foreach with four arguments
+%%FAIL
+foreach .[] as $x (0; 1; 2; 3)
+
+# load/parse.rs:61,254 -- a block with a token left before its end
+%%FAIL
+(1 2)
+
+# load/parse.rs:62,438 -- a label without a variable
+%%FAIL
+label 1 | 2
+
+# load/parse.rs:63,454 -- a number as a pattern
+%%FAIL
+. as 1 | 2
+
+# load/parse.rs:63,452 -- a parenthesis as a pattern
+%%FAIL
+. as (1) | 2
+
+# load/parse.rs:64,595 -- if without else or end
+%%FAIL
+if 1 then 2
+
+# load/parse.rs:65 -- an array pattern split by a semicolon
+%%FAIL
+. as [$x; $y] | 1
+
+# load/parse.rs:66 -- an object entry ended by a semicolon
+%%FAIL
+{a;}
+
+# load/parse.rs:67 -- arguments split by a colon
+%%FAIL
+limit(1:2)
+
+# load/parse.rs:69 -- a dot without a key at the end
+%%FAIL
+.[].
+
+# load/parse.rs:70,773 -- a definition named by a number
+%%FAIL
+def 1: 2; 3
+
+# load/parse.rs:71,777 -- a definition's argument that is a number
+%%FAIL
+def f(1): 2; f(3)
+
+# load/parse.rs:72,748 -- a format after a dot without a string
+%%FAIL
+.a.@base64 1
+
+# load/parse.rs:72,793,833 -- an import of a number
+%%FAIL
+import 1 as x; .
+
+# load/parse.rs:791 -- an import of an interpolated string
+%%FAIL
+import "a\(1)" as x; .
+
+# load/parse.rs:804 -- an import named by a number
+%%FAIL
+import "a" as 1; .
+
+# load/parse.rs:821,824 -- module metadata without a semicolon
+%%FAIL
+module 1 2; .
+
+# load/parse.rs:833 -- an include of a number
+%%FAIL
+include 1; .
+
+# load/parse.rs:821 -- module metadata, read and dropped
+module {}; .
+1
+1
+
+# load/parse.rs:379 -- the update -=
+.a -= 1
+{"a":5}
+{"a":4}
+
+# load/parse.rs:380 -- the update *=
+.a *= 2
+{"a":5}
+{"a":10}
+
+# load/parse.rs:381 -- the update /=
+.a /= 2
+{"a":5}
+{"a":2.5}
+
+# load/parse.rs:382 -- the update %=
+.a %= 2
+{"a":5}
+{"a":1}
+
+# load/parse.rs:643-644 -- an object pattern keyed by a string
+. as {"a": $x} | $x
+{"a":1}
+1
+
+# load/parse.rs:699-700 -- a dot before a bracket
+.a.[0]
+{"a":[5]}
+5
+
+# load/parse.rs:701 -- a dot before a string key
+.a."b"
+{"a":{"b":1}}
+1
+
+# ops.rs:45 -- subtraction of a number from a string
+try ("a" - 1) catch "raised"
+null
+"raised"
+
+# ops.rs:46 -- multiplication of an object by a number
+try ({} * 1) catch "raised"
+null
+"raised"
+
+# ops.rs:47 -- division of an array by a number
+try ([] / 1) catch "raised"
+null
+"raised"
+
+# path.rs:54 -- an update of the values of a number
+try (1 | .[] |= 2) catch "raised"
+null
+"raised"
+
+# path.rs:150, filter.rs:697-699 -- the path of an index
+[path(.a)]
+{"a":1}
+[["a"]]
+
+# path.rs:155-157 -- the path of a slice
+[path(.[1:2])]
+[1,2,3]
+[[{"start":1,"end":2}]]
+
+# filter.rs:498-515 -- the paths of a call to a definition
+[path(def f: .a; f)]
+null
+[["a"]]
+
+# filter.rs:498-515, exn.rs:61-63 -- the paths of a tail-recursive call
+def f($n): if $n <= 0 then .a else f($n - 1) end; [path(f(2))]
+null
+[["a"]]
+
+# filter.rs:543 -- the paths of a native filter without paths
+try path(length) catch "raised"
+[1,2]
+"raised"
+
+# filter.rs:544,812-816 -- an update of a native filter
+try (length |= 1) catch "raised"
+[1,2]
+"raised"
+
+# filter.rs:645,663 -- the paths of a number
+try path(1) catch "raised"
+null
+"raised"
+
+# filter.rs:669-672 -- the paths of a pipe
+[path(.a | .b)]
+null
+[["a","b"]]
+
+# filter.rs:646,674-677 -- the paths of a binding
+[path(.a as $x | .b)]
+null
+[["b"]]
+
+# filter.rs:679 -- the paths of a comma
+[path(.a, .b)]
+null
+[["a"],["b"]]
+
+# filter.rs:680-685 -- the paths of an alternative whose left side holds
+[path(.a // .b)]
+{"a":1}
+[["a"]]
+
+# filter.rs:680-685 -- the paths of an alternative whose left side fails
+[path(.a // .b)]
+{"a":null}
+[["b"]]
+
+# filter.rs:686-690 -- the paths of if-then-else, then
+[path(if .a then .b else .c end)]
+{"a":true}
+[["b"]]
+
+# filter.rs:686-690 -- the paths of if-then-else, else
+[path(if .a then .b else .c end)]
+{"a":false}
+[["c"]]
+
+# filter.rs:691-694 -- the paths of try, its error caught
+[path(try error("x"))]
+null
+[]
+
+# filter.rs:691-694 -- the paths of try, its catch giving a value
+try path(try error("x") catch 1) catch "raised"
+null
+"raised"
+
+# filter.rs:706-711 -- the paths of a variable
+1 as $x | try path($x) catch "raised"
+null
+"raised"
+
+# filter.rs:706-712 -- the paths of a filter argument
+def f(g): [path(g)]; f(.a)
+null
+[["a"]]
+
+# filter.rs:706-713 -- the paths of a break
+[label $f | path(.a, break $f, .b)]
+null
+[["a"]]
+
+# filter.rs:716-718 -- the paths of a fold (getpath is a reduce)
+[path(getpath(["a","b"]))]
+null
+[["a","b"]]
+
+# filter.rs:796-801 -- an update of a variable
+1 as $x | try ($x |= 2) catch "raised"
+null
+"raised"
+
+# filter.rs:796-803 -- an update that breaks
+[label $f | (.a, break $f) |= 1]
+{"a":0}
+[]
+
+# filter.rs:344 -- an update of a fold whose values fail
+try ((reduce error("x") as $x (.; .a)) |= 1) catch .
+{"a":1}
+"x"
+
+# funs.rs:86-89 -- a range whose step fails
+[try range(0; 3; "a") catch "raised"]
+null
+[0,"raised"]
+
+# funs.rs:131,161 -- limit by a count that cannot be counted down
+[try limit("a"; 1,2) catch "raised"]
+null
+["raised"]
+
+# funs.rs:174-175 -- skip of none (nth is first of skip)
+nth(0; 1,2)
+null
+1
+
+# funs.rs:179-181 -- skip by a count that cannot be counted down
+try nth("a"; 1,2) catch "raised"
+null
+"raised"
+
+# funs.rs:183-184 -- skip past an error
+try nth(1; error("x"), 2) catch .
+null
+"x"
+
+# filter.rs:720 -- the paths of a label
+path(label $f | .a)
+null
+["a"]
+
+# fold.rs:61 -- a reduce over values of which one fails
+try (reduce error("x") as $x (0; .)) catch .
+null
+"x"
+
+# path.rs:46-48 -- a path part that cannot be read
+%%FAIL
+.[1 2]
+
+# load/lex.rs:89 -- a parenthesis that is not closed
+%%FAIL
+(1

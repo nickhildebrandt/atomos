@@ -344,6 +344,7 @@ members = [
     "crates/atomos-mime",
     "crates/atomos-selinux-policy",
     "crates/atomos-hexadecimal",
+    "crates/atomos-jq",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
