@@ -4,11 +4,15 @@
 //! information (`Documentation/accounting/psi.rst`), its `memory.pressure`,
 //! of which the line `some` -- the time at least one of the group's tasks
 //! waited for memory, reclaiming it or reading back what was reclaimed --
-//! is read.
+//! is read, by the one reader of a pressure file
+//! (`atomos_syscall_process::control_group::pressure`; the coordinator's
+//! ruling of 2026-12-29).
 
 use std::time::Duration;
 
-use super::{Error, count};
+use atomos_syscall_process::control_group::pressure;
+
+use super::Error;
 
 /// The file, as an error names it.
 const FILE: &str = "memory.pressure";
@@ -18,20 +22,16 @@ const FILE: &str = "memory.pressure";
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`] where there is no line `some` with its `total=`,
-/// in microseconds.
+/// [`Error::Malformed`] where the file is no UTF-8, where the one reader
+/// of a pressure file refuses it, or where it has no line `some`.
 pub fn read(written: &[u8]) -> Result<Duration, Error> {
-    written
-        .split(|byte| *byte == b'\n')
-        .filter_map(|line| line.strip_prefix(b"some "))
-        .flat_map(|line| line.split(u8::is_ascii_whitespace))
-        .find_map(|field| field.strip_prefix(b"total="))
-        .and_then(count)
-        .map(Duration::from_micros)
-        .ok_or(Error::Malformed {
-            file: FILE,
-            why: "it has no line some with its total",
-        })
+    let malformed = |why| Error::Malformed { file: FILE, why };
+    let text = std::str::from_utf8(written).map_err(|_| malformed("it is no UTF-8"))?;
+    pressure::read(text)
+        .map_err(|_| malformed("it says no pressure its one reader takes"))?
+        .some
+        .map(|some| some.total)
+        .ok_or_else(|| malformed("it has no line some"))
 }
 
 #[cfg(test)]
@@ -53,16 +53,26 @@ full avg10=1.00 avg60=0.20 avg300=0.04 total=400000\n"
 
     #[test]
     fn a_file_without_its_line_some_is_refused() {
-        for written in [
-            &b"full avg10=0.00 avg60=0.00 avg300=0.00 total=5\n"[..],
-            b"some avg10=0.00 avg60=0.00 avg300=0.00\n",
-            b"some avg10=0.00 total=x\n",
+        for (written, why) in [
+            (
+                &b"full avg10=0.00 avg60=0.00 avg300=0.00 total=5\n"[..],
+                "it has no line some",
+            ),
+            (
+                &b"some avg10=0.00 avg60=0.00 avg300=0.00\n"[..],
+                "it says no pressure its one reader takes",
+            ),
+            (
+                &b"some avg10=0.00 total=x\n"[..],
+                "it says no pressure its one reader takes",
+            ),
+            (&b"\xff"[..], "it is no UTF-8"),
         ] {
             assert_eq!(
                 read(written),
                 Err(Error::Malformed {
                     file: "memory.pressure",
-                    why: "it has no line some with its total"
+                    why
                 })
             );
         }
