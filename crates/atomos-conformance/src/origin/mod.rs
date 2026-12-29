@@ -432,9 +432,9 @@ fn held_head(
 type Cut = Vec<(String, String, String, usize)>;
 
 /// The file list of the adopted crate at `directory`, `read` from its
-/// `ATTRIBUTION.md` at `path`, held to the crate's `src/` and to `origin`'s
-/// upstreams: what it lists of each upstream, and what it cut from files
-/// another crate lists.
+/// `ATTRIBUTION.md` at `path`, held to the crate's files -- total over its
+/// `src/` -- and to `origin`'s upstreams: what it lists of each upstream,
+/// and what it cut from files another crate lists.
 fn held_files(
     tree: &Tree,
     directory: &str,
