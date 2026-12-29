@@ -248,6 +248,9 @@ atomos-migrate-simulator = { path = "../crates/atomos-migrate-simulator" }
 # and an effect outside the build read (`read_catalogue`, `read_effect`,
 # decision 0275).
 atomos-composition = { path = "../crates/atomos-composition" }
+# The directories the kernel is set by at boot, by which a file of one is
+# read (`read_kernel_settings`, roadmap M3.164).
+atomos-objects = { path = "../crates/atomos-objects" }
 # A program or a library as the one reader of ELF reads it (`read_elf`),
 # a dlopen note's description (`read_dlopen_note`), and a section by its
 # name, of a kernel module's object too (`find_elf_section`).
@@ -2607,6 +2610,10 @@ path = "targets/read_graph.rs"
 [[bin]]
 name = "read_composition"
 path = "targets/read_composition.rs"
+
+[[bin]]
+name = "read_kernel_settings"
+path = "targets/read_kernel_settings.rs"
 
 [[bin]]
 name = "read_hardware_record"

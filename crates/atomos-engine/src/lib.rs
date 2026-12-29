@@ -30,6 +30,7 @@ pub mod host;
 pub mod image_caches;
 pub mod images;
 pub mod index;
+pub mod kernel_set;
 pub mod keys;
 pub mod layer;
 pub mod line;

@@ -33,6 +33,38 @@ const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
 #[path = "audit/network.rs"]
 mod network;
 
+/// The rule over what sets the kernel at boot, its cases beside the rest.
+#[path = "audit/kernel_set.rs"]
+mod kernel_set;
+
+/// The image of `files` -- a path and a text, or a link's target where
+/// the text begins with `->` -- with the directories above each.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays a tree as the package manager, the sandbox or the cache does, the kernel's directories open to it (ci/owners.tsv)"
+)]
+fn kernel_tree(files: &[(&str, &str)]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    for (path, text) in files {
+        let key = path.trim_start_matches('/').to_owned();
+        let mut above = String::new();
+        for part in key.split('/').take(key.matches('/').count()) {
+            above = if above.is_empty() {
+                part.to_owned()
+            } else {
+                format!("{above}/{part}")
+            };
+            entries.insert(above.clone(), Entry::directory(0o755));
+        }
+        let entry = match text.strip_prefix("->") {
+            Some(target) => Entry::symlink(target),
+            None => Entry::file(text.as_bytes().to_vec(), 0o644),
+        };
+        entries.insert(key, entry);
+    }
+    Rootfs::seeded(entries).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
 /// A tree with one file in it.
 #[expect(
     clippy::disallowed_methods,

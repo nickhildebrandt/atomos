@@ -98,6 +98,57 @@ run-time claims come with their modules' declarations (M3.166), whose test
 reads the catalogue, and a person's packages are gone (0300). Measured on a
 full image's claims: [measurement 0439](../measurements/0439-the-judgement-over-a-full-image-s-claims.md).
 
+**Amended 2026-12-29 (roadmap M3.164, block conflictsurfaces), as built:**
+point 2's ordered namespaces of the kernel are judged on what takes
+effect over the finished tree: `atomos_composition::surfaces` reads
+`sysctl.d`, `modules-load.d` and `modprobe.d` as their own readers do (the
+file of a name in the directory searched first, a link to `/dev/null`
+masking it, the files applied in the byte order of their names, of a key's
+assignments the last alone), and the build judges what takes effect with
+the kernel's command-line block beside it (`atomos_engine::kernel_set`).
+Every holder there is atomos's own -- a module's step, a component that
+ships the file, the command line -- since Q-099 refuses a person's copy,
+and what else writes into these directories (the package manager, the
+sandbox and the cache, whose doors `ci/owners.tsv` opens, and the kernel's
+realisers) lays what atomos's components and modules ship; so each
+finding is atomos's defect and refuses the image. A component's line a
+module's replaces is the module configuring its component, no finding.
+`blacklist` claims the module blocked at boot, since
+`systemd-modules-load` and udev apply it; an alias whose pattern covers
+the name of a module loaded at boot claims that module, its load led to
+another. Point 2's "a blocked module brought back by `install` or `alias`
+a displacement" is settled by the coordinator's ruling of 2026-12-29: a
+module the machine's owner blocked stays blocked (the block is the
+kernel's `module_blacklist=`, which no line of `modprobe.d` undoes); a
+component's request for it is inert, and is a note that names the
+component and what it loses; a component that cannot work without the
+module is a contradiction, and refused. Which case is which:
+
+| The line | Case | What the build does |
+|---|---|---|
+| a component's `modules-load.d` names the blocked module | the component cannot work without it: its loader fails at every boot | a contradiction; the image is refused |
+| a module's own load of it, alias leading to it, or command in its place | atomos asks for what atomos keeps from loading | a contradiction; the image is refused |
+| a component's alias leads a request to it | inert: the request loads nothing | the note `blocked-module-asked-for` |
+| a component's command runs in its place (`install`) | inert: the command runs, and no load of the module it asks succeeds | the same note |
+| a component's `options` for it | inert: they set nothing | the same note |
+| a component's `blacklist` of it, or an `install` that does nothing | it agrees: blocked again, and shared | nothing |
+
+A file's `blacklist` keeps a module from a request by an alias and from
+the modules loaded at boot, so a component's alias to a module another
+line `blacklist`s is the same note; a request by the module's own name it
+does not keep, so an `install` and `options` of such a module are judged
+as any other line. Whether point 2's displacement reading should stand
+for the person's lines (CD-F8) is the coordinator's to decide. A copy
+into a directory an aggregate of atomos's is composed from on every image
+(the PAM stacks', the system bus's policy, `aggregate:bus-policy`), or of
+a tree where one lies within, is the person's bounded claim on the
+aggregate: an unknown between the person and atomos, held until
+acknowledged under decision 0154 by the one way every such conflict is
+said, the conflict's own warning (`conflict-unknown`, roadmap M3.169;
+no entry of its own, the coordinator, 2026-12-29), never a refusal --
+`HARDENING_DIRECTORIES` gains no place, as none of them is in the locked
+core (CD-F5 (b)).
+
 **Open: proposed additions to the locked core (conflictalgebra,
 2026-12-26), the coordinator's to decide under the delegation of point 9;**
 the brief's first candidates, none in point 9's list: (1) PID 1 and

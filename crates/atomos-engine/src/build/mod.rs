@@ -1447,13 +1447,24 @@ fn programs_laid(
     Ok(())
 }
 
-/// The tree that will ship audited (`audit::fit_to_ship`); what it holds
-/// held to what its composition derives: its accounts and groups, by the
-/// modules that ran (roadmap M15.108); and the journal's rule held beside
-/// it: what it says of a service of a package the person alone added,
-/// which it tells rather than refuses (CONTRIBUTING section 12d).
+/// The tree that will ship audited (`audit::fit_to_ship`); the kernel as
+/// the tree sets it at every boot held to what atomos declares, each file
+/// by the step whose module wrote it -- a setting two of atomos's holders
+/// give two ways refuses the image, and a component's request a blocked
+/// module leaves inert is said as a note
+/// (`kernel_set::the_run_sets_the_kernel_as_declared`, decision 0276,
+/// roadmap M3.164); what it holds held to what its composition derives:
+/// its accounts and groups, by the modules that ran (roadmap M15.108); and
+/// the journal's rule held beside it: what it says of a service of a
+/// package the person alone added, which it tells rather than refuses
+/// (CONTRIBUTING section 12d).
 fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
     audit::fit_to_ship(&assembled.rootfs)?;
+    let mut said = crate::kernel_set::the_run_sets_the_kernel_as_declared(
+        &assembled.plan,
+        &assembled.report,
+        &assembled.rootfs,
+    )?;
     let modules: BTreeSet<&str> = assembled
         .plan
         .steps
@@ -1462,7 +1473,11 @@ fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error
         .collect();
     crate::derived::accounts(config, &modules, &assembled.rootfs)?;
     let asked = audit::Asked::of(config, &assembled.plan);
-    audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
+    said.extend(audit::every_service_logs_to_the_journal(
+        &assembled.rootfs,
+        &asked,
+    )?);
+    Ok(said)
 }
 
 /// Puts the vault into the image, which the keyring opens at boot (Q-115):
