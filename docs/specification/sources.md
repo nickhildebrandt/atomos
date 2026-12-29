@@ -913,6 +913,7 @@ entered by the block that adds it.
 | Q-644 | - | in force | R1.5, R11.6 |
 | Q-645 | amended 2026-12-23 | in force | REQ-BOOT-177, REQ-CONFIG-382, REQ-CONFIG-411, REQ-IDENTITY-14, REQ-IDENTITY-15, REQ-IDENTITY-104, REQ-IDENTITY-138, REQ-IDENTITY-139, REQ-IDENTITY-140, REQ-IDENTITY-141, REQ-IDENTITY-208, REQ-IDENTITY-261, REQ-IDENTITY-271, REQ-INSTALL-71, REQ-LOGIN-34, REQ-LOGIN-157, REQ-LOGIN-158, REQ-LOGIN-162, REQ-LOGIN-163, REQ-LOGIN-165, REQ-SIGN-178, REQ-VAULT-323 |
 | Q-709 | - | in force | REQ-CONTAINER-81, REQ-CONTAINER-101, REQ-TEST-864 |
+| Q-716 | - | in force | none: an order of the way to 1.0, the two modules kept in the former form on `ci/legacy-modules.tsv` until 2027-02-28 |
 
 ## Entries of decided.md
 
