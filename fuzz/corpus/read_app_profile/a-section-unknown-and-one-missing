@@ -1,0 +1,4 @@
+0# atomos-app-profile
+app: de.ts13.atomos.Clocks
+bus: {}
+sandbox: {}
