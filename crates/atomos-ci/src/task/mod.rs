@@ -1783,13 +1783,7 @@ fn ran(
             (outcome, Some(judged))
         }
         plan::Work::Secrets => {
-            let (outcome, read) = crate::secrets::run(
-                root,
-                &within.run.join("secrets-digests"),
-                log,
-                within.tier,
-                base,
-            );
+            let (outcome, read) = crate::secrets::run(root, log, within.tier, base);
             (outcome, Some(read))
         }
         other => (uncounted(other, root, log, within), None),
