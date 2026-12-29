@@ -97,6 +97,7 @@ pub fn fingerprint(
 /// not, the tests, the fuzz targets, the sanitizers' runs, the advisories
 /// (cargo-deny's and cargo-audit's), the toolchain's currency, the list of
 /// what is on its way out, the password lists, the flakes, the budgets, the
+/// shipped programs' hardening, read from what the effect stage built, the
 /// candidate and the script's other stages -- the contract's calendar, the
 /// coverage's tests, the effect's machines.
 #[must_use]
@@ -125,7 +126,8 @@ pub fn takes_over(job: &Job) -> bool {
         | Work::Flakes
         | Work::Budgets
         | Work::Candidate
-        | Work::Sanitizer(_) => false,
+        | Work::Sanitizer(_)
+        | Work::Hardening => false,
     }
 }
 

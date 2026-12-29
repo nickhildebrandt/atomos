@@ -33,7 +33,10 @@
 //!   and CET's indirect branch tracking and shadow stack --, as its program
 //!   headers, dynamic section and property note say them to the loader:
 //!   what the recipe's build profile asks of the compiler and the linker
-//!   (decision 0300), read back from what they made.
+//!   (decision 0300), read back from what they made;
+//! - [`protections()`]: that and the stack protector, which the symbols
+//!   say ([`Symbols::protect_the_stack`]), each by its [`Protection`]'s
+//!   name, and which of them a binary lacks ([`Protections::lacking`]).
 //!
 //! Each of those reads the file as the loader does, through its segments,
 //! and never through a section header: the loader uses none, and a library
@@ -98,6 +101,7 @@ pub mod dlopen;
 mod dynamic;
 mod interface;
 mod note;
+mod protection;
 mod search;
 mod section;
 mod symbols;
@@ -111,6 +115,7 @@ use dynamic::{
 };
 
 pub use interface::{Copied, Exported, Imported, Interface, interface};
+pub use protection::{Protection, Protections, STACK_GUARD_FAILURE, protections};
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
 pub use symbols::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
 
@@ -856,8 +861,8 @@ mod tests {
 
     use super::dlopen::{Dlopen, Malformed, Priority};
     use super::{
-        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Loadable, Object, Symbols, comments, dlopen,
-        hardening, measured, read, symbols,
+        COUNTERS, ET_DYN, ET_REL, Error, Hardening, Loadable, Object, STACK_GUARD_FAILURE, Symbols,
+        comments, dlopen, hardening, measured, protections, read, symbols,
     };
 
     /// Where the `nth` program header of the type `kind` begins in
@@ -1333,6 +1338,75 @@ mod tests {
         assert!(!none.indirect_branch_tracking && !none.shadow_stack);
         let unnoted = without(&[2, RELRO, STACK], (0x8, 0), &[]);
         assert!(!unnoted.indirect_branch_tracking && !unnoted.shadow_stack);
+    }
+
+    /// A library hardened but for what it takes: its dynamic symbol table
+    /// after the null symbol, one function `taken` takes from another
+    /// object, counted by GNU's hash table of one bucket.
+    fn taking(taken: &str) -> Vec<u8> {
+        let mut fixture = Builder::new();
+        fixture.tag(30, 0x8);
+        let name = fixture.string(taken);
+        let mut symbols = vec![0u8; 24];
+        symbols.extend_from_slice(&u32::try_from(name).unwrap_or(0).to_le_bytes());
+        // A global function (STB_GLOBAL, STT_FUNC), of default visibility,
+        // in no section of this object's: taken.
+        symbols.extend_from_slice(&[0x12, 0, 0, 0]);
+        symbols.extend_from_slice(&[0; 16]);
+        let table = fixture.blob(&symbols);
+        let mut hash = Vec::new();
+        // One bucket, the symbols from the first, a word of bloom: the
+        // bloom all set, the bucket naming the first, its chain ending.
+        for field in [1u32, 1, 1, 6] {
+            hash.extend_from_slice(&field.to_le_bytes());
+        }
+        hash.extend_from_slice(&u64::MAX.to_le_bytes());
+        hash.extend_from_slice(&1u32.to_le_bytes());
+        hash.extend_from_slice(&3u32.to_le_bytes());
+        let hash = fixture.blob(&hash);
+        fixture.tag(6, table).tag(0x6fff_fef5, hash);
+        for kind in [RELRO, STACK] {
+            fixture.segment(kind, 0, 0, 0);
+        }
+        fixture.bytes()
+    }
+
+    /// Verifies: REQ-IMAGE-351. Technique: equivalence partitioning -- the
+    /// stack guard's failure taken, another function taken, nothing taken,
+    /// no dynamic section, a symbol table that cannot be read. Oracle: the
+    /// LSB's `__stack_chk_fail`, which only code built with the stack
+    /// protector calls; and the loader, which reads no symbol table for
+    /// the six protections it enforces.
+    #[test]
+    fn the_stack_protector_is_the_stack_guard_s_failure_taken() {
+        let guarded = protections(&taking(STACK_GUARD_FAILURE)).expect("read");
+        assert!(guarded.stack_protector);
+        assert_eq!(
+            guarded.linked,
+            hardening(&taking(STACK_GUARD_FAILURE)).expect("read")
+        );
+        assert!(guarded.linked.relro && guarded.linked.bind_now);
+        assert!(
+            !protections(&taking("memcpy"))
+                .expect("read")
+                .stack_protector
+        );
+        assert!(
+            !protections(&library(&ALL, (0x8, 0), &[]))
+                .expect("read")
+                .stack_protector
+        );
+        assert!(
+            !protections(&library(&[RELRO, STACK], (0x8, 0), &[]))
+                .expect("read")
+                .stack_protector
+        );
+        // A symbol table that cannot be read is said, never taken for none;
+        // what the loader reads is read still, for whoever asks only that.
+        let mut sized = Builder::new();
+        sized.tag(30, 0x8).tag(6, 0x400).tag(11, 16);
+        assert_eq!(protections(&sized.bytes()), Err(Error::SymbolSize));
+        assert!(hardening(&sized.bytes()).expect("read").bind_now);
     }
 
     /// Requirement: a note of another owner or type says nothing of x86's
