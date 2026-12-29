@@ -85,7 +85,11 @@ impl FirstPresentation {
         let pid = shown
             .surface
             .client()
-            .and_then(|client| client.get_data::<ClientAccess>().and_then(ClientAccess::pid))
+            .and_then(|client| {
+                client
+                    .get_data::<ClientAccess>()
+                    .and_then(ClientAccess::pid)
+            })
             .and_then(Pid::from_raw);
         Self {
             pid,
