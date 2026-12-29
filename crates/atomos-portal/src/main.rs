@@ -13,6 +13,7 @@ use atomos_directories::{Base, Directories};
 use atomos_error::said;
 use atomos_portal::dconf;
 use atomos_portal::service::{NAME, PATIENCE, Places, Portal};
+use atomos_portal_interface::Direction;
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
 const DO_NOT_QUEUE: u32 = 4;
@@ -118,6 +119,7 @@ fn places() -> Result<Places, atomos_directories::Error> {
             .filter(|desktop| !desktop.is_empty())
             .map(str::to_owned)
             .collect(),
+        direction: Direction::of_environment(|name| std::env::var(name).ok()),
         data: directories.base(Base::Data)?.to_path_buf(),
         processes: PathBuf::from("/proc"),
     })
