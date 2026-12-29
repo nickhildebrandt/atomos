@@ -277,12 +277,24 @@ pub struct Program {
     directory: Option<PathBuf>,
     set: Vec<(OsString, OsString)>,
     removed: Vec<OsString>,
-    input: Option<Vec<u8>>,
+    input: Option<Input>,
     stop: Option<Arc<AtomicBool>>,
     callers: bool,
     /// The whole environment it is started with, where it is given one: no
     /// variable of the caller's, and none fixed ([`Program::environment`]).
     exactly: Option<Vec<(OsString, OsString)>>,
+}
+
+/// What a program reads on its standard input, which is closed where it
+/// is given none.
+#[derive(Debug, Clone)]
+enum Input {
+    /// These bytes, written to it through a pipe on a thread of the
+    /// caller's.
+    Bytes(Vec<u8>),
+    /// This file, opened for it as a shell's `<` opens one: what it reads,
+    /// and how, is the file's.
+    File(PathBuf),
 }
 
 /// Why a program could not be started or waited for.
@@ -444,12 +456,32 @@ impl Program {
         self
     }
 
-    /// What [`Program::output`] hands it on its standard input, which is
-    /// closed otherwise.
+    /// What it is handed on its standard input, which is closed otherwise.
     #[must_use]
     pub fn input(mut self, bytes: impl Into<Vec<u8>>) -> Self {
-        self.input = Some(bytes.into());
+        self.input = Some(Input::Bytes(bytes.into()));
         self
+    }
+
+    /// The file `path` as its standard input, opened as it starts, as a
+    /// shell's `<` opens one: the bench's commands each read the same
+    /// input as their own file, never through a pipe the caller fills
+    /// meanwhile, whose writes would share the machine with what is
+    /// measured. A file that cannot be opened is a start that failed.
+    #[must_use]
+    pub fn input_file(mut self, path: impl AsRef<Path>) -> Self {
+        self.input = Some(Input::File(path.as_ref().to_owned()));
+        self
+    }
+
+    /// Its standard input as it starts: closed, a pipe and the bytes to
+    /// write into it, or its file opened.
+    fn stdin(&self) -> Result<(Stdio, Option<Vec<u8>>), std::io::Error> {
+        Ok(match &self.input {
+            None => (Stdio::null(), None),
+            Some(Input::Bytes(bytes)) => (Stdio::piped(), Some(bytes.clone())),
+            Some(Input::File(path)) => (Stdio::from(File::open(path)?), None),
+        })
     }
 
     /// An argument more.
@@ -615,12 +647,9 @@ impl Program {
             source,
         };
         let mut command = self.command();
+        let (stdin, bytes) = self.stdin().map_err(started)?;
         command
-            .stdin(if self.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
+            .stdin(stdin)
             .stdout(log.try_clone().map_err(started)?)
             .stderr(log.try_clone().map_err(started)?)
             .process_group(0);
@@ -633,7 +662,7 @@ impl Program {
         // Written on a thread of its own, which ends once the program has
         // read it or has ended: a program that reads late never holds the
         // caller, which waits for it.
-        if let Some((mut stdin, bytes)) = child.stdin.take().zip(self.input.clone()) {
+        if let Some((mut stdin, bytes)) = child.stdin.take().zip(bytes) {
             std::thread::spawn(move || {
                 use std::io::Write as _;
                 // A program that stops reading early says why itself.
@@ -654,12 +683,12 @@ impl Program {
     /// overran.
     pub fn output(&self, within: Duration) -> Result<Said, Error> {
         let mut command = self.command();
+        let (stdin, bytes) = self.stdin().map_err(|source| Error::Start {
+            program: self.said(),
+            source,
+        })?;
         command
-            .stdin(if self.input.is_some() {
-                Stdio::piped()
-            } else {
-                Stdio::null()
-            })
+            .stdin(stdin)
             .stdout(Stdio::piped())
             .stderr(Stdio::piped())
             .process_group(0);
@@ -668,17 +697,13 @@ impl Program {
         let mut child = self.spawned(&mut command)?;
         // Written on a thread of its own, while what it says is read: a
         // program that answers as it reads never waits for either.
-        let writer = child
-            .stdin
-            .take()
-            .zip(self.input.clone())
-            .map(|(mut stdin, bytes)| {
-                std::thread::spawn(move || {
-                    use std::io::Write as _;
-                    // A program that stops reading early says why itself.
-                    let _ = stdin.write_all(&bytes);
-                })
-            });
+        let writer = child.stdin.take().zip(bytes).map(|(mut stdin, bytes)| {
+            std::thread::spawn(move || {
+                use std::io::Write as _;
+                // A program that stops reading early says why itself.
+                let _ = stdin.write_all(&bytes);
+            })
+        });
         // Both streams read as they come, so that a program that says much
         // on one never waits for the other to be read.
         let mut output = child.stdout.take().map(drained);
@@ -869,9 +894,6 @@ pub struct Started {
     asked: bool,
     /// When its group was asked to end as it ran past its deadline.
     overran: Option<Instant>,
-    /// The kernel's account of it as it ended: its `/proc/<pid>/stat`,
-    /// read before it was reaped.
-    account: Option<String>,
     /// What it spent of the processor, once reaped.
     processor: Option<Duration>,
 }
@@ -938,7 +960,6 @@ impl Started {
             reaped: false,
             asked: false,
             overran: None,
-            account: None,
             processor: None,
         })
     }
@@ -1013,11 +1034,6 @@ impl Started {
             if self.time_of_end.is_none() {
                 self.time_of_end = Some(self.watched_end()?);
             }
-            // Its account, while it is still there to read: an ended process
-            // not yet reaped keeps its `/proc/<pid>/stat`, with the processor
-            // time of its own and of every child it waited for (proc(5)).
-            self.account =
-                std::fs::read_to_string(format!("/proc/{}/stat", pid.as_raw_nonzero())).ok();
             let reaped = wait4(pid)?;
             self.processor = Some(reaped.processor.total());
             Exit::of(std::process::ExitStatus::from_raw(reaped.status))
@@ -1048,14 +1064,6 @@ impl Started {
                     .find(|answer| answer.as_ref().err() != interrupted)
             });
         }
-    }
-
-    /// The kernel's account of it as it ended -- its `/proc/<pid>/stat`,
-    /// read before it was reaped -- where it was: the processor time of it
-    /// and of its own children alone, whatever else the caller waits for.
-    #[must_use]
-    pub fn account(&self) -> Option<&str> {
-        self.account.as_deref()
     }
 
     /// What it, and every descendant it waited for, spent of the
@@ -1397,47 +1405,6 @@ mod tests {
     }
 
     #[test]
-    fn a_started_program_s_account_is_its_own_as_it_ended() {
-        // Technique: example, a program that keeps the processor busy and
-        // waits for a child that does too. Oracle: proc(5) -- the account
-        // read before the reaping is the program's own stat line, and its
-        // waited-for child's time is counted in it, not in any other
-        // program this one waits for.
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let log = std::fs::File::create(directory.path().join("log")).expect("made");
-        let busy = "i=0; while [ $i -lt 100000 ]; do i=$((i + 1)); done";
-        let mut started = Program::new("/bin/sh")
-            .args(["-c", &format!("{busy}; /bin/sh -c '{busy}'")])
-            .start(&log, None)
-            .expect("started");
-        assert_eq!(started.account(), None, "nothing to read before it ends");
-        let pid = started.child.id();
-        assert_eq!(
-            started
-                .finished(Timeout::Start.duration(), None)
-                .expect("ended"),
-            Exit::Code(0)
-        );
-        let account = started.account().expect("its account");
-        assert!(account.starts_with(&format!("{pid} (sh) Z ")), "{account}");
-        let after = &account[account.rfind(')').expect("its name's end") + 1..];
-        let ticks: Vec<u64> = after
-            .split_whitespace()
-            .skip(11)
-            .take(4)
-            .map(|word| word.parse().expect("a count"))
-            .collect();
-        let [user, system, children_user, children_system] = ticks[..] else {
-            panic!("utime, stime, cutime and cstime: {account}");
-        };
-        assert!(user + system > 0, "its own: {account}");
-        assert!(
-            children_user + children_system > 0,
-            "its child's: {account}"
-        );
-    }
-
-    #[test]
     fn a_program_is_handed_its_input() {
         let said = Program::new("/bin/sh")
             .args(["-c", "tr a-z A-Z"])
@@ -1446,6 +1413,50 @@ mod tests {
             .expect("ran");
         assert_eq!(said.output.len(), 500_000);
         assert!(said.output.starts_with(b"LOUD\n"));
+    }
+
+    // Requirement: a program reads a file named as its input as its own,
+    // whether it is started or run to its end, and one that cannot be
+    // opened is a start that failed. Technique: example, both ways of
+    // running, and error guessing (a file that is not there). Oracle: a
+    // shell's `<`, under which `wc -c` says the file's bytes.
+    #[test]
+    fn a_program_reads_a_file_named_as_its_input() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let input = directory.path().join("input");
+        std::fs::write(&input, "seven\n".repeat(1000)).expect("written");
+        let counting = Program::new("/bin/sh")
+            .args(["-c", "wc -c"])
+            .input_file(&input);
+        let said = counting.output(Timeout::Start.duration()).expect("ran");
+        assert_eq!(String::from_utf8_lossy(&said.output).trim(), "6000");
+        let log_path = directory.path().join("log");
+        let log = std::fs::File::create(&log_path).expect("made");
+        let mut started = counting.start(&log, None).expect("started");
+        assert_eq!(
+            started
+                .finished(Timeout::Start.duration(), None)
+                .expect("ended"),
+            Exit::Code(0)
+        );
+        assert_eq!(
+            std::fs::read_to_string(&log_path).expect("read").trim(),
+            "6000"
+        );
+        let absent = Program::new("/bin/sh").input_file(directory.path().join("absent"));
+        for refused in [
+            absent.output(Timeout::Start.duration()).err(),
+            absent.start(&log, None).err(),
+        ] {
+            assert!(
+                matches!(
+                    refused,
+                    Some(Error::Start { ref source, .. })
+                        if source.kind() == std::io::ErrorKind::NotFound
+                ),
+                "{refused:?}"
+            );
+        }
     }
 
     #[test]
@@ -1681,8 +1692,11 @@ mod tests {
     // definition -- a wait spends nothing of the processor.
     #[test]
     fn a_program_s_processor_time_is_known_once_it_is_reaped() {
-        let (mut working, _directory) =
-            ready("echo ready; i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; exit 0");
+        // The work is a child's the program waits for: counted as its own
+        // (wait4(2): every descendant it waited for).
+        let (mut working, _directory) = ready(
+            "echo ready; /bin/sh -c 'i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done'; exit 0",
+        );
         assert_eq!(working.processor(), None, "not before it is reaped");
         assert_eq!(
             working
