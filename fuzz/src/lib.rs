@@ -62,14 +62,26 @@ pub fn run_on(bytes: usize, exercise: fn(&[u8])) {
 }
 
 /// Runs `exercise` over each input with what `prepare` made once, on the
-/// fixed stack: a key, a context or a schema made before AFL's fork server
-/// starts, so that no execution pays for it.
+/// fixed stack: a key, a context or a schema, made in the process that runs
+/// the inputs before its first, so that no later input pays for it -- in
+/// AFL's persistent loop each child its fork server forks runs input after
+/// input.
+///
+/// Never before the fork server: memory a process withholds from a fork
+/// (`MADV_DONTFORK`) is gone in the child the fork server makes, and state
+/// made in it before would fault there at its first touch -- as the keys of
+/// `read_kms_request` and `read_edit_journal` did, red only under AFL, once
+/// atomos-secret laid every secret in `memfd_secret(2)`'s regions, each
+/// withheld from a fork (2026-12-29). A `prepare` that cannot make its
+/// state ends the process at the first input, which the fuzz stage's
+/// measure of every seed, the `replay` stage and a person reproducing a
+/// crash each run before anything else.
 pub fn run_with<S: 'static>(prepare: fn() -> S, exercise: fn(&S, &[u8])) {
     bound(STACK_BYTES);
     // A panic aborts under AFL (its hook) and ends the program otherwise;
     // no state is seen after one.
-    let state = AssertUnwindSafe(prepare());
-    entry(move |data: &[u8]| exercise(&state, data));
+    let state = AssertUnwindSafe(std::cell::OnceCell::new());
+    entry(move |data: &[u8]| exercise(state.get_or_init(prepare), data));
 }
 
 /// The process's stack limited to `bytes`, soft and hard, so that nothing

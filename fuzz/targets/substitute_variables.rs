@@ -77,7 +77,7 @@ fn project() -> (Vec<Spanned<Variable>>, Values) {
 }
 
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1), with
-/// the project's variables read once before AFL's loop.
+/// the project's variables read once, before the first input.
 fn main() {
     atomos_fuzz::run_with(project, |(declared, shared), data| {
         exercise(data, declared, shared);

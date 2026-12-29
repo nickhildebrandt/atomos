@@ -177,6 +177,11 @@ pub struct Harness {
     /// nobody removed, so that a client that asks for one again is
     /// restored.
     pub sessions_kept: Vec<String>,
+    /// How many sessions it made: the next one's number. It never goes
+    /// back, so that no id is made twice -- a count of the sessions kept
+    /// would, once one before the latest was removed (the fuzz target
+    /// `drive_session_management`, 2026-12-29).
+    pub sessions_made: u64,
 }
 
 /// The keymap of the harness's seat: a text no client compiles.
@@ -255,6 +260,7 @@ impl Harness {
             toplevel_tag: ToplevelTagState::new::<Self>(handle),
             sessions: SessionManagementState::default(),
             sessions_kept: Vec::new(),
+            sessions_made: 0,
             // Made last, so that the names of the globals before them stay.
             data_control: DataControlState::new::<Self>(handle),
             clipboard_history: ClipboardHistoryState::new::<Self>(handle),
@@ -594,7 +600,9 @@ impl SessionManagementHandler for Harness {
     }
 
     fn new_session_id(&mut self) -> Option<String> {
-        let id = format!("session-{}", self.sessions_kept.len());
+        let made = self.sessions_made;
+        self.sessions_made = made.checked_add(1)?;
+        let id = format!("session-{made}");
         self.sessions_kept.push(id.clone());
         Some(id)
     }
@@ -613,8 +621,12 @@ impl SessionManagementHandler for Harness {
 /// begun, refused and ended.
 #[cfg(test)]
 mod tests {
+    use atomos_wayland_server::Display;
+
+    use super::Harness;
     use crate::access::Access;
     use crate::harness::wire::{ACT_BASE, Driver, Ending};
+    use crate::session_management::SessionManagementHandler;
 
     /// The client's globals, in the order it holds them: the compositor (0),
     /// the seat (1), the data device manager (2), the primary selection's
@@ -672,5 +684,31 @@ mod tests {
         input.extend(offered(10));
         input.extend([9, 0, 10, 1]);
         assert_eq!(driver.run(&input), Ending::Served);
+    }
+
+    /// Verifies: M0.611. Technique: state-transition. Oracle: specification.
+    ///
+    /// A session's id is never one in use or kept (the trait's contract):
+    /// two made, the first removed, a third made -- three ids apart, the
+    /// third not the second's again, as it was while the harness counted
+    /// the sessions it kept (`drive_session_management`'s crash of
+    /// 2026-12-29, "session-1 in use twice").
+    #[test]
+    fn a_session_s_id_is_never_made_twice() {
+        let display = Display::<Harness>::new().expect("a display");
+        let mut harness = Harness::new(&display.handle()).expect("the harness");
+        let first = harness.new_session_id();
+        let second = harness.new_session_id();
+        harness.session_removed(first.as_deref().unwrap_or_default());
+        let third = harness.new_session_id();
+        assert_eq!(
+            [first, second, third],
+            [
+                Some("session-0".to_owned()),
+                Some("session-1".to_owned()),
+                Some("session-2".to_owned()),
+            ]
+        );
+        assert_eq!(harness.sessions_kept, ["session-1", "session-2"]);
     }
 }
