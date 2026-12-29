@@ -3,7 +3,8 @@
 # What a release lays beside its programs, once they are built. The
 # programs themselves -- the command line, every program beside it, the
 # tools a release is made with and the atomos Desktop's, with its tree in
-# <target>/release/desktop -- are built one way alone, by the CI's driver
+# <target>/release/desktop and the atomos Manual in
+# <target>/release/manual -- are built one way alone, by the CI's driver
 # (`cargo xtask release programs`, atomos_ci::release::programs, decision
 # 0318): the effect stage, the release step, the README and every hint
 # build them so, with the revision stated and the machine's paths written
@@ -83,15 +84,14 @@ release_tested_programs() {
 # the function that lays it there. Each is where `atomos` reads it beside
 # itself and where the release step takes it into the Debian package from,
 # under target/release (crates/atomos-cli's [package.metadata.deb]): the
-# atomos Manual's HTML (M14.22) and the crates each program is built from
-# (M4.102); the atomos Desktop's tree (M12.1) is laid by the build of the
-# programs itself. None reads what another lays. One table, which
+# crates each program is built from (M4.102); the atomos Desktop's tree
+# (M12.1) and the atomos Manual's HTML (M14.22) are laid by the build of
+# the programs itself. None reads what another lays. One table, which
 # release_lay lays by and atomos-cli's tests/released.rs holds to the
 # package and its readers: a list added is a line here, and every caller
 # lays it.
 release_lists() {
     printf '%s\n' \
-        'manual release_manual' \
         'crates release_crates'
 }
 
@@ -109,10 +109,9 @@ release_lists() {
 # laid, each a directory where the table names it; otherwise neither the
 # list that failed -- what its step wrote before it failed goes -- nor any
 # after it is there, and what failed is said above: the set not listed, a
-# tool of the set not built, a list's own step, or a step that ended
-# without its directory.
+# list's own step, or a step that ended without its directory.
 release_lay() {
-    local checkout="$1" target="$2" members program kind list step
+    local checkout="$1" target="$2" members list step
     local -a lists=()
     [ -n "$checkout" ] && [ -n "$target" ] || {
         echo "release_lay: a checkout and a target directory are to be named" >&2
@@ -125,13 +124,6 @@ release_lay() {
         rm -rf -- "$target/release/${list%% *}"
     done
     members="$(release_set "$checkout")" || return 1
-    while read -r _ program _ kind _; do
-        [ "$kind" = release-tool ] || continue
-        [ -x "$target/release/$program" ] || {
-            echo "release_lay: $target/release/$program is not built: cargo xtask release programs builds it with the programs" >&2
-            return 1
-        }
-    done <<<"$members"
     for list in "${lists[@]}"; do
         step="${list#* }"
         list="${list%% *}"
@@ -145,24 +137,6 @@ release_lay() {
             return 1
         }
     done
-}
-
-# The atomos Manual's HTML, with its offline search, built into
-# <target>/release/manual: beside the programs, where `atomos` looks for it
-# to lay it into every image whose configuration has a desktop session, and
-# where the release step takes it into the Debian package from (M14.22). The
-# diagrams first, drawn by Graphviz (ci/manual-diagrams.sh, decision 0087);
-# then the pages, by the atomos-manual-build `cargo xtask release programs`
-# built -- nothing is compiled here. The two hidden files a build leaves are
-# no part of the manual and go: mdBook's .nojekyll, a word to GitHub Pages,
-# and the mark that tells the next build it may empty the directory, which
-# it may in the target directory all the same. A step of release_lay.
-release_manual() {
-    local checkout="$1" target="$2"
-    "$checkout/ci/manual-diagrams.sh" "$target" >&2 || return 1
-    CARGO_TARGET_DIR="$target" "$target/release/atomos-manual-build" manual build \
-        --into "$target/release/manual" >&2 || return 1
-    rm -f "$target/release/manual/.nojekyll" "$target/release/manual/.atomos-manual-build"
 }
 
 # The crates each program a release ships -- each of the set it is handed

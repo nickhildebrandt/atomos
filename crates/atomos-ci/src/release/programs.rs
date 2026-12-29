@@ -60,16 +60,34 @@
 //! lays them in, where GLib is told of them on the machine -- read from the
 //! tree, so that the place is written once, by the tree's own build.
 //!
+//! **The Manual built beside it.** With the Desktop's tree, the atomos
+//! Manual its apps' Help opens is built into `<target>/release/manual`
+//! ([`manual_laid`]): its diagrams drawn by Graphviz ([`DIAGRAMS`], a
+//! program the CI's scripting runs and the manual's builder never does,
+//! decision 0087), then its pages by `atomos-manual-build manual build`,
+//! the same release tool, without the two hidden files a build leaves.
+//! `atomos` takes it from beside its programs for every image with a
+//! desktop session, and the release step packs it: what the one command
+//! builds is everything a build of an image refuses without, so a working
+//! copy that ran it builds a desktop machine. The crates' lists, which an
+//! image's bill of materials reads where they are, are not among it: they
+//! are ci/release-flags.sh's `release_lay`'s, and an image built without
+//! them has a bill that says its programs' crates are not known.
+//!
 //! **The release step builds nothing new** (`--unchanged`): it asks for
 //! the set again, the same way, and fails where cargo compiles anything
 //! anew -- the package would hold programs the effect stage did not test.
+//! The Desktop's tree and the Manual are laid anew all the same, from the
+//! same programs and the same sources, as every run lays them.
 //!
 //! **The programs a machine's test alone runs** (`--tested`): the table's
 //! set `tested`, which no image carries yet, built as they would ship, with
 //! the release's flags, in cargo builds of their own, a profile each, after
 //! the set's ([`crate::release::set::tested`]) -- so that the programs a
 //! release ships keep the features cargo unified for them, and their bytes.
-//! The release step never asks for these, and no package carries them.
+//! The release step never asks for these, and no package carries them; nor
+//! does such a run lay the Desktop's tree or the Manual, which are the
+//! release set's and laid by its run.
 
 use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
@@ -80,6 +98,8 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_output::Output;
+use atomos_programs::built_by::{self, Request};
+use atomos_programs::{DESKTOP, MANUAL};
 
 use super::set::{self, Kind};
 use crate::process::{self, Program};
@@ -92,9 +112,25 @@ pub const PLATFORM: &str = "x86_64-unknown-linux-gnu";
 /// the target directory its programs are built into.
 pub const RELEASE: &str = set::PROFILE;
 
-/// The tool of the set that gathers the atomos Desktop's tree, a tool the
-/// release is made with and never ships (`host = "release-tool"`).
-pub const GATHERER: &str = "atomos-manual-build";
+/// The tool of the set that gathers the atomos Desktop's tree and builds
+/// the atomos Manual, each into its directory of `<target>/release`
+/// ([`atomos_programs::DESKTOP`], [`atomos_programs::MANUAL`], named once
+/// for this driver and for `atomos`, which reads them): a tool the release
+/// is made with and never ships (`host = "release-tool"`).
+pub const RELEASE_TOOL: &str = "atomos-manual-build";
+
+/// The program that draws the manual's diagrams with Graphviz into the
+/// target directory it is handed, under the checkout (decision 0087): what
+/// the manual's build reads and never runs.
+pub const DIAGRAMS: &str = "ci/manual-diagrams.sh";
+
+/// The page every build of the Manual has, the first a reader opens.
+pub const INDEX: &str = "index.html";
+
+/// The hidden files a build of the Manual leaves, no part of it: mdBook's
+/// `.nojekyll`, a word to GitHub Pages, and the mark that tells the next
+/// build it may empty the directory.
+pub const UNSHIPPED: [&str; 2] = [".nojekyll", ".atomos-manual-build"];
 
 /// How a settings schema's file is named (GIO's `GSettings` schemas).
 pub const SCHEMA_SUFFIX: &str = ".gschema.xml";
@@ -343,16 +379,35 @@ pub enum Error {
     #[error("the release set could not be read")]
     Set(#[from] set::Unread),
     /// The set holds the Desktop's programs and not the tool that gathers
-    /// its tree.
+    /// its tree and builds its Manual.
     #[error(
-        "the release set holds the atomos Desktop's programs and not {GATHERER}, the release tool \
-         that gathers its tree"
+        "the release set holds the atomos Desktop's programs and not {RELEASE_TOOL}, the release \
+         tool that gathers its tree and builds its Manual"
     )]
-    Ungathered,
-    /// The Desktop's tree could not be laid.
-    #[error("the atomos Desktop's tree could not be laid in {}", path.display())]
+    NoReleaseTool,
+    /// The Manual's build ended without its first page.
+    #[error(
+        "the atomos Manual's build ended without its {INDEX} in {}",
+        into.display()
+    )]
+    Unindexed {
+        /// Where it was built.
+        into: PathBuf,
+    },
+    /// The Desktop's tree or the Manual could not be laid.
+    #[error("{} could not be laid", path.display())]
     Unlaid {
         /// Where.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// What an earlier run laid, or a hidden file a build of the Manual
+    /// leaves, could not be removed.
+    #[error("{} could not be removed", path.display())]
+    Unremoved {
+        /// What.
         path: PathBuf,
         /// Why.
         #[source]
@@ -512,13 +567,14 @@ pub struct Asked<'a> {
 }
 
 /// The set built as [`Asked`] says, one cargo build a profile, and the
-/// Desktop's tree gathered where the set holds its programs.
+/// Desktop's tree gathered and its Manual built where the set holds its
+/// programs.
 ///
 /// # Errors
 ///
 /// A build failed, or with `unchanged` compiled anything anew
 /// ([`Error::Anew`]); the messages could not be kept; the tree could not be
-/// gathered.
+/// gathered, or the Manual built.
 pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
     let inherited: Vec<OsString> = std::env::vars_os().map(|(name, _)| name).collect();
     let cargo = || {
@@ -598,23 +654,115 @@ pub fn build(asked: &Asked<'_>, output: &Output) -> Result<(), Error> {
         if !asked
             .set
             .iter()
-            .any(|program| program.kind == Kind::ReleaseTool && program.program == GATHERER)
+            .any(|program| program.kind == Kind::ReleaseTool && program.program == RELEASE_TOOL)
         {
-            return Err(Error::Ungathered);
+            return Err(Error::NoReleaseTool);
         }
         let release = asked.target.join(RELEASE);
-        let into = release.join("desktop");
-        let tool = Program::new(release.join(GATHERER))
-            .args(["desktop", "build", "--into"])
-            .arg(&into)
-            .env("CARGO_TARGET_DIR", asked.target)
-            .current_dir(asked.root);
+        // The tool, asked in the checkout for one of its tasks into a
+        // directory of the target's release.
+        let tool = |task: &str, into: &Path| {
+            Program::new(release.join(RELEASE_TOOL))
+                .args([task, "build", "--into"])
+                .arg(into)
+                .env("CARGO_TARGET_DIR", asked.target)
+                .current_dir(asked.root)
+        };
+        let into = release.join(DESKTOP);
         // The Desktop carries settings schemas where one of its programs
         // declares one, which the tree then holds in one directory.
         let schemas = desktop.iter().any(|program| program.schema);
-        gathered(&into, &tool, (&compiler, schemas), output)?;
+        gathered(&into, &tool("desktop", &into), (&compiler, schemas), output)?;
+        let manual = release.join(MANUAL);
+        let drawing = Program::new(asked.root.join(DIAGRAMS))
+            .arg(asked.target)
+            .current_dir(asked.root);
+        manual_laid(&manual, (&drawing, &tool("manual", &manual)), output)?;
     }
     Ok(())
+}
+
+/// What `step` said relayed, and its failure said where it failed.
+///
+/// # Errors
+///
+/// It could not be run, or failed ([`Error::Failed`]).
+fn ran(step: &Program, output: &Output) -> Result<(), Error> {
+    let said = step.output(WITHIN)?;
+    output.relayed(&said.output);
+    output.relayed(&said.errors);
+    if said.exit.success() {
+        Ok(())
+    } else {
+        Err(Error::Failed {
+            program: step.said(),
+            status: said.exit.status(),
+        })
+    }
+}
+
+/// `into` laid anew by `lay`: whatever an earlier run laid there goes
+/// first, and where `lay` fails, what it laid goes with it -- its own error
+/// the one said.
+///
+/// # Errors
+///
+/// `into` could not be emptied ([`Error::Unremoved`]), or what `lay` met.
+fn anew_at(into: &Path, lay: impl FnOnce() -> Result<(), Error>) -> Result<(), Error> {
+    match fs::remove_dir_all(into) {
+        Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+            return Err(Error::Unremoved {
+                path: into.to_path_buf(),
+                source: error,
+            });
+        }
+        _ => {}
+    }
+    let laid = lay();
+    if laid.is_err() {
+        let _ = fs::remove_dir_all(into);
+    }
+    laid
+}
+
+/// The atomos Manual's HTML laid at `into`: its diagrams drawn by
+/// `drawing` ([`DIAGRAMS`]), then its pages built by `pages`
+/// (`atomos-manual-build manual build --into`), and the hidden files a
+/// build leaves ([`UNSHIPPED`]) taken away. Whatever an earlier run laid
+/// there goes first, and where a step fails, what it laid goes with it.
+///
+/// # Errors
+///
+/// A step failed; `into` could not be emptied, or a hidden file taken
+/// away; the build ended without the manual's first page
+/// ([`Error::Unindexed`]).
+pub fn manual_laid(
+    into: &Path,
+    (drawing, pages): (&Program, &Program),
+    output: &Output,
+) -> Result<(), Error> {
+    anew_at(into, || {
+        ran(drawing, output)?;
+        ran(pages, output)?;
+        for hidden in UNSHIPPED {
+            match fs::remove_file(into.join(hidden)) {
+                Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
+                    return Err(Error::Unremoved {
+                        path: into.join(hidden),
+                        source: error,
+                    });
+                }
+                _ => {}
+            }
+        }
+        if into.join(INDEX).is_file() {
+            Ok(())
+        } else {
+            Err(Error::Unindexed {
+                into: into.to_path_buf(),
+            })
+        }
+    })
 }
 
 /// `program` given none of what a caller's environment could have the
@@ -734,30 +882,13 @@ pub fn gathered(
         path: into.to_path_buf(),
         source,
     };
-    match fs::remove_dir_all(into) {
-        Err(error) if error.kind() != std::io::ErrorKind::NotFound => return Err(unlaid(error)),
-        _ => {}
-    }
-    let run = |step: &Program| {
-        let said = step.output(WITHIN)?;
-        output.relayed(&said.output);
-        output.relayed(&said.errors);
-        if said.exit.success() {
-            Ok(())
-        } else {
-            Err(Error::Failed {
-                program: step.said(),
-                status: said.exit.status(),
-            })
-        }
-    };
-    let laid = (|| {
-        run(tool)?;
+    anew_at(into, || {
+        ran(tool, output)?;
         let found = schema_directories(into).map_err(unlaid)?;
         match (found.as_slice(), schemas) {
             ([], false) => Ok(()),
             ([directory], true) => {
-                run(&compiler(directory))?;
+                ran(&compiler(directory), output)?;
                 fs::set_permissions(
                     directory.join("gschemas.compiled"),
                     fs::Permissions::from_mode(0o644),
@@ -769,12 +900,7 @@ pub fn gathered(
                 found,
             }),
         }
-    })();
-    if laid.is_err() {
-        // What the failed step laid goes; its own error is the one said.
-        let _ = fs::remove_dir_all(into);
-    }
-    laid
+    })
 }
 
 /// The target directory cargo builds into, as it says it.
@@ -814,61 +940,15 @@ fn answered(program: &Program) -> Result<String, Error> {
     Ok(String::from_utf8_lossy(&said.output).into_owned())
 }
 
-/// What `release programs` takes.
-pub const USAGE: &str = "programs [--measured] [--unchanged] [--tested] [--target-dir <directory>] \
-                         [--messages <file>]";
-
-/// `release programs`' words after `programs` read: each option at most
-/// once, in any order.
+/// `release programs`' words after `programs` read by the one reader of
+/// them ([`atomos_programs::built_by::read`]), which the README's test
+/// holds every such command to.
 ///
 /// # Errors
 ///
-/// The words are not those.
+/// [`super::Misused::Words`]: the words are not those.
 pub fn read(words: &[String]) -> Result<Request, super::Misused> {
-    let mut request = Request::default();
-    let mut rest = words;
-    while let Some((word, more)) = rest.split_first() {
-        rest = match (word.as_str(), more) {
-            ("--measured", _) if !request.measured => {
-                request.measured = true;
-                more
-            }
-            ("--unchanged", _) if !request.unchanged => {
-                request.unchanged = true;
-                more
-            }
-            ("--tested", _) if !request.tested => {
-                request.tested = true;
-                more
-            }
-            ("--target-dir", [value, after @ ..]) if request.target.is_none() => {
-                request.target = Some(PathBuf::from(value));
-                after
-            }
-            ("--messages", [value, after @ ..]) if request.messages.is_none() => {
-                request.messages = Some(PathBuf::from(value));
-                after
-            }
-            _ => return Err(super::Misused::Words(USAGE)),
-        };
-    }
-    Ok(request)
-}
-
-/// What a build is asked besides the set: `--measured`, `--unchanged`,
-/// `--tested`, `--target-dir` and `--messages`.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Request {
-    /// The source paths kept, for measuring.
-    pub measured: bool,
-    /// Nothing compiled anew.
-    pub unchanged: bool,
-    /// The programs a machine's test alone runs, in place of the set.
-    pub tested: bool,
-    /// Where cargo builds, where not cargo's own choice.
-    pub target: Option<PathBuf>,
-    /// Where cargo's JSON messages are added.
-    pub messages: Option<PathBuf>,
+    built_by::read(words).ok_or(super::Misused::Words(built_by::USAGE))
 }
 
 /// What states the revision of the checkout at a path: its variables and
@@ -1027,9 +1107,10 @@ mod tests {
     use std::process::ExitCode;
 
     use atomos_output::Output;
+    use atomos_programs::{DESKTOP, MANUAL};
 
     use super::{
-        Asked, Chosen, Error, GATHERER, Misplaced, PLACES, PLATFORM, Places, RELEASE, Remaps,
+        Asked, Chosen, Error, Misplaced, PLACES, PLATFORM, Places, RELEASE, RELEASE_TOOL, Remaps,
         Request, SCHEMA_SUFFIX, anew, build, chosen, compiler, configured, gathered, main,
         profiles, read, read_places, remaps, target_directory, target_of, toolchain,
     };
@@ -1114,7 +1195,7 @@ mod tests {
                 .map(|program| of(program, Kind::Beside)),
         );
         expected.push((
-            GATHERER.to_owned(),
+            RELEASE_TOOL.to_owned(),
             Kind::ReleaseTool,
             RELEASE.to_owned(),
             false,
@@ -1283,49 +1364,25 @@ mod tests {
         );
     }
 
-    /// Requirement: `release programs` takes each option of a build at
-    /// most once, in any order, and no `--list`: the shell's steps read the
-    /// set's file (the coordinator's ruling, 2026-12-25). Technique:
-    /// equivalence classes and boundaries. Oracle: the usage.
+    /// Verifies: REQ-CI-6191. Technique: partition. Oracle: specification.
+    ///
+    /// `release programs` reads its words by the one reader of them
+    /// (`atomos_programs::built_by`, whose own test holds its classes), and
+    /// says its usage where that reader refuses them.
     #[test]
-    fn its_words_are_each_option_of_a_build_once() {
-        assert_eq!(read(&[]), Ok(Request::default()));
+    fn its_words_are_the_shared_reader_s_and_a_refusal_says_the_usage() {
+        let asked = words(&["--tested", "--target-dir", "/t"]);
         assert_eq!(
-            read(&words(&[
-                "--messages",
-                "/m",
-                "--tested",
-                "--unchanged",
-                "--target-dir",
-                "/t",
-                "--measured"
-            ])),
-            Ok(Request {
-                measured: true,
-                unchanged: true,
-                tested: true,
-                target: Some(PathBuf::from("/t")),
-                messages: Some(PathBuf::from("/m")),
-            })
+            read(&asked).ok(),
+            atomos_programs::built_by::read(&asked),
+            "{asked:?}"
         );
-        for refused in [
-            &["--list"][..],
-            &["--measured", "--measured"],
-            &["--tested", "--tested"],
-            &["--unchanged", "--unchanged"],
-            &["--target-dir"],
-            &["--target-dir", "/a", "--target-dir", "/b"],
-            &["--messages"],
-            &["--messages", "/a", "--messages", "/b"],
-            &["--release"],
-            &["programs"],
-        ] {
-            assert_eq!(
-                read(&words(refused)),
-                Err(super::super::Misused::Words(super::USAGE)),
-                "{refused:?}"
-            );
-        }
+        assert_eq!(
+            read(&words(&["--list"])),
+            Err(super::super::Misused::Words(
+                atomos_programs::built_by::USAGE
+            ))
+        );
     }
 
     /// Requirement: one cargo build a profile, `release` first, each
@@ -1597,13 +1654,126 @@ mod tests {
         std::fs::write(&into, "a file where the tree goes").expect("written");
         let unemptied =
             gathered(&into, &none, (&quiet, false), &output).expect_err("not a directory");
-        assert!(matches!(unemptied, Error::Unlaid { .. }), "{unemptied:?}");
+        assert!(
+            matches!(unemptied, Error::Unremoved { .. }),
+            "{unemptied:?}"
+        );
         assert!(into.is_file(), "nothing laid over it");
 
         assert_eq!(
             compiler(Path::new("/t/schemas")).said(),
             "glib-compile-schemas --strict --targetdir /t/schemas /t/schemas"
         );
+    }
+
+    /// Verifies: REQ-CI-6190. Technique: scenario, fault-injection. Oracle: specification.
+    ///
+    /// The Manual is laid anew -- what an earlier run laid goes first --,
+    /// its diagrams drawn before its pages are built, without the hidden
+    /// files a build leaves; where a step fails, where the build leaves no
+    /// first page or a hidden file cannot be taken away, nothing of it is
+    /// left and what failed is said: the drawing and the build stood in for
+    /// by programs that do what each does, and fail.
+    #[test]
+    fn the_manual_is_laid_anew_after_its_diagrams_and_nothing_of_it_is_left_where_a_step_fails() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let into = scratch.path().join("manual");
+        let order = scratch.path().join("order");
+        std::fs::create_dir_all(into.join("earlier")).expect("an earlier run's manual");
+        let program = |name: &str, script: &str| {
+            let path = scratch.path().join(name);
+            atomos_testkit::executable::write(
+                &path,
+                format!("#!/bin/sh\necho {name} >>'{}'\n{script}", order.display()),
+                0o755,
+            );
+            Program::new(path)
+        };
+        let drawing = program("drawing", "");
+        let pages = |name: &str, laid: &[&str]| {
+            let mut script = format!("mkdir -p '{}'\n", into.display());
+            for file in laid {
+                writeln!(script, ": >'{}/{file}'", into.display()).expect("written");
+            }
+            program(name, &script)
+        };
+        let whole = pages(
+            "pages",
+            &[super::INDEX, ".nojekyll", ".atomos-manual-build"],
+        );
+        let output = Output::kept(false).0;
+        super::manual_laid(&into, (&drawing, &whole), &output).expect("laid");
+        assert_eq!(
+            std::fs::read_to_string(&order).expect("noted"),
+            "drawing\npages\n",
+            "the diagrams first"
+        );
+        let mut there: Vec<String> = std::fs::read_dir(&into)
+            .expect("laid")
+            .map(|entry| {
+                entry
+                    .expect("an entry")
+                    .file_name()
+                    .to_string_lossy()
+                    .into_owned()
+            })
+            .collect();
+        there.sort();
+        assert_eq!(
+            there,
+            [super::INDEX],
+            "an earlier run's and the hidden files gone"
+        );
+
+        let failing = program("failing", "exit 3\n");
+        let unindexed = pages("unindexed", &["page.html"]);
+        for (drawn, built, failed) in [
+            (&failing, &whole, "failing"),
+            (&drawing, &failing, "failing"),
+        ] {
+            let refused =
+                super::manual_laid(&into, (drawn, built), &output).expect_err("a step failed");
+            assert!(
+                matches!(&refused, Error::Failed { program, status: 3 } if program.ends_with(failed)),
+                "{refused:?}"
+            );
+            assert!(!into.exists(), "nothing of it left");
+        }
+        let refused =
+            super::manual_laid(&into, (&drawing, &unindexed), &output).expect_err("no index");
+        assert_eq!(
+            atomos_error::said(&refused),
+            format!(
+                "the atomos Manual's build ended without its index.html in {}",
+                into.display()
+            )
+        );
+        assert!(!into.exists(), "what the build laid goes");
+
+        let hidden = program(
+            "hidden",
+            &format!(
+                "mkdir -p '{0}/.nojekyll'\n: >'{0}/.nojekyll/kept'\n: >'{0}/{1}'\n",
+                into.display(),
+                super::INDEX
+            ),
+        );
+        let refused =
+            super::manual_laid(&into, (&drawing, &hidden), &output).expect_err("not a file");
+        assert!(
+            matches!(&refused, Error::Unremoved { path, .. } if *path == into.join(".nojekyll")),
+            "{refused:?}"
+        );
+        assert!(!into.exists());
+
+        std::fs::write(&into, "a file where the manual goes").expect("written");
+        let unemptied =
+            super::manual_laid(&into, (&drawing, &whole), &output).expect_err("not a directory");
+        assert!(
+            matches!(unemptied, Error::Unremoved { .. }),
+            "{unemptied:?}"
+        );
+        assert!(into.is_file(), "nothing laid over it");
     }
 
     /// Requirement: the target directory is cargo's own answer. Technique:
@@ -1660,11 +1830,13 @@ mod tests {
     }
 
     /// A workspace of the test's own, at `root`: one program whose source
-    /// is `main`, a stand-in for the tool that lays the Desktop's tree, an
-    /// empty one, the lock, the neutral paths and a release profile that
-    /// keeps the paths it was built at.
+    /// is `main`, a stand-in for the tool that lays the Desktop's tree --
+    /// an empty one -- and builds the Manual -- its first page and the
+    /// hidden files a build leaves --, one for the drawing of the diagrams
+    /// into the target directory it is handed, the lock, the neutral paths
+    /// and a release profile that keeps the paths it was built at.
     fn stand_in(root: &Path, main: &str) {
-        let tool = GATHERER;
+        let tool = RELEASE_TOOL;
         let package = |name: &str, source: &str| {
             let directory = root.join("crates").join(name);
             std::fs::create_dir_all(directory.join("src")).expect("its directory");
@@ -1679,7 +1851,17 @@ mod tests {
         package(
             tool,
             "fn main() {\n    let words: Vec<String> = std::env::args().collect();\n    \
-             std::fs::create_dir_all(format!(\"{}/usr/bin\", words[4])).expect(\"laid\");\n}\n",
+             std::fs::create_dir_all(format!(\"{}/usr/bin\", words[4])).expect(\"laid\");\n    \
+             if words[1] == \"manual\" {\n        \
+             for page in [\"index.html\", \".nojekyll\", \".atomos-manual-build\"] {\n            \
+             std::fs::write(format!(\"{}/{page}\", words[4]), \"\").expect(\"built\");\n        \
+             }\n    }\n}\n",
+        );
+        std::fs::create_dir_all(root.join("ci")).expect("its scripts' directory");
+        atomos_testkit::executable::write(
+            root.join(super::DIAGRAMS),
+            "#!/bin/sh\nmkdir -p \"$1/manual/diagrams\"\n",
+            0o755,
         );
         std::fs::create_dir_all(root.join("crates/atomos-engine/data")).expect("its data");
         std::fs::write(
@@ -1818,12 +2000,15 @@ mod tests {
         assert!(matches!(full, Error::Unkept { .. }), "{full:?}");
     }
 
-    /// Requirement: `release programs` builds the set into the target
-    /// directory asked, the Desktop's tree with it, and succeeds; where the
-    /// revision cannot be stated it fails, and where a signal ended a step,
-    /// its status is `128 + n`. Technique: scenario on a workspace of the
-    /// test's own, the revision stood in for. Oracle: the tree laid, the
-    /// status.
+    /// Verifies: REQ-CI-6190. Technique: scenario. Oracle: specification.
+    ///
+    /// `release programs` builds the set into the target directory asked,
+    /// the Desktop's tree and the Manual with it -- its diagrams drawn into
+    /// that target directory, its first page laid and no hidden file of its
+    /// build left -- and succeeds; where the revision cannot be stated it
+    /// fails, and where a signal ended a step, its status is `128 + n`: a
+    /// workspace of the test's own, the revision stood in for, held to the
+    /// tree and the manual laid and the status.
     #[test]
     fn its_status_is_the_build_s_and_a_signal_s_number_above_128() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
@@ -1831,7 +2016,7 @@ mod tests {
         stand_in(&root, "fn main() {}\n");
         let set = Chosen {
             set: vec![
-                member(GATHERER, RELEASE, Kind::ReleaseTool),
+                member(RELEASE_TOOL, RELEASE, Kind::ReleaseTool),
                 member("stand-in", RELEASE, Kind::Desktop),
             ],
             tested: Vec::new(),
@@ -1856,9 +2041,18 @@ mod tests {
             ExitCode::SUCCESS
         );
         assert!(
-            target.join("release/desktop/usr/bin").is_dir(),
+            target.join(RELEASE).join(DESKTOP).join("usr/bin").is_dir(),
             "the tree laid"
         );
+        assert!(
+            target.join("manual/diagrams").is_dir(),
+            "the diagrams drawn"
+        );
+        let manual = target.join(RELEASE).join(MANUAL);
+        assert!(manual.join(super::INDEX).is_file(), "the manual laid");
+        for hidden in super::UNSHIPPED {
+            assert!(!manual.join(hidden).exists(), "{hidden}");
+        }
         assert!(target.join("release/stand-in").is_file());
         let measured = Request {
             measured: true,
@@ -1895,8 +2089,8 @@ mod tests {
 
     /// Requirement: a set that holds the Desktop's programs and not the
     /// release tool that gathers their tree is refused, naming the tool,
-    /// and no tree is laid. Technique: error guessing on a workspace of the
-    /// test's own -- the gatherer's name not as a release tool, a release
+    /// and no tree is laid. Technique: partition on a workspace of the
+    /// test's own -- the release tool's name as a program beside, a release
     /// tool of another name. Oracle: specification.
     #[test]
     fn the_desktop_s_programs_without_the_tool_that_gathers_their_tree_are_refused() {
@@ -1905,7 +2099,7 @@ mod tests {
         let target = scratch.path().join("target");
         stand_in(&root, "fn main() {}\n");
         let set = [
-            member(GATHERER, RELEASE, Kind::Beside),
+            member(RELEASE_TOOL, RELEASE, Kind::Beside),
             member("stand-in", RELEASE, Kind::ReleaseTool),
             member("stand-in", RELEASE, Kind::Desktop),
         ];
@@ -1923,16 +2117,20 @@ mod tests {
             &Output::kept(false).0,
         )
         .expect_err("no tool gathers the tree");
-        assert!(matches!(refused, Error::Ungathered), "{refused:?}");
+        assert!(matches!(refused, Error::NoReleaseTool), "{refused:?}");
         assert_eq!(
             atomos_error::said(&refused),
             format!(
-                "the release set holds the atomos Desktop's programs and not {GATHERER}, the \
-                 release tool that gathers its tree"
+                "the release set holds the atomos Desktop's programs and not {RELEASE_TOOL}, the \
+                 release tool that gathers its tree and builds its Manual"
             )
         );
         assert!(target.join("release/stand-in").is_file(), "the set built");
-        assert!(!target.join("release/desktop").exists(), "no tree laid");
+        assert!(!target.join(RELEASE).join(DESKTOP).exists(), "no tree laid");
+        assert!(
+            !target.join(RELEASE).join(MANUAL).exists(),
+            "no manual built"
+        );
     }
 
     /// Requirement: the neutral paths are refused, said, where the file is

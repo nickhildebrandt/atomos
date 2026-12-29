@@ -194,9 +194,12 @@ does. The release's package puts them beside the `atomos` program, in
 `/usr/lib/atomos`, with the atomos Manual and the atomos Desktop, and a
 build looks for them there. A working copy of atomos's source builds them
 as they ship, all of them together, with `cargo xtask release programs`,
-which gathers the desktop beside them; lays the manual beside them with
-`. ci/release-flags.sh; release_lay "$PWD" target`; and names the one
-directory they are in with `--programs target/release`.
+which gathers the desktop and builds the manual beside them; a build then
+names the one directory they are in with `--programs target/release`. The
+lists of the crates each program is built from, which the image's bill of
+materials names, are laid by a second step,
+`. ci/release-flags.sh; release_lay "$PWD" "$PWD/target"`: without them
+the bill says the crates of atomos's own programs are not known.
 
 Every build reads the init, the time service and atomos Setup; it asks for each other
 program only where the configuration needs it, and one that is not there

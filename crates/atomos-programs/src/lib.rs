@@ -56,6 +56,13 @@
 //! writes it, once, so that every program that names a unit after one
 //! names the unit systemd has.
 //!
+//! **Every program is built by one command** ([`BUILT_BY`], decision
+//! 0318), and the words it takes are read by one reader
+//! ([`built_by::read`]): the CI's driver's, which runs it, and the
+//! README's test, which holds every such command to it. What it lays beside
+//! the programs is named once too ([`DESKTOP`], [`MANUAL`]): for the driver
+//! that lays it and for `atomos`, which reads it.
+//!
 //! The crate depends on nothing but the namespace, a leaf on nothing, which
 //! an app's identifier in the table is built from (decision 0319), so that
 //! every program may link it -- the
@@ -72,6 +79,7 @@ use atomos_namespace::ReverseDomainName;
 
 pub use table::*;
 
+pub mod built_by;
 pub mod unit_name;
 
 /// How far a program reaches yet: into an image, into a machine's test
@@ -296,13 +304,26 @@ pub struct Program {
 /// release is made with and the atomos Desktop's, in one set, each with its
 /// profile, the revision stated and the source paths written as neutral
 /// ones, and the Desktop's tree gathered beside them in
-/// `target/release/desktop`. The effect stage, the release step and the
+/// `target/release/desktop` and the atomos Manual built in
+/// `target/release/manual`. The effect stage, the release step and the
 /// README build with it, and every hint that tells a working copy how to
 /// build a program names it, by this constant: a program built alone would
 /// be resolved with other features than the release's (CONTRIBUTING §5,
 /// "One build for every image"). The CI's driver holds that it is its own
 /// task's command line.
 pub const BUILT_BY: &str = "cargo xtask release programs";
+
+/// The directory of the target's `release` the one build of the programs
+/// ([`BUILT_BY`]) gathers the atomos Desktop's tree into, and the one
+/// `atomos` reads it from beside its programs: in the Debian package, the
+/// directory itself. Named once, for the driver that lays it and the
+/// program that reads it.
+pub const DESKTOP: &str = "desktop";
+
+/// And the one it builds the atomos Manual's HTML into, which `atomos` lays
+/// into a desktop image: in the Debian package, a link to the directory it
+/// is installed in.
+pub const MANUAL: &str = "manual";
 
 /// A tool of the build host's that a machine's test runs: the binary target
 /// of a crate that declares `host = "tool"` and `tested_on_machines = true`.

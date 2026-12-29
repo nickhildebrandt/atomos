@@ -13,10 +13,28 @@
 //! that links the build facility (`atomos-manual-build`), which lays it
 //! from the facility's results, kept or built. A workspace that pins no
 //! component has no sysroot, and nothing is started for it.
+//!
+//! A sysroot laid is said by the laying, in notes ("laying openzfs: there
+//! is no sysroot at ...", "laid the sysroot at ..."): where the check ends
+//! with its status for a sysroot not its pins and the laying follows, its
+//! refusal is not said, as it is no error where laying it is what was asked
+//! ([`laid`]).
 
 use std::path::Path;
+use std::time::Duration;
 
-use crate::process::Program;
+use atomos_output::Output;
+
+use crate::process::{self, Exit, Program};
+
+/// How long `atomos-sysroot-check` may take to answer: cargo's build of it
+/// and of the crates it links where they are not yet built, then a read of
+/// every file of the sysroot.
+pub const CHECKED_WITHIN: Duration = Duration::from_mins(30);
+
+/// The status `atomos-sysroot-check` ends with where the sysroot is not
+/// its pins.
+pub const NOT_ITS_PINS: Exit = Exit::Code(1);
 
 /// Where the workspace pins its sysroot's components, a file each: the
 /// crate that checks a build against them carries them.
@@ -62,6 +80,35 @@ pub fn laying(root: &Path) -> Program {
     handed(root, &["sysroot", "lay"])
 }
 
+/// Whether the sysroot is its pins, as `checking` finds it, or else --
+/// unless `check`, which only looks -- once `laying` laid it, where the
+/// check ended with [`NOT_ITS_PINS`]: any other failure, cargo's build of
+/// the check among them, is no sysroot to lay. What the check said is
+/// relayed, but where the laying follows: the laying says what it lays,
+/// and why, in notes, and the check's refusal would be an error said of
+/// what is being mended.
+///
+/// # Errors
+///
+/// A program could not be run, or the check did not answer within
+/// [`CHECKED_WITHIN`].
+pub fn laid(
+    (checking, laying): (&Program, &Program),
+    check: bool,
+    output: &Output,
+) -> Result<bool, process::Error> {
+    let checked = checking.output(CHECKED_WITHIN)?;
+    let lays = !check && checked.exit == NOT_ITS_PINS;
+    if !lays {
+        output.relayed(&checked.output);
+        output.relayed(&checked.errors);
+    }
+    if checked.exit.success() {
+        return Ok(true);
+    }
+    Ok(lays && laying.run_in_place()?.success())
+}
+
 /// The word `atomos-sysroot-check` answers its components by
 /// (`atomos_sysroot::ANSWER`).
 const ANSWER: &str = "components";
@@ -77,7 +124,92 @@ pub fn answering(root: &Path) -> Program {
 
 #[cfg(test)]
 mod tests {
-    use super::{PINS, answering, checking, declared, laying};
+    use atomos_output::Output;
+
+    use super::{PINS, answering, checking, declared, laid, laying};
+    use crate::process::Program;
+
+    /// Verifies: REQ-CI-6192. Technique: state-transition, fault-injection. Oracle: specification.
+    ///
+    /// Over the check's three answers -- its pins, not its pins, failed
+    /// otherwise -- with and without `check`, the programs stood in for:
+    /// laid only where the check ended with its status for a sysroot not
+    /// its pins and only looking was not asked, and the check's words said
+    /// everywhere but where the laying follows them.
+    #[test]
+    fn a_sysroot_not_its_pins_is_laid_and_said_by_the_laying_alone() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let mark = scratch.path().join("laid");
+        let program = |name: &str, script: &str| {
+            let path = scratch.path().join(name);
+            atomos_testkit::executable::write(&path, format!("#!/bin/sh\n{script}"), 0o755);
+            Program::new(path)
+        };
+        let laying = program("laying", &format!("echo laid >>'{}'\n", mark.display()));
+        let checking = |status: u8| {
+            program(
+                &format!("checking-{status}"),
+                &format!("echo 'error: there is no sysroot at /s' >&2\nexit {status}\n"),
+            )
+        };
+        let its_pins = program(
+            "its-pins",
+            "echo 'note: the sysroot at /s is its pins' >&2\n",
+        );
+        for (checked, check, whole, lays, said) in [
+            (
+                &its_pins,
+                false,
+                true,
+                false,
+                "note: the sysroot at /s is its pins\n",
+            ),
+            (
+                &its_pins,
+                true,
+                true,
+                false,
+                "note: the sysroot at /s is its pins\n",
+            ),
+            (&checking(1), false, true, true, ""),
+            (
+                &checking(1),
+                true,
+                false,
+                false,
+                "error: there is no sysroot at /s\n",
+            ),
+            (
+                &checking(2),
+                false,
+                false,
+                false,
+                "error: there is no sysroot at /s\n",
+            ),
+        ] {
+            let _ = std::fs::remove_file(&mark);
+            let (output, kept) = Output::kept(false);
+            let answer = laid((checked, &laying), check, &output).expect("run");
+            let case = format!("{} {check}", checked.said());
+            assert_eq!(answer, whole, "{case}");
+            assert_eq!(mark.exists(), lays, "{case}");
+            assert_eq!(kept.status(), said, "{case}");
+        }
+        let failing = program("failing", "exit 1\n");
+        assert_eq!(
+            laid((&checking(1), &failing), false, &Output::kept(false).0).ok(),
+            Some(false),
+            "a laying that fails"
+        );
+        assert!(
+            laid(
+                (&Program::new("/nonexistent/check"), &laying),
+                false,
+                &Output::kept(false).0
+            )
+            .is_err()
+        );
+    }
 
     #[test]
     fn a_workspace_has_a_sysroot_where_it_pins_a_component() {

@@ -157,24 +157,27 @@ missing:
 cargo xtask setup --for package
 ```
 
-Build the command line, the programs it places into images and the atomos
-Desktop, together and the way a release builds them -- every program in one
-set, so that cargo resolves each with the features of the release, the
-commit stated and the build machine's paths left out. The first `cargo` in
-the checkout installs the Rust release that `rust-toolchain.toml` pins:
+Build the command line, the programs it places into images, the atomos
+Desktop and its Manual, together and the way a release builds them --
+everything a build of an image refuses without, every program in one set,
+so that cargo resolves each with the features of the release, the commit
+stated and the build machine's paths left out. The first `cargo` in the
+checkout installs the Rust release that `rust-toolchain.toml` pins:
 
 <!-- debian-13: build -->
 ```sh
 cargo xtask release programs
-    -p atomos-node -p atomos-node-health -p atomos-reflect -p atomos-time \
-    -p atomos-trial-generator -p atomos-connection-table -p atomos-setup \
-    -p atomos-power
 target/release/atomos --version
 ```
 
 The programs run from `target/release`, side by side, with the atomos
-Desktop's tree in `target/release/desktop`; nothing is installed. Each says
-the commit it was built from, as a release's does. [Building
+Desktop's tree in `target/release/desktop` and the atomos Manual its apps'
+Help opens in `target/release/manual`, which every image with a desktop
+session carries; nothing is installed. Each says the commit it was built
+from, as a release's does. The lists of the crates each program is built
+from, which an image's bill of materials names, are still laid by a second
+step, `. ci/release-flags.sh; release_lay "$PWD" "$PWD/target"`; without
+it the bill says each program's crates are not known. [Building
 atomos](docs/building.md) explains the toolchain, the host setup,
 reproducible release builds and the checks.
 
