@@ -22,6 +22,12 @@
 //! - What is written from the same tree: the help ([`help`]), the
 //!   completion's answers and the five shells' scripts ([`answer`],
 //!   [`script`]), and the surface ([`surface`]).
+//! - What a program does with its command line before its work,
+//!   [`invocation`]: the help and the version answered on the output it is
+//!   handed, a refusal said on the error stream it is handed with the usage
+//!   status, the rest handed on to run; [`called`], the process's own words.
+//!   The process's streams are atomos-output's to hand it
+//!   (`atomos_output::invoked`).
 //!
 //! The words a program reads are bytes, as `argv` is: every word is an
 //! [`OsString`](std::ffi::OsString), and what is said of one is the bytes
@@ -32,6 +38,7 @@
 mod completion;
 mod grammar;
 mod help;
+mod invocation;
 mod reader;
 mod scan;
 mod surface;
@@ -43,6 +50,7 @@ pub use grammar::{
     Relation, Repeat, Scope, Value, faults,
 };
 pub use help::help;
+pub use invocation::{FAILURE, SUCCESS, USAGE, called, invocation};
 pub use reader::{
     Asked, Environment, Error, Given, HELP, Invocation, Refusal, Source, VERSION, Why, quoted, read,
 };
