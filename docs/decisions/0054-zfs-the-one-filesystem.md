@@ -8,6 +8,8 @@ builder's, as an implementation detail; not built (M19) · **Supersedes:**
 2026-12-06 · **Amended by:** [0300](0300-the-exit-from-debian.md)
 (2026-12-23: atomos's own kernel, the newest longterm series compatible with
 ZFS; the module built in the release and shipped finished);
+[0306](0306-image-native-packs.md) (2026-12-29: the module ships finished
+in the kernel's pack, built and signed with the kernel in the release);
 [0063](0063-one-machine-type.md) (2026-12-13):
 the early key is sealed by the TPM alone, never under a passphrase or the
 hypervisor's credential, and no machine boots over the network, so every
@@ -208,6 +210,22 @@ below is reversed for people's project builds, as that row bounds it ·
 > physical block bound over what sysfs says of a disk for a moment. A RAIDZ2 of four disks of
 > 512-byte sectors and 8 KiB physical blocks shows it (`ashift` 13).
 
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): **the module ships finished in the
+> kernel's pack.** OpenZFS's module, built and signed with its kernel in
+> the release as the amendment of 2026-12-23 says, reaches a person's
+> build as part of that kernel's pack -- the kernel's variant with ZFS,
+> its `modules.dep` with it -- named in the line's signed release index
+> and composed into the image like every other pack; it is never built at
+> the person's. What the amendment of 2026-12-23 superseded below is so
+> replaced, place by place: the Context's signing paragraph ("signing that module under Secure Boot
+> with the operator's own keys", the platform keyring); the Decision's
+> "The module is built at build time ... signs `zfs.ko` and `spl.ko` ...
+> under the operator's own Secure Boot keys ... atomos itself never ships
+> a prebuilt module"; and the Alternatives' rows "An own kernel built now,
+> ZFS in its tree" and "A prebuilt module shipped with atomos", both
+> taken.
+
 ## Context
 
 Every pool atomos made was Btrfs: a mirror (`raid1`) across two disks, its
@@ -387,9 +405,9 @@ initramfs needs no ZFS and no key is unlocked early.
 | The Proxmox VE kernel, with ZFS built in | Built on Ubuntu's kernel, not Debian's; redistributing its packages in images breaches its subscription agreement; a kernel of another vendor's security cycle |
 | Ubuntu as the source | Its signed ZFS module is its only advantage here; it brings snaps for browsers, systemd-boot and Unbound in universe, and Canonical's trademark rule |
 | A build VM with real root | Needs `/dev/kvm` and a second boot path on every build; rejected with the package question ([0055](0055-packages-extracted-and-installed-by-dpkg.md)). **Amended 2026-12-24** (recordsconform): the rejection is reversed for people's project builds by Q-660 (W-1, the owner, voice 2026-12-17; W-3, the night of 2026-12-18): each built once, in a throwaway VM of its own (roadmap M15.42-M15.47); the row says where atomos's own build runs |
-| An own kernel built now, ZFS in its tree | Every kernel security update becomes a kernel build; the platform keyring already solves the signing; postponed to embedded targets |
+| An own kernel built now, ZFS in its tree | Every kernel security update becomes a kernel build; the platform keyring already solves the signing; postponed to embedded targets **Amended 2026-12-29** (pieceformat; decision 0306): taken, by the amendment of 2026-12-23: atomos's own kernel, built in the release, delivered as its pack |
 | DKMS on the machine | A compiler in every image, and a key on the machine to sign with |
-| A prebuilt module shipped with atomos | A module must match the image's kernel and carry the operator's signature |
+| A prebuilt module shipped with atomos | A module must match the image's kernel and carry the operator's signature **Amended 2026-12-29** (pieceformat; decision 0306): taken, by the amendment of 2026-12-23: the module is built in the release with its kernel, signed there by the release's module key, and ships finished in the kernel's pack |
 | LUKS under each disk | Every write encrypted twice in a mirror, no raw send |
 
 ## Consequences

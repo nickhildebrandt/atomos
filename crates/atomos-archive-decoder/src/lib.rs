@@ -107,6 +107,21 @@ const PIECE: usize = 64 << 10;
 /// The smallest window Zstandard has, 1 KiB (RFC 8878, 3.1.1.1.2).
 const ZSTD_SMALLEST_WINDOW: u64 = 1 << 10;
 
+/// The bits of a Zstandard frame header's descriptor a block is held to
+/// (RFC 8878, 3.1.1.1.1): of the single segment, the unused and reserved
+/// bits and the dictionary's, the single segment alone, so that the window
+/// is the frame's content.
+#[cfg(feature = "zstd")]
+const ZSTD_DESCRIPTOR_HELD: u8 = 0b0011_1011;
+
+/// A Zstandard descriptor's single segment.
+#[cfg(feature = "zstd")]
+const ZSTD_SINGLE_SEGMENT: u8 = 0b0010_0000;
+
+/// A Zstandard descriptor's content checksum.
+#[cfg(feature = "zstd")]
+const ZSTD_CHECKSUM: u8 = 0b0000_0100;
+
 /// How a stream is compressed, as what is said of it names it; and, as a
 /// [`Format`], the format of a stream known only when it runs.
 ///
@@ -277,6 +292,13 @@ pub enum Error {
         /// How it is compressed.
         encoding: Encoding,
     },
+    /// A block is not one Zstandard frame as libzstd writes a block it is
+    /// given whole ([`zstd_block`]).
+    #[error(
+        "the Zstandard block is not one frame of a single segment naming its length, with \
+         nothing after it"
+    )]
+    Unframed,
     /// The input the stream is read from failed.
     #[error("the {encoding} stream could not be read")]
     Unread {
@@ -323,7 +345,8 @@ impl From<Error> for io::Error {
             | Error::Memory { .. }
             | Error::Damaged { .. }
             | Error::Trailing { .. }
-            | Error::Predating { .. } => io::ErrorKind::InvalidData,
+            | Error::Predating { .. }
+            | Error::Unframed => io::ErrorKind::InvalidData,
         };
         Self::new(kind, error)
     }
@@ -565,6 +588,104 @@ pub fn decode<F: Format>(format: F, input: &[u8], bounds: Bounds) -> Result<Vec<
         return Err(Error::Trailing { encoding });
     }
     Ok(out)
+}
+
+/// What `block`, one compressed block of `length` bytes of a squashfs
+/// image or a pack's run, decodes to: taken only as one Zstandard frame as
+/// libzstd writes a block it is given whole -- a single segment that names
+/// `length`, so that its window is no larger than the block, as the
+/// kernel's squashfs reads it (its window is the block's); no dictionary,
+/// no reserved bit; its blocks each of a kind the format has, its checksum
+/// where it says it has one, and nothing after it (RFC 8878, 3.1.1) -- and
+/// then decoded by libzstd within `length` bytes. The frame's header and
+/// its blocks' headers are read here; their insides are libzstd's.
+///
+/// # Errors
+///
+/// [`Error::Unframed`] where `block` is not that frame; what [`decode`]
+/// refuses of it.
+#[cfg(feature = "zstd")]
+pub fn zstd_block(block: &[u8], length: u64) -> Result<Vec<u8>, Error> {
+    if zstd_frame_end(block, length) != Some(block.len()) {
+        return Err(Error::Unframed);
+    }
+    let bounds = Bounds {
+        expanded_bytes: length,
+        memory_bytes: PRESET_MEMORY,
+    };
+    decode(Zstd::default(), block, bounds)
+}
+
+/// Where the one Zstandard frame at the front of `frame` ends, where it is
+/// of [`zstd_block`]'s form and names `length` bytes.
+#[cfg(feature = "zstd")]
+fn zstd_frame_end(frame: &[u8], length: u64) -> Option<usize> {
+    let mut bytes = Taken {
+        bytes: frame,
+        at: 0,
+    };
+    // The one magic number the decoder knows Zstandard by.
+    if Encoding::of(frame) != Some(Encoding::Zstd) {
+        return None;
+    }
+    bytes.take(4)?;
+    let descriptor = *bytes.take(1)?.first()?;
+    if descriptor & ZSTD_DESCRIPTOR_HELD != ZSTD_SINGLE_SEGMENT {
+        return None;
+    }
+    let named = match descriptor >> 6 {
+        0 => bytes.number(1)?,
+        1 => bytes.number(2)? + 256,
+        2 => bytes.number(4)?,
+        _ => bytes.number(8)?,
+    };
+    if named != length {
+        return None;
+    }
+    loop {
+        let header = bytes.number(3)?;
+        let size = usize::try_from(header >> 3).ok()?;
+        // Raw and compressed: their size's bytes; run-length: one.
+        match (header >> 1) & 0b11 {
+            0 | 2 => bytes.take(size)?,
+            1 => bytes.take(1)?,
+            _ => return None,
+        };
+        if header & 1 == 1 {
+            break;
+        }
+    }
+    if descriptor & ZSTD_CHECKSUM != 0 {
+        bytes.take(4)?;
+    }
+    Some(bytes.at)
+}
+
+/// A frame's bytes, read from the front.
+#[cfg(feature = "zstd")]
+struct Taken<'a> {
+    bytes: &'a [u8],
+    at: usize,
+}
+
+#[cfg(feature = "zstd")]
+impl<'a> Taken<'a> {
+    /// The next `count` bytes, where there are as many.
+    fn take(&mut self, count: usize) -> Option<&'a [u8]> {
+        let taken = self.bytes.get(self.at..self.at.checked_add(count)?)?;
+        self.at += count;
+        Some(taken)
+    }
+
+    /// The little-endian number of the next `count` bytes, at most eight.
+    fn number(&mut self, count: usize) -> Option<u64> {
+        Some(
+            self.take(count)?
+                .iter()
+                .rev()
+                .fold(0, |number, byte| number << 8 | u64::from(*byte)),
+        )
+    }
 }
 
 #[cfg(test)]
