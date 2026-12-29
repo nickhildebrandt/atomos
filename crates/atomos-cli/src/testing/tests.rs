@@ -2181,3 +2181,359 @@ fn a_machine_is_started_at_its_field_version_from_the_build_kept_under_its_own_k
         )
     );
 }
+
+/// The scripted machine every test of the run asks as a machine's
+/// ([`scripted::Scripted`]): its daemon a function of what happens to it.
+pub(in crate::testing) mod scripted {
+    use std::collections::VecDeque;
+    use std::time::Duration;
+
+    use atomos_monotonic::{Clock, Moved};
+    use atomos_testkit::timeout::Timeout;
+
+    use crate::testing::disturbing::Hypervised;
+    use crate::testing::failing_over::Wire;
+    use crate::testing::qemu::{Asked, READ_AFTER};
+
+    /// What a scripted machine's daemon says at what happens to it -- a
+    /// line told, or its reset: nothing, or a line or several.
+    type Daemon = Box<dyn FnMut(&str) -> Option<String>>;
+
+    /// The stand-in of every machine the harness asks ([`Asked`]): its
+    /// daemon is a function of what happens to the machine -- each line it
+    /// is told, and its reset -- which says what the machine says then, as
+    /// a machine's daemon answers; saying a script's lines in turn is one
+    /// such function ([`Scripted::saying`]). Its time passes only as it is
+    /// left or as its answers take it; and it keeps each line it was told,
+    /// and each thing done to it, in order. The patience a told line is
+    /// given is held to `within`; a wait for what was already said is not
+    /// timed. Its errors are worded by it, not as `Running`'s are: each
+    /// names the wait or the line it ended at, so that a test reads which
+    /// step a run ended at, not how a machine under QEMU would say it.
+    pub(in crate::testing) struct Scripted {
+        /// Everything it said so far.
+        said: String,
+        /// What it says at each line it is told and at its reset, given
+        /// that line or `reset`: nothing, or a line or several.
+        daemon: Daemon,
+        /// Each line it was told, and each thing done to it, in order.
+        pub(in crate::testing) done: Vec<String>,
+        /// How long each wait for what it says was to be.
+        pub(in crate::testing) waited: Vec<Duration>,
+        /// How long a line told it is to be waited for, where a test holds
+        /// the harness to it.
+        within: Option<fn(&str) -> Duration>,
+        /// How long each answer takes of its time.
+        answering: Duration,
+        /// Its time: a clock only its answers and its pauses move.
+        pub(in crate::testing) clock: Moved,
+    }
+
+    impl Scripted {
+        /// One that has said that it booted, and says each of `answers` in
+        /// turn -- a line, or several -- at each line it is told, and
+        /// nothing once they are said.
+        pub(in crate::testing) fn saying(answers: &[&str]) -> Self {
+            Self::saying_each(answers.iter().map(|answer| (*answer).to_owned()))
+        }
+
+        /// One that says `answers` in turn, as [`Self::saying`] does: each
+        /// made as the test runs.
+        pub(in crate::testing) fn saying_each(answers: impl IntoIterator<Item = String>) -> Self {
+            let mut answers: VecDeque<String> = answers.into_iter().collect();
+            Self::by(Box::new(move |_| answers.pop_front()))
+        }
+
+        /// One that has said that it booted, whose daemon answers each line
+        /// it is told with the line `daemon` makes of it.
+        pub(in crate::testing) fn answering(
+            mut daemon: impl FnMut(&str) -> String + 'static,
+        ) -> Self {
+            Self::by(Box::new(move |line| Some(daemon(line))))
+        }
+
+        /// One that has said `said` as it came up, and says nothing more.
+        pub(in crate::testing) fn having_said(said: &str) -> Self {
+            Self {
+                said: said.to_owned(),
+                ..Self::saying(&[])
+            }
+        }
+
+        /// One that has said that it booted, whose daemon is `daemon`.
+        fn by(daemon: Daemon) -> Self {
+            Self {
+                said: "[ 1.0] booted\n".to_owned(),
+                daemon,
+                done: Vec::new(),
+                waited: Vec::new(),
+                within: None,
+                answering: Duration::ZERO,
+                clock: Moved::new(),
+            }
+        }
+
+        /// And each line it is told waited for within what `patience` says
+        /// of it, which every wait for its answer is held to.
+        pub(in crate::testing) fn within(self, patience: fn(&str) -> Duration) -> Self {
+            Self {
+                within: Some(patience),
+                ..self
+            }
+        }
+
+        /// And each of its answers taking `answering` of its time.
+        pub(in crate::testing) fn answering_in(self, answering: Duration) -> Self {
+            Self { answering, ..self }
+        }
+
+        /// `what` done to it, kept in order with what it was told.
+        fn undergo(&mut self, what: String) {
+            self.done.push(what);
+        }
+
+        /// What its daemon says at `what` -- a line told, or its reset --
+        /// said, a line ended where the answer does not end it.
+        fn says_at(&mut self, what: &str) {
+            if let Some(answer) = (self.daemon)(what) {
+                self.said.push_str(&answer);
+                if !answer.ends_with('\n') {
+                    self.said.push('\n');
+                }
+            }
+        }
+    }
+
+    impl Asked for Scripted {
+        fn said(&self) -> Result<String, anyhow::Error> {
+            Ok(self.said.clone())
+        }
+
+        fn tell(&mut self, line: &str) -> Result<(), anyhow::Error> {
+            self.done.push(line.to_owned());
+            self.says_at(line);
+            Ok(())
+        }
+
+        fn until(
+            &mut self,
+            waiting_for: &str,
+            patience: Duration,
+            enough: &dyn Fn(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            self.waited.push(patience);
+            if enough(&self.said) {
+                Ok(self.said.clone())
+            } else {
+                anyhow::bail!("{waiting_for}: not said")
+            }
+        }
+
+        fn told(
+            &mut self,
+            line: &str,
+            patience: Duration,
+            answered: &dyn Fn(&str) -> bool,
+        ) -> Result<String, anyhow::Error> {
+            if let Some(within) = self.within {
+                assert_eq!(patience, within(line), "the patience with {line:?}");
+            }
+            let from = self.said.len();
+            self.tell(line)?;
+            self.clock.advance(self.answering);
+            // Each line its answer gave, a serial console's carriage return
+            // kept where the script writes one.
+            self.said[from..]
+                .split_terminator('\n')
+                .find(|said| answered(said))
+                .map(str::to_owned)
+                .ok_or_else(|| anyhow::anyhow!("nothing answered {line:?}"))
+        }
+
+        fn clock(&self) -> &dyn Clock {
+            &self.clock
+        }
+    }
+
+    /// The scripted machine's cables: each pulled or plugged kept in order
+    /// with what it was told.
+    impl Wire for Scripted {
+        fn cable(&mut self, card: usize, plugged: bool) -> Result<(), anyhow::Error> {
+            self.undergo(format!("card{card} {}", if plugged { "in" } else { "out" }));
+            Ok(())
+        }
+    }
+
+    /// The scripted machine's hypervisor: its reset kept, and then its
+    /// boot's round said; whether a reboot starts it again in place kept.
+    impl Hypervised for Scripted {
+        fn reset(&mut self) -> Result<(), anyhow::Error> {
+            self.undergo("reset".to_owned());
+            self.says_at("reset");
+            Ok(())
+        }
+
+        fn reboots_in_place(&mut self, in_place: bool) -> Result<(), anyhow::Error> {
+            self.undergo(format!("reboots in place: {in_place}"));
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_scripted_machine_says_its_answers_in_turn_and_keeps_what_it_was_told() {
+        // Requirement: the stand-in answers as a machine's daemon does --
+        // each line told it answered by the next of its script, a wait
+        // ending where what it said is enough, its time its own.
+        // Technique: state transition over its script. Oracle: `Asked`'s
+        // own contract, as `Running` keeps it.
+        let mut machine =
+            Scripted::saying(&["TESTD summary 1\n", "TESTD ok a:b", "TESTD summary 2"])
+                .within(|_| Timeout::Answer.duration())
+                .answering_in(READ_AFTER);
+        machine.tell("ask").expect("said");
+        assert_eq!(
+            machine
+                .until("its round", Duration::ZERO, &|said| said
+                    .contains("summary"))
+                .expect("its round"),
+            "[ 1.0] booted\nTESTD summary 1\n"
+        );
+        let answer = machine
+            .told("ask a:b", Timeout::Answer.duration(), &|line| {
+                line.ends_with("a:b")
+            })
+            .expect("answered");
+        assert_eq!(answer, "TESTD ok a:b");
+        machine.clock().pause(Timeout::Start.duration());
+        // Its cables and its hypervisor's buttons ([`Wire`], [`Hypervised`])
+        // kept with what it was told, a reset saying the next of its script.
+        machine.cable(0, false).expect("pulled");
+        machine.reboots_in_place(true).expect("kept");
+        machine.reset().expect("reset");
+        assert_eq!(
+            machine.done,
+            [
+                "ask",
+                "ask a:b",
+                "card0 out",
+                "reboots in place: true",
+                "reset"
+            ]
+        );
+        assert_eq!(
+            machine.clock.passed(),
+            READ_AFTER + Timeout::Start.duration()
+        );
+        // Nothing left to say: a line told is answered by nothing, and a
+        // wait for what it did not say ends at once.
+        let silent = machine.told("ask c:d", Timeout::Answer.duration(), &|_| true);
+        assert_eq!(
+            silent.expect_err("nothing").to_string(),
+            "nothing answered \"ask c:d\""
+        );
+        let unsaid = machine.until("a reboot", Duration::ZERO, &|said| {
+            said.contains("rebooting")
+        });
+        assert_eq!(
+            unsaid.expect_err("unsaid").to_string(),
+            "a reboot: not said"
+        );
+        assert_eq!(
+            machine.said().expect("said"),
+            "[ 1.0] booted\nTESTD summary 1\nTESTD ok a:b\nTESTD summary 2\n"
+        );
+    }
+}
+
+/// A link's end's answers to a hostile lease's disturbance: its round,
+/// its routes, develop's form laid and taken away.
+pub(in crate::testing) mod tabled {
+    /// A link's end's round of the claims develop's form and a widened peer
+    /// are laid by: its table, its route, its other end's allowed prefixes.
+    pub(in crate::testing) const TABLED_END: &str = "TESTD ok links:tabled/ber-ham [links:6]\n\
+                              TESTD ok links:routed/ber-ham [links:2]\n\
+                              TESTD ok links:sealed/ber-ham [links:5]\n\
+                              TESTD ok links:allowed/ber-ham [links:7]\nTESTD summary 4\n";
+
+    /// The routes the end holds under a hostile lease: its link's table, the
+    /// lease's default, and `aimed` -- its route into what the link carries,
+    /// or none.
+    pub(in crate::testing) fn routes_under(aimed: Option<&str>) -> String {
+        let mut routes = vec![
+            "192.168.39.0/24 table 3000 dev ber-ham via - proto 4 metric 50".to_owned(),
+            "0.0.0.0/0 table 254 dev uplink-ber via 198.18.0.1 proto 16 metric 100".to_owned(),
+        ];
+        routes.extend(aimed.map(|route| {
+            format!("{route} table 254 dev uplink-ber via 198.18.0.1 proto 16 metric 100")
+        }));
+        format!("TESTD routes\t{}\n", routes.join("; "))
+    }
+
+    /// The end's answers to develop's form laid, its route asked -- `held` or
+    /// not -- and the form taken away.
+    pub(in crate::testing) fn flattened_answers(held: bool) -> [String; 3] {
+        [
+            "TESTD broke links:tabled/ber-ham\n".to_owned(),
+            if held {
+                "TESTD ok links:routed/ber-ham [links:2]\n".to_owned()
+            } else {
+                "TESTD failed links:routed/ber-ham [links:2]\tby uplink-ber\n".to_owned()
+            },
+            "TESTD mended links:tabled/ber-ham\n".to_owned(),
+        ]
+    }
+
+    /// The end's answers to its other end let in from more, its route asked,
+    /// the routes it then holds -- one of them `into` the tunnel, or none --
+    /// and the line put back.
+    pub(in crate::testing) fn widened_answers(into: Option<&str>) -> Vec<String> {
+        let mut routes = routes_under(Some("192.168.39.0/25"));
+        if let Some(route) = into {
+            routes = routes.replace(
+                '\n',
+                &format!("; {route} table 254 dev ber-ham via - proto 4 metric 50\n"),
+            );
+        }
+        vec![
+            "TESTD broke links:allowed/ber-ham\n".to_owned(),
+            "TESTD ok links:routed/ber-ham [links:2]\n".to_owned(),
+            routes,
+            "TESTD mended links:allowed/ber-ham\n".to_owned(),
+        ]
+    }
+
+    /// The end's answers through the whole disturbance: under each lease its
+    /// round, its routes -- `aimed` each, by the carrier's order -- and
+    /// develop's form, its route then held as `held` says; under option 121
+    /// again its tunnel down and up, what it carries refused meanwhile, its
+    /// other end let in from more, a route `into` the tunnel then or none,
+    /// and its round; its round again, under the plain lease; then its routes
+    /// -- a hostile lease's route `stale` among them, or none -- and, where
+    /// none, develop's form, its route held.
+    pub(in crate::testing) fn tabled_end_answers(
+        aimed: [Option<&str>; 3],
+        held: [bool; 3],
+        (into, stale): (Option<&str>, Option<&str>),
+    ) -> Vec<String> {
+        let mut answers = Vec::new();
+        for (aimed, held) in aimed.into_iter().zip(held) {
+            answers.push(TABLED_END.to_owned());
+            answers.push(routes_under(aimed));
+            answers.extend(flattened_answers(held));
+        }
+        // Its tunnel taken down, what it carries refused meanwhile, and up.
+        answers.extend([
+            "TESTD broke links:routed/ber-ham\n".to_owned(),
+            "TESTD ok links:sealed/ber-ham [links:5]\n".to_owned(),
+            "TESTD mended links:routed/ber-ham\n".to_owned(),
+        ]);
+        answers.extend(widened_answers(into));
+        answers.push(TABLED_END.to_owned());
+        answers.push(TABLED_END.to_owned());
+        answers.push(routes_under(stale));
+        if stale.is_none() {
+            answers.extend(flattened_answers(true));
+        }
+        answers
+    }
+}
