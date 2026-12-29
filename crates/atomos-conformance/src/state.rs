@@ -252,7 +252,7 @@ enum Named {
 }
 
 /// What a file holds that the rule reads.
-#[derive(Debug, Default)]
+#[derive(Debug)]
 struct Read {
     /// Its lifts.
     lifts: Vec<Lift>,
@@ -622,8 +622,8 @@ fn lifted_in(nested: &syn::punctuated::Punctuated<syn::Meta, syn::Token![,]>) ->
     names_the_lint.then(|| reason.map_or(Said::Nothing, Said::Reason))
 }
 
-/// The file at `path`, read; or the finding that it cannot be.
-fn read_file(path: &str, bytes: &[u8]) -> Result<Read, Finding> {
+/// The file at `path` of `tree`, read; or the finding that it cannot be.
+fn read_file(tree: &Tree, path: &str, bytes: &[u8]) -> Result<Read, Finding> {
     let file = syntax::read(path, bytes, ID)?;
     let in_tests = crate::domains::in_crate(path).is_some_and(|krate| {
         krate.folder.ends_with("testkit")
@@ -639,8 +639,9 @@ fn read_file(path: &str, bytes: &[u8]) -> Result<Read, Finding> {
         tests: usize::from(in_tests),
         sequence: Vec::new(),
         read: Read {
-            reading: owners::Reading::of(path, &file),
-            ..Read::default()
+            lifts: Vec::new(),
+            paths: BTreeMap::new(),
+            reading: owners::Reading::of(tree, path, &file),
         },
     };
     reader.visit_file(&file);
@@ -677,7 +678,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         let Some(bytes) = tree.file(path) else {
             continue;
         };
-        match read_file(path, bytes) {
+        match read_file(tree, path, bytes) {
             Ok(read) => {
                 classed(
                     (path, &linked(tree, path)),
@@ -2043,7 +2044,7 @@ mod tests {
             std::fs::set_permissions(P, M);\n\
             #[expect(clippy::disallowed_methods, reason = \"debt (ci/repairs.tsv): twice\")]\n    \
             std::fs::set_permissions(P, M);\n}\n";
-        let read = read_file("crates/b/src/lib.rs", lifted.as_bytes()).expect("read");
+        let read = read_file(&Tree::new(), "crates/b/src/lib.rs", lifted.as_bytes()).expect("read");
         assert_eq!(read.lifts.len(), 8);
         assert_eq!(read.lifts[5].reason, None);
         assert_eq!(read.lifts[0].reason.as_deref(), Some("made here: x"));
