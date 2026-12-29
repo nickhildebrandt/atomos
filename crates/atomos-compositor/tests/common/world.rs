@@ -29,7 +29,6 @@ use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::shell::HandedRole;
 use atomos_display_scale::Scale;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
 use atomos_testkit::timeout::Timeout;
@@ -761,7 +760,7 @@ impl<S: Screen> World<S> {
     /// patience, naming them.
     pub(crate) fn said_until(
         &mut self,
-        wanted: &Message,
+        wanted: &atomos_catalogue::Entry,
         opening: &str,
     ) -> Vec<(Priority, &'static str, String)> {
         let mut said = Vec::new();
@@ -769,7 +768,7 @@ impl<S: Screen> World<S> {
         while !said
             .iter()
             .any(|(_, message, line): &(Priority, &str, String)| {
-                *message == wanted.name && line.starts_with(opening)
+                *message == wanted.id && line.starts_with(opening)
             })
         {
             self.pump();
@@ -777,7 +776,7 @@ impl<S: Screen> World<S> {
             assert!(
                 started.elapsed() < Timeout::Answer.duration(),
                 "never said {} as {opening:?}: {said:?}",
-                wanted.name
+                wanted.id
             );
             self.rest();
         }

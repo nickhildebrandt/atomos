@@ -4,16 +4,17 @@
 //! its synchronising process, its steerer, its server, its wait for the
 //! clock and the journal's retention it runs.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The steerer stepped the clock: one of the records the journal's
     /// retention dates the journal by.
-    CLOCK_STEPPED = Message {
-        id: 0x72f3_4bad_6339_4be6_bb7d_e465_6310_e479,
-        name: "clock-stepped",
-        subject: "The clock was stepped",
+    CLOCK_STEPPED = {
+        id: "clock-stepped",
+        message_id: 0x72f3_4bad_6339_4be6_bb7d_e465_6310_e479,
+        kind: Operational,
+        category: Build,
+        title: "The clock was stepped",
         explanation: "The time service's steerer stepped the machine's clock, \
                       as the synchronising process asked: once, before the \
                       clock is first set since the machine booted -- from then \
@@ -33,10 +34,12 @@ messages! {
 
     /// The steerer told the kernel the clock's status: one of the records
     /// the journal's retention dates the journal by.
-    CLOCK_STATUS_SET = Message {
-        id: 0xc00c_c450_1fdd_4392_9ad6_8dcd_51fa_dcdc,
-        name: "clock-status-set",
-        subject: "The clock's status was set",
+    CLOCK_STATUS_SET = {
+        id: "clock-status-set",
+        message_id: 0xc00c_c450_1fdd_4392_9ad6_8dcd_51fa_dcdc,
+        kind: Operational,
+        category: Build,
+        title: "The clock's status was set",
         explanation: "The time service's steerer told the kernel the clock's \
                       status, as the synchronising process decided it: \
                       synchronised -- with a leap second to insert or delete \
@@ -57,10 +60,12 @@ messages! {
 
     /// The steerer raised the clock to the time saved before the machine
     /// last stopped.
-    CLOCK_RAISED = Message {
-        id: 0x8e2f_a890_f82d_4b31_9ae2_500a_c319_ea8f,
-        name: "clock-raised",
-        subject: "The clock was raised to the time saved or vouched for",
+    CLOCK_RAISED = {
+        id: "clock-raised",
+        message_id: 0x8e2f_a890_f82d_4b31_9ae2_500a_c319_ea8f,
+        kind: Operational,
+        category: Build,
+        title: "The clock was raised to the time saved or vouched for",
         explanation: "The clock was behind the time the time service saved \
                       while it ran last (systemd-timesyncd's clock file), or \
                       behind the latest time the machine vouches for, kept in \
@@ -75,10 +80,12 @@ messages! {
 
     /// The steerer refused a step: the clock was set already, or the step
     /// lands outside the image's dates.
-    CLOCK_STEP_REFUSED = Message {
-        id: 0xfe34_73f1_7814_4655_a98e_e89d_dc38_d1ff,
-        name: "clock-step-refused",
-        subject: "A step of the clock was refused",
+    CLOCK_STEP_REFUSED = {
+        id: "clock-step-refused",
+        message_id: 0xfe34_73f1_7814_4655_a98e_e89d_dc38_d1ff,
+        kind: Operational,
+        category: Security,
+        title: "A step of the clock was refused",
         explanation: "The steerer refused to step the clock, and says why: \
                       the clock was set since the machine booted, and is slewed \
                       from then on, never stepped; or the step would land \
@@ -96,10 +103,12 @@ messages! {
     };
 
     /// The steerer refused another change of the clock than a step.
-    CLOCK_CHANGE_REFUSED = Message {
-        id: 0x8593_9d64_997b_4c02_bb7c_7f5c_6e6a_f1f8,
-        name: "clock-change-refused",
-        subject: "A change of the clock was refused",
+    CLOCK_CHANGE_REFUSED = {
+        id: "clock-change-refused",
+        message_id: 0x8593_9d64_997b_4c02_bb7c_7f5c_6e6a_f1f8,
+        kind: Operational,
+        category: Security,
+        title: "A change of the clock was refused",
         explanation: "The steerer refused a change of the clock other than a \
                       step -- a frequency correction, an error estimate, a \
                       status, a raise to the time saved -- as outside its \
@@ -113,10 +122,12 @@ messages! {
     };
 
     /// A request to the steerer could not be read or its reply sent.
-    STEERING_REQUEST_FAILED = Message {
-        id: 0xb644_9f08_fa1a_4d86_8968_6ebc_10c2_2030,
-        name: "steering-request-failed",
-        subject: "A request to the steerer could not be read or answered",
+    STEERING_REQUEST_FAILED = {
+        id: "steering-request-failed",
+        message_id: 0xb644_9f08_fa1a_4d86_8968_6ebc_10c2_2030,
+        kind: Operational,
+        category: Reliability,
+        title: "A request to the steerer could not be read or answered",
         explanation: "The steerer could not read a request on a connection \
                       from the synchronising process, read one that is no \
                       request, or could not send its reply, and let the \
@@ -131,10 +142,12 @@ messages! {
 
     /// A connection to the steerer from another than its socket's owner
     /// was closed unanswered.
-    STEERING_PEER_REFUSED = Message {
-        id: 0x7861_a699_ef37_482c_9f5f_7d1b_4a0a_3c6a,
-        name: "steering-peer-refused",
-        subject: "A connection to the steerer from another user was refused",
+    STEERING_PEER_REFUSED = {
+        id: "steering-peer-refused",
+        message_id: 0x7861_a699_ef37_482c_9f5f_7d1b_4a0a_3c6a,
+        kind: Operational,
+        category: Security,
+        title: "A connection to the steerer from another user was refused",
         explanation: "A process of another user than the one systemd gave \
                       the steerer's socket to -- the synchronising process's \
                       account -- connected to it, and was closed unanswered: \
@@ -147,10 +160,12 @@ messages! {
 
     /// A change of the clock was sent to the steerer and no answer came:
     /// it may have been made.
-    STEERER_UNANSWERED = Message {
-        id: 0xb2b3_cbad_9143_45d2_9d37_db3b_e087_c339,
-        name: "steerer-unanswered",
-        subject: "The steerer did not answer a change of the clock",
+    STEERER_UNANSWERED = {
+        id: "steerer-unanswered",
+        message_id: 0xb2b3_cbad_9143_45d2_9d37_db3b_e087_c339,
+        kind: Operational,
+        category: Reliability,
+        title: "The steerer did not answer a change of the clock",
         explanation: "The synchronising process sent the steerer a change of \
                       the clock and heard no answer, so that the change may \
                       have been made. The process treats it as made for all \
@@ -163,10 +178,12 @@ messages! {
 
     /// A change of the clock could not be asked of the steerer: it was not
     /// made.
-    STEERER_NOT_ASKED = Message {
-        id: 0x18bd_4ecf_86cd_4bc8_8658_e872_0b16_8606,
-        name: "steerer-not-asked",
-        subject: "A change of the clock could not be asked of the steerer",
+    STEERER_NOT_ASKED = {
+        id: "steerer-not-asked",
+        message_id: 0x18bd_4ecf_86cd_4bc8_8658_e872_0b16_8606,
+        kind: Operational,
+        category: Reliability,
+        title: "A change of the clock could not be asked of the steerer",
         explanation: "The synchronising process could not ask the steerer \
                       for a change of the clock -- the steerer's socket is \
                       not there, or it closed a new connection before the \
@@ -181,10 +198,12 @@ messages! {
     };
 
     /// The time service's configuration could not be read.
-    TIME_CONFIGURATION_UNREADABLE = Message {
-        id: 0x16e6_b9e5_4abb_4028_abdf_d022_4859_7fc4,
-        name: "time-configuration-unreadable",
-        subject: "The time service's configuration could not be read",
+    TIME_CONFIGURATION_UNREADABLE = {
+        id: "time-configuration-unreadable",
+        message_id: 0x16e6_b9e5_4abb_4028_abdf_d022_4859_7fc4,
+        kind: Operational,
+        category: Reliability,
+        title: "The time service's configuration could not be read",
         explanation: "The time service could not read its configuration, \
                       /etc/atomos/time.yaml, or the Public Suffix List its \
                       servers' operators are told by, or found one of them \
@@ -199,10 +218,12 @@ messages! {
     };
 
     /// `atomos-time check` read the configuration as the service reads it.
-    TIME_CONFIGURATION_CHECKED = Message {
-        id: 0xf886_a158_2cbc_4994_92a7_55bc_ce06_ad00,
-        name: "time-configuration-checked",
-        subject: "The time service's configuration was checked",
+    TIME_CONFIGURATION_CHECKED = {
+        id: "time-configuration-checked",
+        message_id: 0xf886_a158_2cbc_4994_92a7_55bc_ce06_ad00,
+        kind: Information,
+        category: Build,
+        title: "The time service's configuration was checked",
         explanation: "`atomos-time check` read the configuration as the \
                       service reads it, and found it readable. The entry says \
                       its servers, of how many operators, the quorum of them \
@@ -213,10 +234,12 @@ messages! {
     };
 
     /// A role of the time service could not start.
-    TIME_SERVICE_NOT_STARTED = Message {
-        id: 0x08e1_fdcb_36cb_4d46_af7b_5396_1c99_42ca,
-        name: "time-service-not-started",
-        subject: "A part of the time service could not start",
+    TIME_SERVICE_NOT_STARTED = {
+        id: "time-service-not-started",
+        message_id: 0x08e1_fdcb_36cb_4d46_af7b_5396_1c99_42ca,
+        kind: Operational,
+        category: Reliability,
+        title: "A part of the time service could not start",
         explanation: "A process of the time service could not begin its \
                       work, and its unit failed: the steerer without the \
                       socket systemd hands it, or its owner; the synchronising \
@@ -231,10 +254,12 @@ messages! {
     };
 
     /// A role of the time service ended on a failure.
-    TIME_SERVICE_ENDED = Message {
-        id: 0x3a55_066c_8ed5_4557_98eb_3363_8f17_f3fa,
-        name: "time-service-ended",
-        subject: "A part of the time service ended on a failure",
+    TIME_SERVICE_ENDED = {
+        id: "time-service-ended",
+        message_id: 0x3a55_066c_8ed5_4557_98eb_3363_8f17_f3fa,
+        kind: Operational,
+        category: Reliability,
+        title: "A part of the time service ended on a failure",
         explanation: "The steerer could take no connection on its socket any \
                       more, or one of the server's sockets failed, and the \
                       process ended with a failure. The entry says which \
@@ -249,10 +274,12 @@ messages! {
     };
 
     /// The synchronising process began keeping the clock.
-    TIME_SYNCHRONISATION_STARTED = Message {
-        id: 0xb27d_e748_0b21_4a12_b21e_7149_b946_a96b,
-        name: "time-synchronisation-started",
-        subject: "The clock is kept from its servers",
+    TIME_SYNCHRONISATION_STARTED = {
+        id: "time-synchronisation-started",
+        message_id: 0xb27d_e748_0b21_4a12_b21e_7149_b946_a96b,
+        kind: Information,
+        category: Build,
+        title: "The clock is kept from its servers",
         explanation: "The synchronising process started: it keeps the clock \
                       from the servers its configuration names, and from the \
                       hypervisor's clock where it says so. The entry says how \
@@ -263,10 +290,12 @@ messages! {
     };
 
     /// The clock was found set before the synchronising process started.
-    CLOCK_FOUND_SET = Message {
-        id: 0x43da_4663_cf51_48e0_9cff_5545_590a_db19,
-        name: "clock-found-set",
-        subject: "The clock was set before the time service started",
+    CLOCK_FOUND_SET = {
+        id: "clock-found-set",
+        message_id: 0x43da_4663_cf51_48e0_9cff_5545_590a_db19,
+        kind: Information,
+        category: Build,
+        title: "The clock was set before the time service started",
         explanation: "The synchronising process found the clock set as it \
                       started -- by the kernel's mark, or by the marker an \
                       earlier process of this boot left -- so that it slews \
@@ -276,10 +305,12 @@ messages! {
     };
 
     /// Keys were agreed with a time server over NTS.
-    NTS_KEYS_AGREED = Message {
-        id: 0x0212_82d7_4ac3_4177_a0c2_6f63_f1ff_1186,
-        name: "nts-keys-agreed",
-        subject: "Keys were agreed with a time server",
+    NTS_KEYS_AGREED = {
+        id: "nts-keys-agreed",
+        message_id: 0x0212_82d7_4ac3_4177_a0c2_6f63_f1ff_1186,
+        kind: Operational,
+        category: Security,
+        title: "Keys were agreed with a time server",
         explanation: "The synchronising process agreed keys with a time \
                       server by NTS's key exchange (RFC 8915) and asks it the \
                       time from now on. ATOMOS_TIME_SERVER names the server; \
@@ -290,10 +321,12 @@ messages! {
     };
 
     /// No keys could be agreed with a time server.
-    NTS_KEYS_NOT_AGREED = Message {
-        id: 0xea6f_1eae_b5bf_43fa_8490_e106_af6a_6fa4,
-        name: "nts-keys-not-agreed",
-        subject: "No keys could be agreed with a time server",
+    NTS_KEYS_NOT_AGREED = {
+        id: "nts-keys-not-agreed",
+        message_id: 0xea6f_1eae_b5bf_43fa_8490_e106_af6a_6fa4,
+        kind: Operational,
+        category: Security,
+        title: "No keys could be agreed with a time server",
         explanation: "The synchronising process could not agree keys with a \
                       time server: its name did not resolve, no address \
                       answered, or the key exchange failed -- its certificate \
@@ -313,10 +346,12 @@ messages! {
 
     /// Keys are agreed with a time server again, its certificate judged by
     /// the clock set since.
-    NTS_KEYS_AGREED_AGAIN = Message {
-        id: 0x2b48_ad8e_272b_4f25_9ebc_4932_76fb_bdbb,
-        name: "nts-keys-agreed-again",
-        subject: "Keys are agreed with a time server again",
+    NTS_KEYS_AGREED_AGAIN = {
+        id: "nts-keys-agreed-again",
+        message_id: 0x2b48_ad8e_272b_4f25_9ebc_4932_76fb_bdbb,
+        kind: Operational,
+        category: Security,
+        title: "Keys are agreed with a time server again",
         explanation: "The clock was set after keys were agreed with a time \
                       server while it was not, so that its certificate was \
                       judged by the image's dates alone: they are agreed \
@@ -327,10 +362,12 @@ messages! {
     };
 
     /// A time server's certificate was judged while the clock is not set.
-    SERVER_CERTIFICATE_PROVISIONAL = Message {
-        id: 0x9304_20a1_0aaf_49de_842d_aed6_3315_4b36,
-        name: "server-certificate-provisional",
-        subject: "A time server's certificate was judged before the clock is set",
+    SERVER_CERTIFICATE_PROVISIONAL = {
+        id: "server-certificate-provisional",
+        message_id: 0x9304_20a1_0aaf_49de_842d_aed6_3315_4b36,
+        kind: Operational,
+        category: Security,
+        title: "A time server's certificate was judged before the clock is set",
         explanation: "Keys were agreed with a time server while the clock is \
                       not set, so that its certificate could be judged only by \
                       the image's dates: its time is counted only where it \
@@ -344,10 +381,12 @@ messages! {
 
     /// A time server's certificate ended before the clock as it reads, and
     /// was taken while the clock is not set.
-    SERVER_CERTIFICATE_LAPSED = Message {
-        id: 0xd2b3_5e85_1d78_435c_b45d_6201_cac5_c9c4,
-        name: "server-certificate-lapsed",
-        subject: "A time server's certificate ended before the clock's time",
+    SERVER_CERTIFICATE_LAPSED = {
+        id: "server-certificate-lapsed",
+        message_id: 0xd2b3_5e85_1d78_435c_b45d_6201_cac5_c9c4,
+        kind: Operational,
+        category: Security,
+        title: "A time server's certificate ended before the clock's time",
         explanation: "A time server's certificate ended after the image's \
                       date and before the clock as it reads. Taken while the \
                       clock is not set -- the clock may be ahead -- its time is \
@@ -363,10 +402,12 @@ messages! {
     };
 
     /// A time server refused this client.
-    TIME_SERVER_REFUSED_CLIENT = Message {
-        id: 0xec3e_00c3_672a_452d_b005_bbc0_d596_d06d,
-        name: "time-server-refused-client",
-        subject: "A time server refused this machine",
+    TIME_SERVER_REFUSED_CLIENT = {
+        id: "time-server-refused-client",
+        message_id: 0xec3e_00c3_672a_452d_b005_bbc0_d596_d06d,
+        kind: Operational,
+        category: Reliability,
+        title: "A time server refused this machine",
         explanation: "A time server answered this machine with an \
                       authenticated refusal (a kiss-o'-death, RFC 5905 section \
                       7.4): it is left alone for an hour, and asked for keys \
@@ -377,10 +418,12 @@ messages! {
     };
 
     /// A time server follows this machine: a timing loop.
-    TIME_SERVER_LOOP = Message {
-        id: 0x88a4_c80a_5397_420b_b3d9_b68b_88bb_c0b1,
-        name: "time-server-loop",
-        subject: "A time server takes its time from this machine",
+    TIME_SERVER_LOOP = {
+        id: "time-server-loop",
+        message_id: 0x88a4_c80a_5397_420b_b3d9_b68b_88bb_c0b1,
+        kind: Operational,
+        category: Reliability,
+        title: "A time server takes its time from this machine",
         explanation: "A time server's answer says it follows this machine's \
                       clock (RFC 5905 section 7.3, a timing loop): its time is \
                       not taken while that lasts. It is said once as it \
@@ -392,10 +435,12 @@ messages! {
 
     /// A time server's answer, sealed and answering the request out, was
     /// not taken.
-    TIME_ANSWER_NOT_TAKEN = Message {
-        id: 0xacee_bab2_67cd_45b7_9243_1552_cf83_666d,
-        name: "time-answer-not-taken",
-        subject: "A time server's answer was not taken",
+    TIME_ANSWER_NOT_TAKEN = {
+        id: "time-answer-not-taken",
+        message_id: 0xacee_bab2_67cd_45b7_9243_1552_cf83_666d,
+        kind: Operational,
+        category: Reliability,
+        title: "A time server's answer was not taken",
         explanation: "A time server answered this machine's request, sealed \
                       under the session's key, with no time to take: a \
                       transmit timestamp of nought, which RFC 5905 appendix \
@@ -411,10 +456,12 @@ messages! {
     };
 
     /// No request could be made of a time server: its session was given up.
-    TIME_REQUEST_FAILED = Message {
-        id: 0x4c8b_aa55_c926_4f93_b21d_33f7_048d_5424,
-        name: "time-request-failed",
-        subject: "No request could be made of a time server",
+    TIME_REQUEST_FAILED = {
+        id: "time-request-failed",
+        message_id: 0x4c8b_aa55_c926_4f93_b21d_33f7_048d_5424,
+        kind: Operational,
+        category: Reliability,
+        title: "No request could be made of a time server",
         explanation: "The synchronising process could not seal a request to \
                       a time server, or draw its randomness, and gave the \
                       session up: keys are agreed with the server anew, as \
@@ -427,10 +474,12 @@ messages! {
     };
 
     /// The servers' sockets could not be waited on.
-    TIME_SOCKETS_UNPOLLED = Message {
-        id: 0x867f_06c5_53c2_4a76_b200_f27c_6a6d_9fd5,
-        name: "time-sockets-unpolled",
-        subject: "The time servers' sockets could not be waited on",
+    TIME_SOCKETS_UNPOLLED = {
+        id: "time-sockets-unpolled",
+        message_id: 0x867f_06c5_53c2_4a76_b200_f27c_6a6d_9fd5,
+        kind: Operational,
+        category: Reliability,
+        title: "The time servers' sockets could not be waited on",
         explanation: "The synchronising process could not wait on its \
                       servers' sockets (poll(2)): the kernel had no memory for \
                       it. The next round waits again.",
@@ -440,10 +489,12 @@ messages! {
     };
 
     /// The hypervisor's clock is not there or could not be read.
-    HYPERVISOR_CLOCK_UNREAD = Message {
-        id: 0x854a_f625_0b28_4a45_a327_5c6a_3cf3_6da3,
-        name: "hypervisor-clock-unread",
-        subject: "The hypervisor's clock could not be read",
+    HYPERVISOR_CLOCK_UNREAD = {
+        id: "hypervisor-clock-unread",
+        message_id: 0x854a_f625_0b28_4a45_a327_5c6a_3cf3_6da3,
+        kind: Operational,
+        category: Reliability,
+        title: "The hypervisor's clock could not be read",
         explanation: "The configuration says this machine reads its \
                       hypervisor's clock (the PTP device KVM offers), and it \
                       was not there once udev had ten seconds to name it, or it \
@@ -457,10 +508,12 @@ messages! {
     };
 
     /// The hypervisor's clock is awaited: the kernel has not named it yet.
-    HYPERVISOR_CLOCK_AWAITED = Message {
-        id: 0x5c4d_cf05_9cb6_49c6_a06d_35ef_70c6_40d1,
-        name: "hypervisor-clock-awaited",
-        subject: "The hypervisor's clock is awaited",
+    HYPERVISOR_CLOCK_AWAITED = {
+        id: "hypervisor-clock-awaited",
+        message_id: 0x5c4d_cf05_9cb6_49c6_a06d_35ef_70c6_40d1,
+        kind: Information,
+        category: Build,
+        title: "The hypervisor's clock is awaited",
         explanation: "On a virtual machine the time service reads the \
                       hypervisor's clock (KVM's PTP clock) once the kernel and \
                       udev name it. It is not named yet, for the reason the \
@@ -473,10 +526,12 @@ messages! {
     };
 
     /// A server's last request had no answer taken: it is asked again.
-    SERVER_SILENT = Message {
-        id: 0xb488_eaed_f9b5_438b_952e_e958_f5a6_59ac,
-        name: "time-server-silent",
-        subject: "A time server's last request had no answer",
+    SERVER_SILENT = {
+        id: "time-server-silent",
+        message_id: 0xb488_eaed_f9b5_438b_952e_e958_f5a6_59ac,
+        kind: Operational,
+        category: Reliability,
+        title: "A time server's last request had no answer",
         explanation: "The time service asked the server the entry names and \
                       took no answer of its to the last request by the time the \
                       next was due: lost on its way either way, too late, or \
@@ -490,10 +545,12 @@ messages! {
     };
 
     /// The status record or a marker beside it could not be written.
-    TIME_STATUS_UNWRITTEN = Message {
-        id: 0x0ae5_1997_92b6_436d_b29d_b063_c434_95bc,
-        name: "time-status-unwritten",
-        subject: "The time service's status could not be written",
+    TIME_STATUS_UNWRITTEN = {
+        id: "time-status-unwritten",
+        message_id: 0x0ae5_1997_92b6_436d_b29d_b063_c434_95bc,
+        kind: Operational,
+        category: Reliability,
+        title: "The time service's status could not be written",
         explanation: "The synchronising process could not write its status \
                       record, /run/atomos-time/status, or make or remove a \
                       marker beside it that the waiters for the clock are \
@@ -506,10 +563,12 @@ messages! {
     };
 
     /// The status record could not be read.
-    TIME_STATUS_UNREADABLE = Message {
-        id: 0x1f33_8b30_31be_4e97_b37d_a360_d445_bdf0,
-        name: "time-status-unreadable",
-        subject: "The time service's status could not be read",
+    TIME_STATUS_UNREADABLE = {
+        id: "time-status-unreadable",
+        message_id: 0x1f33_8b30_31be_4e97_b37d_a360_d445_bdf0,
+        kind: Operational,
+        category: Reliability,
+        title: "The time service's status could not be read",
         explanation: "The status record the synchronising process writes, \
                       /run/atomos-time/status, could not be read or is no \
                       record: `atomos-time status` says so at the error level; \
@@ -524,10 +583,12 @@ messages! {
 
     /// The steerer's floor as it starts: the image's date, or the latest
     /// time the machine vouches for, read from the TPM.
-    CLOCK_FLOOR_HELD = Message {
-        id: 0x8c4e_404b_044b_4271_ae63_8cf6_5d74_cc84,
-        name: "clock-floor-held",
-        subject: "The clock's floor was taken",
+    CLOCK_FLOOR_HELD = {
+        id: "clock-floor-held",
+        message_id: 0x8c4e_404b_044b_4271_ae63_8cf6_5d74_cc84,
+        kind: Information,
+        category: Build,
+        title: "The clock's floor was taken",
         explanation: "The time service's steerer started and took the floor \
                       no step or raise of the clock lands below this boot: \
                       the image's date, or the latest time the machine \
@@ -546,10 +607,12 @@ messages! {
 
     /// The steerer kept the time in the TPM as the latest the machine
     /// vouches for.
-    TIME_VOUCHED = Message {
-        id: 0x08da_f42f_a2d5_428f_924e_80ae_d644_95e7,
-        name: "time-vouched",
-        subject: "The time was kept as the latest the machine vouches for",
+    TIME_VOUCHED = {
+        id: "time-vouched",
+        message_id: 0x08da_f42f_a2d5_428f_924e_80ae_d644_95e7,
+        kind: Information,
+        category: Build,
+        title: "The time was kept as the latest the machine vouches for",
         explanation: "The clock is set by servers that met the quorum, the \
                       kernel marks it synchronised and it stayed so an hour \
                       without a break, and the steerer wrote the time it \
@@ -562,10 +625,12 @@ messages! {
 
     /// The latest time the machine vouches for could not be read, was not
     /// taken, was refused, or could not be kept.
-    VOUCHED_TIME_FAILED = Message {
-        id: 0xee7a_cd85_f822_4fab_9907_4496_f560_69f1,
-        name: "vouched-time-failed",
-        subject: "The latest time the machine vouches for could not be read or kept",
+    VOUCHED_TIME_FAILED = {
+        id: "vouched-time-failed",
+        message_id: 0xee7a_cd85_f822_4fab_9907_4496_f560_69f1,
+        kind: Operational,
+        category: Reliability,
+        title: "The latest time the machine vouches for could not be read or kept",
         explanation: "The time service's steerer could not read the TPM's \
                       record of the latest time the machine vouches for as it \
                       started -- no TPM answered, the record is missing or \
@@ -587,10 +652,12 @@ messages! {
     };
 
     /// Root forgot the latest time the machine vouches for.
-    VOUCHED_TIME_FORGOTTEN = Message {
-        id: 0xaf74_bca9_4f69_49cc_bee5_893f_7828_03c0,
-        name: "vouched-time-forgotten",
-        subject: "The latest time the machine vouches for was forgotten",
+    VOUCHED_TIME_FORGOTTEN = {
+        id: "vouched-time-forgotten",
+        message_id: 0xaf74_bca9_4f69_49cc_bee5_893f_7828_03c0,
+        kind: Operational,
+        category: Reliability,
+        title: "The latest time the machine vouches for was forgotten",
         explanation: "`atomos-time vouched forget` wrote nought into the \
                       TPM's record of the latest time the machine vouches \
                       for: from the next boot on the image's date alone \
@@ -604,10 +671,12 @@ messages! {
     };
 
     /// The time the clock was saved at could not be read or saved.
-    SAVED_TIME_FAILED = Message {
-        id: 0xdbd1_5d80_3ab2_4000_9636_40c1_6fe1_d9a3,
-        name: "saved-time-failed",
-        subject: "The time saved for the next boot could not be read or saved",
+    SAVED_TIME_FAILED = {
+        id: "saved-time-failed",
+        message_id: 0xdbd1_5d80_3ab2_4000_9636_40c1_6fe1_d9a3,
+        kind: Operational,
+        category: Reliability,
+        title: "The time saved for the next boot could not be read or saved",
         explanation: "The time service could not read the time it saved \
                       while it ran last (systemd-timesyncd's clock file), so \
                       that the clock is not raised to it, or could not save \
@@ -620,10 +689,12 @@ messages! {
     };
 
     /// `atomos-time wait` found the clock synchronised.
-    CLOCK_SYNCHRONISED = Message {
-        id: 0x1100_841e_c1ab_4ed8_9736_4bf6_3d96_401e,
-        name: "clock-synchronised",
-        subject: "The clock is synchronised",
+    CLOCK_SYNCHRONISED = {
+        id: "clock-synchronised",
+        message_id: 0x1100_841e_c1ab_4ed8_9736_4bf6_3d96_401e,
+        kind: Information,
+        category: Build,
+        title: "The clock is synchronised",
         explanation: "`atomos-time wait` found the clock synchronised, by the \
                       kernel's mark and a maximum error within a second, which \
                       the entry says: what waits for the time \
@@ -633,10 +704,12 @@ messages! {
     };
 
     /// `atomos-time wait` ended without the clock synchronised.
-    CLOCK_NOT_SYNCHRONISED = Message {
-        id: 0x2d51_8e51_4d92_441a_93b0_cc21_3e9c_f7c2,
-        name: "clock-not-synchronised",
-        subject: "The clock is not synchronised yet",
+    CLOCK_NOT_SYNCHRONISED = {
+        id: "clock-not-synchronised",
+        message_id: 0x2d51_8e51_4d92_441a_93b0_cc21_3e9c_f7c2,
+        kind: Operational,
+        category: Reliability,
+        title: "The clock is not synchronised yet",
         explanation: "`atomos-time wait` ended without the clock \
                       synchronised: its time was up before the servers' quorum \
                       agreed, or nothing this machine reaches can set the \
@@ -648,10 +721,12 @@ messages! {
     };
 
     /// The kernel would not say how the clock stands.
-    CLOCK_STATE_UNREADABLE = Message {
-        id: 0xa550_a859_37d4_4ec0_ac0d_426f_1180_3068,
-        name: "clock-state-unreadable",
-        subject: "The kernel would not say how the clock stands",
+    CLOCK_STATE_UNREADABLE = {
+        id: "clock-state-unreadable",
+        message_id: 0xa550_a859_37d4_4ec0_ac0d_426f_1180_3068,
+        kind: Operational,
+        category: Reliability,
+        title: "The kernel would not say how the clock stands",
         explanation: "The kernel refused to say whether the clock is \
                       synchronised, or the time (adjtimex(2), \
                       clock_gettime(2)), and the run that asked ended with a \
@@ -664,10 +739,12 @@ messages! {
     };
 
     /// The clock's changes could not be watched.
-    CLOCK_CHANGES_UNWATCHED = Message {
-        id: 0x5db0_a645_ead4_4a9a_875a_b70b_b2d0_749d,
-        name: "clock-changes-unwatched",
-        subject: "The clock's changes could not be waited for",
+    CLOCK_CHANGES_UNWATCHED = {
+        id: "clock-changes-unwatched",
+        message_id: 0x5db0_a645_ead4_4a9a_875a_b70b_b2d0_749d,
+        kind: Operational,
+        category: Reliability,
+        title: "The clock's changes could not be waited for",
         explanation: "`atomos-time wait` could not watch the time service's \
                       runtime directory or the clock for a change, and ended \
                       with a failure rather than poll.",
@@ -676,10 +753,12 @@ messages! {
     };
 
     /// The journal's retention removed a file past its days.
-    JOURNAL_FILE_REMOVED = Message {
-        id: 0x8df5_c043_400e_43ca_a21a_a564_ad6b_2cd0,
-        name: "journal-file-removed",
-        subject: "A file of the journal past its days was removed",
+    JOURNAL_FILE_REMOVED = {
+        id: "journal-file-removed",
+        message_id: 0x8df5_c043_400e_43ca_a21a_a564_ad6b_2cd0,
+        kind: Operational,
+        category: Reliability,
+        title: "A file of the journal past its days was removed",
         explanation: "The journal's retention removed an archived file of the \
                       journal whose newest entry was written longer ago than \
                       the security evidence is kept (retention.security_evidence), \
@@ -693,10 +772,12 @@ messages! {
     };
 
     /// A file of the journal past its days could not be removed.
-    JOURNAL_FILE_NOT_REMOVED = Message {
-        id: 0x3500_0ad2_0da4_45ba_ac6f_9fb7_c6af_18f7,
-        name: "journal-file-not-removed",
-        subject: "A file of the journal past its days could not be removed",
+    JOURNAL_FILE_NOT_REMOVED = {
+        id: "journal-file-not-removed",
+        message_id: 0x3500_0ad2_0da4_45ba_ac6f_9fb7_c6af_18f7,
+        kind: Operational,
+        category: Reliability,
+        title: "A file of the journal past its days could not be removed",
         explanation: "The journal's retention found an archived file past \
                       its days and could not remove it; the run fails. The \
                       entry names the file and why.",
@@ -706,10 +787,12 @@ messages! {
     };
 
     /// Files of the journal past their days by their stamps are kept.
-    JOURNAL_FILES_HELD = Message {
-        id: 0x58aa_b82b_5549_4c90_9657_7a3a_c492_94fb,
-        name: "journal-files-held",
-        subject: "Files of the journal past their days are kept",
+    JOURNAL_FILES_HELD = {
+        id: "journal-files-held",
+        message_id: 0x58aa_b82b_5549_4c90_9657_7a3a_c492_94fb,
+        kind: Operational,
+        category: Reliability,
+        title: "Files of the journal past their days are kept",
         explanation: "Files of the journal whose stamps say they are older \
                       than the security evidence is kept were not removed, as \
                       nothing dates them yet by the clock as set: the clock is \
@@ -726,10 +809,12 @@ messages! {
     };
 
     /// The journal's retention kept the journal for its days: its verdict.
-    JOURNAL_KEPT = Message {
-        id: 0x7bfb_c52f_7c00_4572_8e47_2dee_6be1_d031,
-        name: "journal-kept",
-        subject: "The journal is kept for its days",
+    JOURNAL_KEPT = {
+        id: "journal-kept",
+        message_id: 0x7bfb_c52f_7c00_4572_8e47_2dee_6be1_d031,
+        kind: Information,
+        category: Build,
+        title: "The journal is kept for its days",
         explanation: "The journal's retention read every directory the \
                       journal must be in and every file of it, judged them by \
                       the clock as the time service set it (decision 0295), \
@@ -745,10 +830,12 @@ messages! {
     };
 
     /// The journal's retention removes nothing in this run.
-    JOURNAL_RETENTION_DEFERRED = Message {
-        id: 0x3a56_f0e2_ca3a_4a6a_864c_8449_4d06_0798,
-        name: "journal-retention-deferred",
-        subject: "The journal is not judged by the clock in this run",
+    JOURNAL_RETENTION_DEFERRED = {
+        id: "journal-retention-deferred",
+        message_id: 0x3a56_f0e2_ca3a_4a6a_864c_8449_4d06_0798,
+        kind: Information,
+        category: Build,
+        title: "The journal is not judged by the clock in this run",
         explanation: "The journal's retention judged no file, or no more \
                       files, in this run: the clock is not set yet, or it was \
                       stepped since the run read it, which the entry says by \
@@ -759,10 +846,12 @@ messages! {
     };
 
     /// How the clock of the boot that writes the journal was set.
-    RUNNING_BOOT_CLOCK_SET = Message {
-        id: 0x1a84_c795_cfad_4a5e_97e6_6e77_4c4a_1ca0,
-        name: "running-boot-clock-set",
-        subject: "The running boot's clock was set by the time service",
+    RUNNING_BOOT_CLOCK_SET = {
+        id: "running-boot-clock-set",
+        message_id: 0x1a84_c795_cfad_4a5e_97e6_6e77_4c4a_1ca0,
+        kind: Information,
+        category: Build,
+        title: "The running boot's clock was set by the time service",
         explanation: "The journal's retention found the time service's \
                       record that set the clock of the boot that writes the \
                       journal: a step, or the clock found right and said \
@@ -775,10 +864,12 @@ messages! {
 
     /// The clock of the boot that writes the journal is not recorded set,
     /// or the boot could not be named.
-    RUNNING_BOOT_UNDATED = Message {
-        id: 0xdb95_1272_26c8_4696_a0d5_fe63_a9a4_b95b,
-        name: "running-boot-undated",
-        subject: "The running boot's clock is not recorded set",
+    RUNNING_BOOT_UNDATED = {
+        id: "running-boot-undated",
+        message_id: 0xdb95_1272_26c8_4696_a0d5_fe63_a9a4_b95b,
+        kind: Operational,
+        category: Reliability,
+        title: "The running boot's clock is not recorded set",
         explanation: "The journal's retention found no record of the time \
                       service that set the clock of the boot that writes the \
                       journal, at the notice level: its files wait for it. Or, \
@@ -793,10 +884,12 @@ messages! {
     };
 
     /// A file or directory of the journal could not be read.
-    JOURNAL_UNREAD = Message {
-        id: 0x4da7_dc41_821e_411f_bc4c_825c_836e_7aec,
-        name: "journal-unread",
-        subject: "A part of the journal could not be read",
+    JOURNAL_UNREAD = {
+        id: "journal-unread",
+        message_id: 0x4da7_dc41_821e_411f_bc4c_825c_836e_7aec,
+        kind: Operational,
+        category: Reliability,
+        title: "A part of the journal could not be read",
         explanation: "The journal's retention could not list a directory of \
                       the journal, could not read a file of it, or did not \
                       find this machine's journal where it must be. A file \
@@ -811,10 +904,12 @@ messages! {
     };
 
     /// The machine's ID could not be read, which names its journal.
-    MACHINE_ID_UNREADABLE = Message {
-        id: 0xc191_de43_4561_47b8_b14b_2ce5_4f65_3987,
-        name: "machine-id-unreadable",
-        subject: "The machine's ID could not be read",
+    MACHINE_ID_UNREADABLE = {
+        id: "machine-id-unreadable",
+        message_id: 0xc191_de43_4561_47b8_b14b_2ce5_4f65_3987,
+        kind: Operational,
+        category: Reliability,
+        title: "The machine's ID could not be read",
         explanation: "The journal's retention could not read /etc/machine-id, \
                       which names the directory of this machine's journal, and \
                       judged nothing.",
@@ -824,10 +919,12 @@ messages! {
     };
 
     /// The NTS and NTP server began serving.
-    TIME_SERVING_STARTED = Message {
-        id: 0x3be0_9c6e_8b5c_47b1_a2a0_ee99_1ad0_e241,
-        name: "time-serving-started",
-        subject: "The clock is served to the networks",
+    TIME_SERVING_STARTED = {
+        id: "time-serving-started",
+        message_id: 0x3be0_9c6e_8b5c_47b1_a2a0_ee99_1ad0_e241,
+        kind: Information,
+        category: Build,
+        title: "The clock is served to the networks",
         explanation: "The time service's server answers NTP, over NTS and \
                       plain, or agrees NTS keys, on the address the entry \
                       names; its last such entry says the record it answers \
@@ -840,10 +937,12 @@ messages! {
     };
 
     /// The server dropped a datagram that is no NTP request.
-    NTP_DATAGRAM_DROPPED = Message {
-        id: 0xd96c_bfab_88e0_4475_a44c_0887_61ae_89fd,
-        name: "ntp-datagram-dropped",
-        subject: "A datagram that is no NTP request was dropped",
+    NTP_DATAGRAM_DROPPED = {
+        id: "ntp-datagram-dropped",
+        message_id: 0xd96c_bfab_88e0_4475_a44c_0887_61ae_89fd,
+        kind: Operational,
+        category: Security,
+        title: "A datagram that is no NTP request was dropped",
         explanation: "The server received a datagram on NTP's port that is \
                       no request it answers, and dropped it unanswered. \
                       Said at most once a minute: ATOMOS_PASSED_OVER counts \
@@ -854,10 +953,12 @@ messages! {
 
     /// The server answered a request over NTS with the negative
     /// acknowledgement.
-    NTS_REQUEST_REFUSED = Message {
-        id: 0x7795_d04a_0188_4930_b953_b2f8_16f9_8d8b,
-        name: "nts-request-refused",
-        subject: "A request over NTS was refused",
+    NTS_REQUEST_REFUSED = {
+        id: "nts-request-refused",
+        message_id: 0x7795_d04a_0188_4930_b953_b2f8_16f9_8d8b,
+        kind: Operational,
+        category: Security,
+        title: "A request over NTS was refused",
         explanation: "The server answered a request over NTS with NTS's \
                       negative acknowledgement (NTSN, RFC 8915 section 5.7): \
                       its cookie does not open under the server's keys -- it \
@@ -872,10 +973,12 @@ messages! {
     };
 
     /// A key exchange came to no keys.
-    NTS_KEY_EXCHANGE_REFUSED = Message {
-        id: 0xad6e_ee15_cdbb_404c_8a1c_f6d3_b2e7_a929,
-        name: "nts-key-exchange-refused",
-        subject: "An NTS key exchange was refused or failed",
+    NTS_KEY_EXCHANGE_REFUSED = {
+        id: "nts-key-exchange-refused",
+        message_id: 0xad6e_ee15_cdbb_404c_8a1c_f6d3_b2e7_a929,
+        kind: Operational,
+        category: Security,
+        title: "An NTS key exchange was refused or failed",
         explanation: "A client's NTS key exchange with the server came to no \
                       keys: its TLS handshake failed, it asked no ntske/1, its \
                       request is none the server answers with keys, or it \
@@ -890,10 +993,12 @@ messages! {
 
     /// A key exchange was closed at once: the server was busy, or no
     /// thread could be made for it.
-    NTS_KEY_EXCHANGE_TURNED_AWAY = Message {
-        id: 0xbc1b_5671_db9a_4667_bec8_436d_4b57_1fa8,
-        name: "nts-key-exchange-turned-away",
-        subject: "An NTS key exchange was closed at once",
+    NTS_KEY_EXCHANGE_TURNED_AWAY = {
+        id: "nts-key-exchange-turned-away",
+        message_id: 0xbc1b_5671_db9a_4667_bec8_436d_4b57_1fa8,
+        kind: Operational,
+        category: Security,
+        title: "An NTS key exchange was closed at once",
         explanation: "The server closed a client's key exchange as it came: \
                       32 ran already, or 4 of the client's address, or no \
                       thread could be made for it. The entry names the client \
@@ -907,10 +1012,12 @@ messages! {
     };
 
     /// The server could not accept a key exchange's connection.
-    NTS_CONNECTION_NOT_ACCEPTED = Message {
-        id: 0x76b1_a065_b918_402a_b81d_fa10_5fa4_e180,
-        name: "nts-connection-not-accepted",
-        subject: "A connection for an NTS key exchange could not be accepted",
+    NTS_CONNECTION_NOT_ACCEPTED = {
+        id: "nts-connection-not-accepted",
+        message_id: 0x76b1_a065_b918_402a_b81d_fa10_5fa4_e180,
+        kind: Operational,
+        category: Reliability,
+        title: "A connection for an NTS key exchange could not be accepted",
         explanation: "The server could not accept a connection on its key \
                       exchange's socket. Where the process or the machine ran \
                       out of descriptors or memory, it waits a tenth of a \
@@ -924,10 +1031,12 @@ messages! {
     };
 
     /// The server could not send an answer.
-    NTP_ANSWER_UNSENT = Message {
-        id: 0x47fa_323b_7d78_43e3_97db_937b_adee_5f96,
-        name: "ntp-answer-unsent",
-        subject: "An answer to an NTP request could not be sent",
+    NTP_ANSWER_UNSENT = {
+        id: "ntp-answer-unsent",
+        message_id: 0x47fa_323b_7d78_43e3_97db_937b_adee_5f96,
+        kind: Operational,
+        category: Reliability,
+        title: "An answer to an NTP request could not be sent",
         explanation: "The server could not send its answer to a client's \
                       request, and the client asks again. The entry names the \
                       client and why. \
@@ -939,10 +1048,12 @@ messages! {
     };
 
     /// The cookies' keys were turned over.
-    NTS_COOKIE_KEYS_ROTATED = Message {
-        id: 0x70f1_ed1b_1c29_4590_9a4c_ac16_365c_e83a,
-        name: "nts-cookie-keys-rotated",
-        subject: "The keys NTS cookies are sealed under were turned over",
+    NTS_COOKIE_KEYS_ROTATED = {
+        id: "nts-cookie-keys-rotated",
+        message_id: 0x70f1_ed1b_1c29_4590_9a4c_ac16_365c_e83a,
+        kind: Operational,
+        category: Security,
+        title: "The keys NTS cookies are sealed under were turned over",
         explanation: "The server made a new key to seal its NTS cookies \
                       under, as it does every day, and forgot its oldest: a \
                       cookie sealed under the key forgotten is refused, and its \
@@ -954,10 +1065,12 @@ messages! {
     };
 
     /// The cookies' keys could not be turned over.
-    NTS_COOKIE_KEYS_NOT_ROTATED = Message {
-        id: 0xbb2a_d760_caab_45e3_b8d5_8fa8_3064_c6fb,
-        name: "nts-cookie-keys-not-rotated",
-        subject: "The keys NTS cookies are sealed under could not be turned over",
+    NTS_COOKIE_KEYS_NOT_ROTATED = {
+        id: "nts-cookie-keys-not-rotated",
+        message_id: 0xbb2a_d760_caab_45e3_b8d5_8fa8_3064_c6fb,
+        kind: Operational,
+        category: Security,
+        title: "The keys NTS cookies are sealed under could not be turned over",
         explanation: "The server could not make a new key to seal its NTS \
                       cookies under, and tries again in a minute; its cookies \
                       are sealed under the key before meanwhile. \
@@ -970,10 +1083,12 @@ messages! {
 
     /// The steerer could not be numbered from the machine's accounts, and
     /// the journal was not judged.
-    STEERER_ACCOUNT_UNREAD = Message {
-        id: 0xeb09_b997_a31f_481a_ba71_94ef_ecb7_9003,
-        name: "steerer-account-unread",
-        subject: "The steerer's account could not be read, and the journal was not judged",
+    STEERER_ACCOUNT_UNREAD = {
+        id: "steerer-account-unread",
+        message_id: 0xeb09_b997_a31f_481a_ba71_94ef_ecb7_9003,
+        kind: Operational,
+        category: Reliability,
+        title: "The steerer's account could not be read, and the journal was not judged",
         explanation: "The journal's retention dates the journal by the time \
                       service's steerer's records, which it knows by the \
                       number the machine's accounts (/etc/passwd) give the \
@@ -989,10 +1104,12 @@ messages! {
 
     /// The kernel's routes could not be read, and a made route asks no
     /// server again before its wait.
-    TIME_ROUTES_UNHEARD = Message {
-        id: 0xa564_f419_75f9_45db_b474_459b_9577_c2c1,
-        name: "time-routes-unheard",
-        subject: "The kernel's routes are heard no more, so servers wait their full waits",
+    TIME_ROUTES_UNHEARD = {
+        id: "time-routes-unheard",
+        message_id: 0xa564_f419_75f9_45db_b474_459b_9577_c2c1,
+        kind: Operational,
+        category: Reliability,
+        title: "The kernel's routes are heard no more, so servers wait their full waits",
         explanation: "The time service hears the routes the kernel makes, \
                       so that a server whose key exchange failed while the \
                       machine had no route is asked again as soon as one is \
@@ -1009,10 +1126,12 @@ messages! {
 
     /// A route was made, and the servers waiting after a failed key
     /// exchange are asked again without their waits.
-    TIME_SERVERS_ASKED_AGAIN = Message {
-        id: 0x608f_e72a_ce06_4943_9ea4_03df_edf6_2517,
-        name: "time-servers-asked-again",
-        subject: "A route was made, and the servers waiting are asked again at once",
+    TIME_SERVERS_ASKED_AGAIN = {
+        id: "time-servers-asked-again",
+        message_id: 0x608f_e72a_ce06_4943_9ea4_03df_edf6_2517,
+        kind: Information,
+        category: Build,
+        title: "A route was made, and the servers waiting are asked again at once",
         explanation: "The kernel made a route, and every time server whose \
                       key exchange had failed -- most often for want of the \
                       route -- is asked again without the rest of its wait, \
@@ -1023,10 +1142,12 @@ messages! {
 
     /// The clock ran ahead of the time since this boot's last trusted
     /// moment by more than steering moves it.
-    TIME_CLOCK_JUMPED = Message {
-        id: 0x8960_4eb0_297a_4b2e_a244_abd1_821c_2ccd,
-        name: "time-clock-jumped",
-        subject: "The clock jumped ahead in this boot",
+    TIME_CLOCK_JUMPED = {
+        id: "time-clock-jumped",
+        message_id: 0x8960_4eb0_297a_4b2e_a244_abd1_821c_2ccd,
+        kind: Operational,
+        category: Security,
+        title: "The clock jumped ahead in this boot",
         explanation: "The clock ran ahead of the time that passed since the time service \
                       last trusted it in this boot by more than its steering moves the \
                       clock: something set it ahead. Until the next boot nothing is \
@@ -1041,10 +1162,12 @@ messages! {
     };
 
     /// `atomos-time trusted` answered that no time is trusted.
-    TIME_NOT_TRUSTED = Message {
-        id: 0x7b56_c15a_5a52_45da_b4e9_396b_4a83_13ba,
-        name: "time-not-trusted",
-        subject: "No time is trusted",
+    TIME_NOT_TRUSTED = {
+        id: "time-not-trusted",
+        message_id: 0x7b56_c15a_5a52_45da_b4e9_396b_4a83_13ba,
+        kind: Operational,
+        category: Reliability,
+        title: "No time is trusted",
         explanation: "A program asked the time service for the trusted time -- the backup \
                       before it thins its backups or dates what it receives -- and none is \
                       trusted, as the entry says why: the clocks or the status record could \
@@ -1054,4 +1177,11 @@ messages! {
                  thins. Where it never does, read the time service's entries of this boot.",
         finding: None,
     };
+}
+
+/// The identifier of [`JOURNAL_KEPT`], which the configuration's claim of
+/// the journal's days reads the verdict's line by.
+#[must_use]
+pub fn journal_kept_id() -> &'static str {
+    JOURNAL_KEPT.id
 }

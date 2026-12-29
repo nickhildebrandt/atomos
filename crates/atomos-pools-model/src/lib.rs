@@ -147,6 +147,7 @@ pub mod configuration;
 mod creating;
 pub mod datasets;
 pub mod headroom;
+mod journal;
 mod labels;
 pub mod members;
 pub mod record;

@@ -56,7 +56,6 @@ use atomos_journal::Priority;
 use atomos_journal::message::calculator::{
     CALCULATOR_SEARCH_NOT_ANSWERED, CALCULATOR_SEARCH_NOT_ASKABLE,
 };
-use atomos_journal::message::desktop::APP_SEARCH_PROVIDER_NOT_SERVED;
 use atomos_shell_interface::search::{
     self, Activate, Answer as Answered, Call, Initial, Launch, Subsearch,
 };
@@ -237,9 +236,8 @@ pub fn registered(
 ) -> Option<gio::RegistrationId> {
     register(connection?, application, answers)
         .inspect_err(|error| {
-            atomos_journal::say(
-                Priority::Error,
-                &APP_SEARCH_PROVIDER_NOT_SERVED,
+            atomos_journal::desktop::search_provider_not_served(
+                &mut atomos_journal::Process,
                 format_args!(
                     "the search provider could not be served: {}",
                     atomos_error::said(error)

@@ -48,7 +48,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{Configuration, Finding, RULES};
+use atomos_hardware::fitness::{Configuration, Finding, RULES, Rule};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
@@ -1305,12 +1305,6 @@ fn entry(dimension: Dimension) -> &'static atomos_catalogue::Entry {
     }
 }
 
-/// The entry of the catalogue a finding of the hardware's rule `id`
-/// raises: the one of the same identifier (`processor-vulnerable`).
-fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
-    warnings::entry(id).filter(|entry| entry.known == atomos_catalogue::Known::Hardware)
-}
-
 /// What the configuration `config` says that the hardware's rules apply by
 /// ([`atomos_hardware::fitness::Configuration`]): what its build records,
 /// so that the installer and `atomos doctor` judge a machine by the same.
@@ -1329,7 +1323,7 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
     let raised = Dimension::ALL
         .into_iter()
         .map(entry)
-        .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
+        .chain(RULES.iter().filter_map(Rule::entry))
         .map(|entry| Warning::new(entry, String::new()))
         .collect();
     Acknowledged {
@@ -1348,12 +1342,14 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 }
 
 /// The finding of the catalogue a finding of a rule of the hardware's is:
-/// its rule's entry, saying what the rule found. None for a rule whose
-/// identifier names no entry the hardware raises, which no rule of
-/// [`RULES`] is.
+/// its rule's entry, saying what the rule found. None for a silent rule,
+/// which has no entry and raises no finding.
 #[must_use]
 pub fn of_finding(finding: &Finding) -> Option<Warning> {
-    of_rule(finding.rule().id).map(|entry| Warning::new(entry, finding.said()))
+    finding
+        .rule()
+        .entry()
+        .map(|entry| Warning::new(entry, finding.said()))
 }
 
 /// What of a machine's hardware `judgement` needed and could not read: one

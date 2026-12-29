@@ -88,18 +88,15 @@ use atomos_graphics::{Readbacks, Ticket};
 use atomos_journal::entry::{Entry, FieldName};
 use atomos_journal::message::compositor::{
     BOUND, CLIENT_PID, COMPOSITOR_CLIENT_DISCONNECTED, COMPOSITOR_CLIENT_HELD,
-    COMPOSITOR_CLIENT_NOT_SERVED, COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS,
-    COMPOSITOR_FIRMWARE_LOGO, COMPOSITOR_FLIP_OVERDUE, COMPOSITOR_FRAME_DROPPED,
-    COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAME_RECORDS, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
-    COMPOSITOR_FRAMES_TIMED_BY_FENCES, COMPOSITOR_HANDOVER_FRAME_LEFT,
-    COMPOSITOR_HANDOVER_FRAME_NOT_LEFT, COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INPUT_HELD_BACK,
+    COMPOSITOR_CONCEALED_LATE, COMPOSITOR_DAMAGE_DIFFERS, COMPOSITOR_FLIP_OVERDUE,
+    COMPOSITOR_FRAME_DROPPED, COMPOSITOR_FRAME_FAULT, COMPOSITOR_FRAMES_TIMED_BY_COMMITS,
+    COMPOSITOR_FRAMES_TIMED_BY_FENCES, COMPOSITOR_HANDOVER_FRAME_LEFT, COMPOSITOR_INPUT_HELD_BACK,
     COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_FIRST_FRAME,
     COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT,
     COMPOSITOR_LOGIND_ANSWERED_AGAIN, COMPOSITOR_LOGIND_UNANSWERED, COMPOSITOR_MONITORS_LAID_OUT,
     COMPOSITOR_SANDBOX_SOCKET_LOST, COMPOSITOR_SCREEN_FAILURE, COMPOSITOR_SCREEN_NOT_OFF,
-    COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_AWAY,
-    COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_STOPPING, COMPOSITOR_SWITCH_LEFT_UNSAID,
-    COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_SWITCH_NOT_MADE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
+    COMPOSITOR_SCREEN_OFF, COMPOSITOR_SCREEN_ON, COMPOSITOR_SESSION_IN_FRONT, COMPOSITOR_STOPPING,
+    COMPOSITOR_SWITCH_LEFT_UNSAID, COMPOSITOR_SWITCH_NOT_DONE, COMPOSITOR_WINDOW_FIRST_PRESENTED,
 };
 use atomos_journal::{Journal, Priority, Said};
 use atomos_wayland::access::{Access, ClientAccess, SandboxIdentity};
@@ -596,11 +593,9 @@ impl<S: Screen> Session<S> {
         self.read_devices(now_us)?;
         if !in_front {
             self.leave_front(now_us)?;
-            self.said.push((
-                Priority::Notice,
-                &COMPOSITOR_SESSION_AWAY,
-                String::from("the session starts away from the front"),
-            ));
+            self.said.push(crate::journal::session_away(String::from(
+                "the session starts away from the front",
+            )));
         }
         Ok(())
     }
@@ -755,33 +750,23 @@ impl<S: Screen> Session<S> {
         };
         let logo = match firmware_logo::read(directory) {
             Ok(Some(logo)) => {
-                self.said.push((
-                    Priority::Info,
-                    &COMPOSITOR_FIRMWARE_LOGO,
-                    format!(
-                        "the firmware's logo, {}x{} at {},{}, is the handover frame's",
-                        logo.image.width, logo.image.height, logo.x, logo.y
-                    ),
-                ));
+                self.said.push(crate::journal::firmware_logo(format!(
+                    "the firmware's logo, {}x{} at {},{}, is the handover frame's",
+                    logo.image.width, logo.image.height, logo.x, logo.y
+                )));
                 Some(logo)
             }
             Ok(None) => {
-                self.said.push((
-                    Priority::Info,
-                    &COMPOSITOR_FIRMWARE_LOGO,
-                    String::from("the firmware describes no logo: the handover frame is black"),
-                ));
+                self.said.push(crate::journal::firmware_logo(String::from(
+                    "the firmware describes no logo: the handover frame is black",
+                )));
                 None
             }
             Err(error) => {
-                self.said.push((
-                    Priority::Warning,
-                    &COMPOSITOR_IMAGE_NOT_DRAWN,
-                    format!(
-                        "the firmware's logo is not drawn: {}",
-                        atomos_error::said(&error)
-                    ),
-                ));
+                self.said.push(crate::journal::image_not_drawn(format!(
+                    "the firmware's logo is not drawn: {}",
+                    atomos_error::said(&error)
+                )));
                 None
             }
         };
@@ -857,9 +842,8 @@ impl<S: Screen> Session<S> {
             return;
         }
         let said = if let Some(why) = self.kept_from_leaving() {
-            (
+            crate::journal::handover_frame_not_left(
                 Priority::Info,
-                &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
                 format!("the handover frame is not left on the screen: {why}"),
             )
         } else {
@@ -869,9 +853,8 @@ impl<S: Screen> Session<S> {
                     &COMPOSITOR_HANDOVER_FRAME_LEFT,
                     "the handover frame is left on the screen for its next holder".to_owned(),
                 ),
-                Err(error) => (
+                Err(error) => crate::journal::handover_frame_not_left(
                     Priority::Warning,
-                    &COMPOSITOR_HANDOVER_FRAME_NOT_LEFT,
                     format!(
                         "cannot leave the handover frame on the screen: {}",
                         atomos_error::said(&error)
@@ -1221,14 +1204,10 @@ impl<S: Screen> Session<S> {
     /// (`atomos_wayland::clients::connections`).
     fn client_refused(&mut self, error: &Unserved) {
         if error.is_said() {
-            self.said.push((
-                Priority::Warning,
-                &COMPOSITOR_CLIENT_NOT_SERVED,
-                format!(
-                    "a client could not be served: {}",
-                    atomos_error::said(error)
-                ),
-            ));
+            self.said.push(crate::journal::client_not_served(format!(
+                "a client could not be served: {}",
+                atomos_error::said(error)
+            )));
         }
     }
 
@@ -1237,11 +1216,9 @@ impl<S: Screen> Session<S> {
     /// them: each turn asks.
     pub fn say_refusals_overdue(&mut self, now: Instant) {
         if let Some(unsaid) = self.clients.refusals_overdue(now) {
-            self.said.push((
-                Priority::Warning,
-                &COMPOSITOR_CLIENT_NOT_SERVED,
-                format!("clients could not be served: {unsaid}"),
-            ));
+            self.said.push(crate::journal::client_not_served(format!(
+                "clients could not be served: {unsaid}"
+            )));
         }
     }
 
@@ -1608,11 +1585,9 @@ impl<S: Screen> Session<S> {
                     }
                     Change::Active(false) if self.in_front => {
                         self.leave_front(now_us)?;
-                        self.said.push((
-                            Priority::Notice,
-                            &COMPOSITOR_SESSION_AWAY,
-                            String::from("the session left the front"),
-                        ));
+                        self.said.push(crate::journal::session_away(String::from(
+                            "the session left the front",
+                        )));
                     }
                     Change::Paused {
                         device,
@@ -1660,9 +1635,8 @@ impl<S: Screen> Session<S> {
             Request::Lock => self.asked_to_lock(Cause::Keys, now_us),
             Request::SwitchToTerminal(terminal) => {
                 let Some(seat) = &self.seat else {
-                    self.said.push((
+                    self.said.push(crate::journal::switch_not_made(
                         Priority::Info,
-                        &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
                             "no switch to virtual terminal {terminal}: the session has no seat"
                         ),
@@ -1693,9 +1667,8 @@ impl<S: Screen> Session<S> {
                             unanswered: 0,
                         });
                     }
-                    Err(error) => self.said.push((
+                    Err(error) => self.said.push(crate::journal::switch_not_made(
                         Priority::Warning,
-                        &COMPOSITOR_SWITCH_NOT_MADE,
                         format!(
                             "no switch to virtual terminal {terminal}: {}",
                             atomos_error::said(&error)
@@ -2068,8 +2041,7 @@ impl<S: Screen> Session<S> {
         self.desktop.send_pings(now_us);
         self.frames.advance(now_us);
         if let Some(lines) = self.frames.take_lines(false) {
-            self.said
-                .push((Priority::Debug, &COMPOSITOR_FRAME_RECORDS, lines));
+            self.said.push(crate::journal::frame_records(lines));
         }
         self.flush();
         Ok(())

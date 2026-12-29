@@ -24,7 +24,6 @@ use atomos_console_model::command_line::{self, Refusal};
 use atomos_console_model::zoom::Scale;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
 use crate::keys;
 use crate::messages::{self, DOMAIN, translated};
@@ -112,9 +111,9 @@ pub fn arguments_of(arguments: &[String]) -> Result<Vec<String>, Refusal> {
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => atomos_journal::say(
+        Err(error) => atomos_journal::desktop::resources_not_registered(
+            &mut atomos_journal::Process,
             Priority::Error,
-            &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the status icons could not be registered: {}",
                 atomos_error::said(&error)

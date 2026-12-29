@@ -11,9 +11,16 @@
 //! `&'static Entry` wherever it says a finding, and its label -- `warning[...]`,
 //! `note[...]`, `error[...]` -- comes from the entry's kind, never from a
 //! string a caller wrote. The entries themselves are `atomos-config`'s
-//! `warnings` module, where the configuration's findings are raised, and
-//! [`runtime`]'s, the checks a running machine judges itself by (roadmap
-//! M7.18): one catalogue, one type, one space of identifiers.
+//! `warnings` module, where the configuration's findings are raised,
+//! [`fitness`]'s, the findings of a machine's hardware that the hardware's
+//! rules and the configuration's catalogue both name, and [`runtime`]'s,
+//! the checks a running machine judges itself by (roadmap M7.18): one
+//! catalogue, one type, one space of identifiers.
+//!
+//! An entry a running program says in the journal carries its identifier
+//! there, `MESSAGE_ID` ([`journal`]): the messages of `atomos-journal`'s
+//! catalogue are entries of this type too, so that no second type declares
+//! a kind, a title or a remedy (decision 0256 §2, amended 2026-12-29).
 //!
 //! Beside them, [`status`]: the verdicts and the categories a machine's
 //! status is said in (decision 0302), and the one table each verdict is
@@ -22,26 +29,38 @@
 
 #![forbid(unsafe_code)]
 
+pub mod fitness;
+pub mod journal;
 pub mod runtime;
 pub mod status;
 
 use std::fmt;
 
-/// What a finding is about.
+/// What a finding is about. A message a running program logs in the
+/// journal ([`journal::Logged`]) is filed under one too, by what it is
+/// about: its program's own run, or the machine's security, its
+/// reliability, its hardware's fitness or a test of it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Category {
-    /// The machine is less safe than it could be, or than it looks.
+    /// The machine is less safe than it could be, or than it looks -- and,
+    /// in the journal, what guards it: a login, a caller or an update
+    /// refused, a secret given, a key agreed.
     Security,
     /// The machine or its data survives less than it could: a fault, a
-    /// lost disk, a lost site.
+    /// lost disk, a lost site -- and, in the journal, a program that failed
+    /// or could not keep what it holds.
     Reliability,
     /// The configuration says something it likely does not mean, or that the
     /// machine cannot keep.
     Sense,
     /// What the configuration says and nothing builds yet.
     Unbuilt,
-    /// What a command met on the machine it ran on, or did on its own: the
-    /// archive, the cache, the files beside the configuration.
+    /// The run of a command or of a running program: what it met on the
+    /// machine it ran on, or did on its own -- a command's archive, its
+    /// cache, the files beside the configuration; a program's start, its
+    /// end, the words it was started with and the work it did -- where that
+    /// is neither the machine's security nor its reliability. A message of
+    /// the journal that is no finding ([`Kind::Information`]) is of the run.
     Build,
     /// A machine's hardware below what its image recommends: raised where
     /// the hardware is known -- by the installer, by `atomos doctor` and on
@@ -50,7 +69,8 @@ pub enum Category {
     /// answers nothing; refused by the installer until acknowledged
     /// (decision 0099).
     Hardware,
-    /// What a test could not show.
+    /// What a test could not show -- and, in the journal, what a test of
+    /// the hardware measured on the machine.
     Test,
     /// What a vulnerability scan could not show: a scan that holds no
     /// verdict on all of an image (decision 0075).
@@ -250,6 +270,16 @@ pub struct Entry {
     /// itself by ([`runtime`]): what it judges, by what rule, what it
     /// means and what to do. None for a finding a command raises.
     pub check: Option<&'static runtime::Check>,
+    /// Its identifier in the journal, `MESSAGE_ID`, where a running
+    /// program says it there ([`journal::MessageId`]): the one place an
+    /// entry of the journal gets one. None for an entry the journal never
+    /// carries.
+    pub message_id: Option<journal::MessageId>,
+    /// What the catalogue says of it as a message a running program logs:
+    /// what it means and what to do ([`journal::Logged`]). None for a check,
+    /// whose [`Entry::check`] says it, and for a finding a command raises,
+    /// whose page does.
+    pub logged: Option<&'static journal::Logged>,
 }
 
 impl Entry {
@@ -341,6 +371,8 @@ mod tests {
             title: "A finding",
             impact: None,
             check: None,
+            message_id: None,
+            logged: None,
         };
         assert_eq!(
             [

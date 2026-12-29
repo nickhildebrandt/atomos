@@ -180,7 +180,6 @@ use atomos_encoding::recording;
 use atomos_encoding::step::Step;
 use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
-use atomos_journal::message::camera::{CAMERA_FRAMES_COUNTED, said_frames};
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
 use gstreamer_video::prelude::*;
@@ -1511,8 +1510,9 @@ impl Pipeline {
     }
 
     /// The frames the camera sent since it began streaming: what the
-    /// window says as the mode changes ([`CAMERA_FRAMES_COUNTED`]), which
-    /// a reader of the journal holds against the frames the screen showed.
+    /// window says as the mode changes ([`crate::journal::frames_counted`]),
+    /// which a reader of the journal holds against the frames the screen
+    /// showed.
     #[must_use]
     pub fn received(&self) -> u64 {
         self.passing
@@ -1598,11 +1598,7 @@ impl Pipeline {
         if let Some(recording) = recording {
             self.detach(&recording);
             self.take_away(&recording.bin);
-            atomos_journal::say(
-                Priority::Info,
-                &CAMERA_FRAMES_COUNTED,
-                said_frames(recording.counts.counted()),
-            );
+            crate::journal::frames_counted(recording.counts.counted());
             (self.said)(happened);
         }
         if self.retired.get() {

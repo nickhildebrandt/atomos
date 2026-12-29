@@ -67,8 +67,6 @@ use std::mem;
 use std::rc::Rc;
 
 use atomos_graphics::{Format, Renderer};
-use atomos_journal::Priority;
-use atomos_journal::message::compositor::COMPOSITOR_BUFFER_REFUSED;
 use atomos_monotonic::Now;
 use atomos_wayland::access;
 use atomos_wayland::clients::connections::Holder;
@@ -525,11 +523,7 @@ impl Desktop {
                         self.reading.allowance.spend(charged(0, took_us), debt);
                         let line = format!("a surface's buffer was not shown: {why}");
                         if content.refused.as_ref() != Some(&line) {
-                            self.said.push((
-                                Priority::Warning,
-                                &COMPOSITOR_BUFFER_REFUSED,
-                                line.clone(),
-                            ));
+                            self.said.push(crate::journal::buffer_refused(line.clone()));
                         }
                         content.refused = Some(line);
                         buffer.release();

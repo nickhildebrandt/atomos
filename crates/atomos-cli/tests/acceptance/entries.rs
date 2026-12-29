@@ -15,7 +15,6 @@
 use std::collections::BTreeMap;
 
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::Message;
 use atomos_json::Value;
 use serde::Deserialize;
 
@@ -71,7 +70,7 @@ impl Said {
 
     /// Whether it is an instance of `message`.
     #[must_use]
-    pub(crate) fn is(&self, message: &Message) -> bool {
+    pub(crate) fn is(&self, message: &atomos_catalogue::Entry) -> bool {
         identity::is(&self.read(), message)
     }
 
@@ -153,7 +152,7 @@ pub(crate) fn json_options(fields: &[&str]) -> String {
 /// The entries of `written`, what [`command`] wrote, that are instances of
 /// any of `messages`, in order.
 #[must_use]
-pub(crate) fn instances(written: &str, messages: &[&Message]) -> Vec<Said> {
+pub(crate) fn instances(written: &str, messages: &[&atomos_catalogue::Entry]) -> Vec<Said> {
     written
         .lines()
         .filter_map(Said::of_line)
@@ -164,7 +163,7 @@ pub(crate) fn instances(written: &str, messages: &[&Message]) -> Vec<Said> {
 /// The texts ([`Said::text`]) of the entries of `written` of any of
 /// `messages`.
 #[must_use]
-pub(crate) fn texts(written: &str, messages: &[&Message]) -> Vec<String> {
+pub(crate) fn texts(written: &str, messages: &[&atomos_catalogue::Entry]) -> Vec<String> {
     instances(written, messages)
         .iter()
         .map(|said| said.text().to_owned())
@@ -185,7 +184,7 @@ mod tests {
     /// Oracle: journalctl(1)'s JSON form and the catalogue.
     #[test]
     fn an_entry_is_found_by_its_field_or_by_its_program_s_text() {
-        let id = KEYRING_PERIODS.id();
+        let id = atomos_journal::message::id(&KEYRING_PERIODS);
         let written = format!(
             "Warning: Permanently added '[127.0.0.1]:2222' (ED25519)\n\
              {{\"MESSAGE_ID\":\"{id}\",\"MESSAGE\":\"by its field\",\

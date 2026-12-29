@@ -9,8 +9,7 @@
 //! its members' disks, or the share its configuration writes
 //! ([`crate::headroom::share`]), within the room's rounding.
 
-use atomos_journal::Priority;
-use atomos_journal::message::pools::{POOL_AS_GIVEN, POOL_PROPERTY_DEPARTED};
+use atomos_journal::message::pools::POOL_PROPERTY_DEPARTED;
 use atomos_zfs_model::state::Room;
 
 use super::{Property, Told};
@@ -112,9 +111,8 @@ pub fn judged(pool: &str, (failmode, root): (&str, &[Property]), percent: u8, re
             .iter()
             .map(|(name, value)| format!("{name}={}", read_back(name, value)))
             .collect();
-        told.say(
-            Priority::Info,
-            &POOL_AS_GIVEN,
+        crate::journal::as_given(
+            &mut told,
             format!(
                 "the pool {pool} is as atomos gives it: failmode {failmode}; root {}; {headroom}",
                 properties.join(" ")

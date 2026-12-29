@@ -23,7 +23,6 @@ use atomos_clocks_interface::files;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_journal::Priority;
 use atomos_journal::message::clocks::CLOCKS_WINDOW_NOT_OPENED;
-use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
 
 use crate::clock::{Clock, Unstarted};
 use crate::keys;
@@ -141,9 +140,9 @@ pub fn application() -> adw::Application {
 pub fn started(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => resources::icons(),
-        Err(error) => atomos_journal::say(
+        Err(error) => atomos_journal::desktop::resources_not_registered(
+            &mut atomos_journal::Process,
             Priority::Error,
-            &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the icons and sounds could not be registered: {}",
                 atomos_error::said(&error)

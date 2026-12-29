@@ -129,8 +129,8 @@ fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
     assert_eq!(untold.len(), 1, "{untold:?}");
     let (priority, message, line) = &untold[0];
     assert_eq!(
-        (*priority, message.name),
-        (Priority::Warning, COMPOSITOR_OUTPUT_NOT_TOLD.name)
+        (*priority, message.id),
+        (Priority::Warning, COMPOSITOR_OUTPUT_NOT_TOLD.id)
     );
     // The head, and why.
     assert_eq!(

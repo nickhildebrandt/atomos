@@ -37,7 +37,6 @@ use std::fmt::Write as _;
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::keyring::{
     KEYRING_DIAL_REFUSED, KEYRING_DIAL_UNFOLLOWED, KEYRING_DIAL_UP_AGAIN,
 };
@@ -80,7 +79,7 @@ pub(crate) enum Act {
     /// Hold it back.
     Hold(String),
     /// Say this, at that priority, as that message of the catalogue.
-    Say(Priority, &'static Message, String),
+    Say(Priority, &'static atomos_catalogue::Entry, String),
 }
 
 /// One session the table holds the password of.

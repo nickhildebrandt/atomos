@@ -119,10 +119,7 @@
 use std::fmt;
 
 use atomos_journal::Priority;
-use atomos_journal::message::compositor::{
-    COMPOSITOR_OVERVIEW_HELD, COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_OPENED,
-    COMPOSITOR_OVERVIEW_READY,
-};
+use atomos_journal::message::compositor::{COMPOSITOR_OVERVIEW_LATE, COMPOSITOR_OVERVIEW_READY};
 use atomos_secret::Zeroize;
 use atomos_wayland::access;
 use atomos_wayland::compositor::surface_tree;
@@ -748,9 +745,8 @@ impl Desktop {
         // Let go of meanwhile, the grab of a press handed on ends.
         self.released_all(callback_time(self.dispatched_us));
         if self.is_attributing() && !held.0.is_empty() {
-            self.said.push((
+            self.said.push(crate::journal::overview_held(
                 Priority::Debug,
-                &COMPOSITOR_OVERVIEW_HELD,
                 format!(
                     "what was given as the overview opened, before a frame read its \
                      component's picture, is handed on: {}",
@@ -874,9 +870,8 @@ impl Desktop {
                 Dropped::Elsewhere => Priority::Notice,
                 Dropped::Bound | Dropped::Gone | Dropped::Full => Priority::Warning,
             };
-            self.said.push((
+            self.said.push(crate::journal::overview_held(
                 priority,
-                &COMPOSITOR_OVERVIEW_HELD,
                 format!(
                     "what was given as the overview opened was dropped, never handed on: {}",
                     why.why()
@@ -934,27 +929,19 @@ impl Desktop {
                 ),
             )),
             _ if !self.is_attributing() => None,
-            Opening::Ready => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
+            Opening::Ready => Some(crate::journal::overview_opened(
                 "the overview opened with its component's picture ready".to_owned(),
             )),
-            Opening::Awaited(waited_us, typed) => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
-                format!(
-                    "the overview opened after its component's first picture was awaited \
-                     {waited_us} us, {} held for it meanwhile",
-                    if typed {
-                        "key events, modifier changes or presses"
-                    } else {
-                        "nothing"
-                    }
-                ),
-            )),
-            Opening::Unconnected => Some((
-                Priority::Debug,
-                &COMPOSITOR_OVERVIEW_OPENED,
+            Opening::Awaited(waited_us, typed) => Some(crate::journal::overview_opened(format!(
+                "the overview opened after its component's first picture was awaited \
+                 {waited_us} us, {} held for it meanwhile",
+                if typed {
+                    "key events, modifier changes or presses"
+                } else {
+                    "nothing"
+                }
+            ))),
+            Opening::Unconnected => Some(crate::journal::overview_opened(
                 "the overview opened with no component connected".to_owned(),
             )),
         };

@@ -13,7 +13,6 @@ use std::sync::mpsc;
 
 use crate::Priority;
 use crate::entry::Entry;
-use crate::message::Message;
 use crate::system::Journal;
 
 /// One entry a [`Recording`] kept.
@@ -22,7 +21,7 @@ pub struct Recorded {
     /// Its priority.
     pub priority: Priority,
     /// The catalogue's message it is an instance of, where it is one.
-    pub message: Option<&'static Message>,
+    pub message: Option<&'static atomos_catalogue::Entry>,
     /// Its text, `MESSAGE`.
     pub text: String,
     /// Its fields of its own, each a name and its value.
@@ -70,13 +69,13 @@ impl Recording {
     pub fn said(&self) -> Vec<&'static str> {
         self.entries
             .iter()
-            .map(|entry| entry.message.map_or("-", |message| message.name))
+            .map(|entry| entry.message.map_or("-", |message| message.id))
             .collect()
     }
 
     /// The entries that are instances of `message`, in order.
     #[must_use]
-    pub fn of(&self, message: &Message) -> Vec<&Recorded> {
+    pub fn of(&self, message: &atomos_catalogue::Entry) -> Vec<&Recorded> {
         self.entries
             .iter()
             .filter(|entry| entry.message.is_some_and(|said| said.id == message.id))

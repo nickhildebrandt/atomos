@@ -28,7 +28,6 @@ use std::fmt;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 
 use atomos_journal::entry::Entry;
-use atomos_journal::message::Message;
 use atomos_journal::{Journal, Priority, Recorded, Recording, Stream};
 use atomos_testkit::timeout::Timeout;
 use gtk::glib;
@@ -73,7 +72,7 @@ impl Kept {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Sought<'a> {
     /// An instance of the catalogue's message: the one it was said as.
-    Message(&'static Message),
+    Message(&'static atomos_catalogue::Entry),
     /// An entry whose text, `MESSAGE`, is this whole.
     Text(&'a str),
     /// An entry said at this priority.
@@ -114,8 +113,8 @@ impl fmt::Display for Sought<'_> {
             Self::Message(message) => write!(
                 formatter,
                 "an entry of the message {} ({})",
-                message.name,
-                message.id()
+                message.id,
+                atomos_journal::message::id(message)
             ),
             Self::Text(text) => write!(formatter, "an entry of the text {text:?}"),
             Self::Priority(priority) => write!(formatter, "an entry at {}", priority.word()),
@@ -133,7 +132,7 @@ impl fmt::Display for Sought<'_> {
 pub fn said(entry: &Recorded) -> String {
     let mut parts = Vec::new();
     if let Some(message) = entry.message {
-        parts.push(message.name.to_owned());
+        parts.push(message.id.to_owned());
     }
     if let Some(at) = entry.line {
         parts.push(format!("line {at}"));
@@ -480,7 +479,7 @@ mod tests {
         assert!(
             told.starts_with(&format!(
                 "an entry of the message hardware-claim ({}) was not said to the journal: it did not happen within 30s",
-                HARDWARE_CLAIM.id()
+                atomos_journal::message::id(&HARDWARE_CLAIM)
             )),
             "{told}"
         );

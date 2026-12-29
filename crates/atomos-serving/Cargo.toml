@@ -22,6 +22,9 @@ harness = false
 name = "serving"
 
 [dependencies]
+# The one catalogue, whose entries are the messages a failure to accept is
+# said by, each with its MESSAGE_ID (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # What a failure is said by (CONTRIBUTING §6).
 atomos-error = { workspace = true }
 # The loop every service waits on: descriptors, timers and the stop

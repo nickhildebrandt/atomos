@@ -5,8 +5,8 @@
 
 use std::path::Path;
 
+use atomos_catalogue::Entry;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_MONITOR_ON_ANOTHER_GPU,
     COMPOSITOR_OTHER_GPUS_NOT_READ,
@@ -27,8 +27,8 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
         Path::new("/dev/dri/card0"),
     );
     assert_eq!(
-        (priority, message.name),
-        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.name)
+        (priority, message.id),
+        (Priority::Info, COMPOSITOR_DRAWS_ON_THE_GPU.id)
     );
     assert_eq!(
         line,
@@ -36,8 +36,8 @@ fn the_renderer_is_named_with_its_node_and_whether_it_draws_in_software() {
     );
     let (priority, message, line) = drawn_with("softpipe", true, Path::new("/dev/dri/card1"));
     assert_eq!(
-        (priority, message.name),
-        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.name)
+        (priority, message.id),
+        (Priority::Warning, COMPOSITOR_DRAWS_IN_SOFTWARE.id)
     );
     assert_eq!(
         line,
@@ -74,12 +74,12 @@ fn a_monitor_on_another_gpu_is_said_not_shown() {
     let card = Path::new("/dev/dri/card0");
     // Each a warning, the lines of those of `message` alone: a monitor on
     // another card, or another card's monitors not known.
-    let said = |drm: &Path, card: &Path, message: &Message| -> Vec<String> {
+    let said = |drm: &Path, card: &Path, message: &Entry| -> Vec<String> {
         unshown_monitors(drm, card)
             .into_iter()
             .map(|(priority, of, line)| {
                 assert_eq!(priority, Priority::Warning, "{line}");
-                assert_eq!(of.name, message.name, "{line}");
+                assert_eq!(of.id, message.id, "{line}");
                 line
             })
             .collect()
@@ -1395,7 +1395,7 @@ mod direct {
         let said: Vec<String> = desktop
             .take_said()
             .into_iter()
-            .filter(|(_, message, _)| message.name == COMPOSITOR_BUFFER_UNREADY.name)
+            .filter(|(_, message, _)| message.id == COMPOSITOR_BUFFER_UNREADY.id)
             .map(|(_, _, line)| line)
             .collect();
         assert_eq!(said.len(), 2, "{said:?}");
@@ -1433,13 +1433,13 @@ mod direct {
         let said: Vec<(Priority, &str, String)> = kms
             .said
             .iter()
-            .map(|(priority, message, line)| (*priority, message.name, line.clone()))
+            .map(|(priority, message, line)| (*priority, message.id, line.clone()))
             .collect();
         assert_eq!(
             said,
             [(
                 Priority::Info,
-                COMPOSITOR_DIRECT_SCANOUT.name,
+                COMPOSITOR_DIRECT_SCANOUT.id,
                 String::from(
                     "Virtual-1 shows a client's buffer itself, in XR24, its frames no longer \
                      composited"

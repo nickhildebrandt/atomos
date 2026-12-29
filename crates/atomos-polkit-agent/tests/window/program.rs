@@ -196,7 +196,7 @@ fn the_built_program_without_a_session_or_a_display_ends_saying_why() {
     );
     // Said on the stream as a stream shows an entry of the catalogue.
     assert!(
-        said.contains(&format!("<3>[{}] ", POLKIT_AGENT_ENDED.name)),
+        said.contains(&format!("<3>[{}] ", POLKIT_AGENT_ENDED.id)),
         "{said}"
     );
     // No display to show a dialog on.
@@ -214,7 +214,7 @@ fn the_built_program_without_a_session_or_a_display_ends_saying_why() {
         "{said}"
     );
     assert!(
-        said.contains(&format!("<2>[{}] ", APP_TOOLKIT_NOT_STARTED.name)),
+        said.contains(&format!("<2>[{}] ", APP_TOOLKIT_NOT_STARTED.id)),
         "{said}"
     );
 }
