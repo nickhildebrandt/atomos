@@ -164,6 +164,8 @@ impl Models {
     /// No models, with an identity of their own.
     pub(crate) fn new() -> Self {
         Self {
+            // Ordering: Relaxed -- a count that only makes each runtime's identity its own; the
+            // read-modify-write alone yields distinct values, and nothing is published through it.
             identity: IDENTITIES.fetch_add(1, Ordering::Relaxed),
             slots: Vec::new(),
         }
