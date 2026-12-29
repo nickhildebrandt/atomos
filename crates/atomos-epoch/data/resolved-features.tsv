@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	715a79abaecc84d6
+inputs	8ca2def000e00dcc
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -21,6 +21,8 @@ workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-app-id 0.1.0	-
+workspace	atomos-app-profile 0.1.0	-
 workspace	atomos-append 0.1.0	-
 workspace	atomos-archive 0.1.0	-
 workspace	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -33,6 +35,7 @@ workspace	atomos-archive-reader 0.1.0	-
 workspace	atomos-arguments 0.1.0	-
 workspace	atomos-attestation 0.1.0	-
 workspace	atomos-authority-model 0.1.0	-
+workspace	atomos-backup 0.1.0	-
 workspace	atomos-backup-moment 0.1.0	-
 workspace	atomos-base-line 0.1.0	-
 workspace	atomos-bluetooth 0.1.0	-
@@ -101,6 +104,7 @@ workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
 workspace	atomos-document-store 0.1.0	-
+workspace	atomos-drafts 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
 workspace	atomos-ecmascript-pattern 0.1.0	-
@@ -125,6 +129,7 @@ workspace	atomos-files-thumbnailer 0.1.0	-
 workspace	atomos-files-thumbnailer-interface 0.1.0	-
 workspace	atomos-firewall 0.1.0	-
 workspace	atomos-firewall-interface 0.1.0	-
+workspace	atomos-fnmatch 0.1.0	-
 workspace	atomos-font 0.1.0	-
 workspace	atomos-forecasts 0.1.0	-
 workspace	atomos-forecasts-interface 0.1.0	-
@@ -244,8 +249,11 @@ workspace	atomos-pools 0.1.0	-
 workspace	atomos-pools-model 0.1.0	-
 workspace	atomos-port-access 0.1.0	-
 workspace	atomos-portal 0.1.0	-
+workspace	atomos-portal-interface 0.1.0	-
 workspace	atomos-power 0.1.0	-
 workspace	atomos-pppoe 0.1.0	-
+workspace	atomos-preferences 0.1.0	-
+workspace	atomos-preferences-model 0.1.0	-
 workspace	atomos-printd 0.1.0	-
 workspace	atomos-printer-raster 0.1.0	-
 workspace	atomos-program-manifest 0.1.0	-
@@ -711,6 +719,8 @@ workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-app-id 0.1.0	-
+workspace-tests	atomos-app-profile 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
 workspace-tests	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -723,6 +733,7 @@ workspace-tests	atomos-archive-reader 0.1.0	-
 workspace-tests	atomos-arguments 0.1.0	-
 workspace-tests	atomos-attestation 0.1.0	-
 workspace-tests	atomos-authority-model 0.1.0	-
+workspace-tests	atomos-backup 0.1.0	-
 workspace-tests	atomos-backup-moment 0.1.0	-
 workspace-tests	atomos-base-line 0.1.0	-
 workspace-tests	atomos-bluetooth 0.1.0	-
@@ -791,6 +802,7 @@ workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
 workspace-tests	atomos-document-store 0.1.0	-
+workspace-tests	atomos-drafts 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
 workspace-tests	atomos-ecmascript-pattern 0.1.0	-
@@ -815,6 +827,7 @@ workspace-tests	atomos-files-thumbnailer 0.1.0	-
 workspace-tests	atomos-files-thumbnailer-interface 0.1.0	-
 workspace-tests	atomos-firewall 0.1.0	-
 workspace-tests	atomos-firewall-interface 0.1.0	-
+workspace-tests	atomos-fnmatch 0.1.0	-
 workspace-tests	atomos-font 0.1.0	-
 workspace-tests	atomos-forecasts 0.1.0	-
 workspace-tests	atomos-forecasts-interface 0.1.0	-
@@ -934,8 +947,11 @@ workspace-tests	atomos-pools 0.1.0	-
 workspace-tests	atomos-pools-model 0.1.0	-
 workspace-tests	atomos-port-access 0.1.0	-
 workspace-tests	atomos-portal 0.1.0	-
+workspace-tests	atomos-portal-interface 0.1.0	-
 workspace-tests	atomos-power 0.1.0	-
 workspace-tests	atomos-pppoe 0.1.0	-
+workspace-tests	atomos-preferences 0.1.0	-
+workspace-tests	atomos-preferences-model 0.1.0	-
 workspace-tests	atomos-printd 0.1.0	-
 workspace-tests	atomos-printer-raster 0.1.0	-
 workspace-tests	atomos-program-manifest 0.1.0	-
@@ -1403,6 +1419,8 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-app-id 0.1.0	-
+release	atomos-app-profile 0.1.0	-
 release	atomos-append 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
@@ -1412,7 +1430,9 @@ release	atomos-archive-manager-model 0.1.0	-
 release	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 release	atomos-archive-read 0.1.0	-
 release	atomos-archive-reader 0.1.0	-
+release	atomos-arguments 0.1.0	-
 release	atomos-attestation 0.1.0	-
+release	atomos-backup 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-base-line 0.1.0	-
 release	atomos-brake 0.1.0	-
@@ -1425,6 +1445,7 @@ release	atomos-calculator-model 0.1.0	-
 release	atomos-cargo 0.1.0	-
 release	atomos-cargo-workspace 0.1.0	-
 release	atomos-catalogue 0.1.0	-
+release	atomos-cbor 0.1.0	-
 release	atomos-cddl 0.1.0	-
 release	atomos-checksum 0.1.0	-
 release	atomos-cli 0.1.0	-
@@ -1461,6 +1482,7 @@ release	atomos-directories 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
 release	atomos-doc-model 0.1.0	-
+release	atomos-drafts 0.1.0	-
 release	atomos-dyndns 0.1.0	-
 release	atomos-dyndns-interface 0.1.0	-
 release	atomos-ecosystem 0.1.0	-
@@ -1478,6 +1500,7 @@ release	atomos-files 0.1.0	-
 release	atomos-files-model 0.1.0	-
 release	atomos-files-thumbnailer 0.1.0	-
 release	atomos-files-thumbnailer-interface 0.1.0	-
+release	atomos-fnmatch 0.1.0	-
 release	atomos-foreign 0.1.0	-
 release	atomos-frametrace 0.1.0	-
 release	atomos-gettext 0.1.0	-
@@ -1560,6 +1583,7 @@ release	atomos-pools 0.1.0	-
 release	atomos-pools-model 0.1.0	-
 release	atomos-power 0.1.0	-
 release	atomos-pppoe 0.1.0	-
+release	atomos-preferences-model 0.1.0	-
 release	atomos-program-manifest 0.1.0	-
 release	atomos-programs 0.1.0	-
 release	atomos-project-ledger 0.1.0	-
@@ -1925,11 +1949,14 @@ atomos-cli	aho-corasick 1.1.5	perf-literal,std
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
+atomos-cli	atomos-app-id 0.1.0	-
+atomos-cli	atomos-app-profile 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-encoder 0.1.0	deflate,xz,zstd
 atomos-cli	atomos-archive-methods 0.1.0	bzip2,deflate,xz,zstd
 atomos-cli	atomos-archive-read 0.1.0	-
+atomos-cli	atomos-arguments 0.1.0	-
 atomos-cli	atomos-attestation 0.1.0	-
 atomos-cli	atomos-backup-moment 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
@@ -1938,6 +1965,7 @@ atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
 atomos-cli	atomos-cargo-workspace 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
+atomos-cli	atomos-cbor 0.1.0	-
 atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-clubcard 0.1.0	-
@@ -1970,6 +1998,7 @@ atomos-cli	atomos-etcd 0.1.0	-
 atomos-cli	atomos-event-loop 0.1.0	-
 atomos-cli	atomos-fat 0.1.0	-
 atomos-cli	atomos-feeds 0.1.0	-
+atomos-cli	atomos-fnmatch 0.1.0	-
 atomos-cli	atomos-foreign 0.1.0	-
 atomos-cli	atomos-gettext 0.1.0	-
 atomos-cli	atomos-grafana 0.1.0	-
@@ -2022,6 +2051,7 @@ atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
+atomos-cli	atomos-preferences-model 0.1.0	-
 atomos-cli	atomos-program-manifest 0.1.0	-
 atomos-cli	atomos-programs 0.1.0	-
 atomos-cli	atomos-project-ledger 0.1.0	-
@@ -2181,11 +2211,14 @@ atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	atomos-accounts 0.1.0	-
+atomos-manual-build	atomos-app-id 0.1.0	-
+atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-encoder 0.1.0	brotli,deflate,xz,zstd
 atomos-manual-build	atomos-archive-methods 0.1.0	brotli,bzip2,deflate,xz,zstd
 atomos-manual-build	atomos-archive-read 0.1.0	-
+atomos-manual-build	atomos-arguments 0.1.0	-
 atomos-manual-build	atomos-attestation 0.1.0	-
 atomos-manual-build	atomos-backup-moment 0.1.0	-
 atomos-manual-build	atomos-base-line 0.1.0	-
@@ -2196,6 +2229,7 @@ atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
 atomos-manual-build	atomos-cargo-workspace 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
+atomos-manual-build	atomos-cbor 0.1.0	-
 atomos-manual-build	atomos-cddl 0.1.0	-
 atomos-manual-build	atomos-checksum 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
@@ -2232,6 +2266,7 @@ atomos-manual-build	atomos-etcd 0.1.0	-
 atomos-manual-build	atomos-event-loop 0.1.0	-
 atomos-manual-build	atomos-fat 0.1.0	-
 atomos-manual-build	atomos-feeds 0.1.0	-
+atomos-manual-build	atomos-fnmatch 0.1.0	-
 atomos-manual-build	atomos-foreign 0.1.0	-
 atomos-manual-build	atomos-gettext 0.1.0	-
 atomos-manual-build	atomos-grafana 0.1.0	-
@@ -2293,6 +2328,7 @@ atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
 atomos-manual-build	atomos-pppoe 0.1.0	-
+atomos-manual-build	atomos-preferences-model 0.1.0	-
 atomos-manual-build	atomos-program-manifest 0.1.0	-
 atomos-manual-build	atomos-programs 0.1.0	-
 atomos-manual-build	atomos-project-ledger 0.1.0	-
