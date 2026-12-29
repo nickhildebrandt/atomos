@@ -1942,6 +1942,7 @@ atomos-cli	atomos-checksum 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-clubcard 0.1.0	-
 atomos-cli	atomos-code-coverage 0.1.0	-
+atomos-cli	atomos-compliance 0.1.0	-
 atomos-cli	atomos-composition 0.1.0	-
 atomos-cli	atomos-concordance 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
@@ -2014,6 +2015,7 @@ atomos-cli	atomos-ntp 0.1.0	-
 atomos-cli	atomos-objects 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
+atomos-cli	atomos-oscal 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-

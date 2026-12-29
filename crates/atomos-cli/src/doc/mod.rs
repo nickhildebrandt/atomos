@@ -28,6 +28,7 @@
 //! finding held until acknowledged is reported (chapter 25), not refused.
 
 mod collect;
+mod mappings;
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
