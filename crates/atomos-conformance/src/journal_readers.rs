@@ -54,9 +54,11 @@
 //!   alternative joined by `+`;
 //! - the same in a format string of a macro, `format!("--unit={UNIT}")`,
 //!   where its arguments -- inline, positional or named -- are literals, or
-//!   constants of `&str` the rule finds: of the file itself, imported by a
-//!   `use` (a glob's too), or named by their path, in a crate of the
-//!   workspace;
+//!   constants of `&str` the rule finds: of the file itself, or named by
+//!   any path the file's imports resolve to one in a crate of the workspace
+//!   where it is written ([`crate::imports`]) -- written out, imported by a
+//!   `use` in scope, renamed or not, through a module imported under
+//!   another name, a glob's too;
 //! - two neighbouring elements of an array, of a call's or a macro's
 //!   arguments, or two calls of `arg` in a chain, the first `--unit` or
 //!   `-u`, the second the unit, a literal or such a constant;
@@ -107,6 +109,7 @@ use syn::parse::Parser as _;
 use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
+use crate::imports::{By, Imports, Resolved};
 use crate::syntax::{self, is_rust, within_crate};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -373,71 +376,16 @@ fn constants(file: &syn::File) -> Constants {
         .collect()
 }
 
-/// What a file's `use` items bring in: each name it binds, with the path it
-/// stands for, and the paths of its globs.
-#[derive(Debug, Default)]
-struct Imports {
-    /// A name, and the path it was imported by.
-    named: BTreeMap<String, Vec<String>>,
-    /// The paths whose every item was imported (`::*`).
-    globs: Vec<Vec<String>>,
-}
-
-impl Imports {
-    /// The imports of `file`'s top-level `use` items.
-    fn of(file: &syn::File) -> Self {
-        let mut imports = Self::default();
-        for item in &file.items {
-            if let syn::Item::Use(used) = item {
-                imports.add(&mut Vec::new(), &used.tree);
-            }
-        }
-        imports
-    }
-
-    /// The names `tree` binds below `prefix`.
-    fn add(&mut self, prefix: &mut Vec<String>, tree: &syn::UseTree) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(syntax::unraw(&path.ident));
-                self.add(prefix, &path.tree);
-                prefix.pop();
-            }
-            syn::UseTree::Name(name) => {
-                let mut full = prefix.clone();
-                full.push(syntax::unraw(&name.ident));
-                self.named.insert(syntax::unraw(&name.ident), full);
-            }
-            syn::UseTree::Rename(rename) => {
-                let mut full = prefix.clone();
-                full.push(syntax::unraw(&rename.ident));
-                self.named.insert(syntax::unraw(&rename.rename), full);
-            }
-            syn::UseTree::Glob(_) => self.globs.push(prefix.clone()),
-            syn::UseTree::Group(group) => {
-                for each in &group.items {
-                    self.add(prefix, each);
-                }
-            }
-        }
-    }
-}
-
-/// Where a file's module lies in its crate: the directory of the crate's
-/// `src/`, and the module's path below its root -- none for a file of no
-/// crate's `src/`, whose `crate::`, `self::` and `super::` the rule does not
-/// follow.
-fn module_of(path: &str) -> Option<(String, Vec<String>)> {
+/// The directory of the `src/` of the crate the file at `path` lies in,
+/// where it lies there: what a path from `crate` begins at. A file of no
+/// crate's `src/` -- a test target's, whose `crate` is its own -- has
+/// none, and the rule does not follow its `crate::`.
+fn source_of(path: &str) -> Option<String> {
     let rest = path.strip_prefix("crates/")?;
     let (krate, within) = rest.split_once('/')?;
-    let below = within.strip_prefix("src/")?.strip_suffix(".rs")?;
-    let mut segments: Vec<String> = below.split('/').map(str::to_owned).collect();
-    if segments.last().is_some_and(|last| last == "mod")
-        || (segments.len() == 1 && (segments[0] == "lib" || segments[0] == "main"))
-    {
-        segments.pop();
-    }
-    Some((format!("crates/{krate}/src/"), segments))
+    within
+        .starts_with("src/")
+        .then(|| format!("crates/{krate}/src/"))
 }
 
 /// What the rule reads every file by: the tree, and the constants of each
@@ -475,33 +423,17 @@ impl<'t> Resolver<'t> {
         read
     }
 
-    /// The value of the constant a full path names -- `crate::a::B`,
-    /// `atomos_alpha::a::B`, `super::B` -- seen from the file at `from`.
+    /// The value of the constant a full path names, as the file's imports
+    /// resolve it ([`crate::imports`]) -- `crate::a::B` from the crate of
+    /// the file at `from`, `atomos_alpha::a::B` from that crate's.
     fn full(&self, from: &str, segments: &[String]) -> Option<String> {
         let (name, modules) = segments.split_last()?;
-        let (first, rest) = modules.split_first()?;
-        let (source, mut path) = match first.as_str() {
-            "crate" | "self" | "super" => {
-                let (source, mut own) = module_of(from)?;
-                if first == "crate" {
-                    own.clear();
-                } else if first == "super" {
-                    own.pop()?;
-                }
-                (source, own)
-            }
-            krate => (
-                format!("crates/{}/src/", krate.replace('_', "-")),
-                Vec::new(),
-            ),
+        let (first, path) = modules.split_first()?;
+        let source = if first == "crate" {
+            source_of(from)?
+        } else {
+            format!("crates/{}/src/", first.replace('_', "-"))
         };
-        for segment in rest {
-            if segment == "super" {
-                path.pop()?;
-            } else {
-                path.push(segment.clone());
-            }
-        }
         let candidates = if path.is_empty() {
             vec![format!("{source}lib.rs"), format!("{source}main.rs")]
         } else {
@@ -525,8 +457,8 @@ struct Reader<'r, 't> {
     resolver: &'r Resolver<'t>,
     /// The file's own constants.
     own: Rc<Constants>,
-    /// What the file imports.
-    imports: Imports,
+    /// The file's imports, which every path is resolved by.
+    imports: Rc<Imports>,
     /// What it found: each place, with its finding's message.
     found: BTreeSet<(usize, usize, String)>,
 }
@@ -534,30 +466,23 @@ struct Reader<'r, 't> {
 impl Reader<'_, '_> {
     /// The value of the constant `path` names, where the rule finds it.
     fn constant(&self, path: &syn::Path) -> Option<String> {
-        let segments: Vec<String> = path
-            .segments
-            .iter()
-            .map(|segment| syntax::unraw(&segment.ident))
-            .collect();
-        let (first, rest) = segments.split_first()?;
-        if rest.is_empty() {
-            if let Some(value) = self.own.get(first) {
-                return Some(value.clone());
-            }
-            if let Some(full) = self.imports.named.get(first) {
-                return self.resolver.full(self.path, full);
-            }
-            return self.imports.globs.iter().find_map(|glob| {
-                let mut full = glob.clone();
-                full.push(first.clone());
+        self.resolved(&self.imports.resolve(path), path.segments.len())
+    }
+
+    /// The value of the constant a path of `written` words names, as the
+    /// file's imports resolve it to `resolved`: a name alone the file
+    /// declares, its own; through a `use` in scope, renamed or not, or the
+    /// crate's own modules, where its full path leads; a name alone no
+    /// `use` binds, through each glob in scope; any other path as written.
+    fn resolved(&self, resolved: &Resolved, written: usize) -> Option<String> {
+        match &resolved.by {
+            By::Module if written == 1 => self.own.get(resolved.path.last()?).cloned(),
+            By::Written { globs } if written == 1 => globs.iter().find_map(|glob| {
+                let full: Vec<String> = glob.iter().chain(&resolved.path).cloned().collect();
                 self.resolver.full(self.path, &full)
-            });
+            }),
+            _ => self.resolver.full(self.path, &resolved.path),
         }
-        let full: Vec<String> = match self.imports.named.get(first) {
-            Some(imported) => imported.iter().chain(rest).cloned().collect(),
-            None => segments.clone(),
-        };
-        self.resolver.full(self.path, &full)
     }
 
     /// The string `expression` is, where the rule can say: a literal, or a
@@ -660,9 +585,10 @@ impl Reader<'_, '_> {
         self.value(new.args.first()?)
     }
 
-    /// A macro's format string `template`, its arguments those that follow
-    /// it, written out as far as the rule can resolve them.
-    fn formatted(&self, template: &str, arguments: &[&syn::Expr]) -> String {
+    /// A macro's format string `template`, written at `at`, its arguments
+    /// those that follow it, written out as far as the rule can resolve
+    /// them.
+    fn formatted(&self, template: &str, at: proc_macro2::Span, arguments: &[&syn::Expr]) -> String {
         let positional: Vec<&&syn::Expr> = arguments
             .iter()
             .filter(|argument| !matches!(argument, syn::Expr::Assign(_)))
@@ -700,7 +626,7 @@ impl Reader<'_, '_> {
                             .get(index)
                             .and_then(|expression| self.value(expression))
                     } else {
-                        self.named_argument(argument, arguments)
+                        self.named_argument(argument, at, arguments)
                     };
                     match value {
                         Some(value) => out.push_str(&value),
@@ -713,9 +639,15 @@ impl Reader<'_, '_> {
         out
     }
 
-    /// The value of the argument `name` of a format: a named argument of
-    /// the macro's, else the variable or constant of that name.
-    fn named_argument(&self, name: &str, arguments: &[&syn::Expr]) -> Option<String> {
+    /// The value of the argument `name` of a format written at `at`: a
+    /// named argument of the macro's, else the variable or constant of that
+    /// name where the format is written.
+    fn named_argument(
+        &self,
+        name: &str,
+        at: proc_macro2::Span,
+        arguments: &[&syn::Expr],
+    ) -> Option<String> {
         for argument in arguments {
             if let syn::Expr::Assign(assign) = argument
                 && let syn::Expr::Path(left) = &*assign.left
@@ -727,7 +659,8 @@ impl Reader<'_, '_> {
         // What is no identifier -- a placeholder the macro is no format of
         // -- names nothing the rule resolves.
         let ident = syn::parse_str::<syn::Ident>(name).ok()?;
-        self.constant(&syn::Path::from(ident))
+        let word = syntax::unraw(&ident);
+        self.resolved(&self.imports.resolve_words(at, &[word]), 1)
     }
 
     /// Every string literal among `tokens`, at any depth, judged as it is
@@ -806,7 +739,8 @@ impl<'ast> Visit<'ast> for Reader<'_, '_> {
             }) = argument
                 && template.value().contains('{')
             {
-                let written = self.formatted(&template.value(), &arguments[index + 1..]);
+                let written =
+                    self.formatted(&template.value(), template.span(), &arguments[index + 1..]);
                 self.judge(&written, template.span());
             }
         }
@@ -860,7 +794,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path,
             resolver: &resolver,
             own: Rc::new(constants(&file)),
-            imports: Imports::of(&file),
+            imports: Imports::at(tree, path, &file),
             found: BTreeSet::new(),
         };
         reader.visit_file(&file);
@@ -987,6 +921,22 @@ pub(crate) const RULE: Rule = Rule {
                  let six = [\"journalctl\", \"-u\", unit, \"-I\"];\n    \
                  let seven = \"journalctl -I -o cat\";\n}\n",
             )],
+            links: &[],
+        },
+        Case {
+            name: "a format whose constant is reached through its module imported under another \
+                   name in a function's body",
+            files: &[
+                (
+                    "crates/atomos-beta/src/schema.rs",
+                    "pub const SCAN: &str = \"atomos-scand.service\";\n",
+                ),
+                (
+                    "crates/atomos-alpha/tests/renamed.rs",
+                    "fn f() {\n    use atomos_beta::schema as units;\n    \
+                     let one = format!(\"-u {}\", units::SCAN);\n}\n",
+                ),
+            ],
             links: &[],
         },
     ],
@@ -1127,6 +1077,17 @@ mod tests {
                 // reads: a reader as far as it can say.
                 (read, 6, 31, program("ssh.service")),
             ]
+        );
+        // A constant through its module imported under another name, by
+        // a function's own `use`.
+        assert_eq!(
+            at(7),
+            [(
+                "crates/atomos-alpha/tests/renamed.rs".to_owned(),
+                3,
+                23,
+                program("atomos-scand.service"),
+            )]
         );
         // A list of journalctl's words that ends in the option, at the
         // option.
