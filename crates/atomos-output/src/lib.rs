@@ -80,8 +80,10 @@ pub const THE_READER_IS_GONE: i32 = 141;
 
 /// Where a command shows what it does.
 ///
-/// One per process, made before anything is shown and handed to whatever
-/// shows something. Cheap to clone: every clone is the same display.
+/// One per process, made at the program's entry before anything is shown
+/// ([`Output::new`]) and handed to whatever shows something; a test hands
+/// the work it runs one that keeps ([`Output::kept`]). Cheap to clone: every
+/// clone is the same display.
 #[derive(Clone)]
 pub struct Output {
     shared: Arc<Shared>,
@@ -128,7 +130,14 @@ enum Sink {
 impl Output {
     /// The display of a command, on its standard error: drawn when that is a
     /// terminal, in colour when it is and `NO_COLOR` does not say otherwise,
-    /// and saying everything when `verbose`.
+    /// and saying everything when `verbose`; its answers on standard output.
+    ///
+    /// Made once, at a program's entry -- its `main`, or the one function
+    /// `main` calls to make it -- and nowhere else: every file but the
+    /// entries' is refused it by its resolved path (`ci/owners.tsv`,
+    /// Clippy's `disallowed-methods`), so that no test hands the work it runs a
+    /// display of the test program's own streams, which libtest does not
+    /// capture and a CI job's log holds whole (CONTRIBUTING §6b).
     #[must_use]
     #[expect(
         clippy::disallowed_methods,
@@ -338,18 +347,35 @@ impl Output {
         self.answer(&summary.framed(answer_look(), width));
     }
 
-    /// What the command answers, as it is: on standard output ([`answer`]),
-    /// or kept where the display keeps ([`Output::kept`]).
+    /// What the command answers, as it is: on standard output, or kept
+    /// where the display keeps ([`Output::kept`]).
+    ///
+    /// A reader that stopped listening -- `atomos validate --plan | head` --
+    /// ends the command the way it ends every other tool, with the status a
+    /// shell reports for a closed pipe ([`THE_READER_IS_GONE`]), rather than
+    /// a panic over the rest of the answer. A command has everything it
+    /// leaves behind in place before it answers, so nothing is lost by
+    /// stopping there.
     pub fn answer(&self, text: &str) {
         self.answer_bytes(text.as_bytes());
     }
 
-    /// What the command answers, as its bytes are ([`answer_bytes`]): on
-    /// standard output, or kept where the display keeps.
+    /// What the command answers, as its bytes are: an answer that holds
+    /// what it was asked byte for byte, a name that is no UTF-8 among it
+    /// ([`Output::answer`]). On standard output, or kept where the display
+    /// keeps.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+    )]
     pub fn answer_bytes(&self, bytes: &[u8]) {
-        match &self.shared.answers {
-            Some(kept) => kept.append(bytes),
-            None => answer_bytes(bytes),
+        if let Some(kept) = &self.shared.answers {
+            kept.append(bytes);
+            return;
+        }
+        let mut out = std::io::stdout().lock();
+        if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
+            std::process::exit(THE_READER_IS_GONE);
         }
     }
 
@@ -655,43 +681,6 @@ pub fn answer_look() -> Look {
 )]
 fn answered_on_a_terminal() -> bool {
     std::io::stdout().is_terminal() && !dumb()
-}
-
-/// What a command answers, on standard output, as it is.
-///
-/// A reader that stopped listening -- `atomos validate --plan | head` -- ends
-/// the command the way it ends every other tool, with the status a shell
-/// reports for a closed pipe, rather than a panic over the rest of the answer.
-/// A command has everything it leaves behind in place before it answers, so
-/// nothing is lost by stopping there.
-pub fn answer(text: &str) {
-    answer_bytes(text.as_bytes());
-}
-
-/// What a command answers, on standard output, as its bytes are: an answer
-/// that holds what it was asked byte for byte, a name that is no UTF-8
-/// among it ([`answer`]).
-#[expect(
-    clippy::disallowed_methods,
-    reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
-)]
-pub fn answer_bytes(bytes: &[u8]) {
-    let mut out = std::io::stdout().lock();
-    if out.write_all(bytes).and_then(|()| out.flush()).is_err() {
-        std::process::exit(THE_READER_IS_GONE);
-    }
-}
-
-/// A line of what a command answers, on standard output: [`answer`], with the
-/// line's end.
-#[macro_export]
-macro_rules! say {
-    () => {
-        $crate::answer("\n")
-    };
-    ($($line:tt)*) => {
-        $crate::answer(&format!("{}\n", format_args!($($line)*)))
-    };
 }
 
 /// Another's `text` as the display shows it: escaped where it enters, before
@@ -1274,23 +1263,25 @@ mod tests {
 
     /// Verifies: REQ-CI-6115. Technique: scenario, in a child of the test's
     /// own whose standard output is read. Oracle: the module's split -- a
-    /// display that does not keep answers on standard output, as it is, and
-    /// its summary after it, in its frame, as a file has it; the free
-    /// [`crate::answer`] and `say!` after them, as they are.
+    /// display that does not keep answers on standard output, as it is, its
+    /// bytes as they are, and its summary after it, in its frame, as a file
+    /// has it.
     #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the display of the process's own streams, run in a child of the test's own whose streams the test reads (ci/owners.tsv)"
+    )]
     fn a_display_of_the_standard_streams_answers_on_standard_output() {
         let mut summary = Summary::new("Answered");
         summary.row(["Key", "value"]);
         if std::env::var_os(ANSWERING).is_some() {
             let output = Output::new(false);
             output.answer("an answer\n");
+            output.answer_bytes(b"\xffbytes\n");
             output.summary(&summary);
-            crate::answer("a free answer\n");
-            crate::say!("a said {}", "line");
-            crate::say!();
             return;
         }
-        let said = atomos_testkit::run::test_output(
+        let said = atomos_testkit::child_output::test_output(
             "tests::a_display_of_the_standard_streams_answers_on_standard_output",
             ANSWERING,
             "1",
@@ -1301,11 +1292,73 @@ mod tests {
         assert!(said.status.success(), "{answered}");
         assert!(
             answered.contains(&format!(
-                "an answer\n{}a free answer\na said line\n\n",
+                "an answer\n\u{fffd}bytes\n{}",
                 summary.framed(crate::look::Look::new(false), crate::look::PLAIN_WIDTH)
             )),
             "{answered}"
         );
+    }
+
+    /// A display drawn on a terminal that says lines and answers but runs no
+    /// step starts no thread: its board's clock runs from its first running
+    /// step's line to its last (outputonce's review, finding 2) -- a test
+    /// program's display wakes nobody.
+    #[test]
+    fn a_drawn_display_with_no_step_running_wakes_nobody() {
+        let kept = Kept::new();
+        let output = Output::with(
+            false,
+            true,
+            false,
+            &super::Sink::Kept(kept.clone()),
+            columns(80),
+        );
+        output.note("a note");
+        output.error("an error");
+        output.answer("an answer\n");
+        assert!(!output.shared.board.ticking(), "no step, no ticker");
+        let route = output.route("Build");
+        let ticked = route.step("Read configuration", || {
+            Ok::<_, ()>(output.shared.board.ticking())
+        });
+        assert_eq!(ticked, Ok(true), "ticking while the step runs");
+        assert!(
+            !output.shared.board.ticking(),
+            "and stopped once it has ended"
+        );
+    }
+
+    /// What [`a_display_whose_reader_is_gone_ends_as_a_closed_pipe_ends_a_command`]
+    /// starts its child with: it answers through the standard streams
+    /// for as long as it is not ended.
+    const UNREAD: &str = "ATOMOS_OUTPUT_TEST_UNREAD";
+
+    /// Verifies: REQ-CLI-258. Technique: scenario, in a child of the test's
+    /// own whose standard output the test stops reading after its first
+    /// answer -- `atomos validate --plan | head`. Oracle: the status a shell
+    /// reports for a command a closed pipe stopped, 128 and `SIGPIPE`'s
+    /// number, 13 ([`crate::THE_READER_IS_GONE`]).
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the display of the process's own streams, run in a child of the test's own whose streams the test reads (ci/owners.tsv)"
+    )]
+    fn a_display_whose_reader_is_gone_ends_as_a_closed_pipe_ends_a_command() {
+        if std::env::var_os(UNREAD).is_some() {
+            let output = Output::new(false);
+            loop {
+                output.answer("an answer\n");
+            }
+        }
+        let ended = atomos_testkit::child_output::test_unread(
+            "tests::a_display_whose_reader_is_gone_ends_as_a_closed_pipe_ends_a_command",
+            UNREAD,
+            "1",
+            "an answer",
+            atomos_testkit::timeout::Timeout::Start,
+        )
+        .expect("the child ran");
+        assert_eq!(ended.code(), Some(crate::THE_READER_IS_GONE), "{ended}");
     }
 
     #[test]

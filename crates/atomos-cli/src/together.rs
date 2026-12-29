@@ -146,7 +146,7 @@ mod tests {
             .collect();
         let machines: Vec<_> = places.iter().map(Assigned::unbound).collect();
         let name = |machine: Assigned<'_>| machine.place().file().display().to_string();
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let made = super::at_once(&machines, &|machine, _| Ok(name(machine)), &output);
         assert_eq!(made.expect("every one made"), ["a", "b", "c"]);
         let stopped = || {
@@ -194,7 +194,7 @@ mod tests {
             .map(|name| Place::File(std::path::PathBuf::from(name)))
             .collect();
         let machines: Vec<_> = places.iter().map(Assigned::unbound).collect();
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             super::at_once(
                 &machines,

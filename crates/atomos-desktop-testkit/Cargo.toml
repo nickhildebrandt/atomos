@@ -74,6 +74,9 @@ atomos-journal = { workspace = true }
 # The desktop's one table of widths and its smallest size (R23.7), which
 # an app's breakpoints and its window are held to.
 atomos-layout = { workspace = true }
+# The process's one display, made where a desktop test program starts, and
+# its run answered through it as every test program's (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
 # The desktop's label colours, each measured as drawn against libadwaita's
 # accent colour of its word, and each accent's bytes held to libadwaita's
 # (decision 0267).

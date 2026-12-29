@@ -246,7 +246,7 @@ fn seen(project: &Path) -> Result<Seen, Error> {
 ///
 /// [`Lost`], [`Unseeded`], a project's file, register or replica that does
 /// not read, and a replica that does not hold.
-pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
+pub(crate) fn command(what: &Ledgers, output: &Output) -> Result<ExitCode, Error> {
     let Ledgers::List { project } = what;
     let project = reading::found(project.as_deref())?;
     let root = replica_of(&project);
@@ -260,7 +260,7 @@ pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
             project.display(),
             root.display()
         );
-        atomos_output::answer(&format!(
+        output.answer(&format!(
             "{}. `atomos journal verify` tells.\n",
             untold(&project)
         ));
@@ -268,7 +268,7 @@ pub(crate) fn command(what: &Ledgers) -> Result<ExitCode, Error> {
     }
     let replica =
         unheld(&project, seen)?.with_context(|| format!("{} does not verify", root.display()))?;
-    atomos_output::answer(&listed(&root, &replica));
+    output.answer(&listed(&root, &replica));
     Ok(if replica.aside().is_empty() {
         ExitCode::SUCCESS
     } else {
@@ -427,7 +427,7 @@ fn said(
 ) -> Result<Verdict, Error> {
     match read {
         Ok(replica) => {
-            atomos_output::answer(&verified(root, &replica, held));
+            output.answer(&verified(root, &replica, held));
             if replica.aside().is_empty() {
                 return Ok(Verdict::Holds);
             }
@@ -951,9 +951,12 @@ mod tests {
 
     /// `atomos ledger list` of the project in `directory`.
     fn list(directory: &Path) -> Result<ExitCode, anyhow::Error> {
-        command(&Ledgers::List {
-            project: Some(directory.to_owned()),
-        })
+        command(
+            &Ledgers::List {
+                project: Some(directory.to_owned()),
+            },
+            &Output::kept(false).0,
+        )
     }
 
     /// The vault's file with every line of an entry named `prefix` taken
@@ -1085,7 +1088,7 @@ mod tests {
         let (file, anna) = project(directory.path(), true);
         let before = fs::read(vault::beside(&file)).expect("kept");
         assert_eq!(list(directory.path()).expect("it says"), ExitCode::SUCCESS);
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         assert_eq!(
             verdict(&file, &asking(&anna), &output).expect("it holds"),
             Verdict::Holds
@@ -1142,7 +1145,7 @@ mod tests {
         );
         for refused in [
             list(directory.path()).expect_err("lost"),
-            judged(&file, UNOPENED, &Output::new(false)).expect_err("lost"),
+            judged(&file, UNOPENED, &Output::kept(false).0).expect_err("lost"),
         ] {
             assert!(refused.downcast_ref::<Lost>().is_some(), "{refused:?}");
         }
@@ -1164,7 +1167,7 @@ mod tests {
         let written = fs::read(&head).expect("the head");
         fs::remove_file(&head).expect("gone");
         for refused in [
-            verdict(&file, &asking(&anna), &Output::new(false)).expect_err("lost"),
+            verdict(&file, &asking(&anna), &Output::kept(false).0).expect_err("lost"),
             list(directory.path()).expect_err("lost"),
         ] {
             let lost = refused.downcast_ref::<Lost>().expect("lost");
@@ -1176,14 +1179,14 @@ mod tests {
         let aside = directory.path().join("store-aside");
         copied(&store, &aside);
         fs::remove_dir_all(&store).expect("gone");
-        let refused = verdict(&file, &asking(&anna), &Output::new(false)).expect_err("lost");
+        let refused = verdict(&file, &asking(&anna), &Output::kept(false).0).expect_err("lost");
         assert_eq!(
             refused.downcast_ref::<Lost>().map(|lost| lost.gone),
             Some(Gone::Log)
         );
         copied(&aside, &store);
         assert_eq!(
-            verdict(&file, &asking(&anna), &Output::new(false)).expect("put back"),
+            verdict(&file, &asking(&anna), &Output::kept(false).0).expect("put back"),
             Verdict::Holds
         );
         fs::remove_file(store.join("tile/entries/000.p/3")).expect("gone");
@@ -1258,7 +1261,7 @@ mod tests {
         let path = vault::beside(&file);
         let kept = fs::read(&path).expect("the vault");
         fs::remove_file(&path).expect("taken away");
-        let refused = verdict(&file, &asking(&anna), &Output::new(false)).expect_err("no seed");
+        let refused = verdict(&file, &asking(&anna), &Output::kept(false).0).expect_err("no seed");
         assert_eq!(
             refused.downcast_ref::<Unseeded>(),
             Some(&Unseeded {
@@ -1275,7 +1278,7 @@ mod tests {
         changed(&file, &anna, |opened| {
             assert!(opened.remove(SEED));
         });
-        let refused = verdict(&file, &asking(&anna), &Output::new(false)).expect_err("no seed");
+        let refused = verdict(&file, &asking(&anna), &Output::kept(false).0).expect_err("no seed");
         assert!(refused.downcast_ref::<Unseeded>().is_some(), "{refused:?}");
         changed(&file, &anna, |opened| {
             opened
@@ -1283,7 +1286,7 @@ mod tests {
                 .expect("put");
         });
         let said = atomos_error::said(
-            verdict(&file, &asking(&anna), &Output::new(false))
+            verdict(&file, &asking(&anna), &Output::kept(false).0)
                 .expect_err("no seed")
                 .as_ref(),
         );
@@ -1294,7 +1297,7 @@ mod tests {
                 assert!(opened.remove(missing));
             });
             let refused =
-                verdict(&file, &asking(&anna), &Output::new(false)).expect_err("incomplete");
+                verdict(&file, &asking(&anna), &Output::kept(false).0).expect_err("incomplete");
             assert_eq!(
                 refused.downcast_ref::<Incomplete>(),
                 Some(&Incomplete {
@@ -1408,7 +1411,7 @@ mod tests {
             vault::opened_with(&file, &anna)
         };
         assert_eq!(
-            judged(&file, Some(opening), &Output::new(false)).expect("it holds"),
+            judged(&file, Some(opening), &Output::kept(false).0).expect("it holds"),
             Verdict::Holds
         );
         assert_eq!(opens.get(), 1);
@@ -1483,7 +1486,7 @@ mod tests {
         fs::remove_dir_all(crate::register::directory(&file)).expect("taken away");
         copied(&newest, &crate::register::directory(&file));
         assert_eq!(
-            verdict(&file, &asking(&anna), &Output::new(false)).expect("it holds"),
+            verdict(&file, &asking(&anna), &Output::kept(false).0).expect("it holds"),
             Verdict::Holds
         );
         // A register that knows nobody: every entry by a signer unknown
@@ -1559,7 +1562,7 @@ mod tests {
                     config: Some(config.to_owned()),
                 }),
                 &asking(anna),
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .expect("a verdict")
         };
@@ -1583,7 +1586,7 @@ mod tests {
         let (back, back_anna) = project(put_back.path(), false);
         hold(&back, &back_anna, &longer);
         assert_eq!(
-            verdict(&back, &asking(&back_anna), &Output::new(false)).expect("a verdict"),
+            verdict(&back, &asking(&back_anna), &Output::kept(false).0).expect("a verdict"),
             Verdict::Fails
         );
         assert_eq!(

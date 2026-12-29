@@ -674,7 +674,7 @@ fn a_compartment_lost_where_a_build_kept_it_is_refused_until_it_is_removed() {
     );
     // Removed -- its witness alone is left -- and made anew: another
     // master key, so other pool keys.
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     delete(&project, "machines/gw", Some("gw"), &theirs, &output).expect("its witness removed");
     assert!(std::fs::symlink_metadata(&witnessed).is_err());
     let anew = of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&[])).expect("made anew");
@@ -803,7 +803,7 @@ fn a_machine_set_up_anew_elsewhere_is_taken_here_once_the_witness_goes() {
     // On B: the compartment removed, a new vault made -- the machine is
     // installed anew from it -- and the project's vault brought here.
     let (_b, there) = another_computer(&project);
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     delete(&there, "machines/gw", Some("gw"), &theirs, &output).expect("removed there");
     let anew = of_the_machine(&as_read(&there), &theirs, "gw", &wanted(&["tsig"])).expect("B's");
     std::fs::copy(beside(&there), beside(&project)).expect("pulled");
@@ -945,7 +945,7 @@ fn a_machine_s_vault_is_removed_only_by_its_machine_s_name() {
         .path()
         .join("atomos.project.keys/gw")
         .join(MACHINE_VAULT_KEPT);
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let before = std::fs::read(beside(&project)).expect("the vault");
     for (named, said) in [
         (
@@ -992,7 +992,7 @@ fn a_witness_that_cannot_be_taken_away_is_said_and_the_build_still_refuses() {
         .join(MACHINE_VAULT_KEPT);
     std::fs::remove_file(&witnessed).expect("its witness");
     std::fs::create_dir(&witnessed).expect("a directory in its place");
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     let said = format!(
         "{:#}",
         delete(&project, "machines/gw", Some("gw"), &theirs, &output).expect_err("not taken away")
@@ -1049,7 +1049,7 @@ fn two_builds_at_once_keep_each_other_s_compartment() {
 #[test]
 fn a_check_opens_every_compartment_and_the_vault_it_keeps() {
     let (_at, project, theirs, key) = a_project_s_vault();
-    let output = atomos_output::Output::new(false);
+    let output = atomos_output::Output::kept(false).0;
     verify(&project, &theirs, &output).expect("no compartment yet");
     of_the_machine(&as_read(&project), &theirs, "gw", &wanted(&["tsig"])).expect("made");
     verify(&project, &theirs, &output).expect("its compartment opens");

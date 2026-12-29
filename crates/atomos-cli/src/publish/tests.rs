@@ -606,7 +606,7 @@ impl Project {
                 on_quorum,
             },
             machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
     }
 }
@@ -759,7 +759,7 @@ fn nothing_is_pushed_to_a_machine_the_register_locked_wiped_or_revoked() {
     crate::register::pushable(
         &project.file(),
         "laptop",
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
     )
     .expect("not named");
 }
@@ -1019,7 +1019,7 @@ fn a_register_taken_away_holds_every_push_back_and_put_back_holds_its_machine_as
         crate::register::pushable(
             &project.file(),
             "laptop",
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("lost to every one");
 
@@ -1693,7 +1693,7 @@ fn a_publication_cut_off_goes_on_where_the_machine_is() {
                 on_quorum: OnQuorum::Kept,
             },
             &away,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("cut off")
     };
@@ -1792,7 +1792,7 @@ fn a_hop_s_patience_ends_at_its_bound_to_the_pause_and_a_machine_settled_on_it_i
                 on_quorum: OnQuorum::Kept,
             },
             &machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .map_err(|error| atomos_error::said(error.as_ref()));
         (answered, clock.passed())
@@ -1871,7 +1871,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
             on_quorum: OnQuorum::Kept,
         },
         &failing,
-        &Output::new(false),
+        &Output::kept(false).0,
     )
     .expect_err("failed");
     let said = atomos_error::said(failed.as_ref());
@@ -1895,7 +1895,7 @@ fn a_version_is_held_to_its_record_and_its_db_certificate_before_anything_is_pus
             on_quorum: OnQuorum::Kept,
         },
         &other,
-        &Output::new(false),
+        &Output::kept(false).0,
     )
     .expect_err("another");
     let said = atomos_error::said(failed.as_ref());
@@ -1945,7 +1945,7 @@ fn a_machine_of_no_project_is_published_nothing() {
             on_quorum: OnQuorum::Kept,
         },
         &machine,
-        &Output::new(false),
+        &Output::kept(false).0,
     )
     .expect_err("no project");
     let said = atomos_error::said(refused.as_ref());
@@ -1985,7 +1985,7 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
         assert_eq!(atomos_error::said(refused.as_ref()), said);
         let read = crate::reading::resolution(&project.at.join("atomos.project.yaml"))
             .expect("the project reads");
-        let unaccepted = super::pinned(&read, "gw", &Output::new(false))
+        let unaccepted = super::pinned(&read, "gw", &Output::kept(false).0)
             .map(|_| ())
             .expect_err("none");
         assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
@@ -2010,7 +2010,7 @@ fn a_machine_by_stick_or_without_a_vault_is_pushed_nothing() {
     .expect("the class");
     atomos_config::recommended::write(&project.at).expect("its choices written");
     let read = crate::reading::resolution(&file).expect("the project reads");
-    let refused = super::pinned(&read, "gw", &Output::new(false))
+    let refused = super::pinned(&read, "gw", &Output::kept(false).0)
         .map(|_| ())
         .expect_err("none");
     assert!(
@@ -2029,7 +2029,7 @@ fn a_machine_is_taken_by_the_key_its_project_made_and_by_no_other() {
     let public = keys.join("receiver-gw.pem");
     let read = crate::reading::resolution(&file).expect("the project reads");
     // Not made yet: said, with what makes it.
-    let unmade = super::pinned(&read, "gw", &Output::new(false))
+    let unmade = super::pinned(&read, "gw", &Output::kept(false).0)
         .map(|_| ())
         .expect_err("unmade");
     assert!(
@@ -2046,11 +2046,11 @@ fn a_machine_is_taken_by_the_key_its_project_made_and_by_no_other() {
     let (_, made) = atomos_cryptography::tls::Identity::generated().expect("a key");
     std::fs::write(&public, &made).expect("written");
     assert_eq!(
-        super::pinned(&read, "gw", &Output::new(false)).expect("taken"),
+        super::pinned(&read, "gw", &Output::kept(false).0).expect("taken"),
         atomos_cryptography::tls::Pin::read(&made).expect("a pin")
     );
     std::fs::write(&public, "ssh-ed25519 AAAAkey gw\n").expect("written");
-    let other = super::pinned(&read, "gw", &Output::new(false))
+    let other = super::pinned(&read, "gw", &Output::kept(false).0)
         .map(|_| ())
         .expect_err("another kind");
     assert!(
@@ -2122,7 +2122,7 @@ fn a_version_built_here_is_built_once_the_machine_is_settled_and_a_failed_build_
             on_quorum: OnQuorum::Kept,
         },
         &machine,
-        &Output::new(false),
+        &Output::kept(false).0,
     )
     .expect_err("no settings");
     let said = atomos_error::said(refused.as_ref());
