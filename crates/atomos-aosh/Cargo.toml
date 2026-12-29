@@ -38,6 +38,8 @@ atomos-aosh-feature-flags = { workspace = true }
 atomos-aosh-pcre2 = { workspace = true }
 # Formatting by a printf format.
 atomos-aosh-printf = { workspace = true }
+# The line editor's calls of the system that no safe call makes.
+atomos-aosh-sys = { workspace = true }
 # Temporary files.
 atomos-aosh-tempfile = { workspace = true }
 # Small helpers.
