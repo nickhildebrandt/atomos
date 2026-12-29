@@ -34,6 +34,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_jinja::Value;
 use atomos_output::{Output, Summary};
+use atomos_uri::Reference;
 
 use crate::pictures;
 use pages::object;
@@ -465,6 +466,21 @@ fn renamed(sheet: &str, assets: &BTreeMap<String, String>) -> String {
     sheet
 }
 
+/// The site's address `url` read by the one reader of URI references (RFC
+/// 3986): an `https` URI of a host, its path ending in `/`, with no query
+/// and no fragment; none where `url` is no such address.
+fn address(url: &str) -> Option<Reference> {
+    Reference::read(url).ok().filter(|read| {
+        read.scheme() == Some("https")
+            && read
+                .authority()
+                .is_some_and(|authority| authority.host().is_some())
+            && read.path().ends_with('/')
+            && read.query().is_none()
+            && read.fragment().is_none()
+    })
+}
+
 /// What a build of `settings` breaks of what it is given -- an address
 /// that is not one, a day that is not one -- and, for a release, of what
 /// only a site to publish has: its real address, its day and its
@@ -473,15 +489,7 @@ fn renamed(sheet: &str, assets: &BTreeMap<String, String>) -> String {
 fn settings_faults(settings: &Settings, release: bool) -> Vec<String> {
     let mut faults = Vec::new();
     let url = settings.url.as_deref().unwrap_or(PLACEHOLDER);
-    let host = url
-        .strip_prefix("https://")
-        .and_then(|rest| rest.split('/').next())
-        .unwrap_or_default();
-    if host.is_empty()
-        || !url.ends_with('/')
-        || url.contains(['?', '#'])
-        || url.contains(char::is_whitespace)
-    {
+    if address(url).is_none() {
         faults.push(format!(
             "the site's address is to be an https:// address of a host that ends in `/`, not \
              {url:?}"
@@ -1038,10 +1046,7 @@ fn written(
     // The path of the site's root on its server, for the page of an address
     // that has none, which is sent at any address: `/` of
     // `https://atomos.ts13.de/`.
-    let served = url
-        .splitn(4, '/')
-        .nth(3)
-        .map_or_else(|| "/".to_owned(), |path| format!("/{path}"));
+    let served = address(url).map_or_else(|| "/".to_owned(), |read| read.path().to_owned());
     for page in &site.pages {
         let template = inputs
             .templates
@@ -1449,8 +1454,8 @@ pub(crate) mod tests {
     use atomos_png::picture::{self, Pixels};
 
     use super::{
-        Error, MARK, PLACEHOLDER, Settings, Written, built, copied, destination, digested, files,
-        inputs, paragraphs, renamed, resolved, walked, write, written,
+        Error, MARK, PLACEHOLDER, Settings, Written, address, built, copied, destination, digested,
+        files, inputs, paragraphs, renamed, resolved, walked, write, written,
     };
     use crate::site::release;
 
@@ -2652,6 +2657,34 @@ pub(crate) mod tests {
         assert!(script.contains("const playing = watched([terminal]"));
         let watched = &script[script.find("const watched = ").expect("watched")..];
         assert!(watched.contains("return false;") && watched.contains("return true;"));
+    }
+
+    #[test]
+    fn a_site_s_address_is_an_https_uri_of_a_host_whose_path_is_its_root() {
+        // Technique: partition -- a host by name and by an IPv6 address, the
+        // site at the host's root and beneath it; and each part the site's
+        // address may not have or not lack. Oracle: RFC 3986's grammar
+        // (appendix A) and its host (section 3.2.2), and the rule of the
+        // site's address.
+        for (url, root) in [
+            ("https://example.org/", "/"),
+            ("https://[2001:db8::1]:8443/atomos/", "/atomos/"),
+        ] {
+            assert_eq!(
+                address(url).map(|read| read.path().to_owned()).as_deref(),
+                Some(root),
+                "{url}"
+            );
+        }
+        for url in [
+            "https://[2001:db8::1/",
+            "https://exa%6dple.org/",
+            "https://example.org/#top",
+            "https:/example.org/",
+            "example.org/",
+        ] {
+            assert_eq!(address(url), None, "{url}");
+        }
     }
 
     #[test]

@@ -656,8 +656,8 @@ fn every_malformation_says_what_is_wrong() {
 #[test]
 fn locations_of_http_and_https_with_an_ipv4_host_are_read() {
     // Technique: partition and boundary (each scheme and its default port;
-    // a port named, the lowest and highest; the scheme in any case; the
-    // authority ended by a path, a query, a fragment or nothing).
+    // a port named, the lowest and highest, an empty one; the scheme in any
+    // case; the authority ended by a path, a query, a fragment or nothing).
     // Oracle: RFC 3986 sections 3.1 (the scheme case-insensitive) and 3.2
     // (authority, host, port), RFC 9110 sections 4.2.1 and 4.2.2 (80 for
     // http, 443 for https).
@@ -672,6 +672,8 @@ fn locations_of_http_and_https_with_an_ipv4_host_are_read() {
         ("http://192.168.2.20?x=1", 80),
         ("http://192.168.2.20#top", 80),
         ("http://192.168.2.20/a@b", 80),
+        // An empty port is none (RFC 3986 section 3.2.3).
+        ("http://192.168.2.20:/", 80),
     ] {
         assert_eq!(
             ssdp::location(url),
@@ -685,19 +687,21 @@ fn locations_of_http_and_https_with_an_ipv4_host_are_read() {
 
 #[test]
 fn locations_naming_no_ipv4_host_and_port_are_refused() {
-    // Technique: partition and boundary (port 0, 65536, empty, a word; a
-    // host name, IPv6, userinfo; another scheme, none, a text shorter than
-    // a scheme, a multibyte character where the scheme would end).
+    // Technique: partition and boundary (port 0, 65536, a word; a host
+    // name, IPv6, userinfo; another scheme, none, a text shorter than a
+    // scheme, a multibyte character where the scheme would end).
     // Oracle: the module's documented rule -- an http or https URL with an
     // IPv4 address as its host, as only an address says what is reached
     // -- and RFC 3986 section 3.2.1 (userinfo precedes an '@').
     for url in [
         "http://192.168.2.20:0/",
         "http://192.168.2.20:65536/",
-        "http://192.168.2.20:/",
         "http://192.168.2.20:http/",
         "http://printer.local/description.xml",
+        // An IPv6 literal, read as one whatever its port: no IPv4 address.
         "http://[fe80::1]/description.xml",
+        "http://[2001:db8::1]:8080/description.xml",
+        "http://[fe80::1/description.xml",
         "http://192.168.2/",
         "http://user@192.168.2.20/",
         "http://user:secret@192.168.2.20/",

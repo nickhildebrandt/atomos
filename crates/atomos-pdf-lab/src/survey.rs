@@ -32,6 +32,7 @@ use std::sync::{Mutex, PoisonError};
 
 use atomos_archive_decoder::{Decoder, Gzip};
 use atomos_oci::fetch::{Fetcher, Scheduler};
+use atomos_uri::percent::{self, Bare};
 
 use crate::manifest::{
     Digest, Entry, Gate, Listing, Manifest, Packing, Source, is_pdf_name, order_key,
@@ -155,19 +156,16 @@ fn github(source: &Source, listing: &'static str) -> Result<(String, String), Er
         })
 }
 
+/// What a file's path leaves bare in a URL the survey fetches from: the
+/// unreserved characters (RFC 3986 section 2.3) and `/`, which parts its
+/// segments.
+const URL_PATH: Bare = percent::UNRESERVED.with(b"/");
+
 /// `path` as a URL's path holds it (RFC 3986 section 2): every byte but
-/// the unreserved characters and `/` written as `%` and its two
-/// hexadecimal digits -- a space in "Isartor test files" among them.
+/// [`URL_PATH`]'s written as `%` and its two hexadecimal digits, by the one
+/// percent encoder -- a space in "Isartor test files" among them.
 fn escaped(path: &str) -> String {
-    path.bytes()
-        .map(|byte| {
-            if byte.is_ascii_alphanumeric() || b"-._~/".contains(&byte) {
-                char::from(byte).to_string()
-            } else {
-                format!("%{byte:02X}")
-            }
-        })
-        .collect()
+    percent::write(path.as_bytes(), URL_PATH)
 }
 
 /// The bytes at `url`, at most `most`, for `source`.

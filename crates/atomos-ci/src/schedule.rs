@@ -2223,6 +2223,7 @@ mod tests {
             // beneath the driver.
             "crates/atomos-tree-digest/",
             "crates/atomos-tsv/",
+            "crates/atomos-uri/",
         ];
         let named = |file: &str| {
             own.contains(&file)

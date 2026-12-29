@@ -306,6 +306,18 @@ fn aspects(said: &str) -> Option<Vec<Aspect>> {
     Some(read)
 }
 
+/// Whether `address` may be where a mend was offered upstream: an `https`
+/// URI with a host, read by the one reader of URI references (RFC 3986),
+/// which holds no space.
+fn is_offered_at(address: &str) -> bool {
+    atomos_uri::Reference::read(address).is_ok_and(|url| {
+        url.scheme() == Some("https")
+            && url
+                .authority()
+                .is_some_and(|authority| authority.host().is_some())
+    })
+}
+
 /// The relation a file list's line states, `said` after ` -- `.
 pub(super) fn relation(said: &str) -> Option<Relation> {
     if let Some(rest) = said.strip_prefix(IDENTICAL) {
@@ -326,7 +338,7 @@ pub(super) fn relation(said: &str) -> Option<Relation> {
                 .strip_prefix('<')
                 .and_then(|inner| inner.strip_suffix('>'))
                 .unwrap_or(address);
-            (address.starts_with("https://") && !address.contains(' '))
+            is_offered_at(address)
                 .then(|| (&said[..at], Some(Mend::Forwarded(address.to_owned()))))?
         }
         Some((at, word)) => {
@@ -640,6 +652,9 @@ mod tests {
             "`what: why` in a span",
             "what: why; forwarded: example.org/1",
             "what: why; forwarded: <https://example.org/ 1>",
+            "what: why; forwarded: https:///i/1",
+            "what: why; forwarded: http://example.org/i/1",
+            "what: why; forwarded: https://example.org/i/{1}",
             "what: why; not-needed: ",
             "what: why; not-forwarded: ",
             "what; not-forwarded: waits for the owner",

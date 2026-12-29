@@ -153,3 +153,16 @@ request's target holds the characters a URI holds (RFC 3986 section 2):
 the visible ones no URI holds -- `"`, `<`, `>`, `\`, `^`, `` ` ``, `{`, `|`,
 `}` -- and a fragment's `#` are refused as `Error::Target`, stricter
 than hyper, which refuses `<`, `>` and `` ` `` alone.
+
+## Amended 2026-12-29: the authority read by atomos-uri (block uriref)
+
+The reader of a request target's authority moved down into `atomos-uri`,
+the one reader of URI references (decision 0366, amended 2026-12-29): an
+IPv4 address only as four decimal numbers, an IPv6 address only in
+brackets, a name's labels by `is_name_label`, every refusal saying what
+was expected and the byte it stands at. `atomos-http` keeps HTTP's rules
+on top of it -- no user information (RFC 9110 section 4.2.4), a host that
+is not empty (section 4.2.1), `http` and `https` alone in the absolute
+form, a scheme's own port dropped -- and depends on `thiserror` and
+`atomos-uri`, a leaf below it that does no input or output either; it is
+still pure.

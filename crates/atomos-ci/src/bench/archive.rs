@@ -43,6 +43,7 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_uri::Reference;
 
 use crate::process::Program;
 
@@ -414,18 +415,26 @@ fn read_request(reader: &mut BufReader<TcpStream>) -> Result<Option<Request>, Re
     }))
 }
 
-/// Where the copy of `address` is kept under the store: its host, then its
-/// path -- none for an address that is no plain-HTTP one in absolute form,
-/// names no host by name, or asks a query or steps up out of its host's
-/// place. Both parts are held to plain names, so that the copy's place is
-/// always under the store: a host of `..` would step out of it.
+/// Where the copy of `address` is kept under the store: its authority, then
+/// its path -- none for an address that is no plain-HTTP one in absolute
+/// form, read by the one reader of URI references (RFC 3986), or names no
+/// host, a user, a query or a fragment, or steps up out of its host's
+/// place. Its host is read canonical, a name of labels or an address, and
+/// its port's `:` kept as `_`, so that the copy's place is always under
+/// the store -- a host of `..` would step out of it -- and one place for
+/// every spelling of one address.
 fn kept_as(address: &str) -> Option<PathBuf> {
-    let rest = address.strip_prefix("http://")?;
-    let (host, path) = rest.split_once('/')?;
-    if !is_host(host) || path.contains(['?', '#']) {
+    let address = Reference::read(address).ok()?;
+    let authority = address.authority()?;
+    if address.scheme() != Some("http")
+        || authority.host().is_none()
+        || authority.userinfo().is_some()
+        || address.query().is_some()
+        || address.fragment().is_some()
+    {
         return None;
     }
-    let path = Path::new(path);
+    let path = Path::new(address.path().strip_prefix('/')?);
     if path.as_os_str().is_empty()
         || !path
             .components()
@@ -433,22 +442,7 @@ fn kept_as(address: &str) -> Option<PathBuf> {
     {
         return None;
     }
-    Some(Path::new(&host.replace(':', "_")).join(path))
-}
-
-/// Whether `host` is a host's name, with a port or without: labels of
-/// letters, digits and hyphens, none empty, a dot apart (RFC 1123 section
-/// 2.1) -- never `.` or `..`, a user, or an address's other parts.
-fn is_host(host: &str) -> bool {
-    let (name, port) = host.split_once(':').unwrap_or((host, "80"));
-    !port.is_empty()
-        && port.bytes().all(|byte| byte.is_ascii_digit())
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
+    Some(Path::new(&authority.to_string().replace(':', "_")).join(path))
 }
 
 /// The answer where the archive's file could not be had or kept: what, and
@@ -481,9 +475,10 @@ mod tests {
     use std::collections::HashMap;
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
+    use std::path::PathBuf;
     use std::sync::{Arc, Mutex, PoisonError};
 
-    use super::{Archive, Counted, Request, Served};
+    use super::{Archive, Counted, Request, Served, kept_as};
 
     /// A file of the stand-in's pool: a hundred bytes, each its offset.
     fn pool() -> Vec<u8> {
@@ -640,24 +635,32 @@ mod tests {
     #[test]
     fn an_address_that_reads_as_curl_s_pattern_is_fetched_as_it_is() {
         // Technique: example, an address in the form of curl's globbing --
-        // braces naming the pool's file and another. Oracle: the module's
+        // braces naming the pool's file and another -- written as RFC 3986
+        // has a brace, escaped, and as it does not. Oracle: the module's
         // rule, one address fetched as itself: the archive asked that path
-        // alone, never the pool's file the pattern would name.
+        // alone, never the pool's file the pattern would name; a brace
+        // unescaped is no address (RFC 3986 section 3.3), refused and asked
+        // of no one.
         let (origin, asked_of) = archive();
         let store = tempfile::tempdir().expect("a directory");
         let served = Archive::served_from(store.path(), move |address| {
             address.replace("deb.debian.org", &origin)
         })
         .expect("served");
-        let answered = asked(
+        let refused = asked(
             &mut connected(&served),
             "GET http://deb.debian.org/debian/pool/{a,b}.deb HTTP/1.1\r\n\r\n",
+        );
+        assert_eq!(refused.status, "HTTP/1.1 400 Bad Request");
+        let answered = asked(
+            &mut connected(&served),
+            "GET http://deb.debian.org/debian/pool/%7Ba,b%7D.deb HTTP/1.1\r\n\r\n",
         );
         assert_eq!(answered.status, "HTTP/1.1 404 Not Found");
         let asked_of = asked_of.lock().unwrap_or_else(PoisonError::into_inner);
         assert_eq!(
             asked_of.keys().collect::<Vec<_>>(),
-            ["/debian/pool/{a,b}.deb"],
+            ["/debian/pool/%7Ba,b%7D.deb"],
             "{asked_of:?}"
         );
     }
@@ -747,76 +750,66 @@ mod tests {
     }
 
     #[test]
+    fn every_spelling_of_one_address_is_kept_in_one_place_under_its_authority() {
+        // Technique: partition -- the scheme's and the host's case, a
+        // trailing dot, an empty port, a port, an IPv6 address. Oracle: RFC
+        // 3986's equivalence (section 6.2.2.1 and 6.2.3) and its host
+        // (section 3.2.2).
+        for (address, kept) in [
+            ("http://deb.debian.org/debian/a", "deb.debian.org/debian/a"),
+            ("HTTP://Deb.Debian.ORG./debian/a", "deb.debian.org/debian/a"),
+            ("http://deb.debian.org:/debian/a", "deb.debian.org/debian/a"),
+            ("http://deb.debian.org:8080/a", "deb.debian.org_8080/a"),
+            ("http://[2001:DB8::1]:80/a", "[2001_db8__1]_80/a"),
+        ] {
+            assert_eq!(kept_as(address), Some(PathBuf::from(kept)), "{address}");
+        }
+    }
+
+    #[test]
     fn a_request_that_is_no_read_of_an_address_in_absolute_form_is_refused() {
         // Technique: equivalence classes of a request -- another method, an
-        // address in origin form, a step up, a query, a user, a host of `..`
-        // or `.` (a step out of the store), an empty label, a port empty or
-        // not a number, a backslash, a head cut off, bytes that are no text
-        // -- and a host that is not Debian's archive, each on a connection
-        // of its own, which it ends. Oracle: RFC 9112 section 3.2.2 (a
-        // forward proxy is asked in absolute form), RFC 1123's host names,
-        // the module's one host, and RFC 9110's 400, 403 and 405; the
-        // store untouched.
+        // address in origin form, a step up, a query, a fragment, a user, a
+        // host of `..` or `.` (a step out of the store), an empty label, a
+        // port not a number, a backslash, an IPv6 literal left open, a head
+        // cut off, bytes that are no text -- and a host that is not
+        // Debian's archive, an IPv6 address among them, each on a
+        // connection of its own, which it ends. Oracle: RFC 9112 section
+        // 3.2.2 (a forward proxy is asked in absolute form), RFC 3986's
+        // grammar and host (section 3.2.2), the module's one host, and RFC
+        // 9110's 400, 403 and 405; the store untouched.
         let store = tempfile::tempdir().expect("a directory");
         let served = Archive::served_from(store.path(), str::to_owned).expect("served");
-        for (request, status) in [
+        for (method, target, status) in [
             (
-                "POST http://deb.debian.org/debian HTTP/1.1\r\n\r\n",
+                "POST",
+                "http://deb.debian.org/debian",
                 "405 Method Not Allowed",
             ),
+            ("GET", "/debian/dists/trixie/InRelease", "400 Bad Request"),
             (
-                "GET /debian/dists/trixie/InRelease HTTP/1.1\r\n\r\n",
+                "GET",
+                "http://deb.debian.org/debian/../etc",
                 "400 Bad Request",
             ),
-            (
-                "GET http://deb.debian.org/debian/../etc HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://deb.debian.org/debian/a?b HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://deb.debian.org/ HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://user@deb.debian.org/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            ("GET http://../outside HTTP/1.1\r\n\r\n", "400 Bad Request"),
-            ("GET http://./outside HTTP/1.1\r\n\r\n", "400 Bad Request"),
-            (
-                "GET http://deb..debian.org/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://deb.debian.org:/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://deb.debian.org:8x/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://deb\\debian.org/a HTTP/1.1\r\n\r\n",
-                "400 Bad Request",
-            ),
-            (
-                "GET http://169.254.169.254/metadata HTTP/1.1\r\n\r\n",
-                "403 Forbidden",
-            ),
-            (
-                "GET http://deb.debian.org.elsewhere/a HTTP/1.1\r\n\r\n",
-                "403 Forbidden",
-            ),
-            (
-                "GET http://deb.debian.org:8080/a HTTP/1.1\r\n\r\n",
-                "403 Forbidden",
-            ),
+            ("GET", "http://deb.debian.org/debian/a?b", "400 Bad Request"),
+            ("GET", "http://deb.debian.org/", "400 Bad Request"),
+            ("GET", "http://user@deb.debian.org/a", "400 Bad Request"),
+            ("GET", "http://../outside", "400 Bad Request"),
+            ("GET", "http://./outside", "400 Bad Request"),
+            ("GET", "http://deb..debian.org/a", "400 Bad Request"),
+            ("GET", "http://deb.debian.org:8x/a", "400 Bad Request"),
+            ("GET", "http://deb\\debian.org/a", "400 Bad Request"),
+            ("GET", "http://169.254.169.254/metadata", "403 Forbidden"),
+            ("GET", "http://[2001:db8::1]:80/debian", "403 Forbidden"),
+            ("GET", "http://[2001:db8::1/debian", "400 Bad Request"),
+            ("GET", "http://deb.debian.org/a#b", "400 Bad Request"),
+            ("GET", "http://deb.debian.org.elsewhere/a", "403 Forbidden"),
+            ("GET", "http://deb.debian.org:8080/a", "403 Forbidden"),
         ] {
+            let request = format!("{method} {target} HTTP/1.1\r\n\r\n");
             let mut stream = connected(&served);
-            let answered = asked(&mut stream, request);
+            let answered = asked(&mut stream, &request);
             assert_eq!(answered.status, format!("HTTP/1.1 {status}"), "{request}");
             let mut rest = Vec::new();
             stream.read_to_end(&mut rest).expect("ended");

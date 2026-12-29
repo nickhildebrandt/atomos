@@ -619,7 +619,8 @@ atomos-http = { path = "../crates/atomos-http", features = ["harness"] }
 # A URI reference as the one reader of them reads it, written back and
 # resolved against a base (`read_uri_reference`, RFC 3986); percent-encoding
 # and a `file` URI, read and written by their one codec (`read_percent`,
-# `read_file_uri`, decision 0366).
+# `read_file_uri`, decision 0366); a request's query as `SigV4` reads it
+# (`read_s3_signature`, `verify_s3_request`).
 atomos-uri = { path = "../crates/atomos-uri" }
 # What the intrusion detection engine reads of a flow: TLS's records and
 # handshake (`read_tls_observed`), DNS's messages (`read_dns_observed`) and

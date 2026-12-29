@@ -1288,6 +1288,13 @@ fn absent_is_empty(error: std::io::Error) -> Result<String, std::io::Error> {
 
 /// The printer's name a `printer-uri` names: its path `/printers/<name>`,
 /// whatever its scheme and host.
+///
+/// Read by the path alone, not by atomos-uri's reader of URI references
+/// (decision 0366, amended 2026-12-29): a needed difference. CUPS's
+/// clients name the local socket as the host, escaped --
+/// `ipp://%2Frun%2Fatomos-printd%2Fipp/printers/x` -- a reg-name RFC 3986
+/// allows and the one host rule (ruling P4) refuses, and the host is no
+/// address here: the request came in on that socket already.
 #[must_use]
 pub fn printer_name(uri: &str) -> Option<&str> {
     let (_, rest) = uri.split_once("://")?;
@@ -1296,7 +1303,8 @@ pub fn printer_name(uri: &str) -> Option<&str> {
     directory::is_name(name).then_some(name)
 }
 
-/// The job's number a `job-uri` names: its path `/jobs/<number>`.
+/// The job's number a `job-uri` names: its path `/jobs/<number>`, read by
+/// the path alone as [`printer_name`] reads its, for the same reason.
 #[must_use]
 pub fn job_number(uri: &str) -> Option<i32> {
     let (_, rest) = uri.split_once("://")?;

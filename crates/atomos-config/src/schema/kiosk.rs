@@ -35,6 +35,7 @@
 //! machine's `drivers`.
 
 use atomos_kiosk_options::Chord;
+use atomos_uri::{Authority, Fault, Host, Reference};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -384,38 +385,41 @@ impl Listed {
     /// before the host, or before a host that is a single name or an
     /// address; a query or a fragment; who logs in.
     pub fn read(text: &str) -> Result<Self, Unlistable> {
-        let (scheme, rest) = text.split_once("://").ok_or(Unlistable::Unaddressed)?;
-        if rest.contains(['?', '#']) {
-            return Err(Unlistable::Queried);
-        }
-        let (authority, path) = rest.find('/').map_or((rest, ""), |at| rest.split_at(at));
-        if authority.contains('@') {
-            return Err(Unlistable::LoggingIn);
-        }
-        let (host, port) = match authority.rsplit_once(':') {
-            Some((host, port)) if !port.contains(']') => {
-                (host, port.parse::<u16>().map_err(|_| Unlistable::Unported)?)
-            }
-            _ => (authority, if scheme == "https" { 443 } else { 80 }),
-        };
-        let (below, host) = host
-            .strip_prefix("*.")
-            .map_or((false, host), |rest| (true, rest));
-        if host.contains('*') || path.contains('*') {
+        let (unwild, below) = unwildcarded(text);
+        if unwild.contains('*') {
             return Err(Unlistable::Wildcard);
         }
-        if below
-            && (!host.contains('.')
-                || host.starts_with('[')
-                || host.parse::<std::net::Ipv4Addr>().is_ok())
-        {
+        let reference = Reference::read(&unwild).map_err(|error| match error.fault {
+            Fault::Port(_) => Unlistable::Unported,
+            _ => Unlistable::Unaddressed,
+        })?;
+        if reference.query().is_some() || reference.fragment().is_some() {
+            return Err(Unlistable::Queried);
+        }
+        Self::of(&reference, below)
+    }
+
+    /// The entry `reference` names, every name under its host as well
+    /// where `below`; its query and fragment, if any, not read.
+    fn of(reference: &Reference, below: bool) -> Result<Self, Unlistable> {
+        let (Some(scheme), Some(authority)) = (reference.scheme(), reference.authority()) else {
+            return Err(Unlistable::Unaddressed);
+        };
+        if authority.userinfo().is_some() {
+            return Err(Unlistable::LoggingIn);
+        }
+        let host = authority.host().ok_or(Unlistable::Unaddressed)?;
+        if below && !matches!(host, Host::Name(name) if name.as_str().contains('.')) {
             return Err(Unlistable::WildcardTooWide);
         }
+        let path = reference.path();
         Ok(Self {
-            scheme: scheme.to_ascii_lowercase(),
-            host: host.to_ascii_lowercase(),
+            scheme: scheme.to_owned(),
+            host: host.to_string(),
             below,
-            port,
+            port: authority
+                .port()
+                .unwrap_or(if scheme == "https" { 443 } else { 80 }),
             // `/` alone is every path, as nothing after the host is.
             path: if path == "/" {
                 String::new()
@@ -506,7 +510,10 @@ impl Rules {
     /// and with none it may not.
     #[must_use]
     pub fn allows(&self, address: &str) -> bool {
-        let Ok(address) = Listed::read(address.split(['?', '#']).next().unwrap_or_default()) else {
+        let Ok(address) = Reference::read(address)
+            .map_err(|_| Unlistable::Unaddressed)
+            .and_then(|reference| Listed::of(&reference, false))
+        else {
             return false;
         };
         let most = |entries: &[Listed]| {
@@ -527,19 +534,19 @@ impl Rules {
 /// its path, query or fragment.
 #[must_use]
 pub fn origin_of(url: &str) -> String {
-    let (scheme, rest) = url.split_once("://").unwrap_or(("", url));
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
     // Who the browser logs in as is not where it goes.
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    format!("{scheme}://{}", host.to_ascii_lowercase())
+    Reference::read(url).map_or_else(
+        |_| url.to_owned(),
+        |reference| {
+            let scheme = reference.scheme().unwrap_or_default();
+            let authority = reference.authority().map(Authority::without_userinfo);
+            format!(
+                "{scheme}://{}",
+                authority.map_or_else(String::new, |authority| authority.to_string())
+            )
+        },
+    )
 }
-
-/// The characters an address may hold as it is written (RFC 3986): letters,
-/// digits and these. Anything else -- a space, a quote, a character beyond
-/// ASCII -- is written percent-encoded, and a browser given it raw would guess.
-const URL_CHARACTERS: &str = "-._~:/?#[]@!$&'()*+,;=%";
 
 /// Check the block on its own terms. Whether the account exists, and which
 /// fields go together, is coherence.
@@ -569,11 +576,16 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
         .at());
     }
     if let Some(url) = &kiosk.url {
-        address(path, url, "kiosk.url")?;
+        address(path, url, &url.value, "kiosk.url")?;
     }
     for (entries, field) in [(&kiosk.allow, "kiosk.allow"), (&kiosk.deny, "kiosk.deny")] {
         for entry in entries {
-            address(path, entry, field)?;
+            // A `*` anywhere but in the wildcard is said as such by the
+            // entry's reader below, not as a byte no address holds.
+            let (written, _) = unwildcarded(&entry.value);
+            if !written.contains('*') {
+                address(path, entry, &written, field)?;
+            }
             if let Err(problem) = Listed::read(&entry.value) {
                 return Err(crate::error::Invalid {
                     path: path.to_owned(),
@@ -619,8 +631,25 @@ pub(super) fn validate(path: &str, kiosk: &Kiosk) -> Result<(), Error> {
     Ok(())
 }
 
-/// An absolute `http` or `https` address, as RFC 3986 writes it.
-fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error> {
+/// An entry `text` without its wildcard, and whether it had one: the
+/// wildcard is the entry's own syntax, `*.` right before the host; the rest
+/// is a URI, read by atomos-uri's one reader of references.
+fn unwildcarded(text: &str) -> (String, bool) {
+    let after = text.find("://").map_or(0, |at| at + 3);
+    let (scheme, rest) = text.split_at_checked(after).unwrap_or_default();
+    match rest.strip_prefix("*.") {
+        Some(rest) => ([scheme, rest].concat(), true),
+        None => (text.to_owned(), false),
+    }
+}
+
+/// What a port is, said where one is not.
+const PORT: &str = "a port is a number from 1 to 65535 after the host's colon; with none, the \
+                    scheme's own is meant";
+
+/// An absolute `http` or `https` address, as RFC 3986 writes it: `written`,
+/// `value`'s text, an entry's without its wildcard.
+fn address(path: &str, value: &Spanned<String>, written: &str, field: &str) -> Result<(), Error> {
     let url = &value.value;
     let invalid = |problem: &str, remedy: &str| {
         crate::error::Invalid {
@@ -636,55 +665,44 @@ fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error
         }
         .at()
     };
-
-    let Some(rest) = url
-        .strip_prefix("https://")
-        .or_else(|| url.strip_prefix("http://"))
-    else {
+    // Read by atomos-uri's one reader of references: what it refuses is said
+    // as the browser's address bar would have it mended.
+    let reference = match Reference::read(written) {
+        Ok(reference) => reference,
+        Err(error) => {
+            let found = written
+                .get(error.offset..)
+                .and_then(|rest| rest.chars().next());
+            return Err(match (&error.fault, found) {
+                (Fault::Port(_), _) => invalid("not a port", PORT),
+                (Fault::Byte { .. }, Some(character)) => invalid(
+                    &format!("{character:?} is not a character an address holds as it is"),
+                    "percent-encode it, as a browser's address bar would: a space is %20",
+                ),
+                _ => invalid(
+                    &error.to_string(),
+                    "write the address as a browser's address bar has it",
+                ),
+            });
+        }
+    };
+    if !matches!(reference.scheme(), Some("http" | "https")) {
         return Err(invalid(
             "not an http or https address",
             "a kiosk shows a web page; write the address with its scheme",
         ));
-    };
-    // The host, without who logs in and without the port.
-    let authority = rest.split(['/', '?', '#']).next().unwrap_or_default();
-    let host = authority
-        .rsplit_once('@')
-        .map_or(authority, |(_, host)| host);
-    let (host, port) = match host.rsplit_once(':') {
-        Some((name, port)) if !port.contains(']') => (name, Some(port)),
-        _ => (host, None),
-    };
+    }
     // A port is a number a socket can have: what the browser is allowed to
     // reach is this origin at this port, and an origin whose port the policy
     // cannot write leaves the page refused with everything else.
-    // And one port: a colon left in the host is a second one, unless the host
-    // is an IPv6 address, which is written in brackets.
-    if let Some(port) = port
-        && (port.is_empty()
-            || !port.bytes().all(|byte| byte.is_ascii_digit())
-            || !port.parse::<u16>().is_ok_and(|port| port > 0)
-            || (host.contains(':') && !host.starts_with('[')))
-    {
-        return Err(invalid(
-            "not a port",
-            "a port is a number from 1 to 65535 after the host's colon; with none, the \
-             scheme's own is meant, and the colon is left out too",
-        ));
+    let authority = reference.authority();
+    if authority.and_then(Authority::port) == Some(0) {
+        return Err(invalid("not a port", PORT));
     }
-    if host.is_empty() {
+    if authority.and_then(Authority::host).is_none() {
         return Err(invalid(
             "no host",
             "write the host the page is on after the scheme",
-        ));
-    }
-    if let Some(character) = url
-        .chars()
-        .find(|c| !c.is_ascii_alphanumeric() && !URL_CHARACTERS.contains(*c))
-    {
-        return Err(invalid(
-            &format!("{character:?} is not a character an address holds as it is"),
-            "percent-encode it, as a browser's address bar would: a space is %20",
         ));
     }
     Ok(())
@@ -692,7 +710,7 @@ fn address(path: &str, value: &Spanned<String>, field: &str) -> Result<(), Error
 
 #[cfg(test)]
 mod tests {
-    use super::origin_of;
+    use super::{Listed, Unlistable, origin_of};
 
     #[test]
     fn an_origin_is_the_scheme_the_host_and_its_port() {
@@ -705,5 +723,47 @@ mod tests {
             "http://10.0.2.2:8080"
         );
         assert_eq!(origin_of("https://user@example.com"), "https://example.com");
+        // An IPv6 literal is read as one, its port apart from its colons.
+        assert_eq!(
+            origin_of("http://[FD00::2]:8080/a"),
+            "http://[fd00::2]:8080"
+        );
+        assert_eq!(origin_of("no address"), "no address");
+    }
+
+    #[test]
+    fn an_entry_is_read_as_a_uri_with_a_wildcard_before_its_host() {
+        let entry = Listed::read("https://*.Example.com:8443/a").expect("an entry");
+        assert_eq!(
+            (
+                entry.scheme.as_str(),
+                entry.host.as_str(),
+                entry.below,
+                entry.port,
+                entry.path.as_str()
+            ),
+            ("https", "example.com", true, 8443, "/a")
+        );
+        let entry = Listed::read("http://[fd00::2]/").expect("an entry");
+        assert_eq!(
+            (entry.host.as_str(), entry.port, entry.path.as_str()),
+            ("[fd00::2]", 80, "")
+        );
+        for (text, why) in [
+            ("example.com", Unlistable::Unaddressed),
+            ("https://example.com:port/", Unlistable::Unported),
+            ("https://example.com/?q", Unlistable::Queried),
+            ("https://example.com/#f", Unlistable::Queried),
+            ("https://u@example.com/", Unlistable::LoggingIn),
+            ("https://a.*.example.com/", Unlistable::Wildcard),
+            ("https://example.com/a://*.b", Unlistable::Wildcard),
+            ("https://*.example/", Unlistable::WildcardTooWide),
+            ("https://*.[fd00::2]/", Unlistable::WildcardTooWide),
+            ("https://*.10.0.0.1/", Unlistable::WildcardTooWide),
+            ("https:///a", Unlistable::Unaddressed),
+            ("https:/a", Unlistable::Unaddressed),
+        ] {
+            assert_eq!(Listed::read(text), Err(why), "{text:?}");
+        }
     }
 }

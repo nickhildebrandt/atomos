@@ -57,6 +57,10 @@ atomos-setting-lines = { workspace = true }
 atomos-syscall = { workspace = true }
 # The error number the wait fails with (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The service's host read from its address by the one reader of URI
+# references, and the key escaped by the one percent codec (RFC 3986,
+# decision 0366).
+atomos-uri = { workspace = true }
 # Its interface, de.ts13.atomos.Location, on atomos's own Varlink (one protocol
 # for the system layer, the owner, 2026-12-20).
 atomos-varlink = { workspace = true }

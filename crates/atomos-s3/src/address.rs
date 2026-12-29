@@ -34,7 +34,7 @@ use std::fmt;
 use std::net::Ipv4Addr;
 use std::str::FromStr;
 
-use crate::signature;
+use atomos_uri::{Authority, Host, percent};
 
 /// The longest key S3 stores, in bytes of UTF-8.
 pub const LONGEST_KEY: usize = 1024;
@@ -71,6 +71,10 @@ pub enum Error {
     /// A `Host` that is no host name, or not of visible ASCII.
     #[error("the request's Host is no host name")]
     Host,
+    /// A `Host` that is no authority (RFC 3986 section 3.2), as atomos-uri's
+    /// one reader of an authority refused it.
+    #[error("the request's Host is no host and port")]
+    Authority(#[source] atomos_uri::Error),
     /// A path that does not begin with `/`.
     #[error("the request's path does not begin with a slash")]
     Path,
@@ -267,29 +271,18 @@ fn under(name: &str, domains: &[Domain]) -> Option<String> {
         .map(str::to_owned)
 }
 
-/// The name a `Host` value names, in lower case, without its port; `None`
-/// for an IPv6 address in brackets, which names no bucket.
+/// The name a `Host` value names, read by atomos-uri's one reader of an
+/// authority: in lower case, without its port and a trailing dot, or an
+/// IPv4 address; `None` for an IPv6 address, which names no bucket. A
+/// name with a `_`, no host, and a user's part (RFC 9110 section 7.2) are
+/// refused.
 fn hosted(value: &str) -> Result<Option<String>, Error> {
-    if value.starts_with('[') {
-        return Ok(None);
+    let authority = Authority::read(value).map_err(Error::Authority)?;
+    match (authority.userinfo(), authority.host()) {
+        (None, Some(Host::V6(_))) => Ok(None),
+        (None, Some(host)) if !host.bare().contains('_') => Ok(Some(host.bare())),
+        _ => Err(Error::Host),
     }
-    let name = match value.rsplit_once(':') {
-        Some((name, port))
-            if !port.is_empty() && port.bytes().all(|byte| byte.is_ascii_digit()) =>
-        {
-            name
-        }
-        Some(_) => return Err(Error::Host),
-        None => value,
-    };
-    if name.is_empty()
-        || !name
-            .bytes()
-            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-')
-    {
-        return Err(Error::Host);
-    }
-    Ok(Some(name.to_ascii_lowercase()))
 }
 
 /// The bucket `bucket` and, where `key` is not empty, its object `key`
@@ -304,20 +297,20 @@ fn addressed(bucket: &str, key: &str) -> Result<Address, Error> {
 
 /// `text` with each `%` and its two hexadecimal digits the byte they name,
 /// decoded once; every other byte as it is, `+` among them: the decoding
-/// `SigV4`'s canonical path is made from ([`signature::decoded`]), so that the
-/// key a request addresses and the path it signed are the same bytes, and
-/// those bytes UTF-8.
+/// `SigV4`'s canonical path is made from ([`atomos_uri::percent::read`],
+/// [`crate::signature::canonical_request`]), so that the key a request addresses
+/// and the path it signed are the same bytes, and those bytes UTF-8.
 fn decoded(text: &str) -> Result<String, Error> {
-    let bytes = signature::decoded(text).map_err(|_| Error::Escape)?;
+    let bytes = percent::read(text.as_bytes()).map_err(|_| Error::Escape)?;
     String::from_utf8(bytes).map_err(|_| Error::Utf8)
 }
 
 #[cfg(test)]
 mod tests {
+    use atomos_uri::percent;
     use proptest::prelude::*;
 
     use super::{Address, Bucket, Domain, Error, Key, LONGEST_KEY, host, read};
-    use crate::signature;
 
     fn domains() -> Vec<Domain> {
         vec!["s3.example.org".parse().expect("a domain")]
@@ -331,7 +324,7 @@ mod tests {
     /// decoding `SigV4`'s canonical path is made from: the key as those
     /// bytes, a broken escape, or bytes that are no UTF-8.
     fn signed_reading(key: &str) -> Result<Address, Error> {
-        let bytes = signature::decoded(key).map_err(|_| Error::Escape)?;
+        let bytes = percent::read(key.as_bytes()).map_err(|_| Error::Escape)?;
         let text = String::from_utf8(bytes).map_err(|_| Error::Utf8)?;
         Ok(object("bkt", &text))
     }
@@ -404,9 +397,22 @@ mod tests {
             read(Some("photos.elsewhere.org"), "/bkt/k", &domains),
             Ok(object("bkt", "k"))
         );
+        // An IPv6 literal, read as one whatever its port: no bucket.
+        for literal in ["[::1]:9000", "[2001:db8::1]", "[::1]:"] {
+            assert_eq!(
+                read(Some(literal), "/bkt/k", &domains),
+                Ok(object("bkt", "k")),
+                "{literal}"
+            );
+        }
+        // An IPv4 address, an empty port and a trailing dot.
         assert_eq!(
-            read(Some("[::1]:9000"), "/bkt/k", &domains),
+            read(Some("192.0.2.7:9000"), "/bkt/k", &domains),
             Ok(object("bkt", "k"))
+        );
+        assert_eq!(
+            read(Some("Photos.S3.Example.org.:"), "/k", &domains),
+            Ok(object("photos", "k"))
         );
         assert_eq!(
             read(Some("xs3.example.org"), "/bkt/k", &domains),
@@ -463,13 +469,28 @@ mod tests {
         assert_eq!(read(None, "/bkt/%FF", &domains), Err(Error::Utf8));
         assert_eq!(read(None, "b/k", &domains), Err(Error::Path));
         assert_eq!(read(None, "", &domains), Err(Error::Path));
-        for bad in ["", "a b", "host:", "host:port", "h\u{e4}"] {
+        for bad in ["", ":9000", "a_b.s3.example.org", "u@photos.s3.example.org"] {
             assert_eq!(
                 read(Some(bad), "/bkt", &domains),
                 Err(Error::Host),
                 "{bad:?}"
             );
         }
+        for unread in ["a b", "host:port", "h\u{e4}", "[::1", "::1"] {
+            assert!(
+                matches!(
+                    read(Some(unread), "/bkt", &domains),
+                    Err(Error::Authority(_))
+                ),
+                "{unread:?}"
+            );
+        }
+        let refused = read(Some("host:port"), "/bkt", &domains).expect_err("no port");
+        assert_eq!(
+            atomos_error::said(&refused),
+            "the request's Host is no host and port: the port \"port\" is no number from 0 \
+             to 65535, at byte 5"
+        );
     }
 
     // Boundary: a key of 1024 bytes is read, 1025 refused (s3s pull request

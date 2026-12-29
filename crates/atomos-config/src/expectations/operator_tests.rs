@@ -487,7 +487,7 @@ fn from_outside(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
 fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
     Some(match kind {
         Kind::Tls(site) => {
-            let (name, port) = site.value.rsplit_once(':').unwrap_or((&site.value, "443"));
+            let (name, port) = crate::schema::address::site_or_written(&site.value, 443);
             (
                 "tests.tls",
                 site.defined,
@@ -495,8 +495,8 @@ fn served(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 Check::Certified(CertFrom {
                     network: from(test)?,
                     on: test.asked_at()?.value.clone(),
-                    name: name.to_owned(),
-                    port: port.parse().ok()?,
+                    name: name.clone(),
+                    port,
                     valid_for: horizon(test),
                     answered: !not,
                 }),

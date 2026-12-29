@@ -505,9 +505,9 @@ fn a_signature_of_another_request_or_key_is_refused() {
     assert!(matches!(refusal(&unknown), Error::UnknownAccessKey));
     let mut bad_path = get_object(|_| {});
     bad_path.uri = "/test%zz.txt".parse().expect("a uri");
-    assert!(matches!(refusal(&bad_path), Error::Uri(_)));
+    assert!(matches!(refusal(&bad_path), Error::Path(error) if error.offset == 5));
     let bad_query = request("GET", "/test.txt?a=%ff", &[]);
-    assert!(matches!(refusal(&bad_query), Error::Uri(_)));
+    assert!(matches!(refusal(&bad_query), Error::Query(error) if error.offset == 2));
     let bad_presigned = presigned(|query| query.replace("X-Amz-Expires=86400&", ""));
     assert!(matches!(refusal(&bad_presigned), Error::Presigned(_)));
 }
@@ -577,6 +577,11 @@ fn every_refusal_is_answered_with_s3_s_code_for_it() {
             Code::InvalidURI,
             400,
         ),
+        (
+            Error::Path(atomos_uri::percent::Error { offset: 5 }),
+            Code::InvalidURI,
+            400,
+        ),
         (Error::MissingDate, Code::AccessDenied, 403),
         (
             refusal(&get_object(|headers| headers[3].1 = "x".to_owned())),
@@ -626,10 +631,10 @@ fn client_signature(
     unsigned_parameter: Option<&str>,
 ) -> String {
     use super::{
-        AmzDate, CanonicalRequest, Query, Scope, SigningKey, canonical_request, header_line,
+        AmzDate, CanonicalRequest, Scope, SigningKey, canonical_request, header_line,
         string_to_sign,
     };
-    let query = Query::read(request.uri.query().unwrap_or("")).expect("a query");
+    let query = atomos_uri::Query::read(request.uri.query().unwrap_or("")).expect("a query");
     let lines: Vec<(&str, String)> = signed
         .split(';')
         .map(|name| {
@@ -846,7 +851,7 @@ fn a_presigned_url_without_its_algorithm_is_refused_never_anonymous() {
 /// `service`, its time and its example secret, `headers` given as sent and
 /// `query` as written.
 fn test_suite_signature(query: &str, headers: &[(&str, &[&str])]) -> String {
-    let query = super::Query::read(query).expect("a query");
+    let query = atomos_uri::Query::read(query).expect("a query");
     let lines: Vec<(&str, String)> = headers
         .iter()
         .map(|(name, values)| (*name, super::header_line(values.iter().copied())))

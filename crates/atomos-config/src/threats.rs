@@ -652,7 +652,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
     for link in &config.links {
         if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
             wanted.push((
-                host.to_owned(),
+                host,
                 format!("the other end of the site link {}", link.name),
             ));
         }
@@ -666,7 +666,7 @@ fn passed(config: &Config, feeds: &[Feed]) -> Vec<Passed> {
         .and_then(|lookup| crate::schema::url_host(lookup.value.url()))
     {
         wanted.push((
-            host.to_owned(),
+            host,
             "where the project's desktops look their position up".to_owned(),
         ));
     }
@@ -755,12 +755,13 @@ fn narrowest(wanted: Vec<(String, String)>) -> Vec<(atomos_feeds::name::Name, St
     names
 }
 
-/// The host of an endpoint, `<host>:<port>`: a name, an IPv4 address, or an
-/// IPv6 address in brackets.
-fn endpoint_host(endpoint: &str) -> Option<&str> {
-    let (host, port) = endpoint.rsplit_once(':')?;
-    port.parse::<u16>().ok()?;
-    Some(host.trim_start_matches('[').trim_end_matches(']'))
+/// The host of an endpoint, `<host>:<port>`, read by atomos-uri's one
+/// reader of an authority: a name, an IPv4 address, or an IPv6 address,
+/// without its brackets.
+fn endpoint_host(endpoint: &str) -> Option<String> {
+    let read = atomos_uri::Authority::read(endpoint).ok()?;
+    read.port()?;
+    read.host().map(atomos_uri::Host::bare)
 }
 
 /// Every address `config` reaches by its address rather than by a name,
@@ -807,7 +808,7 @@ pub fn needed(config: &Config) -> Vec<Needed> {
         .and_then(|kiosk| kiosk.value.url.as_ref())
         .and_then(|url| crate::schema::url_host(&url.value))
     {
-        add(host, "the page the kiosk shows".to_owned());
+        add(&host, "the page the kiosk shows".to_owned());
     }
     if let Some(dyndns) = &config.dyndns {
         let host = match dyndns.protocol.value {
@@ -828,7 +829,7 @@ pub fn needed(config: &Config) -> Vec<Needed> {
     for link in &config.links {
         if let Some(host) = link.peer.endpoint.as_deref().and_then(endpoint_host) {
             add(
-                host,
+                &host,
                 format!("the other end of the site link {}", link.name),
             );
         }
@@ -851,7 +852,25 @@ pub fn needed(config: &Config) -> Vec<Needed> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{REACHED, joined, narrowest, reached_by_atomos};
+    use super::{REACHED, endpoint_host, joined, narrowest, reached_by_atomos};
+
+    /// Requirement: a site link's endpoint is a host and a port, an IPv6
+    /// address in brackets read as one, never split at its colons.
+    /// Technique: partition, each kind of host, a port and none. Oracle:
+    /// RFC 3986 section 3.2.2, WireGuard's `Endpoint`.
+    #[test]
+    fn an_endpoint_s_host_is_read_whole() {
+        for (endpoint, host) in [
+            ("[2001:db8::1]:51820", Some("2001:db8::1")),
+            ("198.51.100.1:51820", Some("198.51.100.1")),
+            ("Hub.Example.net:51820", Some("hub.example.net")),
+            ("[2001:db8::1]", None),
+            ("2001:db8::1:51820", None),
+            ("hub.example.net", None),
+        ] {
+            assert_eq!(endpoint_host(endpoint).as_deref(), host, "{endpoint}");
+        }
+    }
 
     /// A name of one to four labels of a small alphabet, so that names
     /// below others, the same name twice and names of one label all come.

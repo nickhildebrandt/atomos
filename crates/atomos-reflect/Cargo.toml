@@ -39,6 +39,8 @@ atomos-mdns = { workspace = true }
 # to its group (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# An SSDP LOCATION read by the one reader of URI references (RFC 3986).
+atomos-uri = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
 # The table, the build's JSON (as the network plan is between its module

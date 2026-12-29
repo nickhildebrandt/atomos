@@ -65,6 +65,10 @@ pub enum Error {
     },
 }
 
+/// What a service is said by whose address does not read as a URI
+/// reference: no part of it, which may be a secret.
+const UNREAD: &str = "an address that does not read";
+
 /// The service a lookup is asked of.
 pub struct Asker {
     client: atomos_https::Client,
@@ -87,19 +91,35 @@ impl Asker {
     /// A service at `url`, asked with `key` where it takes one, over
     /// `client`, which reaches `url`'s host
     /// ([`atomos_https::Client::reaching`]).
+    ///
+    /// The host is read by the one reader of URI references (RFC 3986): an
+    /// IPv6 address in its brackets, a name in lower case. An address with
+    /// no authority is said as it reads without what may be a secret
+    /// ([`atomos_uri::Reference::said`]), and one that does not read at
+    /// all is said by no part of it.
     #[must_use]
     pub fn new(client: atomos_https::Client, url: &str, key: Option<&str>) -> Self {
-        let host = url
-            .split_once("://")
-            .map_or(url, |(_, rest)| rest)
-            .split(['/', ':'])
-            .next()
-            .unwrap_or_default()
-            .to_owned();
-        // Made at its length at once: a text that grows leaves the key
-        // behind where it was.
+        let host = match atomos_uri::Reference::read(url) {
+            Ok(reference) => reference
+                .authority()
+                .and_then(atomos_uri::Authority::host)
+                .map_or_else(|| reference.said(), ToString::to_string),
+            Err(_) => UNREAD.to_owned(),
+        };
+        // The key is escaped as the one writer of a query escapes a value,
+        // every byte but the unreserved characters (RFC 3986), though not
+        // through atomos_uri::Query, which holds its values in texts it never
+        // wipes. Each text made here that holds the key is wiped when it
+        // goes, and each is made at its length at once (`percent::write`
+        // too): a text that grows leaves the key behind where it was.
         let url = match key {
-            Some(key) => SecretString::from([url, "?key=", key].concat()),
+            Some(key) => {
+                let escaped = SecretString::from(atomos_uri::percent::write(
+                    key.as_bytes(),
+                    atomos_uri::percent::UNRESERVED,
+                ));
+                SecretString::from([url, "?key=", escaped.expose_secret()].concat())
+            }
             None => SecretString::from(url),
         };
         Self { client, url, host }
@@ -169,6 +189,55 @@ mod tests {
             format!("{:?}", Asker::new(client(), "nowhere", None)),
             r#"Asker { host: "nowhere", .. }"#
         );
+        assert_eq!(
+            format!(
+                "{:?}",
+                Asker::new(client(), "https://u:secret@Geo.Example.NET/v1", None)
+            ),
+            r#"Asker { host: "geo.example.net", .. }"#
+        );
+        assert_eq!(
+            format!(
+                "{:?}",
+                Asker::new(client(), "https://[::1/v1?secret", Some("secret-key"))
+            ),
+            r#"Asker { host: "an address that does not read", .. }"#
+        );
+    }
+
+    #[test]
+    fn an_ipv6_literal_is_read_as_one_host() {
+        // Boundary: an IPv6 address, whose colons the splitter before
+        // atomos-uri took for a port's, cutting the host to `[2001`.
+        // Oracle: RFC 3986 section 3.2.2.
+        let asker = Asker::new(
+            client(),
+            "https://[2001:DB8::1]:8443/v1/geolocate",
+            Some("secret-key"),
+        );
+        assert_eq!(
+            format!("{asker:?}"),
+            r#"Asker { host: "[2001:db8::1]", .. }"#
+        );
+        assert_eq!(
+            asker.url.expose_secret(),
+            "https://[2001:DB8::1]:8443/v1/geolocate?key=secret-key"
+        );
+    }
+
+    #[test]
+    fn a_key_holding_a_query_s_own_bytes_is_written_escaped() {
+        // Partition: `&`, `=`, a space and `+`, each of which the query
+        // would otherwise read as its own, and no key at all. Oracle: RFC
+        // 3986 sections 2.1 and 3.4.
+        let url = "https://geolocation.example.net/v1/geolocate";
+        assert_eq!(
+            Asker::new(client(), url, Some("a&b=c d+e"))
+                .url
+                .expose_secret(),
+            "https://geolocation.example.net/v1/geolocate?key=a%26b%3Dc%20d%2Be"
+        );
+        assert_eq!(Asker::new(client(), url, None).url.expose_secret(), url);
     }
 
     /// §6: a service whose address is none a request is made to is said by

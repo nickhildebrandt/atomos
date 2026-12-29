@@ -67,20 +67,15 @@ impl Protocol {
 }
 
 /// Where an `https://` URL the block writes -- dyndns2's update, and
-/// `address_from` -- is reached: its host, in lower case, its port, 443 where
-/// it names none, and the path asked for there, `/` where it names none. None
-/// for what is no such URL, which the block's check refuses.
+/// `address_from` -- is reached, read by atomos-uri's one reader of URI
+/// references as the block's check reads it: its host, in lower case, its
+/// port, 443 where it names none, and the path and query asked for there,
+/// `/` where it names none. None for what is no such URL, which the block's
+/// check refuses.
 #[must_use]
 pub fn url_at(url: &str) -> Option<(String, u16, String)> {
-    let rest = url.strip_prefix("https://")?;
-    let at = rest.find(['/', '?']).unwrap_or(rest.len());
-    let path = match &rest[at..] {
-        "" => "/".to_owned(),
-        query if query.starts_with('?') => format!("/{query}"),
-        path => path.to_owned(),
-    };
-    let (host, port) = host_and_port(&rest[..at], 443)?;
-    Some((host, port, path))
+    let page = super::address::Page::read(url).filter(|page| page.secure)?;
+    Some((page.site.name(), page.site.port, page.target))
 }
 
 /// Where `rfc2136`'s zone's primary server is reached: its host, in lower
@@ -91,13 +86,11 @@ pub fn primary_at(server: &str) -> Option<(String, u16)> {
     host_and_port(server, super::dns::TLS_PORT)
 }
 
-/// A host and a port after a colon, `default` where there is none.
+/// A host and a port after a colon, `default` where there is none, read by
+/// atomos-uri's one reader of an authority.
 fn host_and_port(written: &str, default: u16) -> Option<(String, u16)> {
-    let (host, port) = match written.rsplit_once(':') {
-        Some((host, port)) => (host, port.parse::<u16>().ok().filter(|port| *port > 0)?),
-        None => (written, default),
-    };
-    (!host.is_empty()).then(|| (host.to_ascii_lowercase(), port))
+    let site = super::address::Site::read(written, default)?;
+    Some((site.name(), site.port))
 }
 
 /// The instance's domain kept pointing at the machine's public address, by one
@@ -541,25 +534,10 @@ fn invalid(
 /// leading zero, or none -- `192.0.2.053` is no name, and no address the
 /// check takes.
 fn server(written: &str) -> bool {
-    let host = match written.rsplit_once(':') {
-        Some((host, port))
-            if port
-                .parse::<u16>()
-                .is_ok_and(|port| port > 0 && port != super::dns::CLEAR_PORT) =>
-        {
-            host
-        }
-        Some(_) => return false,
-        None => written,
-    };
-    match super::networks::parse_octets(host) {
-        Some(_) => true,
-        None => {
-            super::dns_name(host)
-                && host
-                    .rsplit('.')
-                    .next()
-                    .is_some_and(|top| !top.bytes().all(|byte| byte.is_ascii_digit()))
-        }
-    }
+    // Read by atomos-uri's one reader of an authority, which reads a host
+    // whose top label is a number as an IPv4 address in full or refuses it,
+    // and an IPv6 literal as one, which a project does not name (IPv4
+    // only, Q-570).
+    super::address::Site::read(written, super::dns::TLS_PORT)
+        .is_some_and(|site| site.port != super::dns::CLEAR_PORT && site.is_named_or_ipv4())
 }

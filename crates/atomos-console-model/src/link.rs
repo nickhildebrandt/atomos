@@ -12,29 +12,31 @@
 //! reads it first:
 //!
 //! - the text is at most [`MAX_LENGTH`] bytes, with no white space and no
-//!   control character;
+//!   control character, and reads as a URI reference by RFC 3986's grammar
+//!   (atomos's one reader of them, `atomos_uri::Reference`);
 //! - text a pattern found becomes the address it stands for: a `www.` or
 //!   `ftp.` name is an `http://` address, and a mail
 //!   address without `mailto:` gets it, as GNOME Terminal's flavours do.
 //!   Upstream resolved them against the directory, so that
 //!   `www.gnome.org` opened as a file of that name in it (F1 of the port);
-//! - a hyperlink with no scheme is a path relative to the shell's
-//!   directory, resolved as RFC 3986 section 5.2 resolves a reference
-//!   (dot segments removed, never above the root);
+//! - a hyperlink with no scheme is a reference relative to the shell's
+//!   directory, resolved against it as RFC 3986 section 5.2 resolves one
+//!   (dot segments removed, never above the root); one that names a host,
+//!   `//host/path`, names a file there;
 //! - a `file` link is a [`Link::File`], opened on this machine only: one
 //!   on another host is refused, saying both hosts, as upstream refuses it
 //!   (`kgx_uri_is_non_local_file`);
-//! - every other link is a [`Link::Address`], its scheme in lower case,
-//!   opened by the desktop's portal, which chooses the app. A hyperlink's
+//! - every other link is a [`Link::Address`], written as atomos-uri
+//!   writes it -- its scheme and host in lower case -- opened by the
+//!   desktop's portal, which chooses the app. A hyperlink's
 //!   scheme is one a pattern finds ([`SCHEMES`]): upstream opened any, so
 //!   that a program could have a click hand the portal an address of any
 //!   handler an app registered; the patterns are what upstream itself
 //!   deemed a link.
 
-use std::os::unix::ffi::OsStrExt as _;
 use std::path::PathBuf;
 
-use atomos_uri::{file, percent};
+use atomos_uri::{Reference, file};
 
 use crate::location::Location;
 
@@ -124,7 +126,8 @@ pub const PATTERNS: [(&str, Flavour); 5] = [
 pub enum Link {
     /// A file or folder on this machine.
     File(PathBuf),
-    /// An address the portal opens, its scheme in lower case.
+    /// An address the portal opens, written as atomos-uri writes it: its
+    /// scheme and host in lower case.
     Address(String),
 }
 
@@ -168,32 +171,44 @@ impl Link {
         }
         let address = match flavour {
             Some(Flavour::DefaultToWeb) => format!("http://{text}"),
-            Some(Flavour::Mail) if scheme(text).is_none() => format!("mailto:{text}"),
+            Some(Flavour::Mail)
+                if Reference::read(text).is_ok_and(|read| read.scheme().is_none()) =>
+            {
+                format!("mailto:{text}")
+            }
             _ => text.to_owned(),
         };
-        let Some(scheme) = scheme(&address) else {
+        let link = Reference::read(&address).map_err(|_| Refusal::Malformed)?;
+        let target = match link.scheme() {
             // Only a hyperlink is relative: a pattern's text has a scheme
             // or was given one.
-            let directory = directory
-                .filter(|_| flavour.is_none())
-                .ok_or(Refusal::Malformed)?;
-            return relative(&address, directory, hostname);
+            None => {
+                let directory = directory
+                    .filter(|_| flavour.is_none())
+                    .ok_or(Refusal::Malformed)?;
+                if !directory.is_local(hostname) {
+                    return Err(Refusal::OtherHost(directory.host().to_owned()));
+                }
+                base(directory)?.resolve(&link).ok_or(Refusal::Malformed)?
+            }
+            Some(scheme) => {
+                let named = format!("{scheme}:");
+                if flavour.is_none() && !SCHEMES.contains(&named.as_str()) {
+                    return Err(Refusal::Scheme(named));
+                }
+                if scheme != "file" {
+                    return Ok(Self::Address(link.to_string()));
+                }
+                link
+            }
         };
-        let scheme_lower = scheme.to_ascii_lowercase();
-        if flavour.is_none() && !SCHEMES.contains(&scheme_lower.as_str()) {
-            return Err(Refusal::Scheme(scheme_lower));
+        let location = Location::read(&resolved_file(&target).ok_or(Refusal::Malformed)?)
+            .map_err(|_| Refusal::Malformed)?;
+        if location.is_local(hostname) {
+            Ok(Self::File(location.path().to_path_buf()))
+        } else {
+            Err(Refusal::OtherHost(location.host().to_owned()))
         }
-        if scheme.eq_ignore_ascii_case("file:") {
-            let location =
-                Location::read(&resolved_file(&address)).map_err(|_| Refusal::Malformed)?;
-            return if location.is_local(hostname) {
-                Ok(Self::File(location.path().to_path_buf()))
-            } else {
-                Err(Refusal::OtherHost(location.host().to_owned()))
-            };
-        }
-        let rest = address.get(scheme.len()..).unwrap_or_default();
-        Ok(Self::Address(format!("{scheme_lower}{rest}")))
     }
 
     /// The link as an address: a file's as its `file` URI, escaped as GLib's
@@ -212,55 +227,26 @@ impl Link {
     }
 }
 
-/// The scheme `text` starts with, with its colon: RFC 3986 section 3.1's
-/// `ALPHA *( ALPHA / DIGIT / "+" / "-" / "." ) ":"`.
-fn scheme(text: &str) -> Option<&str> {
-    let (scheme, _) = text.split_once(':')?;
-    let mut characters = scheme.chars();
-    let first = characters.next()?;
-    (first.is_ascii_alphabetic()
-        && characters.all(|character| {
-            character.is_ascii_alphanumeric() || matches!(character, '+' | '-' | '.')
-        }))
-    .then(|| text.get(..=scheme.len()).unwrap_or(scheme))
+/// The shell's directory as the base a relative hyperlink is resolved
+/// against (RFC 3986 section 5.2): its `file` URI, ending in `/` so that a
+/// link names what is in it.
+fn base(directory: &Location) -> Result<Reference, Refusal> {
+    file::write(&directory.path().join(""))
+        .ok()
+        .and_then(|base| Reference::read(&base).ok())
+        .ok_or(Refusal::Malformed)
 }
 
 /// A `file:` link in the form [`Location::read`] reads, `file://host/path`:
 /// RFC 8089's `file:/path`, which has no authority, written with an empty
-/// one.
-fn resolved_file(address: &str) -> String {
-    let rest = address.get("file:".len()..).unwrap_or_default();
-    if rest.starts_with("//") {
-        address.to_owned()
-    } else {
-        format!("file://{rest}")
-    }
-}
-
-/// The file a relative hyperlink `reference` names in `directory`.
-fn relative(reference: &str, directory: &Location, hostname: &str) -> Result<Link, Refusal> {
-    if !directory.is_local(hostname) {
-        return Err(Refusal::OtherHost(directory.host().to_owned()));
-    }
-    let joined = if reference.starts_with('/') {
-        reference.to_owned()
-    } else {
+/// one; none where it has a query or a fragment, which no file has.
+fn resolved_file(link: &Reference) -> Option<String> {
+    (link.query().is_none() && link.fragment().is_none()).then(|| {
         format!(
-            "{}/{reference}",
-            percent::write(directory.path().as_os_str().as_bytes(), file::PATH)
+            "file://{}{}",
+            link.authority()
+                .map_or_else(String::new, ToString::to_string),
+            link.path()
         )
-    };
-    let mut segments: Vec<&str> = Vec::new();
-    for segment in joined.split('/') {
-        match segment {
-            "" | "." => {}
-            ".." => {
-                segments.pop();
-            }
-            segment => segments.push(segment),
-        }
-    }
-    let location = Location::read(&format!("file:///{}", segments.join("/")))
-        .map_err(|_| Refusal::Malformed)?;
-    Ok(Link::File(location.path().to_path_buf()))
+    })
 }
