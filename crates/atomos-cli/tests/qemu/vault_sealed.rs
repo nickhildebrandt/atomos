@@ -28,7 +28,9 @@ use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
 use atomos_testkit::qemu::{DAEMON, Machine, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{powered_off_at_once, tail};
+use crate::acceptance::booted::{
+    powered_off_at_once, powered_off_at_once_after_restarts_of_its_own, tail,
+};
 use crate::acceptance::keyring_order;
 use crate::acceptance::sealed::{Sealed, sealed_by_its_tpm, sealed_started_from, the_firmware};
 use crate::acceptance::slots::{
@@ -203,8 +205,11 @@ fn a_vault_its_tpm_opens_is_sealed_once_by_setup_and_opened_by_the_keyring_at_ev
         publication.contains(&format!("flipped fell back to {}", sealed.second.version)),
         "{publication}"
     );
-    // An ordinary shutdown, held up by nothing (measurement 0358).
-    powered_off_at_once(&mut machine);
+    // An ordinary shutdown, held up by nothing (measurement 0358); its
+    // stops not judged here, the three restarts of the version on trial
+    // being atomos-init's, no stop of systemd's, but with the next
+    // machine's, which shares the workspace's journal.
+    powered_off_at_once_after_restarts_of_its_own(&mut machine);
     drop(machine);
     assert_eq!(sealed.seal(&at), left.0, "no start sealed again");
 
