@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! Text measured from the font it is drawn in.
 //!
 //! A drawing's every text is a [`Text`]: one line, in one [`Style`], whose

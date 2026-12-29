@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The house style of every figure: one style sheet, which the page that
 //! shows figures takes into its own (the release document's one style
 //! sheet, allowed by its digest; decision 0314 section 5).
