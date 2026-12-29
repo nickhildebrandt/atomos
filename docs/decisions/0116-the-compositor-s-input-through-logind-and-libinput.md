@@ -1,8 +1,11 @@
 # 0116 -- The compositor's input: devices through logind, read by libinput, keymaps by xkbcommon
 
-**Date:** 2026-12-20 · **Status:** accepted (block D-3 of the desktop's
+**Date:** 2026-12-20 · **Status:** amended; accepted (block D-3 of the desktop's
 compositor; the dependencies are the owner's to confirm at review) ·
-**Paragraphs:** §3, §5, §7, §14
+**Paragraphs:** §3, §5, §7, §14 ·
+**Amended by:** D-20261229-1128 (the owner, 2026-12-29: a press on the
+right side of a touchpad is a right click; section 2's amendment of
+2026-12-29)
 
 ## Context
 
@@ -86,6 +89,39 @@ Three questions had to be answered by atomos's rules, not by habit:
    A keyboard is lit as the locks are (`libinput_device_led_update`), and
    Caps Lock and Num Lock stay on across a switch of the virtual terminal.
    A device logind does not open is said, with logind's reason.
+   **Amended 2026-12-29** (the owner, D-20261229-1128, narrowed by the
+   coordinator's D-20261229-1131; block secondaryclick, roadmap M22.739,
+   REQ-COMPOSITOR-23): a clickpad no longer clicks by the number of
+   fingers, GNOME's `click-method` `fingers`, under which a press at the
+   pad's lower right was a left click -- the owner's right click did
+   nothing on the test laptop. It clicks by libinput's software button
+   areas, GNOME's `areas` and libinput's own default for most clickpads: a
+   press at the lower edge's right part is a right click, at its middle a
+   middle click, anywhere else a left click, with libinput's own areas (the
+   lower 10 mm, or 15 % of a pad under 67 mm high; the right button from
+   five eighths of the width, the middle one from three eighths). It is set
+   on every clickpad that offers it, also on the models whose libinput
+   default is `fingers` (Apple's touchpads, Chromebooks, some System76 and
+   Clevo laptops). Tapping is libinput's separate path: a tap of two
+   fingers stays a right click and of three a middle click. Both at once,
+   the corner and a press of two fingers, is not what libinput offers: it
+   sets one click method a device
+   (`libinput_device_config_click_set_method`, libinput 1.28.1 and 1.33.1),
+   and under the button areas a press with no finger in a button area is a
+   left click whatever the fingers, while a thumb resting in a button area
+   gives that area's button to a press beside it
+   (`tp_post_clickpadbutton_buttons`, which asks no touch whether it is a
+   thumb). So a press of two fingers is a left click until an official
+   libinput offers both; the owner was told so. Nothing outside libinput
+   can add it cleanly -- a touchpad's events give the compositor neither
+   the touches' number nor their places at a click, the hold gesture's
+   finger count comes only after libinput's hold timeout and counts a
+   resting thumb, and logind gives a device to one reader -- and the
+   owner's rule is libinput's official releases, unpatched
+   (D-20261227-2012-3). A pad of real buttons is offered no click method
+   and keeps its buttons; no setting is added, as GNOME offers none beside
+   the method. The choice is one constant,
+   `atomos_compositor::input::libinput::CLICKPAD`, with its reason.
 
    libinput keeps what a call of its own queues -- the devices found when
    the seat is assigned, the release of every key and button held when it

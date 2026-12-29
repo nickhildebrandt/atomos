@@ -89,6 +89,10 @@ pub const KEY_RIGHT: u16 = 106;
 pub const KEY_LEFT_META: u16 = 125;
 /// `BTN_LEFT`.
 pub const BUTTON_LEFT: u16 = 0x110;
+/// `BTN_RIGHT`.
+pub const BUTTON_RIGHT: u16 = 0x111;
+/// `BTN_MIDDLE`.
+pub const BUTTON_MIDDLE: u16 = 0x112;
 /// `BTN_TOOL_FINGER`: one finger on a touchpad.
 pub const BUTTON_TOOL_FINGER: u16 = 0x145;
 /// `BTN_TOOL_DOUBLETAP`: two fingers on a touchpad.
