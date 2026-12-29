@@ -111,6 +111,10 @@ enum Error {
     },
 }
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() {
     // systemd's stop blocked first of all, while the program is its one
     // thread, so that every thread it makes blocks it too.
@@ -567,7 +571,7 @@ mod tests {
         installed(
             root,
             (named, atomos_hardware::cpuid::Processor::default()),
-            (&atomos_output::Output::new(false), said),
+            (&atomos_output::Output::kept(false).0, said),
         )
     }
 
@@ -775,7 +779,7 @@ mod tests {
             &read,
             (&named, atomos_hardware::cpuid::Processor::default()),
             (
-                &atomos_output::Output::new(false),
+                &atomos_output::Output::kept(false).0,
                 &AtItsStop::new(String::new()),
             ),
         )
@@ -1005,7 +1009,7 @@ mod tests {
         // words written out.
         use atomos_installer::contents::Holds;
         use atomos_installer::installation::FrontEnd as _;
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let said = AtItsStop::new(String::new());
         let mut setup = super::Setup::new(
             std::path::PathBuf::from("/nowhere"),
@@ -1083,7 +1087,7 @@ mod tests {
         // (`atomos_installer::installation::installed`).
         use atomos_installer::contents::Holds;
         use atomos_installer::installation::FrontEnd as _;
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let said = AtItsStop::new(super::at_its_stop(super::Reached::Reading));
         let mut setup = super::Setup::new(
             std::path::PathBuf::from("/nowhere"),
@@ -1229,7 +1233,7 @@ mod tests {
             ),
         ) {
             use atomos_installer::installation::FrontEnd as _;
-            let output = atomos_output::Output::new(false);
+            let (output, _kept) = atomos_output::Output::kept(false);
             let said = AtItsStop::new(String::new());
             let mut setup = super::Setup::new(
                 std::path::PathBuf::from("/nowhere"),
@@ -1260,7 +1264,7 @@ mod tests {
             .join(atomos_init::slot::LOADER_ENTRY_ONE_SHOT);
         let settings = atomos_settings::Settings::read("hostname: box\n").expect("settings");
         let whose = atomos_installer::install::Destination::This;
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let said = AtItsStop::new(String::new());
         let mut setup = super::Setup::new(
             directory.path().to_path_buf(),
