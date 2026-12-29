@@ -151,6 +151,8 @@ pub(crate) mod card {
 
     use crate::compose::{self, Composer};
     use crate::desktop::Desktop;
+    use crate::input::keyboard::Keyboard;
+    use crate::input::layout::Layout;
     use crate::kms::plan::{self, Inventory, Object};
     use crate::kms::{Card, Kms, Objects, Running, Standing, Unreadable, cursor};
     use crate::logind::DeviceNumber;
@@ -616,7 +618,8 @@ pub(crate) mod card {
                 }],
             })
         });
-        let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
+        let typing = Keyboard::new(&Layout::default()).expect("us").typing();
+        let desktop = Desktop::new(&display.handle(), vec![output], keymap, typing, image);
         (display, desktop)
     }
 
