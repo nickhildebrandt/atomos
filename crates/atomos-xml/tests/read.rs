@@ -559,8 +559,8 @@ fn every_refusal_says_what_it_refuses() {
             "the document declares itself XML other than at its start",
         ),
         (
-            Invalid::Version("1.1".to_owned()),
-            "the document declares XML version `1.1`, and only 1.0 is read",
+            Invalid::Version("2.0".to_owned()),
+            "the document declares XML version `2.0`, which is no version 1.x",
         ),
     ];
     for (error, text) in said {
@@ -620,11 +620,11 @@ fn a_comment_holding_two_hyphens_is_refused_where_it_stands() {
 }
 
 /// Verifies: XML 1.0 section 2.8 (production 23, the prolog: an XML
-/// declaration is the first thing a document holds, of version 1.0) and
-/// section 4.3.3 (a byte order mark may begin a UTF-8 entity). Technique:
-/// partition and boundary. Oracle: the specification.
+/// declaration is the first thing a document holds, of a version 1.x,
+/// read as 1.0) and section 4.3.3 (a byte order mark may begin a UTF-8
+/// entity). Technique: partition and boundary. Oracle: the specification.
 #[test]
-fn an_xml_declaration_stands_first_and_declares_version_1_0() {
+fn an_xml_declaration_stands_first_and_declares_a_version_1_x() {
     // Each the late declaration's place.
     for (late, at) in [
         (b" <?xml version=\"1.0\"?><a/>" as &[u8], (1, 2)),
@@ -643,7 +643,9 @@ fn an_xml_declaration_stands_first_and_declares_version_1_0() {
         );
     }
     assert_eq!(place(b"<!-- c -->\n<?xml version=\"1.0\"?><a/>"), (2, 1));
-    for version in ["1.1", "2.0", "1.0 "] {
+    // A document of a version 1.x is read as one of 1.0 (section 2.8).
+    assert_eq!(root("<?xml version=\"1.1\"?><a/>").name, "a");
+    for version in ["2.0", "1.0 ", "1."] {
         let document = format!("<?xml version=\"{version}\"?><a/>");
         assert!(
             matches!(refused(document.as_bytes(), (1, 1)), Invalid::Version(found) if found == version),

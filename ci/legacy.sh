@@ -4422,20 +4422,14 @@ stage_affected() {
 # without a word written anywhere else (roadmap M0.256). A step that runs no
 # test fails: a harness = false target says libtest's summary line. Where
 # Debian's archive or the registry is out of reach, each step is a skip by
-# name, as the acceptance tests' are. Fails, saying why, where the driver
+# name, as the acceptance tests' are, but a reader of the pinned corpora:
+# their store, laid by the driver and named on its line, is handed it
+# offline (atomos_ci::corpora); where it could not be laid (`!`, the driver
+# said why) the reader's step fails. Fails, saying why, where the driver
 # cannot say the targets.
-#
-# A test of the suite that reads a pinned corpus fetches nothing itself: the
-# stage lays the corpus first (pdf_corpus_laid), and the crate's step is
-# handed its place and runs in a network of its own, as every other test
-# does, so that a read past the laid store fails where it is made. Which
-# crates read it is the driver's too (`cargo xtask pdf-corpus readers`);
-# where it cannot say them, the suite fails as where it cannot say the
-# targets. A corpus that cannot be laid fails the step's crate by name, the
-# lay saying why.
 network_steps() {
     local listing words target
-    if ! listing="$("$ATOMOS_CI_DRIVER" suites network "$@")"; then
+    if ! listing="$(nice -n 19 "$ATOMOS_CI_DRIVER" suites network "$@")"; then
         fail "the network's test targets could not be read; the driver said why above"
         action "cargo xtask suites network says why"
         return 1
@@ -4446,54 +4440,23 @@ network_steps() {
         reachable=0
         break
     done
-    local readers=() listed
-    if ! listed="$("$ATOMOS_CI_DRIVER" pdf-corpus readers)"; then
-        fail "the crates whose tests read the PDF corpus could not be read; the driver said why above"
-        action "cargo xtask pdf-corpus readers says why"
-        return 1
-    fi
-    [ -z "$listed" ] || mapfile -t readers <<<"$listed"
     while IFS=$'\t' read -r -a words; do
-        [ ${#words[@]} -ge 3 ] || continue
-        if [ "$reachable" -eq 0 ]; then
+        [ ${#words[@]} -ge 4 ] || continue
+        if [ "${words[2]}" = '!' ]; then
+            fail "${words[0]}'s tests over the network: the pinned corpora they read could not be laid"
+            action "run \`cargo xtask corpora lay${TIER:+ --tier $TIER}\` and read what it says"
+            continue
+        fi
+        if [ "$reachable" -eq 0 ] && [ "${words[2]}" = - ]; then
             skip "${words[0]}'s tests over the network: $host is not reachable from here"
             continue
         fi
-        local selected=() network=(--machine-network) laid=()
-        for target in "${words[@]:2}"; do
-            selected+=(--test "$target")
-        done
-        if in_list "${words[0]}" "${readers[@]}"; then
-            if ! pdf_corpus_laid; then
-                fail "${words[0]}'s tests over the network: the PDF corpus they read could not be laid"
-                action "run \`cargo xtask pdf-lab lay${TIER:+ --tier $TIER}\` and read what it says"
-                continue
-            fi
-            network=()
-            laid=(env "ATOMOS_PDF_CORPUS=$PDF_CORPUS")
-        fi
-        test_step_record "${network[@]}" 1 "${words[0]}'s tests over the network" "they ran no test" \
+        local selected=() machine=(--machine-network) laid=()
+        [ "${words[2]}" = - ] || { machine=(); laid=(env "ATOMOS_CORPORA=${words[2]}"); }
+        for target in "${words[@]:3}"; do selected+=(--test "$target"); done
+        test_step_record "${machine[@]}" 1 "${words[0]}'s tests over the network" "they ran no test" \
             "${laid[@]}" cargo test -p "${words[0]}" --features "${words[1]}" "${selected[@]}"
     done <<<"$listing"
-}
-
-# The PDF corpus the corpus gates read (the parse-level and the
-# interpretation gate), laid once a run before the first of their steps
-# by the driver's job of its own name (atomos_ci::pdf_corpus), which runs
-# `cargo xtask pdf-lab lay` within a deadline of its own and writes its time
-# down unjudged: the files of the run's tier, each fetched once by its
-# SHA-256 into the store in the target directory as cargo states it, the lay
-# saying where it stands while it is slow; the store's place kept in
-# PDF_CORPUS. Fails where it cannot be laid: a file of a source's own host
-# that cannot be had, or the lay past the job's deadline, which it says.
-PDF_CORPUS=""
-pdf_corpus_laid() {
-    [ -n "$PDF_CORPUS" ] && return 0
-    local laid
-    laid="$(cd "$REPO_ROOT" && nice -n 19 "$ATOMOS_CI_DRIVER" pdf-corpus lay \
-        "$TIMES/pdf-corpus.tsv" "$KEPT" ${TIER:+"$TIER"})" \
-        && [ -d "$laid" ] || return 1
-    PDF_CORPUS="$laid"
 }
 
 # The steps of the feature-gated suite (§10, "A feature that gates tests

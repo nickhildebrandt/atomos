@@ -1391,6 +1391,14 @@ mod tests {
                 .collect())
         }
 
+        fn page(&self, url: &str) -> Result<String, Unread> {
+            Err(unread(url))
+        }
+
+        fn file(&self, url: &str) -> Result<crate::watch::upstreams::File, Unread> {
+            Err(unread(url))
+        }
+
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             if url.contains("unanswered") {
                 return Err(unread(url));

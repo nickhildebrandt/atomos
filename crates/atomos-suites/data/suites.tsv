@@ -1,0 +1,11 @@
+# The public test collections atomos is held to (decision 0442; the owner,
+# D-20261229-1109): each pinned at one version, its archive fetched from
+# its origin by its SHA-256 and size into the store the stage lays before
+# its tests (`cargo xtask corpora lay`), read by the tests it names
+# offline; the upstream watch finds its newest version daily by the way
+# `newest` says, runs the tests against it and proposes the new pin with
+# their verdict. Read by atomos_suites; docs/public-suites.md
+# lists every collection considered, run or not, and why.
+# kind: data
+# columns:	suite	publisher	terms	redistributed	version	origin	sha256	size	newest	tests	about
+w3c-xml	the W3C XML Core Working Group, with cases by James Clark, Sun Microsystems, OASIS, IBM, Fuji Xerox and the University of Edinburgh	the W3C Software and Document Licence over the whole; each contributor's own beside it, of which only the University of Edinburgh's let its cases be redistributed	no	20130923	https://www.w3.org/XML/Test/xmlts{version}.tar.gz	9b61db9f5dbffa545f4b8d78422167083a8568c59bd1129f94138f936cf6fc1f	641522	listed https://www.w3.org/XML/Test/	atomos-xml/w3c_suite	the XML Conformance Test Suite: every case of XML 1.0 and 1.1 and of Namespaces in XML 1.0 and 1.1, each with the verdict its catalogue gives it

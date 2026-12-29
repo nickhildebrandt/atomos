@@ -42,7 +42,9 @@
 //! - `cargo xtask suites list` and `suites network|effect|measurements
 //!   [<crate>...]` -- every test of the workspace in its suite and the
 //!   stages that run it, and the targets of a suite, of the crates named or
-//!   of all, as the shell script's stages run them ([`crate::suites`]);
+//!   of all, as the shell script's stages run them ([`crate::suites`]),
+//!   a network's crate that reads the pinned corpora named with their
+//!   store, laid first ([`crate::corpora`]);
 //! - `cargo xtask programs record|stale|again|run|enter ...` -- a test
 //!   step's programs recorded as cargo starts them and run side by side,
 //!   each in a network of its own, as the shell script's test steps run
@@ -143,11 +145,12 @@
 //!   by `atomos-sysroot-check`, the program on the sysroot's own crate
 //!   ([`crate::sysroot`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-//!   and `intrusion-rules ...` -- handed to `atomos-manual-build`, which links
-//!   the product the driver does not.
+//!   `wayland ...`, `corpora ...`, `pdf-lab ...`, `compliance ...`,
+//!   `sysroot lay|pin`, `rust ...` and `intrusion-rules ...` -- handed to
+//!   `atomos-manual-build`, which links the product the driver does not.
 
 mod readiness;
+mod suites;
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -174,6 +177,7 @@ use crate::snapshot::{self, Snapshots};
 use crate::times::{self, STAGES};
 use crate::tools;
 use readiness::{Readiness, ready};
+use suites::suites;
 
 /// A usage error's status.
 pub const USAGE: u8 = 3;
@@ -290,7 +294,6 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         crate::first_answer::TASK => crate::first_answer::main(rest, output),
         crate::verdict::program::TASK => crate::verdict::program::main(rest, output),
         "recipes" => crate::recipes::main(rest, output),
-        crate::pdf_corpus::NAME => crate::pdf_corpus::main(rest, &Program::cargo(), output),
         "claims" => crate::claims::main(rest, output),
         JOB => job(rest, output),
         "gating" => gating(rest, output),
@@ -323,8 +326,8 @@ pub fn dispatch(arguments: Vec<OsString>, output: &Output) -> ExitCode {
         "parts" => crate::partition::main(rest, output),
         "binding" => crate::binding::task(rest, output),
         "sysroot" if rest == ["check"] => handed(&crate::sysroot::checking(Path::new(".")), output),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
-        | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "corpora" | "pdf-lab"
+        | "compliance" | "sysroot" | "rust" | "intrusion-rules" => manual(&arguments, output),
         "help" | "--help" | "-h" => {
             output.answer(&usage());
             ExitCode::SUCCESS
@@ -369,9 +372,6 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    with its QEMU tests' records the phase that grew named\n\
     \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
     \x20                    the acceptance tests' recipes built before them, and held after\n\
-    \x20 pdf-corpus readers, pdf-corpus lay <history> <kept> [<tier>]\n\
-    \x20                    the crates whose tests read the PDF corpus, and the corpus laid\n\
-    \x20                    before them within a deadline of its own\n\
     \x20 claims counted <records> <ran>\n\
     \x20                    the claims a run's machine tests judged, counted by kind, and\n\
     \x20                    each test whose record does not keep its machines' answers named\n\
@@ -500,10 +500,11 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    written down for the cache epochs (derive --check holds it),\n\
     \x20                    and the release set, written or held to the programs' table\n\
     \x20 sysroot check      whether the sysroot is its pins (atomos-sysroot-check)\n\
-    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ..., sysroot lay|pin, rust ..., intrusion-rules ...\n\
+    \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., corpora ...,\n\
+    \x20 pdf-lab ..., compliance ..., sysroot lay|pin, rust ..., intrusion-rules ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
+    \x20                    packages, the Wayland protocols' code, the pinned corpora\n\
+    \x20                    the tests read, the PDF corpus,\n\
     \x20                    the Grundschutz++ catalogue's pin, the sysroot laid or\n\
     \x20                    pinned, a release of Rust's verified by its signed\n\
     \x20                    manifest and the pinned ET Open rule set\n\
@@ -2609,79 +2610,6 @@ fn gating(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
-/// `cargo xtask suites list`: every test of the workspace, a line each --
-/// its crate, what it is, its name, its gates, its suite and the stages that
-/// run it; `cargo xtask suites <suite> [<crate>...]`: the targets of the
-/// suite of the crates named, or of every crate, as the stages of the shell
-/// script read them ([`crate::suites::Inventory::listed`]). A test in no
-/// suite fails both, each said: a stage runs every target of its suite or
-/// none, never fewer than the tree has.
-fn suites(arguments: &[String], output: &Output) -> ExitCode {
-    let suite = match arguments {
-        [list] if list == "list" => None,
-        [word, ..] => {
-            if let Some(suite) = crate::suites::LISTED
-                .into_iter()
-                .find(|suite| suite.word() == word)
-            {
-                Some(suite)
-            } else {
-                usage_error(
-                    output,
-                    &format!(
-                        "suites takes list, or a suite -- network, effect, measurements or \
-                     feature-gated -- and crates: not {word}"
-                    ),
-                );
-                return ExitCode::from(USAGE);
-            }
-        }
-        [] => {
-            usage_error(
-                output,
-                "suites takes list, or a suite and crates: suites network [<crate>...]",
-            );
-            return ExitCode::from(USAGE);
-        }
-    };
-    let root = match std::env::current_dir()
-        .map_err(Error::Unplaced)
-        .and_then(|here| crate::repository::root(&here).map_err(Error::from))
-    {
-        Ok(root) => root,
-        Err(error) => return failed(output, &atomos_error::said(&error)),
-    };
-    // The tree the next commit would be, as the contract stage reads it.
-    let crates = match crate::repository::index(&root, &["crates"]) {
-        Ok(crates) => crates,
-        Err(error) => return failed(output, &atomos_error::said(&error)),
-    };
-    let inventory = match crate::suites::asked(&root, &Program::cargo(), &crates) {
-        Ok(inventory) => inventory,
-        Err(error) => return failed(output, &atomos_error::said(&error)),
-    };
-    if !inventory.findings.is_empty() {
-        for finding in &inventory.findings {
-            output.error(finding);
-        }
-        return failed(
-            output,
-            "a test is in no suite: the stages run none of a suite rather than fewer than the \
-             tree has",
-        );
-    }
-    let lines = match suite {
-        None => inventory.table(),
-        Some(suite) => inventory.listed(suite, &arguments[1..]),
-    };
-    output.answer(&lines.iter().fold(String::new(), |mut said, line| {
-        said.push_str(line);
-        said.push('\n');
-        said
-    }));
-    ExitCode::SUCCESS
-}
-
 /// `cargo xtask conservation`: what the settlement found, a line each, or
 /// why it could not settle the run.
 fn conservation(arguments: &[String], output: &Output) -> ExitCode {
@@ -2987,9 +2915,9 @@ pub fn drivers(
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-/// `wayland ...`, `pdf-lab ...`, `compliance ...`, `sysroot lay|pin`, `rust ...`
-/// and `intrusion-rules ...`, handed to their program in the product's own debug
-/// profile, beside the crates it links.
+/// `wayland ...`, `corpora ...`, `pdf-lab ...`, `compliance ...`,
+/// `sysroot lay|pin`, `rust ...` and `intrusion-rules ...`, handed to their
+/// program in the product's own debug profile, beside the crates it links.
 fn manual(arguments: &[String], output: &Output) -> ExitCode {
     let arguments: Vec<&str> = arguments.iter().map(String::as_str).collect();
     handed(&crate::sysroot::handed(Path::new("."), &arguments), output)

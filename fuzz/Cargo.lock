@@ -383,6 +383,7 @@ dependencies = [
  "atomos-programs",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-suites",
  "atomos-synthetic",
  "atomos-syscall-process",
  "atomos-terminal-text",
@@ -648,6 +649,22 @@ dependencies = [
  "atomos-peer",
  "atomos-systemd-client",
  "atomos-uri",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-corpora"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-hexadecimal",
+ "atomos-oci",
+ "atomos-suites",
+ "atomos-syscall-process",
  "thiserror",
 ]
 
@@ -1375,6 +1392,7 @@ dependencies = [
  "atomos-sound-recorder-model",
  "atomos-statement",
  "atomos-status",
+ "atomos-suites",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-sysroot",
@@ -2452,6 +2470,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-diff",
  "atomos-error",
@@ -3258,6 +3277,16 @@ dependencies = [
  "atomos-terminal-text",
  "jiff",
  "serde",
+]
+
+[[package]]
+name = "atomos-suites"
+version = "0.1.0"
+dependencies = [
+ "atomos-hexadecimal",
+ "atomos-tsv",
+ "atomos-uri",
+ "thiserror",
 ]
 
 [[package]]

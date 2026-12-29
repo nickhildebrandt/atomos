@@ -58,13 +58,15 @@
 //! each the driver's own program started again for it, `cargo xtask job
 //! <stage>/<name>` ([`task`]), so that every job is a program. Before the
 //! tests that need them the stages ask the driver for the acceptance
-//! tests' recipes ([`recipes`]) and for the PDF engine's corpus, laid
-//! within a deadline of its own ([`pdf_corpus`]). Every job
+//! tests' recipes ([`recipes`]). Every job
 //! that compares the tree with the change's base has it from one resolver,
 //! a commit and what it is or the reason there is none, which the driver
 //! asks once, says, and hands to its jobs ([`base`]). Every test target is
 //! run by the stages of its suite, which the stages of the script ask the
-//! driver for and the contract stage holds ([`suites`]). The `deps`
+//! driver for and the contract stage holds ([`suites`]), the network's
+//! crates that read the pinned corpora -- the public test collections, the
+//! PDF engine's corpus -- handed the one store the driver has laid for
+//! them first, within a deadline of its own ([`corpora`]). The `deps`
 //! stage is the driver's own whole ([`deps`]), judged against the local
 //! snapshots of the advisories and of the toolchain ([`snapshot`]), which
 //! the CI's scheduled jobs refresh ([`schedule`]). A stage moves into Rust
@@ -139,6 +141,7 @@ pub mod commits;
 pub mod conservation;
 pub mod continuous;
 pub mod control_groups;
+pub mod corpora;
 pub mod coverage;
 pub mod cryptography;
 pub mod deadline;
@@ -173,7 +176,6 @@ pub mod oracle_tools;
 pub mod orphans;
 pub mod partition;
 pub mod password_lists;
-pub mod pdf_corpus;
 pub mod plan;
 pub mod process;
 pub mod programs;

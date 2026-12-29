@@ -86,6 +86,13 @@ test over the release downloaded from <https://www.w3.org/XML/Test/>
 ATOMOS_XMLCONF=<the release> cargo test --locked -p atomos-xml --test conformance -- --ignored
 ```
 
+Since 2026-12-29 ([decision 0442](../decisions/0442-public-test-collections-pinned-laid-and-watched.md))
+that ignored test is gone: the release is a row of atomos-suites' table,
+laid by the stage, and `tests/w3c_suite.rs` reads every case of every
+catalogue it includes (2,585), a document of a version 1.x read as one of
+1.0; its counts are that test's, and the figures below are this
+measurement's alone.
+
 ## Results
 
 Median own time of one pass in ns, and its MB/s (10^6 bytes a second).
