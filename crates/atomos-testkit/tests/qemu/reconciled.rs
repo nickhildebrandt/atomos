@@ -29,13 +29,14 @@ use atomos_network_manager::netlink::devices::DeviceFamilies;
 use atomos_network_manager::reconciler::{Pass, Reconciler};
 use atomos_network_manager::wifi::rfkill::{self, Kind, Switches};
 use atomos_network_plan::Country;
+use atomos_qemu::machine;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::mount::{MountFlags, mount};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{Machines, declared, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::radios::{IW, environment, global, guest, guest_image, output_of, verdict_of};
-use super::{Debian, Parts, kept_in};
+use super::{Debian, GUEST_MEMORY, Parts, kept_in};
 
 /// Set in the guest's environment, by the kernel's command line: the test
 /// runs there as the guest's part.
@@ -79,6 +80,11 @@ const RADIOS: usize = 2;
 /// The radios let go by another are a departure, said once, and left.
 #[test]
 fn the_reconciler_s_country_and_blocks_are_what_the_kernel_holds() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     if std::env::var_os(GUEST).is_some() {
         guest(SAID, reconciled_in_the_guest);
     }

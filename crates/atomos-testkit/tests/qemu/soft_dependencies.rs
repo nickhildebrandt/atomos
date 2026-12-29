@@ -8,13 +8,13 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::initramfs_modules;
 use super::{
-    PROBE, Parts, boot, firmware, reported, root_named, slot_disk, the_shipped_init_starting_with,
-    uki_of,
+    GUEST_MEMORY, PROBE, Parts, SMALL_GUEST_MEMORY, boot, firmware, reported, root_named,
+    slot_disk, the_shipped_init_starting_with, uki_of,
 };
 
 /// A module no kernel loads: the start of an object and nothing more, as a
@@ -68,6 +68,11 @@ fn a_module_only_a_soft_dependency_asks_for_may_fail_and_the_system_starts() {
     // 2026-12-23, finding 3). Technique: fault injection, a module no
     // kernel loads placed before dm-mod; oracle: the slot found and the
     // system handed over, and the line naming the module.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let disk = image_with_the_modules(&parts, &at, modules_with_a_refused_one(&parts, false));
@@ -96,6 +101,11 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
     // driver's own line of modules.dep is required, and one that does not
     // load stops the boot, saying which. Technique: fault injection, the
     // same module as dm-mod's need; oracle: the init's last words.
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let disk = image_with_the_modules(&parts, &at, modules_with_a_refused_one(&parts, true));
@@ -103,7 +113,7 @@ fn a_module_a_driver_needs_that_fails_stops_the_boot_naming_its_file() {
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },

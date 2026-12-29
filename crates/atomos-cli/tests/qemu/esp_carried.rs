@@ -14,7 +14,9 @@
 use std::path::Path;
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, asked, booted_from, card, described, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, asked, booted_from, card, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, it_handed_over, reported};
@@ -22,6 +24,9 @@ use crate::acceptance::building::{build_from, enrolled_firmware, its_raw_disk, s
 use crate::acceptance::kept::with_ssh_forwarded;
 use crate::acceptance::login::{BOUNDED_CONFIGURATION, logged_in_as};
 use crate::acceptance::vm::{changed_in_its_project, root_logs_in};
+
+/// The memory the machine is given at each of its starts.
+const MEMORY: std::num::NonZeroU64 = machine::mebibytes(1024);
 
 /// The ID the other carrier's FAT holds.
 const FORGED_ID: &str = "a42a42a42a42a42a42a42a42a42a42a4";
@@ -122,7 +127,7 @@ fn started_beside(at: &Path, beside: &machine::Disk) -> (Vec<String>, String) {
             &enrolled_firmware(&at.join("keys"), at),
             at,
             &machine::Machine {
-                memory: machine::mebibytes(1024),
+                memory: MEMORY,
                 disks: vec![
                     machine::Disk {
                         bus: Bus::Usb,
@@ -174,6 +179,9 @@ fn started_beside(at: &Path, beside: &machine::Disk) -> (Vec<String>, String) {
 /// ID judged by that disk.
 #[test]
 fn a_machine_started_from_usb_beside_a_disk_carrying_its_esp_s_guid_runs_as_itself() {
+    // One machine at a time: each start powered off and gone before the
+    // next.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let project = at.join("project");
     let machine = changed_in_its_project(&project, BOUNDED_CONFIGURATION, |fixture| fixture);

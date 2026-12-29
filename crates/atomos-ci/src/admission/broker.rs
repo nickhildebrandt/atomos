@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The broker's socket: each machine's request read on a thread of its
-//! own, and handed to the run as an [`Event`] -- the request, and the
-//! connection's end, which gives the reservation back. The run answers on
+//! The broker's socket: each machine's request, and each test's
+//! declaration of its machines, read on a thread of its own, and handed to
+//! the run as an [`Event`] -- the request, and the connection's end, which
+//! gives the reservation or the declaration back. The run answers on
 //! the connection. The protocol is `atomos_qemu::reservation`'s, whose
 //! side is the product's and is not linked by the driver, which builds
 //! while the product does not: its words are said here again, and the
@@ -16,16 +17,19 @@ use std::sync::mpsc::Sender;
 
 use super::ledger::{Account, Beside, Ticket};
 
-/// The longest request read: `reserve`, an account and a count of
-/// mebibytes, each a word, and `apart` where it is.
+/// The longest request read: `reserve` or `declare`, an account and a
+/// count of mebibytes, each a word, and `apart` where it is.
 const LONGEST: u64 = 128;
 
-/// The word a request starts with.
+/// The word a machine's request starts with.
 const RESERVE: &str = "reserve";
 
 /// The word a request ends with where its test's other reservations end
 /// without it ([`Beside::Apart`]).
 const APART: &str = "apart";
+
+/// The word a test's declaration of its machines starts with.
+const DECLARE: &str = "declare";
 
 /// The answer to a request granted.
 pub const GRANTED: &str = "granted\n";
@@ -39,7 +43,8 @@ pub fn refused(why: &str) -> String {
 /// What happened at the broker's socket, or to a test.
 #[derive(Debug)]
 pub enum Event {
-    /// A machine asked for its memory: answered on `answer`.
+    /// A machine asked for its memory, or a test declared its machines:
+    /// answered on `answer`.
     Asked {
         /// The request's ticket.
         ticket: Ticket,
@@ -49,6 +54,8 @@ pub enum Event {
         mebibytes: u64,
         /// What its test's other reservations do while it waits.
         beside: Beside,
+        /// Whether it is a test's declaration of its machines.
+        declares: bool,
         /// Where it is answered.
         answer: std::sync::Arc<UnixStream>,
     },
@@ -131,11 +138,12 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let mut line = String::new();
     let _ = reader.read_line(&mut line);
     let event = match parsed(&line) {
-        Some((account, mebibytes, beside)) => Event::Asked {
+        Some((declares, account, mebibytes, beside)) => Event::Asked {
             ticket,
             account,
             mebibytes,
             beside,
+            declares,
             answer,
         },
         None => Event::Unread { said: line, answer },
@@ -150,17 +158,27 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let _ = events.send(Event::Gone(ticket));
 }
 
-/// `reserve <account> <mebibytes>`, or `reserve <account> <mebibytes>
-/// apart`, and its line's end, read: none for any other line.
-fn parsed(line: &str) -> Option<(Account, u64, Beside)> {
+/// `reserve <account> <mebibytes>`, `reserve <account> <mebibytes>
+/// apart` or `declare <account> <mebibytes>` and its line's end, read --
+/// whether it declares, the account, the mebibytes, what its test's other
+/// reservations do while it waits (a declaration's: held): none for any
+/// other line.
+fn parsed(line: &str) -> Option<(bool, Account, u64, Beside)> {
     let words: Vec<&str> = line.strip_suffix('\n')?.split(' ').collect();
     let (asked, beside) = match words.as_slice() {
         [asked @ .., apart] if *apart == APART => (asked, Beside::Apart),
         asked => (asked, Beside::Held),
     };
     match asked {
-        [reserve, account, mebibytes] if *reserve == RESERVE => {
-            Some((account.parse().ok()?, mebibytes.parse().ok()?, beside))
+        [verb, account, mebibytes]
+            if *verb == RESERVE || (*verb == DECLARE && beside == Beside::Held) =>
+        {
+            Some((
+                *verb == DECLARE,
+                account.parse().ok()?,
+                mebibytes.parse().ok()?,
+                beside,
+            ))
         }
         _ => None,
     }
@@ -190,12 +208,16 @@ mod tests {
             account,
             mebibytes,
             beside,
+            declares,
             answer,
         } = events.recv_timeout(within).expect("its request")
         else {
             panic!("no request");
         };
-        assert_eq!((account, mebibytes, beside), (2, 512, Beside::Apart));
+        assert_eq!(
+            (declares, account, mebibytes, beside),
+            (false, 2, 512, Beside::Apart)
+        );
         (&*answer).write_all(b"granted\n").expect("answered");
         let mut heard = [0; 8];
         asking.read_exact(&mut heard).expect("its answer");
@@ -217,11 +239,18 @@ mod tests {
     /// forms. Oracle: specification (`atomos_qemu::reservation`'s
     /// protocol).
     #[test]
-    fn a_request_is_reserve_an_account_and_mebibytes_on_a_line_and_nothing_else() {
-        assert_eq!(parsed("reserve 3 16384\n"), Some((3, 16_384, Beside::Held)));
+    fn a_request_is_reserve_or_declare_an_account_and_mebibytes_on_a_line_and_nothing_else() {
+        assert_eq!(
+            parsed("reserve 3 16384\n"),
+            Some((false, 3, 16_384, Beside::Held))
+        );
         assert_eq!(
             parsed("reserve 3 16384 apart\n"),
-            Some((3, 16_384, Beside::Apart))
+            Some((false, 3, 16_384, Beside::Apart))
+        );
+        assert_eq!(
+            parsed("declare 3 16448\n"),
+            Some((true, 3, 16_448, Beside::Held))
         );
         for unread in [
             "reserve 3 16384",
@@ -235,6 +264,9 @@ mod tests {
             "reserve  3 16384\n",
             "release 3 16384\n",
             "reserve 3 16384 more\n",
+            "declare 3\n",
+            "declare 3 16384 apart\n",
+            "declared 3 16384\n",
             "",
         ] {
             assert_eq!(parsed(unread), None, "{unread:?}");
