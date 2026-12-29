@@ -79,8 +79,9 @@ fn the_objects_of_the_workloads_are_the_golden_copy() {
     ] {
         assert!(file.contains(expected), "{why}: {expected}\n{file}");
     }
-    // Each workload's namespace, Deployment and autoscaler; the shop's
-    // copies follow its load, the search's are fixed.
+    // Each workload's namespace, Deployment, autoscaler and disruption
+    // budget (roadmap M5.12); the shop's copies follow its load, the
+    // search's are fixed.
     let kinds: Vec<String> = file
         .split("---\n")
         .filter(|document| !document.is_empty())
@@ -98,9 +99,11 @@ fn the_objects_of_the_workloads_are_the_golden_copy() {
             "Namespace",
             "Deployment",
             "HorizontalPodAutoscaler",
+            "PodDisruptionBudget",
             "Namespace",
             "Deployment",
-            "HorizontalPodAutoscaler"
+            "HorizontalPodAutoscaler",
+            "PodDisruptionBudget"
         ]
     );
     for absent in [
@@ -151,7 +154,12 @@ fn a_workload_whose_load_decides_its_copies_is_given_an_autoscaler_within_its_bo
     let kinds: Vec<&str> = shop.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(
         kinds,
-        ["Namespace", "Deployment", "HorizontalPodAutoscaler"]
+        [
+            "Namespace",
+            "Deployment",
+            "HorizontalPodAutoscaler",
+            "PodDisruptionBudget"
+        ]
     );
     let autoscaler = &shop[2].1;
     assert_eq!(
@@ -201,7 +209,12 @@ fn a_workload_whose_load_decides_its_copies_is_given_an_autoscaler_within_its_bo
     let kinds: Vec<&str> = search.iter().map(|(kind, _)| kind.as_str()).collect();
     assert_eq!(
         kinds,
-        ["Namespace", "Deployment", "HorizontalPodAutoscaler"]
+        [
+            "Namespace",
+            "Deployment",
+            "HorizontalPodAutoscaler",
+            "PodDisruptionBudget"
+        ]
     );
     assert_eq!(
         (
@@ -510,7 +523,9 @@ fn the_plane_s_workload_and_its_database_cluster_stand_on_the_plane_s_machine() 
     assert_eq!(platform.workloads[0].declaration.trust, Trust::Plane);
     let derived = objects::all(&platform).expect("derived");
     let named: Vec<String> = derived.iter().map(Object::named).collect();
-    // Its namespace, its Deployment and its autoscaler, named as it.
+    // Its namespace, its Deployment and its autoscaler, named as it: no
+    // disruption budget, as it may run on the plane's machine alone
+    // (roadmap M5.12).
     assert_eq!(
         named,
         [
@@ -666,7 +681,7 @@ fn the_file_holds_each_object_a_document_and_nothing_where_there_is_none() {
     assert_eq!(objects::file(&[]), "");
     let project = taken_as_valid(&shop_and_search(["shop", "search"]));
     let file = objects_file_of(&project);
-    assert_eq!(file.matches("---\n").count(), 6);
+    assert_eq!(file.matches("---\n").count(), 8);
     for document in file.split("---\n").filter(|document| !document.is_empty()) {
         let read: atomos_json::Value = atomos_json::from_str(document).expect("JSON");
         assert!(read.get("apiVersion").is_some(), "{document}");
@@ -886,7 +901,7 @@ proptest! {
             ),
         ));
         let objects = objects_of(&project, "web");
-        prop_assert_eq!(objects.len(), 3);
+        prop_assert_eq!(objects.len(), 4);
         let autoscaler = &objects[2].1;
         prop_assert_eq!(objects[2].0.as_str(), "HorizontalPodAutoscaler");
         prop_assert_eq!(

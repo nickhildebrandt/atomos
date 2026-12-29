@@ -46,6 +46,14 @@
 //!   keeps for itself (decision 0148's reservations), is never started:
 //!   the scheduler places a copy only where its memory fits, and the rest
 //!   wait.
+//! - **A `PodDisruptionBudget`**, and in the Deployment's pods their spread
+//!   and their tolerations of a lost machine (roadmap M5.12): what its set
+//!   is asks, by the one derivation of [`super::disruption`] -- its copies
+//!   one a machine as far as the machines allow, one away at a time in a
+//!   drain, and replaced 30 s after their machine is found lost; none, and
+//!   Kubernetes' own tolerations, where the workload may run on one
+//!   machine alone -- the plane's, or the one server of its cluster -- whose
+//!   drain is its pause.
 //!
 //! **What its entries are given:** nothing yet, each kind for the reason
 //! [`PROVIDERS`] names: a database cluster is `CloudNativePG`'s (roadmap
@@ -76,6 +84,10 @@ use std::fmt::Write as _;
 
 use serde::Serialize;
 
+use super::disruption::{
+    PodAntiAffinity, PodDisruptionBudget, Runtime, Scheduling, SetKind, Toleration,
+    TopologySpreadConstraint,
+};
 use super::{Platform, Running, Trust};
 use crate::error::Error;
 use crate::schema::at;
@@ -85,8 +97,13 @@ use crate::schema::at;
 pub const NAMESPACED_NAME: usize = 63 - "workload-".len();
 
 /// The label k3s gives every node with its name, the machine's: what a
-/// workload's pods are bound to its machines by.
-const HOSTNAME_LABEL: &str = "kubernetes.io/hostname";
+/// workload's pods are bound to its machines by, and spread over.
+pub(super) const HOSTNAME_LABEL: &str = "kubernetes.io/hostname";
+
+/// The kind of the controller of an interchangeable set of containers: what
+/// its Deployment is and what its autoscaler scales, one fact
+/// ([`super::disruption::SetKind::controller`]).
+pub const DEPLOYMENT: &str = "Deployment";
 
 /// The namespace of the workload `name` of the trust class `trust`.
 #[must_use]
@@ -136,6 +153,8 @@ pub enum Object {
     Deployment(Box<Deployment>),
     /// A `HorizontalPodAutoscaler`.
     HorizontalPodAutoscaler(Box<HorizontalPodAutoscaler>),
+    /// A `PodDisruptionBudget`.
+    PodDisruptionBudget(Box<PodDisruptionBudget>),
 }
 
 impl Object {
@@ -146,6 +165,7 @@ impl Object {
             Self::Namespace(namespace) => namespace.kind,
             Self::Deployment(deployment) => deployment.kind,
             Self::HorizontalPodAutoscaler(autoscaler) => autoscaler.kind,
+            Self::PodDisruptionBudget(budget) => budget.kind,
         }
     }
 
@@ -157,6 +177,7 @@ impl Object {
             Self::Namespace(namespace) => &namespace.metadata,
             Self::Deployment(deployment) => &deployment.metadata,
             Self::HorizontalPodAutoscaler(autoscaler) => &autoscaler.metadata,
+            Self::PodDisruptionBudget(budget) => &budget.metadata,
         };
         match &metadata.namespace {
             Some(namespace) => format!("{namespace}/{}", metadata.name),
@@ -234,21 +255,34 @@ pub struct PodSpec {
     /// `false`: no variables naming the namespace's Services.
     pub enable_service_links: bool,
     /// The nodes its pods may run on, where the workload stands on machines
-    /// of its own.
+    /// of its own, and the members kept apart, where its set is ordinal
+    /// ([`super::disruption`]).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub affinity: Option<Affinity>,
+    /// Its copies spread over the machines, where its set is
+    /// interchangeable ([`super::disruption`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub topology_spread_constraints: Vec<TopologySpreadConstraint>,
+    /// The taints of a lost machine its copies tolerate for a while, where
+    /// they are replaceable ([`super::disruption`]).
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tolerations: Vec<Toleration>,
     /// The pod's own.
     pub security_context: PodSecurity,
     /// The workload's one container.
     pub containers: Vec<Container>,
 }
 
-/// The nodes a pod may run on.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+/// The nodes a pod may run on, and the pods it keeps away from.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Affinity {
     /// By the nodes' own labels.
-    pub node_affinity: NodeAffinity,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub node_affinity: Option<NodeAffinity>,
+    /// Away from the other members of its set.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub pod_anti_affinity: Option<PodAntiAffinity>,
 }
 
 /// A pod bound to nodes by their labels.
@@ -670,7 +704,9 @@ pub const PROVIDERS: [Provider; 4] = [
 ];
 
 /// The objects of `running`, derived from its value alone: its namespace,
-/// its Deployment and its autoscaler -- none where it mounts a volume,
+/// its Deployment, its autoscaler and its disruption budget where its set
+/// has one, the Deployment's pods spread and tolerating a lost machine as
+/// its set asks ([`super::disruption`]) -- none where it mounts a volume,
 /// whose claim is not built (roadmap M19.29).
 ///
 /// # Errors
@@ -681,9 +717,6 @@ pub const PROVIDERS: [Provider; 4] = [
 pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
     let declaration = &running.declaration;
     let workload = declaration.declared;
-    if !workload.mounts.is_empty() {
-        return Ok(Vec::new());
-    }
     let name = workload.name.value.clone();
     let unwritten = |field: &str| {
         super::invalid(
@@ -698,13 +731,27 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
             "write it: a Deployment's copies and memory are the workload's to choose",
         )
     };
-    let (Some(least), Some(most)) = (running.copies.least(), running.copies.most()) else {
+    let (Some(least), Some(most), Some(set)) = (
+        running.copies.least(),
+        running.copies.most(),
+        super::disruption::derived(running),
+    ) else {
         return Err(unwritten(if workload.minimum_replicas.is_none() {
             "workloads.minimum_replicas"
         } else {
             "workloads.maximum_replicas"
         }));
     };
+    match set.kind {
+        SetKind::Interchangeable(Runtime::Container) => {}
+        // An interchangeable set of virtual machines is given its
+        // instances' set (roadmap M11.4); an ordinal set, its members' (the
+        // lists of one entry a member); a copy keeping its volume, its
+        // objects with its volume's claim (roadmap M19.29).
+        SetKind::Interchangeable(Runtime::VirtualMachine)
+        | SetKind::Ordinal(_)
+        | SetKind::LocalVolume(_) => return Ok(Vec::new()),
+    }
     let memory = workload
         .memory
         .as_ref()
@@ -717,6 +764,11 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
         managed_by: super::admission::MANAGER,
     };
     let namespace = namespace(declaration.trust, &name);
+    let selected = Selected { name: name.clone() };
+    let scheduling = set
+        .disruption
+        .scheduling(&selected)
+        .bound_to(declaration.placement.machines().map(bound));
     let metadata = Metadata {
         name: name.clone(),
         namespace: Some(namespace.clone()),
@@ -724,28 +776,17 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
     };
     let deployment = Deployment {
         api_version: "apps/v1",
-        kind: "Deployment",
+        kind: DEPLOYMENT,
         metadata: metadata.clone(),
         spec: DeploymentSpec {
             selector: Selector {
-                match_labels: Selected { name },
+                match_labels: selected.clone(),
             },
             template: Template {
                 metadata: TemplateMetadata {
                     labels: labels.clone(),
                 },
-                spec: PodSpec {
-                    automount_service_account_token: false,
-                    enable_service_links: false,
-                    affinity: declaration.placement.machines().map(bound),
-                    security_context: PodSecurity {
-                        run_as_non_root: true,
-                        seccomp_profile: Seccomp {
-                            kind: "RuntimeDefault",
-                        },
-                    },
-                    containers: vec![container(workload, memory)],
-                },
+                spec: pod(scheduling, container(workload, memory)),
             },
         },
     };
@@ -760,8 +801,13 @@ pub fn of(running: &Running<'_>) -> Result<Vec<Object>, Error> {
             },
         }),
         Object::Deployment(Box::new(deployment)),
-        Object::HorizontalPodAutoscaler(Box::new(autoscaler(metadata, least, most))),
+        Object::HorizontalPodAutoscaler(Box::new(autoscaler(metadata.clone(), least, most))),
     ];
+    objects.extend(
+        set.disruption
+            .budget_object(metadata, selected)
+            .map(|budget| Object::PodDisruptionBudget(Box::new(budget))),
+    );
     for addition in Addition::ALL {
         objects.extend(addition.objects(running));
     }
@@ -780,7 +826,7 @@ pub fn autoscaler(metadata: Metadata, least: u32, most: u32) -> HorizontalPodAut
         spec: AutoscalerSpec {
             scale_target_ref: ScaleTarget {
                 api_version: "apps/v1",
-                kind: "Deployment",
+                kind: DEPLOYMENT,
                 name: metadata.name.clone(),
             },
             min_replicas: least,
@@ -789,6 +835,26 @@ pub fn autoscaler(metadata: Metadata, least: u32, most: u32) -> HorizontalPodAut
             behaviour: SCALING.behaviour(),
         },
         metadata,
+    }
+}
+
+/// A pod of `container` alone, placed as `scheduling` says, run as no
+/// root by the runtime's default seccomp profile, given no service
+/// account's token and no service's links.
+fn pod(scheduling: Scheduling, container: Container) -> PodSpec {
+    PodSpec {
+        automount_service_account_token: false,
+        enable_service_links: false,
+        affinity: scheduling.affinity,
+        topology_spread_constraints: scheduling.topology_spread_constraints,
+        tolerations: scheduling.tolerations,
+        security_context: PodSecurity {
+            run_as_non_root: true,
+            seccomp_profile: Seccomp {
+                kind: "RuntimeDefault",
+            },
+        },
+        containers: vec![container],
     }
 }
 
@@ -818,18 +884,16 @@ fn container(workload: &crate::schema::workloads::Workload, memory: String) -> C
 
 /// A pod bound to the nodes of `machines`, as k3s names each node by its
 /// machine.
-fn bound(machines: &std::collections::BTreeSet<String>) -> Affinity {
-    Affinity {
-        node_affinity: NodeAffinity {
-            required_during_scheduling_ignored_during_execution: NodeSelector {
-                node_selector_terms: vec![NodeSelectorTerm {
-                    match_expressions: vec![Requirement {
-                        key: HOSTNAME_LABEL,
-                        operator: "In",
-                        values: machines.iter().cloned().collect(),
-                    }],
+fn bound(machines: &std::collections::BTreeSet<String>) -> NodeAffinity {
+    NodeAffinity {
+        required_during_scheduling_ignored_during_execution: NodeSelector {
+            node_selector_terms: vec![NodeSelectorTerm {
+                match_expressions: vec![Requirement {
+                    key: HOSTNAME_LABEL,
+                    operator: "In",
+                    values: machines.iter().cloned().collect(),
                 }],
-            },
+            }],
         },
     }
 }

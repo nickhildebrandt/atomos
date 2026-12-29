@@ -33,7 +33,7 @@
 //!
 //! **What it does not claim:** an object of a kind the applier does not
 //! write -- a Pod, a Job, a `CronJob`, a `DaemonSet`, a `ReplicaSet`, an
-//! `Ingress`, a `PodDisruptionBudget` -- is admitted into a workload's
+//! `Ingress` -- is admitted into a workload's
 //! namespace from anybody Pod Security admits it from, and may mount the
 //! namespace's Secrets; the policy holds the kinds atomos writes, not every
 //! kind. And a requester that holds the cluster's administration may still
@@ -91,8 +91,9 @@ pub const POD_BOUND: &str = "authentication.kubernetes.io/pod-name";
 
 /// A kind of object atomos's applier writes, for the workloads and the
 /// plane's services alike (research `platform-services.md` §7.1, roadmap
-/// M5.87 to M5.93): the namespace, a workload's controller, its service,
-/// its configuration and secrets, its claims, the plane's service accounts
+/// M5.87 to M5.93, M5.12): the namespace, a workload's controller, its
+/// autoscaler and its disruption budget, its service, its configuration
+/// and secrets, its claims, the plane's service accounts
 /// and their roles, and the network policies. The one list the policy
 /// matches.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -108,6 +109,10 @@ pub enum Applied {
     /// (decision 0431); its count reaches the Deployment through `scale`,
     /// a subresource the policy leaves alone.
     HorizontalPodAutoscaler,
+    /// How many of a workload's copies a drain may take at once (M5.12);
+    /// the disruption controller's count reaches it through `status`, a
+    /// subresource the policy leaves alone.
+    PodDisruptionBudget,
     /// What a workload is reached by (M5.92).
     Service,
     /// What a workload is configured by (M5.89).
@@ -129,11 +134,12 @@ pub enum Applied {
 
 impl Applied {
     /// Every kind, in the order the policy lists them.
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 13] = [
         Self::Namespace,
         Self::Deployment,
         Self::StatefulSet,
         Self::HorizontalPodAutoscaler,
+        Self::PodDisruptionBudget,
         Self::Service,
         Self::ConfigMap,
         Self::Secret,
@@ -152,6 +158,7 @@ impl Applied {
             Self::Deployment => "Deployment",
             Self::StatefulSet => "StatefulSet",
             Self::HorizontalPodAutoscaler => "HorizontalPodAutoscaler",
+            Self::PodDisruptionBudget => "PodDisruptionBudget",
             Self::Service => "Service",
             Self::ConfigMap => "ConfigMap",
             Self::Secret => "Secret",
@@ -175,6 +182,7 @@ impl Applied {
             | Self::ServiceAccount => "",
             Self::Deployment | Self::StatefulSet => "apps",
             Self::HorizontalPodAutoscaler => "autoscaling",
+            Self::PodDisruptionBudget => "policy",
             Self::Role | Self::RoleBinding => "rbac.authorization.k8s.io",
             Self::NetworkPolicy => "networking.k8s.io",
         }
@@ -188,6 +196,7 @@ impl Applied {
             Self::Deployment => "deployments",
             Self::StatefulSet => "statefulsets",
             Self::HorizontalPodAutoscaler => "horizontalpodautoscalers",
+            Self::PodDisruptionBudget => "poddisruptionbudgets",
             Self::Service => "services",
             Self::ConfigMap => "configmaps",
             Self::Secret => "secrets",
@@ -288,6 +297,7 @@ mod tests {
                     "horizontalpodautoscalers",
                     "HorizontalPodAutoscaler"
                 ),
+                ("policy", "poddisruptionbudgets", "PodDisruptionBudget"),
                 ("", "services", "Service"),
                 ("", "configmaps", "ConfigMap"),
                 ("", "secrets", "Secret"),
