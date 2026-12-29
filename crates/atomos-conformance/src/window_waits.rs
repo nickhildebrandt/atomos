@@ -253,7 +253,7 @@ pub(crate) const RULE: Rule = Rule {
                  fn f(window: &Window) {\n    \
                  wait::until(\"shown\", || window.is_visible());\n    \
                  wait::ran_for(PAUSE);\n    \
-                 let within = Within::new(Timeout::Answer.duration());\n    \
+                 let within = Within::new(Timeout::Answer);\n    \
                  while !within.passed() {}\n    \
                  let began = Instant::now();\n    \
                  assert!(began.elapsed() >= PAUSE);\n    \

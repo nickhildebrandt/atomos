@@ -159,7 +159,7 @@ fn a_wait_on_a_stand_in_ends_as_it_tells_what_it_did() {
     // The bus's word that the name is the stand-in's, heard and told.
     service
         .changed()
-        .awaited("the name's word heard", patience, || {
+        .awaited("the name's word heard", Timeout::Answer, || {
             *heard.lock().expect("heard") > 0
         });
     // A call never answered: nothing comes back to wait on but the tell.
@@ -167,7 +167,7 @@ fn a_wait_on_a_stand_in_ends_as_it_tells_what_it_did() {
     client
         .send(&call("Never", Vec::new()), patience)
         .expect("sent");
-    changed.awaited("the unanswered call kept", patience, || {
+    changed.awaited("the unanswered call kept", Timeout::Answer, || {
         service.bodies("Never").len() == 1
     });
     assert_eq!(service.calls().len(), 1);

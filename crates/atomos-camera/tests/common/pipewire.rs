@@ -241,7 +241,7 @@ impl Daemon {
                 .into_iter()
                 .find(|listed| listed.starts_with(&camera))
                 .ok_or("the camera has no port")?;
-            let within = Within::new(Timeout::Answer.duration());
+            let within = Within::new(Timeout::Answer);
             let input = loop {
                 if let Some(input) = ports(&directory, "-i").into_iter().next() {
                     break input;
@@ -279,7 +279,7 @@ impl Daemon {
     /// Waits for `done`, an answer's timeout at most, saying the daemon's
     /// log where it does not come.
     fn until(&self, what: &str, done: impl Fn() -> bool) {
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         while !done() {
             assert!(
                 !within.passed(),

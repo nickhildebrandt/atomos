@@ -1848,7 +1848,7 @@ fn fcitx5_started(
 /// bound has passed and the test fails with what fcitx5 said.
 fn turned_until_answered(world: &mut World<Typist>, home: &Path, until: &dyn Fn(&Typist) -> bool) {
     assert!(
-        turned_until(world, Timeout::Start.duration(), until).is_some(),
+        turned_until(world, Timeout::Start, until).is_some(),
         "fcitx5 did not answer; it said:\n{}",
         std::fs::read_to_string(home.join("fcitx5.log")).unwrap_or_default()
     );
@@ -1858,12 +1858,12 @@ fn turned_until_answered(world: &mut World<Typist>, home: &Path, until: &dyn Fn(
 /// passed: how long it took, to the turn, where it came to hold.
 fn turned_until(
     world: &mut World<Typist>,
-    bound: std::time::Duration,
+    bound: Timeout,
     until: &dyn Fn(&Typist) -> bool,
 ) -> Option<std::time::Duration> {
     let started = std::time::Instant::now();
     while !until(&world.server) {
-        if started.elapsed() >= bound {
+        if started.elapsed() >= bound.duration() {
             return None;
         }
         #[expect(
@@ -1922,7 +1922,7 @@ fn fcitx5_answers_each_press_it_is_handed_and_how_soon() {
             time += 10;
             let _ = world.server.input_method.key(time, key, true);
             world.pump();
-            let took = turned_until(&mut world, Timeout::Answer.duration(), &|server| {
+            let took = turned_until(&mut world, Timeout::Answer, &|server| {
                 answers(server) > before
             });
             times.push((key, took));
@@ -1999,11 +1999,9 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
         time += 10;
         let _ = world.server.input_method.key(time, 57, true);
         world.pump();
-        triggers.push(turned_until(
-            &mut world,
-            Timeout::Answer.duration(),
-            &|server| server.sent.len() > sent || spaces(server) > typed,
-        ));
+        triggers.push(turned_until(&mut world, Timeout::Answer, &|server| {
+            server.sent.len() > sent || spaces(server) > typed
+        }));
         by.push((
             world.server.sent.len() - sent,
             spaces(&world.server) - typed,

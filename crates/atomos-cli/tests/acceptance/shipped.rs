@@ -249,7 +249,7 @@ pub(crate) fn every_request_names_the_machine(received: &Received) {
 pub(crate) fn taken_until(
     received: &Received,
     machine: &Machine,
-    patience: Duration,
+    patience: Timeout,
     (what, enough): (&str, impl Fn(&[Record]) -> bool),
 ) -> (Vec<Record>, Duration) {
     let started = Instant::now();
@@ -259,7 +259,7 @@ pub(crate) fn taken_until(
             return (records, started.elapsed());
         }
         assert!(
-            started.elapsed() < patience,
+            started.elapsed() < patience.duration(),
             "{what} within {patience:?}: {} records taken, {} connections refused\n{}",
             records.len(),
             received.refused(),
@@ -280,7 +280,7 @@ pub(crate) fn taken_until(
 pub(crate) fn refused_within(
     received: &Received,
     machine: &Machine,
-    (before, patience): (usize, Duration),
+    (before, patience): (usize, Timeout),
 ) -> Duration {
     let started = Instant::now();
     assert!(
@@ -327,7 +327,7 @@ pub(crate) fn away_and_back(
     let (after, caught_up) = taken_until(
         received,
         machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the receiver takes the journal again, after it was away",
             |records: &[_]| shipper_said(records, RESUMED).len() >= 2,

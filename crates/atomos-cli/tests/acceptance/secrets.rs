@@ -112,7 +112,7 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
                             .is_some_and(|connection| connection.starts_with(":1."))
                 })
             },
-            Timeout::Answer.duration(),
+            Timeout::Answer,
         );
         println!("{said}");
     }

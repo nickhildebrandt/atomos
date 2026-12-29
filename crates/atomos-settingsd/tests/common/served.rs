@@ -42,7 +42,7 @@ pub(crate) fn served_until_it(
     log: &dyn Fn() -> String,
     done: impl Fn(&Connection) -> bool,
 ) {
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     loop {
         connection.serve(Instant::now(), journal);
         if done(connection) {

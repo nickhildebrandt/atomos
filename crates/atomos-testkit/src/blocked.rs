@@ -19,9 +19,11 @@
 //! [`SystemCall`].
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_syscall::seccomp::SystemCall;
+
+use crate::timeout::{Deadline, Timeout};
 
 /// A thread of this process, as another thread of it reads its directory
 /// in `/proc`.
@@ -47,9 +49,37 @@ impl Task {
 
     /// Until the thread sleeps in `call`, or `within` is over: whether it
     /// did.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::Duration;
+    /// # use atomos_syscall::seccomp::SystemCall;
+    /// # use atomos_testkit::blocked::Task;
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task, call: SystemCall| task.asleep_in(call, Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::Duration;
+    /// # use atomos_syscall::seccomp::SystemCall;
+    /// # use atomos_testkit::blocked::Task;
+    /// # use atomos_testkit::timeout::Timeout;
+    /// let _waited = |task: &Task, call: SystemCall| task.asleep_in(call, Duration::ZERO);
+    /// ```
     #[must_use]
-    pub fn asleep_in(&self, call: SystemCall, within: Duration) -> bool {
-        let deadline = Instant::now() + within;
+    pub fn asleep_in(&self, call: SystemCall, within: Timeout) -> bool {
+        self.asleep_in_by(call, within.duration())
+    }
+
+    /// [`Task::asleep_in`] with a bound of any length: its tests show the
+    /// answer at a short bound, which no category is.
+    #[must_use]
+    pub(crate) fn asleep_in_by(&self, call: SystemCall, within: Duration) -> bool {
+        let deadline = Deadline::after_by(within);
         let file = self.directory.join("syscall");
         loop {
             if in_call(&std::fs::read_to_string(&file).unwrap_or_default())
@@ -57,7 +87,7 @@ impl Task {
             {
                 return true;
             }
-            if Instant::now() >= deadline {
+            if deadline.passed() {
                 return false;
             }
             std::hint::spin_loop();
@@ -111,10 +141,10 @@ mod tests {
             gone.recv().expect("let go");
         });
         let task = name.recv().expect("named");
-        assert!(task.asleep_in(call("futex"), Timeout::Answer.duration()));
+        assert!(task.asleep_in(call("futex"), Timeout::Answer));
         let short = Duration::from_millis(20);
         let began = Instant::now();
-        assert!(!task.asleep_in(call("flock"), short));
+        assert!(!task.asleep_in_by(call("flock"), short));
         assert!(began.elapsed() >= short);
         go.send(()).expect("the waiter listens");
         waiter.join().expect("ended");

@@ -12,7 +12,6 @@ use std::io::{BufRead as _, BufReader};
 use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::process::Stdio;
 use std::sync::mpsc;
-use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_syscall::net::{AddressFamily, SocketType};
@@ -124,7 +123,7 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
     // The first line the program says that `matches`, skipping others: a
     // run of failures is said at its 1st, 2nd, 4th... failure.
     let seen = |matches: &dyn Fn(&str) -> bool| {
-        let until = Instant::now() + Timeout::Answer.duration();
+        let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
         said_lines::first_matching(&said, matches, until).expect("a matching line in time")
     };
 

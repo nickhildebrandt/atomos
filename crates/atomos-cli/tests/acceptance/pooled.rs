@@ -8,7 +8,6 @@
 //! programs (Q-557).
 
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
 use atomos_config::requirements::{
     ARC_FLOOR, JOURNAL, KEYRING, NFTABLES, POOL, THE_REST, UPDATER, ZED,
@@ -1569,7 +1568,7 @@ pub(crate) fn as_root(port: u16, root: &Path, script: &str) -> String {
 pub(crate) fn line_followed_as(
     (user, port, key): (&str, u16, &Path),
     command: &str,
-    (what, within): (&str, Duration),
+    (what, within): (&str, Timeout),
     holds: impl FnMut(&str) -> bool,
 ) -> String {
     let mut ssh = atomos_testkit::run::command("ssh");
@@ -1585,7 +1584,10 @@ pub(crate) fn line_followed_as(
         "-p",
         &port.to_string(),
         &format!("{user}@127.0.0.1"),
-        &format!("exec timeout {} {command}", within.as_secs().max(1)),
+        &format!(
+            "exec timeout {} {command}",
+            within.duration().as_secs().max(1)
+        ),
     ]);
     Followed::started(&format!("{user}'s `{command}` over SSH"), ssh).line(what, within, holds)
 }
@@ -1610,7 +1612,7 @@ fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
     line_followed_as(
         ("root", port, root),
         &format!("{FROM_THE_POOL} --lines=all --follow"),
-        (&format!("{line:?} on the pool"), Timeout::Start.duration()),
+        (&format!("{line:?} on the pool"), Timeout::Start),
         |kept| kept == line,
     );
 }

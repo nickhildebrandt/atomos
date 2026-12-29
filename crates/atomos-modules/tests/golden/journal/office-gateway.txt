@@ -3411,6 +3411,22 @@ NetworkManager registered the keyring as the agent it asks for its networks' sec
 
 What to do: Nothing.
 
+-- 576145a9751744eeaec7daf2e9c6b21b
+Subject: The expiry watch's timers failed, and are made anew
+Defined-By: atomos
+
+The expiry watch waits for what comes due on two timers of the kernel's on the wall clock, cancelled as the clock is set. One of them could not be set, waited on or read, as the entry says: both are made anew, once, and the watch goes on with them.
+
+What to do: Nothing, where no `keyring-watch-ended` follows; where this is said again and again, the entry says what the kernel answered.
+
+-- 73473b26d8e246d0bef60c74ec5aa012
+Subject: The expiry watch ended, and looks again only when the keyring starts
+Defined-By: atomos
+
+The expiry watch over the internal CA's root and the servers' intermediate ended: its timers failed, and those made anew failed too before they kept a wait, or the kernel made none anew, as the entry says. A root about to end is not said, and the intermediate is not renewed, until the keyring starts again.
+
+What to do: Restart atomos-keyring.service, or the machine; where the watch ends again, the entry says what the kernel answered.
+
 -- cd3c535bcebf48b9bcabb4f8933ee1f1
 Subject: The location service could not start
 Defined-By: atomos

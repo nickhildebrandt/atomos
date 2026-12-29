@@ -245,9 +245,9 @@ mod tests {
         let (begun, waiting) = std::sync::mpsc::channel();
         let saying = said_when(serial, pieces, waiting);
         std::thread::spawn(move || {
-            let patience = crate::timeout::Timeout::Answer.duration();
+            let patience = crate::timeout::Timeout::Answer;
             assert!(
-                opened.awaited(Instant::now() + patience),
+                opened.awaited(crate::timeout::Deadline::after(patience)),
                 "no wait opened the log within {patience:?}"
             );
             begun.send(()).expect("the writer waits");
