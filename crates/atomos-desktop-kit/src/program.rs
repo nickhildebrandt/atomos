@@ -713,10 +713,11 @@ pub fn on_registration(
 }
 
 /// Ends `application` `idle` after the last call that held it, where it
-/// runs as a `GApplication` service -- `--gapplication-service`, the option
-/// an app's unit runs it with once the session starts no app (decision
-/// 0239): an app the bus started for the shell's search answers, draws no
-/// window, and ends by itself, as upstream's search providers end
+/// runs as a `GApplication` service -- `--gapplication-service`, the switch
+/// an app's unit runs it with once the session starts no app, declared once
+/// beside the help and the version ([`atomos_arguments::APP_SERVICE`],
+/// decision 0239): an app the bus started for the shell's search answers,
+/// draws no window, and ends by itself, as upstream's search providers end
 /// (decision 0262). GIO keeps a service ten seconds after its start; once
 /// a call has held it and let it go, it keeps it `idle` after the last
 /// -- with no idle time, a service would end as the first call's answer
