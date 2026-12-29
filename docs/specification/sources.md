@@ -1455,6 +1455,8 @@ entered by the block that adds it.
 | M4.289 | - | in force | REQ-BOOT-214, REQ-BOOT-224, REQ-BOOT-244 |
 | M4.291 | - | in force | REQ-SEC-13, REQ-SEC-257 |
 | M4.293 | - | in force | REQ-CRYPTO-281 |
+| M4.294 | - | in force | REQ-QUIC-6, REQ-QUIC-17 |
+| M4.299 | - | in force | REQ-QUIC-17 |
 | M4.304 | - | in force | REQ-BOOT-254, REQ-BOOT-255, REQ-BOOT-256 |
 | M5.1 | amended 2026-12-21 | in force | REQ-CLUSTER-2, REQ-CLUSTER-74, REQ-CLUSTER-75, REQ-CLUSTER-87, REQ-CLUSTER-88, REQ-CONTAINER-24, REQ-SIGN-40 |
 | M5.2 | amended 2026-12-20 | superseded by M1.6 | REQ-CONTAINER-34 |
