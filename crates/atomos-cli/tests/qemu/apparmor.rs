@@ -343,6 +343,7 @@ const A_POOL_NAMED_SYSTEM: crate::common::fixtures::Form = crate::common::fixtur
     fixture: "pooled",
     machine: Some(("pooled.atomos.yaml", its_pool_named_system)),
     project: None,
+    given: None,
     acknowledges: &[crate::common::administrator::Acknowledged {
         warning: "data-without-backup",
         because: "the test's disk is thrown away with the test",
