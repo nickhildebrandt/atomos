@@ -188,6 +188,26 @@ table inet atomos {
 		gc-interval 1m
 	}
 
+	# The links IPv6 is taken on: those of the networks this machine joins
+	# as a client and somebody else runs (A-6), as written here, and one it
+	# joins at run time: none, as only a desktop joins a link nobody named.
+	# Empty, IPv6 is taken nowhere.
+	set ipv6.links {
+		type ifname
+		flags constant
+		elements = { "lab" }
+	}
+
+	# What no sender on the internet has over IPv6: the IANA special-purpose
+	# registry's blocks that are not globally reachable (RFC 6890), and
+	# all but the global unicast space, 2000::/3 (RFC 4291 2.4). Constant,
+	# as the set over IPv4 is (decision 0309).
+	set bogons.6 {
+		type ipv6_addr
+		flags constant, interval
+		elements = { ::-64:ff9a:ffff:ffff:ffff:ffff:ffff:ffff, 64:ff9b::1:0:0-1fff:ffff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:1::, 2001:1::4-2001:2:ffff:ffff:ffff:ffff:ffff:ffff, 2001:4::-2001:4:111:ffff:ffff:ffff:ffff:ffff, 2001:4:113::-2001:1f:ffff:ffff:ffff:ffff:ffff:ffff, 2001:40::-2001:1ff:ffff:ffff:ffff:ffff:ffff:ffff, 2001:db8::/32, 3fff::/20, 4000::-ffff:ffff:ffff:ffff:ffff:ffff:ffff:ffff }
+	}
+
 	# The addresses this member's own pods send from: its subnet of the
 	# pods' range, as k3s's flannel says it at every start. k3s's unit
 	# writes it to /run/atomos-k3s-pods/own.nft and loads it, and every
@@ -212,12 +232,24 @@ table inet atomos {
 		gc-interval 6s
 	}
 
+	chain boundary {
+		# IPv6 where this machine joins a network somebody else runs, as a
+		# client (A-6), and nowhere else: what it serves, switches or routes
+		# is IPv4's alone (F06). Before the kernel reassembles fragments,
+		# which it does at -400: a fragment from elsewhere is never held.
+		type filter hook prerouting priority -500; policy accept;
+		iif lo accept
+		meta nfproto ipv6 iifname != @ipv6.links counter drop
+	}
+
 	chain fragments {
 		# Before the kernel reassembles fragments, which it does at -400:
 		# one addressed to this machine on a network where nothing it runs
-		# or translates needs one.
+		# or translates needs one, over either family -- over IPv6 one
+		# with a fragment header.
 		type filter hook prerouting priority -450; policy accept;
 		iifname { "lab" } ip frag-off & 0x3fff != 0 fib daddr type local counter drop
+		iifname { "lab" } exthdr frag exists fib daddr type local counter drop
 	}
 
 	chain early {
@@ -233,6 +265,12 @@ table inet atomos {
 		# one, but from a client without an address that asks for one.
 		ip saddr { 127.0.0.0/8, 224.0.0.0/3 } counter drop
 		ip saddr 0.0.0.0/8 ip daddr != { 224.0.0.0/24, 255.255.255.255 } counter drop
+
+		# Over IPv6 the unspecified source, but from a neighbour that asks
+		# whether an address is taken, or reports its groups, on the link
+		# (RFC 4861 7.1.1, RFC 3810 5.2.13). The loopback's address and
+		# multicast from a wire the kernel drops as it takes them in.
+		ip6 saddr :: ip6 daddr != ff02::/16 counter drop
 
 		# TCP flags no stack sends.
 		tcp flags & (fin|syn|rst|psh|ack|urg) == 0x0 counter drop
@@ -254,10 +292,20 @@ table inet atomos {
 		# source, a client asking for an address, the kernel's lookup lets
 		# through itself.
 		iifname != "veth*" meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop
+		# And over IPv6, strict wherever it is on, as no tunnel carries it;
+		# the unspecified source of a neighbour's duplicate address
+		# detection the kernel's lookup lets through itself.
+		meta nfproto ipv6 fib saddr . mark . iif oif missing counter drop
 	}
 
 	chain input {
 		type filter hook input priority filter; policy drop;
+
+		# Over IPv6, where it is on: a new conversation from an address no
+		# internet sender has, to one of this machine's that the internet
+		# routes to, is a forgery -- a neighbour's link-local or unique-local
+		# address asks this machine's own of the same kind.
+		ct state new ip6 saddr @bogons.6 ip6 daddr != @bogons.6 counter drop
 
 		# How much one client may have of each of these, before what may be
 		# reached at all is decided below. A ceiling one machine can exhaust
@@ -297,6 +345,19 @@ table inet atomos {
 		# The cluster lab's pods, to this member's API server.
 		iifname "cni0" ip saddr 10.42.0.0/16 ip daddr 10.9.1.11 tcp dport 6443 accept
 		fib daddr . iif type != { local, broadcast, multicast } drop
+
+		# What a host needs of ICMPv6 where IPv6 is on (RFC 4890 4.4). The
+		# errors of its own conversations -- Packet Too Big among them, which
+		# path MTU discovery is (RFC 8201) -- are related, above; the rest
+		# comes from the link alone, which its hop limit proves.
+		icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept	# a router's advertisement (RFC 4890 4.4.1; RFC 4861 6.1.2)
+		icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept	# neighbour discovery (RFC 4890 4.4.1; RFC 4861 7.1.1, 7.1.2)
+		icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept	# a multicast router's query (RFC 4890 4.4.1; RFC 3810 5, 6.2)
+		# Every other ICMPv6 message: an echo, as over IPv4 on a network this
+		# machine does not serve (Q-255), and what a host does not act on. A
+		# redirect (RFC 4890 4.4.4) the tracker found invalid above, as no
+		# conversation begins with one; this holds it too.
+		meta l4proto icmpv6 counter drop
 
 		# Nothing else. No ICMP from outside but an echo on a network this
 		# machine serves, and what an existing conversation needs is already
