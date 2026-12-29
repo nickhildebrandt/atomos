@@ -917,7 +917,7 @@ fn what_systemd_hands_this_process_is_taken_and_judged() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
-        said.contains("<3>atomos-time: a socket systemd handed"),
+        said.contains("<3>[time-service-not-started] a socket systemd handed"),
         "{said}"
     );
 }
