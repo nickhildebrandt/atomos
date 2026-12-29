@@ -14,14 +14,40 @@
 //! others say of the same files, and an image built of them with no
 //! `--keys` or `--settings` of its own carries. [`derived`] is this
 //! module's: none of them can derive claims of a configuration bound
-//! otherwise. `atomos doc show` lists the claims of each machine as the
-//! project assembles it, unbound (its collector of chapter 30).
+//! otherwise. `atomos doc show` binds each machine of its project the same
+//! way, making nothing, for the claims its chapter 30 lists and the matrix
+//! its chapter 10 shows: what a command reads is [`Bindable`], a machine
+//! read by [`reading::checked`] or one the document assembles with the
+//! project's others.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::Error;
 
 use crate::reading::{self, Place, Read};
+
+/// What [`bound`] binds: a machine's configuration as a command read it,
+/// which takes what the binding says of the SSH host certificate kept for
+/// it and of the project's CA root it trusts.
+pub(crate) trait Bindable {
+    /// The configuration, to be bound.
+    fn config(&mut self) -> &mut atomos_config::schema::Config;
+
+    /// What the binding says of the certificate kept for the machine, and of
+    /// the project's CA root it trusts, where either ends soon (Q-485): the
+    /// risk analysis's finding of a machine that lags.
+    fn lagging(&mut self, said: Vec<atomos_config::warnings::Warning>);
+}
+
+impl Bindable for Read {
+    fn config(&mut self) -> &mut atomos_config::schema::Config {
+        &mut self.config
+    }
+
+    fn lagging(&mut self, said: Vec<atomos_config::warnings::Warning>) {
+        self.lagging = said;
+    }
+}
 
 /// What a configuration claims: the claims its image carries, and its
 /// protection matrix read off them (Q-494).
@@ -86,19 +112,20 @@ impl<'a> Binding<'a> {
 /// As [`reading::trusting`], [`crate::ssh_hosts::bound`], `made` and
 /// [`crate::machine::bound`]; and a cell a class of flow requires that
 /// nothing accounts for ([`derived`]).
-pub(crate) fn bound<T>(
+pub(crate) fn bound<B: Bindable, T>(
     display: &str,
-    read: &mut Read,
+    read: &mut B,
     binding: &Binding<'_>,
-    made: impl FnOnce(&mut Read) -> Result<T, Error>,
+    made: impl FnOnce(&mut B) -> Result<T, Error>,
 ) -> Result<(Claimed, T), Error> {
     let keys: Vec<&Path> = binding.keys.iter().map(PathBuf::as_path).collect();
-    let ending = reading::trusting(&mut read.config, &keys)?;
-    read.lagging = crate::ssh_hosts::bound(&mut read.config, &keys, &binding.machine_keys)?;
-    read.lagging.extend(ending);
+    let ending = reading::trusting(read.config(), &keys)?;
+    let mut lagging = crate::ssh_hosts::bound(read.config(), &keys, &binding.machine_keys)?;
+    lagging.extend(ending);
+    read.lagging(lagging);
     let made = made(read)?;
-    crate::machine::bound(display, &mut read.config, binding.settings)?;
-    Ok((derived(display, &read.config)?, made))
+    crate::machine::bound(display, read.config(), binding.settings)?;
+    Ok((derived(display, read.config())?, made))
 }
 
 /// What the configuration claims, derived once, of the configuration as

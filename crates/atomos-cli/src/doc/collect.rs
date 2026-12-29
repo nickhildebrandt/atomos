@@ -3,7 +3,8 @@
 //! The release document's collectors (decision 0314, the design's §2 and
 //! §9): each a function from its source to its part of the model --
 //! the project's metadata (DOC) to the document control, the resolved
-//! configuration (CFG) to the system context, the risk analysis and its
+//! configuration (CFG) to the system context, each machine's protection
+//! matrix (ANA, Q-494) to chapter 10, the risk analysis and its
 //! findings (ANA, decision 0154) to chapter 25, each image's bill of
 //! materials (SBOM) to chapter 28, the claims and breakers the build
 //! carries (TST) to chapter 30, and the project's emergency contacts (DOC)
@@ -25,23 +26,31 @@ use std::collections::BTreeMap;
 
 use anyhow::{Context as _, Error, bail};
 use atomos_catalogue::Kind;
-use atomos_config::expectations::{self, Breaker, Guarded, Level};
+use atomos_config::expectations::{Breaker, Guarded, Level};
 use atomos_config::project::{EmergencyContact, Entry, Instances, Project};
+use atomos_config::protection::Layer;
+use atomos_config::protection::matrix::{Cell, Class, Row};
 use atomos_config::schema::Config;
+use atomos_config::warnings::Warning;
 use atomos_doc_model::{
-    Answer, Applicability, Claim, Contact, Control, Count, Design, Document, EmergencyContacts,
-    Factor, Finding, Language, List, Listing, Machine, MachineClaims, MachineRisk, Part, Parts,
-    Reach, RiskAnalysis, Scale, Severity, Sha512, Site, SoftwareInventory, SystemContext,
-    TestEvidence, Text, Tier,
+    Answer, Applicability, CellKind, Claim, Contact, Control, Count, Design, Document,
+    EmergencyContacts, Factor, Finding, Flow, FlowClass, Gap, Language, List, Listing, Machine,
+    MachineClaims, MachineProtection, MachineRisk, Part, Parts, Presence, ProtectionCell,
+    ProtectionLayer, ProtectionMatrix, Reach, RiskAnalysis, Scale, Severity, Sha512, Site,
+    SoftwareInventory, SystemContext, TestEvidence, Text, Tier,
 };
 use atomos_json::canonical::Integer;
+
+use crate::claiming::{Bindable, Claimed};
 
 /// The sources the document is collected from.
 pub(crate) struct Sources<'a> {
     /// The project's file, read.
     pub(crate) project: &'a Project,
-    /// Every machine of it, by its name, assembled.
-    pub(crate) machines: &'a [(String, Config)],
+    /// Every machine of it, in the project's order, bound
+    /// ([`crate::claiming::bound`]), with what it claims and its protection
+    /// matrix read off those claims.
+    pub(crate) machines: &'a [(Assembled, Claimed)],
     /// The bills of materials named.
     pub(crate) bills: &'a [Bill],
 }
@@ -56,11 +65,36 @@ pub(crate) struct Bill {
     pub(crate) document: atomos_security_documents::cyclonedx::Document,
 }
 
+/// A machine of the project as the document reads it: assembled with the
+/// project's others, then bound by [`crate::claiming::bound`] as a build
+/// given no `--keys` or settings file binds it, so that what chapters 10
+/// and 30 say of it is what its image carries.
+pub(crate) struct Assembled {
+    /// Its name, its entry's.
+    pub(crate) name: String,
+    /// Its configuration.
+    pub(crate) config: Config,
+    /// What the binding says of the SSH host certificate kept for it where
+    /// it ends soon (Q-485): a finding of its risk analysis.
+    pub(crate) lagging: Vec<Warning>,
+}
+
+impl Bindable for Assembled {
+    fn config(&mut self) -> &mut Config {
+        &mut self.config
+    }
+
+    fn lagging(&mut self, said: Vec<Warning>) {
+        self.lagging = said;
+    }
+}
+
 /// The document of `sources`: the document control and every part whose
 /// source is there, in the table of contents' order.
 pub(crate) fn document(sources: &Sources) -> Result<Document, Error> {
     let mut parts = vec![
         system_context(sources.project)?,
+        protection_matrix(sources.machines)?,
         risk_analysis(sources.machines, &administrators(sources.project))?,
     ];
     parts.extend(software_inventory(sources.bills, sources.machines)?);
@@ -72,6 +106,16 @@ pub(crate) fn document(sources: &Sources) -> Result<Document, Error> {
             parts: Parts::new(List::new(parts).context("the document holds its parts")?)?,
         },
     })
+}
+
+/// The names of `config`'s accounts, in their order: `account-<n>` is the
+/// `n`th (Q-489).
+fn accounts(config: &Config) -> Vec<&str> {
+    config
+        .users
+        .iter()
+        .map(|user| user.name.value.as_str())
+        .collect()
 }
 
 /// The project's administrators' names, in their order: `Admin #n` is the
@@ -182,11 +226,130 @@ fn instances(instances: Instances) -> atomos_doc_model::Instances {
     }
 }
 
+/// Chapter 10: each machine's protection matrix, per network and flow class
+/// (ANA, Q-494, roadmap M5.69): every row and cell of the one matrix the
+/// binding read off the machine's claims, typed -- what `atomos protection
+/// show` says of it -- and a machine no flow passes says so.
+fn protection_matrix(machines: &[(Assembled, Claimed)]) -> Result<Part, Error> {
+    let mut collected = Vec::new();
+    for (machine, claimed) in machines {
+        let accounts = accounts(&machine.config);
+        let mut flows = Vec::new();
+        for row in &claimed.protection.rows {
+            flows.push(flow(row, &accounts)?);
+        }
+        collected.push(MachineProtection {
+            machine: text(&machine.name, "a machine's name")?,
+            flows: Listing::of(flows, text(NO_FLOW, "a reason")?),
+        });
+    }
+    Ok(Part::ProtectionMatrix(Applicability::Present(
+        ProtectionMatrix {
+            machines: List::new(collected).context("the project has no machine to protect")?,
+        },
+    )))
+}
+
+/// Why a machine's matrix has no row.
+const NO_FLOW: &str = "no flow passes a network of this machine's";
+
+/// One row of a machine's matrix. Its network, what it goes toward (an
+/// address range, a port, a machine) and another machine that holds a cell
+/// stand as written, as REQ-DOCUMENT-5 has the model hold the names of
+/// networks, links, machines and peers (Q-489); a claim's identifier is
+/// given as chapter 30 gives it, so that the cell names the claim the test
+/// evidence lists.
+fn flow(row: &Row, accounts: &[&str]) -> Result<Flow, Error> {
+    let mut cells = Vec::new();
+    for (layer, cell) in &row.cells {
+        cells.push(ProtectionCell {
+            layer: protection_layer(*layer)?,
+            kind: cell_kind(cell, accounts)?,
+        });
+    }
+    Ok(Flow {
+        class: flow_class(row.flow.class),
+        network: text(&row.flow.network, "a flow's network")?,
+        toward: text(&row.flow.toward, "what a flow goes toward")?,
+        cells: List::new(cells)
+            .with_context(|| format!("the flow {} asks for no layer", row.flow))?,
+    })
+}
+
+/// What `cell` is, in the model's words.
+fn cell_kind(cell: &Cell, accounts: &[&str]) -> Result<CellKind, Error> {
+    Ok(match cell {
+        Cell::Present { mechanism, claim } => CellKind::Present(Presence {
+            mechanism: text(mechanism, "a mechanism")?,
+            claim: text(&pseudonymous(claim, accounts), "a claim's identifier")?,
+        }),
+        Cell::AbsentByDesign(why) => CellKind::AbsentByDesign(text(why, "a reason")?),
+        Cell::HeldBy(whom) => CellKind::OtherMachine(text(whom, "who holds a cell")?),
+        Cell::AtRunTime(row) => CellKind::AtRunTime(text(row, "a roadmap row")?),
+        Cell::NotBuilt(row) => CellKind::NotBuilt(text(row, "a roadmap row")?),
+        Cell::Gap(weakening) => CellKind::Gap(Gap {
+            finding: text(weakening.entry.id, "a finding's identifier")?,
+            subject: match &weakening.subject {
+                Some(subject) => Applicability::Present(text(subject, "a finding's subject")?),
+                None => Applicability::NotApplicable(text(OF_THE_MACHINE, "a reason")?),
+            },
+        }),
+    })
+}
+
+/// Why a gap's finding names no subject.
+const OF_THE_MACHINE: &str = "its finding is raised once, for the machine as a whole";
+
+/// The model's word for a class of flow.
+fn flow_class(class: Class) -> FlowClass {
+    match class {
+        Class::ClientToClient => FlowClass::ClientToClient,
+        Class::ClientToServer => FlowClass::ClientToServer,
+        Class::ServerToServer => FlowClass::ServerToServer,
+        Class::Routed => FlowClass::Routed,
+        Class::Unrouted => FlowClass::Unrouted,
+        Class::Outbound => FlowClass::Outbound,
+        Class::Inbound => FlowClass::Inbound,
+        Class::Unsolicited => FlowClass::Unsolicited,
+        Class::ProviderOpening => FlowClass::ProviderOpening,
+        Class::ProviderClosed => FlowClass::ProviderClosed,
+        Class::ControlPlane => FlowClass::ControlPlane,
+        Class::Discovery => FlowClass::Discovery,
+        Class::Tunnel => FlowClass::Tunnel,
+        Class::SiteLink => FlowClass::SiteLink,
+    }
+}
+
+/// The model's word for a layer of a flow; refused for a layer of the
+/// machine as a whole, which no row of the matrix holds.
+fn protection_layer(layer: Layer) -> Result<ProtectionLayer, Error> {
+    Ok(match layer {
+        Layer::Admission => ProtectionLayer::Admission,
+        Layer::Isolation => ProtectionLayer::Isolation,
+        Layer::Firewall => ProtectionLayer::Firewall,
+        Layer::ThreatLists => ProtectionLayer::ThreatLists,
+        Layer::Ingress => ProtectionLayer::IngressProgram,
+        Layer::Ids => ProtectionLayer::IntrusionDetection,
+        Layer::Decoys => ProtectionLayer::Decoys,
+        Layer::RateLimit => ProtectionLayer::RateLimits,
+        Layer::Host => ProtectionLayer::DestinationHost,
+        Layer::Encryption | Layer::DnsValidation | Layer::Nts | Layer::MandatoryAccessControl => {
+            bail!(
+                "{} holds the machine as a whole, no flow of it",
+                layer.named()
+            )
+        }
+    })
+}
+
 /// Chapter 25: the project's scale, and each machine's level, the factors
 /// it is made of and the findings its configuration raises, with the
 /// configuration's answer to each (ANA, decision 0154).
-fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Result<Part, Error> {
-    let Some((_, first)) = machines.first() else {
+fn risk_analysis(
+    machines: &[(Assembled, Claimed)],
+    administrators: &[&str],
+) -> Result<Part, Error> {
+    let Some((Assembled { config: first, .. }, _)) = machines.first() else {
         bail!("the project has no machine to analyse");
     };
     let scale = Scale {
@@ -195,8 +358,8 @@ fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Resu
         tier: tier(first.scale.tier()),
     };
     let mut analysed = Vec::new();
-    for (name, config) in machines {
-        analysed.push(machine_risk(name, config, administrators)?);
+    for (machine, _) in machines {
+        analysed.push(machine_risk(machine, administrators)?);
     }
     Ok(Part::RiskAnalysis(Applicability::Present(RiskAnalysis {
         scale,
@@ -204,12 +367,15 @@ fn risk_analysis(machines: &[(String, Config)], administrators: &[&str]) -> Resu
     })))
 }
 
-/// One machine's risk analysis.
-fn machine_risk(
-    name: &str,
-    config: &Config,
-    administrators: &[&str],
-) -> Result<MachineRisk, Error> {
+/// One machine's risk analysis: the findings its configuration raises, and
+/// its SSH host certificate where it ends soon, as `atomos validate` says
+/// them.
+fn machine_risk(machine: &Assembled, administrators: &[&str]) -> Result<MachineRisk, Error> {
+    let Assembled {
+        name,
+        config,
+        lagging,
+    } = machine;
     let assessment = atomos_config::risk::assess(config);
     let mut factors = Vec::new();
     for factor in &assessment.factors {
@@ -219,7 +385,10 @@ fn machine_risk(
             why: text(&factor.why, "a factor's reason")?,
         });
     }
-    let raised = atomos_config::warnings::of_the_configuration(config);
+    let raised = atomos_config::warnings::of_the_configuration(config)
+        .into_iter()
+        .chain(lagging.iter().cloned())
+        .collect();
     let mut findings = Vec::new();
     for said in atomos_config::warnings::said(config, raised, None) {
         let entry = said.warning.entry;
@@ -338,7 +507,7 @@ fn tier(tier: atomos_config::risk::Tier) -> Tier {
 /// none where none is.
 fn software_inventory(
     bills: &[Bill],
-    machines: &[(String, Config)],
+    machines: &[(Assembled, Claimed)],
 ) -> Result<Option<Part>, Error> {
     let mut by_machine = BTreeMap::new();
     for bill in bills {
@@ -346,7 +515,7 @@ fn software_inventory(
             bail!("{}: the bill names no image", bill.file);
         };
         let subject = subject.name.as_str();
-        if !machines.iter().any(|(name, _)| name == subject) {
+        if !machines.iter().any(|(machine, _)| machine.name == subject) {
             bail!(
                 "{}: the bill is of {subject}, no machine of the project",
                 bill.file
@@ -357,9 +526,11 @@ fn software_inventory(
         }
     }
     let mut collected = Vec::new();
-    let billed = machines
-        .iter()
-        .filter_map(|(name, _)| by_machine.get(name.as_str()).map(|bill| (name, bill)));
+    let billed = machines.iter().filter_map(|(machine, _)| {
+        by_machine
+            .get(machine.name.as_str())
+            .map(|bill| (&machine.name, bill))
+    });
     for (name, bill) in billed {
         collected.push(inventoried(name, bill)?);
     }
@@ -382,16 +553,12 @@ fn inventoried(name: &str, bill: &Bill) -> Result<atomos_doc_model::Bill, Error>
 /// Chapter 30: every claim the build carries into each machine's test
 /// image, and how it is broken (TST); not applicable where no machine has
 /// a claim.
-fn test_evidence(machines: &[(String, Config)]) -> Result<Part, Error> {
+fn test_evidence(machines: &[(Assembled, Claimed)]) -> Result<Part, Error> {
     let mut collected = Vec::new();
-    for (name, config) in machines {
-        let accounts: Vec<&str> = config
-            .users
-            .iter()
-            .map(|user| user.name.value.as_str())
-            .collect();
+    for (machine, claimed) in machines {
+        let accounts = accounts(&machine.config);
         let mut claims = Vec::new();
-        for expectation in expectations::derive(config) {
+        for expectation in &claimed.claims {
             let id = pseudonymous(&expectation.id, &accounts);
             claims.push(Claim {
                 id: text(&id, "a claim's identifier")?,
@@ -400,7 +567,7 @@ fn test_evidence(machines: &[(String, Config)]) -> Result<Part, Error> {
             });
         }
         // A machine without a claim has nothing in the chapter.
-        let machine = text(name, "a machine's name")?;
+        let machine = text(&machine.name, "a machine's name")?;
         collected.extend(
             List::new(claims)
                 .ok()
@@ -416,31 +583,20 @@ fn test_evidence(machines: &[(String, Config)]) -> Result<Part, Error> {
 /// Why the test evidence is not applicable.
 const NO_CLAIM: &str = "no machine of the project carries a claim to test";
 
-/// `id` with each name in it that is one of `accounts` given as
-/// `account-<n>`, its place among them from 1 (Q-489). A name is a run of
-/// the characters the one grammar of names takes (lowercase letters,
-/// digits, hyphens) after the claim's kind, before the first colon, which
-/// is atomos's word: so an account is found where a path or a file's name
-/// holds it too (`/home/anna`, `/srv/anna.txt`), and a name that only
-/// begins with one (`anna-net`) is another name. A network or service
-/// named as an account is given as the account: the model errs towards
-/// naming nobody.
+/// `id` with each account it names given as `account-<n>`, its place
+/// among `accounts` from 1 (Q-489): where its kind names an account, at
+/// the place its judgement says ([`atomos_config::expectations::subjects`]);
+/// every other name as written, an account's name among them where it is
+/// not the account -- a network, a service or a path called so.
 fn pseudonymous(id: &str, accounts: &[&str]) -> String {
-    let (mut said, subject) = match id.split_once(':') {
-        Some((kind, subject)) => (format!("{kind}:"), subject),
-        None => (String::new(), id),
-    };
-    let mut name = String::new();
-    for character in subject.chars() {
-        if character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-' {
-            name.push(character);
-        } else {
-            said.push_str(&placed(&name, accounts));
-            name.clear();
-            said.push(character);
-        }
+    let mut said = String::new();
+    let mut from = 0;
+    for at in atomos_config::expectations::subjects::accounts_in(id, accounts) {
+        said.push_str(&id[from..at.start]);
+        said.push_str(&placed(&id[at.clone()], accounts));
+        from = at.end;
     }
-    said.push_str(&placed(&name, accounts));
+    said.push_str(&id[from..]);
     said
 }
 
@@ -543,7 +699,8 @@ mod tests {
     use atomos_doc_model::{Applicability, Part, Reach, Text};
 
     use super::{
-        acknowledged, breaker, control, count, emergency_contacts, instances, level, pseudonymous,
+        acknowledged, breaker, cell_kind, control, count, emergency_contacts, flow, flow_class,
+        instances, level, machine_risk, protection_layer, protection_matrix, pseudonymous,
         risk_analysis, severity, system_context, test_evidence, text, tier, unanswered,
     };
 
@@ -781,33 +938,70 @@ machines:
 
     /// Verifies: REQ-DOCUMENT-5. Technique: partition. Oracle: specification.
     #[test]
-    fn a_claim_that_names_an_account_names_its_place_instead() {
+    fn a_claim_whose_kind_names_an_account_names_it_by_its_place_and_no_other_name_is_rewritten() {
         let accounts = ["anna", "builder"];
-        assert_eq!(
-            pseudonymous("storage:owner/home/anna", &accounts),
-            "storage:owner/home/account-1"
+        for (id, said) in [
+            ("users:exists/anna", "users:exists/account-1"),
+            ("storage:owner/home/anna", "storage:owner/home/account-1"),
+            (
+                "users:group/builder/anna",
+                "users:group/account-2/account-1",
+            ),
+            ("users:group/anna/video", "users:group/account-1/video"),
+            (
+                "storage:mounted/home/anna",
+                "storage:mounted/home/account-1",
+            ),
+            (
+                "files:owner/home/anna/notes.txt",
+                "files:owner/home/account-1/notes.txt",
+            ),
+            // An account's name where the claim's kind names none, or not
+            // at the place it names one: as written.
+            ("storage:mounted/srv/anna", "storage:mounted/srv/anna"),
+            ("files:owner/srv/anna.txt", "files:owner/srv/anna.txt"),
+            (
+                "services:reads/anna/srv/media",
+                "services:reads/anna/srv/media",
+            ),
+            ("firewall:answers/anna", "firewall:answers/anna"),
+            ("firewall:bogons/anna-net", "firewall:bogons/anna-net"),
+            ("time:steerer_alone", "time:steerer_alone"),
+        ] {
+            assert_eq!(pseudonymous(id, &accounts), said, "{id}");
+        }
+    }
+
+    /// Verifies: REQ-DOCUMENT-25. Technique: partition. Oracle: specification.
+    /// What the binding says of a machine's SSH host certificate where it
+    /// ends soon (Q-485) is a finding of its risk analysis, as `atomos
+    /// validate` says it; a machine of none has no such finding.
+    #[test]
+    fn a_host_certificate_the_binding_says_ends_soon_is_a_finding_of_chapter_25() {
+        use atomos_doc_model::Listing;
+        let ids = |lagging: Vec<atomos_config::warnings::Warning>| -> Vec<String> {
+            let (name, config) = machines().swap_remove(1);
+            let machine = super::Assembled {
+                name,
+                config,
+                lagging,
+            };
+            match machine_risk(&machine, &[]).expect("its risk").findings {
+                Listing::Of(findings) => findings
+                    .items()
+                    .iter()
+                    .map(|finding| finding.id.as_text().to_owned())
+                    .collect(),
+                Listing::None(_) => Vec::new(),
+            }
+        };
+        let ending = atomos_config::warnings::SSH_HOST_CERTIFICATE_ENDING.id;
+        let lagging = atomos_config::warnings::Warning::new(
+            &atomos_config::warnings::SSH_HOST_CERTIFICATE_ENDING,
+            "desk's SSH host certificate ends in 9 days",
         );
-        assert_eq!(
-            pseudonymous("files:owner/srv/anna.txt", &accounts),
-            "files:owner/srv/account-1.txt"
-        );
-        assert_eq!(pseudonymous("anna", &accounts), "account-1");
-        assert_eq!(
-            pseudonymous("users:exists/anna", &accounts),
-            "users:exists/account-1"
-        );
-        assert_eq!(
-            pseudonymous("users:group/builder/anna", &accounts),
-            "users:group/account-2/account-1"
-        );
-        assert_eq!(
-            pseudonymous("firewall:bogons/anna-net", &accounts),
-            "firewall:bogons/anna-net"
-        );
-        assert_eq!(
-            pseudonymous("time:steerer_alone", &accounts),
-            "time:steerer_alone"
-        );
+        assert!(ids(vec![lagging]).iter().any(|id| id == ending));
+        assert!(!ids(Vec::new()).iter().any(|id| id == ending));
     }
 
     /// A breaker that takes one of a cluster's voters is the module's own
@@ -826,5 +1020,321 @@ machines:
         )
         .expect("a text");
         assert_eq!(taken, atomos_doc_model::Breaker::Commands(said));
+    }
+
+    /// A cell of the matrix of each kind there is, with what it holds.
+    fn every_cell() -> Vec<atomos_config::protection::matrix::Cell> {
+        use atomos_config::protection::matrix::{Cell, Weakening};
+        vec![
+            Cell::Present {
+                mechanism: "the input chain, answering what is opened and nothing else",
+                claim: "firewall:answers/anna".to_owned(),
+            },
+            Cell::Present {
+                mechanism: "the account's own",
+                claim: "users:exists/anna".to_owned(),
+            },
+            Cell::AbsentByDesign("this machine is the destination"),
+            Cell::HeldBy("anna".to_owned()),
+            Cell::AtRunTime("M5.74"),
+            Cell::NotBuilt("M5.58"),
+            Cell::Gap(Weakening {
+                entry: &atomos_config::warnings::CLIENTS_NOT_ISOLATED,
+                subject: Some("anna".to_owned()),
+            }),
+            Cell::Gap(Weakening {
+                entry: &atomos_config::warnings::THREAT_FEED_LEFT_OUT,
+                subject: None,
+            }),
+        ]
+    }
+
+    /// Verifies: REQ-DOCUMENT-25, REQ-DOCUMENT-5. Technique: partition. Oracle: specification.
+    /// Each kind of cell is the model's of the same kind, holding what the
+    /// matrix holds; its claim is named as chapter 30 names it, and a
+    /// network that has an account's name is the network, as written.
+    #[test]
+    fn each_kind_of_cell_is_the_model_s_and_its_claim_is_named_as_chapter_30_names_it() {
+        use atomos_doc_model::{Applicability, CellKind, Gap, Presence};
+        let said = |words: &str| text(words, "a text").expect("a text");
+        let accounts = ["anna"];
+        let kinds: Vec<CellKind> = every_cell()
+            .iter()
+            .map(|cell| cell_kind(cell, &accounts).expect("a cell"))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                CellKind::Present(Presence {
+                    mechanism: said("the input chain, answering what is opened and nothing else"),
+                    claim: said("firewall:answers/anna"),
+                }),
+                CellKind::Present(Presence {
+                    mechanism: said("the account's own"),
+                    claim: said("users:exists/account-1"),
+                }),
+                CellKind::AbsentByDesign(said("this machine is the destination")),
+                CellKind::OtherMachine(said("anna")),
+                CellKind::AtRunTime(said("M5.74")),
+                CellKind::NotBuilt(said("M5.58")),
+                CellKind::Gap(Gap {
+                    finding: said("clients-not-isolated"),
+                    subject: Applicability::Present(said("anna")),
+                }),
+                CellKind::Gap(Gap {
+                    finding: said("threat-feed-left-out"),
+                    subject: Applicability::NotApplicable(said(
+                        "its finding is raised once, for the machine as a whole"
+                    )),
+                }),
+            ]
+        );
+    }
+
+    /// Verifies: REQ-DOCUMENT-25. Technique: partition. Oracle: specification.
+    /// A row is its class, its network and what it goes toward, with each
+    /// cell in the matrix's order; a row of no cell, or a cell of a layer
+    /// that holds the machine as a whole, is no row of a matrix and is
+    /// refused.
+    #[test]
+    fn a_row_is_its_flow_and_its_cells_and_one_no_matrix_holds_is_refused() {
+        use atomos_config::protection::Layer;
+        use atomos_config::protection::matrix::{Cell, Class, Flow, Row};
+        use atomos_doc_model::{FlowClass, ProtectionLayer};
+        let row = |cells| Row {
+            flow: Flow {
+                class: Class::Routed,
+                network: "anna".to_owned(),
+                toward: "wan from fd00::/8".to_owned(),
+            },
+            cells,
+        };
+        let held = row(vec![
+            (Layer::Ids, Cell::NotBuilt("M5.58")),
+            (
+                Layer::Host,
+                Cell::HeldBy("the destination machine".to_owned()),
+            ),
+        ]);
+        let said = flow(&held, &["anna", "wan"]).expect("a row");
+        assert_eq!(said.class, FlowClass::Routed);
+        assert_eq!(said.network.as_text(), "anna");
+        assert_eq!(said.toward.as_text(), "wan from fd00::/8");
+        let layers: Vec<ProtectionLayer> =
+            said.cells.items().iter().map(|cell| cell.layer).collect();
+        assert_eq!(
+            layers,
+            [
+                ProtectionLayer::IntrusionDetection,
+                ProtectionLayer::DestinationHost
+            ]
+        );
+        assert!(
+            refusal(flow(&row(Vec::new()), &[]))
+                .contains("C4 anna: wan from fd00::/8 asks for no layer")
+        );
+        let machine_wide = row(vec![(Layer::Nts, Cell::NotBuilt("M5.58"))]);
+        assert!(refusal(flow(&machine_wide, &[])).contains("NTS holds the machine as a whole"));
+    }
+
+    /// Verifies: REQ-DOCUMENT-25. Technique: partition. Oracle: specification.
+    /// Every class of flow and every layer of a flow has the model's word,
+    /// in the same order; each of the four that hold the machine as a whole
+    /// is refused.
+    #[test]
+    fn every_class_and_layer_of_a_flow_has_the_model_s_word() {
+        use atomos_config::protection::Layer;
+        use atomos_config::protection::matrix::Class;
+        assert_eq!(Class::ALL.map(flow_class), atomos_doc_model::FlowClass::ALL);
+        let layers: Vec<_> = Layer::FLOW
+            .into_iter()
+            .map(|layer| protection_layer(layer).expect("a layer of a flow"))
+            .collect();
+        assert_eq!(layers, atomos_doc_model::ProtectionLayer::ALL);
+        for layer in Layer::ALL
+            .into_iter()
+            .filter(|layer| !Layer::FLOW.contains(layer))
+        {
+            assert!(refusal(protection_layer(layer)).contains("holds the machine as a whole"));
+        }
+    }
+
+    /// Each of `machines` bound as `atomos doc show` binds it, in a project
+    /// of the directory `at` that keeps no keys.
+    fn bound(
+        at: &std::path::Path,
+        machines: Vec<(String, atomos_config::schema::Config)>,
+    ) -> Vec<(super::Assembled, crate::claiming::Claimed)> {
+        machines
+            .into_iter()
+            .map(|(name, config)| {
+                let place = crate::reading::machine_at(
+                    &at.join(atomos_config::project::FILE),
+                    &name,
+                    &at.join(format!("{name}.atomos.yaml")),
+                );
+                let mut read = super::Assembled {
+                    name: name.clone(),
+                    config,
+                    lagging: Vec::new(),
+                };
+                let (claimed, ()) = crate::claiming::bound(
+                    &name,
+                    &mut read,
+                    &crate::claiming::Binding::beside(&place, None),
+                    |_| Ok(()),
+                )
+                .expect("it binds");
+                (read, claimed)
+            })
+            .collect()
+    }
+
+    /// A project of one network, `network`, and its router `gw`, which
+    /// provides it untagged on the card in its slot `pci-0000:00:10.0`, with
+    /// `users` its accounts.
+    fn router(network: &str, users: &str) -> atomos_config::schema::Config {
+        let project = format!(
+            "name: home\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\n    people: 4\nnetworks:\n  - name: {network}\n    range: \
+             10.0.1.0/24\n    vlan: 11\nmachines:\n  - name: gw\n    instances: one\n"
+        );
+        let router = format!(
+            "networks:\n  - network: {network}\n    role: provider\n    socket: \
+             pci-0000:00:10.0\n    tagged: false\nvault:\n  unlock: \
+             passphrase\n{users}"
+        );
+        atomos_config::recommended::machine(&project, "gw", &router).expect("it reads")
+    }
+
+    /// The router of [`router`] on `lan`, and a desk that stands on no
+    /// network: what `atomos init` writes for each.
+    fn machines() -> Vec<(String, atomos_config::schema::Config)> {
+        let desk =
+            atomos_config::recommended::alone("desk.atomos.yaml", "desk", "").expect("it reads");
+        vec![
+            ("gw".to_owned(), router("lan", "")),
+            ("desk".to_owned(), desk),
+        ]
+    }
+
+    /// The directory of a test's own.
+    fn directory() -> tempfile::TempDir {
+        tempfile::Builder::new()
+            .prefix("atomos-doc-collect-")
+            .tempdir()
+            .expect("a directory of the test's own")
+    }
+
+    /// Verifies: REQ-DOCUMENT-25, REQ-DOCUMENT-2. Technique: partition. Oracle: specification, relation.
+    /// Each machine has its matrix in chapter 10: the router its rows, each
+    /// cell held by a claim naming one chapter 30 lists of it, both of one
+    /// binding; the desk, which no flow passes, says so with the reason
+    /// (Q-461). A project of no machine has no matrix to say.
+    #[test]
+    fn each_machine_has_its_matrix_and_every_claim_a_cell_names_is_in_the_test_evidence() {
+        use atomos_doc_model::{Applicability, CellKind, Listing, Part};
+        let at = directory();
+        let bound = bound(at.path(), machines());
+        let Ok(Part::ProtectionMatrix(Applicability::Present(matrix))) = protection_matrix(&bound)
+        else {
+            panic!("the protection matrix");
+        };
+        let Ok(Part::TestEvidence(Applicability::Present(evidence))) = test_evidence(&bound) else {
+            panic!("the test evidence");
+        };
+        let [gw, desk] = matrix.machines.items() else {
+            panic!("two machines");
+        };
+        assert_eq!(gw.machine.as_text(), "gw");
+        let Listing::Of(flows) = &gw.flows else {
+            panic!("the router's flows");
+        };
+        assert_eq!(flows.items().len(), bound[0].1.protection.rows.len());
+        let listed: Vec<&str> = evidence.machines.items()[0]
+            .claims
+            .items()
+            .iter()
+            .map(|claim| claim.id.as_text())
+            .collect();
+        let named: Vec<&str> = flows
+            .items()
+            .iter()
+            .flat_map(|flow| flow.cells.items())
+            .filter_map(|cell| match &cell.kind {
+                CellKind::Present(presence) => Some(presence.claim.as_text()),
+                _ => None,
+            })
+            .collect();
+        assert!(named.contains(&"networks:peers_counted/lan"), "{named:?}");
+        for claim in named {
+            assert!(listed.contains(&claim), "{claim} is not in chapter 30");
+        }
+        assert_eq!(desk.machine.as_text(), "desk");
+        assert_eq!(
+            desk.flows,
+            Listing::None(
+                text("no flow passes a network of this machine's", "a reason").expect("a text")
+            )
+        );
+        assert!(refusal(protection_matrix(&[])).contains("no machine to protect"));
+    }
+
+    /// Verifies: REQ-DOCUMENT-5, REQ-DOCUMENT-25. Technique: error guessing. Oracle: relation.
+    /// A router with an account and a network both named anna, the account
+    /// with a file in its home: the account is `account-1` wherever a claim
+    /// names it as the account, the network is `anna` wherever it is the
+    /// network -- in chapter 10's rows and in every claim of chapter 30
+    /// about it -- and so the pseudonym is not undone. Held against the same
+    /// router whose account is called zoe, which no claim can confuse with
+    /// the network: the two documents' claims are the same, one by one.
+    #[test]
+    fn an_account_and_a_network_both_named_anna_are_each_said_as_what_it_is_and_the_pseudonym_holds()
+     {
+        use atomos_doc_model::{Applicability, Listing, Part};
+        let at = directory();
+        let documented = |account: &str| -> Vec<String> {
+            let config = router(
+                "anna",
+                &format!(
+                    "users:\n  - name: {account}\n    shell: /bin/bash\n    service: \
+                     false\nfiles:\n  - from: ./notes.txt\n    to: /home/{account}/notes.txt\n"
+                ),
+            );
+            let bound = bound(at.path(), vec![("gw".to_owned(), config)]);
+            let Ok(Part::TestEvidence(Applicability::Present(evidence))) = test_evidence(&bound)
+            else {
+                panic!("the test evidence");
+            };
+            let Ok(Part::ProtectionMatrix(Applicability::Present(matrix))) =
+                protection_matrix(&bound)
+            else {
+                panic!("the protection matrix");
+            };
+            let Listing::Of(flows) = &matrix.machines.items()[0].flows else {
+                panic!("the router's flows");
+            };
+            assert!(
+                flows
+                    .items()
+                    .iter()
+                    .all(|flow| flow.network.as_text() == "anna")
+            );
+            evidence.machines.items()[0]
+                .claims
+                .items()
+                .iter()
+                .map(|claim| claim.id.as_text().to_owned())
+                .collect()
+        };
+        let anna = documented("anna");
+        for id in [
+            "users:exists/account-1",
+            "files:owner/home/account-1/notes.txt",
+            "networks:peers_counted/anna",
+        ] {
+            assert!(anna.iter().any(|said| said == id), "{id}: {anna:?}");
+        }
+        assert_eq!(anna, documented("zoe"));
     }
 }
