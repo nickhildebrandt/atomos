@@ -8,10 +8,6 @@
 
 mod common;
 
-use atomos_testkit::run::Run;
-use atomos_testkit::timeout::Timeout;
-
-use crate::common::Said;
 use crate::common::driver::xtask;
 
 /// Verifies: REQ-CI-640. Technique: error guessing, one cause a case.
@@ -38,15 +34,7 @@ fn what_cannot_be_named_found_or_read_is_said_and_fails() {
         said.all().contains("git rev-parse --show-toplevel failed"),
         "{said:?}"
     );
-    let said = Said::from(
-        Run::new("git")
-            .args(["init", "-q"])
-            .current_dir(outside.path())
-            .timeout(Timeout::Start)
-            .output()
-            .expect("git ran"),
-    );
-    assert_eq!(said.code, Some(0), "{said:?}");
+    atomos_testkit::repository::made(outside.path(), &[]);
     let said = xtask(outside.path(), &["binding", "atomos-pam"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(

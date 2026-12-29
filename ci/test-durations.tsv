@@ -146,8 +146,8 @@ crates/atomos-https/src/resolver.rs	Duration::from_secs(3)	a lookup's bound on a
 crates/atomos-https/src/tcp.rs	Duration::from_secs(10)	the OCI client's time to connect, which the measurement 0370 bounds its connections by and none waits
 crates/atomos-keyring/tests/device_vault.rs	Duration::from_secs(1)	a time computed with: a second before the epoch
 crates/atomos-keyring/tests/device_vault.rs	Duration::from_hours(365 * 24)	how much earlier one authority was made than the other, so that it ends first
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
-crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing, an answer's time and a step's, which the test outwaits by reading until the daemon closes it
+crates/atomos-login/tests/common/mod.rs	Duration::from_millis(500)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, which a module sleeping three seconds outlasts
+crates/atomos-login/tests/daemon.rs	Duration::from_millis(100)	until: 2027-01-31	row: M0.162	the bound under test: how long a connection may say nothing while an authentication is under way, which the test's pause outlasts while it is idle and which it outwaits by reading until the daemon closes it
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(50)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for PAM's next step, short so that the most transactions are left running behind a module sleeping three seconds
 crates/atomos-login/tests/daemon.rs	Duration::from_millis(200)	until: 2027-01-31	row: M0.162	the bound under test: how long the daemon waits for a person's answer, which the test's pause of a second outlasts
 crates/atomos-login/src/authentication.rs	Duration::from_millis(10)	until: 2027-01-31	row: M0.162	the bound under test: how long the conversation waits for an answer, and the transaction for a step, that never comes

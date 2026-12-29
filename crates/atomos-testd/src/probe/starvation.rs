@@ -43,14 +43,17 @@ use crate::ingress::frames::{
     Answered, answered, discovery, request, sent_from, tagged, to_a_server,
 };
 
-/// How a flood is sent: how many made-up addresses a second, for how long,
-/// how long its answers are waited for after it, and how long the first
-/// frame it learns its card from is waited for.
+/// How a flood is sent: how many made-up addresses a second, how many in
+/// all and for how long at most, how long its answers are waited for after
+/// it, and how long the first frame it learns its card from is waited for.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Starvation {
     /// Made-up addresses a second, each asking twice.
     pub(crate) rate: u64,
-    /// For how long.
+    /// Made-up addresses in all: the flood ends once each has asked, or
+    /// once it has lasted [`Starvation::lasting`], whichever comes first.
+    pub(crate) addresses: u32,
+    /// For how long at most.
     pub(crate) lasting: Duration,
     /// How long answers are still counted after it.
     pub(crate) answered_within: Duration,
@@ -59,11 +62,12 @@ pub(crate) struct Starvation {
 }
 
 /// The flood the prober sends: 2,500 made-up addresses a second, 5,000
-/// discoveries, for ten seconds -- more than a thousand times what the
-/// newcomers' budget per port lets through -- its answers counted two
-/// seconds after.
+/// discoveries, for ten seconds, 25,000 addresses in all -- more than a
+/// thousand times what the newcomers' budget per port lets through -- its
+/// answers counted two seconds after.
 pub(crate) const STARVATION: Starvation = Starvation {
     rate: 2_500,
+    addresses: 25_000,
     lasting: Duration::from_secs(10),
     answered_within: Duration::from_secs(2),
     awaited: Duration::from_secs(10),
@@ -601,7 +605,9 @@ fn flooded(
         let started = Instant::now();
         let mut sent = 0_u64;
         let mut index = 0_u32;
-        while started.elapsed() < starvation.lasting && index < 0x0100_0000 {
+        while started.elapsed() < starvation.lasting
+            && index < starvation.addresses.min(0x0100_0000)
+        {
             let due = Duration::from_micros(
                 u64::from(index).saturating_mul(1_000_000) / starvation.rate.max(1),
             );
@@ -1258,10 +1264,35 @@ mod tests {
     /// second, answers counted a tenth after, a client awaited a second.
     const SHORT: Starvation = Starvation {
         rate: 1_000,
+        addresses: 100,
         lasting: Duration::from_millis(100),
         answered_within: Duration::from_millis(100),
         awaited: Duration::from_secs(1),
     };
+
+    /// A flood of [`COUNTED`] addresses, ended by their count alone -- its
+    /// time and its answers' bounded by an answer's, which no run reaches --
+    /// and its answers counted until the client ends the count
+    /// ([`client_answering`]): the counts a test asserts are exact, whatever
+    /// the load. So few that every datagram of it fits the sockets' buffers
+    /// at once, and none is dropped however late a thread reads.
+    fn counted() -> Starvation {
+        Starvation {
+            addresses: COUNTED,
+            lasting: atomos_testkit::timeout::Timeout::Answer.duration(),
+            answered_within: atomos_testkit::timeout::Timeout::Answer.duration(),
+            ..SHORT
+        }
+    }
+
+    /// The addresses of a [`counted`] flood.
+    const COUNTED: u32 = 10;
+
+    /// The frames `starvation`'s flood sends once each of its addresses has
+    /// asked: each address's discovery, twice.
+    fn frames(starvation: &Starvation) -> u64 {
+        2 * u64::from(starvation.addresses)
+    }
 
     /// A socket on the loopback, standing in for the packet socket: what a
     /// datagram holds is the frame.
@@ -1273,7 +1304,7 @@ mod tests {
     /// offer to a discovery, an acknowledgement to anything else, of the
     /// same transaction and card, from the server at 10.30.0.1 -- written by
     /// atomos-dhcp, the codec the flood reads answers with.
-    fn answer_of(frame: &[u8]) -> Vec<u8> {
+    fn answer_of(frame: &[u8]) -> (Kind, Vec<u8>) {
         let asked =
             atomos_dhcp::datagram::read(&frame[14..], atomos_dhcp::datagram::Checksum::Ready)
                 .ok()
@@ -1297,7 +1328,7 @@ mod tests {
             payload: atomos_dhcp::datagram::Payload::new(&written).expect("a message fits"),
         };
         out.extend_from_slice(&answer.bytes());
-        out
+        (kind, out)
     }
 
     /// A client on the loopback, connected to the flood's socket, answering
@@ -1324,35 +1355,66 @@ mod tests {
         }
     }
 
-    /// A client on the loopback that sends its discovery to `flood`, then
-    /// answers every discovery it is sent with an offer of the same
-    /// transaction and every request with an acknowledgement, until it is
-    /// ended. It is connected to `flood`, so that the kernel hands it the
-    /// flood's datagrams alone: unconnected, it was handed a 60-byte SYN
-    /// that another test's flood sent to a port nobody held, which the
-    /// kernel had given this client, and the client failed on it (stage 2,
-    /// 2026-12-21: "index 284 of 60").
-    fn client_answering(flood: std::net::SocketAddr) -> Answering {
+    /// A client on the loopback that sends its discovery to the flood's
+    /// socket `flood`, then answers every discovery it is sent with an
+    /// offer of the same transaction and every request with an
+    /// acknowledgement, until it is ended. The two sockets are connected to
+    /// each other, so that the kernel hands each the other's datagrams
+    /// alone: unconnected, the client was handed a 60-byte SYN that another
+    /// test's flood sent to a port nobody held, which the kernel had given
+    /// this client, and the client failed on it (stage 2, 2026-12-21:
+    /// "index 284 of 60").
+    ///
+    /// The flood's count of answers ends by the client's word, never by a
+    /// window of time: once the client has sent its acknowledgement to
+    /// every one of the flood's `frames` -- each discovery offered, each
+    /// offer's request acknowledged -- the flood has sent its last frame,
+    /// and every offer and acknowledgement is queued at the flood's socket;
+    /// the client then shuts that socket for reading, and the listener reads
+    /// what is queued and comes to the end
+    /// ([`super::super::forged::handed_until`]). A listener that counted
+    /// within a tenth of a second missed every acknowledgement under load:
+    /// 165 offers taken and none of the 165 acknowledgements the client had
+    /// sent to them counted (flakes round 3, 2026-12-27); one ended at the
+    /// first acknowledgement that matched the offers so far counted two
+    /// offers of the flood's two hundred (review, 2026-12-28). A flood that
+    /// ends by its time first leaves the count to its own bound.
+    fn client_answering(flood: &OwnedFd, frames: u64) -> Answering {
         let client = loopback();
-        client.connect(flood).expect("connected to the flood");
+        let counted = std::net::UdpSocket::from(flood.try_clone().expect("the flood's socket"));
+        client
+            .connect(counted.local_addr().expect("the flood's address"))
+            .expect("connected to the flood");
+        let at = client.local_addr().expect("its address");
+        counted
+            .connect(at)
+            .expect("the flood connected to its client");
         client
             .send(&discovery([0x02; 6], 1))
             .expect("the client's discovery");
         // What is no server's answer, which the flood passes over.
         client.send(b"no answer").expect("sent");
-        let at = client.local_addr().expect("its address");
         let ending = client.try_clone().expect("a handle to end the client by");
         let client = std::thread::spawn(move || {
-            let mut answered = 0;
+            let (mut offers, mut acknowledgements) = (0_u64, 0_u64);
             let mut frame = [0_u8; 1_500];
             loop {
                 match client.recv(&mut frame) {
                     // The end: shut for reading, and nothing left queued --
                     // the flood sends no empty datagram.
-                    Ok(0) => break answered,
+                    Ok(0) => break offers + acknowledgements,
                     Ok(length) => {
-                        let reply = answer_of(&frame[..length]);
-                        answered += u64::from(client.send(&reply).is_ok());
+                        let (kind, reply) = answer_of(&frame[..length]);
+                        let sent = u64::from(client.send(&reply).is_ok());
+                        if kind == Kind::Offer {
+                            offers += sent;
+                        } else {
+                            acknowledgements += sent;
+                            if sent == 1 && acknowledgements == frames {
+                                atomos_syscall::net::shutdown_reading(&counted)
+                                    .expect("the flood's count ended");
+                            }
+                        }
                     }
                     // An error the socket was left with, said once: the
                     // next receive waits again.
@@ -1365,25 +1427,28 @@ mod tests {
 
     #[test]
     fn a_flood_is_sent_to_the_client_s_card_and_its_offers_taken() {
+        let flood = counted();
         let socket = OwnedFd::from(loopback());
-        let at = local(&socket);
-        let answering = client_answering(at);
+        let answering = client_answering(&socket, frames(&flood));
         let came = flooded(
             &socket,
             std::io::repeat(0x5a),
-            (&SHORT, Flood::MadeUp),
+            (&flood, Flood::MadeUp),
             twelve_seconds,
         )
         .expect("a flood");
         let answered = answering.ended();
         drop(socket);
-        assert!(came.sent > 0 && came.sent % 2 == 0, "{came:?}");
+        // Every discovery sent twice, each offered, each offer taken with a
+        // request, each request acknowledged and counted as a lease: the
+        // whole flood, first frame to last.
+        assert_eq!(
+            (came.sent, came.offers, came.leases, answered),
+            (20, 20, 20, 40),
+            "{came:?}"
+        );
         // How long it lasted, by the world's clock.
         assert_eq!(came.lived, Duration::from_secs(12));
-        assert!(
-            came.offers > 0 && came.leases > 0 && came.offers + came.leases <= answered,
-            "{came:?}, {answered}"
-        );
     }
 
     #[test]
@@ -1392,8 +1457,9 @@ mod tests {
         // forged SYN, sixty bytes, as another test's flood sent one to a
         // port nobody held -- never reaches the client, which reads all it
         // is handed as the flood's.
+        let flood = counted();
         let socket = OwnedFd::from(loopback());
-        let answering = client_answering(local(&socket));
+        let answering = client_answering(&socket, frames(&flood));
         let stranger = loopback();
         stranger
             .send_to(&[0x45; SYN_LENGTH], answering.at)
@@ -1401,20 +1467,18 @@ mod tests {
         let came = flooded(
             &socket,
             std::io::repeat(0x5a),
-            (&SHORT, Flood::MadeUp),
+            (&flood, Flood::MadeUp),
             twelve_seconds,
         )
         .expect("a flood");
         let answered = answering.ended();
         drop(socket);
-        assert!(came.offers > 0 && answered > 0, "{came:?}, {answered}");
-    }
-
-    /// The address of the loopback's socket `socket`.
-    fn local(socket: &OwnedFd) -> std::net::SocketAddr {
-        std::net::UdpSocket::from(socket.try_clone().expect("a second descriptor"))
-            .local_addr()
-            .expect("its address")
+        // The flood's frames answered, and nothing else.
+        assert_eq!(
+            (came.offers, came.leases, answered),
+            (20, 20, 40),
+            "{came:?}"
+        );
     }
 
     #[test]
@@ -1435,7 +1499,7 @@ mod tests {
         static ASKED: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
         // Not before it began: nothing sent.
         let socket = OwnedFd::from(loopback());
-        let answering = client_answering(local(&socket));
+        let answering = client_answering(&socket, frames(&SHORT));
         let error = flooded(
             &socket,
             std::io::repeat(0x5a),
@@ -1448,7 +1512,7 @@ mod tests {
         assert_eq!(error.to_string(), "the world's clock: no account");
         // Nor after it ended.
         let socket = OwnedFd::from(loopback());
-        let answering = client_answering(local(&socket));
+        let answering = client_answering(&socket, frames(&SHORT));
         let error = flooded(
             &socket,
             std::io::repeat(0x5a),
@@ -1515,7 +1579,7 @@ mod tests {
         // test keeps the first until its client has ended: the port is the
         // test's for as long as the client answers at it.
         let socket = OwnedFd::from(loopback());
-        let answering = client_answering(local(&socket));
+        let answering = client_answering(&socket, frames(&SHORT));
         assert_eq!(
             flood_discoveries(
                 &["made-up".to_owned()],

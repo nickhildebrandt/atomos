@@ -26,14 +26,6 @@ use common::world::World;
 /// The session's name, as logind would name it.
 const SESSION: &str = "s7";
 
-/// How many descriptors the process has open.
-fn open() -> u64 {
-    let count = std::fs::read_dir("/proc/self/fd")
-        .expect("the process's descriptors")
-        .count();
-    u64::try_from(count).expect("a count")
-}
-
 /// A question of this session opened as `cookie`, said on `daemon` with
 /// the compositor's end beside it: the dialog's end.
 fn opened(daemon: &mut Connection, cookie: &str) -> UnixStream {
@@ -79,11 +71,17 @@ fn a_question_whose_end_cannot_be_received_is_refused_alone() {
     let mut daemon = Connection::new(ours, LIMIT, Descriptors::Taken);
     let mut dialog = opened(&mut daemon, "q1");
     let before = getrlimit(Resource::Nofile).expect("the limit");
-    // No room at all: the listing of the directory is counted, and closed.
+    // No room at all, whatever the table of descriptors holds: a limit of
+    // none refuses every new descriptor. A limit at the count of those open
+    // left room wherever a number below it was free -- one another thread
+    // closed meanwhile (Mesa's, which closes its own a moment after the
+    // session is made; under load inside the test's window, 2026-12-27),
+    // or one below a descriptor the process was started with (every run
+    // with a descriptor at 50 failed).
     setrlimit(
         Resource::Nofile,
         Rlimit {
-            current: Some(open() - 1),
+            current: Some(0),
             maximum: before.maximum,
         },
     )
