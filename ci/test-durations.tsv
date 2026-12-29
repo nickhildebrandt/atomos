@@ -196,16 +196,32 @@ crates/atomos-quic/src/config/tests.rs	Duration::from_secs(10)	an idle timeout, 
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_hours(10 * 24)	ten lossless days of the test's own clock, after which CUBIC's window still grows without overflow
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(1)	a millisecond of the test's own clock between a congestion event, a loss and an acknowledgement
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(100)	the round-trip time the controller's estimator starts with
+crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(101)	the time of the test's own clock an acknowledgement arrives at, a round trip after its packets left
+crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_millis(50)	the round-trip time CUBIC's pacing rate and burst are computed for
 crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_secs(1)	a second of the test's own clock, when the copy's congestion event comes
+crates/atomos-quic/src/congestion/cubic/tests.rs	Duration::from_secs(1_000_000)	a round trip so long that the window would leave at less than a byte a second
+crates/atomos-quic/src/congestion/delivery/tests.rs	Duration::from_millis(1)	a millisecond of the test's own clock, the unit its sends and acknowledgements are timed in
+crates/atomos-quic/src/congestion/delivery/tests.rs	Duration::from_secs(1)	a second of the test's own clock the path lies idle
+crates/atomos-quic/src/congestion/tests.rs	Duration::from_millis(10)	the simulated path's one-way delay
+crates/atomos-quic/src/congestion/tests.rs	Duration::from_millis(485)	the least time 100 kB take to leave at 200 kB a second less a burst, on the test's own clock
+crates/atomos-quic/src/congestion/tests.rs	Duration::from_millis(5)	the simulated path's one-way delay
+crates/atomos-quic/src/congestion/tests.rs	Duration::from_millis(650)	the most time the paced transfer may take on the test's own clock: the rate, QUIC's framing and a round trip
 crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(10)	the maximum acknowledgement delay the first frame sets, which an older frame leaves
 crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(100)	the state's maximum acknowledgement delay and the peer's minimum, which the asked delay rises to
 crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(25)	the maximum acknowledgement delay the state starts with
 crates/atomos-quic/src/connection/ack_frequency/tests.rs	Duration::from_millis(5)	a round trip below the peer's minimum acknowledgement delay
 crates/atomos-quic/src/connection/mtud/tests.rs	Duration::from_secs(60)	the interval after a black hole at which MTU discovery starts again, as the test expects it
 crates/atomos-quic/src/connection/mtud/tests.rs	Duration::from_secs(600)	ten minutes of the test's own clock, past the interval after which the search probes again
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(100_050)	the first asking at which 1,000 bytes at 10,000 bytes a second have refilled, the time expected
 crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(15)	fifteen microseconds of the test's own clock between two sends, below the pacer's granularity
-crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(400)	a round-trip time below a millisecond, which the pacer's rate is computed for
-crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_millis(50)	the round-trip time the pacer's rate and its bursts are computed for
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(150)	the interval of the test's own clock between two askings, a byte and a half at the rate
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_micros(1500)	the time 1,500 bytes take at a megabyte a second, the delay expected
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_millis(1)	a millisecond of the test's own clock, in which half a burst refills
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_millis(15)	the time a burst of 15,000 bytes takes to refill at a megabyte a second, the delay expected
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_millis(2)	the time a burst of 20,000 bytes takes to refill at 10 MB a second, the delay expected
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_millis(4)	the time a burst of 4,000 bytes takes to refill at a megabyte a second, the delay expected
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_nanos(3_333_333_334)	the time 10 bytes take at 3 bytes a second, rounded up, the delay expected
+crates/atomos-quic/src/connection/pacing/tests.rs	Duration::from_secs(1)	a second of the test's own clock, longer than any burst takes to refill
 crates/atomos-quic/src/connection/paths/tests.rs	Duration::from_micros(101_250)	the smoothed round-trip time RFC 9002 section 5.3 gives for the samples, acknowledgement delay taken off
 crates/atomos-quic/src/connection/paths/tests.rs	Duration::from_micros(102_500)	the smoothed round-trip time RFC 9002 section 5.3 gives for the samples, the delay not taken off
 crates/atomos-quic/src/connection/paths/tests.rs	Duration::from_millis(10)	an acknowledgement delay a sample says, taken off its round trip

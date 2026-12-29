@@ -86,7 +86,7 @@ mod cid_generator;
 mod cid_queue;
 pub mod coding;
 mod config;
-pub mod congestion;
+mod congestion;
 mod connection;
 pub mod crypto;
 mod endpoint;
