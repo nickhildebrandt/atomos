@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The network plan's bus layout (decision 0314 section 7, roadmap M14.52
 //! part 2): how an administrator draws a network -- each site a cluster,
 //! each network a bus labelled with its name, VLAN and prefixes, the
