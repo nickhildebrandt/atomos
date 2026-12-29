@@ -38,8 +38,9 @@ fn tree(bytes: &[u8]) -> Tree {
     tree
 }
 
-/// One run: the input as the base's list and the change's, every rule
-/// asked, and the debts ending soon said.
+/// One run: the input as the base's list and the change's, written on the
+/// day of the run, every rule asked, and the debts ending soon and past
+/// their day said.
 fn exercise(data: &[u8]) {
     let (base, now) = match data.iter().position(|byte| *byte == 0) {
         Some(at) => (&data[..at], &data[at + 1..]),
@@ -49,6 +50,7 @@ fn exercise(data: &[u8]) {
     let base = Step {
         name: "the base".to_owned(),
         tree: tree(base),
+        day: None,
     };
     let history = History {
         start: Some(base.clone()),
@@ -56,6 +58,7 @@ fn exercise(data: &[u8]) {
         steps: vec![Step {
             name: "the change".to_owned(),
             tree: tree(now),
+            day: Some(today),
         }],
         today,
     };
@@ -64,6 +67,9 @@ fn exercise(data: &[u8]) {
     }
     for ending in lists::ending(history.last(), today) {
         assert!(ending.starts_with(PATH), "{ending}");
+    }
+    for expired in lists::expired(history.last(), today) {
+        assert!(expired.path == PATH && expired.until < today, "{expired}");
     }
 }
 

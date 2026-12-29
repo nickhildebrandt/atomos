@@ -275,7 +275,7 @@ entered by the block that adds it.
 | [0415](../decisions/0415-one-revocation-list-on-every-machine-and-one-check-for-every-program.md) | - | in force | REQ-REVOCATION-8, REQ-REVOCATION-9, REQ-REVOCATION-10, REQ-REVOCATION-11, REQ-REVOCATION-12, REQ-REVOCATION-13, REQ-REVOCATION-14 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
-| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
+| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | amended 2026-12-29 | in force | REQ-CI-418, REQ-CI-616, REQ-CI-617, REQ-CI-720, REQ-CI-6109, REQ-CI-6170 |
 
 ## Settled questions
 

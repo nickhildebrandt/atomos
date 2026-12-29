@@ -2,7 +2,9 @@
 
 //! The toolchain's jobs as a run starts them: the release tier's job of
 //! the toolchain's currency held to the machine's snapshot, and the
-//! candidate stage's job of Rust's next release, which skips saying why.
+//! candidate stage's job of Rust's next release, which skips saying why;
+//! and the release tier's other job of the calendar, the lists' debts
+//! against the day (decision 0412 point 6).
 
 use atomos_testkit::run::Run;
 
@@ -62,6 +64,51 @@ fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
              release 1.100.0: taken, due since 2026-01-08"
         ),
         "{behind:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6170. Technique: scenario -- the release tier's job
+/// of the lists' debts, started as a run starts it, over the fixture's
+/// lists and over them with a debt whose day has passed. Oracle:
+/// specification (decision 0412 points 6 and 9) -- the release tier
+/// refuses a debt past its day, says it, and passes the lists without one.
+#[test]
+fn the_release_tier_s_expiry_job_refuses_a_debt_past_its_day() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.audited();
+    let run = fixture.directory.path().join("run");
+    let job = || {
+        fixture.xtask(
+            &["job", "contract/expiry"],
+            &[
+                ("ATOMOS_CI_TIER", "release"),
+                ("ATOMOS_CI_STRICT", "1"),
+                ("ATOMOS_CI_RUN", run.to_str().expect("a UTF-8 path")),
+                ("ATOMOS_CI_DRIVER", PROGRAM),
+            ],
+        )
+    };
+    let held = job();
+    assert_eq!(held.code, Some(0), "{held:?}");
+    assert!(
+        held.output
+            .contains("0 debt(s) of the lists of ci/ past their last day"),
+        "{held:?}"
+    );
+    fixture.write(
+        "ci/expired.tsv",
+        "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2026-01-07\trow: M0.1\twhy\n",
+    );
+    fixture.git(&["add", "ci/expired.tsv"]);
+    let refused = job();
+    assert_eq!(refused.code, Some(1), "{refused:?}");
+    assert!(
+        refused.output.contains(
+            "ci/expired.tsv:3: a.rs expired on 2026-01-07: end the breach and take the row off"
+        ) && refused
+            .output
+            .contains("1 debt(s) of the lists of ci/ past their last day"),
+        "{refused:?}"
     );
 }
 
