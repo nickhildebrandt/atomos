@@ -560,6 +560,10 @@ pub(crate) const MANIFESTS: Rule = Rule {
     holds: "every member manifest's keys stand in the Rust Style Guide's order: [package]'s name, \
             version, the rest version-sorted, description; every other table version-sorted",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "version",
+        unreached: Some(crate::classes::CARGO),
+    }],
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,
@@ -654,6 +658,28 @@ pub(crate) const ROOTS: Rule = Rule {
     holds: "every crate root says its //!, then §3's unsafe_code attribute, then the rest, and \
             sets no other lint level",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "cfg_attr",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "deny",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "expect",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "forbid",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "warn",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     places: PLACES,
     set: Set::Lint,
     reach: Reach::Tree,

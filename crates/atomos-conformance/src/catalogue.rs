@@ -196,6 +196,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the catalogue matched to the lock and to its
     // controls, both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "version",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "wireless",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

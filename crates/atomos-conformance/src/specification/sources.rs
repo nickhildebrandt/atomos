@@ -324,6 +324,10 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "§7a.2",
     holds: "every source of the inventory is a record mapped to its requirements or to why it yields none",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "superseded",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // Every source of the inventory mapped against the pages: a finding
     // rests on the tree as a whole.

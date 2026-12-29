@@ -499,6 +499,20 @@ pub(super) const RAISED: Rule = Rule {
             is raised at exactly one place outside its file and the tests, and every identifier \
             of the one catalogue names one entry",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Message",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "id",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "name",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+    ],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],
@@ -767,6 +781,10 @@ pub(super) const CHECKS: Rule = Rule {
             beyond them and with vectors, a remedy at every problem state, what it means and what \
             to do where it cannot be read",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "word",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &["crates/"],

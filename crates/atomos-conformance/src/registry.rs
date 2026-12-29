@@ -35,7 +35,7 @@
 //! holds that list to them when it compiles: a rule whose id is out of
 //! form, or one an earlier entry has, is no rule the build makes.
 
-use crate::{CHANGE_RULES, RULES};
+use crate::{CHANGE_RULES, Class, RULES, Spelling};
 
 /// The rules a book states with an id that no check of this crate holds:
 /// decision 0264's conditions of the composition model, each by its id in
@@ -102,6 +102,55 @@ pub(crate) const IDS: [&str; RULES.len() + CHANGE_RULES.len() + STATED.len()] = 
     }
     ids
 };
+
+/// What every rule of both lists says of its class: its id, its class and
+/// the literal texts it reads.
+type Said = (&'static str, Class, &'static [Spelling]);
+
+/// What the rules over one tree, then those over a change, say of their
+/// classes, in the lists' order.
+pub(crate) const CLASSES: [Said; RULES.len() + CHANGE_RULES.len()] = {
+    let mut said: [Said; RULES.len() + CHANGE_RULES.len()] =
+        [("", Class::Positive, &[]); RULES.len() + CHANGE_RULES.len()];
+    let mut index = 0;
+    while index < RULES.len() {
+        said[index] = (RULES[index].id, RULES[index].class, RULES[index].spellings);
+        index += 1;
+    }
+    while index < said.len() {
+        let rule = &CHANGE_RULES[index - RULES.len()];
+        said[index] = (rule.id, rule.class, rule.spellings);
+        index += 1;
+    }
+    said
+};
+
+/// The id of the first of `said` whose class its own word cannot make
+/// (decision 0412 point 10), if one is: a construction that names none, a
+/// scan that names no text it reads, or a rule of a class admitted -- no
+/// debt -- that reads a text a construction reaches.
+pub(crate) const fn misclassified(said: &[Said]) -> Option<&'static str> {
+    let mut index = 0;
+    while index < said.len() {
+        let (id, class, spellings) = said[index];
+        match class {
+            Class::Construction([]) => return Some(id),
+            Class::Scan if spellings.is_empty() => return Some(id),
+            _ => {}
+        }
+        if !class.is_debt() {
+            let mut spelling = 0;
+            while spelling < spellings.len() {
+                if spellings[spelling].unreached.is_none() {
+                    return Some(id);
+                }
+                spelling += 1;
+            }
+        }
+        index += 1;
+    }
+    None
+}
 
 /// Whether `id` is an id of the registry.
 pub(crate) fn registered(id: &str) -> bool {
@@ -230,8 +279,8 @@ const fn same(left: &str, right: &str) -> bool {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{IDS, STATED, doubled, malformed, registered, well_formed};
-    use crate::{CHANGE_RULES, RULES};
+    use super::{CLASSES, IDS, STATED, doubled, malformed, misclassified, registered, well_formed};
+    use crate::{CHANGE_RULES, Class, Construction, RULES, Spelling};
 
     /// Verifies: REQ-CI-592. Technique: equivalence partitioning, a case of
     /// each form and of each way out of it. Oracle: specification
@@ -331,6 +380,43 @@ mod tests {
         for id in ["C-COMPOSITION-12", "C-LISTS-3", "R6.6", "C-UNSAFE-1 ", ""] {
             assert!(!registered(id), "{id:?} registered");
         }
+    }
+
+    /// Verifies: REQ-CI-6171 (decision 0412 point 10). Technique: partition
+    /// of what a rule says of its class -- a construction naming one and
+    /// none, a scan naming a text and none, a text a construction reaches
+    /// in a debt and in an admitted class. Oracle: specification
+    /// (CONTRIBUTING §7a rule 19): a class is said by what the rule names.
+    #[test]
+    fn a_class_its_rule_names_nothing_for_is_found() {
+        const ROW: &[Construction] = &[Construction::Lint("clippy::print_stderr")];
+        const REACHED: &[Spelling] = &[Spelling {
+            text: "idx",
+            unreached: None,
+        }];
+        const UNREACHED: &[Spelling] = &[Spelling {
+            text: "Service",
+            unreached: Some("a unit's file, which no type reaches"),
+        }];
+        let admitted = [
+            ("C-A-1", Class::Construction(ROW), UNREACHED),
+            ("C-A-2", Class::Scan, REACHED),
+            ("C-A-3", Class::Historical, &[][..]),
+            ("C-A-4", Class::Positive, UNREACHED),
+        ];
+        assert_eq!(misclassified(&admitted), None);
+        for (wrong, said) in [
+            ("C-B-1", (Class::Construction(&[]), &[][..])),
+            ("C-B-2", (Class::Scan, &[][..])),
+            ("C-B-3", (Class::Positive, REACHED)),
+            ("C-B-4", (Class::Construction(ROW), REACHED)),
+        ] {
+            let mut list = admitted.to_vec();
+            list.push((wrong, said.0, said.1));
+            assert_eq!(misclassified(&list), Some(wrong));
+        }
+        assert_eq!(CLASSES.len(), RULES.len() + CHANGE_RULES.len());
+        assert_eq!(misclassified(&CLASSES), None);
     }
 
     proptest! {

@@ -40,9 +40,10 @@ pub(crate) const RULE: Rule = Rule {
     id: ID,
     paragraph: "Q-230 contract",
     holds: "the module contract's test, every module's row, is where the modules are",
-    // Positive (decision 0279): the registry's test of the contract is
-    // there; its rows are its own assertions.
-    class: Class::Positive,
+    // A debt of class H (decision 0412 point 10): it holds one incident's
+    // symptom; its row of ci/rule-debts.tsv names what ends it.
+    class: Class::Historical,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MODULES],

@@ -550,6 +550,10 @@ pub(crate) const RULE: Rule = Rule {
     // schemas declare, both ways, and each row to the pinned keys and the
     // records of the tree.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "xmlns",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[

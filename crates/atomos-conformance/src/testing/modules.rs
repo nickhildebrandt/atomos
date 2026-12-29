@@ -61,6 +61,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): each file's modules have the form the rule
     // writes, matched against it.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "tests",
+            unreached: Some(crate::classes::NAMED),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],

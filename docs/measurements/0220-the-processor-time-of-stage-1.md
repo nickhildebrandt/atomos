@@ -670,7 +670,7 @@ in the three runs; every run found nothing.
 | C-FORM-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-SECRET-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 43 | 0 | 0 |
 | C-EXAMPLES-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 189 | 0 | 0 |
-| C-HARDENING-3 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 43 |
+| the hardening switches (gone) | 0.01 s | 0.01 to 0.01 s | 0.01 s | 62 | 0 | 0 | 0 | 0 | 43 |
 | C-BEHAVIOUR-1 | 0.01 s | 0.01 to 0.01 s | 0.01 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-DIGEST-1 | 0.01 s | 0.01 to 0.01 s | 0.00 s | 63 | 0 | 0 | 0 | 1 | 63 |
 | C-ACCURACY-1 | 0.00 s | 0.00 to 0.01 s | 0.00 s | 28,935 | 0 | 0 | 53 | 0 | 0 |
@@ -683,7 +683,7 @@ in the three runs; every run found nothing.
 | C-HELPERS-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 7 | 0 | 0 |
 | C-HELPERS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 62 | 0 | 0 | 0 | 1 | 43 |
 | C-BUDGETS-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
-| C-GENERATED-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
+| generated code's directory (gone) | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-HARDENING-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 1 | 0 | 0 |
 | C-INVENTORY-2 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
 | C-MODULES-1 | 0.00 s | 0.00 to 0.00 s | 0.00 s | 28,935 | 0 | 0 | 0 | 0 | 0 |
@@ -694,7 +694,11 @@ in the three runs; every run found nothing.
 
 The rows C-BUDGETS-3 and C-BUDGETS-2 carry the ids the one table of
 budgets gave the rules of processor time and of accepted slowdowns; they
-were measured under the ids those rules had before.
+were measured under the ids those rules had before. Two rows name rules
+gone since, on 2026-12-29 (decision 0412 point 10, the block ruleclasses):
+the switches a unit's hardening was relaxed by, whose cases C-HARDENING-2
+holds, and generated code's one directory, whose cases C-GENERATED-1
+holds.
 
 **What each set's job holds.** The largest resident set of each set's
 job, the same build without the timer, on the same VM just before: over
