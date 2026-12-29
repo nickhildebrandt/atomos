@@ -29,7 +29,6 @@ use atomos_compositor::headless::Headless;
 use atomos_compositor::session::{self, Session};
 use atomos_compositor::shell::HandedRole;
 use atomos_compositor::starting;
-use atomos_compositor::time::Monotonic;
 use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
@@ -38,6 +37,7 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
     COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
 };
+use atomos_monotonic::Monotonic;
 use atomos_test_harness::{Threads, Trial};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::socket::ListeningSocketSource;

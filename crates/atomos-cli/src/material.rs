@@ -686,7 +686,8 @@ pub(crate) mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_engine::material::{Material, Want};
-    use atomos_monotonic::{Clock, Moved};
+    use atomos_monotonic::{Clock, Moved, Now};
+    use atomos_syscall_process::Errno;
 
     use super::{
         SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, ready, secure_boot,
@@ -724,11 +725,32 @@ pub(crate) mod tests {
         }
     }
 
-    impl<Holding> Clock for LettingGo<Holding> {
+    impl<Holding> std::fmt::Debug for LettingGo<Holding> {
+        fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+            // What holds the lock is the test's, and says nothing here.
+            formatter
+                .debug_struct("LettingGo")
+                .field("clock", &self.clock)
+                .field("paused", &self.paused)
+                .finish_non_exhaustive()
+        }
+    }
+
+    impl<Holding> Now for LettingGo<Holding> {
         fn now(&self) -> Instant {
             self.clock.now()
         }
 
+        fn monotonic(&self) -> Result<Duration, Errno> {
+            self.clock.monotonic()
+        }
+
+        fn boot(&self) -> Result<Duration, Errno> {
+            self.clock.boot()
+        }
+    }
+
+    impl<Holding> Clock for LettingGo<Holding> {
         fn pause(&self, pause: Duration) {
             self.paused.set(self.paused.get() + 1);
             drop(self.held.borrow_mut().take());

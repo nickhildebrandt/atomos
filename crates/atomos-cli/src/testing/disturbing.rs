@@ -17,6 +17,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::Error;
+use atomos_monotonic::{Clock, Monotonic};
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
@@ -1219,18 +1220,9 @@ impl failing_over::Wire for Running {
         Running::cable(self, card, plugged)
     }
 
-    fn now(&self) -> std::time::Instant {
-        std::time::Instant::now()
-    }
-
-    fn pause(&mut self, how_long: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the while the failover's scenario lets pass: the cables kept out, the length \
-                      of the disturbance, or the second between two questions to a guest that \
-                      says nothing when its links change"
-        )]
-        std::thread::sleep(how_long);
+    /// The machine's own clock: the guest's time passes as the host's.
+    fn clock(&self) -> &dyn Clock {
+        &Monotonic
     }
 }
 
@@ -1596,7 +1588,7 @@ pub(super) mod tests {
         // A member beside it whose hypervisor cannot be asked: neither
         // stopped nor brought back, and said so by its name.
         let temporary = tempfile::tempdir().expect("a directory of the test's own");
-        let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
+        let member = crate::testing::qemu::tests::unaskable(temporary.path());
         for refused in [
             super::member_stopped(Some(&member)),
             super::member_back(Disturbance::Member, Some(&member), &mut image),
@@ -1604,12 +1596,10 @@ pub(super) mod tests {
             let said = atomos_error::said(refused.expect_err("not asked").as_ref());
             assert!(said.starts_with("gw's hypervisor: "), "{said}");
         }
-        // Its wire's checks keep the test's own clock, and a pause of none
-        // goes on at once.
-        let wire: &mut dyn crate::testing::failing_over::Wire = &mut member;
+        // Its wire's time is the machine's own clock, read after the test's.
+        let wire: &dyn crate::testing::failing_over::Wire = &member;
         let before = std::time::Instant::now();
-        wire.pause(std::time::Duration::ZERO);
-        assert!(wire.now() >= before);
+        assert!(wire.clock().now() >= before);
         drop(member);
     }
 

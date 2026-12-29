@@ -50,11 +50,12 @@
 //! within what `atomos test` waits for a step's answer.
 
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_journal::identity::{self, Read};
 use atomos_journal::message::Message;
+use atomos_monotonic::{Deadline, Monotonic};
 
 use crate::answer::{Answer, Ran, ran_once};
 
@@ -242,13 +243,14 @@ pub(crate) fn says(
     let argv: Vec<&str> = std::iter::once(journalctl)
         .chain(arguments.iter().copied())
         .collect();
-    let deadline = Instant::now() + within;
+    let deadline = Deadline::after(&Monotonic, within);
     loop {
         let ran = read_whole(&argv, patience, PAUSE)?;
         if ran.printed.lines().any(|printed| line.is(printed)) {
             return Ok(());
         }
-        if Instant::now() + AGAIN > deadline {
+        // Less left than the pause before the next read: none comes.
+        if deadline.left() < AGAIN {
             let read = if !ran.worked {
                 format!("it exited with {}", ran.status())
             } else if ran.whole {

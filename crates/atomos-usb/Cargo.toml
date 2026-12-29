@@ -16,6 +16,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The deadlines a transfer and a reset are given, reckoned on the one
+# reading of now (§5d rule 28).
+atomos-monotonic = { workspace = true }
 # usbfs's calls: a device's node opened, an interface claimed and set,
 # bulk and control transfers, the device reset (decision 0125).
 atomos-syscall = { workspace = true }

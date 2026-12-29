@@ -9,30 +9,39 @@
 //! socket waited for to read, to write, for both or for its hang-up alone
 //! --, pinged, written to, hung up, sent to, closed, removed, registered
 //! again from outside every callback -- a socket's interest changed first
-//! --, dispatches of no wait, and runs that a callback stops. None panics,
-//! and after every dispatch what its callbacks were handed holds: every
+//! --, dispatches of no wait, runs that a callback stops, and the loop's
+//! clock -- a clock of the case's own -- moved on. None panics, and after
+//! every dispatch what its callbacks were handed holds: every
 //! source told at most once a dispatch, a channel once for each value; a
 //! source removed -- by the input or by another's callback -- never told
 //! again; a pipe never told with nothing to read and no hang-up; a socket,
 //! until its peer hangs up, told only what it is waited for and readable
-//! only with something to read; timers fired in the order of their
-//! deadlines and never before one; a channel's values each once and in the
-//! order sent, and its end only once its sender is gone and every value
+//! only with something to read; a timer fired for exactly the deadline the
+//! case reckons for it, at the first dispatch the clock has reached it --
+//! never before and never later --, the timers of a dispatch by their
+//! deadlines and, of equal ones, by their insertion -- a re-arming and a
+//! registration again each an insertion --; a channel's values each once
+//! and in the order sent, and its end only once its sender is gone and
+//! every value
 //! handed over; a run ended with the dispatch its stop was asked in -- a
 //! stop asked before it began forgotten --; and once the loop and its
 //! sources are dropped, no descriptor of the case is left open.
 //!
 //! An operation is two bytes: the first's low four bits name it, the second
 //! is its argument -- which source, by its index among those inserted, or
-//! the timer's delay, the channel's bound, how much to write, the socket's
-//! interest, whether a stop was asked before a run. At most 96 operations
-//! are taken, and three dispatches end every case. Its seeds are a ping,
+//! the timer's delay, how often and how far apart it fires again, the
+//! channel's bound, how much to write, the socket's interest, whether a
+//! stop was asked before a run, how far the clock moves -- a nanosecond, a
+//! millisecond, a second or an hour. At most 96 operations are taken, and
+//! three dispatches end every case. Its seeds are a ping,
 //! timers of a delay and of an hour, a pipe written and hung up, a
 //! channel's values, and a remover; its corpus is archreview-r70's campaign
 //! of 300 seconds on the loop's sound form, which found nothing, and in
 //! which codes 12 and 13 did nothing (they were a source's disabling and
 //! enabling in that campaign's loop) -- its inputs are kept as they are,
-//! and drive the sockets, the registrations again and the runs now.
+//! and drive the sockets, the registrations again and the runs now; code
+//! 15, a dispatch then, moves the clock since the loop reads now on one
+//! (decision 0149 as amended 2026-12-29).
 //!
 //! Checksums: none.
 
@@ -49,12 +58,22 @@ use atomos_event_loop::{
     Received, RegistrationToken, Sender, TimeoutAction, Timer, Token, TokenFactory, channel,
     make_ping,
 };
+use atomos_monotonic::{Moved, Now as _};
 
 /// The most operations a case takes.
 const MOST: usize = 96;
 
-/// A timer that never fires within a case.
+/// A timer's longest delay, and the clock's longest move.
 const HOUR: Duration = Duration::from_secs(3600);
+
+/// A timer's delays, and the clock's moves, by an argument's two bits:
+/// none, a millisecond, a second and an hour.
+const SPANS: [Duration; 4] = [
+    Duration::ZERO,
+    Duration::from_millis(1),
+    Duration::from_secs(1),
+    HOUR,
+];
 
 /// One callback's call: its source, what it was, and a value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,10 +117,20 @@ enum What {
 #[derive(Debug, Clone, Copy)]
 enum Operation {
     AddPing,
-    AddTimer { delay: Duration, again: u32 },
-    AddPipe { reregistered: bool },
-    AddChannel { bound: usize },
-    AddRemover { victim: usize },
+    AddTimer {
+        delay: Duration,
+        again: u32,
+        period: Duration,
+    },
+    AddPipe {
+        reregistered: bool,
+    },
+    AddChannel {
+        bound: usize,
+    },
+    AddRemover {
+        victim: usize,
+    },
     Ping(usize),
     DropPing(usize),
     Write(usize, usize),
@@ -109,9 +138,17 @@ enum Operation {
     Send(usize),
     DropSender(usize),
     Remove(usize),
-    AddSocket { interest: Interest },
-    Update { chosen: usize, interest: Interest },
-    Run { asked_before: bool },
+    AddSocket {
+        interest: Interest,
+    },
+    Update {
+        chosen: usize,
+        interest: Interest,
+    },
+    Run {
+        asked_before: bool,
+    },
+    Advance(Duration),
     Dispatch,
 }
 
@@ -137,12 +174,14 @@ fn decoded(data: &[u8]) -> Vec<Operation> {
             match code {
                 0 => Operation::AddPing,
                 1 => Operation::AddTimer {
+                    // The seeds' 5 an hour, as before.
                     delay: if argument % 8 == 5 {
                         HOUR
                     } else {
-                        Duration::ZERO
+                        SPANS[usize::from(argument % 4)]
                     },
                     again: u32::from(argument >> 6) % 3,
+                    period: SPANS[usize::from(argument >> 3) % 4],
                 },
                 2 => Operation::AddPipe {
                     reregistered: argument % 3 == 1,
@@ -168,6 +207,11 @@ fn decoded(data: &[u8]) -> Vec<Operation> {
                 13 => Operation::Run {
                     asked_before: argument & 2 != 0,
                 },
+                // A nanosecond rather than none: the move to a deadline's
+                // instant and the one past it.
+                15 => Operation::Advance(
+                    SPANS[usize::from(argument % 4)].max(Duration::from_nanos(1)),
+                ),
                 _ => Operation::Dispatch,
             }
         })
@@ -259,6 +303,41 @@ struct Judge {
     gone: HashSet<usize>,
     next: HashMap<usize, u64>,
     senders_gone: HashSet<usize>,
+    /// Each timer in the loop, by its source.
+    timers: HashMap<usize, Timed>,
+    /// The next insertion's number among the timers.
+    insertions: u64,
+}
+
+/// A timer as the case reckons it.
+#[derive(Debug, Clone, Copy)]
+struct Timed {
+    /// The deadline it fires for.
+    due: Instant,
+    /// Its insertion's number, by which equal deadlines are ordered.
+    insertion: u64,
+    /// How often it fires again.
+    again: u32,
+    /// How long after the clock's now as it fires it fires again.
+    period: Duration,
+}
+
+impl Judge {
+    /// Timer `source` kept until `due`, inserted now, to fire `again`
+    /// times more, `period` apart.
+    fn keep(&mut self, source: usize, due: Instant, again: u32, period: Duration) {
+        let insertion = self.insertions;
+        self.insertions += 1;
+        self.timers.insert(
+            source,
+            Timed {
+                due,
+                insertion,
+                again,
+                period,
+            },
+        );
+    }
 }
 
 /// The tokens of the sources, by index; a remover takes its victim's.
@@ -270,7 +349,9 @@ type Held = Rc<RefCell<Option<LoopHandle<Vec<Told>>>>>;
 
 /// A case: `operations` run on a new loop; the first invariant broken.
 fn case(operations: &[Operation]) -> Result<(), String> {
-    let mut event_loop = EventLoop::<Vec<Told>>::new().map_err(|error| error.to_string())?;
+    let clock = Rc::new(Moved::new());
+    let mut event_loop =
+        EventLoop::<Vec<Told>>::on(Rc::clone(&clock)).map_err(|error| error.to_string())?;
     let handle = event_loop.handle();
     let tokens = Tokens::default();
     let mut sources: Vec<Source> = Vec::new();
@@ -301,7 +382,11 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     },
                 ))
             }
-            Operation::AddTimer { delay, again } => {
+            Operation::AddTimer {
+                delay,
+                again,
+                period,
+            } => {
                 let mut left = again;
                 let token = handle
                     .insert_source(
@@ -315,10 +400,11 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                                 return TimeoutAction::Drop;
                             }
                             left -= 1;
-                            TimeoutAction::ToDuration(Duration::ZERO)
+                            TimeoutAction::ToDuration(period)
                         },
                     )
                     .map_err(|error| error.to_string())?;
+                judge.keep(count, clock.now() + delay, again, period);
                 Some((token, Source::default()))
             }
             Operation::AddPipe { reregistered } => {
@@ -545,9 +631,16 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                     let token = tokens.borrow().get(chosen).copied().flatten();
                     if let Some(token) = token {
                         match handle.update(token) {
+                            // A timer registered again keeps its deadline,
+                            // inserted anew.
+                            Ok(()) => {
+                                if let Some(timed) = judge.timers.get(&chosen).copied() {
+                                    judge.keep(chosen, timed.due, timed.again, timed.period);
+                                }
+                            }
                             // A source that left by itself -- a pipe hung
                             // up, a timer done -- is no longer there.
-                            Ok(()) | Err(atomos_event_loop::Error::Stale) => {}
+                            Err(atomos_event_loop::Error::Stale) => {}
                             Err(error) => {
                                 return Err(format!(
                                     "step {step}: source {chosen} not registered again: {error}"
@@ -597,8 +690,12 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                         "step {step}: a run of {turns} turn(s) whose stop was told {stopped} time(s)"
                     ));
                 }
-                judged(&told, &mut judge, &sources, Instant::now())
+                judged(&told, &mut judge, &sources, clock.now())
                     .map_err(|broken| format!("step {step}: {broken}; told {told:?}"))?;
+                None
+            }
+            Operation::Advance(by) => {
+                clock.advance(by);
                 None
             }
             Operation::Dispatch => {
@@ -606,7 +703,7 @@ fn case(operations: &[Operation]) -> Result<(), String> {
                 event_loop
                     .dispatch(Some(Duration::ZERO), &mut told)
                     .map_err(|error| format!("step {step}: {error}"))?;
-                judged(&told, &mut judge, &sources, Instant::now())
+                judged(&told, &mut judge, &sources, clock.now())
                     .map_err(|broken| format!("step {step}: {broken}; told {told:?}"))?;
                 None
             }
@@ -630,7 +727,7 @@ fn judged(
     now: Instant,
 ) -> Result<(), String> {
     let mut once = HashSet::new();
-    let mut last: Option<Instant> = None;
+    let mut last: Option<(Instant, u64)> = None;
     for &Told { source, what } in told {
         if judge.gone.contains(&source) {
             return Err(format!("source {source} told after it left"));
@@ -663,13 +760,33 @@ fn judged(
         }
         match what {
             What::Fired(deadline) => {
+                let Some(timed) = judge.timers.get(&source).copied() else {
+                    return Err(format!("timer {source} fired, not in the loop"));
+                };
+                if deadline != timed.due {
+                    return Err(format!(
+                        "timer {source} fired for {deadline:?}, its deadline {:?}",
+                        timed.due
+                    ));
+                }
                 if deadline > now {
                     return Err(format!("timer {source} fired before its deadline"));
                 }
-                if last.is_some_and(|last| deadline < last) {
-                    return Err(format!("timer {source} fired out of its deadline's order"));
+                let order = (deadline, timed.insertion);
+                if last.is_some_and(|last| order < last) {
+                    return Err(format!(
+                        "timer {source} fired out of its deadline's and insertion's order"
+                    ));
                 }
-                last = Some(deadline);
+                last = Some(order);
+                // Asked to fire again a period after the clock's now; or
+                // done, and out of the loop.
+                if timed.again == 0 {
+                    judge.timers.remove(&source);
+                    judge.gone.insert(source);
+                } else {
+                    judge.keep(source, now + timed.period, timed.again - 1, timed.period);
+                }
             }
             What::Nothing => {
                 if sources[source].pipe {
@@ -699,6 +816,16 @@ fn judged(
             | What::Closed
             | What::Stopped => {}
         }
+    }
+    // Every timer the clock has reached was told, never later.
+    let late = judge.timers.iter().find(|&(source, timed)| {
+        timed.due <= now && !once.contains(source) && !judge.gone.contains(source)
+    });
+    if let Some((source, timed)) = late {
+        return Err(format!(
+            "timer {source} due at {:?} by the clock at {now:?} and not fired",
+            timed.due
+        ));
     }
     Ok(())
 }

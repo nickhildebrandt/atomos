@@ -27,7 +27,7 @@ License's section 4(b) asks.
 - `rustix:src/backend/libc/io/errno.rs` -> `src/errno.rs` -- a newtype over the number; only the constants atomos names
 - `rustix:src/backend/libc/net/netdevice.rs` -> `src/raw/netdevice.rs`
 - `rustix:src/backend/libc/process/wait.rs` -> `src/process.rs` -- the `W*` options of `WaitIdOptions`; atomos-syscall's `waitid_pidfd` takes the same
-- `rustix:src/backend/libc/rand/syscalls.rs` -> `src/raw/random.rs`
+- `rustix:src/backend/libc/rand/syscalls.rs` -> `src/raw/random.rs` -- made through `syscall(2)`, past glibc's state of its own in each thread (measurement 0525)
 - `rustix:src/backend/libc/termios/syscalls.rs` -> `src/raw/termios.rs`
 - `rustix:src/fs/openat2.rs` -> `src/file.rs` -- `struct open_how` as `OpenHow`; the typed interface, of `OFlags`, `Mode` and `ResolveFlags`, is atomos-syscall's `src/fs/mod.rs`
 - `rustix:src/io/errno.rs` -> `src/errno.rs`

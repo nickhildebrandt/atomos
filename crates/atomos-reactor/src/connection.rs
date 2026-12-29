@@ -8,16 +8,22 @@
 
 use std::collections::VecDeque;
 use std::io::{self, IoSlice, Read, Write};
-use std::net::SocketAddr;
+use std::os::fd::OwnedFd;
+use std::rc::Rc;
 use std::sync::Arc;
 
 use atomos_cryptography::tls::nonblocking::{Session, Step, Want};
-use atomos_event_loop::Duplex;
+use atomos_event_loop::Watching;
 use atomos_syscall::net;
 use atomos_syscall_process::Errno;
 
 use crate::buffers::{Block, Pool};
-use crate::{Bounds, Phase};
+use crate::{Bounds, Peer, Phase};
+
+/// A connection's socket as its thread holds it: the holder's end of its
+/// source in the thread's loop, which reads and writes it and says what
+/// the loop watches it for.
+pub(crate) type Held = Watching<Rc<OwnedFd>>;
 
 /// The most parts one vectored send hands the kernel.
 const PARTS_A_SEND: usize = 64;
@@ -343,7 +349,7 @@ fn fill(block: &mut Block, end: &mut usize, bytes: &[u8]) -> usize {
 /// A connection's socket as TLS reads and writes it: what the kernel
 /// answers, `EAGAIN` as [`io::ErrorKind::WouldBlock`].
 #[derive(Debug)]
-pub(crate) struct Socket(pub(crate) Duplex);
+pub(crate) struct Socket(pub(crate) Held);
 
 impl Read for Socket {
     fn read(&mut self, buffer: &mut [u8]) -> Result<usize, io::Error> {
@@ -365,16 +371,16 @@ impl Write for Socket {
 #[derive(Debug)]
 pub(crate) enum Transport {
     /// As they are, on the socket.
-    Plain(Duplex),
+    Plain(Held),
     /// In TLS records.
     Tls(Box<Session<Socket>>),
 }
 
 impl Transport {
     /// The socket's holder's end.
-    pub(crate) fn duplex(&self) -> &Duplex {
+    pub(crate) fn held(&self) -> &Held {
         match self {
-            Self::Plain(duplex) => duplex,
+            Self::Plain(held) => held,
             Self::Tls(session) => &session.get_ref().0,
         }
     }
@@ -422,7 +428,7 @@ pub struct Io<'a> {
     pub(crate) served: u64,
     pub(crate) ended: bool,
     pub(crate) protocol: Option<&'a [u8]>,
-    pub(crate) peer: SocketAddr,
+    pub(crate) peer: &'a Peer,
     pub(crate) thread: usize,
 }
 
@@ -498,9 +504,10 @@ impl Io<'_> {
         self.protocol
     }
 
-    /// The peer's address.
+    /// Who is at the other end: a TCP peer's address, or the user the
+    /// kernel named at a Unix socket's `connect`.
     #[must_use]
-    pub const fn peer(&self) -> SocketAddr {
+    pub const fn peer(&self) -> &Peer {
         self.peer
     }
 
@@ -513,24 +520,30 @@ impl Io<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::convert::Infallible;
     use std::io::{Read as _, Write as _};
     use std::os::fd::OwnedFd;
     use std::os::unix::net::UnixStream;
+    use std::rc::Rc;
     use std::sync::Arc;
 
     use atomos_cryptography::tls::Client;
     use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step, Want};
-    use atomos_event_loop::Duplex;
+    use atomos_event_loop::Generic;
 
-    use super::{Came, Full, Input, Output, Socket, Transport};
+    use super::{Came, Full, Held, Input, Output, Socket, Transport};
     use crate::buffers::Pool;
+
+    /// The holder's end of `socket` as a source, in no loop.
+    fn held(socket: UnixStream) -> Held {
+        Generic::<_, Infallible>::new(Rc::new(OwnedFd::from(socket))).watching()
+    }
 
     /// A plain transport over one end of a socket pair, and the other end.
     fn pair() -> (Transport, UnixStream) {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
-        let (_source, duplex) = Duplex::new(OwnedFd::from(ours));
-        (Transport::Plain(duplex), theirs)
+        (Transport::Plain(held(ours)), theirs)
     }
 
     /// A TLS transport over one end of a socket pair, its handshake made,
@@ -541,8 +554,7 @@ mod tests {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
         ours.set_nonblocking(true).expect("not waiting");
         theirs.set_nonblocking(true).expect("not waiting");
-        let (_source, duplex) = Duplex::new(OwnedFd::from(ours));
-        let mut server = acceptor.session(Socket(duplex)).expect("a session");
+        let mut server = acceptor.session(Socket(held(ours))).expect("a session");
         let mut client = client.session("pair.test", theirs, &[]).expect("a session");
         for _ in 0..100 {
             let both = (

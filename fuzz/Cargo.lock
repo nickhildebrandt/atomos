@@ -242,10 +242,13 @@ dependencies = [
  "atomos-confinement",
  "atomos-dbus",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-peer",
  "atomos-programs",
+ "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",
  "atomos-systemd-client",
@@ -444,6 +447,7 @@ dependencies = [
  "atomos-json",
  "atomos-kiosk-options",
  "atomos-monitor",
+ "atomos-monotonic",
  "atomos-motion",
  "atomos-namespace",
  "atomos-palette",
@@ -643,6 +647,7 @@ dependencies = [
 name = "atomos-dbus"
 version = "0.1.0"
 dependencies = [
+ "atomos-event-loop",
  "atomos-namespace",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -900,6 +905,7 @@ dependencies = [
 name = "atomos-event-loop"
 version = "0.1.0"
 dependencies = [
+ "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -1160,6 +1166,7 @@ dependencies = [
  "atomos-migrate-simulator",
  "atomos-modulekit",
  "atomos-monitor",
+ "atomos-monotonic",
  "atomos-mounts",
  "atomos-multiprecision",
  "atomos-netlink",
@@ -1804,6 +1811,10 @@ dependencies = [
 [[package]]
 name = "atomos-monotonic"
 version = "0.1.0"
+dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
+]
 
 [[package]]
 name = "atomos-motion"
@@ -1860,6 +1871,7 @@ dependencies = [
  "atomos-ip-address",
  "atomos-journal",
  "atomos-json",
+ "atomos-monotonic",
  "atomos-namespace",
  "atomos-netlink",
  "atomos-network-plan",
@@ -3174,6 +3186,7 @@ dependencies = [
 name = "atomos-usb"
 version = "0.1.0"
 dependencies = [
+ "atomos-monotonic",
  "atomos-syscall",
  "atomos-syscall-process",
  "thiserror",
@@ -3231,6 +3244,7 @@ dependencies = [
  "atomos-error",
  "atomos-event-loop",
  "atomos-journal",
+ "atomos-monotonic",
  "atomos-serving",
  "atomos-syscall",
  "atomos-syscall-process",

@@ -1481,7 +1481,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::net::Ipv4Addr;
 
-    use atomos_monotonic::{Clock, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::layout::{networks, plan};
     use super::{Internet, Prober, Wire, asked_round, carried, dhcp, port, read_handed};

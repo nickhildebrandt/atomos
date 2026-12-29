@@ -1,11 +1,13 @@
 # 0381 -- atomos-reactor, the one I/O engine, on atomos-event-loop
 
-**Date:** 2026-12-25 · **Status:** accepted: the engine and its shape by
+**Date:** 2026-12-25 · **Status:** amended; accepted: the engine and its shape by
 the brief 02-reactor (roadmap M4.204), the loop by its measurement
 ([measurement 0395](../measurements/0395-the-reactor-s-loop-against-bare-epoll.md)),
 the details the lane's (reactor) · **Amends:** roadmap M5.139 (its reactor
 is this crate), [decision 0149](0149-the-event-loop-adopted-from-calloop.md)
-(the loop is the reactor's too) · **Paragraphs:** §3, §5, §5d ·
+(the loop is the reactor's too) · **Amended by:** the amendment of
+2026-12-29 below (block oneserving, D-20261226-2153: the reactor is the
+many-thread drive of the one serving core) · **Paragraphs:** §3, §5, §5d ·
 [decision 0149](0149-the-event-loop-adopted-from-calloop.md) ·
 [decision 0261](0261-atomos-openssl-the-one-openssl-boundary.md)
 
@@ -103,4 +105,76 @@ rather than a loop in each program.
 
 The pooler (M5.139), the HTTP server and the edge serve on the reactor.
 Left for later rows: the datagram endpoints driven inside the threads'
-loops (the QUIC adoption's), outbound connections for the proxies, a graceful drain, Unix listeners.
+loops (the QUIC adoption's), outbound connections for the proxies and a
+graceful drain (04-httpserver item 7 (b) and (c)). Unix listeners and
+listeners taken from systemd came with the amendment of 2026-12-29.
+
+## Amendment of 2026-12-29: the many-thread drive of the one serving core
+
+The owner's priority 0, "what atomos has once is used everywhere"
+(D-20261226-2153), found the reactor and atomos-serving writing one core
+twice. Block oneserving makes atomos-serving the lower layer and the
+reactor its many-thread drive:
+
+- **One census.** The keyed count-min table of point 4 moves to
+  atomos-serving as its `Census`, generic over the kind of source it
+  counts -- a TCP peer's address `Prefix` (an IPv6 source its /64, as
+  before), a Unix socket's `User` as the kernel names it (decision 0216)
+  -- which the serving loop's one thread holds its caps by too. Each kind
+  sizes its rows: 65,536 counters for addresses, 1,024 for users. An
+  admission is one atomic addition to each of two counters; the reactor's
+  caps count no total (`Caps::per_source`), each thread bounding what it
+  holds, so that no count is shared by every accept of every thread.
+  `Bounds::per_source` is a `NonZeroU32`.
+- **One handler form over TCP and Unix.** `Config` takes `Listening`:
+  `Bound(address)`, the `SO_REUSEPORT` group of point 3, or `Given(socket)`,
+  one listening stream socket of TCP or Unix the program holds -- one
+  systemd handed it, taken through atomos-syscall's one activation reader
+  (`take_inherited`), or a Unix socket it bound itself -- which the reactor
+  checks (`SO_ACCEPTCONN`, `SO_TYPE`, `SO_DOMAIN`), makes not wait and
+  shares among its threads. Point 3's refusal of `EPOLLEXCLUSIVE` stands
+  for the sockets the reactor binds; a socket given is waited on by
+  each thread exclusively (`Generic::exclusive`), one woken for each
+  connection, for two reasons. A TCP socket given cannot be made a group:
+  each member of a `SO_REUSEPORT` group binds the address itself, and a
+  server given a privileged port by systemd holds no right to bind it
+  (`CAP_NET_BIND_SERVICE`). And a Unix socket knows no `SO_REUSEPORT`
+  group at all: the kernel balances no Unix listeners. The coordinator
+  confirmed this amendment of point 3 (2026-12-29, the review of block
+  oneserving, finding 2), on the condition that a busy thread keeps no
+  more than half of the connections waiting: measured by measurement
+  0525, with one thread of four kept from its loop for 3 s, none of 256
+  connections of a burst waited for it in three runs -- the kernel wakes
+  only a thread that waits (`ep_poll_callback` passes over an instance
+  no thread waits on) -- though the others took them unevenly, one of
+  the three idle threads 61 to 91 % of them. A `Handler` is
+  told its `Peer`: `Address(SocketAddr)` over TCP, `User(User)` over a
+  Unix socket; `TCP_NODELAY` is set over TCP alone.
+- **One kind of source.** The `Duplex` source of point 2 is gone: a
+  connection is a `Generic` of the loop, and its holder's end,
+  `Watching`, changes the interest at once (decision 0149, as amended
+  2026-12-29).
+- **A failed step keeps its cause.** A connection whose step fails -- its
+  peer not named, its TLS session not begun, its handshake, a read, a send, its watch, the
+  shut of its sending, a hang-up while it waits for a block -- is severed
+  with that step and the error that failed it (`Severed`), counted per
+  thread by `Cause` (`Snapshot::severed`) and said through the journal's
+  catalogue (`connection-severed`) at the first, second, fourth
+  connection of a cause and on; its handler is told `Ending::Failed` as
+  before. Before, every such failure became `Ending::Failed` with its
+  errno lost (CONTRIBUTING §6).
+- **One membership.** What a connection waits for besides its socket is
+  one state, `Awaiting` -- its socket, the next turn, a block of the pool
+  -- and its place in at most one of the thread's two lists, whose entries
+  are served only where the state confirms them; two booleans kept in
+  step by hand with the lists were before.
+
+- **One kind of store of deadlines, on one clock.** Point 3's hierarchical timing
+  wheel is gone: a thread keeps its connections' deadlines in a store of
+  the loop's one kind, `atomos_event_loop::Deadlines`, beside the one its
+  loop keeps its timers in, an indexed heap of four
+  children a node exact to the nanosecond, chosen over the wheel by
+  measurement 0524 -- the wheel was faster but handed a deadline out up
+  to a millisecond late and woke a thread where nothing was due. A thread
+  reads now through `atomos_monotonic::Now`, the clock its loop's timers
+  are reckoned on too (`Config::clock`), which a test moves.

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
 use atomos_cryptography::tls::{Client, Uninterrupted};
-use atomos_reactor::{Config, Handler, Io, Phase, Reactor, Service, Verdict};
+use atomos_reactor::{Config, Handler, Io, Listening, Peer, Phase, Reactor, Service, Verdict};
 use atomos_statistics::Sample;
 use atomos_syscall::event::epoll::{self, Event, EventFlags, Events};
 use atomos_syscall::net::{self, Waiting, sockopt};
@@ -54,7 +54,7 @@ struct Answering {
 impl Service for Page {
     type Handler = Answering;
 
-    fn connected(&self, _thread: usize, _peer: SocketAddr) -> Answering {
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Answering {
         Answering {
             body: Arc::clone(&self.body),
         }
@@ -123,7 +123,7 @@ trait Served {
 
 impl Served for Reactor {
     fn address(&self) -> SocketAddr {
-        Reactor::address(self)
+        Reactor::address(self).expect("a TCP address")
     }
 
     fn threads(&self) -> &'static str {
@@ -137,7 +137,7 @@ impl Served for Reactor {
 
 /// The reactor serving [`Page`] on processors 0-3 over `acceptor`'s TLS.
 fn reactor(acceptor: Acceptor) -> Box<dyn Served> {
-    let mut config = Config::new(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
+    let mut config = Config::new(Listening::Bound(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))));
     config.processors = Some(vec![0, 1, 2, 3]);
     config.tls = Some(acceptor);
     let page = Page {
@@ -151,7 +151,7 @@ fn reactor(acceptor: Acceptor) -> Box<dyn Served> {
 /// processors 0-3, each with its own listener of one `SO_REUSEPORT` group
 /// and its own epoll instance, waiting for input alone on each
 /// connection, a TLS session a connection and the same answer -- and no
-/// bound, deadline, pool, wheel or count.
+/// bound, deadline, pool or count.
 struct Bare {
     address: SocketAddr,
     stop: Arc<AtomicBool>,
@@ -384,4 +384,141 @@ fn case_a_the_reactor_serves_within_three_percent_of_a_bare_epoll_loop() {
     let against = (reactor.2 / bare.2 - 1.0) * 100.0;
     println!("the reactor against the bare loop: {against:+.2} %");
     assert!(reactor.2 >= bare.2 * BAR, "{against:+.2} %");
+}
+
+/// How long the busy thread is kept from its loop: past every answer the
+/// other threads give.
+const BUSY: Duration = Duration::from_secs(3);
+
+/// The connections opened at once while one thread is busy.
+const BURST: usize = 256;
+
+/// The threads that wait on the socket given.
+const GIVEN_THREADS: usize = 4;
+
+/// Each connection echoed byte for byte; the first that thread 0 is told
+/// of keeps that thread from its loop for [`BUSY`]. Which thread took each
+/// connection is noted, and when the busy thread came back.
+#[derive(Default)]
+struct Busy {
+    kept: AtomicBool,
+    taken: std::sync::Mutex<Vec<usize>>,
+    back: std::sync::Mutex<Option<Instant>>,
+}
+
+/// One connection of [`Busy`]: its bytes sent back.
+struct Echo;
+
+/// The reactor's service of a [`Busy`] the test reads too.
+struct Busied(Arc<Busy>);
+
+impl Service for Busied {
+    type Handler = Echo;
+
+    fn connected(&self, thread: usize, _peer: &Peer) -> Echo {
+        let busy = &self.0;
+        if let Ok(mut taken) = busy.taken.lock() {
+            taken.push(thread);
+        }
+        if thread == 0 && !busy.kept.swap(true, Ordering::SeqCst) {
+            // Busy: the thread works, and its loop waits for nothing.
+            let from = Instant::now();
+            while from.elapsed() < BUSY {
+                std::hint::spin_loop();
+            }
+            if let Ok(mut back) = busy.back.lock() {
+                *back = Some(Instant::now());
+            }
+        }
+        Echo
+    }
+}
+
+impl Handler for Echo {
+    fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+        let came = io.input().to_vec();
+        io.consume(came.len());
+        if io.send(&came).is_err() {
+            return Verdict::Close;
+        }
+        Verdict::Keep
+    }
+}
+
+/// Verifies: REQ-SERVING-11. Technique: scenario, one thread of four kept
+/// busy as a burst of connections comes. Oracle: observation, against
+/// the coordinator's bar of 2026-12-29: no more than half of the
+/// connections wait behind the busy thread.
+///
+/// A socket given to the reactor is waited on by every thread
+/// exclusively (`EPOLLEXCLUSIVE`): the kernel wakes one waiting thread a
+/// connection. With one thread kept from its loop, the connections that
+/// come are taken by the others; those that wait until the busy thread
+/// is back are counted, with how the connections spread over the threads.
+#[test]
+#[ignore = "a measurement: run it with --ignored when the spread over a given socket's threads is measured again, with --nocapture in a release build (measurement 0525)"]
+fn a_given_socket_s_connections_pass_a_busy_thread_by() {
+    let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+    let mine = atomos_syscall::process::sched_getaffinity(thread).expect("the processors");
+    let listener =
+        std::net::TcpListener::bind(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))).expect("bound");
+    let address = listener.local_addr().expect("its address");
+    let mut config = Config::new(Listening::Given(OwnedFd::from(listener)));
+    // Every connection comes from the loopback: one source, not held to a
+    // share of its own.
+    config.bounds.per_source = std::num::NonZeroU32::MAX;
+    config.processors = Some((0..GIVEN_THREADS).map(|at| mine[at % mine.len()]).collect());
+    let busy = Arc::new(Busy::default());
+    let reactor = Reactor::start(config, Busied(Arc::clone(&busy))).expect("started");
+    // Thread 0 kept busy by the first connection it takes.
+    let mut tries = Vec::new();
+    while !busy.kept.load(Ordering::SeqCst) {
+        tries.push(TcpStream::connect(address).expect("connected"));
+        std::thread::yield_now();
+    }
+    let before = busy.taken.lock().map_or(0, |taken| taken.len());
+    let started = Instant::now();
+    let mut streams: Vec<Uninterrupted<TcpStream>> = (0..BURST)
+        .map(|_| {
+            let mut stream = TcpStream::connect(address).expect("connected");
+            stream.write_all(b"x").expect("written");
+            Uninterrupted::new(stream, Timeout::Answer.duration())
+        })
+        .collect();
+    let mut answered = Vec::with_capacity(BURST);
+    for stream in &mut streams {
+        let mut echo = [0; 1];
+        stream.read_exact(&mut echo).expect("echoed");
+        answered.push(Instant::now());
+    }
+    let back = busy
+        .back
+        .lock()
+        .ok()
+        .and_then(|back| *back)
+        .unwrap_or_else(Instant::now);
+    let waited = answered.iter().filter(|at| **at >= back).count();
+    let mut spread = [0_usize; GIVEN_THREADS];
+    if let Ok(taken) = busy.taken.lock() {
+        for thread in &taken[before..] {
+            spread[*thread] += 1;
+        }
+    }
+    let longest = answered
+        .iter()
+        .map(|at| at.duration_since(started))
+        .max()
+        .unwrap_or_default();
+    println!(
+        "a given socket, {GIVEN_THREADS} threads, thread 0 busy for {BUSY:?}: {BURST} connections, \
+         {waited} answered only once it was back; taken by thread {spread:?}; the last answered \
+         after {longest:?}"
+    );
+    drop(streams);
+    drop(tries);
+    reactor.stop().expect("stopped");
+    assert!(
+        waited * 2 <= BURST,
+        "{waited} of {BURST} waited behind the busy thread"
+    );
 }

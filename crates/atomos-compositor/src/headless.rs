@@ -15,16 +15,18 @@
 //! rasteriser (`LIBGL_ALWAYS_SOFTWARE=1`) it is llvmpipe, which every test
 //! machine has.
 //!
-//! Its vertical blanks fall on the [`Clock`] it is given: a session's on
-//! [`crate::time::Monotonic`], as a monitor's do, a test's on a clock the
-//! test moves, so that the blank a frame is shown at depends on what the
-//! session did and never on how long the machine took to do it. A frame
+//! Its vertical blanks fall on the clock it is given, a [`Now`]: a
+//! session's on [`atomos_monotonic::Monotonic`], as a monitor's do, a
+//! test's on a clock the test moves, so that the blank a frame is shown at
+//! depends on what the session did and never on how long the machine took
+//! to do it. A frame
 //! is shown at the first of them after its drawing ended, and never before
 //! the one its frame clock drew it for, as a monitor's frame is committed
 //! no earlier than that blank's refresh ([`crate::kms`], roadmap M22.358).
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Display, Error, Frame, Offscreen, Rect, Renderer, Size};
+use atomos_monotonic::Now;
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
@@ -32,7 +34,7 @@ use crate::frame_clock::extrapolate_next_interval_boundary;
 use crate::paint::View;
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen};
-use crate::time::Clock;
+use crate::time::microseconds;
 
 /// The headless output's name.
 pub const NAME: &str = "HEADLESS-1";
@@ -47,7 +49,7 @@ pub struct Headless {
     size: Size,
     scale: Scale,
     refresh_millihertz: u32,
-    clock: Box<dyn Clock>,
+    clock: Box<dyn Now>,
     epoch_us: i64,
     last_shown_us: i64,
     /// Whether it was turned off for want of input.
@@ -67,9 +69,9 @@ impl Headless {
         size: Size,
         scale: Scale,
         refresh_millihertz: u32,
-        clock: impl Clock + 'static,
+        clock: impl Now + 'static,
     ) -> Result<Self, session::Error> {
-        let epoch_us = clock.now_us()?;
+        let epoch_us = microseconds(clock.monotonic()?);
         let display = Display::surfaceless()?;
         let mut renderer = Renderer::new(&display)?;
         let target = renderer.offscreen(size)?;
@@ -116,7 +118,7 @@ impl Headless {
 impl Screen for Headless {
     /// The clock it was given.
     fn now_us(&self) -> Result<i64, atomos_syscall_process::Errno> {
-        self.clock.now_us()
+        self.clock.monotonic().map(microseconds)
     }
 
     /// One head, [`NAME`], of the size, scale and refresh rate chosen.
@@ -175,7 +177,7 @@ impl Screen for Headless {
             return Ok(Rendered::Unchanged);
         }
         self.renderer.finish()?;
-        let done_us = self.clock.now_us()?;
+        let done_us = microseconds(self.clock.monotonic()?);
         let shown = extrapolate_next_interval_boundary(
             self.epoch_us,
             done_us

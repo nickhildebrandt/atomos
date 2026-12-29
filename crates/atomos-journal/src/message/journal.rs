@@ -111,4 +111,31 @@ messages! {
         remedy: "Nothing.",
         finding: None,
     };
+
+    /// A thread of atomos-reactor severed connections for a failure of
+    /// theirs, at the first, second, fourth of a cause and on:
+    /// `atomos_reactor`.
+    CONNECTION_SEVERED = Message {
+        id: 0x071b_53b9_ffa6_7d95_4ec2_1f20_7a08_3236,
+        name: "connection-severed",
+        subject: "Connections were severed for a failure",
+        explanation: "A thread of the program's server ended connections because \
+                      a step of theirs failed: the kernel could not name their \
+                      peer, their TLS session could not be begun or its \
+                      handshake failed, reading or sending failed, \
+                      the thread's event loop could not watch them, their sending \
+                      could not be shut, or they hung up while they waited for \
+                      memory. The entry names the cause, the error the kernel or \
+                      TLS answered, and how many connections the thread severed \
+                      for it so far; a cause is said at its first, second, \
+                      fourth and eighth connection and on. Peers that go away \
+                      mid-request are common on any network and end here too.",
+        remedy: "A few are the network's and need nothing. Many of one cause \
+                 point at it: handshakes that fail for clients that offer no \
+                 protocol or cipher the server allows, reads and sends that fail \
+                 for a network that drops connections, connections that wait \
+                 for memory for a server whose buffers are too few for its \
+                 load. The server's counts by cause say which.",
+        finding: None,
+    };
 }

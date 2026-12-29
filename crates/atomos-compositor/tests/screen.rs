@@ -28,7 +28,7 @@ use atomos_compositor::session::{
     Drawing, Error, FLIP_OVERDUE_US, Flip, Head, Rendered, SWITCH_WAIT_US, Screen, Seat, Session,
 };
 use atomos_compositor::shell::HandedRole;
-use atomos_compositor::time::{Clock, now_us};
+use atomos_compositor::time::{microseconds, now_us};
 use atomos_display_scale::Scale;
 use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction};
 use atomos_graphics::{
@@ -45,6 +45,7 @@ use atomos_journal::message::compositor::{
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED, SOCKET_SHUT};
 use atomos_journal::{Priority, Said};
+use atomos_monotonic::Now;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::clients::connections::REFUSALS_SAID_EVERY;
 use atomos_wayland::quota;
@@ -326,7 +327,7 @@ fn holding_set(
             },
             Scale::ONE,
             60_000,
-            clock.clone(),
+            clock.moved(),
         )
         .expect("a headless screen"),
         clock: clock.clone(),
@@ -727,7 +728,7 @@ fn flipping_on_a_stepped_clock() -> (World<Flipping>, Window, Stepped) {
             },
             Scale::ONE,
             60_000,
-            clock.clone(),
+            clock.moved(),
         )
         .expect("a headless screen"),
         busy: false,
@@ -2701,19 +2702,20 @@ fn a_lock_s_first_frame_is_drawn_into_buffers_that_never_held_the_session() {
 }
 
 /// A stepped clock moves only on, and only when moved; its copies are the
-/// one clock a screen reads through [`Clock`].
+/// one clock a screen reads through [`Now`].
 #[test]
 fn a_stepped_clock_moves_only_on_and_only_when_moved() {
     let clock = Stepped::new();
-    let screen_s: Box<dyn Clock> = Box::new(clock.clone());
-    assert_eq!(screen_s.now_us(), Ok(START_US));
+    let screen_s: Box<dyn Now> = Box::new(clock.moved());
+    let screen_now = || screen_s.monotonic().map(microseconds);
+    assert_eq!(screen_now(), Ok(START_US));
     clock.advance(16_667);
-    assert_eq!(screen_s.now_us(), Ok(START_US + 16_667));
+    assert_eq!(screen_now(), Ok(START_US + 16_667));
     // Never back: an earlier time leaves it standing.
     clock.reach(START_US);
     assert_eq!(clock.now(), START_US + 16_667);
     clock.reach(START_US + 20_000);
-    assert_eq!(screen_s.now_us(), Ok(START_US + 20_000));
+    assert_eq!(screen_now(), Ok(START_US + 20_000));
 }
 
 #[test]

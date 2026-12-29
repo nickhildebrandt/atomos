@@ -135,7 +135,7 @@ mod tests {
     use std::cell::{Cell, RefCell};
     use std::time::Duration;
 
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::{DAEMON_PAUSE, PROBER_PAUSE, SETTLING, Standing, settle};
     use crate::answer::Answer;

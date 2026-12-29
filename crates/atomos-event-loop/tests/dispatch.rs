@@ -6,17 +6,18 @@
 
 mod common;
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::convert::Infallible;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::OwnedFd;
+use std::os::unix::net::UnixStream;
 use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_event_loop::{
-    Error, EventLoop, EventSource, Generic, LoopHandle, Poll, PostAction, Readiness, TimeoutAction,
-    Timer, Token, TokenFactory,
+    Error, EventLoop, EventSource, Generic, Interest, LoopHandle, Poll, PostAction, Readiness,
+    TimeoutAction, Timer, Token, TokenFactory,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -782,4 +783,205 @@ fn a_source_is_registered_again_from_outside_its_callback() {
     assert!(matches!(handle.update(token), Err(Error::Stale)));
     drop(event_loop);
     assert!(matches!(handle.update(token), Err(Error::Ended)));
+}
+
+/// What a [`Holding`] says before each wait: whether it holds events of
+/// its own, or that it cannot be asked (`None`) -- the test's switch.
+type Holds = Rc<Cell<Option<bool>>>;
+
+/// A descriptor that may hold events of its own, as a reader holds what it
+/// took in with something else: asked before each wait (`ASKED`), or never.
+struct Holding<const ASKED: bool> {
+    descriptor: Readable<OwnedFd>,
+    holds: Holds,
+}
+
+impl<const ASKED: bool> EventSource for Holding<ASKED> {
+    type Event = Readiness;
+    type Ret = io::Result<PostAction>;
+    type Error = io::Error;
+
+    const ASKED_BEFORE_SLEEP: bool = ASKED;
+
+    fn process_events<F>(
+        &mut self,
+        readiness: Readiness,
+        token: Token,
+        callback: F,
+    ) -> io::Result<PostAction>
+    where
+        F: FnMut(Readiness) -> io::Result<PostAction>,
+    {
+        self.descriptor.process_events(readiness, token, callback)
+    }
+
+    fn register(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        self.descriptor.register(poll, tokens)
+    }
+
+    fn reregister(&mut self, poll: &mut Poll, tokens: &mut TokenFactory) -> Result<(), Error> {
+        self.descriptor.reregister(poll, tokens)
+    }
+
+    fn unregister(&mut self, poll: &mut Poll) -> Result<(), Error> {
+        self.descriptor.unregister(poll)
+    }
+
+    fn before_sleep(&mut self) -> Result<bool, Error> {
+        self.holds.get().ok_or(Error::Busy)
+    }
+}
+
+/// What a [`Holding`]'s callback was handed, each time, and what it asks
+/// of the loop next.
+#[derive(Debug, Default)]
+struct Told {
+    handed: Vec<Readiness>,
+    then: Option<PostAction>,
+}
+
+/// A [`Holding`] over `descriptor`, waited for as `interest` says, in a
+/// loop that keeps what its callback is handed: the loop and the switch of
+/// what it holds.
+fn holding<const ASKED: bool>(descriptor: OwnedFd, interest: Interest) -> (EventLoop<Told>, Holds) {
+    let event_loop = EventLoop::new().expect("a loop");
+    let holds = Rc::new(Cell::new(Some(false)));
+    event_loop
+        .handle()
+        .insert_source(
+            Holding::<ASKED> {
+                descriptor: Readable::with_interest(descriptor, interest),
+                holds: Rc::clone(&holds),
+            },
+            |readiness, told: &mut Told| {
+                told.handed.push(readiness);
+                Ok(told.then.take().unwrap_or(PostAction::Continue))
+            },
+        )
+        .expect("inserted");
+    (event_loop, holds)
+}
+
+/// The test's patience as a timer of the loop, which marks its end in
+/// `told`: a dispatch without a bound that returns at it waited.
+fn patience(event_loop: &EventLoop<Told>) {
+    event_loop
+        .handle()
+        .insert_source(
+            Timer::from_duration(Timeout::Answer.duration()),
+            |_, told: &mut Told| {
+                told.handed.push(Readiness::EMPTY);
+                TimeoutAction::Drop
+            },
+        )
+        .expect("the patience's timer");
+}
+
+const READABLE: Readiness = Readiness {
+    readable: true,
+    writable: false,
+};
+
+/// Verifies: decision 0149, its amendment of 2026-12-29 (a source asked
+/// before each wait); REQ-BUS-155. Technique: state-transition -- holding
+/// nothing, holding while its descriptor is writable, holding while it is
+/// readable too, gone. Oracle: specification.
+#[test]
+fn a_source_that_holds_events_is_told_them_once_with_what_the_wait_found() {
+    let (here, mut there) = UnixStream::pair().expect("a pair");
+    let (mut event_loop, holds) = holding::<true>(here.into(), Interest::BOTH);
+    let mut told = Told::default();
+    // Holding nothing, and writable alone: told what the wait found.
+    look(&mut event_loop, &mut told);
+    assert_eq!(
+        told.handed,
+        [Readiness {
+            readable: false,
+            writable: true
+        }]
+    );
+    // Held: told readable, and writable as the wait found it -- once,
+    // though the wait brought its token too.
+    holds.set(Some(true));
+    told.handed.clear();
+    look(&mut event_loop, &mut told);
+    let both = Readiness {
+        readable: true,
+        writable: true,
+    };
+    assert_eq!(told.handed, [both], "what the source held was slept over");
+    there.write_all(b"x").expect("written");
+    told.handed.clear();
+    look(&mut event_loop, &mut told);
+    assert_eq!(told.handed, [both], "held and readable, told once");
+    // Gone from the loop by what it asked: asked no more, and the dispatch
+    // goes on.
+    told.then = Some(PostAction::Remove);
+    told.handed.clear();
+    look(&mut event_loop, &mut told);
+    look(&mut event_loop, &mut told);
+    assert_eq!(told.handed, [both]);
+    assert_eq!(
+        format!("{:?}", event_loop.handle()),
+        "LoopHandle { sources: 0, .. }"
+    );
+}
+
+/// Verifies: decision 0149, its amendment of 2026-12-29 (a source's
+/// descriptor quiet but its events held); REQ-BUS-155. Technique:
+/// state-transition. Oracle: specification.
+///
+/// "Without a wait" is told apart from a wait by no clock: the dispatch
+/// has no bound, and beside it the patience's timer, which a wait would
+/// end at.
+#[test]
+fn a_source_that_holds_events_while_its_descriptor_is_quiet_is_told_them_readable() {
+    let (reader, _writer) = pipe();
+    let (mut event_loop, holds) = holding::<true>(reader, Interest::READ);
+    holds.set(Some(true));
+    patience(&event_loop);
+    let mut told = Told::default();
+    event_loop.dispatch(None, &mut told).expect("a turn");
+    assert_eq!(
+        told.handed,
+        [READABLE],
+        "what the source held was slept over"
+    );
+}
+
+/// Verifies: decision 0149, its amendment of 2026-12-29 (only the sources
+/// that ask are asked, so that a loop pays for the few). Technique:
+/// partition, a source that does not ask holding all the same, and one
+/// that says nothing of it. Oracle: specification.
+#[test]
+fn a_source_that_does_not_ask_is_not_asked() {
+    let (reader, _writer) = pipe();
+    let (mut event_loop, holds) = holding::<false>(reader, Interest::READ);
+    holds.set(Some(true));
+    let mut told = Told::default();
+    look(&mut event_loop, &mut told);
+    assert_eq!(told.handed, []);
+    // A source that says nothing of holding holds nothing, were it asked.
+    let (reader, _writer) = pipe();
+    let mut quiet = Readable::new(reader);
+    assert!(matches!(quiet.before_sleep(), Ok(false)));
+}
+
+/// Verifies: decision 0149, its amendment of 2026-12-29 (what asking a
+/// source failed with ends the dispatch before its wait, and the loop).
+/// Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_source_that_cannot_be_asked_ends_the_dispatch_before_its_wait() {
+    let (reader, mut writer) = pipe();
+    writer.write_all(b"x").expect("written");
+    let (mut event_loop, holds) = holding::<true>(reader, Interest::READ);
+    holds.set(None);
+    let mut told = Told::default();
+    let asked = event_loop.dispatch(Some(Timeout::Answer.duration()), &mut told);
+    assert!(matches!(asked, Err(Error::Busy)), "{asked:?}");
+    assert_eq!(told.handed, [], "nothing dispatched");
+    assert!(matches!(
+        event_loop.dispatch(Some(Duration::ZERO), &mut told),
+        Err(Error::Ended)
+    ));
 }
