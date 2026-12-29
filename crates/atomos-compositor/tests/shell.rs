@@ -1193,7 +1193,7 @@ fn longest_app_id() -> String {
     (2..=atomos_wayland::shell::APP_ID_BYTES)
         .rev()
         .map(|bytes| format!("a.{}", "a".repeat(bytes - 2)))
-        .find(|id| id.parse::<atomos_peer::unit::AppId>().is_ok())
+        .find(|id| id.parse::<atomos_app_id::AppId>().is_ok())
         .expect("an app's ID")
 }
 

@@ -84,7 +84,8 @@ use std::os::unix::ffi::OsStrExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use atomos_peer::unit::{AppId, Principal};
+use atomos_app_id::AppId;
+use atomos_peer::unit::Principal;
 use atomos_syscall::fs::{
     Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, openat2,
     readlinkat, statat,
