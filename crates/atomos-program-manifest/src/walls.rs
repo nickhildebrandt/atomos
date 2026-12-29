@@ -5,6 +5,7 @@
 //! the baseline.
 
 use atomos_ip_address::Prefix;
+use atomos_unit_file::written::Line;
 
 use crate::addresses::Group;
 use crate::facts::SLOT_LINKS;
@@ -380,6 +381,75 @@ impl SystemCalls {
             Self::Mount => "@mount",
             Self::Privileged => "@privileged",
             Self::Resources => "@resources",
+        }
+    }
+}
+
+/// Where the code a program runs may come from: every file it maps to
+/// execute, its program, the libraries it loads and whatever it starts.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Executes {
+    /// From any path it may read, as the kernel and the file's mode allow:
+    /// atomos's own units, whose programs the image lays, and which do not
+    /// say yet where their code lies.
+    AnyPathItMayRead,
+    /// Native code from the image alone (the foreign-software report's
+    /// D-30): `/usr` and `/opt`, which the image lays and nothing on the
+    /// machine writes, and from no other path (`ExecPaths=`,
+    /// `NoExecPaths=/`, systemd.exec(5)) -- what a program a project brings
+    /// is held to, so that a binary of itself it fetched, a shared object
+    /// it unpacked or a native plugin it downloaded under `/var`, `/home`,
+    /// `/srv`, `/tmp`, `/run` or a pool is refused by the kernel as it is
+    /// executed or mapped to execute. What an interpreter the image lays
+    /// reads as data -- a script, a jar -- is outside it, as is code a
+    /// just-in-time compiler writes into anonymous memory.
+    TheImage,
+}
+
+impl Executes {
+    /// The trees the image lays a program's code in, which
+    /// [`Executes::TheImage`] runs code from and from nothing else.
+    pub const IMAGE: [&str; 2] = ["/usr", "/opt"];
+
+    /// What its unit says, a line each: nothing for
+    /// [`Executes::AnyPathItMayRead`].
+    #[must_use]
+    pub fn directives(self) -> Vec<Line> {
+        match self {
+            Self::AnyPathItMayRead => Vec::new(),
+            // The more specific path wins: `/` is mounted without exec, and
+            // the image's trees with it again -- each but `/usr` marked `-`,
+            // left out where the image lays none, as systemd would fail the
+            // unit's namespace over a path that is not there.
+            Self::TheImage => vec![
+                Line::directive(
+                    "ExecPaths",
+                    Self::IMAGE
+                        .iter()
+                        .map(|tree| {
+                            if *tree == "/usr" {
+                                (*tree).to_owned()
+                            } else {
+                                format!("-{tree}")
+                            }
+                        })
+                        .collect::<Vec<_>>()
+                        .join(" "),
+                ),
+                Line::directive("NoExecPaths", "/"),
+            ],
+        }
+    }
+
+    /// Whether `path`, absolute, lies in a tree code may come from.
+    #[must_use]
+    pub fn admits(self, path: &str) -> bool {
+        match self {
+            Self::AnyPathItMayRead => true,
+            Self::TheImage => Self::IMAGE.iter().any(|tree| {
+                path.strip_prefix(tree)
+                    .is_some_and(|rest| rest.starts_with('/'))
+            }),
         }
     }
 }

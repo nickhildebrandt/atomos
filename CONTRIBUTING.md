@@ -14445,11 +14445,23 @@ knowingly, and every build that does says so (§6a).
 | Plaintext logins — telnet, FTP and the like — as services atomos writes | No Secure Boot keys |
 | Plain NTP for the machine's own clock (Q-243), and unvalidated DNS without the explicit opt-out field | Persistent data without a pool |
 | TLS below 1.3 wherever atomos writes the TLS | |
-| A kiosk running as root | |
-| A service the configuration declares running as root | |
+| A kiosk running as root | A service of the project's own granted a capability, an address family or a tunnel's device beyond the baseline (`service-granted`) |
+| A service atomos writes running as root, but as a case §12b argues | A service of the project's own running as root, acknowledged (`service-as-root`) |
 | An unsigned package | |
 
-What is insecure or unsupported and on neither list is forbidden. **NTS is
+What is insecure or unsupported and on neither list is forbidden.
+
+**Amended 2026-12-29** (the owner's F2, 2026-12-22 22:23, "mach es";
+roadmap M3.242): a service someone brings into their project gets exactly
+the rights it needs, as atomos's own do, whoever wrote it. Each capability,
+address family or tunnel's device beyond the baseline is a held finding,
+acknowledged with its reason (`service-granted`); full root only where
+narrower rights provably do not do, as the critical held finding
+`service-as-root`, acknowledged with its reason -- a process of root's that
+reaches systemd's socket administers the machine, so it is full root, its
+capabilities still the ones it is granted and the rest of the baseline
+kept. This amends Q-220's row for a project's own services alone: atomos's
+own services run as root only as a case §12b argues, and a kiosk never. **NTS is
 always on** for the machine's own clock, and has no field (Q-243); **DNSSEC is
 on by default**, and only its explicit field turns it off.
 

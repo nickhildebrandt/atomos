@@ -296,6 +296,14 @@ keys:
     source: english
     not: [build_cache, store]
 
+  - word: capabilities
+    sense: The capabilities a service of the project's is granted beyond the baseline, each by the kernel's name, `CAP_NET_ADMIN`, each a held finding.
+    form: plural
+    shape: values
+    source: standard
+    reference: capabilities(7)
+    not: [privileges, permissions, rights]
+
   - word: capacity
     sense: The room a virtual machine's pool's partition offers on the disk the build makes, sparse until written, an extent and not a bound.
     form: singular
@@ -400,6 +408,14 @@ keys:
     source: english
     not: [issued, since, date]
 
+  - word: credentials
+    sense: The secrets a service is handed as it starts, each by the name its program reads it under and the vault's entry it is, into its own credentials directory.
+    form: plural
+    shape: entries
+    source: tool
+    reference: systemd.exec(5), credentials
+    not: [secrets, environment, tokens]
+
   - word: cryptographic_exceptions
     sense: The servers the project's machines ask, and the names they serve, each named alone and let in with what it allows below atomos's cryptography -- a key agreed without a post-quantum exchange, or TLS 1.2 -- every one acknowledged.
     form: plural
@@ -496,7 +512,7 @@ keys:
     not: [hash, checksum, fingerprint]
 
   - word: directory
-    sense: In a test, an absolute path on the machine that is to be a directory.
+    sense: In a test, an absolute path on the machine that is to be a directory; in a service's `state`, a directory its program makes there.
     form: singular
     shape: value
     source: english
@@ -653,6 +669,14 @@ keys:
     source: english
     not: [contractor, removable]
 
+  - word: families
+    sense: The address families a service of the project's opens beside its network's, each by the kernel's name, `AF_NETLINK`, each a held finding.
+    form: plural
+    shape: values
+    source: standard
+    reference: address_families(7)
+    not: [protocols, sockets]
+
   - word: feed
     sense: A threat feed, by the catalogue's word, `feodo`, `urlhaus`, `threatfox` or `drop`; a threat entry writes it or a `collection`.
     form: singular
@@ -661,7 +685,7 @@ keys:
     not: [list, blocklist, source]
 
   - word: file
-    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, or in a test an absolute path on the machine that is to be a file.
+    sense: A file by its path, a variable's value read and trimmed from the build machine, a machine's configuration file beside the project's, in a test an absolute path on the machine that is to be a file, or in a service's `state` a file its program makes there.
     form: singular
     shape: value
     variations: [test_kind]
@@ -1577,6 +1601,13 @@ keys:
     source: english
     not: [zones, areas, locations]
 
+  - word: root
+    sense: Whether a service of the project's runs as root, written only as `true` -- the critical held finding `service-as-root`.
+    form: singular
+    shape: value
+    source: english
+    not: [privileged, superuser, admin]
+
   - word: rotated
     sense: The recovery keys the current one replaced, oldest first, each with the day it was replaced, how many uses it had signed and the signature that links it to its successor.
     form: participle
@@ -1602,11 +1633,11 @@ keys:
     not: [rules, policies]
 
   - word: secret
-    sense: A workload's variable's source that gives it the value of a secret of the project's vault itself -- the held finding `secret-in-environment`.
+    sense: The vault's entry, `vault:<entry>`, whose value is given: a credential a service is handed, or a workload's variable's value itself -- the held finding `secret-in-environment`.
     form: singular
     shape: value
     source: english
-    not: [value_from, secret_value]
+    not: [value_from, secret_value, password, token, key, value]
 
   - word: secret_changes
     sense: The brake's limits on secrets changed, as counts per hour or per day (`[2/h, 10/d]`), for one administrator or, under `project`, for every administrator together.
@@ -1787,6 +1818,13 @@ keys:
     source: standard
     reference: IEEE 802.11
     not: [network_name, essid]
+
+  - word: state
+    sense: The paths a service's program makes at its first start outside its state directory, each a `file` or a `directory`, kept in the state directory through a link the image lays.
+    form: mass
+    shape: entries
+    source: english
+    not: [data, persistent, keep]
 
   - word: status
     sense: In a test, the HTTP status code a page is asked to be answered with, 200 unless written.
@@ -2518,11 +2556,23 @@ values:
     not: [json, structured]
 
 catalogues:
+  - catalogue: address families
+    sense: The address families a service of the project's may open beside its network's, each by the Linux kernel's name, `AF_NETLINK`, `AF_PACKET`, `AF_PPPOX`, `AF_BLUETOOTH` or `AF_ALG`.
+    keys: [families]
+    source: standard
+    reference: address_families(7), the Linux kernel's linux/socket.h
+
   - catalogue: bonding modes
     sense: How a bond's adapters share the traffic, each mode spelt as the Linux kernel's bonding driver spells it, but for `lacp`, the protocol of IEEE 802.1AX.
     keys: [mode]
     source: tool
     reference: the Linux kernel's bonding driver (Documentation/networking/bonding.rst)
+
+  - catalogue: capabilities
+    sense: The capabilities a service of the project's may be granted, each by the Linux kernel's name, `CAP_NET_ADMIN`, the program manifest's closed list but the one that binds a port below 1024 and the pair that changes users.
+    keys: [capabilities]
+    source: standard
+    reference: capabilities(7)
 
   - catalogue: countries
     sense: A country, by its two-letter code.
