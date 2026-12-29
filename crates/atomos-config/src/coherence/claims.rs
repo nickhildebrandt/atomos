@@ -39,7 +39,9 @@ use std::cmp::Ordering;
 use atomos_composition::{Claim, Claimed, Finding, Liveness, Outcome, Party, judge};
 use atomos_objects::{Core, NormalPath, Object};
 
-use crate::error::{Error, Invalid};
+use crate::conflicts::{Conflict, RecordedClaim, Side};
+use crate::error::{Anchor, Contradiction, Error, Invalid};
+use crate::expectations::Origin;
 use crate::openings::{Of, Opening};
 use crate::schema::firewall::Port;
 use crate::schema::mounts::Mount;
@@ -123,10 +125,96 @@ impl PartialEq for Holder<'_> {
 
 impl Eq for Holder<'_> {}
 
+impl Holder<'_> {
+    /// It as a side of a conflict of party `party` claiming `object` (decision
+    /// 0276 point 6): its holder as a person reads it and the field and line
+    /// that make it, where a line of the file does -- an opening of atomos's
+    /// by what it is for, the one of its program that answers on `object`,
+    /// and the line that asks atomos to run it ([`super::services::whose`])
+    /// -- the why-path's step in the file.
+    pub(crate) fn side(
+        &self,
+        config: &Config,
+        openings: &[Opening],
+        (party, object): (Party, Option<&Object>),
+    ) -> Side {
+        let at = |value: &atomos_yaml::Spanned<String>, field: &str| {
+            Some(Origin::declared(field, value.defined.line()))
+        };
+        let (holder, origin) = match self {
+            Self::Copy(_, copy) => (
+                format!("the copy to {}", copy.to.value),
+                at(&copy.to, "files.to"),
+            ),
+            Self::Generated(field) => (
+                if party == Party::Atomos {
+                    format!("atomos's {field}")
+                } else {
+                    format!("what `{field}` generates")
+                },
+                generated(config)
+                    .into_iter()
+                    .find(|written| written.field == *field)
+                    .and_then(|written| written.line)
+                    .map(|line| Origin::declared(field, line)),
+            ),
+            Self::Mounted(Cover::Identity(_, mount)) => (
+                format!("the mount at {}", mount.path.value),
+                at(&mount.path, "mounts.path"),
+            ),
+            Self::Mounted(Cover::Dataset(_, pool, dataset)) => (
+                format!(
+                    "the dataset {} of pool {}",
+                    dataset.name.value, pool.name.value
+                ),
+                at(&dataset.path, crate::schema::storage::DATASET_PATH),
+            ),
+            Self::Mounted(Cover::Kernel(root)) => (
+                format!("the kernel's {root}, mounted fresh at every boot"),
+                None,
+            ),
+            Self::Service(_, service) => (
+                format!("the service {}", service.name.value),
+                at(&service.name, "services.name"),
+            ),
+            Self::Access(_, access) => (
+                format!("the WireGuard access of {}", access.network.value),
+                at(&access.network, "wireguard.network"),
+            ),
+            // Every opening holder is one of `openings`' programs, and its
+            // claim one of that program's openings' sockets.
+            Self::Opening(of) => openings
+                .iter()
+                .filter(|opening| program(opening.of()) == *of)
+                .find(|opening| object.is_none_or(|object| answers_on(opening, object)))
+                .map_or_default(|opening| {
+                    (
+                        opening.because().to_owned(),
+                        super::services::whose(config, opening).map(|anchor| Origin {
+                            field: anchor.field,
+                            line: Some(anchor.location.line),
+                            column: Some(anchor.location.column),
+                            in_project: anchor.file.is_some(),
+                        }),
+                    )
+                }),
+        };
+        Side {
+            party,
+            holder,
+            // A value the file does not write -- a default, written at no
+            // line -- has no step in the file.
+            origin: origin.filter(|origin| origin.line != Some(0)),
+        }
+    }
+}
+
 /// The file's claims judged: what the queries read.
 pub(super) struct Judged<'a> {
     /// Every opening of the machine's firewall.
     pub(super) openings: Vec<Opening>,
+    /// Every claim judged.
+    pub(super) claims: Vec<Claimed<Holder<'a>>>,
     /// The judgement's findings.
     pub(super) findings: Vec<Finding<Holder<'a>>>,
 }
@@ -151,6 +239,38 @@ impl<'a> Judged<'a> {
                 }
             })
     }
+
+    /// `finding` as the one [`Conflict`] every command says it by, its
+    /// holders said as their sides ([`Holder::side`]).
+    pub(super) fn conflict(&self, config: &Config, finding: &Finding<Holder<'a>>) -> Conflict {
+        Conflict::of(finding, |holder, party, object| {
+            holder.side(config, &self.openings, (party, object))
+        })
+    }
+}
+
+/// The refusal of `conflict` by a check of `validate`: one text and one
+/// why-path whichever command says it -- its problem the conflict's
+/// ([`Conflict::problem`]), its help the check's `remedy` for its cause and
+/// then the conflict's ways out ([`Conflict::ways_out`]) -- at the lines
+/// the check points at.
+pub(super) fn refused(
+    path: &str,
+    conflict: &Conflict,
+    primary: Anchor,
+    related: Vec<Anchor>,
+    remedy: &str,
+) -> Error {
+    Contradiction {
+        path: path.to_owned(),
+        problem: conflict.problem(),
+        primary,
+        related,
+        remedy: conflict
+            .ways_out()
+            .map_or_else(|| remedy.to_owned(), |ways| format!("{remedy} -- {ways}")),
+    }
+    .at()
 }
 
 /// The filesystems the kernel mounts fresh at every boot, over whatever
@@ -253,7 +373,40 @@ pub(super) fn judged<'a>(path: &str, config: &'a Config) -> Result<Judged<'a>, E
     let mut claims = paths(path, config)?;
     claims.extend(ports(config, &openings));
     let findings = judge(&claims, &Core::atomos());
-    Ok(Judged { openings, findings })
+    Ok(Judged {
+        openings,
+        claims,
+        findings,
+    })
+}
+
+/// The file's claims and every conflict among them, judged once: each
+/// claim as the build's record keeps it, and each finding with its holders
+/// said as their sides ([`Holder::side`]) -- none of either where a path
+/// of the file names no object, which `validate` refuses on its own.
+pub(crate) fn conflicts(config: &Config) -> (Vec<RecordedClaim>, Vec<Conflict>) {
+    judged("", config).map_or_default(|judged| {
+        let side = |holder: &Holder<'_>, party, object: Option<&Object>| {
+            holder.side(config, &judged.openings, (party, object))
+        };
+        let claims = judged
+            .claims
+            .iter()
+            .map(|claimed| RecordedClaim {
+                holder: side(&claimed.holder, claimed.party, Some(claimed.claim.object())).said(),
+                party: claimed.party.word(),
+                object: claimed.claim.object().to_string(),
+                exclusive: matches!(claimed.claim, Claim::Exclusive(_)),
+                liveness: claimed.liveness.word(),
+            })
+            .collect();
+        let conflicts = judged
+            .findings
+            .iter()
+            .map(|finding| Conflict::of(finding, side))
+            .collect();
+        (claims, conflicts)
+    })
 }
 
 /// The object a path of the file names: the path, or everything at and
@@ -352,6 +505,18 @@ fn paths<'a>(path: &str, config: &'a Config) -> Result<Vec<Claimed<Holder<'a>>>,
         );
     }
     Ok(claims)
+}
+
+/// Whether `opening` is the one whose port is `object`: its socket, bound
+/// on every address of both families, as its program's claim names it
+/// ([`ports`]).
+fn answers_on(opening: &Opening, object: &Object) -> bool {
+    Port {
+        protocol: opening.protocol(),
+        number: opening.port(),
+    }
+    .socket()
+    .is_some_and(|socket| *object == Object::Listen(socket))
 }
 
 /// The claims on ports: each service's, each access's, and each of
