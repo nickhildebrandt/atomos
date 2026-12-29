@@ -6,7 +6,7 @@
 //! hands to this program, built in the product's own debug profile beside
 //! the crates it links, so that the CI's driver links none of them.
 //!
-//! Nine tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Ten tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
@@ -19,10 +19,13 @@
 //! release of the BSI's and the compliance data set's rows checked against
 //! it (roadmap M14.30); every file of the repository generated from the
 //! tree, written again or compared with what its generator writes
-//! (`ci/generated.tsv`, STD-STRUCT-15); and a release of Rust's verified by
+//! (`ci/generated.tsv`, STD-STRUCT-15); a release of Rust's verified by
 //! its signed manifest, for the CI's toolchain snapshot, whose scheduled job
-//! runs a copy of this program outside any checkout (roadmap M0.279): that
-//! task alone reads no target directory.
+//! runs a copy of this program outside any checkout (roadmap M0.279); and
+//! the template engine's work on three templates pinned in this program,
+//! which the bench runs itself, in the release's own build of this
+//! program, and counts (`engine`; roadmap M0.166, measurement 0517).
+//! Those two read no target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -36,6 +39,7 @@
 
 mod compliance;
 mod desktop;
+mod engine;
 mod generated;
 mod manual;
 mod oracles;
@@ -81,6 +85,29 @@ enum Task {
         /// What to do with one.
         #[command(subcommand)]
         what: RustTask,
+    },
+    /// The template engine's work on three templates pinned in this
+    /// program, for the bench to count (`cargo xtask bench --count-engine`):
+    /// reads no target directory, no modules and no file.
+    Engine {
+        /// What to do with it.
+        #[command(subcommand)]
+        what: EngineTask,
+    },
+}
+
+/// What can be done with the template engine's pinned templates.
+#[derive(Debug, Subcommand)]
+enum EngineTask {
+    /// Compile and render one of them, from its text, a number of times,
+    /// as its caller does: say the bytes the last rendering made.
+    Render {
+        /// Which template.
+        #[arg(long, value_enum)]
+        template: engine::Template,
+        /// How many times.
+        #[arg(long)]
+        times: u32,
     },
 }
 
@@ -376,6 +403,9 @@ enum Error {
     /// A release of Rust's.
     #[error(transparent)]
     Rust(#[from] rust::Error),
+    /// The template engine's pinned templates'.
+    #[error(transparent)]
+    Engine(#[from] engine::Error),
 }
 
 /// The sysroot's, boxed: it carries a whole facility's refusal.
@@ -431,6 +461,18 @@ fn main() -> ExitCode {
             return said(
                 rust::verify(manifest, signature, std::time::SystemTime::now())
                     .map(|release| atomos_output::answer(&format!("{release}\n"))),
+                &output,
+            );
+        }
+        Task::Engine {
+            what: EngineTask::Render { template, times },
+        } => {
+            return said(
+                engine::rendered(*template, *times).map(|made| {
+                    atomos_output::answer(&format!(
+                        "{times} rendering(s), {made} bytes the last\n"
+                    ));
+                }),
                 &output,
             );
         }

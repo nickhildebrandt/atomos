@@ -14,7 +14,6 @@ use std::fmt;
 
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind, defect};
-use crate::macros::ok;
 use crate::value::Value;
 use crate::vm::loop_object::LoopState;
 
@@ -103,7 +102,7 @@ impl<'env> Frame<'env> {
 
     /// Creates a new frame with the given context and validates the value is not invalid
     pub(crate) fn new_checked(root: Value) -> Result<Frame<'env>, Error> {
-        Ok(Frame::new(ok!(root.validate())))
+        Ok(Frame::new(root.validate()?))
     }
 }
 
@@ -140,7 +139,7 @@ impl Stack {
 
     /// Pops the count an unpacking pushed above what it unpacked.
     pub(crate) fn pop_count(&mut self) -> Result<usize, Error> {
-        ok!(self.pop())
+        self.pop()?
             .as_usize()
             .ok_or_else(|| defect("what unpacks values pushes how many it unpacked"))
     }
@@ -155,14 +154,14 @@ impl Stack {
 
     /// Pops the top `n` values, in the order they were pushed.
     pub(crate) fn take_top(&mut self, n: usize) -> Result<Vec<Value>, Error> {
-        let start = ok!(self.top(n));
+        let start = self.top(n)?;
         Ok(self.values.split_off(start))
     }
 
     /// Turns the top `n` values round, so that what was pushed first is
     /// popped first.
     pub(crate) fn reverse_top(&mut self, n: usize) -> Result<(), Error> {
-        let start = ok!(self.top(n));
+        let start = self.top(n)?;
         self.values[start..].reverse();
         Ok(())
     }
@@ -172,15 +171,15 @@ impl Stack {
     pub(crate) fn get_call_args(&mut self, n: Option<u16>) -> Result<&[Value], Error> {
         let n = match n {
             Some(n) => usize::from(n),
-            None => ok!(self.pop_count()),
+            None => self.pop_count()?,
         };
-        let start = ok!(self.top(n));
+        let start = self.top(n)?;
         Ok(&self.values[start..])
     }
 
     /// Drops the top `n` values: a call's arguments, once it was made.
     pub(crate) fn drop_top(&mut self, n: usize) -> Result<(), Error> {
-        let start = ok!(self.top(n));
+        let start = self.top(n)?;
         self.values.truncate(start);
         Ok(())
     }
@@ -280,7 +279,7 @@ impl<'env> Context<'env> {
 
     /// Pushes a new layer.
     pub(crate) fn push_frame(&mut self, layer: Frame<'env>) -> Result<(), Error> {
-        ok!(self.check_depth());
+        self.check_depth()?;
         self.frames.push(layer);
         Ok(())
     }
@@ -294,7 +293,7 @@ impl<'env> Context<'env> {
 
     /// Pops the innermost frame, a loop's, and returns its loop.
     pub(crate) fn pop_loop_frame(&mut self) -> Result<LoopState, Error> {
-        ok!(self.pop_frame())
+        self.pop_frame()?
             .current_loop
             .ok_or_else(|| defect("a loop's frame is popped by the loop that pushed it"))
     }

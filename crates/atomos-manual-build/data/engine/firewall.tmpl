@@ -1,0 +1,59 @@
+flush ruleset
+
+table inet atomos {
+{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}
+	chain early {
+		# What is dropped before the connection tracker looks at it, so that a
+		# flood of it costs no entry in its table and no lookup: sources no
+		# packet has, TCP flags no stack sends, and a source this machine would
+		# not answer through the interface it came in on.
+		type filter hook prerouting priority raw; policy accept;
+{{ early }}	}
+{{ early_output }}{{ ways_out }}
+	chain input {
+		type filter hook input priority filter; policy drop;
+{{ screened }}{{ guards }}
+		# A reply to something this machine asked for. nftables has to be
+		# told this; systems that do it invisibly are systems where nobody
+		# knows it is happening.
+		ct state established,related accept
+
+		# A packet that belongs to no conversation and says it does.
+		ct state invalid drop
+
+		# The machine talking to itself, which is most of what a service does
+		# -- and the handshake the SYN proxy has checked, handed on to the
+		# service as the machine's own. The loopback's addresses from anywhere
+		# else were dropped before (early).
+		iif lo accept
+
+		# A packet for an address this machine does not have on the interface
+		# it came in on. Linux answers for all its addresses on every
+		# interface, so without this a guest could reach the resolver on the
+		# private network's address through the guests' interface -- past every
+		# opening below, which is written by interface. Broadcast stays, because
+		# that is how a client without an address asks for one.
+{{ arrival }}{{ browse_answers }}
+		# Nothing else. No ICMP from outside but an echo on a network this
+		# machine serves, and what an existing conversation needs is already
+		# covered above.
+{{ openings }}	}
+
+	chain forward {
+		type filter hook forward priority filter; policy drop;
+{{ limits }}
+		ct state established,related accept
+		ct state invalid drop
+{{ blocked }}
+{{ ceilings }}
+		# Between networks, nothing -- until a route in the configuration
+		# says otherwise, and then only that route.
+{{ forwarding }}	}
+
+	chain output {
+		# Outbound is allowed. What this machine says is its own business;
+		# what reaches it is not.
+		type filter hook output priority filter; policy accept;
+{{ browse_asked }}{{ walled }}	}
+{{ translation }}}
+{{ floor }}{{ pods }}
