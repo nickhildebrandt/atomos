@@ -202,7 +202,7 @@ pub enum Error {
     /// A step reads something nobody gathered.
     ///
     /// Only possible if the plan was derived from a different set of sources
-    /// than the one [`gather`] saw — and keying the step as if it read nothing
+    /// than the one [`Answers::gather`] saw — and keying the step as if it read nothing
     /// is exactly the defect auxiliary inputs exist to prevent, so it is said
     /// rather than papered over.
     #[error(
@@ -215,6 +215,38 @@ pub enum Error {
         /// What it says it reads.
         name: String,
     },
+
+    /// Answers of one registry derived with another: a module of the
+    /// registry the plan is derived with that was never asked, or one that
+    /// was asked and that registry does not have.
+    ///
+    /// Only possible where a caller hands [`Answers::derive`] a registry other
+    /// than the one [`Answers::of`] asked -- and a module whose steps are taken
+    /// as none because nobody asked it is a plan that leaves its work out
+    /// unsaid, so it is said rather than papered over.
+    #[error(
+        "planning: the modules asked for their steps and the registry the plan is derived with \
+         part at {module}. The plan and the answers it was derived from are of two registries"
+    )]
+    Unasked {
+        /// The first module the two part at.
+        module: ModuleId,
+    },
+
+    /// Answers planned against one generated material derived with
+    /// auxiliary inputs holding another.
+    ///
+    /// Only possible where a caller hands [`Answers::derive`] auxiliary
+    /// inputs other than the ones [`Answers::gather`] made of them -- and a
+    /// step keyed as if it were planned against material it was not planned
+    /// against is two builds of two keys served one step, the cache defect
+    /// generated material reaches the keys to prevent (decision 0013), so it
+    /// is said rather than papered over.
+    #[error(
+        "planning: the modules were asked for their steps against other generated material than \
+         the plan is derived with. The plan and the answers it was derived from are of two builds"
+    )]
+    Ungenerated,
 }
 
 /// Everything a plan needs that the configuration does not contain.
@@ -224,7 +256,7 @@ pub enum Error {
 /// what steps read, and the public halves of what this build generated
 /// ([`crate::material`]).
 ///
-/// Gathered by the caller with [`gather`], because reading files is the
+/// Gathered by the caller with [`Answers::gather`], because reading files is the
 /// caller's business and not the planner's: [`derive()`] takes this and touches
 /// no filesystem, so the same configuration and the same auxiliary inputs
 /// produce the same plan anywhere (§13).
@@ -294,6 +326,20 @@ impl Auxiliary {
     }
 }
 
+/// A step of [`Answers`] on its way into the plan: its module,
+/// what was worked out of the module, and its place among the module's
+/// steps.
+struct Candidate<'r> {
+    /// The module whose step it is.
+    module: &'r dyn Module,
+    /// What was worked out of the module.
+    derived: Derived,
+    /// Its place among the module's steps.
+    index: usize,
+    /// The step, pinned to the files its downloads are pinned to.
+    step: Step,
+}
+
 /// Circles of steps, as a message says them: each circle's waits in turn,
 /// the circles one after another.
 fn waiting(circles: &[Vec<(String, String, String)>]) -> String {
@@ -318,44 +364,93 @@ pub(crate) fn declared_as(declared: Option<&Declared>) -> String {
     declared.map_or_else(String::new, |declared| format!(", declared as {declared}"))
 }
 
-/// Read everything the plan's steps say they read, and digest it.
-///
-/// Asks every module what it would do — which is pure — collects the
-/// [`Need`]s those steps declare, and reads each one **once**, however many
-/// steps name it.
-///
-/// # Errors
-///
-/// [`Error::Unreadable`], naming the path as the configuration wrote it. The
-/// check step resolves every path a configuration names, so a failure here is
-/// almost always a file that moved since.
-pub fn gather(
-    config: &Config,
-    registry: &Registry,
-    sources: &Sources,
-    generated: &Generated,
-) -> Result<Auxiliary, Error> {
-    // Each need with where the first step that names it was asked for, so
-    // that a file that cannot be read is pointed at in the configuration.
-    let mut wanted: BTreeMap<Need, Option<Declared>> = BTreeMap::new();
-    for module in registry.ordered() {
-        for step in legacy_steps(module, config, generated)? {
-            for need in step.needs {
-                wanted.entry(need).or_insert_with(|| step.declared.clone());
-            }
+/// What every module of a registry answers one configuration, planned
+/// against one generated material: its steps, each module asked once
+/// ([`Answers::of`]). Everything planned of the configuration is read from
+/// these answers -- its modules ([`Answers::modules`]), what its steps read
+/// ([`Answers::gather`]), its plan ([`Answers::derive`]), and the plan again
+/// once its downloads are pinned -- and no module is asked a second time:
+/// asking is pure, so a second asking says what the first said, and asking
+/// the firewall proves its ruleset, the most of what planning a machine
+/// costs.
+#[derive(Debug, Clone)]
+pub struct Answers {
+    /// What the modules were planned against.
+    generated: Generated,
+    /// Each module of the registry, in its order, with the steps it plans:
+    /// none for a module that plans none.
+    answers: Vec<(ModuleId, Vec<Step>)>,
+}
+
+impl Answers {
+    /// Ask every module of `registry` for its steps for `config`, planned
+    /// against `generated`, in the registry's order: once.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Module`], the first module in the registry's order that
+    /// refuses the configuration.
+    pub fn of(config: &Config, registry: &Registry, generated: &Generated) -> Result<Self, Error> {
+        let mut answers = Vec::with_capacity(registry.len());
+        for module in registry.ordered() {
+            answers.push((module.id(), legacy_steps(module, config, generated)?));
         }
+        tracing::debug!(
+            "asked {} module(s) for their steps for {}",
+            answers.len(),
+            config.name.value
+        );
+        Ok(Self {
+            generated: generated.clone(),
+            answers,
+        })
     }
 
-    let mut out = Auxiliary::generating(generated.clone());
-    for (need, declared) in wanted {
-        let digest = fingerprint(sources, &need).map_err(|source| Error::Unreadable {
-            name: need.name.clone(),
-            declared,
-            source: Box::new(source),
-        })?;
-        out.insert(need, digest);
+    /// The configuration's modules (Q-464): every module that plans a step
+    /// of it, and every module those need on their machine, each pulled one
+    /// with the chain of needs that brought it ([`Registry::instances`], the
+    /// one computation of them) -- the modules of the steps [`Self::derive`]
+    /// plans.
+    #[must_use]
+    pub fn modules(&self, registry: &Registry) -> Instances {
+        let planning: std::collections::BTreeSet<ModuleId> = self
+            .answers
+            .iter()
+            .filter(|(_, steps)| !steps.is_empty())
+            .map(|(id, _)| *id)
+            .collect();
+        registry.instances(|id| planning.contains(&id))
     }
-    Ok(out)
+
+    /// Read everything the steps say they read, and digest it: each
+    /// [`Need`] the steps declare read **once**, however many steps name it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unreadable`], naming the path as the configuration wrote it.
+    /// The check step resolves every path a configuration names, so a
+    /// failure here is almost always a file that moved since.
+    pub fn gather(&self, sources: &Sources) -> Result<Auxiliary, Error> {
+        // Each need with where the first step that names it was asked for, so
+        // that a file that cannot be read is pointed at in the configuration.
+        let mut wanted: BTreeMap<&Need, Option<&Declared>> = BTreeMap::new();
+        for step in self.answers.iter().flat_map(|(_, steps)| steps) {
+            for need in &step.needs {
+                wanted.entry(need).or_insert(step.declared.as_ref());
+            }
+        }
+
+        let mut out = Auxiliary::generating(self.generated.clone());
+        for (need, declared) in wanted {
+            let digest = fingerprint(sources, need).map_err(|source| Error::Unreadable {
+                name: need.name.clone(),
+                declared: declared.cloned(),
+                source: Box::new(source),
+            })?;
+            out.insert(need.clone(), digest);
+        }
+        Ok(out)
+    }
 }
 
 /// A digest of what a need refers to: the content digest of the tree it
@@ -444,150 +539,181 @@ fn roomed(module: &dyn atomos_modulekit::module::Module, step: &Step) -> Result<
     Ok(())
 }
 
-/// Work out everything the build will do.
-///
-/// Every module is asked for its steps, and the order they run in is worked
-/// out from what each reads and writes (decision 0022); the key of each is
-/// then chained onto the one before it, in that order.
+/// Work out everything the build of `config` will do: every module asked
+/// for its steps ([`Answers::of`]), planned against what `aux` holds as
+/// generated, and the plan derived of the answers ([`Answers::derive`]) --
+/// asking anew each time it is called. A caller that needs more of the
+/// answers than one plan -- what the steps read, the modules, the plan
+/// again with its downloads pinned -- asks once and reads each of
+/// [`Answers`].
 ///
 /// # Errors
 ///
 /// [`Error`], naming the module involved.
 pub fn derive(config: &Config, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
-    let mut candidates: Vec<(&dyn atomos_modulekit::module::Module, Derived, usize, Step)> =
-        Vec::new();
-    let mut seen: BTreeMap<ModuleId, Vec<Vec<u8>>> = BTreeMap::new();
-    // In the registry's order, which it was refused without: every `after`
-    // list names a module that is there, and the lists go round nowhere.
-    // Each download's name with what wants it first: one name is one file.
-    let mut downloads: BTreeMap<&'static str, (Wanted, ModuleId)> = BTreeMap::new();
-    for (module, derived) in registry.derived() {
-        for (index, mut step) in legacy_steps(module, config, aux.generated())?
-            .into_iter()
-            .enumerate()
-        {
-            roomed(module, &step)?;
-            wanted_once(&mut downloads, module.id(), &step)?;
-            for (name, pin) in &aux.pins {
-                step.pin(name, pin);
-            }
-            let canonical = step.canonical();
-            let previous = seen.entry(module.id()).or_default();
-            if previous.contains(&canonical) {
-                return Err(Error::Duplicate {
-                    module: module.id(),
-                    summary: step.summary.clone(),
-                    declared: step.declared.clone(),
-                });
-            }
-            previous.push(canonical);
-            candidates.push((module, derived, index, step));
+    Answers::of(config, registry, aux.generated())?.derive(registry, aux)
+}
+
+impl Answers {
+    /// Work out everything the build will do, of these answers.
+    ///
+    /// The order the steps run in is worked out from what each reads and
+    /// writes (decision 0022); the key of each is then chained onto the one
+    /// before it, in that order, with what `aux` gathered of what it reads
+    /// and the files its downloads are pinned to.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`], naming the module involved; [`Error::Unasked`] for a
+    /// registry other than the one asked, and [`Error::Ungenerated`] for
+    /// auxiliary inputs holding other generated material than the answers
+    /// were planned against.
+    pub fn derive(&self, registry: &Registry, aux: &Auxiliary) -> Result<Plan, Error> {
+        if aux.generated() != &self.generated {
+            return Err(Error::Ungenerated);
         }
-    }
-
-    let nodes: Vec<Node<'_>> = candidates
-        .iter()
-        .map(|(module, _, index, step)| Node {
-            module: module.id(),
-            index: *index,
-            summary: &step.summary,
-            reads: step.read_set(),
-            writes: step.write_set(),
-            takes_over: &step.takes_over,
-            declared: step.declared.is_some(),
-        })
-        .collect();
-    let after = |module: ModuleId| registry.before(module);
-    let order =
-        crate::order::order(&nodes, &after).map_err(|contradiction| Error::Contradiction {
-            circles: contradiction
-                .circles
-                .into_iter()
-                .map(|circle| {
-                    circle
-                        .into_iter()
-                        .map(|(step, earlier, because)| (step, earlier, because.to_string()))
-                        .collect()
-                })
-                .collect(),
-        })?;
-
-    let mut steps = Vec::with_capacity(order.len());
-    let mut key = Key::root();
-    for position in order {
-        let (module, derived, _, step) = &candidates[position];
-        // What a step reads is part of what it is, so a step whose sources
-        // were never gathered cannot be keyed -- and a step keyed as if it
-        // read nothing is the cache defect this exists to prevent.
-        let mut inputs = Vec::with_capacity(step.needs.len());
-        for need in &step.needs {
-            let Some(digest) = aux.digest(need) else {
-                return Err(Error::Ungathered {
+        let candidates = self.candidates(registry, aux)?;
+        let nodes: Vec<Node<'_>> = candidates
+            .iter()
+            .map(
+                |Candidate {
+                     module,
+                     index,
+                     step,
+                     ..
+                 }| Node {
                     module: module.id(),
+                    index: *index,
+                    summary: &step.summary,
+                    reads: step.read_set(),
+                    writes: step.write_set(),
+                    takes_over: &step.takes_over,
+                    declared: step.declared.is_some(),
+                },
+            )
+            .collect();
+        let after = |module: ModuleId| registry.before(module);
+        let order =
+            crate::order::order(&nodes, &after).map_err(|contradiction| Error::Contradiction {
+                circles: contradiction
+                    .circles
+                    .into_iter()
+                    .map(|circle| {
+                        circle
+                            .into_iter()
+                            .map(|(step, earlier, because)| (step, earlier, because.to_string()))
+                            .collect()
+                    })
+                    .collect(),
+            })?;
+
+        let mut steps = Vec::with_capacity(order.len());
+        let mut key = Key::root();
+        for position in order {
+            let Candidate {
+                module,
+                derived,
+                step,
+                ..
+            } = &candidates[position];
+            // What a step reads is part of what it is, so a step whose sources
+            // were never gathered cannot be keyed -- and a step keyed as if it
+            // read nothing is the cache defect this exists to prevent.
+            let mut inputs = Vec::with_capacity(step.needs.len());
+            for need in &step.needs {
+                let Some(digest) = aux.digest(need) else {
+                    return Err(Error::Ungathered {
+                        module: module.id(),
+                        name: need.name.clone(),
+                    });
+                };
+                inputs.push(AuxInput {
                     name: need.name.clone(),
+                    digest,
                 });
-            };
-            inputs.push(AuxInput {
-                name: need.name.clone(),
-                digest,
+            }
+            key = crate::keys::derive(key, &derived.epoch, step, &inputs);
+            let own = crate::keys::derive(Key::root(), &derived.epoch, step, &inputs);
+            let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
+            tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
+            steps.push(Planned {
+                module: module.id(),
+                step: step.clone(),
+                key,
+                own,
+                installs: derived.installs,
             });
         }
-        key = crate::keys::derive(key, &derived.epoch, step, &inputs);
-        let own = crate::keys::derive(Key::root(), &derived.epoch, step, &inputs);
-        let (planned, id, summary) = (steps.len() + 1, module.id(), &step.summary);
-        tracing::debug!("planned {planned}: {id} -- {summary:?}, {key}");
-        steps.push(Planned {
-            module: module.id(),
-            step: step.clone(),
-            key,
-            own,
-            installs: derived.installs,
-        });
+        let everything = &atomos_modulekit::effects::Places::Everything;
+        let programs = steps
+            .iter()
+            .filter(|planned| planned.step.write_set() == everything)
+            .count();
+        let count = steps.len();
+        tracing::info!("the plan: {count} step(s), {programs} of them running a program");
+        Ok(Plan { steps })
     }
-    let everything = &atomos_modulekit::effects::Places::Everything;
-    let programs = steps
-        .iter()
-        .filter(|planned| planned.step.write_set() == everything)
-        .count();
-    let count = steps.len();
-    tracing::info!("the plan: {count} step(s), {programs} of them running a program");
-    Ok(Plan { steps })
-}
 
-/// A machine's modules (Q-464): every module `config` asks for work -- one
-/// that plans a step of it, as [`derive()`] plans them -- and every module
-/// those need on their machine, each pulled one with the chain of needs that
-/// brought it ([`Registry::instances`], the one computation of them). Read
-/// from the configuration alone, so that a project's every machine is had
-/// without building or gathering for any (`Registry::in_project`).
-///
-/// # Errors
-///
-/// [`Error`], where a module refuses the configuration, as [`derive()`] would.
-pub fn modules(
-    config: &Config,
-    registry: &Registry,
-    generated: &Generated,
-) -> Result<Instances, Error> {
-    let mut asked = std::collections::BTreeSet::new();
-    for module in registry.ordered() {
-        if !legacy_steps(module, config, generated)?.is_empty() {
-            asked.insert(module.id());
+    /// Every step of the answers, in the registry's order, each with its
+    /// module, what was worked out of it and its place among the module's
+    /// steps -- held to having said its room ([`roomed`]), to what a
+    /// download is ([`wanted_once`]) and to being asked for once, and
+    /// pinned to the files `aux` pins its downloads to.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unasked`], where `registry` is not the one asked; and
+    /// [`Error::Roomless`], [`Error::Download`] and [`Error::Duplicate`].
+    fn candidates<'r>(
+        &self,
+        registry: &'r Registry,
+        aux: &Auxiliary,
+    ) -> Result<Vec<Candidate<'r>>, Error> {
+        let mut candidates = Vec::new();
+        let mut seen: BTreeMap<ModuleId, Vec<Vec<u8>>> = BTreeMap::new();
+        // In the registry's order, which it was refused without: every `after`
+        // list names a module that is there, and the lists go round nowhere.
+        // Each download's name with what wants it first: one name is one file.
+        let mut downloads: BTreeMap<&'static str, (Wanted, ModuleId)> = BTreeMap::new();
+        let mut answers = self.answers.iter();
+        for (module, derived) in registry.derived() {
+            // The answers are the registry's own, module by module, or the
+            // plan is derived of what nobody asked.
+            let Some((_, steps)) = answers.next().filter(|(id, _)| *id == module.id()) else {
+                return Err(Error::Unasked {
+                    module: module.id(),
+                });
+            };
+            for (index, step) in steps.iter().enumerate() {
+                let mut step = step.clone();
+                roomed(module, &step)?;
+                wanted_once(&mut downloads, module.id(), &step)?;
+                for (name, pin) in &aux.pins {
+                    step.pin(name, pin);
+                }
+                let canonical = step.canonical();
+                let previous = seen.entry(module.id()).or_default();
+                if previous.contains(&canonical) {
+                    return Err(Error::Duplicate {
+                        module: module.id(),
+                        summary: step.summary.clone(),
+                        declared: step.declared.clone(),
+                    });
+                }
+                previous.push(canonical);
+                candidates.push(Candidate {
+                    module,
+                    derived,
+                    index,
+                    step,
+                });
+            }
         }
+        if let Some((module, _)) = answers.next() {
+            return Err(Error::Unasked { module: *module });
+        }
+        Ok(candidates)
     }
-    Ok(registry.instances(|id| asked.contains(&id)))
-}
-
-/// A machine's modules as [`modules()`] has them, read from the plan
-/// [`derive()`] made of its configuration: every module a step of the plan
-/// is of, and every module those need on their machine. No module is asked
-/// for its steps again -- asking the firewall proves its ruleset, the most
-/// of what planning a machine costs.
-#[must_use]
-pub fn modules_of(plan: &Plan, registry: &Registry) -> Instances {
-    let planned: std::collections::BTreeSet<ModuleId> =
-        plan.steps.iter().map(|planned| planned.module).collect();
-    registry.instances(|id| planned.contains(&id))
 }
 
 /// The legacy steps `module` plans for `config` ([`Legacy::steps`]): none,

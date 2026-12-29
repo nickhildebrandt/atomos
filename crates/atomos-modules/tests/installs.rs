@@ -67,9 +67,13 @@ fn plan_of(
     sources: &Sources,
 ) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(config, &registry, sources, &Generated::default())
+    let asked = atomos_engine::plan::Answers::of(config, &registry, &Generated::default())
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
-    atomos_engine::plan::derive(config, &registry, &auxiliary)
+    let auxiliary = asked
+        .gather(sources)
+        .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)));
+    asked
+        .derive(&registry, &auxiliary)
         .unwrap_or_else(|error| panic!("{name}: {}", atomos_error::said(&error)))
 }
 

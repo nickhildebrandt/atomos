@@ -1710,14 +1710,18 @@ fn the_plan_shows_the_beginning_of_each_key() {
 
     let config = runner();
     let registry = atomos_modules::registry().expect("it registers");
-    let aux = atomos_engine::plan::gather(
+    let asked = atomos_engine::plan::Answers::of(
         &config,
         &registry,
-        &atomos_modulekit::sources::Sources::new("../../examples/ci"),
         &atomos_modulekit::material::Generated::unknown(),
     )
-    .expect("gathered");
-    let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+    .expect("asked");
+    let aux = asked
+        .gather(&atomos_modulekit::sources::Sources::new(
+            "../../examples/ci",
+        ))
+        .expect("gathered");
+    let plan = asked.derive(&registry, &aux).expect("a plan");
 
     assert_eq!(shown.len(), plan.len(), "one line per step:\n{stdout}");
     for (shown, planned) in shown.iter().zip(&plan.steps) {

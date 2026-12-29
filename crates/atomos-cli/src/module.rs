@@ -41,7 +41,11 @@ pub(crate) fn needs_met(places: &[crate::reading::Place]) -> Result<Result<(), U
     })
 }
 
-/// [`needs_met`] over `machines`, each read and assembled.
+/// [`needs_met`] over `machines`, each read and assembled: each asked of
+/// every module once, as its project assembles it. Never of a machine as a
+/// command binds it -- the trust module has work only where a root is bound
+/// (REQ-BUILD-770) -- and never served for a plan, which is of a machine as
+/// bound: the two configurations are asked apart.
 fn met(
     registry: &Registry,
     machines: &[crate::reading::Machine],
@@ -51,8 +55,9 @@ fn met(
     let generated = atomos_modulekit::material::Generated::unknown();
     let mut modules = Vec::with_capacity(machines.len());
     for crate::reading::Machine { name, config, .. } in machines {
-        let instances = atomos_engine::plan::modules(config, registry, &generated)
-            .with_context(|| format!("{name}: working out the machine's modules"))?;
+        let instances = atomos_engine::plan::Answers::of(config, registry, &generated)
+            .with_context(|| format!("{name}: working out the machine's modules"))?
+            .modules(registry);
         modules.push((name.as_str(), instances));
     }
     let modules: Vec<(&str, &atomos_modulekit::instances::Instances)> = modules
@@ -403,11 +408,17 @@ mod tests {
             .expect("nothing to meet");
     }
 
-    /// Requirement: a machine whose modules refuse its configuration keeps
-    /// the project from being judged, and the refusal names the machine
-    /// (§6: which one, and why). Technique: fault injection, a module
-    /// refusing one machine. Oracle: the machine's name and the module's
-    /// words in the refusal.
+    /// Verifies: REQ-BUILD-770. Technique: fault-injection -- a module
+    /// refusing one machine of a project whose dashboard needs a store no
+    /// machine has. Oracle: specification -- the machine's name and the
+    /// module's words, written out.
+    ///
+    /// A machine whose modules refuse its configuration keeps the project
+    /// from being judged, and the refusal names the machine (§6: which
+    /// one, and why) -- before any need is judged, so that the need no
+    /// machine meets beside it is not said (Q-464: every machine answered
+    /// first). Each machine asked once, as its project assembles it, the
+    /// refusal keeps its order and its words.
     #[test]
     fn a_machine_whose_modules_refuse_it_is_named_and_nothing_is_judged() {
         let at = tempfile::Builder::new()
@@ -416,16 +427,18 @@ mod tests {
             .expect("a directory of the test's own");
         let project = crate::reading::resolution(&project(at.path())).expect("the project reads");
         let machines = project.machines().expect("its machines read");
-        let registry = Registry::new(vec![Box::new(Refusing("storage"))], |_| {
-            atomos_modulekit::registry::Derived::new([1; 32], false)
-        })
+        let registry = Registry::new(
+            vec![
+                Box::new(Planning(DASHBOARD, "viewer", &[STORE])),
+                Box::new(Refusing("storage")),
+            ],
+            |_| atomos_modulekit::registry::Derived::new([1; 32], false),
+        )
         .expect("a registry");
         let refused = met(&registry, machines).expect_err("storage refused");
-        let said = atomos_error::said(refused.as_ref());
-        assert!(
-            said.starts_with("storage: working out the machine's modules")
-                && said.contains("store: no store here"),
-            "{said}"
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "storage: working out the machine's modules: planning: store: no store here"
         );
     }
 }

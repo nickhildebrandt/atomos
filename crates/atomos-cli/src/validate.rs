@@ -267,18 +267,21 @@ pub(crate) fn read_and_planned(
     // build's, which is why the modules are told which of the two they are
     // planning for (`Generated::unknown`).
     let nothing_generated = atomos_modulekit::material::Generated::unknown();
-    let aux = route.run(gathering, || {
-        atomos_engine::plan::gather(config, &registry, &sources, &nothing_generated)
+    // Every module asked once for the configuration as bound: what the
+    // steps read, the plan and the machine's modules are read of its
+    // answers. A module that refuses the configuration is said as the
+    // build would say it, reading what it reads.
+    let (asked, aux) = route.run(gathering, || {
+        atomos_engine::plan::Answers::of(config, &registry, &nothing_generated)
+            .and_then(|asked| asked.gather(&sources).map(|aux| (asked, aux)))
             .with_context(|| format!("{display}: reading what the build would read"))
     })?;
     let plan = route.run(deriving, || {
-        atomos_engine::plan::derive(config, &registry, &aux)
+        asked
+            .derive(&registry, &aux)
             .with_context(|| format!("{display}: working out what a build would do"))
     })?;
-    // The modules of the steps `derive` planned just now, read from its
-    // plan: a module that refuses the configuration was said there, with
-    // the file's line, and no module is asked for its steps a third time.
-    let modules = atomos_engine::plan::modules_of(&plan, &registry);
+    let modules = asked.modules(&registry);
     Ok(ReadAndPlanned {
         display,
         read,
@@ -597,5 +600,203 @@ mod tests {
         listed.row(["gw", "WireGuard into lan on udp/51820, and nothing else"]);
         listed.row(["web", "web on tcp/443, and nothing else"]);
         assert_eq!(across(&public), listed);
+    }
+
+    /// What a command asks the modules of a machine: once for each
+    /// configuration of it it plans (REQ-BUILD-770).
+    mod asked {
+        use std::path::Path;
+
+        use atomos_modulekit::instances::Presence;
+        use atomos_modulekit::material::Generated;
+
+        use crate::claiming::{Binding, bound};
+        use crate::reading::{Reading, checked, located};
+
+        /// Every example project, as the examples' directory lists them,
+        /// and the schema's reference: an example added later is examined
+        /// with the others.
+        fn examined() -> Vec<String> {
+            let mut found: Vec<String> = std::fs::read_dir("../../examples")
+                .expect("the examples")
+                .map(|entry| entry.expect("an entry").path())
+                .filter(|path| path.join(atomos_config::project::FILE).is_file())
+                .map(|path| path.to_string_lossy().into_owned())
+                .collect();
+            found.sort();
+            assert!(found.len() >= 6, "the examples are there: {found:?}");
+            found.push("../../docs/schema/reference".to_owned());
+            found
+        }
+
+        /// A stand-in for the internal CA's root as the build writes it
+        /// beside the project: one certificate's armour, which binding
+        /// takes whole and no planning reads further.
+        const ROOT: &str = "-----BEGIN CERTIFICATE-----\nAA==\n-----END CERTIFICATE-----\n";
+
+        /// Every file and directory of the example `from` copied into `to`,
+        /// a directory there.
+        fn example_copied_into(from: &Path, to: &Path) {
+            for entry in std::fs::read_dir(from).expect("the example lists") {
+                let entry = entry.expect("an entry");
+                let target = to.join(entry.file_name());
+                if entry.file_type().expect("its type").is_dir() {
+                    std::fs::create_dir(&target).expect("a directory made");
+                    example_copied_into(&entry.path(), &target);
+                } else {
+                    std::fs::copy(entry.path(), &target).expect("a file copied");
+                }
+            }
+        }
+
+        /// Verifies: REQ-BUILD-770. Technique: scenario -- `atomos validate`
+        /// of a project of two machines, its own log heard. Oracle:
+        /// specification -- REQ-BUILD-770, and Q-464's judgement, which is
+        /// of each machine as its project assembles it, where every plan is
+        /// of it as bound.
+        ///
+        /// `atomos validate` of a project asks every module for its steps
+        /// twice a machine and no more: once for the machine as its project
+        /// assembles it, for what the machines need of each other, and once
+        /// for it as bound, whose steps are gathered, planned and its
+        /// modules said of the one answer.
+        #[test]
+        fn validate_asks_every_module_once_for_each_configuration_of_a_machine() {
+            let directory = tempfile::Builder::new()
+                .prefix("atomos-asked-")
+                .tempdir()
+                .expect("a directory of the test's own");
+            example_copied_into(Path::new("../../examples/office"), directory.path());
+            let heard = atomos_testkit::heard::listen();
+            super::super::every(
+                Some(directory.path()),
+                (false, true),
+                None,
+                &atomos_output::Output::new(false),
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
+            let asked = |machine: &str| {
+                let said = format!("module(s) for their steps for {machine}");
+                heard
+                    .heard()
+                    .iter()
+                    .filter(|(_, line)| line.starts_with("asked ") && line.ends_with(&said))
+                    .count()
+            };
+            assert_eq!([asked("gw01"), asked("files")], [2, 2]);
+        }
+
+        /// Verifies: REQ-BUILD-770. Technique: exhaustive -- every example
+        /// project the examples' directory lists, the schema's reference
+        /// and the synthetic heavy user project, each with the instance's root and the SSH host
+        /// authority beside it or not, every machine of each. Oracle:
+        /// specification -- what binding puts into a configuration
+        /// (`claiming::bound`): the root the machine trusts, which the trust
+        /// module alone plans by; the authority and the certificate, which
+        /// only the SSH module's steps carry; the sockets' profiles, which
+        /// only the steps of the modules of the networks carry.
+        ///
+        /// The one difference between a machine as its project assembles
+        /// it, which what the machines need of each other is judged of, and
+        /// as bound, which is planned: its modules are the same but for the
+        /// trust module, which has work where a root is bound and none
+        /// before -- so the two are asked apart, each once, and neither's
+        /// answer is taken for the other's.
+        #[test]
+        fn binding_adds_the_trust_module_where_a_root_is_bound_and_no_other() {
+            let registry = atomos_modules::registry().expect("the registry");
+            let nothing = Generated::unknown();
+            let modules = |config: &atomos_config::schema::Config| {
+                atomos_engine::plan::Answers::of(config, &registry, &nothing)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                    .modules(&registry)
+            };
+            let projects = examined()
+                .into_iter()
+                .map(|example| (example, None))
+                .chain([(
+                    "the synthetic project".to_owned(),
+                    Some(atomos_synthetic::project(1)),
+                )]);
+            for (project_named, written) in projects {
+                for (rooted, authorised) in
+                    [(false, false), (false, true), (true, false), (true, true)]
+                {
+                    let directory = tempfile::Builder::new()
+                        .prefix("atomos-bound-")
+                        .tempdir()
+                        .expect("a directory of the test's own");
+                    match &written {
+                        None => example_copied_into(Path::new(&project_named), directory.path()),
+                        Some(files) => {
+                            for (path, text) in files {
+                                let path = directory.path().join(path);
+                                std::fs::create_dir_all(path.parent().expect("a directory"))
+                                    .expect("its directory");
+                                std::fs::write(path, text).expect("a file written");
+                            }
+                        }
+                    }
+                    let case = format!("{project_named}, rooted {rooted}, authorised {authorised}");
+                    let located = located(Some(directory.path())).unwrap_or_else(|error| {
+                        panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                    });
+                    let keys = located
+                        .places
+                        .first()
+                        .expect("a machine of the project")
+                        .shared_keys();
+                    std::fs::create_dir_all(&keys).expect("the project's keys");
+                    if rooted {
+                        std::fs::write(keys.join(crate::derived::CA_ROOT_FILE), ROOT)
+                            .expect("its root");
+                    }
+                    if authorised {
+                        let authority = atomos_vault::ssh::HostAuthority::made()
+                            .and_then(|authority| authority.public())
+                            .expect("an authority's public half");
+                        std::fs::write(
+                            keys.join(crate::derived::SSH_HOST_AUTHORITY_FILE),
+                            format!("{authority}\n"),
+                        )
+                        .expect("its authority");
+                    }
+                    let project = located.project.as_ref().expect("a project");
+                    for place in &located.places {
+                        let name = place.name().expect("a machine's name");
+                        let assembled = &project
+                            .machine(name)
+                            .unwrap_or_else(|error| {
+                                panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                            })
+                            .config;
+                        let route = atomos_output::Output::new(false).route("Bind");
+                        let (display, mut read) = checked(place, &route, &Reading::on(&route))
+                            .unwrap_or_else(|error| {
+                                panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                            });
+                        bound(&display, &mut read, &Binding::beside(place, None), |_| {
+                            Ok(())
+                        })
+                        .unwrap_or_else(|error| {
+                            panic!("{case}: {}", atomos_error::said(error.as_ref()))
+                        });
+                        let (of_assembled, of_bound) = (modules(assembled), modules(&read.config));
+                        assert!(
+                            !of_assembled.contains(atomos_modules::trust::ID),
+                            "{name} of {case}: the trust module plans by a root bound alone"
+                        );
+                        let trusting = rooted && assembled.trust.is_some();
+                        let expected = registry.instances(|id| {
+                            of_assembled
+                                .iter()
+                                .any(|(of, presence)| of == id && presence == &Presence::Selected)
+                                || (trusting && id == atomos_modules::trust::ID)
+                        });
+                        assert_eq!(of_bound, expected, "{name} of {case}");
+                    }
+                }
+            }
+        }
     }
 }

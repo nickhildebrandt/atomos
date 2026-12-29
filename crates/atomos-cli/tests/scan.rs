@@ -1235,14 +1235,18 @@ fn an_acknowledgement_of_the_step_changes_no_step_of_the_build() {
         .remove(0)
         .2;
         let registry = atomos_modules::registry().expect("it registers");
-        let aux = atomos_engine::plan::gather(
+        let asked = atomos_engine::plan::Answers::of(
             &config,
             &registry,
-            &atomos_modulekit::sources::Sources::new("../../examples/ci"),
             &atomos_modulekit::material::Generated::unknown(),
         )
-        .expect("gathered");
-        let plan = atomos_engine::plan::derive(&config, &registry, &aux).expect("a plan");
+        .expect("asked");
+        let aux = asked
+            .gather(&atomos_modulekit::sources::Sources::new(
+                "../../examples/ci",
+            ))
+            .expect("gathered");
+        let plan = asked.derive(&registry, &aux).expect("a plan");
         (
             config.acknowledge.len(),
             plan.steps

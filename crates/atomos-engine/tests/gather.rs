@@ -40,14 +40,23 @@ fn link(directory: &TempDir, path: &str, target: &str) {
     std::os::unix::fs::symlink(target, at).expect("make the link");
 }
 
+/// What `registry`'s modules' steps for `config` read, gathered from
+/// `sources`: every module asked once, against nothing generated.
+fn gathered_of(
+    config: &Config,
+    registry: &Registry,
+    sources: &Sources,
+) -> Result<plan::Auxiliary, plan::Error> {
+    plan::Answers::of(config, registry, &Generated::unknown())?.gather(sources)
+}
+
 /// The digest gathered for one need, from one directory.
 fn gathered(directory: &TempDir, need: Need) -> [u8; 32] {
     let (name, need_again) = (need.name.clone(), need.clone());
-    let gathered = plan::gather(
+    let gathered = gathered_of(
         &common::config(""),
         &common::registry(vec![Box::new(Reads(vec![need]))], &[]),
         &Sources::new(directory.path()),
-        &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     gathered
@@ -188,14 +197,13 @@ fn a_registry_that_reads_nothing_gathers_nothing() {
     // costs a build a filesystem, and a configuration whose steps read nothing
     // should not touch one at all.
     let workspace = common::directory("nothing");
-    let gathered = plan::gather(
+    let gathered = gathered_of(
         &common::config(""),
         &Registry::new(Vec::new(), |_| {
             atomos_modulekit::registry::Derived::new([1; 32], false)
         })
         .expect("no modules is a registry"),
         &Sources::new(workspace.path()),
-        &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(gathered.is_empty());
@@ -217,11 +225,10 @@ fn a_name_is_read_once_however_many_steps_read_it() {
     })
     .expect("one module");
 
-    let gathered = plan::gather(
+    let gathered = gathered_of(
         &common::config(""),
         &registry,
         &Sources::new(workspace.path()),
-        &Generated::unknown(),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(gathered.len(), 1);
@@ -232,11 +239,10 @@ fn a_file_that_is_not_there_is_named_rather_than_guessed_at() {
     // The check step resolves every path a configuration names, so this is
     // almost always a file that moved between the check and the build.
     let workspace = common::directory("missing");
-    let Err(error) = plan::gather(
+    let Err(error) = gathered_of(
         &common::config(""),
         &common::registry(vec![Box::new(Reads(vec![Need::file("./motd")]))], &[]),
         &Sources::new(workspace.path()),
-        &Generated::unknown(),
     ) else {
         panic!("there is no such file");
     };
@@ -315,11 +321,10 @@ fn one_directory_read_with_and_without_its_dot_files_is_two_inputs() {
     )
     .expect("two");
     let gathered = || {
-        plan::gather(
+        gathered_of(
             &common::config(""),
             &registry,
             &Sources::new(workspace.path()),
-            &Generated::unknown(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
     };

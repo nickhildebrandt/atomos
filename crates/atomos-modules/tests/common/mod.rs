@@ -478,14 +478,15 @@ fn planned(
     sources: &Sources,
 ) -> atomos_engine::plan::Plan {
     let registry = atomos_modules::registry().expect("it registers");
-    let auxiliary = atomos_engine::plan::gather(
+    let asked = atomos_engine::plan::Answers::of(
         config,
         &registry,
-        sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .expect("what the steps read");
-    atomos_engine::plan::derive(config, &registry, &auxiliary)
+    .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)));
+    let auxiliary = asked.gather(sources).expect("what the steps read");
+    asked
+        .derive(&registry, &auxiliary)
         .unwrap_or_else(|error| panic!("{example}: {}", atomos_error::said(&error)))
 }
 
@@ -881,16 +882,16 @@ pub(crate) fn built_assembled(config: atomos_config::schema::Config) -> Built {
 /// what it copies read from `sources`.
 pub(crate) fn built_config(config: atomos_config::schema::Config, sources: &Sources) -> Built {
     let registry = atomos_modules::registry().expect("it registers");
-    let mut auxiliary = atomos_engine::plan::gather(
+    let asked = atomos_engine::plan::Answers::of(
         &config,
         &registry,
-        sources,
         &atomos_modulekit::material::Generated::default(),
     )
-    .expect("what the steps read");
+    .expect("its steps");
+    let mut auxiliary = asked.gather(sources).expect("what the steps read");
     // k3s's stand-in, pinned as the engine would pin the release.
     auxiliary.pin(atomos_modules::k3s::BINARY_NAME, sandboxes::k3s_pinned());
-    let plan = atomos_engine::plan::derive(&config, &registry, &auxiliary).expect("a plan");
+    let plan = asked.derive(&registry, &auxiliary).expect("a plan");
     let mut image = image();
     let sandbox = Recording::default();
     let report = atomos_engine::run::watched(

@@ -759,9 +759,15 @@ fn a_pinned_download_keys_its_step_and_a_plan_that_fetches_nothing_keys_it_unres
         fetch: &unasked,
         files: &unasked,
     };
+    let asked = atomos_engine::plan::Answers::of(
+        &config,
+        &registry,
+        &atomos_modulekit::material::Generated::unknown(),
+    )
+    .expect("its steps");
     let keyed = |pin: &Pin| {
         download::pinned(
-            (&config, &registry),
+            (&asked, &registry),
             (&plan, Auxiliary::new()),
             Some(&locking(pinning(pin, &["gw"]), Mode::Held)),
             &fetching,
