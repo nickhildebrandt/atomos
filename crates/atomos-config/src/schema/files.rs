@@ -14,11 +14,15 @@
 //! by who built it (§13); a setuid or setgid bit is therefore never carried
 //! either (`atomos_modulekit::sources` reads the bit, in one place), and a
 //! written mode that has one is refused at its line: no file of an image
-//! raises a privilege (decision 0325). A source at an
-//! absolute path is not Git's to describe, and declares its mode or is
-//! refused. So, where [`crate::inputs`] looks at the machine, is one whose
-//! links lead out of the project, and one its owner keeps private on disk:
-//! Git's mode never widens what a source withholds.
+//! raises a privilege (decision 0325). A source its owner keeps private on
+//! disk, where [`crate::inputs`] looks at it, declares its mode: Git's mode
+//! never widens what a source withholds.
+//!
+//! **A source is a file of the project** (D-20261224-1424-2, Nick,
+//! 2026-12-24 14:24): relative to the configuration file, no `..` in it,
+//! and no link on its way leading out of the project -- never a file of the
+//! build machine, so that one project is one image wherever it is built. A
+//! secret file or a token is the vault's.
 //!
 //! ## A directory is copied only when it is asked for
 //!
@@ -33,7 +37,10 @@
 //! saying so, taking them along ships a `.git` directory into the image. The
 //! configuration has to say which it meant.
 
-use atomos_objects::KernelDirectory;
+use atomos_objects::{
+    GENERATOR_DIRECTORIES, KernelDirectory, PRESET_DIRECTORIES, SHUTDOWN_AND_SLEEP_DIRECTORIES,
+    UNIT_DIRECTORIES, leads_into_systemd_s_directories,
+};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -45,7 +52,8 @@ use crate::schema::registry::{Absence, Block, Described, Field, Kind, Shape, Sha
 #[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct FileCopy {
-    /// Source path on the build machine, relative to the configuration file.
+    /// A file of the project, by its path from the configuration file --
+    /// never one of the build machine (D-20261224-1424-2).
     pub from: Spanned<String>,
 
     /// Absolute destination path inside the image.
@@ -54,9 +62,8 @@ pub struct FileCopy {
     /// Permission bits, octal and quoted: `"0644"` (Q-337). An unquoted
     /// number is refused as it is read -- YAML reads `0644` as octal or as
     /// decimal by its version. Absent means `0644`, or `0755` for a source
-    /// its owner may execute; required for a `from` outside the project and
-    /// for a source private on disk ([`crate::inputs`]). A tree's
-    /// directories take it as `chmod X` does.
+    /// its owner may execute; required for a source private on disk
+    /// ([`crate::inputs`]). A tree's directories take it as `chmod X` does.
     #[serde(default)]
     pub mode: Option<Spanned<Mode>>,
 
@@ -171,13 +178,13 @@ impl Described for FileCopy {
                     Kind::Fact,
                     Absence::Derived(
                         "derived: Git's, 0644, or 0755 where the source's owner may execute it; \
-                            refused without for an absolute `from`",
+                            refused without for a source private on disk",
                     ),
                     "Permission bits, octal and quoted: `\"0644\"` (Q-337). An unquoted number is \
                         refused as it is read -- YAML reads `0644` as octal or as decimal by its \
                         version. Absent means `0644`, or `0755` for a source its owner may \
-                        execute; required for a `from` outside the project and for a source \
-                        private on disk. A tree's directories take it as `chmod X` does.",
+                        execute; required for a source private on disk. A tree's directories \
+                        take it as `chmod X` does.",
                 ),
                 Field::of(
                     owner,
@@ -402,7 +409,7 @@ pub(super) fn validate(path: &str, files: &[FileCopy]) -> Result<(), Error> {
             }
             .at());
         }
-        validate_stated_mode(path, (&file.from, file.mode.as_ref()), "files.mode")?;
+        validate_stated_mode(path, file.mode.as_ref(), "files.mode")?;
         for (field, value) in [("files.owner", &file.owner), ("files.group", &file.group)] {
             if let Some(value) = value {
                 validate_account(path, value, field)?;
@@ -495,26 +502,18 @@ pub(super) fn validate_destination(
     Ok(())
 }
 
-/// A copy's mode where it writes one, and none missing where its source is
-/// absolute -- a copy's and a test's file's alike, `field` the block's
-/// `mode`.
+/// A copy's mode where it writes one -- a copy's and a test's file's
+/// alike, `field` the block's `mode`.
 ///
 /// # Errors
 ///
-/// The [`Error::Invalid`] of a mode that is none, or missing beside an
-/// absolute source.
+/// The [`Error::Invalid`] of a mode that is none.
 pub(super) fn validate_stated_mode(
     path: &str,
-    (from, mode): (&Spanned<String>, Option<&Spanned<Mode>>),
+    mode: Option<&Spanned<Mode>>,
     field: &str,
 ) -> Result<(), Error> {
-    match mode {
-        Some(mode) => validate_mode(path, mode, field),
-        None if from.value.starts_with('/') => {
-            Err(unstated_mode_of_an_absolute_source(path, from, field))
-        }
-        None => Ok(()),
-    }
+    mode.map_or(Ok(()), |mode| validate_mode(path, mode, field))
 }
 
 /// A place the hardening lives: a directory a program reads every file of, in
@@ -540,133 +539,6 @@ pub(crate) enum Instead {
     Field(&'static str),
     /// What is written instead, said whole: a field and how it is used.
     Said(&'static str),
-}
-
-/// Every directory systemd reads units from, in an image: the ones its own
-/// search path names, those that outrank `/etc/systemd/system` included --
-/// `system.control` is read before it, and `system.attached` holds portable
-/// services -- and the system-wide ones of a person's manager, those under
-/// `share` included, which it reads through `$XDG_DATA_DIRS`.
-///
-/// What a person's files may not reach into, and what the build's system-file
-/// writer refuses to everything but the unit builder: a unit in an image is
-/// the builder's typed record, rendered.
-pub const UNIT_DIRECTORIES: &[&str] = &[
-    "/etc/systemd/system",
-    "/etc/systemd/system.control",
-    "/etc/systemd/system.attached",
-    "/usr/local/lib/systemd/system",
-    "/usr/lib/systemd/system",
-    "/lib/systemd/system",
-    "/etc/systemd/user",
-    "/etc/xdg/systemd/user",
-    "/usr/local/lib/systemd/user",
-    "/usr/lib/systemd/user",
-    "/usr/local/share/systemd/user",
-    "/usr/share/systemd/user",
-];
-
-/// Every directory systemd runs generators from, in an image: a system
-/// manager's and a person's, those under `/usr/local` and `/lib` included,
-/// and those of the generators of the managers' environment
-/// (systemd.generator(7), systemd.environment-generator(7)). A generator
-/// runs at every start and every reload, before any unit is loaded --
-/// a system manager's as root -- and what it writes is a unit, or the
-/// environment every unit starts in: a link here is a unit's writer as much
-/// as a file in [`UNIT_DIRECTORIES`] is a unit.
-pub const GENERATOR_DIRECTORIES: &[&str] = &[
-    "/etc/systemd/system-generators",
-    "/usr/local/lib/systemd/system-generators",
-    "/usr/lib/systemd/system-generators",
-    "/lib/systemd/system-generators",
-    "/etc/systemd/user-generators",
-    "/usr/local/lib/systemd/user-generators",
-    "/usr/lib/systemd/user-generators",
-    "/lib/systemd/user-generators",
-    "/etc/systemd/system-environment-generators",
-    "/usr/local/lib/systemd/system-environment-generators",
-    "/usr/lib/systemd/system-environment-generators",
-    "/lib/systemd/system-environment-generators",
-    "/etc/systemd/user-environment-generators",
-    "/usr/local/lib/systemd/user-environment-generators",
-    "/usr/lib/systemd/user-environment-generators",
-    "/lib/systemd/user-environment-generators",
-];
-
-/// Every directory systemd reads presets from, in an image: a system
-/// manager's and a person's (systemd.preset(5)). `systemctl preset` and
-/// `preset-all` enable what an `enable` line there names -- a package's
-/// script asks for it as it installs, and systemd applies them all at a
-/// first boot, which an image's empty `/etc/machine-id` says this is not
-/// (machine-id(5)) and a machine whose identity is made again would be --
-/// so a preset is a link that enables a unit, written later and in no
-/// build's record.
-pub const PRESET_DIRECTORIES: &[&str] = &[
-    "/etc/systemd/system-preset",
-    "/usr/local/lib/systemd/system-preset",
-    "/usr/lib/systemd/system-preset",
-    "/lib/systemd/system-preset",
-    "/etc/systemd/user-preset",
-    "/usr/local/lib/systemd/user-preset",
-    "/usr/lib/systemd/user-preset",
-    "/lib/systemd/user-preset",
-];
-
-/// Every directory systemd runs programs from at shutdown or around sleep,
-/// in an image (systemd-shutdown(8), systemd-suspend.service(8)): each runs
-/// as root, outside every unit and so without the baseline, as a generator
-/// does.
-pub const SHUTDOWN_AND_SLEEP_DIRECTORIES: &[&str] = &[
-    "/etc/systemd/system-shutdown",
-    "/usr/local/lib/systemd/system-shutdown",
-    "/usr/lib/systemd/system-shutdown",
-    "/lib/systemd/system-shutdown",
-    "/etc/systemd/system-sleep",
-    "/usr/local/lib/systemd/system-sleep",
-    "/usr/lib/systemd/system-sleep",
-    "/lib/systemd/system-sleep",
-];
-
-/// Whether `path` -- absolute, or as an image keys it, without its leading
-/// slash -- is in, or is, one of systemd's directories: one it reads units
-/// from ([`UNIT_DIRECTORIES`]), runs generators from
-/// ([`GENERATOR_DIRECTORIES`]), reads presets from
-/// ([`PRESET_DIRECTORIES`]) or runs programs from at shutdown or around
-/// sleep ([`SHUTDOWN_AND_SLEEP_DIRECTORIES`]). What the build's tree keeps
-/// for the unit builder alone: anything else that wrote there would start
-/// something without the baseline (§12).
-#[must_use]
-pub fn in_systemd_s_directories(path: &str) -> bool {
-    let path = path.trim_start_matches('/');
-    systemd_s_directories().any(|directory| {
-        path.strip_prefix(directory)
-            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
-    })
-}
-
-/// Whether `path` -- absolute, or as an image keys it -- is a directory
-/// above one of systemd's directories ([`in_systemd_s_directories`]):
-/// `/usr/lib`, `/etc/systemd`, `/lib`. A link or a file there decides where
-/// what systemd reads from below it is, so it is kept as one of them is.
-#[must_use]
-pub fn leads_into_systemd_s_directories(path: &str) -> bool {
-    let path = path.trim_start_matches('/');
-    !path.is_empty()
-        && systemd_s_directories().any(|directory| {
-            directory
-                .strip_prefix(path)
-                .is_some_and(|rest| rest.starts_with('/'))
-        })
-}
-
-/// Systemd's directories as an image keys them, without the leading slash.
-fn systemd_s_directories() -> impl Iterator<Item = &'static str> {
-    UNIT_DIRECTORIES
-        .iter()
-        .chain(GENERATOR_DIRECTORIES)
-        .chain(PRESET_DIRECTORIES)
-        .chain(SHUTDOWN_AND_SLEEP_DIRECTORIES)
-        .map(|directory| directory.trim_start_matches('/'))
 }
 
 /// The directories, as a path is under them.
@@ -978,64 +850,54 @@ pub(crate) fn grants_nothing(
     .at()
 }
 
-/// The source is read on the build machine. It may be relative — and usually
-/// is, because a configuration and the files it ships travel together — but it
-/// may not climb out of the directory the configuration lives in.
+/// A source is a file of the project, by its path from the configuration
+/// file (D-20261224-1424-2, Nick, 2026-12-24 14:24: a configuration takes
+/// no file from the build machine): relative, and no `..` in it. An
+/// absolute path, and one that climbs out, would make the image depend on
+/// the machine it is built on -- the same project another image on another
+/// administrator's computer -- and a secret read that way would pass by the
+/// vault's rules. Where links lead out of the project is judged where they
+/// lead, by the input check ([`crate::inputs`]).
 pub(super) fn validate_source(
     path: &str,
     from: &Spanned<String>,
     field: &str,
 ) -> Result<(), Error> {
     let value = &from.value;
-    let ok = !value.is_empty() && !value.split('/').any(|part| part == "..");
-    if ok {
+    let problem = if value.is_empty() {
+        "no source path"
+    } else if value.starts_with('/') {
+        "a source on the build machine, outside the project"
+    } else if value.split('/').any(|part| part == "..") {
+        "the source climbs out of the configuration's directory"
+    } else {
         return Ok(());
-    }
+    };
     Err(crate::error::Invalid {
         path: path.to_owned(),
         location: at(from),
         field: field.to_owned(),
-        problem: if value.is_empty() {
-            "no source path".to_owned()
-        } else {
-            "the source climbs out of the configuration's directory".to_owned()
-        },
-        expected: "a path relative to the configuration file, or an absolute one".to_owned(),
-        found: format!("{value:?}"),
-        remedy: "a configuration and the files it ships travel together; a `..` makes the \
-                 build depend on where the file happened to be checked out"
+        problem: problem.to_owned(),
+        expected: "a file of the project, by its path from the configuration file, with no .. \
+                   in it: ./motd"
             .to_owned(),
+        found: format!("{value:?}"),
+        remedy: INSIDE_THE_PROJECT.to_owned(),
     }
     .at())
 }
 
-/// The refusal for an absolute source without a `mode`.
-///
-/// A mode not written is Git's, read from the one bit Git records, and that
-/// rule rests on the source being in the project. A file at an absolute path
-/// is not: its mode on the build machine is a decision of whoever put it
-/// there -- `0600` for a token -- and Git's rule would widen it to `0644`
-/// without a word. Said in the configuration, it is visible and reviewable;
-/// taken from the build machine, it would differ by who built the image.
-fn unstated_mode_of_an_absolute_source(path: &str, from: &Spanned<String>, field: &str) -> Error {
-    crate::error::Invalid {
-        path: path.to_owned(),
-        location: at(from),
-        field: field.to_owned(),
-        problem: "an absolute source without a declared mode".to_owned(),
-        expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
-        found: format!("from: {:?} and no `mode`", from.value),
-        remedy: OUTSIDE_THE_PROJECT.to_owned(),
-    }
-    .at()
-}
-
-/// Why a source outside the project declares its mode: one remedy for the
-/// absolute path refused here and for the relative one whose links lead out,
-/// refused by [`crate::inputs`], because they are one case.
-pub(crate) const OUTSIDE_THE_PROJECT: &str = "a mode not written is Git's, and Git does not hold a file outside the project: its \
-     mode on the build machine may keep it private, and the copy would make it everybody's \
-     to read. Write the mode you mean";
+/// Where a source belongs, said by every refusal of one outside the
+/// project: the absolute path and the `..` refused here, and the relative
+/// path whose links lead out, refused by [`crate::inputs`], because they
+/// are one case (D-20261224-1424-2).
+pub(crate) const INSIDE_THE_PROJECT: &str = "a configuration takes no file from the build \
+     machine, so that one project is one image on every computer it is built on: put the file \
+     into the project, beside the configuration, and name it from there, every link on its way \
+     relative and inside the project. A secret file or a token is no file of the project: it \
+     belongs in the vault (Nick, 2026-12-24) -- given to a service as a credential today; a \
+     `files` entry whose source is the vault, laid at its path in memory as the machine starts, \
+     comes next";
 
 /// `recursive` and `dot_files` are one decision written in two fields, so
 /// neither may be there without the other.
