@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The accounts Debian makes, as copied into this crate (Q-090), and the
-//! ids a configuration's own are given (Q-125).
+//! The accounts Debian makes, as copied into this crate (Q-090), the ids a
+//! configuration's own are given (Q-125), and the claims that name one
+//! (Q-489).
 
-use std::collections::BTreeMap;
+mod common;
 
+use std::collections::{BTreeMap, BTreeSet};
+
+use atomos_config::expectations::subjects::{self, Naming};
 use atomos_config::schema::User;
 
 /// base-passwd's two lists, against base-passwd's own as an image installs
@@ -370,4 +374,141 @@ fn change() -> impl proptest::strategy::Strategy<Value = Change> {
         3 => ("p[a-z]{1,4}q", any::<bool>()).prop_map(|(name, service)| Change::Declared(name, service)),
         1 => any::<usize>().prop_map(Change::Removed),
     ]
+}
+
+/// A machine that writes its account's home, `/home/anna`, into every path
+/// a machine's file can: a file and a tree copied there, a dataset mounted
+/// there -- which no configuration the project documents does, and each a
+/// claim's identifier holds. A service reads nothing there: that is
+/// refused (`services.reads`). No mount stands there: a mount at a
+/// person's home, above it or below it, is refused (D-20261229-1348), so
+/// no kind of the mounts' claims names an account.
+const HOMES: &str = "\
+users:
+  - name: anna
+    shell: /bin/bash
+    service: false
+files:
+  - from: ./notes.txt
+    to: /home/anna/notes.txt
+    owner: anna
+  - from: ./music
+    to: /home/anna/music
+    recursive: true
+    dot_files: false
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: archive
+        path: /home/anna/archive
+";
+
+/// A machine whose account's home a pool's dataset holds, at `/home`: the
+/// home's owner, group and mode are claimed -- apart from [`HOMES`], whose
+/// files copied into the home a dataset there would cover at boot.
+const HELD: &str = "\
+users:
+  - name: anna
+    shell: /bin/bash
+    service: false
+pools:
+  - name: data
+    disks: 2
+    datasets:
+      - name: homes
+        path: /home
+";
+
+/// Verifies: REQ-DOCUMENT-5. Technique: exhaustive over every configuration there is, and fault injection. Oracle: specification.
+/// Every claim whose identifier holds a name one of its machine's accounts
+/// has -- as a run of the characters a name is written with, or, in the
+/// subject past the kind's `/`, where a name atomos makes from an account
+/// stands, within such a run between hyphens
+/// (`hardening:confined/atomos-session-places-<account>.service`) -- is of
+/// a kind judged (`expectations::subjects`), over every configuration the
+/// project documents, [`HOMES`], which writes the account's home
+/// wherever a path goes, and [`HELD`]; every judgement is met: one of no account where a
+/// name stands there, and every other where an account stands at the place
+/// it says -- so that none stands for a kind no longer derived, or places
+/// an account where its kind never writes one. A name at another place of
+/// such a kind -- a dataset at `/srv/anna` -- is the path's, which no
+/// judgement asks; before the `/`, a kind the operator names -- an
+/// operator's test, `tests:ada-known` -- is the operator's word, where only
+/// a run that is an account's name whole asks a judgement.
+#[test]
+fn every_claim_that_holds_an_account_s_name_is_of_a_kind_judged_and_names_it_in_its_place() {
+    let homes = atomos_config::recommended::alone("homes.atomos.yaml", "homes", HOMES)
+        .unwrap_or_else(|error| panic!("HOMES reads: {}", atomos_error::said(&error)));
+    let mut configurations = common::configurations();
+    configurations.push(("HOMES".to_owned(), homes));
+    let held = atomos_config::recommended::alone("held.atomos.yaml", "held", HELD)
+        .unwrap_or_else(|error| panic!("HELD reads: {}", atomos_error::said(&error)));
+    configurations.push(("HELD".to_owned(), held));
+    let (mut held, mut placed) = (BTreeSet::new(), BTreeSet::new());
+    for (path, config) in configurations {
+        let accounts: Vec<&str> = config
+            .users
+            .iter()
+            .map(|user| user.name.value.as_str())
+            .collect();
+        for claim in atomos_config::expectations::derive(&config) {
+            let subject = claim
+                .id
+                .split_once(':')
+                .map_or(claim.id.as_str(), |(_, subject)| subject);
+            let holds = runs_of(subject).any(|run| accounts.contains(&run))
+                || claim.id.split_once('/').is_some_and(|(_, generated)| {
+                    runs_of(generated)
+                        .any(|run| accounts.iter().any(|account| between_hyphens(run, account)))
+                });
+            if !holds {
+                continue;
+            }
+            let kind = subjects::kind(&claim.id);
+            assert!(
+                subjects::KINDS.iter().any(|(judged, _)| *judged == kind),
+                "{path}: `{}` holds an account's name, and its kind {kind} is judged nowhere in \
+                 expectations::subjects::KINDS",
+                claim.id
+            );
+            held.insert(kind.to_owned());
+            if !subjects::accounts_in(&claim.id, &accounts).is_empty() {
+                placed.insert(kind.to_owned());
+            }
+        }
+    }
+    let unmet: Vec<&str> = subjects::KINDS
+        .iter()
+        .filter(|(kind, naming)| {
+            let met = if *naming == Naming::Nothing {
+                &held
+            } else {
+                &placed
+            };
+            !met.contains(*kind)
+        })
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert!(
+        unmet.is_empty(),
+        "a judgement no configuration meets: {unmet:?}"
+    );
+}
+
+/// The runs of the characters a name is written with in `text`.
+fn runs_of(text: &str) -> impl Iterator<Item = &str> {
+    text.split(|character: char| {
+        !(character.is_ascii_lowercase() || character.is_ascii_digit() || character == '-')
+    })
+}
+
+/// Whether `run`, a run of the characters a name is written with, is
+/// `account` or holds it between hyphens -- at its start, its end or
+/// within it.
+fn between_hyphens(run: &str, account: &str) -> bool {
+    run == account
+        || run.starts_with(&format!("{account}-"))
+        || run.ends_with(&format!("-{account}"))
+        || run.contains(&format!("-{account}-"))
 }

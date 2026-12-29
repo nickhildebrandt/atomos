@@ -899,8 +899,8 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
 /// Verifies: REQ-VAULT-244. Technique: fault-injection. Oracle: specification.
 fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_file() {
     // Requirement: the project's CA root a machine trusts is bound before its
-    // claims are derived, by `validate`, `protection show` and `coverage show`
-    // alike (`claiming::bound`), and a file there that is not the one
+    // claims are derived, by `validate`, `protection show`, `coverage show`
+    // and `doc show` alike (`claiming::bound`), and a file there that is not the one
     // certificate the build writes is refused naming the file and `atomos key
     // rotate ca-root`, which makes it anew -- said by the error, since no step
     // of the route names the binding. Technique: fault injection, the gateway
@@ -945,7 +945,9 @@ fn a_malformed_instance_root_is_refused_by_validate_and_the_shows_naming_its_fil
     )
     .expect("the root");
     let covered: &[&str] = &["coverage", "show", "-p", ".", "-m", "gateway"];
-    for arguments in [show, covered, &["validate", "gateway.atomos.yaml"][..]] {
+    let documented: &[&str] = &["doc", "show", "-p", "."];
+    let validated: &[&str] = &["validate", "gateway.atomos.yaml"];
+    for arguments in [show, covered, documented, validated] {
         let (passed, whole) = said(arguments);
         assert!(!passed, "{arguments:?}: {whole}");
         assert!(
