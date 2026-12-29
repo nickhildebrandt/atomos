@@ -118,7 +118,8 @@ pub enum Job {
     /// cargo-machete over the crates and the fuzz targets ([`machete`]).
     Machete,
     /// The files derived where a tree is put together, each held to its
-    /// derivation ([`derived`]).
+    /// derivation, and the page of the dependency tables held to what
+    /// writes it ([`derived`]).
     Derived,
 }
 
@@ -136,8 +137,8 @@ impl Job {
             Self::Audit => "cargo audit against the advisory snapshot",
             Self::Machete => "cargo machete over the crates and the fuzz targets",
             Self::Derived => {
-                "the files derived where a tree is put together held to their derivation, \
-                 byte for byte"
+                "the files derived where a tree is put together and the page of the dependency \
+                 tables held to what writes them, byte for byte"
             }
         }
     }
@@ -1128,7 +1129,9 @@ fn crates_in(crates: &Path) -> Result<Vec<touched::Package>, std::io::Error> {
 /// `.gitattributes` ([`crate::derive`]; decision 0252, amended
 /// 2026-12-28); and the release set, which is judged and never derived,
 /// held byte for byte to the programs' table and manifests
-/// ([`crate::features::check`]; decision 0159).
+/// ([`crate::features::check`]; decision 0159); and the page of the
+/// dependency tables, `docs/dependencies.md`, held to what its sources
+/// write.
 #[must_use]
 pub fn derived(root: &Path, cargo: &Program, log: File) -> Outcome {
     let Exported { files, cargo } = match exported(root, cargo) {
@@ -1149,7 +1152,60 @@ pub fn derived(root: &Path, cargo: &Program, log: File) -> Outcome {
         Ok(held) => said.note(held),
         Err(error) => said.fail(atomos_error::said(&error)),
     }
+    page_held(root, files.path(), &cargo, &mut said);
     said.outcome(log, "the derived files")
+}
+
+/// The index's files the page of the dependency tables is written from,
+/// and the page.
+const PAGE_SOURCES: &[&str] = &[
+    ":(glob)**/Cargo.toml",
+    ":(glob)**/Cargo.lock",
+    "ci/dependencies.tsv",
+    ":(glob)docs/decisions/*",
+    atomos_conformance::dependencies::PAGE,
+];
+
+/// The page of the dependency tables, where the index of the repository at
+/// `root` holds it, held byte for byte to what the index's locks, manifests,
+/// judgements and decision records write with the licences `cargo` says of
+/// the files `exported`: a stale page a finding with the change and the
+/// command that writes it. In stage 1, so that no stage passes a page its
+/// sources no longer write; ci/generated.tsv's rule holds that the page is
+/// there.
+fn page_held(root: &Path, exported: &Path, cargo: &Program, said: &mut Said) {
+    use atomos_conformance::dependencies::{PAGE, page};
+    let tree = match crate::repository::index(root, PAGE_SOURCES) {
+        Ok(tree) => tree,
+        Err(error) => {
+            said.fail(atomos_error::said(&error));
+            return;
+        }
+    };
+    let Some(held) = tree.file(PAGE) else {
+        return;
+    };
+    let written = crate::generate::licences(exported, cargo)
+        .map_err(|error| vec![atomos_error::said(&error)])
+        .and_then(|licences| {
+            page(&tree, &licences)
+                .map_err(|findings| findings.iter().map(ToString::to_string).collect())
+        });
+    match written {
+        Ok(written) if written.as_bytes() == held => {
+            said.note(format!("{PAGE} is what its sources write, byte for byte"));
+        }
+        Ok(written) => said.fail(format!(
+            "{PAGE} is not what its sources write: `cargo xtask generate dependencies` writes \
+             it{}",
+            crate::derive::change(&String::from_utf8_lossy(held), &written)
+        )),
+        Err(findings) => {
+            for finding in findings {
+                said.fail(format!("{PAGE} is not written: {finding}"));
+            }
+        }
+    }
 }
 
 #[cfg(test)]
