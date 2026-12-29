@@ -128,6 +128,15 @@ msgstr "Подробиці щодо обладнання та версії пр�
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;пристрій;система;відомості;інформація;назва;вузла;пам'ять;процесор;версія;типова;стандартна;програма;бажана;сіді;дівіді;юесбі;звук;звуковий;аудіо;відео;диск;"
 
+msgid "Appearance"
+msgstr "Вигляд"
+
+msgid "Change your background image or the UI colors"
+msgstr "Змінити зображення тла або кольори інтерфейсу користувача"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Тло;Фон;Шпалери;Екран;Стільниця;Стиль;Світлий;Світла;Темний;Темна;Вигляд;"
+
 msgid "Battery Level"
 msgstr "Рівень заряду акумулятора"
 
@@ -465,6 +474,41 @@ msgstr "Роз'єднано"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Не налаштовано"
+
+msgid "Style"
+msgstr "Стиль"
+
+msgid "_Default"
+msgstr "_Типово"
+
+msgid "Da_rk"
+msgstr "Т_емна"
+
+msgid "Background"
+msgstr "Тло"
+
+msgid "_Add Picture…"
+msgstr "Додати зо_браження…"
+
+msgid "Select Picture"
+msgstr "Виберіть зображення"
+
+msgid "Remove Background"
+msgstr "Вилучення тла"
+
+msgid "Background removed"
+msgstr "Тло вилучено"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "Вилучено %d тло"
+msgstr[1] "Вилучено %d тла"
+msgstr[2] "Вилучено %d тлів"
+msgstr[3] "Вилучено %d тло"
+
+msgid "_Undo"
+msgstr "_Скасувати"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

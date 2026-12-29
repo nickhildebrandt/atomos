@@ -134,6 +134,15 @@ msgstr "Hardware-informatie en softwareversies"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;apparaat;informatie;geheugen;versie;standaard;toepassing;voorkeur;hostnaam;automatisch;uitvoeren;verwijderbaar;verwijderbare;toestel;"
 
+msgid "Appearance"
+msgstr "Weergave"
+
+msgid "Change your background image or the UI colors"
+msgstr "Wijzig uw achtergrondafbeelding of de kleuren van de gebruikersinterface"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Achtergrond;Bureaubladachtergrond;Scherm;Bureaublad;Stijl;Licht;Donker;Weergave;"
+
 msgid "Battery Level"
 msgstr "Accuniveau"
 
@@ -471,6 +480,39 @@ msgstr "Niet verbonden"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Niet ingesteld"
+
+msgid "Style"
+msgstr "Stijl"
+
+msgid "_Default"
+msgstr "Stan_daard"
+
+msgid "Da_rk"
+msgstr "Donke_r"
+
+msgid "Background"
+msgstr "Achtergrond"
+
+msgid "_Add Picture…"
+msgstr "_Afbeelding toevoegen…"
+
+msgid "Select Picture"
+msgstr "Selecteer een afbeelding"
+
+msgid "Remove Background"
+msgstr "Achtergrond verwijderen"
+
+msgid "Background removed"
+msgstr "Achtergrond verwijderd"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d achtergrond verwijderd"
+msgstr[1] "%d achtergronden verwijderd"
+
+msgid "_Undo"
+msgstr "_Ongedaan maken"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

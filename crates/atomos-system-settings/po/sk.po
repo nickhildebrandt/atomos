@@ -128,6 +128,15 @@ msgstr "Podrobnosti o hardvéri a verzii softvéru"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "zariadenie;systém;informácie;názov hostiteľa;pamäť;procesor;verzia;predvolené;predvolená;aplikácia;cd;dvd;usb;audio;video;disk;vymeniteľný;nosič;médium;médiá;spustenie;samospustenie;automatické;otvorenie;otváranie;"
 
+msgid "Appearance"
+msgstr "Vzhľad"
+
+msgid "Change your background image or the UI colors"
+msgstr "Zmeniť obrázok vášho pozadia alebo farby používateľského rozhrania"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Pozadie;Tapeta;Obrazovka;Plocha;Pozadie;Štýl;Svetlý;Tmavý;Vzhľad;"
+
 msgid "Battery Level"
 msgstr "Úroveň batérie"
 
@@ -467,6 +476,40 @@ msgstr "Odpojené"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nenastavené"
+
+msgid "Style"
+msgstr "Štýl"
+
+msgid "_Default"
+msgstr "_Predvolený"
+
+msgid "Da_rk"
+msgstr "_Tmavý"
+
+msgid "Background"
+msgstr "Pozadie"
+
+msgid "_Add Picture…"
+msgstr "_Pridať obrázok…"
+
+msgid "Select Picture"
+msgstr "Vyberte obrázok"
+
+msgid "Remove Background"
+msgstr "Odstrániť pozadie"
+
+msgid "Background removed"
+msgstr "Pozadie odstránené"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d pozadí odstránených"
+msgstr[1] "%d pozadie odstránené"
+msgstr[2] "%d pozadia odstránené"
+
+msgid "_Undo"
+msgstr "_Vrátiť späť"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
