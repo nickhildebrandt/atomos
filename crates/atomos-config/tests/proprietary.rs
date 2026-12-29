@@ -1,18 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The project's one consent for everything proprietary (the owner,
-//! 2026-12-18; Q-521): written in every project, `true` or `false` and
-//! nothing else; what it takes on a machine, real or virtual, with or
-//! without hardware categories; what a machine goes without under
-//! `false`, said as a warning at the project's line that only the
-//! project's acknowledgement answers; and what is claimed and decided of
-//! it.
+//! What is proprietary in an image (the owner, 2026-12-29,
+//! D-20261229-1147-10; decision 0118 as amended): every image carries the
+//! parts its hardware needs, with no switch and no question -- the
+//! project's former consent refused where it is written, its warning
+//! refused where it is acknowledged -- what a machine carries, real or
+//! virtual, with or without hardware categories or a desktop session, and
+//! what is claimed and decided of it.
 
 mod common;
 
-use atomos_config::proprietary::Parts;
 use atomos_config::schema::Config;
-use atomos_config::warnings::{self, Warning};
 
 /// The machine `gw`, its file `source`, in a project of `blocks`.
 fn on(blocks: &str, source: &str) -> Config {
@@ -20,40 +18,48 @@ fn on(blocks: &str, source: &str) -> Config {
         .unwrap_or_else(|error| panic!("the fixture assembles:\n{}", atomos_error::said(&error)))
 }
 
-/// A project that takes nothing proprietary, and more of its blocks.
-fn without(more: &str) -> String {
-    format!("proprietary: false\n{more}")
-}
-
-/// The warning `proprietary-left-out`, where the machine raises it.
-fn left_out(config: &Config) -> Option<Warning> {
-    atomos_config::caveats::derive(config)
+/// What the machine `gw`, its file `source`, has decided of what is
+/// proprietary in its image: what it carries, and why.
+fn proprietary_decided(source: &str) -> (String, String) {
+    atomos_config::decisions::derive(&on("", source))
         .into_iter()
-        .find(|warning| warning.id() == "proprietary-left-out")
+        .find(|decision| decision.about == "proprietary")
+        .map(|decision| (decision.decided, decision.because))
+        .expect("decided")
 }
 
+/// Why every decision of it says it is carried: the owner's words, and the
+/// manual's page that names each part.
+const BECAUSE: &str = "every image carries the proprietary parts its hardware needs, and building \
+                       it agrees to their terms (manual/src/concepts/what-is-not-free.md)";
+
+/// Requirement: the project's former consent is no key any more and is
+/// refused at its line, naming the decision, whatever is written under it;
+/// in a machine's file it was never a key. Technique: equivalence classes of
+/// the value written. Oracle: the removal's reason (decision 0082: nothing
+/// is translated before 1.0).
 #[test]
-fn the_consent_is_true_or_false_and_nothing_else() {
-    // YAML 1.2: `yes` is text, and a consent is a yes or no.
-    for written in ["yes", "on", "y", "1", "maybe"] {
+fn a_project_that_writes_proprietary_is_refused_at_its_line_naming_the_decision() {
+    for written in ["true", "false", "yes"] {
         let source = format!(
             "name: gw\nproprietary: {written}\nmachines:\n  - name: gw\n    instances: one\n"
         );
-        let read = atomos_config::project::read(atomos_config::project::FILE, &source);
-        let Err(atomos_config::error::Error::Parse {
-            location, message, ..
-        }) = read
-        else {
-            panic!("{written} taken as a consent: {read:?}");
+        let Err(error) = atomos_config::project::read(atomos_config::project::FILE, &source) else {
+            panic!("proprietary: {written} taken");
         };
-        assert_eq!(location.map(|at| at.line), Some(2), "{written}");
-        assert!(
-            message.contains("expected true or false here"),
-            "{written}: {message}"
-        );
+        let said = atomos_error::said(&error);
+        for part in [
+            "proprietary is no key any more",
+            "every image carries the proprietary parts its hardware needs",
+            "manual/src/concepts/what-is-not-free.md",
+            "2026-12-29",
+            "decision 0118",
+            "Take it out",
+        ] {
+            assert!(said.contains(part), "{written}: {part}: {said}");
+        }
+        assert!(said.contains(":2:"), "{written}: at its line: {said}");
     }
-    // Written in a machine's file, it is no key of a machine's: the consent
-    // has one home, the project (P1).
     let Err(error) = atomos_config::project::image("gw.atomos.yaml", "proprietary: true\n") else {
         panic!("a machine's own consent taken");
     };
@@ -64,24 +70,33 @@ fn the_consent_is_true_or_false_and_nothing_else() {
     );
 }
 
+/// Requirement: an acknowledgement of the former warning answers nothing
+/// and is refused, saying why. Technique: one case. Oracle: the removed
+/// finding's reason.
 #[test]
-fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() {
-    let config = on("proprietary: true\n", "target: installation\n");
-    assert!(atomos_config::proprietary::taken(&config));
-    assert_eq!(
-        atomos_config::proprietary::parts(&config),
-        Parts {
-            microcode_and_firmware: true,
-            firmware: true,
-            codecs: true
-        }
+fn an_acknowledgement_of_proprietary_left_out_is_refused_as_raised_no_more() {
+    let refused = common::projects::on(
+        "acknowledge:\n  - warning: proprietary-left-out\n    because: the foundation admits \
+         free software alone\n",
+        "",
+    )
+    .expect_err("an acknowledgement of nothing");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("\"proprietary-left-out\" is raised no more: no project leaves out"),
+        "{said}"
     );
-    assert_eq!(
-        atomos_config::proprietary::left_out(&config),
-        Vec::<String>::new()
-    );
-    assert_eq!(left_out(&config), None);
-    let claims: Vec<String> = atomos_config::expectations::derive(&config)
+    assert!(said.contains("D-20261229-1147-10"), "{said}");
+}
+
+/// Requirement: every real machine carries both vendors' microcode and the
+/// general firmware, claimed as the image's own. Technique: one case per
+/// target. Oracle: decision 0118 as amended.
+#[test]
+fn a_real_machine_carries_its_microcode_and_firmware_and_a_virtual_one_neither() {
+    let real = on("", "target: installation\n");
+    assert!(atomos_config::proprietary::microcode_and_firmware(&real));
+    let claims: Vec<String> = atomos_config::expectations::derive(&real)
         .into_iter()
         .filter(|claim| claim.id.starts_with("base:"))
         .map(|claim| {
@@ -95,352 +110,104 @@ fn a_real_machine_of_a_project_that_consents_takes_its_microcode_and_firmware() 
         claims,
         [
             "base:microcode/revision base None false",
-            "base:microcode/intel proprietary Some(1) true",
-            "base:microcode/amd proprietary Some(1) true",
-            "base:firmware proprietary Some(1) true",
-        ],
-        "each said at the project's consent, its first line"
+            "base:microcode/intel base None false",
+            "base:microcode/amd base None false",
+            "base:firmware base None false",
+        ]
+    );
+    let virtual_machine = on("", "target: vm\n");
+    assert!(!atomos_config::proprietary::microcode_and_firmware(
+        &virtual_machine
+    ));
+    let claimed: Vec<String> = atomos_config::expectations::derive(&virtual_machine)
+        .into_iter()
+        .filter(|claim| claim.id.starts_with("base:"))
+        .map(|claim| claim.id)
+        .collect();
+    assert_eq!(claimed, ["base:microcode/revision"]);
+    assert_eq!(
+        proprietary_decided("target: vm\n"),
+        (
+            "nothing proprietary".to_owned(),
+            format!(
+                "a virtual machine's processor runs the microcode its host loads, its hardware \
+                 needs no firmware and nothing on it decodes media; {BECAUSE}"
+            )
+        )
     );
 }
 
+/// Requirement: `atomos validate` says what each machine carries of what is
+/// proprietary, part by part, and why. Technique: decision table over the
+/// target, the hardware categories and a desktop session. Oracle: the
+/// owner's words and the categories' parts.
 #[test]
-fn a_virtual_machine_takes_no_microcode_or_firmware_whatever_the_project_consents_to() {
-    let config = on("proprietary: true\n", "target: vm\n");
-    assert!(atomos_config::proprietary::taken(&config));
+fn what_a_machine_carries_is_decided_part_by_part() {
     assert_eq!(
-        atomos_config::proprietary::parts(&config),
-        Parts {
-            microcode_and_firmware: false,
-            firmware: true,
-            codecs: true
-        },
-        "a card passed through takes its firmware and decoding all the same"
-    );
-    let decided = atomos_config::decisions::derive(&config);
-    let proprietary = decided
-        .iter()
-        .find(|decision| decision.about == "proprietary")
-        .expect("decided");
-    assert_eq!(proprietary.decided, "nothing proprietary");
-    assert_eq!(
-        proprietary.because,
-        "a virtual machine's processor runs the microcode its host loads and its hardware needs \
-         no firmware, so the project's `proprietary: true`, line 1 of its file, takes nothing \
-         here"
-    );
-    // Under `false` it goes without nothing, and nothing is raised: an
-    // acknowledgement of it would answer nothing.
-    let config = on(&without(""), "target: vm\n");
-    assert_eq!(
-        atomos_config::proprietary::left_out(&config),
-        Vec::<String>::new()
-    );
-    assert_eq!(left_out(&config), None);
-}
-
-#[test]
-fn what_a_machine_takes_is_decided_and_said_with_the_consent_s_line() {
-    let decided = |blocks: &str, source: &str| {
-        atomos_config::decisions::derive(&on(blocks, source))
-            .into_iter()
-            .find(|decision| decision.about == "proprietary")
-            .expect("decided")
-    };
-    let real = decided("proprietary: true\n", "");
-    assert_eq!(
-        real.decided,
-        "both vendors' processor microcode, loaded early; the general firmware"
+        proprietary_decided(""),
+        (
+            "both vendors' processor microcode, loaded early; the general firmware".to_owned(),
+            BECAUSE.to_owned()
+        )
     );
     assert_eq!(
-        real.because,
-        "the project's `proprietary: true`, line 1 of its file"
-    );
-    let desk = decided("proprietary: true\n", "hardware: [intel_graphics, audio]\n");
-    assert_eq!(
-        desk.decided,
+        proprietary_decided("hardware: [intel_graphics, audio]\n").0,
         "both vendors' processor microcode, loaded early; the general firmware; the firmware of \
          intel_graphics, audio; hardware video decoding through VA-API, H.264 and HEVC among it"
     );
-    // A virtual machine with a graphics card passed through takes that
+    // A virtual machine with a graphics card passed through carries that
     // card's firmware and decoding, and no microcode.
-    let passed = decided(
-        "proprietary: true\n",
-        "target: vm\nhardware: [amd_graphics]\n",
-    );
     assert_eq!(
-        passed.decided,
+        proprietary_decided("target: vm\nhardware: [amd_graphics]\n").0,
         "the firmware of amd_graphics; hardware video decoding through VA-API, H.264 and HEVC \
          among it"
     );
-    let none = decided(
-        &without("sites:\n  - name: here\n    timezone: Europe/Vienna\n"),
-        "hardware: [wifi]\n",
-    );
-    assert_eq!(none.decided, "nothing proprietary");
+    // A desktop session's apps play through GStreamer's sets of codecs
+    // under patent pools, and its pages open in Chromium with its own --
+    // on a virtual machine too.
     assert_eq!(
-        none.because,
-        "the project's `proprietary: false`, line 1 of its file"
-    );
-}
-
-#[test]
-fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_goes_without() {
-    let bare = on(&without(""), "");
-    assert!(!atomos_config::proprietary::taken(&bare));
-    assert_eq!(
-        atomos_config::proprietary::parts(&bare),
-        Parts {
-            microcode_and_firmware: false,
-            firmware: false,
-            codecs: false
-        }
-    );
-    let warning = left_out(&bare).expect("raised");
-    assert_eq!(
-        warning.text,
-        "the project takes nothing proprietary (proprietary: false, line 1 of its file), so this \
-         machine goes without processor microcode: no fix its vendor published since the \
-         machine's own firmware was made is applied -- nearly every one is a published flaw of \
-         the processor; the general firmware: a network or storage card that needs a blob to \
-         start stays dark"
-    );
-    assert_eq!(
-        warning
-            .at
-            .as_ref()
-            .map(|(field, at)| (field.as_str(), at.line)),
-        Some(("proprietary", 1))
-    );
-    assert_eq!(
-        warning.entry.kind,
-        atomos_catalogue::Kind::Held,
-        "held, never weighed away"
-    );
-    assert!(warnings::of_the_project(&bare, &warning));
-    // And no microcode or firmware is claimed of it.
-    assert!(
-        atomos_config::expectations::derive(&bare)
-            .iter()
-            .all(|claim| !["base:microcode/intel", "base:firmware"].contains(&claim.id.as_str()))
-    );
-
-    // A machine with hardware is told of each category's firmware, and of
-    // the video decoding of its graphics.
-    let desk = on(
-        &without("sites:\n  - name: here\n    timezone: Europe/Vienna\n"),
-        "hardware: [wifi, intel_graphics]\n",
-    );
-    let said = atomos_config::proprietary::left_out(&desk);
-    assert_eq!(said.len(), 4, "{said:?}");
-    assert_eq!(
-        said[2],
-        "the firmware of intel_graphics, wifi (hardware): most wireless cards, current graphics \
-         cards' acceleration and Intel's audio processors do not start without it"
-    );
-    // In the warning's own words: what goes, and what stays.
-    assert_eq!(
-        said[3],
-        "hardware video decoding through VA-API: Debian builds Mesa's and Intel's drivers for \
-         it with H.264, HEVC and VC-1 in them, so none is installed, and the graphics card \
-         decodes no video through it, AV1 and VP9 included -- while Mesa's \
-         Vulkan drivers, which the category needs, still decode H.264 and H.265 through Vulkan \
-         Video, which Debian builds into them, and Mesa's shared library, which OpenGL needs, \
-         carries the same decoders, which no interface reaches without the VA-API and VDPAU \
-         drivers"
-    );
-    // And it is decided as what stays.
-    let decided = atomos_config::decisions::derive(&desk)
-        .into_iter()
-        .find(|decision| decision.about == "proprietary")
-        .expect("decided");
-    assert_eq!(
-        decided.decided,
-        "nothing proprietary but what Mesa carries: H.264 and H.265 decoded through Vulkan Video"
-    );
-    assert_eq!(
-        decided.because,
-        "the project's `proprietary: false`, line 1 of its file; Debian builds no Mesa without \
-         those decoders, and a graphics card has no other drivers"
-    );
-    // What is claimed of a graphics card is what it still has: Mesa's.
-    let claimed: Vec<String> = atomos_config::expectations::derive(&desk)
-        .into_iter()
-        .filter(|claim| claim.id == "hardware:intel_graphics/installed")
-        .map(|claim| format!("{:?}", claim.check))
-        .collect();
-    assert!(claimed[0].contains("libgl1-mesa-dri"), "{claimed:?}");
-    let consenting = on(
-        "proprietary: true\nsites:\n  - name: here\n    timezone: Europe/Vienna\n",
-        "hardware: [wifi, intel_graphics]\n",
-    );
-    let claimed: Vec<String> = atomos_config::expectations::derive(&consenting)
-        .into_iter()
-        .filter(|claim| claim.id == "hardware:intel_graphics/installed")
-        .map(|claim| format!("{:?}", claim.check))
-        .collect();
-    assert!(
-        claimed[0].contains("firmware-intel-graphics"),
-        "{claimed:?}"
-    );
-}
-
-#[test]
-fn only_the_project_s_acknowledgement_answers_it_and_without_one_it_does_not_build() {
-    let unacknowledged = on(&without(""), "");
-    let Err(error) = warnings::acknowledged("gw.atomos.yaml", &unacknowledged) else {
-        panic!("a weakening built unacknowledged");
-    };
-    let said = error.to_string();
-    assert!(said.contains("proprietary-left-out"), "{said}");
-
-    let acknowledged = on(
-        &without(
-            // The framed digest (`digest::framed`, domain "atomos finding facts") of
-            // "proprietary-left-out", "", "proprietary: false; project: gw" -- the project's
-            // name among the facts of a finding of its file's line -- as an independent
-            // implementation (Python's hashlib over the length-prefixed fields) computes it.
-            "acknowledge:\n  - warning: proprietary-left-out\n    digest: \
-             4bb48bc98040db98263f5ad54b8a8238da0e1b3d8a99aed375ab1967f4ec7519\n    because: the \
-             foundation admits free software alone\n",
+        proprietary_decided(
+            "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n"
         ),
-        "",
-    );
-    assert!(warnings::acknowledged("gw.atomos.yaml", &acknowledged).is_ok());
-    let raised = atomos_config::caveats::derive(&acknowledged);
-    assert_eq!(
-        warnings::answered_by_the_project(&acknowledged, &raised),
-        std::collections::BTreeSet::from([("proprietary-left-out", None)])
-    );
-    let said = warnings::said(
-        &acknowledged,
-        raised,
-        Some(atomos_catalogue::Known::Configuration),
-    );
-    assert_eq!(
-        said.iter()
-            .find(|said| said.warning.id() == "proprietary-left-out")
-            .and_then(|said| said.because.as_deref()),
-        Some("the foundation admits free software alone")
-    );
-}
-
-#[test]
-fn a_machine_alone_takes_what_atomos_recommends() {
-    // atomos's own machine -- the prober's -- in the project it is read
-    // in: the recommendation, as its site's UTC is.
-    let config = atomos_config::project::alone(
-        "prober.atomos.yaml",
-        "prober",
-        "target: vm\nkeyboard: us\nlocale: C.UTF-8\nsleep: allowed\n",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(config.proprietary.value);
-}
-
-#[test]
-fn a_codec_under_a_patent_pool_is_named_by_its_source_or_by_its_own_name() {
-    use atomos_config::proprietary::{PATENT_POOL_BINARIES, PATENT_POOL_SOURCES, patent_pool};
-    // Every package of a source named, whatever its own name.
-    assert_eq!(
-        patent_pool("libavcodec61", "ffmpeg"),
-        Some("H.264, HEVC, VC-1 and AAC, decoded and encoded")
-    );
-    // A package of Mesa's by its own name; Mesa's others are not.
-    assert_eq!(
-        patent_pool("mesa-va-drivers", "mesa"),
-        Some("Mesa's VA-API drivers, which Debian builds with H.264, HEVC and VC-1")
-    );
-    assert_eq!(patent_pool("libgl1-mesa-dri", "mesa"), None);
-    // The royalty-free codecs are nobody's consent.
-    for (name, source) in [
-        ("libdav1d7", "dav1d"),
-        ("libvpx9", "libvpx"),
-        ("bash", "bash"),
-    ] {
-        assert_eq!(patent_pool(name, source), None, "{name}");
-    }
-    // Each list in the order of its names, each name once: one place to
-    // look a name up in.
-    for list in [PATENT_POOL_SOURCES, PATENT_POOL_BINARIES] {
-        let names: Vec<&str> = list.iter().map(|(name, _)| *name).collect();
-        let mut sorted = names.clone();
-        sorted.sort_unstable();
-        sorted.dedup();
-        assert_eq!(names, sorted);
-    }
-}
-
-#[test]
-fn a_kiosk_s_page_is_refused_where_the_project_takes_nothing_proprietary() {
-    let kiosk = |shows: &str| {
-        format!("users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n{shows}")
-    };
-    // A page is Chromium's, which Debian builds with patent-pooled codecs.
-    let refused = common::projects::on(&without(""), &kiosk("  url: https://example.org/\n"))
-        .expect_err("a page without consent");
-    let page = atomos_error::said(&refused);
-    assert!(
-        page.contains(
-            "a kiosk's page is shown in Chromium -- a browser Debian builds with \
-             proprietary_codecs, H.264 and AAC in its own FFmpeg -- and the project takes \
-             nothing proprietary (proprietary: false, line 1 of its file)"
-        ),
-        "{page}"
-    );
-    assert!(page.contains("kiosk.url"), "{page}");
-    // An application needs neither on the console nor on a graphical
-    // display: the atomos Desktop's compositor, which draws it, links no
-    // codec (Weston's library, which linked FFmpeg, left with M22.15). And
-    // a consenting project shows anything.
-    for application in [
-        kiosk("  command: [/usr/bin/top, -b]\n  display: text\n"),
-        kiosk("  command: [/usr/bin/foot]\n  display: graphical\n"),
-    ] {
-        assert!(
-            common::projects::on(&without(""), &application).is_ok(),
-            "{application}"
-        );
-    }
-    assert!(
-        common::projects::on(
-            "proprietary: true\n",
-            &kiosk("  url: https://example.org/\n")
-        )
-        .is_ok()
-    );
-}
-
-#[test]
-fn a_desktop_session_s_codecs_follow_the_consent_and_are_said_either_way() {
-    // Decision 0220: GStreamer's bad, ugly and libav sets, which a desktop
-    // session's apps play through, are the consent's -- on a virtual
-    // machine too, where nothing else is taken.
-    let desktop = "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
-                   desktop:\n  users: [ada]\n";
-    let taken = atomos_config::decisions::derive(&on("proprietary: true\n", desktop))
-        .into_iter()
-        .find(|decision| decision.about == "proprietary")
-        .expect("decided");
-    assert_eq!(
-        (taken.decided.as_str(), taken.because.as_str()),
         (
             "GStreamer's bad, ugly and libav sets for the desktop session's apps, H.264, HEVC \
-             and AAC among them",
-            "the project's `proprietary: true`, line 1 of its file"
+             and AAC among them; Chromium, built with H.264 and AAC"
+                .to_owned(),
+            BECAUSE.to_owned()
         )
     );
-    let config = on(&without(""), desktop);
+    // A kiosk that shows a page shows it in Chromium; one that runs a
+    // command carries no browser.
     assert_eq!(
-        atomos_config::proprietary::left_out(&config),
-        [
-            "the desktop session's codecs under patent pools: GStreamer's bad, ugly and libav \
-             sets are not installed, so its apps play no H.264, HEVC or AAC and decode nothing \
-             through the graphics card -- nor VP8, VP9 or AV1, whose decoders are FFmpeg's and \
-             the bad set's, libvpx's never played through; Vorbis, Opus, FLAC and Theora play"
-        ]
+        proprietary_decided(
+            "target: vm\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+             url: https://example.org/\n"
+        )
+        .0,
+        "Chromium, built with H.264 and AAC"
     );
+    assert_eq!(
+        proprietary_decided(
+            "target: vm\nusers:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  \
+             command: [/usr/bin/top]\n  display: text\n"
+        )
+        .0,
+        "nothing proprietary"
+    );
+}
+
+/// Requirement: a kiosk shows a page, in Chromium with its codecs, in every
+/// project. Technique: one case. Oracle: the removed refusal of a page.
+#[test]
+fn a_kiosk_shows_a_page_in_every_project() {
+    let kiosk = "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  url: \
+                 https://example.org/\n";
     assert!(
-        left_out(&config).is_some_and(|warning| warning.entry.kind == atomos_catalogue::Kind::Held),
-        "held, never weighed away"
+        common::projects::on("", kiosk).is_ok(),
+        "{}",
+        common::projects::on("", kiosk)
+            .err()
+            .map_or_else(String::new, |error| atomos_error::said(&error))
     );
 }

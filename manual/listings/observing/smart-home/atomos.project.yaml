@@ -7,7 +7,6 @@ name: home
 # domain, no workload's observation is derived.
 domain: home.example.org
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 

@@ -2,12 +2,11 @@
 
 //! The media stack's claims (decision 0220): the sound server starting for
 //! a person, each sound service under its ceiling, none of them run by a
-//! system account, and GStreamer's plugins by the project's consent.
+//! system account, and GStreamer's plugins where a desktop session is.
 
 use atomos_config::expectations::{Breaker, Check, Level, PathKind};
 use atomos_config::media::{
-    CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_SOCKETS,
-    SOUND_UNITS,
+    CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_SOCKETS, SOUND_UNITS,
 };
 
 use super::common::claims::{claim, claims, claims_on};
@@ -165,10 +164,8 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
 }
 
 #[test]
-fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
-    // The project writes its consent on its first line, so that the line
-    // the claims point at is the project's own and no filler's.
-    let claimed = claims_on("proprietary: true\n", DESKTOP);
+fn a_desktop_session_claims_gstreamer_s_plugins_at_its_line() {
+    let claimed = claims_on("", DESKTOP);
     let ids = media(&claimed);
     for id in [
         "media:gstreamer/playback",
@@ -179,23 +176,16 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
     ] {
         assert!(ids.contains(&id), "{id} in {ids:?}");
     }
-    assert_eq!(
-        ids.len(),
-        SOUND + FREE_PLUGINS.len() + CONSENTED_PLUGINS.len()
-    );
+    assert_eq!(ids.len(), SOUND + SESSION_PLUGINS.len());
     let gtk = claim(&claimed, "media:gstreamer/gtk4");
     assert_eq!(gtk.origin.field, "desktop");
-    // The consented ones are the consent's: said at its line in the
-    // project's file.
+    // The codecs under patent pools among them, at the same line: every
+    // image carries them (D-20261229-1147-10).
     for id in ["media:gstreamer/va", "media:gstreamer/libav"] {
-        let consented = claim(&claimed, id);
+        let codecs = claim(&claimed, id);
         assert_eq!(
-            (
-                consented.origin.field.as_str(),
-                consented.origin.line,
-                consented.origin.in_project
-            ),
-            ("proprietary", Some(1), true),
+            (codecs.origin.field.as_str(), codecs.origin.in_project),
+            ("desktop", false),
             "{id}"
         );
     }
@@ -213,12 +203,6 @@ fn a_desktop_session_claims_gstreamer_s_plugins_by_the_project_s_consent() {
             mends: format!("mv /run/atomos-broken-libgstgtk4.so {PLUGINS}/libgstgtk4.so"),
         }
     );
-    // A project that takes nothing proprietary: the free plugins alone, and
-    // the build's guard holds the rest out.
-    let free = claims_on("proprietary: false\n", DESKTOP);
-    let ids = media(&free);
-    assert_eq!(ids.len(), SOUND + FREE_PLUGINS.len(), "{ids:?}");
-    assert!(!ids.contains(&"media:gstreamer/libav"), "{ids:?}");
 }
 
 #[test]

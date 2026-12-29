@@ -2,8 +2,7 @@
 
 //! The media stack (decision 0220): the one sound stack where a person's
 //! programs make sound, GStreamer with a desktop session, the codecs under
-//! patent pools with the project's consent alone, and each sound service
-//! confined.
+//! patent pools among it, and each sound service confined.
 //!
 //! What is written and asked for, run against an in-memory image with a
 //! stand-in for the sandbox. Whether sound plays and records under the
@@ -18,8 +17,8 @@ use atomos_config::media::{
 };
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_modules::media::{
-    BLUETOOTH, CONSENTED, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES,
-    WIREPLUMBER, WITHOUT_PERMISSION_STORE, packages, turned_off, wireplumber,
+    BLUETOOTH, ENVIRONMENT, FRAMEWORK, NEVER_PLAYED_BY, SOUND, SOUND_SERVICES, WIREPLUMBER,
+    WITHOUT_PERMISSION_STORE, packages, turned_off, wireplumber,
 };
 
 use common::files::text;
@@ -56,7 +55,7 @@ fn steps(blocks: &str, source: &str) -> Vec<atomos_modulekit::step::Step> {
 fn a_machine_that_makes_no_sound_carries_no_media_stack() {
     let (image, asked) = asked_and_written("", "");
     assert_eq!(steps("", "").len(), 0);
-    for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
+    for name in SOUND.iter().chain(FRAMEWORK) {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     assert!(!image.exists(WIREPLUMBER));
@@ -78,7 +77,7 @@ fn a_sound_card_brings_the_sound_stack_and_no_media_framework() {
     for name in SOUND {
         assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
-    for name in FRAMEWORK.iter().chain(CONSENTED) {
+    for name in FRAMEWORK {
         assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     let [step] = steps("", "hardware: [audio]\n")
@@ -172,10 +171,15 @@ fn the_step_says_the_line_that_brought_it() {
 }
 
 #[test]
-fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone() {
-    // The project's own consent (Q-521): the test projects consent.
+fn a_desktop_session_takes_gstreamer_with_the_codecs_under_patent_pools() {
+    // D-20261229-1147-10: every image carries what its hardware support
+    // needs, GStreamer's bad, ugly and libav sets among it.
     let (_, asked) = asked_and_written("", DESKTOP);
-    for name in SOUND.iter().chain(FRAMEWORK).chain(CONSENTED) {
+    for name in SOUND.iter().chain(FRAMEWORK).chain(&[
+        "gstreamer1.0-plugins-bad",
+        "gstreamer1.0-plugins-ugly",
+        "gstreamer1.0-libav",
+    ]) {
         assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
     }
     let [step] = steps("", DESKTOP).try_into().expect("one step");
@@ -185,40 +189,28 @@ fn a_desktop_session_takes_the_codecs_under_patent_pools_with_the_consent_alone(
     );
     assert_eq!(
         step.inputs.get("packages").cloned(),
-        Some(packages(true, true).join(" "))
+        Some(packages(true).join(" "))
     );
-
-    let (_, asked) = asked_and_written("proprietary: false\n", DESKTOP);
-    for name in SOUND.iter().chain(FRAMEWORK) {
-        assert!(asked.iter().any(|word| word == name), "{name}: {asked:?}");
-    }
-    for name in CONSENTED {
-        assert!(!asked.iter().any(|word| word == name), "{name}: {asked:?}");
-    }
 }
 
 #[test]
 fn a_desktop_session_never_autoplugs_the_decoders_r22_18_refuses() {
-    // With the consent and without it: libvpx's decoders are the good
-    // set's, which both carry.
-    for blocks in ["", "proprietary: false\n"] {
-        let (image, _) = asked_and_written(blocks, DESKTOP);
-        let said = text(&image, ENVIRONMENT);
-        let line = said
-            .lines()
-            .find(|line| !line.starts_with('#'))
-            .expect("a setting");
-        assert_eq!(
-            line,
-            "GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE",
-            "{blocks:?}"
-        );
-        let [step] = steps(blocks, DESKTOP).try_into().expect("one step");
-        assert_eq!(
-            step.inputs.get("unranked").map(String::as_str),
-            Some("vp8dec,vp9dec,openh264dec,libde265dec")
-        );
-    }
+    // libvpx's decoders are the good set's.
+    let (image, _) = asked_and_written("", DESKTOP);
+    let said = text(&image, ENVIRONMENT);
+    let line = said
+        .lines()
+        .find(|line| !line.starts_with('#'))
+        .expect("a setting");
+    assert_eq!(
+        line,
+        "GST_PLUGIN_FEATURE_RANK=vp8dec:NONE,vp9dec:NONE,openh264dec:NONE,libde265dec:NONE"
+    );
+    let [step] = steps("", DESKTOP).try_into().expect("one step");
+    assert_eq!(
+        step.inputs.get("unranked").map(String::as_str),
+        Some("vp8dec,vp9dec,openh264dec,libde265dec")
+    );
     assert_eq!(NEVER_PLAYED_BY.len(), 4);
     // Without a desktop session no player is there to rank them for.
     let (image, _) = asked_and_written("", "hardware: [audio]\n");
@@ -284,9 +276,8 @@ fn wireplumber_is_told_what_the_image_has() {
 
 #[test]
 fn the_packages_follow_what_the_machine_carries() {
-    assert_eq!(packages(false, true), SOUND);
-    assert_eq!(packages(true, false), [SOUND, FRAMEWORK].concat());
-    assert_eq!(packages(true, true), [SOUND, FRAMEWORK, CONSENTED].concat());
+    assert_eq!(packages(false), SOUND);
+    assert_eq!(packages(true), [SOUND, FRAMEWORK].concat());
 }
 
 #[test]

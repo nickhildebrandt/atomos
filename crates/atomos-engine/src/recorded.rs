@@ -1385,7 +1385,6 @@ mod tests {
                     "2".repeat(64)
                 ),
                 "debian",
-                Some(crate::index::Component::Main),
             )
             .expect("a catalogue")
         };
@@ -1629,7 +1628,6 @@ mod tests {
                 "1".repeat(64)
             ),
             "debian",
-            Some(crate::index::Component::Main),
         )
         .expect("a catalogue");
         let mut tree = atomos_modulekit::rootfs::Rootfs::new();

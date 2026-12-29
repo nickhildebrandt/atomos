@@ -221,9 +221,9 @@ messages! {
                       decoder of the machine's takes its codec: the video is \
                       recorded, and plays elsewhere only.",
         remedy: "Nothing, where the entry is information. Where it warns, the \
-                 image lacks a decoder of the codec the entry names: an image \
-                 with the project's consent to patent-pool formats carries \
-                 one for H.264.",
+                 image lacks a decoder of the codec the entry names. Every \
+                 image carries one for H.264: where the entry names H.264, \
+                 report it as a defect of atomos.",
         finding: None,
     };
 

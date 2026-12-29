@@ -49,13 +49,6 @@ fn sited_in(zone: &str) -> String {
     format!("sites:\n  - name: here\n    timezone: {zone}\n")
 }
 
-/// Every part of what is proprietary taken.
-const TAKEN: atomos_config::proprietary::Parts = atomos_config::proprietary::Parts {
-    microcode_and_firmware: true,
-    firmware: true,
-    codecs: true,
-};
-
 #[test]
 fn a_configuration_that_names_no_hardware_gets_none_of_this() {
     // §12c from the other end: the minimal standard is what an image is when
@@ -130,7 +123,7 @@ fn no_graphics_category_brings_a_display_server() {
         "firmware-amd-graphics",
         "firmware-intel-graphics",
         "firmware-nvidia-graphics",
-        "intel-media-va-driver",
+        "intel-media-va-driver-non-free",
         "i965-va-driver",
     ] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
@@ -168,19 +161,19 @@ fn a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing
         names
     };
     assert_eq!(
-        packages(&[Hardware::AmdGraphics], TAKEN),
+        packages(&[Hardware::AmdGraphics]),
         with(&["firmware-amd-graphics"])
     );
     assert_eq!(
-        packages(&[Hardware::NvidiaGraphics], TAKEN),
+        packages(&[Hardware::NvidiaGraphics]),
         with(&["firmware-nvidia-graphics"])
     );
     assert_eq!(
-        packages(&[Hardware::IntelGraphics], TAKEN),
+        packages(&[Hardware::IntelGraphics]),
         with(&[
             "firmware-intel-graphics",
             "i965-va-driver",
-            "intel-media-va-driver",
+            "intel-media-va-driver-non-free",
         ])
     );
 }
@@ -262,13 +255,13 @@ fn wifi_names_the_two_pieces_the_backend_only_recommends() {
 }
 
 #[test]
-fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alone() {
-    // Q-521: no firmware -- Debian's non-free-firmware -- and no video
-    // decoding, whose drivers Debian builds with H.264 and HEVC in them;
-    // what is free of each category is installed as before.
-    let blocks = format!("proprietary: false\n{}", sited_in("Europe/Vienna"));
+fn every_category_gets_its_free_parts_its_firmware_and_its_video_decoding() {
+    // D-20261229-1147-10: every image carries the proprietary parts its
+    // hardware needs -- Debian's non-free-firmware and the video decoding
+    // whose drivers Debian builds with H.264 and HEVC in them -- beside what
+    // is free of each category.
     let (_, asked) = build_asking_on(
-        &blocks,
+        &sited_in("Europe/Vienna"),
         "hardware: [amd_graphics, intel_graphics, nvidia_graphics, audio, wifi]\n",
     );
     for name in [
@@ -278,10 +271,6 @@ fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alon
         "alsa-ucm-conf",
         "wpasupplicant",
         "wireless-regdb",
-    ] {
-        assert!(asked.iter().any(|word| word == name), "{name} is missing");
-    }
-    for name in [
         "firmware-amd-graphics",
         "firmware-intel-graphics",
         "firmware-nvidia-graphics",
@@ -290,27 +279,12 @@ fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alon
         "firmware-iwlwifi",
         "firmware-realtek",
         "mesa-va-drivers",
-        "intel-media-va-driver",
+        "intel-media-va-driver-non-free",
         "i965-va-driver",
         "vainfo",
     ] {
-        assert!(
-            !asked.iter().any(|word| word == name),
-            "{name} went in, and the project takes nothing proprietary"
-        );
+        assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
-    // The consent is an input of the step: the one is never served the
-    // other's.
-    let key = |blocks: &str| {
-        let config = common::on(blocks, "hardware: [audio]\n");
-        let registry = atomos_modules::registry().expect("it registers");
-        let plan = plan::derive(&config, &registry, &Auxiliary::new()).expect("a plan");
-        plan::steps_of(&plan, atomos_modules::drivers::ID)
-            .first()
-            .expect("the step")
-            .key
-    };
-    assert_ne!(key("proprietary: true\n"), key("proprietary: false\n"));
 }
 
 #[test]
@@ -409,7 +383,6 @@ fn asking_for_nothing_directly_is_not_an_error() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[],
-        TAKEN,
         "DE",
     )
     .expect("nothing to do");
@@ -447,7 +420,6 @@ fn a_tree_that_will_not_take_the_country_says_which_file() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[atomos_config::schema::hardware::Hardware::Wifi],
-        TAKEN,
         "DE",
     ) else {
         panic!("no file is written over a directory");
@@ -498,7 +470,6 @@ fn a_tree_that_will_not_take_the_packages_says_so() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[atomos_config::schema::hardware::Hardware::AmdGraphics],
-        TAKEN,
         "DE",
     ) else {
         panic!("nothing can be written through a link");
@@ -682,11 +653,10 @@ fn bluetooth_brings_bluez_and_with_a_sound_server_pipewire_s_plugin() {
 }
 
 #[test]
-fn bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_consent() {
-    use atomos_config::proprietary::Parts;
+fn bluetooth_s_firmware_is_every_controller_s_debian_can_distribute() {
     use atomos_config::schema::hardware::Hardware;
 
-    let taken = atomos_modules::drivers::packages(&[Hardware::Bluetooth], TAKEN);
+    let taken = atomos_modules::drivers::packages(&[Hardware::Bluetooth]);
     for name in [
         "firmware-iwlwifi",
         "firmware-realtek",
@@ -701,15 +671,7 @@ fn bluetooth_s_firmware_is_every_controller_s_debian_can_distribute_under_the_co
         !taken.iter().any(|word| word == "firmware-misc-nonfree"),
         "two dongles of 2009 are not worth every other device's firmware"
     );
-    let free = atomos_modules::drivers::packages(
-        &[Hardware::Bluetooth],
-        Parts {
-            microcode_and_firmware: false,
-            firmware: false,
-            codecs: false,
-        },
-    );
-    assert_eq!(free, ["bluez"], "without the consent, BlueZ alone");
+    assert!(taken.iter().any(|word| word == "bluez"), "{taken:?}");
 }
 
 #[test]
@@ -1181,7 +1143,6 @@ fn a_tree_that_will_not_take_bluez_s_policy_says_which_file() {
             written: &atomos_modulekit::written::Written::default(),
         },
         &[atomos_config::schema::hardware::Hardware::Bluetooth],
-        TAKEN,
         "DE",
     ) else {
         panic!("nothing can be written through a link");

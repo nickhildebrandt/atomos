@@ -8,9 +8,8 @@
 //! the first row whose elements the machine has and whose codec a decoder
 //! the machine plays with takes, so that a recording plays on the machine
 //! that made it; the rows it encodes and does not play after them, said
-//! so. Nothing is built for a project with or without the consent to
-//! patent-pool formats: the consent decides which elements the machine has
-//! (decision 0118), and the table chooses among them. Where the person
+//! so. Nothing is built for one machine or another: its registry says
+//! which elements it has, and the table chooses among them. Where the person
 //! chose a codec, its rows come first, the rest after them, so that a
 //! person never ends without a video the machine could have made.
 
@@ -57,7 +56,7 @@ impl Row {
 
     /// The codec of its sound on a machine that encodes AAC where `aac`
     /// says so -- it has [`SoundCodec::Aac`]'s encoder, FFmpeg's, which
-    /// comes with the consent as H.264 on the card does: AAC in MP4, which
+    /// every image carries as it carries H.264's: AAC in MP4, which
     /// every device plays with H.264, where the machine encodes it, and
     /// Opus otherwise, which MP4 holds too; Opus in `WebM`.
     #[must_use]
@@ -72,8 +71,7 @@ impl Row {
 /// Every row, the one chosen first first: the graphics processor before
 /// the processor, each codec's low-power variant first, and
 ///
-/// 1. H.264 in MP4, which every device plays; its encoders come with the
-///    consent alone (decision 0118);
+/// 1. H.264 in MP4, which every device plays, on a card that encodes it;
 /// 2. AV1, then VP9, in `WebM` on the card: royalty-free, AV1 first, as
 ///    decision 0330 orders them;
 /// 3. VP9 by libvpx on the processor: the owner's fallback (2026-12-22),

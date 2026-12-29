@@ -521,10 +521,9 @@ const ROWS: &[Row] = &[
         id: "media",
         claims: Claimed::Ids(&["media:"]),
         // systemd's own measure of each confined unit, and Debian's index
-        // of what the sets pull in.
+        // of the stack's closure.
         oracle: Tests(&[
             "systemd_analyze_scores_the_sound_stack_s_services_under_their_ceilings",
-            "what_a_project_without_consent_takes_holds_nothing_the_guard_refuses",
             "the_media_stack_s_closure_is_measured_and_holds_neither_rtkit_nor_polkit",
         ]),
         scenario: Tests(&["a_desktop_session_plays_and_records_sound_through_its_card"]),

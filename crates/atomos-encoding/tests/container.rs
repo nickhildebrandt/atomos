@@ -5,11 +5,10 @@
 //! `GStreamer` 1.26's muxers as convertdesign §8.2 read them (`mp4mux`
 //! takes no FLAC, MP4's subtitles are 3GPP timed text alone, pictures of
 //! text need Matroska, `WebM` the royalty-free codecs alone); a format's
-//! extension, media type and consent class.
+//! extension and media type.
 
-use atomos_encoding::codec::{Consent, Purpose, SoundCodec, Stream, Subtitle, VideoCodec};
+use atomos_encoding::codec::{Purpose, SoundCodec, Stream, Subtitle, VideoCodec};
 use atomos_encoding::container::{Container, Format};
-use proptest::prelude::*;
 
 /// The streams `container` accepts, of every stream the catalogue knows.
 fn accepted(container: Container) -> Vec<Stream> {
@@ -68,9 +67,6 @@ fn the_boundaries_convertdesign_names_hold() {
             .collect::<Vec<_>>(),
         [Container::Matroska]
     );
-    for stream in accepted(Container::WebM) {
-        assert_eq!(stream.consent(), Consent::RoyaltyFree, "{stream:?}");
-    }
 }
 
 #[test]
@@ -178,49 +174,6 @@ fn a_format_s_extension_and_media_type_follow_its_container_and_whether_it_has_a
 }
 
 #[test]
-fn a_format_needs_the_consent_where_any_of_its_codecs_does() {
-    // Example-based over each consent class (decision 0118): H.264 with
-    // AAC in MP4 is the patent pool's; VP9 with Opus in WebM and Opus
-    // alone in Ogg are free; one patent-pool stream makes the whole file
-    // need the consent.
-    let format = |container, video, sound| Format {
-        container,
-        video,
-        sound,
-    };
-    assert_eq!(
-        format(
-            Container::Mp4,
-            Some(VideoCodec::H264),
-            Some(SoundCodec::Aac)
-        )
-        .consent(),
-        Consent::PatentPool
-    );
-    assert_eq!(
-        format(
-            Container::WebM,
-            Some(VideoCodec::Vp9),
-            Some(SoundCodec::Opus)
-        )
-        .consent(),
-        Consent::RoyaltyFree
-    );
-    assert_eq!(
-        format(Container::Ogg, None, Some(SoundCodec::Opus)).consent(),
-        Consent::RoyaltyFree
-    );
-    assert_eq!(
-        format(Container::Mp4, Some(VideoCodec::Av1), Some(SoundCodec::Aac)).consent(),
-        Consent::PatentPool
-    );
-    assert_eq!(
-        format(Container::Mp4, None, None).consent(),
-        Consent::RoyaltyFree
-    );
-}
-
-#[test]
 fn a_format_without_a_stream_or_with_a_refused_one_holds_nothing() {
     let empty = Format {
         container: Container::Matroska,
@@ -237,7 +190,7 @@ fn a_format_without_a_stream_or_with_a_refused_one_holds_nothing() {
 }
 
 #[test]
-fn codecs_name_their_caps_parsers_consent_and_purposes() {
+fn codecs_name_their_caps_parsers_and_purposes() {
     assert_eq!(
         VideoCodec::ALL.map(VideoCodec::caps),
         ["video/x-h264", "video/x-h265", "video/x-av1", "video/x-vp9"]
@@ -249,25 +202,6 @@ fn codecs_name_their_caps_parsers_consent_and_purposes() {
     assert_eq!(
         VideoCodec::ALL.map(VideoCodec::named),
         ["H.264", "HEVC", "AV1", "VP9"]
-    );
-    assert_eq!(
-        VideoCodec::ALL.map(VideoCodec::consent),
-        [
-            Consent::PatentPool,
-            Consent::PatentPool,
-            Consent::RoyaltyFree,
-            Consent::RoyaltyFree
-        ]
-    );
-    assert_eq!(
-        SoundCodec::ALL.map(SoundCodec::consent),
-        [
-            Consent::PatentPool,
-            Consent::RoyaltyFree,
-            Consent::RoyaltyFree,
-            Consent::RoyaltyFree,
-            Consent::RoyaltyFree
-        ]
     );
     assert_eq!(
         SoundCodec::ALL.map(SoundCodec::caps),
@@ -328,22 +262,5 @@ fn a_codec_s_word_chooses_it_and_any_other_word_leaves_the_choice_to_the_machine
     }
     for other in [atomos_encoding::AUTOMATIC, "H264", "", "vp8"] {
         assert_eq!(VideoCodec::chosen(other), None, "{other}");
-    }
-}
-
-proptest! {
-    #![proptest_config(atomos_testkit::properties::configuration())]
-    /// A format's consent is the strictest of its streams': under a pool
-    /// exactly where one of its codecs is.
-    #[test]
-    fn a_format_needs_the_consent_exactly_where_one_of_its_codecs_does(
-        container in proptest::sample::select(Container::ALL.to_vec()),
-        video in proptest::option::of(proptest::sample::select(VideoCodec::ALL.to_vec())),
-        sound in proptest::option::of(proptest::sample::select(SoundCodec::ALL.to_vec())),
-    ) {
-        let format = Format { container, video, sound };
-        let pooled = video.is_some_and(|codec| codec.consent() == Consent::PatentPool)
-            || sound.is_some_and(|codec| codec.consent() == Consent::PatentPool);
-        prop_assert_eq!(format.consent() == Consent::PatentPool, pooled);
     }
 }

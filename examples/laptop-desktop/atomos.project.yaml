@@ -7,11 +7,6 @@
 
 name: laptop
 
-# The laptop's hardware needs what is proprietary: its processor's
-# microcode, and the firmware of its graphics (i915's GuC), its Wi-Fi
-# (iwlwifi) and its audio (Sound Open Firmware), without which the
-# graphics stall and the radio and the speakers stay silent.
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 

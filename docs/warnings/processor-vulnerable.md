@@ -48,20 +48,18 @@ processor's, or the microcode's that runs now.
   Hyper-V's bus, a hypervisor's name in the firmware -- and the flaws are
   then said once as not judged, never as a warning.
 - **A flaw the kernel says lacks microcode is judged where the image
-  runs.** It lacks the microcode that runs now. On a machine whose project
-  writes `proprietary: false` it is
-  [`proprietary-left-out`](proprietary-left-out.md)'s: one root cause, one
-  finding ([decision 0154](../decisions/0154-one-taxonomy-of-findings.md)).
-  Where the project takes the microcode and the image runs -- the
-  installed machine, or the project's installer medium, which starts the
-  image's own UKI -- the image's early microcode is loaded and the flaw is
-  still open: it is raised like any other, with what mends it. Where
+  runs.** It lacks the microcode that runs now. On an image that carries
+  none, a virtual machine's, it is its host's, which loads the microcode,
+  and no finding of this machine's. Where the image carries the microcode
+  -- every real machine's -- and runs (the installed machine, or the
+  project's installer medium, which starts the image's own UKI), its early
+  microcode is loaded and the flaw is still open: it is raised like any other, with what mends it. Where
   another system runs, it is said as not judged, naming the command that
   judges it: `atomos doctor --image` on the machine once it runs the
   image. Whether the image runs is told by the running system's identity,
   the `IMAGE_ID` and `IMAGE_VERSION` that `atomos-init` writes into
   `/etc/os-release` from the measured image, against the build's record --
-  never guessed from `proprietary: true`; an identity that is not known is
+  never guessed from the configuration; an identity that is not known is
   another system's.
 - **Not where the kernel lists no flaws**: then nothing is known, and the
   flaws are said as not judged, with why. A file of the list that cannot
@@ -77,8 +75,7 @@ no mitigation for it.
 ## What to do
 
 Update the machine's firmware to its maker's newest, which usually brings
-the microcode the mitigation needs, and take the processors' microcode in
-the project (`proprietary: true`); or use another machine. Where neither is
+the microcode the mitigation needs; or use another machine. Where neither is
 possible, acknowledge it with why this machine is right anyway. The
 acknowledgement is the machine's configuration's:
 

@@ -1,16 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! What a real machine carries for its hardware where its project consents.
+//! What a real machine carries for its hardware.
 //!
-//! Two things, both the project's one consent for everything proprietary
-//! (Q-521, amending Q-068; [`crate::proprietary`]): **the processor's
-//! microcode**, for both vendors -- nearly every update is a published
-//! vulnerability -- and **the general firmware**. Both on a real machine of
-//! a project that writes `proprietary: true`, and neither on a virtual one:
-//! the kernel loads no microcode under a hypervisor, and virtual hardware
-//! needs no blobs. The revision the processor runs is claimed on every
-//! machine, whoever applied it: it is what somebody compares against a
-//! vendor's advisory, and more so where the project takes none.
+//! Two proprietary parts every real machine's image carries
+//! ([`crate::proprietary`]): **the processor's microcode**, for both vendors
+//! -- nearly every update is a published vulnerability -- and **the general
+//! firmware**. Neither on a virtual machine: the kernel loads no microcode
+//! under a hypervisor, and virtual hardware needs no blobs. The revision the
+//! processor runs is claimed on every machine, whoever applied it: it is
+//! what somebody compares against a vendor's advisory.
 //!
 //! ## What the revision claim can and cannot say
 //!
@@ -27,15 +25,13 @@ use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::schema::Config;
 
 /// The revision on every machine -- and the microcode and the firmware on a
-/// real machine of a project that consents.
+/// real machine.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    // Said at the project's consent, which is what takes them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
     let installed = |facet: &str, package: &str| Expectation {
         breaker: super::off_the_list(package),
         id: format!("base:{facet}"),
         level: Level::Two,
-        origin: consent.clone(),
+        origin: Origin::defaulted("base"),
         check: super::installed(package),
     };
 
@@ -57,7 +53,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             needle: "microcode\t: 0x".to_owned(),
         },
     }];
-    if crate::proprietary::parts(config).microcode_and_firmware {
+    if crate::proprietary::microcode_and_firmware(config) {
         out.extend([
             installed("microcode/intel", "intel-microcode"),
             installed("microcode/amd", "amd64-microcode"),

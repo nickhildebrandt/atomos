@@ -14,10 +14,9 @@
 //! What a machine has is read as the program runs ([`available`]): the
 //! factories in the caller's plugin allow-list that `GStreamer`'s registry
 //! holds -- its VA plugin registers an encoder only for what the card
-//! encodes, and a project without the consent to patent-pool formats has
-//! neither the card's encoders nor any patent-pool codec's (decision
-//! 0118) -- and the rate-control modes the card's driver lists
-//! ([`constant_quality_mode`]).
+//! encodes; every image carries the patent-pool codecs' encoders as it
+//! carries the royalty-free ones -- and the rate-control modes the card's
+//! driver lists ([`constant_quality_mode`]).
 
 use crate::codec::{Purpose, SoundCodec, VideoCodec};
 use crate::explanation::Work;

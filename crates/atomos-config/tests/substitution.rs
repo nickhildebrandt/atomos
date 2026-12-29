@@ -512,7 +512,7 @@ fn a_name_the_project_and_a_machine_both_declare_is_refused_naming_both() {
     assert!(
         error
             .found
-            .contains("atomos.project.yaml at line 13, column 11"),
+            .contains("atomos.project.yaml at line 12, column 11"),
         "{}",
         error.found
     );
@@ -543,7 +543,7 @@ fn a_variable_nothing_uses_is_refused_at_its_name() {
         panic!("a project's variable nothing uses");
     };
     assert_eq!(project.path, atomos_config::project::FILE);
-    assert_eq!(project.location.line, 13);
+    assert_eq!(project.location.line, 12);
     assert!(
         project.expected.contains("any machine's file"),
         "{}",
@@ -562,7 +562,7 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
     let declared = "variables:\n  - name: release\n    value: 2.4.1\n";
     let project_source = format!(
         "name: two\nsites:\n  - name: office\n    timezone: UTC\n    people: 1\nmachines:\n  - \
-         name: a\n    instances: one\n  - name: b\n    instances: one\nproprietary: true\nretention:\n  \
+         name: a\n    instances: one\n  - name: b\n    instances: one\nretention:\n  \
          security_evidence: 90d\n{declared}organisation: Example Studio\ntitle: Two \
          machines\nlanguage: en\n"
     );
@@ -623,7 +623,7 @@ fn a_project_s_variable_is_unused_only_once_every_machine_is_read() {
         (refused.path.as_str(), refused.problem.as_str()),
         (project::FILE, "a variable nothing uses")
     );
-    assert_eq!(refused.location.line, 15);
+    assert_eq!(refused.location.line, 14);
 }
 
 #[test]

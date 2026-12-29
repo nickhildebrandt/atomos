@@ -37,7 +37,7 @@
 //! and whose `eglinfo` comes in the same binary package, `mesa-utils-bin`,
 //! which depends on GLX and libX11 all the same. What answers "does this
 //! work" at a console without a display server is `vulkaninfo`, and
-//! `vainfo --display drm` where the project takes the video decoding. What
+//! `vainfo --display drm` where a graphics card decodes video. What
 //! of X11 an image still carries comes with a package that needs it --
 //! Mesa's own libraries, GTK's, Chromium's, the media stack's, and the two
 //! console diagnostics themselves: `vulkan-tools` depends on libX11 and
@@ -49,18 +49,14 @@
 //! names Mesa's EGL driver, and a program that draws through EGL depends on
 //! the loader itself.
 //!
-//! ## The project's consent
+//! ## What is proprietary
 //!
-//! A category's free parts are installed whatever the project says; its
-//! firmware -- Debian's `non-free-firmware` -- and the video decoding of a
-//! graphics card, whose drivers Debian builds with codecs under patent
-//! pools, only where the project writes `proprietary: true` (Q-521): each
-//! as [`atomos_config::proprietary::parts`] decides it, which is the one
-//! place that does. Without them a card may not start at all, which the
-//! project's acknowledgement of `proprietary-left-out` says -- and what
-//! stays either way is said there too: Mesa's Vulkan drivers, which every
-//! graphics category installs, decode H.264 and H.265 through Vulkan Video
-//! ([`atomos_config::proprietary::RESIDUE`]).
+//! A category installs its free parts, its firmware -- Debian's
+//! `non-free-firmware` -- and the video decoding of a graphics card, whose
+//! drivers Debian builds with codecs under patent pools: every image
+//! carries the proprietary parts its hardware needs, and building it agrees
+//! to their terms (D-20261229-1147-10; [`atomos_config::proprietary`]).
+//! Without them a card may not start at all.
 //!
 //! The names are Debian stable's and nobody else's (§12c): when stable renames
 //! a package, this list changes with it, and the oracle that asks a real
@@ -92,7 +88,6 @@ use std::fmt::Write as _;
 
 use atomos_composition::ResourceKind;
 use atomos_config::layers::Layer;
-use atomos_config::proprietary::Parts;
 use atomos_config::schema::hardware::{
     BLUETOOTH_ACCOUNT, Hardware, SUPPLICANT_ACCOUNT, SUPPLICANT_BUS_NAME, chosen,
 };
@@ -111,11 +106,6 @@ use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("drivers");
-
-/// What the step says of a part of what is proprietary the project's
-/// consent takes, and of one it does not.
-const TAKEN: &str = "taken";
-const LEFT_OUT: &str = "left out";
 
 /// What separates the categories in the step's inputs. A category name is
 /// `snake_case`, so a space cannot collide with one.
@@ -554,23 +544,24 @@ const GRAPHICS: &[&str] = &[
 ];
 
 /// Video decoding by the graphics card through VA-API and Gallium, and what
-/// answers whether it works (`vainfo --display drm`) -- where the project
-/// consents to codecs under patent pools (Q-521): Debian builds Mesa with
-/// `-Dvideo-codecs=all`, so these drivers carry H.264, HEVC and VC-1 beside
-/// AV1 and VP9, and no build of them without is Debian's.
+/// answers whether it works (`vainfo --display drm`): Debian builds Mesa
+/// with `-Dvideo-codecs=all`, so these drivers carry H.264, HEVC and VC-1
+/// beside AV1 and VP9.
 const VIDEO: &[&str] = &["mesa-va-drivers", "vainfo"];
 
-/// An Intel card's video decoding: Mesa's, and Intel's two VA-API drivers.
+/// An Intel card's video decoding: Mesa's, and Intel's two VA-API drivers
+/// -- the media driver as Intel releases it, with its closed media kernels
+/// (Debian's `non-free` build), which add the card's shader encoding and
+/// its video processing (the owner, 2026-12-29, D-20261229-1147-10).
 const INTEL_VIDEO: &[&str] = &[
     "mesa-va-drivers",
     "vainfo",
-    "intel-media-va-driver",
+    "intel-media-va-driver-non-free",
     "i965-va-driver",
 ];
 
-/// Install and configure what a category needs: with its firmware and its
-/// video decoding where the project's consent takes them (Q-521), and
-/// without where it does not.
+/// Install and configure what a category needs, its firmware and its video
+/// decoding among it.
 ///
 /// The interface other modules call (§5a), though nothing does yet: the
 /// hardware a machine has is something a configuration says, not something
@@ -579,16 +570,11 @@ const INTEL_VIDEO: &[&str] = &[
 /// # Errors
 ///
 /// Whatever the package step, or writing a file of this module's, said.
-pub fn support(
-    build: &mut Build<'_>,
-    hardware: &[Hardware],
-    taken: Parts,
-    country: &str,
-) -> Result<(), Error> {
+pub fn support(build: &mut Build<'_>, hardware: &[Hardware], country: &str) -> Result<(), Error> {
     if hardware.is_empty() {
         return Ok(());
     }
-    apt::install(build, &Request::of(packages(hardware, taken))?)?;
+    apt::install(build, &Request::of(packages(hardware))?)?;
     if hardware.contains(&Hardware::Audio) {
         audio(build)?;
     }
@@ -737,14 +723,13 @@ fn bluetooth(build: &mut Build<'_>) -> Result<(), Error> {
     )
 }
 
-/// Every package these categories need, each one once: their free parts
-/// always, their firmware where the project's consent takes it, and their
-/// video decoding where it takes codecs under patent pools (Q-521).
+/// Every package these categories need, each one once: their free parts,
+/// their firmware and their video decoding.
 ///
 /// A set rather than a list: the three graphics categories share most of their
 /// packages.
 #[must_use]
-pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
+pub fn packages(hardware: &[Hardware]) -> Vec<String> {
     let mut packages: BTreeSet<String> = BTreeSet::new();
     let mut add = |names: &[&str]| packages.extend(names.iter().map(|name| (*name).to_owned()));
     for &driver in hardware {
@@ -752,12 +737,8 @@ pub fn packages(hardware: &[Hardware], taken: Parts) -> Vec<String> {
             add(GRAPHICS);
         }
         add(free_for(driver));
-        if taken.firmware {
-            add(firmware_for(driver));
-        }
-        if taken.codecs {
-            add(codecs_for(driver));
-        }
+        add(firmware_for(driver));
+        add(codecs_for(driver));
     }
     add(together(hardware));
     packages.into_iter().collect()
@@ -821,8 +802,7 @@ pub fn bluetooth_sound(hardware: &[Hardware]) -> bool {
     hardware.contains(&Hardware::Audio) && hardware.contains(&Hardware::Bluetooth)
 }
 
-/// A category's firmware -- every package of Debian's `non-free-firmware`
-/// -- where the project's consent takes it.
+/// A category's firmware: every package of Debian's `non-free-firmware`.
 fn firmware_for(driver: Hardware) -> &'static [&'static str] {
     match driver {
         // The firmware is what makes the difference between a card that
@@ -868,17 +848,15 @@ fn firmware_for(driver: Hardware) -> &'static [&'static str] {
     }
 }
 
-/// A category's video decoding -- drivers Debian builds with codecs under
-/// patent pools in them, each of
-/// [`atomos_config::proprietary::PATENT_POOL_SOURCES`] or
-/// [`atomos_config::proprietary::PATENT_POOL_BINARIES`] -- where the
-/// project's consent takes them.
+/// A category's video decoding: drivers Debian builds with codecs under
+/// patent pools in them.
 fn codecs_for(driver: Hardware) -> &'static [&'static str] {
     match driver {
         Hardware::AmdGraphics | Hardware::NvidiaGraphics => VIDEO,
-        // Intel's own besides Mesa's, because `intel-media-va-driver`
-        // covers Gen8 and later and `i965-va-driver` everything before it;
-        // neither is the non-free variant.
+        // Intel's own besides Mesa's, because the media driver covers Gen8
+        // and later and `i965-va-driver` everything before it; the media
+        // driver with Intel's closed kernels, which only its `non-free`
+        // build has.
         Hardware::IntelGraphics => INTEL_VIDEO,
         Hardware::Audio | Hardware::Wifi | Hardware::Bluetooth => &[],
     }
@@ -917,18 +895,15 @@ impl Legacy for Drivers {
         // apt resolves a set, and installing three sets one at a time carries
         // the tree in and out of the sandbox three times.
         let names: Vec<&str> = categories.iter().map(|driver| driver.word()).collect();
-        let taken = atomos_config::proprietary::parts(config);
         let step = apt::installing(
             Step::new(
                 ID,
                 format!("Install and configure hardware: {}", names.join(", ")),
                 crate::limits::INSTALLS,
             ),
-            packages(&categories, taken),
+            packages(&categories),
         )
         .with("categories", names.join(&SEPARATOR.to_string()))
-        .with("firmware", said(taken.firmware))
-        .with("codecs", said(taken.codecs))
         .declared("hardware", config.hardware.first().map(at));
 
         // The system bus's policies the step writes, each compiled here by
@@ -981,19 +956,8 @@ impl Legacy for Drivers {
             .inputs
             .get("country")
             .map_or(atomos_config::country::WORLD, String::as_str);
-        let input = |part: &str| step.inputs.get(part).map(String::as_str) == Some(TAKEN);
-        let taken = Parts {
-            microcode_and_firmware: false,
-            firmware: input("firmware"),
-            codecs: input("codecs"),
-        };
-        support(build, &drivers, taken, country)
+        support(build, &drivers, country)
     }
-}
-
-/// How a step's input says whether a part is taken.
-fn said(taken: bool) -> &'static str {
-    if taken { TAKEN } else { LEFT_OUT }
 }
 
 /// The category a step's input names.

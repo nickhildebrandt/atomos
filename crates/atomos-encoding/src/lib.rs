@@ -6,8 +6,7 @@
 //! Camera, which records by it, and by Files' converting window, which
 //! converts by it.
 //!
-//! - the [`codec`]s, each with its consent class (decision 0118) and the
-//!   purposes it serves;
+//! - the [`codec`]s, each with its media type and the purposes it serves;
 //! - the [`container`]s, what each accepts, and the [`container::Format`]
 //!   a file is, with its extension and media type;
 //! - each codec's [`encoder`]s in order, the graphics card first, and

@@ -20,8 +20,8 @@ from ([how a configuration is checked](../../manual/src/concepts/how-a-configura
 | --- | --- | --- |
 | Every package `Essential: yes` or `Priority: required`, and what it needs | The root, laid first from Debian's own packages, as debootstrap's `minbase` lays one; no image starts from a base image (Q-375) | [`apt`](../modules/apt.md) |
 | `linux-image-amd64`, `systemd-boot-efi` | The kernel, and the stub the UKI is assembled on | [`kernel`](../modules/kernel.md) |
-| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
-| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on a real machine of a project that writes `proprietary: true`, never on a virtual machine's image (Q-521) | [`kernel`](../modules/kernel.md) |
+| `intel-microcode`, `amd64-microcode` | The processor's own fixes, loaded before the kernel starts; on every real machine, never on a virtual machine's image ([decision 0118](../decisions/0118-one-consent-for-everything-proprietary.md) as amended) | [`kernel`](../modules/kernel.md) |
+| `firmware-linux-nonfree`, `firmware-misc-nonfree` | The cards' firmware; on every real machine, never on a virtual machine's image | [`kernel`](../modules/kernel.md) |
 | `ca-certificates`, `publicsuffix` | The authorities a time server's certificate is checked against, for NTS, and the list an operator is told by, for the time service that keeps the clock TLS, DNSSEC and the journal's times stand on | [`time`](../modules/time.md) |
 | `procps` | `sysctl`, which the claims read every kernel setting back with | [`hardening`](../modules/hardening.md) |
 | `nftables` | The firewall, which is always on (§12) | [`firewall`](../modules/firewall.md) |

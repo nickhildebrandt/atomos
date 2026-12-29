@@ -452,12 +452,7 @@ mod tests {
             row("libcurl", "", "no", 40),
         ]
         .concat();
-        let catalogue = Catalogue::of(
-            &table,
-            "http://archive",
-            Some(crate::index::Component::Main),
-        )
-        .expect("a kept table");
+        let catalogue = Catalogue::of(&table, "http://archive").expect("a kept table");
         let universe = crate::resolve::Universe::of(&catalogue);
         let step = |names: &[&str]| Planned {
             step: Step::new(APT, "packages", Limit::minutes(2)).installs(names.to_vec()),
@@ -517,12 +512,8 @@ mod tests {
         // And what the resolver chose that the indexes do not name -- a
         // catalogue read apart from it -- is not asked for: there is no
         // place to ask it of.
-        let fewer = Catalogue::of(
-            &row("dash", "", "no", 20),
-            "http://archive",
-            Some(crate::index::Component::Main),
-        )
-        .expect("a kept table");
+        let fewer =
+            Catalogue::of(&row("dash", "", "no", 20), "http://archive").expect("a kept table");
         assert_eq!(files(&fewer), ["dash_1_amd64.deb"]);
     }
 }

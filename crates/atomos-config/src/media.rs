@@ -11,9 +11,10 @@
 //!   PipeWire (R18.7, Q-593), with its session manager, its PulseAudio and
 //!   ALSA faces.
 //! - **Video and the media framework**, GStreamer, with a desktop session
-//!   alone: its apps are what play and record (R22.18).
-//! - **The codecs under patent pools** -- GStreamer's "bad", "ugly" and
-//!   libav sets -- with the project's consent alone ([`crate::proprietary`]).
+//!   alone: its apps are what play and record (R22.18) -- the codecs under
+//!   patent pools among them, GStreamer's "bad", "ugly" and libav sets, as
+//!   every image carries what its hardware support needs
+//!   ([`crate::proprietary`]).
 
 use atomos_yaml::Spanned;
 
@@ -78,7 +79,7 @@ pub const PLUGINS: &str = "/usr/lib/x86_64-linux-gnu/gstreamer-1.0";
 
 /// The plugins every desktop session's GStreamer has, each with what it
 /// is for (R22.18): its file under [`PLUGINS`].
-pub const FREE_PLUGINS: &[(&str, &str)] = &[
+pub const SESSION_PLUGINS: &[(&str, &str)] = &[
     (
         "libgstplayback.so",
         "playbin3 and decodebin3, which every player and the alarms play through",
@@ -91,12 +92,6 @@ pub const FREE_PLUGINS: &[(&str, &str)] = &[
         "libgstgtk4.so",
         "gtk4paintablesink, the frames drawn by GTK on DMA-BUF",
     ),
-];
-
-/// The plugins a desktop session's GStreamer has where the project
-/// consents to codecs under patent pools, each with what it is for: its
-/// file under [`PLUGINS`].
-pub const CONSENTED_PLUGINS: &[(&str, &str)] = &[
     (
         "libgstva.so",
         "the VA-API decoders, the graphics card's own, first among decoders",
@@ -106,15 +101,6 @@ pub const CONSENTED_PLUGINS: &[(&str, &str)] = &[
         "FFmpeg's decoders: H.264, HEVC and AAC where the card decodes none",
     ),
 ];
-
-/// Whether the machine's GStreamer has the sets that carry codecs under
-/// patent pools -- bad, ugly and libav: with a desktop session, where the
-/// project consents (Q-521). Decided here, for the module, the claims and
-/// the consent's decision, and nowhere else.
-#[must_use]
-pub fn consented_codecs(config: &Config) -> bool {
-    framework(config) && crate::proprietary::parts(config).codecs
-}
 
 /// The sound stack's services, each a unit of the person's own service
 /// manager as PipeWire's packages ship them: the server, its session

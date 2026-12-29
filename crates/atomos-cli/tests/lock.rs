@@ -6,7 +6,8 @@
 //! build held to one is refused an archive the lock list names no state of.
 //! What a build takes of the archive by it is the engine's, tested there
 //! against snapshot.debian.org's fixtures; what it writes back and says, the
-//! command's own tests.
+//! command's own tests. And the one line a build says before it reads any
+//! machine of a project: what is proprietary in an image.
 
 #[expect(
     dead_code,
@@ -282,4 +283,26 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
         "{said}"
     );
     assert!(!at.join("gw.efi").exists(), "{said}");
+}
+
+/// Requirement: `atomos build` says once, before it reads any machine,
+/// that an atomos image carries the proprietary parts its hardware needs
+/// and that building one agrees to their terms, naming the manual's page
+/// (D-20261229-1147-10) -- once for the command, however many machines it
+/// builds. Technique: a project of two machines whose files do not read, so
+/// that the build stops at the project before its first machine.
+/// Oracle: the owner's one line, counted, and said before the refusal.
+#[test]
+fn a_build_of_two_machines_says_once_what_is_proprietary_before_either() {
+    let at = project_saying("proprietary-said", &["gw", "files"], "nonsense: 1\n");
+    let (code, said) = exited_and_said(&at, &["build", "--cache", "cache"]);
+    assert_eq!(code, Some(1), "{said}");
+    let note = "an atomos image carries the proprietary parts its hardware needs";
+    assert_eq!(said.matches(note).count(), 1, "{said}");
+    assert!(
+        said.contains("manual/src/concepts/what-is-not-free.md"),
+        "{said}"
+    );
+    let refused = said.find("nonsense").expect("the machine's key refused");
+    assert!(said.find(note) < Some(refused), "{said}");
 }

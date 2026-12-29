@@ -233,7 +233,6 @@ sites:
     timezone: UTC
     people: 10
 
-proprietary: true
 retention:
   security_evidence: 90d
 

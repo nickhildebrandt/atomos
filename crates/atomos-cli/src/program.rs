@@ -737,14 +737,11 @@ fn founded(arguments: &InitArguments, yes: bool, output: &Output) -> Result<(), 
                 arguments.writing.blank_sheet_output.as_deref(),
             ),
         ),
-        (
-            arguments.proprietary,
-            &init::Facts {
-                organisation: arguments.organisation.as_deref(),
-                title: arguments.title.as_deref(),
-                people: arguments.people,
-            },
-        ),
+        &init::Facts {
+            organisation: arguments.organisation.as_deref(),
+            title: arguments.title.as_deref(),
+            people: arguments.people,
+        },
         yes,
         output,
     )
@@ -808,6 +805,9 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         return recipes_built(&places, (cache.as_ref(), *fresh), &reminders, output);
     }
     one_machine_where_asked(places.len(), named.is_some(), from_record.is_some())?;
+    // What is proprietary in an image, said once for the command, before
+    // its first machine is read.
+    build::proprietary_said(output);
     // One asker for the command: the project's vault's passphrase,
     // asked once for every machine it builds.
     let asking = vault::Asking::new(yes);

@@ -1,26 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The codecs the desktop writes: each with its consent class, its media
-//! type in `GStreamer`'s caps, its parser where a container needs one, and
-//! the uses it serves.
+//! The codecs the desktop writes: each with its media type in
+//! `GStreamer`'s caps, its parser where a container needs one, and the
+//! uses it serves.
 //!
-//! A codec's consent class is the project's to give (decision 0118): a
-//! project that takes nothing proprietary has no encoder and no decoder of
-//! a patent-pool codec, so the class is what explains a codec's absence,
-//! never what makes it absent -- the machine's registry does that
-//! ([`crate::encoder::available`], [`crate::recording::encoders`]).
-
-/// Whether a codec needs the project's consent to patent-pool formats
-/// (decision 0118, the one consent).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum Consent {
-    /// Free of any patent pool: written on every machine that has its
-    /// encoder.
-    RoyaltyFree,
-    /// Under a patent pool: its encoders and decoders come only with the
-    /// consent (`proprietary: true`).
-    PatentPool,
-}
+//! Every image carries the encoders and decoders of the patent-pool codecs
+//! -- H.264, HEVC, AAC -- as it carries the royalty-free ones; which of
+//! them a machine writes is its registry's to say, the elements its
+//! `GStreamer` has ([`crate::encoder::available`],
+//! [`crate::recording::encoders`]).
 
 /// What a stream is written for: the two uses an encoder serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -75,15 +63,6 @@ impl VideoCodec {
     #[must_use]
     pub fn chosen(word: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|codec| codec.word() == word)
-    }
-
-    /// Its consent class.
-    #[must_use]
-    pub const fn consent(self) -> Consent {
-        match self {
-            Self::H264 | Self::Hevc => Consent::PatentPool,
-            Self::Av1 | Self::Vp9 => Consent::RoyaltyFree,
-        }
     }
 
     /// Whether it is written for `purpose`: every codec for a recording,
@@ -152,15 +131,6 @@ pub enum SoundCodec {
 impl SoundCodec {
     /// Every sound codec.
     pub const ALL: [Self; 5] = [Self::Aac, Self::Opus, Self::Mp3, Self::Flac, Self::Vorbis];
-
-    /// Its consent class.
-    #[must_use]
-    pub const fn consent(self) -> Consent {
-        match self {
-            Self::Aac => Consent::PatentPool,
-            Self::Opus | Self::Mp3 | Self::Flac | Self::Vorbis => Consent::RoyaltyFree,
-        }
-    }
 
     /// Whether it keeps every sample as it was: a lossless codec has no
     /// quality to choose.
@@ -270,16 +240,6 @@ impl Stream {
         match self {
             Self::Sound(codec) => codec.fields(),
             Self::Video(_) | Self::Subtitle(_) => &[],
-        }
-    }
-
-    /// Its consent class: subtitles need none.
-    #[must_use]
-    pub const fn consent(self) -> Consent {
-        match self {
-            Self::Video(codec) => codec.consent(),
-            Self::Sound(codec) => codec.consent(),
-            Self::Subtitle(_) => Consent::RoyaltyFree,
         }
     }
 }

@@ -245,7 +245,7 @@ const STORY: &[Making] = &[
     Making {
         line: "atomos init --mail you@example.org --people 1 --organisation \"Example Workshop\" --title \"My first atomos image\"",
         by: By::Founder,
-        typed: &["true", PASSPHRASE, PASSPHRASE],
+        typed: &[PASSPHRASE, PASSPHRASE],
     },
     Making {
         line: "atomos admin add bert --right diagnostics --mail bert@example.org --key \

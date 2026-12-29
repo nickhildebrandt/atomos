@@ -1101,7 +1101,6 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -1219,7 +1218,6 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -1257,7 +1255,6 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -1301,7 +1298,6 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -1546,7 +1542,6 @@ fn an_administrator_admitted_independently_confirms_a_use_and_takes_it_with_them
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -2029,7 +2024,6 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--mail=ada@example.org",
             "--administrator",
@@ -2091,7 +2085,6 @@ fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_chang
     let arguments = [
         "--yes",
         "init",
-        "--proprietary=true",
         "--people=4",
         "--mail=ada@example.org",
         "--administrator",
@@ -2201,7 +2194,6 @@ fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--mail=ada@example.org",
             "--administrator",
@@ -2266,7 +2258,6 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
         &[
             "--yes",
             "init",
-            "--proprietary=true",
             "--people=4",
             "--organisation=Example office",
             "--title=The office's machines",
@@ -2952,7 +2943,6 @@ fn an_administrator_is_listed_with_a_mail_address_and_admitted_to_a_right() {
             &[
                 "--yes",
                 "init",
-                "--proprietary=true",
                 "--people=4",
                 "--organisation=Example office",
                 "--title=The office's machines",

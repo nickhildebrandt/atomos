@@ -1,9 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The media stack's packages asked of Debian's own index (decision 0220,
-//! measurement 0157): each name a package, the free set's closure free of
-//! what the consent's guard refuses, and the whole closure measured and
-//! free of RTKit and polkit. Its size is never gated (the owner, 2026-12-22):
+//! measurement 0157): each name a package, and the whole closure measured
+//! and free of RTKit and polkit. Its size is never gated (the owner, 2026-12-22):
 //! the oracle says it, as the build's summary says an image's packages and
 //! size.
 //!
@@ -13,7 +12,6 @@
 
 mod common;
 
-use atomos_config::proprietary::patent_pool;
 use atomos_modules::media::packages;
 
 use common::index::{ARCHIVE, Index};
@@ -24,7 +22,7 @@ use common::index::{ARCHIVE, Index};
 /// service asks for too and which is the stack's to count, so that the
 /// measure is all it brings.
 fn the_desktop_without_the_stack() -> Vec<&'static str> {
-    let stack = packages(true, true);
+    let stack = packages(true);
     let mut names = vec!["?priority(required)"];
     names.extend_from_slice(&atomos_modules::browser::PACKAGES);
     names.extend(
@@ -41,7 +39,7 @@ fn the_desktop_without_the_stack() -> Vec<&'static str> {
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
 fn every_package_of_the_media_stack_is_one_debian_has() {
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let missing: Vec<&str> = packages(true, true)
+    let missing: Vec<&str> = packages(true)
         .into_iter()
         .filter(|name| index.field(name, "Version").is_none())
         .collect();
@@ -50,49 +48,11 @@ fn every_package_of_the_media_stack_is_one_debian_has() {
 
 #[test]
 #[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
-fn what_a_project_without_consent_takes_holds_nothing_the_guard_refuses() {
-    // Debian's bad set depends on x265, OpenH264, FAAD2, libde265 and
-    // VisualOn's AAC encoder: that is why it is the consent's. The free set
-    // pulls in none of what the build refuses without the consent, by its
-    // source or its own name, nor anything of a non-free component.
-    let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
-    let refused = |names: &[&str]| -> Vec<String> {
-        let installed: Vec<String> = index.installed(names).into_iter().collect();
-        let asked: Vec<&str> = installed.iter().map(String::as_str).collect();
-        let sources = index.fields(&asked, "Source");
-        let sections = index.fields(&asked, "Section");
-        installed
-            .iter()
-            .filter(|name| {
-                let source = sources
-                    .get(*name)
-                    .and_then(|source| source.split(' ').next())
-                    .unwrap_or(name);
-                patent_pool(name, source).is_some()
-                    || sections
-                        .get(*name)
-                        .is_some_and(|section| section.starts_with("non-free"))
-            })
-            .cloned()
-            .collect()
-    };
-    let free = refused(&packages(true, false));
-    assert!(free.is_empty(), "refused without consent: {free:?}");
-    let bad = refused(&["gstreamer1.0-plugins-bad"]);
-    assert!(
-        !bad.is_empty(),
-        "the bad set no longer needs a codec under a patent pool: it may leave the consent"
-    );
-    eprintln!("the bad set needs, of what the consent's guard refuses: {bad:?}");
-}
-
-#[test]
-#[ignore = "an oracle: needs apt and the network, and the mechanism stage runs it"]
 fn the_media_stack_s_closure_is_measured_and_holds_neither_rtkit_nor_polkit() {
     let index = Index::fetched(ARCHIVE, atomos_config::debian::RELEASE);
     let without = index.installed(&the_desktop_without_the_stack());
     let mut asked = the_desktop_without_the_stack();
-    asked.extend(packages(true, true));
+    asked.extend(packages(true));
     let with = index.installed(&asked);
     let added: Vec<&str> = with.difference(&without).map(String::as_str).collect();
     let sizes = index.fields(&added, "Installed-Size");

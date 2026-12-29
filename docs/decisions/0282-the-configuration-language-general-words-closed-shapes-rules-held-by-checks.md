@@ -502,7 +502,6 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `allowances` | project | A name the threat feeds never block is a judgement of the name, the networks it is for the project's (L4) | |
 | `time` | project | Whose clocks every machine trusts | |
 | `threats` | project | The threat feeds every machine's resolver and firewall take | |
-| `proprietary` | project | The project's one consent | |
 | `location` | project | Whom every desktop of the project asks where it is | |
 | `cache` | project | The project's builds' room on the build machine | |
 | `telemetry` | project | Where every machine's journal is received | |

@@ -90,9 +90,9 @@ pub const ID: ModuleId = ModuleId::new("kernel");
 /// nothing installs one.
 const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
 
-/// What a real machine of a project that consents to what is proprietary
-/// takes beside them (Q-521, amending Q-068;
-/// [`atomos_config::proprietary::parts`]).
+/// What a real machine takes beside them: proprietary parts every real
+/// machine's image carries (D-20261229-1147-10;
+/// [`atomos_config::proprietary::microcode_and_firmware`]).
 ///
 /// **The microcode for both vendors**: nearly every update is a published
 /// processor vulnerability, the delivery step loads it early from the UKI --
@@ -104,29 +104,25 @@ const PACKAGES: &[&str] = &["linux-image-amd64", "systemd-boot-efi"];
 /// Debian's own metapackage for it, until M3.51 derives the families
 /// (Q-466).
 ///
-/// None of it on a virtual machine, whatever the project consents to: the
-/// kernel loads no microcode under a hypervisor, whose host applies its
-/// processor's, and virtual hardware needs no firmware.
-const PROPRIETARY: &[&str] = &[
+/// None of it on a virtual machine: the kernel loads no microcode under a
+/// hypervisor, whose host applies its processor's, and virtual hardware
+/// needs no firmware.
+const REAL_HARDWARE: &[&str] = &[
     "intel-microcode",
     "amd64-microcode",
     "firmware-linux-nonfree",
     "firmware-misc-nonfree",
 ];
 
-/// What the step says of a machine whose image takes the microcode and the
-/// firmware, and of one whose image does not.
-const TAKEN: &str = "taken";
-const LEFT_OUT: &str = "left out";
+/// What the step says of a real machine, whose image takes the microcode
+/// and the firmware, and of a virtual one, whose image does not.
+const REAL: &str = "real";
+const VIRTUAL: &str = "virtual";
 
 /// What a kernel step installs: with the microcode and the firmware, or
 /// without.
-fn packages(proprietary: &str) -> Vec<&'static str> {
-    let more: &[&str] = if proprietary == TAKEN {
-        PROPRIETARY
-    } else {
-        &[]
-    };
+fn packages(machine: &str) -> Vec<&'static str> {
+    let more: &[&str] = if machine == REAL { REAL_HARDWARE } else { &[] };
     PACKAGES.iter().chain(more).copied().collect()
 }
 
@@ -161,29 +157,25 @@ impl Legacy for Kernel {
         // firewall, and for the same kind of reason: a machine that cannot
         // start is not a machine this project builds. What it installs depends
         // on one thing, whether the machine takes the microcode and the
-        // firmware -- real hardware, and the project's consent -- and that is
-        // an input, so that one step is not served the other's.
-        let (proprietary, summary) =
-            if atomos_config::proprietary::parts(config).microcode_and_firmware {
-                (TAKEN, "Install Linux kernel, microcode and firmware")
-            } else {
-                (LEFT_OUT, "Install Linux kernel")
-            };
+        // firmware -- real hardware -- and that is an input, so that one step
+        // is not served the other's.
+        let (machine, summary) = if atomos_config::proprietary::microcode_and_firmware(config) {
+            (REAL, "Install Linux kernel, microcode and firmware")
+        } else {
+            (VIRTUAL, "Install Linux kernel")
+        };
         Ok(vec![
             apt::installing(
                 Step::new(ID, summary, crate::limits::INSTALLS),
-                packages(proprietary).iter().copied(),
+                packages(machine).iter().copied(),
             )
-            .with("proprietary", proprietary),
+            .with("machine", machine),
         ])
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        let proprietary = step
-            .inputs
-            .get("proprietary")
-            .map_or(LEFT_OUT, String::as_str);
-        apt::install(build, &Request::of(packages(proprietary))?)?;
+        let machine = step.inputs.get("machine").map_or(VIRTUAL, String::as_str);
+        apt::install(build, &Request::of(packages(machine))?)?;
 
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is

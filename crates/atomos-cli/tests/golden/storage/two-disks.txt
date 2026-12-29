@@ -34,10 +34,10 @@ exit: 0
 │                                               atomos's standard bounds; the journal is security  │
 │                                               evidence, and the project's                        │
 │                                               `retention.security_evidence` says 90 days, line   │
-│                                               19 of its file                                     │
-│ proprietary  both vendors' processor          the project's `proprietary: true`, line 17 of its  │
-│              microcode, loaded early; the     file                                               │
-│              general firmware                                                                    │
+│                                               18 of its file                                     │
+│ proprietary  both vendors' processor          every image carries the proprietary parts its      │
+│              microcode, loaded early; the     hardware needs, and building it agrees to their    │
+│              general firmware                 terms (manual/src/concepts/what-is-not-free.md)    │
 │ built        uki                              `target: installation`, line 12: an installation   │
 │                                               boots its UKI, which the installer lays onto the   │
 │                                               machine's disks                                    │

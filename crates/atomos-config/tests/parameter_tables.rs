@@ -21,7 +21,7 @@
 //! `Field`, `Default` and `Required`; a page whose table has another shape
 //! (dyndns, journal, telemetry, threats, wireguard) is not read until it
 //! takes this one. A row is held to the table of fields by the path it
-//! names -- `users.shell`, `users[].shell`, "the project's `proprietary`";
+//! names -- `users.shell`, `users[].shell`, "the project's `language`";
 //! a row that names its field relative to its block, as `routes[].from` on
 //! the firewall's page does, names none the table has and is not judged.
 //! A relative name that is also a path of the table -- `name` on the
@@ -313,7 +313,7 @@ fn a_page_s_row_names_its_field_by_its_path() {
     let rows: Rows = [
         (("machine", "users.shell"), "choice"),
         (("machine", "target"), "choice"),
-        (("project", "proprietary"), "choice"),
+        (("project", "language"), "choice"),
         (("project", "domain"), "fact"),
         (("machine", "firewall.routes.from"), "fact"),
         (("machine", "firewall.routes.to"), "fact"),
@@ -329,7 +329,7 @@ fn a_page_s_row_names_its_field_by_its_path() {
     };
     assert_eq!(paths("`users[].shell`"), ["users.shell"]);
     assert_eq!(paths("`target`"), ["target"]);
-    assert_eq!(paths("the project's `proprietary`"), ["proprietary"]);
+    assert_eq!(paths("the project's `language`"), ["language"]);
     assert_eq!(paths("`domain`, in `atomos.project.yaml`"), ["domain"]);
     assert_eq!(
         paths("`firewall.routes[].from`, `firewall.routes[].to`"),

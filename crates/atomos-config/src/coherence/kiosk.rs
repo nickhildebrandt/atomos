@@ -10,10 +10,6 @@ use crate::error::{Contradiction, Error, Location};
 use crate::schema::kiosk::{Display, Kiosk, Rules};
 use crate::schema::{Config, at as location};
 
-/// The source package of the browser a kiosk shows its page in: the
-/// `kiosk` module's, which installs it by the same name.
-const BROWSER: &str = "chromium";
-
 /// Every check about the kiosk.
 pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     let Some(kiosk) = &config.kiosk else {
@@ -24,42 +20,8 @@ pub(super) fn validate(path: &str, config: &Config) -> Result<(), Error> {
     it_shows_one_thing(path, kiosk, block)?;
     what_it_shows_goes_with_what_it_is_shown_on(path, kiosk)?;
     its_own_page_is_allowed(path, kiosk)?;
-    it_is_drawn_with_what_the_project_takes(path, config, kiosk)?;
     it_runs_as_a_service_user(path, config, &kiosk.user)?;
     Ok(())
-}
-
-/// A page is shown in Chromium, which Debian builds with
-/// `proprietary_codecs`: H.264 and AAC, codecs under patent pools, so a
-/// project that takes nothing proprietary shows no page (Q-521) -- said
-/// here, at the page, rather than by the build once it has resolved what it
-/// installs. An application on a graphical display is drawn by the atomos
-/// Desktop's compositor, which links no codec, and is the build's to hold
-/// to what it installs.
-fn it_is_drawn_with_what_the_project_takes(
-    path: &str,
-    config: &Config,
-    kiosk: &Kiosk,
-) -> Result<(), Error> {
-    let Some(url) = kiosk
-        .url
-        .as_ref()
-        .filter(|_| !crate::proprietary::taken(config))
-    else {
-        return Ok(());
-    };
-    let carries = crate::proprietary::patent_pool(BROWSER, BROWSER).unwrap_or_default();
-    Err(refused(
-        path,
-        &format!(
-            "a kiosk's page is shown in Chromium -- {carries} -- and the project takes nothing \
-             proprietary (proprietary: false, line {} of its file)",
-            config.proprietary.defined.line()
-        ),
-        (location(url), "kiosk.url", "a page, shown in Chromium"),
-        "show an application with `command`, or let the project consent with \
-         `proprietary: true`",
-    ))
 }
 
 /// The page a kiosk shows is one it may go to: a `deny` that covers it

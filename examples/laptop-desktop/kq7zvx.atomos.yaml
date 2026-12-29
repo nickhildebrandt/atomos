@@ -7,7 +7,7 @@
 description: The laptop of its person, with the atomos Desktop
 
 # Intel's integrated graphics, the sound card behind Sound Open Firmware and
-# the Wi-Fi card, each with its firmware (the project consents to it).
+# the Wi-Fi card, each with the firmware it needs.
 hardware: [intel_graphics, audio, wifi]
 
 # The person's session on the screen: the compositor, the apps of the kit,

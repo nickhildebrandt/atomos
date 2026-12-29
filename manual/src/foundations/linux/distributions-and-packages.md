@@ -174,9 +174,10 @@ signed state forever without being noticed.
   in a sandbox, and never on a running machine. A finished image carries no
   dpkg, no apt and no debconf: the packages are laid into its system once,
   and an update replaces the whole system.
-- Firmware and drivers outside Debian's free area are taken only after one
-  explicit consent, as
-  [What is not free: one consent](../../concepts/what-is-not-free.md)
+- Every image takes the firmware outside Debian's free area that its
+  hardware needs, and the processor's microcode on a real machine; building
+  it agrees to their terms, as
+  [What is not free in an image](../../concepts/what-is-not-free.md)
   explains.
 
 ## Specifications

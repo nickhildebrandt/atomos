@@ -320,7 +320,6 @@ its certificates held to OpenSSL as an oracle.
 ```yaml refused sites.cluster.machines
 # atomos.project.yaml
 name: pair
-proprietary: true
 sites:
   - name: lab
     timezone: UTC
@@ -384,7 +383,6 @@ machines:
 ```yaml
 # atomos.project.yaml
 name: lab
-proprietary: true
 sites:
   - name: lab
     timezone: UTC

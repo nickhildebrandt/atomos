@@ -6,9 +6,9 @@
 //! `EncodingProfiles` and `AudioChannels`, `src/recorder.ts`).
 //!
 //! Upstream listed a fifth profile, M4A (AAC in MP4), which no setting can
-//! choose: the schema's enumeration ends at MP3. It is not ported; AAC is a
-//! patent-pool codec, whose place on atomos the desktop's question DQ-2 is
-//! to decide.
+//! choose: the schema's enumeration ends at MP3. It is not ported. That AAC
+//! is a patent-pool codec does not keep it out: every image carries the
+//! patent-pool codecs (`manual/src/concepts/what-is-not-free.md`).
 //!
 //! Upstream recorded every profile at its encoder's defaults. Here a
 //! profile with a lossy codec has three steps, Speech, Standard and High,

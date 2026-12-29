@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The containers the desktop writes, what each accepts, and the format a
-//! file is: a container with the codecs of its streams, its extension, its
-//! media type and its consent class.
+//! file is: a container with the codecs of its streams, its extension and
+//! its media type.
 //!
 //! What a container accepts is its muxer's, as `GStreamer` 1.26 builds it:
 //! `mp4mux` takes no FLAC and holds text subtitles as 3GPP timed text alone;
@@ -11,7 +11,7 @@
 //! muxer's own pad templates (its test
 //! `every_container_s_muxer_takes_every_stream_the_catalogue_says_it_accepts`).
 
-use crate::codec::{Consent, SoundCodec, Stream, Subtitle, VideoCodec};
+use crate::codec::{SoundCodec, Stream, Subtitle, VideoCodec};
 
 /// A container a file is written in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -144,15 +144,6 @@ impl Format {
             .map(Stream::Video)
             .into_iter()
             .chain(self.sound.map(Stream::Sound))
-    }
-
-    /// Its consent class: under a patent pool where any of its codecs is.
-    #[must_use]
-    pub fn consent(&self) -> Consent {
-        self.streams()
-            .map(Stream::consent)
-            .max()
-            .unwrap_or(Consent::RoyaltyFree)
     }
 
     /// Its file's extension: a sound alone in MP4 is `m4a` and in

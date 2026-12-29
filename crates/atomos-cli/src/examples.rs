@@ -43,7 +43,7 @@ pub enum Runs {
     /// one: it reads only what the project holds.
     InTheProject,
     /// As [`Runs::InTheProject`], in the order a person runs them, what it
-    /// asks -- a passphrase, a secret, a consent -- answered on its standard
+    /// asks -- a passphrase, a secret, a confirmation -- answered on its standard
     /// input, as a script answers it: it makes the project, or changes it,
     /// its administrators or its vault.
     InOrder,

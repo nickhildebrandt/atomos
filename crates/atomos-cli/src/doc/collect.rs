@@ -561,7 +561,6 @@ sites:
   - name: lab
     timezone: UTC
     people: 3
-proprietary: false
 emergency_contacts:
   - duty: IT service desk
     phone: +49 30 1234567
