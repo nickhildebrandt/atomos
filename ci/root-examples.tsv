@@ -117,7 +117,6 @@ atomos-s3-generator	until: 2027-03-24	row: M0.397	its root documentation shows n
 atomos-scan	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-scanner-interface	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-secret	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
-atomos-secret-patterns	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-security-documents	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-settings	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
 atomos-shell-interface	until: 2027-03-24	row: M0.397	its root documentation shows no example a caller can run yet
