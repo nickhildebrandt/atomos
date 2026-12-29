@@ -127,6 +127,15 @@ msgstr "Hardverrészletek és szoftververziók"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "eszköz;rendszer;információk;gépnév;memória;processzor;verzió;alapértelmezett;alkalmazás;előnyben részesített;cd;dvd;usb;hang;video;lemez;eltávolítható;cserélhető;média;automatikus futtatás;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Megjelenés"
+
+msgid "Change your background image or the UI colors"
+msgstr "A háttérkép vagy a felhasználói felület színeinek megváltoztatása"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Háttér;Háttérkép;Képernyő;Asztal;Stílus;Világos;Sötét;Megjelenés;"
+
 msgid "Battery Level"
 msgstr "Akkumulátorszint"
 
@@ -464,6 +473,39 @@ msgstr "Leválasztva"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Nincs beállítva"
+
+msgid "Style"
+msgstr "Stílus"
+
+msgid "_Default"
+msgstr "_Alapértelmezett"
+
+msgid "Da_rk"
+msgstr "_Sötét"
+
+msgid "Background"
+msgstr "Háttér"
+
+msgid "_Add Picture…"
+msgstr "Fénykép _hozzáadása…"
+
+msgid "Select Picture"
+msgstr "Fénykép kiválasztása"
+
+msgid "Remove Background"
+msgstr "Háttér eltávolítása"
+
+msgid "Background removed"
+msgstr "Háttér eltávolítva"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d háttér eltávolítva"
+msgstr[1] "%d háttér eltávolítva"
+
+msgid "_Undo"
+msgstr "_Visszavonás"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
