@@ -169,6 +169,10 @@ adw = { workspace = true }
 # atomos's own broker, on a thread of the test's own (decision 0319).
 atomos-bus = { workspace = true }
 atomos-bus-policy = { workspace = true }
+# The crate's own tests, with the test's way in a program never has: the
+# lock role granted a desktop's session though no unit of its image has it
+# (`harness`, roadmap M22.109).
+atomos-compositor = { features = ["harness"], workspace = true }
 # The frame records the compositor says read by their one definition's
 # reader, the fluidity harness's (FL-15, decision 0225), which the
 # compositor's copy of their definition is held to.
@@ -202,6 +206,14 @@ gtk = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }
 wayland-client = { workspace = true }
+
+[features]
+# The tests' way in to the session's own lock (`Session::grant_lock_role`):
+# the lock role granted a desktop's session though no unit of its image has
+# it, until the lock screen's unit has it (roadmap M22.109, whose block
+# 06-lockclient1 removes it). Only this crate's tests turn it on: no
+# program is built with it.
+harness = []
 
 [lints]
 workspace = true
