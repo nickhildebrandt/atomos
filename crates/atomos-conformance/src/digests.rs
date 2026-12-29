@@ -48,7 +48,7 @@ fn is_punct(lexemes: &[Lexeme], index: usize, character: char) -> bool {
 fn is_edge(lexemes: &[Lexeme], index: usize) -> bool {
     lexemes
         .get(index)
-        .is_some_and(|lexeme| lexeme.kind == Kind::Edge)
+        .is_some_and(|lexeme| matches!(lexeme.kind, Kind::Edge(_)))
 }
 
 /// The index of every lexeme that begins a length fed to a digest by hand:
