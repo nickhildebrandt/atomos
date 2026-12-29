@@ -55,6 +55,10 @@ pub(crate) fn operation_tests() -> Vec<Test> {
             clipboard_contents,
         ),
         Test::new(
+            "operations_offer_paste_and_a_new_folder_only_where_files_go",
+            offered_where_files_go,
+        ),
+        Test::new(
             "operations_move_to_the_trash_and_restore_from_it",
             // Fifteen: trashes, restores, deletions, emptyings, undos and
             // redos.
@@ -429,17 +433,43 @@ fn clipboard_contents() {
     drained();
     assert!(!operations().holds());
     assert!(!history.can_undo());
-    // A place that is no folder refuses, and says why.
-    for (place, why) in [
-        (Location::Starred, "Cannot paste files into Starred"),
-        (Location::Recent, "Cannot paste files into Recent"),
-        (Location::Trash, "Cannot paste files into Trash"),
-    ] {
-        went(&window, place);
-        assert!(enabled(&window, "win.paste"));
-        act(&window, "win.paste", None);
-        toasted(&window, why);
+    window.destroy();
+}
+
+/// Paste and New Folder are offered only where the place shown takes
+/// files, one question asked of the place for both: in a folder read,
+/// and not in Recent, Starred or the trash, over a search's hits, or in
+/// a folder that could not be read (the coordinator, 2026-12-29).
+fn offered_where_files_go() {
+    let project = AtHome::project();
+    let folder = project.path().to_path_buf();
+    let window = window_in(&folder);
+    let browser = browser_of(&window);
+    let offered = |window: &Window| {
+        let paste = enabled(window, "win.paste");
+        assert_eq!(enabled(window, "win.new-folder"), paste);
+        paste
+    };
+    assert_eq!(browser.takes_files(), Some(folder.clone()));
+    assert!(offered(&window));
+    for place in [Location::Starred, Location::Recent, Location::Trash] {
+        went(&window, place.clone());
+        assert_eq!(browser.takes_files(), None, "{place:?}");
+        assert!(!offered(&window), "{place:?}");
     }
+    went(&window, Location::Folder(folder.join("missing")));
+    assert_eq!(browser.state(), State::Failed);
+    assert_eq!(browser.takes_files(), None);
+    assert!(!offered(&window));
+    went(&window, Location::Folder(folder.clone()));
+    assert!(offered(&window));
+    browser.set_query("notes");
+    until("the hits there", || browser.state() == State::Items);
+    assert_eq!(browser.takes_files(), None);
+    assert!(!offered(&window));
+    browser.set_query("");
+    until("the folder there again", || browser.state() == State::Items);
+    assert!(offered(&window));
     window.destroy();
 }
 

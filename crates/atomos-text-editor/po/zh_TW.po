@@ -50,6 +50,12 @@ msgstr "在《檔案》中開啟(_O)"
 msgid "_Close Folder"
 msgstr "關閉資料夾(_C)"
 
+msgid "_Open"
+msgstr "開啟(_O)"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "文件類型"
 
@@ -308,9 +314,6 @@ msgstr "文件已修改"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "顯示資料夾"
-
-msgid "_Open"
-msgstr "開啟(_O)"
 
 msgid "New Tab"
 msgstr "新分頁"

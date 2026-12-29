@@ -112,15 +112,6 @@ msgstr "_Copiar"
 msgid "Rena_me"
 msgstr "M_udar o nome"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_ver para o lixo"
-
-msgid "_Restore From Trash"
-msgstr "_Recuperar do lixo"
-
-msgid "_Delete Permanently"
-msgstr "Eliminar _definitivamente"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "Ad_icionar aos favoritos"
@@ -135,6 +126,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Recuperar do lixo"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_ver para o lixo"
+
+msgid "_Delete Permanently"
+msgstr "Eliminar _definitivamente"
 
 msgid "New _Folder"
 msgstr "Nova _pasta"
@@ -491,15 +491,6 @@ msgstr "Não existe nenhuma aplicação instalada para os ficheiros “%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Impossível aceder a “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Impossível colar ficheiros em Favoritos"
-
-msgid "Cannot paste files into Recent"
-msgstr "Impossível colar ficheiros em recentes"
-
-msgid "Cannot paste files into Trash"
-msgstr "Impossível colar ficheiros no Lixo"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

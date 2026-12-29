@@ -106,15 +106,6 @@ msgstr "_Kopiraj"
 msgid "Rena_me"
 msgstr "Prei_menuj"
 
-msgid "Mo_ve to Trash"
-msgstr "Pre_mesti u smeće"
-
-msgid "_Restore From Trash"
-msgstr "_Vrati iz smeća"
-
-msgid "_Delete Permanently"
-msgstr "_Trajno obriši"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Vrati iz smeća"
+
+msgid "Mo_ve to Trash"
+msgstr "Pre_mesti u smeće"
+
+msgid "_Delete Permanently"
+msgstr "_Trajno obriši"
 
 msgid "New _Folder"
 msgstr "Nova _fascikla"
@@ -478,15 +478,6 @@ msgstr "Nije instaliran program za otvaranje „%s“ datoteka"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Ne mogu da pristupim datoteci „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Ne mogu da ubacim datoteke u omiljeno"
-
-msgid "Cannot paste files into Recent"
-msgstr "Ne mogu da ubacim datoteke u nedavno"
-
-msgid "Cannot paste files into Trash"
-msgstr "Ne mogu da ubacim datoteke u smeće"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

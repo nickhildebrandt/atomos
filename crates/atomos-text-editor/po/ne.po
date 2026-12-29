@@ -43,6 +43,12 @@ msgstr ""
 msgid "_Close Folder"
 msgstr ""
 
+msgid "_Open"
+msgstr "खोल्नुहोस्"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "कागजातको प्रकार"
 
@@ -290,9 +296,6 @@ msgstr ""
 
 msgid "Show Folder"
 msgstr ""
-
-msgid "_Open"
-msgstr "खोल्नुहोस्"
 
 msgid "New Tab"
 msgstr "नयाँ ट्याब"

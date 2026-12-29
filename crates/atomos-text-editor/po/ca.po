@@ -50,6 +50,12 @@ msgstr "Obre a _Fitxers"
 msgid "_Close Folder"
 msgstr "_Tanca la carpeta"
 
+msgid "_Open"
+msgstr "O_bre"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Tipus de document"
 
@@ -308,9 +314,6 @@ msgstr "Document modificat"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Mostra la carpeta"
-
-msgid "_Open"
-msgstr "O_bre"
 
 msgid "New Tab"
 msgstr "Pestanya nova"

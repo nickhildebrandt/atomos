@@ -237,18 +237,27 @@ locations are (R23.1, R23.4, R23.5):
 
 Context menus, on a secondary click, Shift+F10 or the Menu key: on a
 selection -- "_Open", "Open in New T_ab" and "Open in New _Window" (where
-every item selected is a folder), "Cu_t", "_Copy", "Rena_me", "Mo_ve to Trash",
-"_Restore From Trash" (in the trash), "_Star", "_Unstar", each hidden where
-it does not apply -- upstream's "Open in New _Tab" takes "a", as "Cu_t" holds
-"t" in the same menu and every access key is unique within its menu
-(R9.5); on the background -- "New _Folder", "_Paste",
-"Select _All" --, and on the page that says why a place shows no items
+every item selected is a folder), "Cu_t", "_Copy", "Rena_me", "_Star",
+"_Unstar", "_Earlier Versions", "Restore to Current _Folder", "_Restore
+From Trash" (in the trash), and last "Mo_ve to Trash" and "_Delete
+Permanently", each hidden where it does not apply; what takes the files
+away comes last in every menu of an item, upstream's order (Star after
+Move to Trash) no exception (M22.739) -- upstream's "Open in New _Tab"
+takes "a", as "Cu_t" holds "t" in the same menu and every access key is
+unique within its menu (R9.5); on the background -- "New _Folder",
+"_Paste", "Select _All", New Folder and Paste on only where the place
+takes files (`Browser::takes_files`: a folder read, no search's hits; and
+no earlier version, which the window adds; upstream offers Paste in Recent, Starred and the trash
+and refuses it there with a toast, which atomos does not offer) --, and on the page that says why a place shows no items
 (an empty folder, a search that found nothing, a place that cannot be
 read) and on the page of a read still running the background's menu as
 well, each page being that place's background (the owner, 2026-12-29: a right click in an empty folder
-opened nothing; M22.739). Upstream's other items wait for their rows
-(§8); [the table of context menus](../context-menus.md) holds Files's
-places with the rest.
+opened nothing; M22.739); that page takes the keyboard in the views'
+place, so that their keys work in an empty folder. A place of the sidebar
+and a folder of the path bar have "_Open", "Open in New T_ab" and "Open
+in New _Window", and on the trash "Empty _Trash" while it holds a file.
+Upstream's other items wait for their rows (§8); [the table of context
+menus](../context-menus.md) holds Files's places with the rest.
 
 Main menu: "New _Window", "New _Tab", "Show All Ta_bs" · "_Undo", "_Redo"
 · then the kit's standard group, added when the window is realized:
@@ -669,7 +678,7 @@ Departures from upstream (R19.2):
 | the last tab closed closes the window, the overview open or not (`window_slot_close`) | the overview open, the window stays | the overview shows that no tab is left and opens one anew, as the Calculator's and libadwaita's demonstration do |
 | a tab whose first place cannot be read is closed where others are (`on_slot_initial_load_failed`) | it stays, its page saying why | every place says why it shows nothing (R23.6), in every tab alike |
 | Ctrl+Home and Ctrl+End are libadwaita's tab view's as well: upstream takes none of its keys from it | the views' and entries' alone | R23.3, as the Calculator and the Console |
-| a middle click on a folder, the sidebar's and the path bar's "Open in New Tab" | not built | the views' cells take no click of their own yet; the kit's sidebar and path bar offer no item menu (M22.23, later slices) |
+| a middle click on a folder, the sidebar's and the path bar's "Open in New Tab" | the sidebar's and the path bar's "Open in New Tab" in the place's menu (M22.739); a middle click not built | the views' cells take no click of their own yet (M22.23, later slices) |
 
 ## 4. Settings
 
@@ -820,7 +829,7 @@ Dropped:
 | Tags beyond the star | the row: no tags |
 | Extensions (`libnautilus-extension`, Python, scripts) | the row: no extensions; an app runs no plug-in (§3); in their place the actions apps declare in their desktop entries (section 3.9, decision 0329), with no code of theirs in Files |
 | Open in Console's key, Ctrl+period (`view.current-directory-console`) | Open in Console is the Console's action on files (section 3.9, decision 0329), offered by the menus; a key of Files's would bind Files to one app's action, which an image may leave out with its app, and Files binds only its own (the coordinator's ruling, 2026-12-24) |
-| `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2` | R14.2's GDBus amendment is pending; no client of them on the atomos Desktop yet |
+| `org.freedesktop.FileManager1`, `org.gnome.Nautilus.FileOperations2` | R14.2's GDBus amendment is pending. The Text Editor opened folders through `ShowFolders` and `ShowItems`, which nothing served; since 2026-12-29 (M22.739) it opens them with the app that opens folders, through GTK's file launcher, a file's folder without the file marked. Still owed, and a gap a person meets in a large folder: **Files opens a folder with a file selected, asked over Files's own interface** (the coordinator, 2026-12-29), so that the Text Editor's "Open in Files" on a file marks it -- no `--select` now (§5) |
 | The file chooser portal's back end | the desktop's portal is another row's |
 | The Shell search provider (`src/nautilus-shell-search-provider.c`) | since 2026-12-24 (searchserve) the desktop shell's one provider of file names, `org.gnome.Shell.SearchProvider2`, is the person's search service, `atomos-search serve` (M22.48), declared by a hidden desktop entry of its own, so that the desktop shell shows one section of files, not two; it hands opening to Files with `org.freedesktop.Application.ActivateAction` at `de.ts13.atomos.Files`: a result to the action `open-file` (a `file:` URI, read strictly -- of no host and nothing to resolve, its percent-encoding whatever the service writes, of a file beneath the home folder --, a folder opened in Files, any other file in its type's app by D-Bus activation; `src/launcher.rs`), `LaunchSearch` to the action `search` (the terms joined by a space, a window of the home folder searching for them) |
 | The autorun helper (`nautilus-autorun-software`) | runs programs from media |

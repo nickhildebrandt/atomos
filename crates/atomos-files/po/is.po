@@ -106,15 +106,6 @@ msgstr "_Afrita"
 msgid "Rena_me"
 msgstr "Endur_nefna"
 
-msgid "Mo_ve to Trash"
-msgstr "Fl_ytja í ruslið"
-
-msgid "_Restore From Trash"
-msgstr "_Endurheimta úr rusli"
-
-msgid "_Delete Permanently"
-msgstr "_Eyða endanlega"
-
 msgid "_Star"
 msgstr ""
 
@@ -126,6 +117,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Endurheimta úr rusli"
+
+msgid "Mo_ve to Trash"
+msgstr "Fl_ytja í ruslið"
+
+msgid "_Delete Permanently"
+msgstr "_Eyða endanlega"
 
 msgid "New _Folder"
 msgstr "Ný _mappa"
@@ -456,15 +456,6 @@ msgstr "Það er ekkert forrit uppsett fyrir „%s“ skrár"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Gat ekki tengst „%s“"
-
-msgid "Cannot paste files into Starred"
-msgstr "Gat ekki límt skrár inn í stjörnumerkt"
-
-msgid "Cannot paste files into Recent"
-msgstr "Gat ekki límt skrár inn í nýlegt"
-
-msgid "Cannot paste files into Trash"
-msgstr "Gat ekki límt skrár inn í ruslið"
 
 #. Translators: %s is the name of a file or folder.
 msgid "Restoring “%s”"

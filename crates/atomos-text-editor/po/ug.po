@@ -50,6 +50,12 @@ msgstr "ھۆججەتتە ئاچ(_O)"
 msgid "_Close Folder"
 msgstr "قىسقۇچنى ياپ(_C)"
 
+msgid "_Open"
+msgstr "ئاچ(_O)"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "پۈتۈك تۈرى"
 
@@ -308,9 +314,6 @@ msgstr "پۈتۈك ئۆزگەرتىلدى"
 # Taken from GNOME's eog catalogue (main, a33e42497703).
 msgid "Show Folder"
 msgstr "قىسقۇچنى كۆرسەت"
-
-msgid "_Open"
-msgstr "ئاچ(_O)"
 
 msgid "New Tab"
 msgstr "يېڭى بەتكۈچ"

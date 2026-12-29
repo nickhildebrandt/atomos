@@ -50,6 +50,12 @@ msgstr "_Openen in Bestanden"
 msgid "_Close Folder"
 msgstr "Map _sluiten"
 
+msgid "_Open"
+msgstr "_Openen"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Documenttype"
 
@@ -309,9 +315,6 @@ msgstr "Document gewijzigd"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Map tonen"
-
-msgid "_Open"
-msgstr "_Openen"
 
 msgid "New Tab"
 msgstr "Nieuw tabblad"
