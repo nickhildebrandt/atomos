@@ -373,6 +373,7 @@ mod tests {
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
+            _: bool,
             _: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<crate::ingress::Ran, String> {
             Err("not asked".to_owned())
@@ -888,7 +889,11 @@ mod tests {
             assert_eq!(untouched.asked, [] as [String; 0]);
         }
         // Nothing else of the kernel's is asked of a card plugged in again.
-        assert!(judging().verdicts(&[], &mut std::iter::empty()).is_err());
+        assert!(
+            judging()
+                .verdicts(&[], true, &mut std::iter::empty())
+                .is_err()
+        );
         assert!(judging().stopped(&[]).is_err());
     }
 

@@ -267,6 +267,7 @@ crates/atomos-test-world/src/patience.rs	Duration::from_secs(310)	a value the co
 crates/atomos-test-world/src/patience.rs	Duration::from_secs(612)	a value the code under test answers: a command timeout(1) kills twenty seconds after its 582, given both
 crates/atomos-testd/src/breaking/mod.rs	Duration::from_millis(100)	a time handed to the code under test
 crates/atomos-testd/src/systemd.rs	Duration::from_millis(100)	a limit handed to the code under test
+crates/atomos-testd/src/probe/alone.rs	Duration::from_secs(1)	how long a test's round hears the answers of a server on the loopback, which answers at once: what each round is asked to hear
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(20)	the LLDP agent's interval in the test, its timer's period, by which the sends are counted
 crates/atomos-testd/src/probe/announcing.rs	Duration::from_millis(40)	two of the agent's intervals, the least time before its third send: a lower bound, which no slow host fails
 crates/atomos-testd/src/probe/audits.rs	Duration::from_millis(20)	a pause between looks

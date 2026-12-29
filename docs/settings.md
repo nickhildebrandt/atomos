@@ -78,8 +78,8 @@ Check gw01.settings.yaml · 1 step
 ├─ Networks ───────────────────────────────────────────────────────────────────────────────────────┤
 │ Network  Socket             How                                                                  │
 │ wan      uplink             untagged, and the bond's device has this name                        │
-│ private  a4:bb:6d:00:1f:02  untagged, and the socket answers to this name                        │
-│ guests   a4:bb:6d:00:1f:02  tagged, on top of private                                            │
+│ private  a4:bb:6d:00:1f:02  untagged beside VLANs, on the socket named private_port              │
+│ guests   a4:bb:6d:00:1f:02  tagged, on top of private_port                                       │
 ├─ Pools ──────────────────────────────────────────────────────────────────────────────────────────┤
 │ Pool  How                      Disks                                                             │
 │ data  2 disk(s), created here  S3Z8NB0KA12345, S3Z8NB0KA67890                                    │

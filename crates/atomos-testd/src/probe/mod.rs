@@ -23,6 +23,7 @@
 //! network's own range, on one the internet is behind and does not reach into
 //! (Q-330) — and a neighbour with an address of its own beside a static one.
 
+pub(crate) mod alone;
 pub(crate) mod announcing;
 mod arrival;
 mod audits;
@@ -847,6 +848,7 @@ impl Prober {
             }
             ("apart", [network]) => self.apart(network),
             ("dhcp-flood-withstood", [network, manner]) => self.flooded(network, manner),
+            ("dhcp-alone", [from, served]) => self.heard_alone((from, served), &run),
             #[expect(
                 clippy::disallowed_methods,
                 reason = "the probe's pause, handed in so that its tests run without one: the \

@@ -400,9 +400,10 @@ pub(crate) enum Unprotected<E: std::error::Error + 'static> {
 }
 
 /// Where the frames of the network of `attachment` arrive, as the kernel
-/// lists interfaces under `interfaces` now: its port -- its interface, or
-/// the one its VLAN is on -- and the interfaces the program judges its
-/// frames on: the port, or each card of a port that is a bond.
+/// lists interfaces under `interfaces` now: its port -- its interface, the
+/// one its VLAN is on, or the one its link above a port of VLANs is on --
+/// and the interfaces the program judges its frames on: the port, or each
+/// card of a port that is a bond.
 pub(crate) fn arrivals<E: std::error::Error>(
     attachment: &Attachment,
     interfaces: &Path,
@@ -411,7 +412,7 @@ pub(crate) fn arrivals<E: std::error::Error>(
     let ifindex = ports::index(interfaces, interface)
         .ok_or_else(|| Unprotected::Absent(interface.clone()))?;
     let port = match attachment.vlan {
-        None => ifindex,
+        None => ports::port(interfaces, interface).unwrap_or(ifindex),
         Some(_) => ports::port(interfaces, interface)
             .ok_or_else(|| Unprotected::Portless(interface.clone()))?,
     };
@@ -1176,6 +1177,49 @@ mod tests {
         let (code, _) = ran(&["detach", "1:lan=early"], &context, &mut kernel);
         assert_eq!(code, 0);
         assert_eq!(kernel.unlinked, [3]);
+    }
+
+    #[test]
+    fn a_network_on_a_link_above_a_port_of_vlans_is_judged_on_the_port() {
+        let root = tempfile::tempdir().expect("a directory");
+        let context = machine(root.path());
+        // The port carries `office` untagged and `phones` tagged: `office`
+        // is a link of its own above it, named as the network, the port
+        // `office_port` (measurement 0487).
+        for (name, ifindex, iflink) in [
+            ("office_port", 11, 11),
+            ("office", 12, 11),
+            ("phones", 13, 11),
+        ] {
+            let at = context.interfaces.join(name);
+            std::fs::create_dir_all(&at).expect("an interface");
+            std::fs::write(at.join("ifindex"), format!("{ifindex}\n")).expect("its index");
+            std::fs::write(at.join("iflink"), format!("{iflink}\n")).expect("its link");
+            std::fs::create_dir_all(context.protected.join(name)).expect("a runtime directory");
+        }
+        let mut kernel = Stand::default();
+        let (code, journal) = ran(&["attach", "1:office=early,storm"], &context, &mut kernel);
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(
+            said.ends_with(" 11 (11, a link made there, native)"),
+            "{said}"
+        );
+        let (code, journal) = ran(
+            &["attach", "2:phones/40=early,dhcp@10.40.0.0"],
+            &context,
+            &mut kernel,
+        );
+        assert_eq!(code, 0, "{journal:?}");
+        let said = only(&journal, &NETWORK_ATTACHED, Priority::Notice);
+        assert!(said.ends_with(" 11 (11, a link there already)"), "{said}");
+        assert_eq!(
+            kernel.entries,
+            BTreeMap::from([([11, 0], [5, 1]), ([11, 40], [3, 2])]),
+            "the link's frames judged on the port as untagged ones"
+        );
+        assert_eq!(kernel.made, [11]);
+        assert_eq!(stated(&context, "office").as_deref(), Some("11\n"));
     }
 
     #[test]

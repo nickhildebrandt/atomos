@@ -1084,6 +1084,7 @@ fn macvlan_mode(mode: MacVlanMode) -> Option<MacvlanMode> {
         MacVlanMode::Private => Some(MacvlanMode::Private),
         MacVlanMode::Vepa => Some(MacvlanMode::Vepa),
         MacVlanMode::Bridge => Some(MacvlanMode::Bridge),
+        MacVlanMode::Passthrough => Some(MacvlanMode::Passthru),
         _ => None,
     }
 }
