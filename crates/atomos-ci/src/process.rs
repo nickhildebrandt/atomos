@@ -445,10 +445,25 @@ impl Program {
     }
 
     /// Cargo: the one that runs the driver, as it names itself to what it
-    /// runs (`CARGO`), or the path's.
+    /// runs (`CARGO`), or the path's -- held to the committed lock file by
+    /// its global `--locked`, before whatever subcommand a caller names, so
+    /// that no call of the driver's resolves anew where one forgot it: a
+    /// manifest changed without its lock is refused with cargo's own
+    /// message. The one program that writes the lock, the base's
+    /// `generate-lockfile` ([`crate::verdict`]), starts cargo by
+    /// [`Program::new`].
     #[must_use]
     pub fn cargo() -> Self {
-        Self::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+        Self::cargo_at(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+    }
+
+    /// The cargo `program`, held to the committed lock by cargo's global
+    /// `--locked` before any subcommand -- the one form of every cargo the
+    /// driver and its jobs start ([`Program::cargo`], the jobs' cargo found
+    /// along `PATH`), so that none hands the flag a second time.
+    #[must_use]
+    pub fn cargo_at(program: impl AsRef<OsStr>) -> Self {
+        Self::new(program).arg("--locked")
     }
 
     /// Ended by [`Program::output`] once `stop` is set, as a job of the

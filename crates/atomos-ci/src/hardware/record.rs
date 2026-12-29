@@ -17,7 +17,6 @@
 //! nothing says what drew it, a figure it measured is invalid -- never
 //! taken for a GPU's.
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -405,19 +404,11 @@ pub fn judged(mut record: Record, renderer: &str) -> Record {
 /// # Errors
 ///
 /// Where the file cannot be written.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the CI's own record, appended a line at a time on the build host: no state of a machine, in no image (§5d rule 52)"
-)]
 pub fn append(path: &Path, row: &Row) -> Result<(), std::io::Error> {
     if let Some(directory) = path.parent() {
         std::fs::create_dir_all(directory)?;
     }
-    std::fs::OpenOptions::new()
-        .create(true)
-        .append(true)
-        .open(path)?
-        .write_all(row.line().as_bytes())
+    crate::evidence::appended(path, crate::evidence::Absent::Made, &row.line())
 }
 
 /// Where what is kept of the machine `host` is: `atomos-ci/hardware/<host>`

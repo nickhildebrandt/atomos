@@ -441,6 +441,111 @@ enum State {
     },
 }
 
+/// What a step's file of its programs' events is named by, after its
+/// number: a line of JSON each program, [`ProgramEvent`], which the tests
+/// job hands the run for its events (archreview-r76 R76-10).
+pub const PROGRAM_EVENTS: &str = ".programs.jsonl";
+
+/// One line of a run's events: a test program of a step, as it ran -- its
+/// file, its crate, the target cargo built it from, the tests its harness
+/// counted (none where no harness said a count), how it ended, how long it
+/// ran and how much of the processor its processes spent.
+#[derive(Debug, Clone, PartialEq, serde::Serialize, serde::Deserialize)]
+pub struct ProgramEvent {
+    /// Always `program`.
+    pub event: String,
+    /// Its file's name.
+    pub program: String,
+    /// Its crate, as cargo named it to the program (`CARGO_PKG_NAME`).
+    #[serde(rename = "crate")]
+    pub krate: String,
+    /// The target cargo built it from, `<lib|bin|test>/<name>`, where
+    /// cargo's messages said it.
+    pub target: Option<String>,
+    /// The tests it ran, passed and failed, as its harness's summaries
+    /// count them; none where no summary was said.
+    pub tests: Option<u64>,
+    /// `ok`, `failed`, `hung` (its deadline ended it), `ended` (the run's
+    /// signal ended it) or `unstarted`.
+    pub outcome: String,
+    /// The seconds it ran.
+    pub seconds: f64,
+    /// The seconds of the processor its processes spent.
+    pub processor: f64,
+}
+
+impl ProgramEvent {
+    /// The event of `program`, as it stands at the step's end.
+    fn of(program: &Planned) -> Self {
+        let file = Path::new(&program.recorded.program)
+            .file_name()
+            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
+        let (outcome, seconds, processor) = match program.state {
+            State::Ended {
+                status,
+                took,
+                cores,
+                cut_short,
+                late,
+                spawned,
+                ..
+            } => (
+                match (status, spawned, late, cut_short) {
+                    (_, false, _, _) => "unstarted",
+                    (_, _, Some(_), _) => "hung",
+                    (_, _, _, true) => "ended",
+                    (Status::Exited(0), ..) => "ok",
+                    _ => "failed",
+                },
+                took.as_secs_f64(),
+                cores * took.as_secs_f64(),
+            ),
+            State::Waiting | State::Running(..) => ("unstarted", 0.0, 0.0),
+        };
+        Self {
+            event: "program".to_owned(),
+            program: file,
+            krate: program
+                .recorded
+                .environment
+                .get("CARGO_PKG_NAME")
+                .cloned()
+                .unwrap_or_default(),
+            target: program.recorded.target.as_ref().map(ToString::to_string),
+            tests: counted_tests(&std::fs::read_to_string(&program.log).unwrap_or_default()),
+            outcome: outcome.to_owned(),
+            seconds,
+            processor,
+        }
+    }
+}
+
+/// The tests a program's `log` says it ran: the passed and the failed of
+/// every summary libtest wrote (`test result: ok. 3 passed; 1 failed;
+/// ...`), none where it wrote none.
+#[must_use]
+pub fn counted_tests(log: &str) -> Option<u64> {
+    let mut counted = None;
+    for line in log.lines() {
+        let Some(summary) = line.trim_start().strip_prefix("test result: ") else {
+            continue;
+        };
+        // Each part `<count> <word>`, the first after the result's word.
+        let of = |word: &str| {
+            summary
+                .split(';')
+                .find_map(|part| {
+                    let mut words = part.split_whitespace().rev();
+                    let (name, count) = (words.next()?, words.next()?);
+                    (name == word).then(|| count.parse::<u64>().ok()).flatten()
+                })
+                .unwrap_or(0)
+        };
+        counted = Some(counted.unwrap_or(0) + of("passed") + of("failed"));
+    }
+    counted
+}
+
 /// One program of a step.
 #[derive(Debug)]
 struct Planned {
@@ -1079,6 +1184,34 @@ fn said_into(ran: &mut Vec<u8>, program: &Planned, line_follows: bool) {
     }
 }
 
+/// The events of `programs`, a line of JSON each ([`ProgramEvent`]).
+fn program_events(programs: &[&Planned]) -> String {
+    programs
+        .iter()
+        // Strings and numbers alone, which serialise always.
+        .filter_map(|program| atomos_json::to_string(&ProgramEvent::of(program)).ok())
+        .fold(String::new(), |mut events, line| {
+            events.push_str(&line);
+            events.push('\n');
+            events
+        })
+}
+
+/// The word a step's `.done` line opens with: hung where a program of it
+/// was late, ended where one was cut short or never started, else failed
+/// or ok as its programs ended.
+fn outcome_of(late: bool, ended: bool, failed: bool) -> &'static str {
+    if late {
+        HUNG
+    } else if ended {
+        ENDED
+    } else if failed {
+        "failed"
+    } else {
+        "ok"
+    }
+}
+
 /// The files of `step`, in `results`, from what its `programs` said; each
 /// program cut short followed by [`CUT_AT_RED`] where the run ended `at_red`.
 fn written<'a>(
@@ -1140,15 +1273,7 @@ fn written<'a>(
             let _ = writeln!(ran, "(not started: the run was ended first)");
         }
     }
-    let outcome = if late.is_some() {
-        HUNG
-    } else if !cut.is_empty() || unstarted > 0 {
-        ENDED
-    } else if failed {
-        "failed"
-    } else {
-        "ok"
-    };
+    let outcome = outcome_of(late.is_some(), !cut.is_empty() || unstarted > 0, failed);
     let (ran_for, named) = late
         .map(|(position, _, so_long)| (position, so_long))
         .or_else(|| cut_short_longest(&cut))
@@ -1174,6 +1299,11 @@ fn written<'a>(
         std::fs::write(&path, bytes).map_err(|source| Error::Written { path, source })
     };
     write(format!("{}.ran", step.number), &ran)?;
+    let events = program_events(&programs);
+    write(
+        format!("{}{PROGRAM_EVENTS}", step.number),
+        events.as_bytes(),
+    )?;
     write(
         format!("{}.done", step.number),
         format!(
@@ -1781,6 +1911,104 @@ mod tests {
                 results.path().join("0.1.program").display()
             )
         );
+    }
+
+    /// Verifies: REQ-CI-6158. Technique: scenario -- two fixture programs
+    /// of a step, one that passed three tests in two summaries and one that
+    /// failed one of two, each with its crate, target, time and cores, a
+    /// third the run kept from starting, and a fourth it ended unstarted. Oracle: specification
+    /// (archreview-r76 R76-10): the step's events, read back, hold each
+    /// program's name, crate, test count, outcome, seconds and processor
+    /// seconds.
+    #[test]
+    fn each_program_of_a_step_is_an_event_of_the_run_read_back() {
+        let results = tempfile::tempdir().expect("a directory of the test's own");
+        let ran = |status: i32, seconds: f64, cores: f64| State::Ended {
+            status: Status::Exited(status),
+            took: Duration::from_secs_f64(seconds),
+            cores,
+            spawned: true,
+            cut_short: false,
+            late: None,
+            ran: Duration::from_secs_f64(seconds),
+        };
+        let mut programs = [
+            ended(results.path(), 0, ran(0, 2.0, 1.5)),
+            ended(results.path(), 1, ran(101, 4.0, 0.5)),
+            ended(results.path(), 2, State::Waiting),
+            ended(
+                results.path(),
+                3,
+                State::Ended {
+                    status: Status::Exited(0),
+                    took: Duration::ZERO,
+                    cores: 0.0,
+                    spawned: false,
+                    cut_short: false,
+                    late: None,
+                    ran: Duration::ZERO,
+                },
+            ),
+        ];
+        for (program, (file, krate, target)) in programs.iter_mut().zip([
+            ("/t/deps/a-0123", "atomos-a", "lib/atomos_a"),
+            ("/t/deps/b-4567", "atomos-b", "test/b"),
+            ("/t/deps/c-89ab", "atomos-c", "test/c"),
+            ("/t/deps/d-cdef", "atomos-d", "test/d"),
+        ]) {
+            program.recorded = Recorded::new(
+                file.to_owned(),
+                Vec::new(),
+                "/".to_owned(),
+                BTreeMap::from([("CARGO_PKG_NAME".to_owned(), krate.to_owned())]),
+            );
+            program.recorded.target = atomos_conformance::lists::identity::Target::of(target);
+        }
+        std::fs::write(
+            &programs[0].log,
+            "running 2 tests\ntest result: ok. 2 passed; 0 failed; 1 ignored; 0 measured; \
+             0 filtered out; finished in 0.01s\n\
+             test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out\n",
+        )
+        .expect("its log");
+        std::fs::write(
+            &programs[1].log,
+            "test result: FAILED. 1 passed; 1 failed; 0 ignored; 0 measured; 0 filtered out\n",
+        )
+        .expect("its log");
+        written(results.path(), (&minute(), false), programs.iter()).expect("written");
+        let events: Vec<super::ProgramEvent> =
+            std::fs::read_to_string(results.path().join(format!("0{}", super::PROGRAM_EVENTS)))
+                .expect("the events")
+                .lines()
+                .map(|line| atomos_json::from_str(line).expect("an event"))
+                .collect();
+        let said: Vec<String> = events
+            .iter()
+            .map(|event| {
+                format!(
+                    "{} {} {} {:?} {:?} {} {} {}",
+                    event.event,
+                    event.program,
+                    event.krate,
+                    event.target,
+                    event.tests,
+                    event.outcome,
+                    event.seconds,
+                    event.processor
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "program a-0123 atomos-a Some(\"lib/atomos_a\") Some(3) ok 2 3",
+                "program b-4567 atomos-b Some(\"test/b\") Some(2) failed 4 2",
+                "program c-89ab atomos-c Some(\"test/c\") None unstarted 0 0",
+                "program d-cdef atomos-d Some(\"test/d\") None unstarted 0 0",
+            ]
+        );
+        assert_eq!(super::counted_tests("running 0 tests\n"), None);
     }
 
     /// Verifies: REQ-CI-612. Technique: scenario. Oracle: specification.

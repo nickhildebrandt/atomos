@@ -462,7 +462,7 @@ fn a_build_past_its_bound_and_a_program_not_found_fail_saying_why() {
             "FIXTURE_PAST_THE_KERNEL_S_BOUND",
             "x".repeat(32 * 4096),
             format!(
-                " build --locked --manifest-path fuzz/Cargo.toml --target-dir {} --bin crashes",
+                " build --manifest-path fuzz/Cargo.toml --target-dir {} --bin crashes",
                 fixture.root().join(replay::BUILD).display()
             ),
             "Argument list too long",
