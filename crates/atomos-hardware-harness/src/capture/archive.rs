@@ -88,8 +88,10 @@ impl Archive {
     ///
     /// # Errors
     ///
-    /// What the writer refused: a name with a NUL in it, or one ending in a
-    /// slash, which is a directory's.
+    /// What the writer refused, before a byte of the archive is handed on:
+    /// a name with a NUL in it, one ending in a slash, which is a
+    /// directory's, or one longer than [`atomos_archive::name::NAME_BYTES`], which
+    /// a reader would refuse the archive at -- each said of its member.
     pub fn written(&self) -> Result<Vec<u8>, atomos_archive::tar::Error> {
         let mut writer = Writer::new(Vec::new(), Format::Pax);
         for (name, bytes) in &self.members {
@@ -102,7 +104,10 @@ impl Archive {
 
 #[cfg(test)]
 mod tests {
+    use atomos_archive::name::NAME_BYTES;
+    use atomos_archive::tar::Error;
     use atomos_archive_read::tar::Reader;
+    use proptest::prelude::*;
 
     use super::Archive;
     use crate::machine::Machine;
@@ -155,6 +160,59 @@ mod tests {
             slashed.written(),
             Err(atomos_archive::tar::Error::Slashed { name }) if name == "capture/topic/"
         ));
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-FORMAT-283. Technique: boundary, property.
+        /// Oracle: atomos-archive-read's tar reader.
+        ///
+        /// What atomos's own reader reads, the capture writes, and nothing
+        /// longer: beside a member of a short name, a member whose name is
+        /// up to [`atomos_archive::name::NAME_BYTES`] reads back byte for byte; a
+        /// longer one refuses the archive by the archive crate's error,
+        /// which names it.
+        #[test]
+        fn a_name_up_to_the_bound_reads_back_and_a_longer_one_is_refused(
+            length in prop_oneof![
+                1usize..64,
+                NAME_BYTES - 64..NAME_BYTES + 64,
+                Just(NAME_BYTES - 1),
+                Just(NAME_BYTES),
+                Just(NAME_BYTES + 1),
+            ],
+            last in prop::sample::select(vec!["", "e", "\u{e9}", "\u{fffd}"]),
+        ) {
+            let name = format!("{}{last}", "n".repeat(length));
+            let mut archive = Archive::default();
+            archive.put("sys/a", b"first".to_vec());
+            archive.put(name.clone(), b"long".to_vec());
+            match archive.written() {
+                Ok(written) => {
+                    prop_assert!(name.len() <= NAME_BYTES);
+                    let mut reader = Reader::new(written.as_slice());
+                    let mut names = Vec::new();
+                    while let Some(member) = reader.next_member().expect("a member") {
+                        names.push(member.name);
+                    }
+                    let mut expected = vec![name.into_bytes(), b"sys/a".to_vec()];
+                    expected.sort();
+                    prop_assert_eq!(names, expected);
+                }
+                Err(refused) => {
+                    prop_assert!(name.len() > NAME_BYTES);
+                    prop_assert!(
+                        matches!(
+                            &refused,
+                            Error::Long { name: said, what: "name", limit: NAME_BYTES }
+                                if *said == name
+                        ),
+                        "{:?}",
+                        refused
+                    );
+                }
+            }
+        }
     }
 
     #[test]

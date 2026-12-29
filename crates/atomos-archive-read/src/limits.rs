@@ -15,7 +15,9 @@ pub struct Limits {
     /// The most entries an archive may hold: a tar's members, a ZIP's
     /// central directory's records.
     pub entries: usize,
-    /// The most bytes a name or a link's target may have.
+    /// The most bytes a name or a link's target may have; by default
+    /// [`atomos_archive::name::NAME_BYTES`], the bound atomos's writers write
+    /// within.
     pub name_bytes: usize,
     /// The most bytes one structure of metadata may have, read into
     /// memory whole: a pax header, a GNU long name, a sparse map, a ZIP's
@@ -58,15 +60,15 @@ pub const DEFLATE_RATIO: u64 = 1032;
 
 impl Default for Limits {
     /// A million entries; names as long as Linux's `PATH_MAX`, the one
-    /// bound every member's name is read within
-    /// ([`atomos_archive::name::NAME_BYTES`]); metadata of
-    /// sixteen mebibytes, which a central directory of two hundred thousand
-    /// short names fills; an entry, and the archive, of a tebibyte;
-    /// deflate's own ratio, for every method; 320 mebibytes for a decoder,
-    /// which hold RAR 4's largest PPMd model with its window and filters,
-    /// and RAR 5's dictionaries up to 256 MiB -- eight times the 32 MiB
-    /// WinRAR writes by default; and a thousand volumes, RAR's old names
-    /// `.r00` to `.z99` among them.
+    /// bound every member's name is read within and atomos's writers write
+    /// within ([`atomos_archive::name::NAME_BYTES`]); metadata of sixteen
+    /// mebibytes, which a central directory of two hundred thousand short
+    /// names fills; an entry, and the archive, of a tebibyte; deflate's own
+    /// ratio, for every method; 320 mebibytes for a decoder, which hold RAR
+    /// 4's largest PPMd model with its window and filters, and RAR 5's
+    /// dictionaries up to 256 MiB -- eight times the 32 MiB WinRAR writes by
+    /// default; and a thousand volumes, RAR's old names `.r00` to `.z99`
+    /// among them.
     fn default() -> Self {
         Self {
             entries: 1_000_000,
@@ -98,6 +100,9 @@ mod tests {
     #[test]
     fn the_default_ratio_is_deflate_s_own() {
         assert_eq!(Limits::default().ratio, DEFLATE_RATIO);
-        assert_eq!(Limits::default().name_bytes, 4096);
+        assert_eq!(
+            Limits::default().name_bytes,
+            atomos_archive::name::NAME_BYTES
+        );
     }
 }
