@@ -187,6 +187,11 @@ impl Unanswered {
         match self {
             Self::Taken(capture::Error::Outside { .. }) => INVALID_ARGS,
             Self::Taken(capture::Error::TooSoon { .. }) => LIMITS_EXCEEDED,
+            // Refused for what the screen shows, not for who asks: a
+            // security restriction of the moment (M22.83).
+            Self::Taken(
+                capture::Error::Locked | capture::Error::LockedSince | capture::Error::Prompting,
+            ) => ACCESS_DENIED,
             Self::Taken(capture::Error::Away | capture::Error::Graphics(_)) | Self::Handed(_) => {
                 FAILED
             }
@@ -269,8 +274,9 @@ pub struct Interfaces {
     callers: Callers,
     judging: BTreeMap<NonZeroU32, Judging>,
     /// The captures started whose pixels the GPU has still to read back:
-    /// each call, how long its judgment took, and when it was started.
-    capturing: BTreeMap<Ticket, (Message, Duration, i64)>,
+    /// each call, how long its judgment took, when it was started, and how
+    /// many times the session had locked then ([`capture::released`]).
+    capturing: BTreeMap<Ticket, (Message, Duration, i64, u64)>,
     /// What wakes the loop's next turn of the interfaces once a capture's
     /// pixels are read back, once they are in the loop ([`register`]).
     woken: Option<Ping>,
@@ -474,9 +480,11 @@ impl Interfaces {
                 to: self.delivered.0.clone(),
                 wake: self.woken.clone(),
             };
+            let locks = session.desktop().locks();
             match session.capture(asked, now_us, delivery) {
                 Ok(ticket) => {
-                    self.capturing.insert(ticket, (call, judged_in, now_us));
+                    self.capturing
+                        .insert(ticket, (call, judged_in, now_us, locks));
                 }
                 Err(refused) => self.answer(&call, judged_in, None, Err(refused))?,
             }
@@ -489,11 +497,17 @@ impl Interfaces {
             .filter_map(|(ticket, taken)| {
                 self.capturing
                     .remove(&ticket)
-                    .map(|(call, judged_in, started_us)| (call, judged_in, started_us, taken))
+                    .map(|(call, judged_in, started_us, locks)| {
+                        (call, judged_in, started_us, locks, taken)
+                    })
             })
             .collect();
-        for (call, judged_in, started_us, taken) in read_back {
+        // Handed on only where the session has not locked since it was
+        // taken, however late its answer is made.
+        let locks = session.desktop().locks();
+        for (call, judged_in, started_us, taken_at, taken) in read_back {
             let read_in = between(started_us, now_us);
+            let taken = capture::released(taken, taken_at, locks);
             self.answer(&call, judged_in, Some(read_in), taken)?;
         }
         Ok(())
@@ -984,9 +998,9 @@ mod tests {
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{
-        Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN, JUDGING, Judged, Judging,
-        LIMITS_EXCEEDED, OPENING, Question, Unanswered, between, busy, from_the_bus, introspected,
-        milliseconds,
+        ACCESS_DENIED, Error, FAILED, INVALID_ARGS, Interfaces, JUDGED_WITHIN, JUDGING, Judged,
+        Judging, LIMITS_EXCEEDED, OPENING, Question, Unanswered, between, busy, from_the_bus,
+        introspected, milliseconds,
     };
     use crate::capture::{self, Asked};
     use crate::interfaces::callers::Callers;
@@ -1178,6 +1192,12 @@ mod tests {
                 LIMITS_EXCEEDED,
             ),
             (Unanswered::Taken(capture::Error::Away), FAILED),
+            (Unanswered::Taken(capture::Error::Locked), ACCESS_DENIED),
+            (
+                Unanswered::Taken(capture::Error::LockedSince),
+                ACCESS_DENIED,
+            ),
+            (Unanswered::Taken(capture::Error::Prompting), ACCESS_DENIED),
             (
                 Unanswered::Taken(capture::Error::Graphics(atomos_graphics::Error::Empty {
                     size: atomos_graphics::Size {
