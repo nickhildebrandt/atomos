@@ -40,6 +40,20 @@
 //! **Held before it is kept.** A recipe's destination is held to what it
 //! declares ([`crate::base::hold`]) before the store keeps it, so that the
 //! store holds nothing under a key its recipe refuses.
+//!
+//! **Proved as it ships.** A library the line ships is held by its proof
+//! ([`atomos_recipe::proof`], roadmap M24.92): atomos's own programs,
+//! never its project's suite (D-20261225-0414-8). A proof is a node of the
+//! graph after the toolchain and every recipe it lays: its programs
+//! compiled in the build environment against the **system** -- the
+//! toolchain's root with those recipes' destinations laid over it by the
+//! sandbox ([`crate::sandbox::Access::Over`]), the root borrowed and never
+//! copied, a path two of them lay refused -- then run in that system as the sandbox's
+//! root, as an image runs them. It is keyed apart from every build
+//! ([`atomos_recipe::proof::Proof::key`]) and kept as a build is, empty:
+//! a program changed runs it again and builds nothing. A program that
+//! fails fails the run, naming the proof; nothing waits for a proof, so
+//! the builds go on beside it.
 
 use std::collections::BTreeMap;
 use std::fmt::{self, Write as _};
@@ -48,6 +62,7 @@ use atomos_graph::{Capacity, Direction, Graph, Relation, Strength, TOKENS};
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_recipe::artefact::{self, Artefact};
 use atomos_recipe::key::{self, Compilers, Digest, Digests, Environment, Given, Issued};
+use atomos_recipe::proof::{self, Proof};
 use atomos_recipe::system::Build;
 use atomos_recipe::toolchain::{LLVM, Toolchain};
 use atomos_recipe::value::Sha256;
@@ -69,6 +84,8 @@ pub enum Item {
     Toolchain,
     /// A recipe of the line, by its name.
     Recipe(String),
+    /// A library's proof, by the library's name.
+    Proof(String),
 }
 
 impl fmt::Display for Item {
@@ -76,6 +93,7 @@ impl fmt::Display for Item {
         match self {
             Self::Toolchain => formatter.write_str("the toolchain"),
             Self::Recipe(name) => formatter.write_str(name),
+            Self::Proof(name) => write!(formatter, "the proof of {name}"),
         }
     }
 }
@@ -96,6 +114,8 @@ pub struct Definition<'a> {
     /// it: a kernel's build is handed the one whose SHA-256 its recipe pins
     /// (`atomos_base_line::configuration` reads them from the line's data).
     pub configurations: &'a [Vec<u8>],
+    /// The proofs of the libraries it ships.
+    pub proofs: &'a [Proof],
 }
 
 /// What a run stands on that no recipe of the line builds: each given by
@@ -147,6 +167,9 @@ pub enum Failure {
     /// A recipe cannot be keyed.
     #[error("a recipe cannot be keyed")]
     Unkeyed(#[source] key::Unkeyed),
+    /// A proof cannot be keyed.
+    #[error("a proof cannot be keyed")]
+    Unproved(#[source] proof::Unkeyed),
     /// An input that names no recipe of the line.
     #[error("{0} is no recipe of the line")]
     Unknown(String),
@@ -196,6 +219,15 @@ pub enum Unmade {
     /// Its build ended without saying how: its thread unwound.
     #[error("its build ended without a result")]
     Ended,
+    /// Two of what a proof's system lays hold the same path, and one of
+    /// them no directory.
+    #[error("/{path} is laid by {recipe} over another's")]
+    Overlaid {
+        /// The path.
+        path: String,
+        /// The recipe that lays it the second time.
+        recipe: String,
+    },
     /// A file the toolchain's root holds names its build environment.
     #[error("/{path} of the toolchain's root")]
     Contaminated {
@@ -211,14 +243,16 @@ pub enum Unmade {
     Store(#[from] atomos_modulekit::module::Error),
 }
 
-/// A node of the line's graph as its run takes it: the toolchain, or a
-/// recipe of the line itself -- never a name to look up again.
+/// A node of the line's graph as its run takes it: the toolchain, a
+/// recipe of the line itself or a proof -- never a name to look up again.
 #[derive(Debug, Clone, Copy)]
 enum Node<'a> {
     /// The toolchain.
     Toolchain,
     /// A recipe of the line.
     Recipe(&'a Recipe),
+    /// A library's proof.
+    Proof(&'a Proof),
 }
 
 impl Node<'_> {
@@ -228,6 +262,16 @@ impl Node<'_> {
         match self {
             Self::Toolchain => Item::Toolchain,
             Self::Recipe(recipe) => Item::Recipe(recipe.name.to_string()),
+            Self::Proof(proof) => Item::Proof(proof.name.to_owned()),
+        }
+    }
+
+    /// The tokens the node holds while it runs: a build's `grant`; a
+    /// proof's one, since it compiles and runs one program at a time.
+    const fn tokens(self, grant: u64) -> u64 {
+        match self {
+            Self::Proof(_) => 1,
+            Self::Toolchain | Self::Recipe(_) => grant,
         }
     }
 }
@@ -267,12 +311,14 @@ pub struct Planned<'a> {
     definition: Definition<'a>,
 }
 
-/// The graph of `definition`.
+/// The graph of `definition`: the toolchain, each recipe after the
+/// toolchain and its inputs, each proof after the toolchain and every
+/// recipe it lays.
 ///
 /// # Errors
 ///
-/// [`Failure::Unknown`] for an input of no recipe; [`Failure::Cyclic`] for
-/// recipes built from themselves.
+/// [`Failure::Unknown`] for an input, or a recipe a proof lays, of no
+/// recipe; [`Failure::Cyclic`] for recipes built from themselves.
 pub fn planned(definition: Definition<'_>) -> Result<Planned<'_>, Failure> {
     let named: BTreeMap<&str, &Recipe> = (definition.recipes.iter())
         .map(|recipe| (recipe.name.as_str(), recipe))
@@ -299,8 +345,28 @@ pub fn planned(definition: Definition<'_>) -> Result<Planned<'_>, Failure> {
             ));
         }
     }
-    // Every edge's ends are nodes given -- each input resolved above --
-    // and the line declares no group: a graph with nothing in it to refuse.
+    for proof in definition.proofs {
+        let node = Node::Proof(proof);
+        nodes.push(node);
+        edges.push((
+            node,
+            Relation::Requires(Strength::Hard),
+            Node::Toolchain,
+            "its system's root",
+        ));
+        for laid in proof.laid {
+            let read = (named.get(laid)).ok_or_else(|| Failure::Unknown((*laid).to_owned()))?;
+            edges.push((
+                node,
+                Relation::Requires(Strength::Hard),
+                Node::Recipe(read),
+                "laid in its system",
+            ));
+        }
+    }
+    // Every edge's ends are nodes given -- each input and each recipe laid
+    // resolved above -- and the line declares no group: a graph with
+    // nothing in it to refuse.
     let graph = Graph::of_edges(nodes, edges);
     graph.order(|_| true).map_err(|cyclic| {
         let ways: Vec<String> = (cyclic.cycles.iter())
@@ -398,8 +464,9 @@ pub type Built = BTreeMap<Item, Made>;
 ///
 /// # Errors
 ///
-/// [`Failure`] for the first node that failed; what was started finishes
-/// first, and nothing more starts.
+/// [`Failure`] for the first recipe that failed -- what was started
+/// finishes first, and nothing more starts -- or, where every recipe was
+/// made, for the first proof that failed: the builds go on beside a proof.
 pub fn run(
     planned: &Planned<'_>,
     grounds: &Grounds<'_>,
@@ -424,7 +491,7 @@ pub fn run(
                 resource: TOKENS,
                 amount: u64::from(grounds.jobs.max(1)),
             }],
-            |_| [grant],
+            |node| [graph[node].tokens(grant)],
         )
         // No node asks more than there is: its grant is at most `jobs`.
         .unwrap_or_default();
@@ -436,6 +503,8 @@ pub fn run(
     );
     let mut built: Built = BTreeMap::from([(Item::Toolchain, toolchain.clone())]);
     let mut failure: Option<Failure> = None;
+    // The first proof that failed: the builds go on beside it.
+    let mut unproved: Option<Failure> = None;
     // Each recipe's end, as its thread says it: the node the list started,
     // and what it made.
     let ended: Ended<'_> = (std::sync::Mutex::new(Vec::new()), std::sync::Condvar::new());
@@ -445,14 +514,15 @@ pub fn run(
             while failure.is_none()
                 && let Some(started) = list.start()
             {
-                let Node::Recipe(recipe) = graph[started.node()] else {
-                    // Made before the list ran.
+                let node = graph[started.node()];
+                let Some((read, work)) = Work::of(node) else {
+                    // The toolchain, made before the list ran.
                     list.finish(started);
                     continue;
                 };
-                let inputs: Vec<(String, Made)> = (recipe.inputs.iter())
-                    .filter_map(|input| {
-                        let named = input.recipe.to_string();
+                let made: Vec<(String, Made)> = read
+                    .into_iter()
+                    .filter_map(|named| {
                         built
                             .get(&Item::Recipe(named.clone()))
                             .map(|made| (named, made.clone()))
@@ -461,18 +531,20 @@ pub fn run(
                 let (ended, toolchain) = (&ended, &toolchain);
                 out += 1;
                 scope.spawn(crate::threads::inherited(move || {
-                    let made = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
-                        job.recipe(recipe, toolchain, &inputs)
-                    }))
-                    .unwrap_or_else(|_| {
-                        Err(Failure::Unmade {
-                            item: Node::Recipe(recipe).item(),
-                            cause: Box::new(Unmade::Ended),
-                        })
-                    });
+                    let result =
+                        std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| match work {
+                            Work::Recipe(recipe) => job.recipe(recipe, toolchain, &made),
+                            Work::Proof(proof) => job.proof(proof, toolchain, &made),
+                        }))
+                        .unwrap_or_else(|_| {
+                            Err(Failure::Unmade {
+                                item: node.item(),
+                                cause: Box::new(Unmade::Ended),
+                            })
+                        });
                     let mut said =
                         (ended.0.lock()).unwrap_or_else(std::sync::PoisonError::into_inner);
-                    said.push((started, recipe, made));
+                    said.push((started, node, result));
                     ended.1.notify_one();
                 }));
             }
@@ -487,27 +559,61 @@ pub fn run(
                     )
                     .unwrap_or_else(std::sync::PoisonError::into_inner),
             );
-            for (started, recipe, made) in heard {
+            for (started, node, made) in heard {
                 out -= 1;
                 list.finish(started);
-                match made {
-                    Ok(made) => {
-                        built.insert(Node::Recipe(recipe).item(), made);
+                match (made, node) {
+                    (Ok(made), _) => {
+                        built.insert(node.item(), made);
                     }
-                    Err(error) => {
+                    (Err(error), Node::Proof(_)) => {
+                        unproved.get_or_insert(error);
+                    }
+                    (Err(error), _) => {
                         failure.get_or_insert(error);
                     }
                 }
             }
         }
     });
-    failure.map_or(Ok(built), Err)
+    failure.or(unproved).map_or(Ok(built), Err)
 }
 
-/// Where each recipe's thread says it ended: the node the list started,
-/// its recipe and what it made -- an unwound build as [`Unmade::Ended`].
+/// What a node the list started is made by: a recipe's build, or a
+/// proof's run.
+#[derive(Clone, Copy)]
+enum Work<'a> {
+    /// A recipe, built.
+    Recipe(&'a Recipe),
+    /// A proof, run.
+    Proof(&'a Proof),
+}
+
+impl<'a> Work<'a> {
+    /// What `node` reads, by name -- a recipe's inputs, a proof's recipes
+    /// laid, each made before the list starts it -- and what makes it; none
+    /// for the toolchain, made before the list runs.
+    fn of(node: Node<'a>) -> Option<(Vec<String>, Self)> {
+        match node {
+            Node::Toolchain => None,
+            Node::Recipe(recipe) => Some((
+                (recipe.inputs.iter())
+                    .map(|input| input.recipe.to_string())
+                    .collect(),
+                Self::Recipe(recipe),
+            )),
+            Node::Proof(proof) => Some((
+                proof.laid.iter().map(|laid| (*laid).to_owned()).collect(),
+                Self::Proof(proof),
+            )),
+        }
+    }
+}
+
+/// Where each node's thread says it ended: the node the list started,
+/// the node and what it made -- an unwound build as [`Unmade::Ended`].
 type Ended<'a> = (
-    std::sync::Mutex<Vec<(atomos_graph::Running, &'a Recipe, Result<Made, Failure>)>>,
+    std::sync::Mutex<Vec<(atomos_graph::Running, Node<'a>, Result<Made, Failure>)>>,
     std::sync::Condvar,
 );
 
@@ -757,6 +863,106 @@ impl<'a> Job<'a> {
         Ok(handed)
     }
 
+    /// A proof, run in the system of the toolchain's root and `laid`, each
+    /// recipe it lays as made: its programs compiled in the build
+    /// environment against the system, then run in the system itself as
+    /// the sandbox's root -- kept, empty, under its key once every program
+    /// ended 0.
+    fn proof(
+        &self,
+        proof: &Proof,
+        toolchain: &Made,
+        laid: &[(String, Made)],
+    ) -> Result<Made, Failure> {
+        let item = Item::Proof(proof.name.to_owned());
+        let definition = self.definition;
+        let digests: BTreeMap<String, Digest> = (laid.iter())
+            .map(|(name, made)| (name.clone(), made.digests.output))
+            .collect();
+        let key = proof
+            .key(
+                definition.line,
+                definition.toolchain,
+                &proof::Given {
+                    protocol: &self.grounds.protocol,
+                    environment: &self.grounds.digests,
+                    compiler: &self.grounds.clang,
+                    root: &toolchain.digests.output,
+                    laid: &digests,
+                },
+            )
+            .map_err(Failure::Unproved)?;
+        let compiled = proof.compiled(definition.line, definition.toolchain);
+        let ran = proof.ran();
+        let build = || -> Result<Rootfs, Unmade> {
+            // The system: the toolchain's root, borrowed, with each
+            // recipe's destination laid over it -- as an image lays them
+            // under one `/usr`, development files and all -- in their order.
+            let root = &toolchain.realised.destination;
+            overlaid(root, laid)?;
+            let over = |at: &'static str| {
+                (laid.iter()).map(move |(_, made)| Laid {
+                    path: at,
+                    tree: &made.realised.destination,
+                    access: Access::Over,
+                })
+            };
+            // One program at a time, as the one token the proof holds.
+            let jobs = 1;
+            let title = format!("{item}, compiled");
+            let compiling: Vec<Laid<'_>> = [
+                Laid {
+                    path: LLVM,
+                    tree: self.grounds.llvm,
+                    access: Access::Run,
+                },
+                Laid {
+                    path: proof::SYSTEM,
+                    tree: root,
+                    access: Access::Linked,
+                },
+            ]
+            .into_iter()
+            .chain(over(proof::SYSTEM))
+            .collect();
+            let programs = (self.realise)(&Realisation {
+                recipe: &title,
+                root: self.grounds.environment,
+                plan: &compiled,
+                release: None,
+                releases: &[],
+                certificate: None,
+                crates: &[],
+                laid: &compiling,
+                jobs,
+            })
+            .map_err(|error| unbuilt(&title, error))?
+            .destination;
+            let title = format!("{item}, run");
+            let running: Vec<Laid<'_>> = over("/")
+                .chain([Laid {
+                    path: proof::PROGRAMS,
+                    tree: &programs,
+                    access: Access::Run,
+                }])
+                .collect();
+            (self.realise)(&Realisation {
+                recipe: &title,
+                root,
+                plan: &ran,
+                release: None,
+                releases: &[],
+                certificate: None,
+                crates: &[],
+                laid: &running,
+                jobs,
+            })
+            .map_err(|error| unbuilt(&title, error))?;
+            Ok(Rootfs::new())
+        };
+        self.kept(&item, &key, build, None)
+    }
+
     /// The result under `key`: kept, or built by `build` and kept -- held,
     /// for a recipe, to what it declares.
     fn kept(
@@ -806,6 +1012,32 @@ fn uncontaminated(root: &Rootfs, own: &crate::contamination::Own) -> Result<(), 
             return Err(Unmade::Contaminated {
                 path: path.clone(),
                 why,
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether each recipe's destination of `laid` lays over `root`, the
+/// toolchain's, and over those before it, in their order: refused at the
+/// first path two of them hold, but where both are directories
+/// ([`crate::sandbox::clash`]) -- named by the recipe before any program
+/// runs, as the sandbox refuses it too.
+fn overlaid(root: &Rootfs, laid: &[(String, Made)]) -> Result<(), Unmade> {
+    for (at, (recipe, made)) in laid.iter().enumerate() {
+        let over = &made.realised.destination;
+        let under = std::iter::once(root).chain(
+            laid[..at]
+                .iter()
+                .map(|(_, made)| &made.realised.destination),
+        );
+        if let Some(path) = under
+            .into_iter()
+            .find_map(|tree| crate::sandbox::clash(over, tree))
+        {
+            return Err(Unmade::Overlaid {
+                path: path.to_owned(),
+                recipe: recipe.clone(),
             });
         }
     }
