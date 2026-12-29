@@ -60,6 +60,10 @@ pub(crate) const RULE: Rule = Rule {
             is a picture's, and each source's bytes are the ones its pin keeps the SHA-256 of",
     // It states that each picture's source is what its pin says.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "source",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // The tree's: a pin is judged by the file its picture names.
     reach: Reach::Tree,

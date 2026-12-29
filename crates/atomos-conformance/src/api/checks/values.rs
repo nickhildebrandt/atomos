@@ -201,7 +201,10 @@ pub(super) const ONE_TYPE: Check = Check {
 /// API-306: the request schemas derived from the resource schema.
 pub(super) const DERIVED: Check = Check {
     verifies: &["API-306", "API-1006"],
-    class: Class::Construction,
+    // The documents' request schemas held to the derivation the check
+    // makes of their resource schema: no generator writes them, so it is
+    // the positive form (decision 0279; decision 0412 point 10).
+    class: Class::Positive,
     statement: "every <kind>_create and <kind>_update is the derivation of <kind>'s resource schema: \
                 the same members but readOnly ones, closed, their required, types and values as the \
                 derivation makes them",
