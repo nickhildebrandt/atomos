@@ -808,12 +808,13 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
+            let covered = lifted::covered(tree, path, bytes, table, Kind::Method, &renames);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
         }
         if lifts_types {
-            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
+            findings
+                .extend(lifted::covered(tree, path, bytes, table, Kind::Type, &renames).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
@@ -2403,6 +2404,20 @@ mod tests {
                 "names"
             ),
             Vec::<String>::new()
+        );
+        // A module imported under another name in the lift's own body,
+        // whose import no other item sees: the path through it is the
+        // module's. A guard of the one reader of imports, no hole it
+        // closed: the rule's own walk read every nested `use` too.
+        assert_eq!(
+            starting(
+                &[(
+                    LAUNCHER,
+                    "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    use std::process as spawned;\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = spawned::Command::new(\"sh\");\n}\nfn g() {\n    use clap as spawned;\n}\n"
+                )],
+                "names"
+            ),
+            [format!("{LAUNCHER}:5:13")]
         );
         // The machine's program is a constant of atomos-qemu's, not one of
         // the file's own by the same name.

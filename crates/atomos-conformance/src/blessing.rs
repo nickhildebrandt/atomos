@@ -11,12 +11,15 @@
 //! whether the run blesses, or it could never be blessed, or name a mode
 //! of its own to the function underneath, `golden::compared`. So the rule
 //! holds where either is done: in every Rust file of `crates/`, macro
-//! bodies (a property test's, an assertion's) read token by token, the variable
-//! `ATOMOS_BLESS` is read -- `var` or `var_os`, by any path, given its name,
-//! `golden::VARIABLE` or `VARIABLE` imported from `golden` -- only by
-//! `atomos_testkit::golden` itself, and a mode is named (`Mode::asked`,
-//! `Mode::Bless`, `Mode::Compare`, any `golden::Mode`) or `golden::compared`
-//! called only by the harnesses' library code, the testkit's and the
+//! bodies (a property test's, an assertion's) read token by token, and
+//! every path read as the file's imports resolve it where it is written
+//! ([`crate::imports`]: a name imported, renamed or not, a module imported
+//! under another name, a glob), the variable `ATOMOS_BLESS` is read --
+//! `var` or `var_os`, by any path, given its name or a path to
+//! `golden::VARIABLE` -- only by `atomos_testkit::golden` itself, and a mode
+//! is named (`Mode::asked`, `Mode::Bless`, `Mode::Compare`, any
+//! `golden::Mode`) or `golden::compared` called only by the harnesses'
+//! library code, the testkit's and the
 //! desktop's (`crates/atomos-testkit/src/`,
 //! `crates/atomos-desktop-testkit/src/`), whose compare-or-bless of a
 //! picture or a translation catalogue takes the mode through to
@@ -38,10 +41,13 @@
 //! (`golden(name)`) or read into a binding first, and a comparison inside
 //! another macro's body but an assertion's; review holds them.
 
+use std::rc::Rc;
+
 use proc_macro2::{Delimiter, TokenStream, TokenTree};
 use syn::spanned::Spanned as _;
 use syn::visit::{self, Visit};
 
+use crate::imports::Imports;
 use crate::syntax::{self, is_rust};
 use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
 
@@ -227,59 +233,43 @@ fn names_a_mode(names: &[String]) -> bool {
     })
 }
 
-/// Whether the names of a path name the testkit's constant of the
-/// variable: `golden::VARIABLE`, or `VARIABLE` alone where `imported`.
-fn names_the_constant(names: &[String], imported: bool) -> bool {
-    names.ends_with(&["golden".to_owned(), "VARIABLE".to_owned()])
-        || (imported && names == ["VARIABLE"])
+/// Whether one of `readings`, the paths a path may be, names the
+/// testkit's constant of the variable: `golden::VARIABLE`.
+fn names_the_constant(readings: &[Vec<String>]) -> bool {
+    readings
+        .iter()
+        .any(|reading| reading.ends_with(&["golden".to_owned(), "VARIABLE".to_owned()]))
 }
 
 /// Whether `argument` names the variable: its name written out, or the
-/// testkit's constant of it.
-fn names_the_variable(argument: &syn::Expr, imported: bool) -> bool {
+/// testkit's constant of it as `imports` resolve its path.
+fn names_the_variable(argument: &syn::Expr, imports: &Imports) -> bool {
     match argument {
         syn::Expr::Lit(syn::ExprLit {
             lit: syn::Lit::Str(text),
             ..
         }) => text.value() == VARIABLE,
-        syn::Expr::Path(path) => names_the_constant(&names(&path.path), imported),
-        syn::Expr::Reference(reference) => names_the_variable(&reference.expr, imported),
+        syn::Expr::Path(path) => names_the_constant(&imports.resolve(&path.path).readings()),
+        syn::Expr::Reference(reference) => names_the_variable(&reference.expr, imports),
         _ => false,
-    }
-}
-
-/// Whether `tree`, a `use` item's, imports `golden::VARIABLE` by its bare
-/// name; `after` is whether the name before it is `golden`.
-fn imports_the_constant(tree: &syn::UseTree, after: bool) -> bool {
-    match tree {
-        syn::UseTree::Path(path) => imports_the_constant(&path.tree, path.ident == "golden"),
-        syn::UseTree::Name(name) => after && name.ident == "VARIABLE",
-        syn::UseTree::Rename(rename) => after && rename.ident == "VARIABLE",
-        syn::UseTree::Glob(_) => after,
-        syn::UseTree::Group(group) => group
-            .items
-            .iter()
-            .any(|item| imports_the_constant(item, after)),
-    }
-}
-
-/// Whether a file imports `golden::VARIABLE` by its bare name anywhere.
-struct Imports {
-    imported: bool,
-}
-
-impl<'ast> Visit<'ast> for Imports {
-    fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-        self.imported |= imports_the_constant(&item.tree, false);
     }
 }
 
 /// A path written in tokens: its names, first first, and where it starts.
 struct TokenPath {
     names: Vec<String>,
+    /// Its first name's place in the source.
+    first: proc_macro2::Span,
     start: (usize, usize),
     /// The index of the token after its last name.
     next: usize,
+}
+
+impl TokenPath {
+    /// Every path it may be, as `imports` resolve it where it is written.
+    fn readings(&self, imports: &Imports) -> Vec<Vec<String>> {
+        imports.resolve_words(self.first, &self.names).readings()
+    }
 }
 
 /// The path of tokens that starts at `index` with a name: names joined by
@@ -304,14 +294,16 @@ fn token_path(trees: &[TokenTree], index: usize) -> Option<TokenPath> {
     }
     Some(TokenPath {
         names,
+        first: first.span(),
         start: syntax::place(first.span()),
         next,
     })
 }
 
 /// Whether the tokens of a call's parentheses name the variable at their
-/// own level: its name written out, or the testkit's constant of it.
-fn tokens_name_the_variable(tokens: TokenStream, imported: bool) -> bool {
+/// own level: its name written out, or the testkit's constant of it as
+/// `imports` resolve its path.
+fn tokens_name_the_variable(tokens: TokenStream, imports: &Imports) -> bool {
     let trees: Vec<TokenTree> = tokens.into_iter().collect();
     let mut index = 0;
     while index < trees.len() {
@@ -322,7 +314,7 @@ fn tokens_name_the_variable(tokens: TokenStream, imported: bool) -> bool {
         }
         match token_path(&trees, index) {
             Some(path) => {
-                if names_the_constant(&path.names, imported) {
+                if names_the_constant(&path.readings(imports)) {
                     return true;
                 }
                 index = path.next;
@@ -336,8 +328,8 @@ fn tokens_name_the_variable(tokens: TokenStream, imported: bool) -> bool {
 /// What a file asks of the run's blessing, by its places: the variable
 /// read, and a mode named.
 struct Reader {
-    /// Whether the file imports `golden::VARIABLE` by its bare name.
-    imported: bool,
+    /// The file's imports, which every path is resolved by.
+    imports: Rc<Imports>,
     read: Vec<(usize, usize)>,
     named: Vec<(usize, usize)>,
     /// Where a golden file read is compared.
@@ -361,7 +353,11 @@ impl Reader {
                 index += 1;
                 continue;
             };
-            if names_a_mode(&path.names) {
+            if path
+                .readings(&self.imports)
+                .iter()
+                .any(|reading| names_a_mode(reading))
+            {
                 self.named.push(path.start);
             }
             let asserted = matches!(path.names.as_slice(), [name] if ASSERTIONS.contains(&name.as_str()))
@@ -377,7 +373,7 @@ impl Reader {
             if called
                 && let Some(TokenTree::Group(arguments)) = trees.get(path.next)
                 && arguments.delimiter() == Delimiter::Parenthesis
-                && tokens_name_the_variable(arguments.stream(), self.imported)
+                && tokens_name_the_variable(arguments.stream(), &self.imports)
             {
                 self.read.push(path.start);
             }
@@ -395,7 +391,7 @@ impl<'ast> Visit<'ast> for Reader {
                 && call
                     .args
                     .iter()
-                    .any(|argument| names_the_variable(argument, self.imported))
+                    .any(|argument| names_the_variable(argument, &self.imports))
             {
                 self.read.push(syntax::place(call.span()));
             }
@@ -404,7 +400,13 @@ impl<'ast> Visit<'ast> for Reader {
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
-        if names_a_mode(&names(path)) {
+        if self
+            .imports
+            .resolve(path)
+            .readings()
+            .iter()
+            .any(|reading| names_a_mode(reading))
+        {
             self.named.push(syntax::place(path.span()));
         }
         visit::visit_path(self, path);
@@ -452,10 +454,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 continue;
             }
         };
-        let mut imports = Imports { imported: false };
-        imports.visit_file(&file);
         let mut reader = Reader {
-            imported: imports.imported,
+            imports: Imports::at(tree, path, &file),
             read: Vec::new(),
             named: Vec::new(),
             compared: Vec::new(),
@@ -558,6 +558,17 @@ pub(crate) const RULE: Rule = Rule {
             files: &[(
                 "crates/atomos-alpha/tests/judged.rs",
                 "fn f(m: atomos_testkit::golden::Mode) { golden::compared(m, p, b, |_| None); }",
+            )],
+            links: &[],
+        },
+        Case {
+            name: "the function underneath called and the variable read through the golden \
+                   module imported under another name",
+            files: &[(
+                "crates/atomos-alpha/tests/kept.rs",
+                "use atomos_testkit::golden as kept;\n\
+                 fn f() { kept::compared(m, p, b, |_| None); }\n\
+                 fn g() -> bool { std::env::var(kept::VARIABLE).is_ok() }",
             )],
             links: &[],
         },
@@ -719,25 +730,34 @@ mod tests {
                 ("crates/atomos-alpha/tests/judged.rs".to_owned(), 1, 41),
             ]
         );
+        // The function underneath and the variable, through the module
+        // imported under another name.
+        assert_eq!(
+            at(5),
+            [
+                ("crates/atomos-alpha/tests/kept.rs".to_owned(), 2, 10),
+                ("crates/atomos-alpha/tests/kept.rs".to_owned(), 3, 18),
+            ]
+        );
         // Each form of a golden compared: at the assertion, or at the
         // comparison's first operand.
         assert_eq!(
-            at(5),
+            at(6),
             [
                 ("crates/atomos-alpha/tests/strings.rs".to_owned(), 1, 10),
                 ("crates/atomos-alpha/tests/strings.rs".to_owned(), 2, 10),
             ]
         );
         assert_eq!(
-            at(6),
+            at(7),
             [("crates/atomos-alpha/tests/bytes.rs".to_owned(), 1, 18)]
         );
         assert_eq!(
-            at(7),
+            at(8),
             [("crates/atomos-alpha/tests/text.rs".to_owned(), 1, 10)]
         );
         assert_eq!(
-            at(8),
+            at(9),
             [
                 ("crates/atomos-alpha/tests/read.rs".to_owned(), 2, 25),
                 ("crates/atomos-alpha/tests/read.rs".to_owned(), 4, 18),
