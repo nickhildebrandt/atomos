@@ -19,6 +19,12 @@
 //! method's protocols that no Wayland release does (decision 0222), each
 //! under its own group and compressed as it publishes them ([`Publisher`]) -- takes the newest that is no pre-release, and where it is newer
 //! than the pinned one fetches its tarball and the signature beside it.
+//! Where the pinned release is the newest but a protocol pinned from it has
+//! no XML in `protocols/` yet -- one newly pinned, its `sha256` any until
+//! then --, the pinned release is fetched instead, and must be the tarball
+//! pinned, byte for byte, beside its signature holding; only the protocols
+//! without their XML are taken from it, so that a protocol is added in the
+//! one step every update takes, never by a file fetched by hand.
 //! The signature must hold for a key the pins name -- by the SHA-256 of its
 //! key packet, the key itself in `protocols/keys/<project>.pgp` -- whatever
 //! the key's own self-signatures say (Q-283): a signer the pins do not name,
@@ -195,6 +201,15 @@ pub(crate) enum Error {
         /// The project.
         project: String,
     },
+    /// The pinned release fetched for a protocol newly pinned from it is
+    /// not the tarball the pins name.
+    #[error("{archive} is not the tarball pinned: its SHA-256 is {found}")]
+    NotPinned {
+        /// The tarball.
+        archive: String,
+        /// Its digest.
+        found: String,
+    },
     /// A tarball lacks a protocol's XML.
     #[error("{archive} holds no {path}, which the protocol {module} is pinned from")]
     Absent {
@@ -213,7 +228,9 @@ impl From<pins::Error> for Error {
     }
 }
 
-/// What one release was updated from and to.
+/// What one release was updated from and to; `from` and `to` alike where
+/// the release stayed and only the protocols newly pinned from it were
+/// taken.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Updated {
     /// The project.
@@ -456,20 +473,39 @@ pub(crate) fn update(
             &format!("{GITLAB}/api/v4/projects/{group}%2F{project}/releases"),
             MOST_LISTING,
         )?;
-        let version = newest(&project, &listing)?;
-        if numbers(&version) <= numbers(&release.version) {
+        let newest = newest(&project, &listing)?;
+        let newer = numbers(&newest) > numbers(&release.version);
+        let protocols = root.join(pins::PROTOCOLS);
+        let wanted = |pinned: &pins::Pinned| {
+            pinned.upstream.as_deref() == Some(project.as_str())
+                && (newer || !protocols.join(pinned.file()).exists())
+        };
+        if !pins.protocols.iter().any(wanted) {
             continue;
         }
+        let version = if newer {
+            newest
+        } else {
+            release.version.clone()
+        };
         let archive = format!("{project}-{version}.{}", compression.extension());
         let url = format!("{GITLAB}/{group}/{project}/-/releases/{version}/downloads/{archive}");
         let tarball = fetched(download, &url, MOST_ARCHIVE)?;
         let signature = fetched(download, &format!("{url}.sig"), MOST_SIGNATURE)?;
         verified(root, release, (&archive, &tarball), &signature, now)?;
+        let digest = pins::sha256(&tarball);
+        if !newer && digest != release.sha256 {
+            return Err(Error::NotPinned {
+                archive,
+                found: digest,
+            });
+        }
         let prefix = format!("{project}-{version}/");
-        for pinned in &mut pins.protocols {
-            if pinned.upstream.as_deref() != Some(project.as_str()) {
-                continue;
-            }
+        let taken: Vec<usize> = (0..pins.protocols.len())
+            .filter(|index| wanted(&pins.protocols[*index]))
+            .collect();
+        for index in taken {
+            let pinned = &mut pins.protocols[index];
             let name = format!("{prefix}{}", pinned.path);
             let xml = member(&archive, compression, &tarball, &name).and_then(|found| {
                 found.ok_or_else(|| Error::Absent {
@@ -479,7 +515,7 @@ pub(crate) fn update(
                 })
             })?;
             pinned.sha256 = pins::sha256(&xml);
-            files.push((root.join(pins::PROTOCOLS).join(pinned.file()), xml));
+            files.push((protocols.join(pinned.file()), xml));
         }
         let release = &mut pins.releases[at];
         updated.push(Updated {
@@ -488,7 +524,7 @@ pub(crate) fn update(
             to: version.clone(),
         });
         release.version = version;
-        release.sha256 = pins::sha256(&tarball);
+        release.sha256 = digest;
     }
     if updated.is_empty() {
         return Ok(updated);
@@ -966,6 +1002,63 @@ pub(crate) mod tests {
         assert_eq!(
             std::fs::read_to_string(root.join(pins::PINS)).expect("read"),
             text
+        );
+    }
+
+    /// Verifies: M22.155 (tablet-v2 taken in). Technique: state transition
+    /// (a protocol newly pinned from the newest release; the tarball not
+    /// the one pinned). Oracle: the module's rule -- the pinned release,
+    /// byte for byte, and its signature.
+    #[test]
+    fn a_protocol_newly_pinned_from_the_newest_release_is_taken_from_the_pinned_tarball() {
+        let root = directory();
+        let root = root.path();
+        protocols_crate(root, "9.1.0");
+        let tarball = pins::sha256(&fixture("wayland-9.1.0.tar.xz"));
+        let path = root.join(pins::PINS);
+        let text = std::fs::read_to_string(&path).expect("read");
+        // The release pinned as it is; the protocol's XML not yet there,
+        // its digest any.
+        std::fs::write(&path, text.replacen(&"0".repeat(64), &tarball, 1)).expect("written");
+        let xml = root.join("protocols/wayland.xml");
+        std::fs::remove_file(&xml).expect("removed");
+        let download = serving(LISTING);
+        assert_eq!(
+            update(root, &download, SystemTime::now()).expect("taken"),
+            [Updated {
+                project: "wayland".to_owned(),
+                from: "9.1.0".to_owned(),
+                to: "9.1.0".to_owned(),
+            }]
+        );
+        let taken = std::fs::read(&xml).expect("written");
+        let read = pins::read(&std::fs::read_to_string(&path).expect("read"), pins::PINS)
+            .expect("the pins read");
+        assert_eq!(read.releases[0].sha256, tarball);
+        assert_eq!(read.protocols[1].sha256, pins::sha256(&taken));
+        assert!(generated(root).join("wayland").is_dir(), "generated");
+        // Every protocol there: nothing to do.
+        assert_eq!(
+            update(root, &download, SystemTime::now()).expect("checked"),
+            []
+        );
+        // The tarball served is not the one pinned: refused, nothing
+        // written.
+        let error = refused(
+            |root| {
+                let path = root.join(pins::PINS);
+                let text = std::fs::read_to_string(&path).expect("read");
+                std::fs::write(&path, text.replace("version: 9.0.0", "version: 9.1.0"))
+                    .expect("written");
+                std::fs::remove_file(root.join("protocols/wayland.xml")).expect("removed");
+            },
+            &download,
+        );
+        assert!(
+            matches!(&error, Error::NotPinned { archive, found }
+                if archive == "wayland-9.1.0.tar.xz" && *found == tarball),
+            "{}",
+            atomos_error::said(&error)
         );
     }
 

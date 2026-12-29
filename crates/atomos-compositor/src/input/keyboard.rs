@@ -255,6 +255,13 @@ impl Keyboard {
             .unwrap_or_else(|| xkb::Keysym::from(xkb::keysyms::KEY_NoSymbol))
     }
 
+    /// Whether the key `code` repeats while it is held, as the keymap says:
+    /// no modifier and no lock does.
+    #[must_use]
+    pub fn repeats(&self, code: u32) -> bool {
+        self.keymap.key_repeats(keycode(code))
+    }
+
     /// The lights of the locks on, as the keymap's indicators say.
     #[must_use]
     pub fn leds(&self) -> Leds {

@@ -26,7 +26,15 @@
 //!   value is a logical pixel exactly, as a virtual machine's tablet is
 //!   read, with no acceleration between the claim and the screen;
 //! - a **lid**, a switch, which udev tags as a power switch and logind
-//!   reads as the machine's lid.
+//!   reads as the machine's lid;
+//! - a **touch screen**, a direct multitouch device of two slots whose
+//!   axes span the screen's logical space unit by unit, as the placing
+//!   pointer's do, which libinput takes as a touch screen (roadmap
+//!   M22.155);
+//! - a **pen**, a direct tablet -- a pen's tool key, its tip's touch, its
+//!   lower button and its pressure -- over the same space, which libinput
+//!   takes as a drawing tablet with its stylus. A tablet's axes need a
+//!   resolution: [`PEN_RESOLUTION`] units a millimetre.
 //!
 //! A device is made by a [`Maker`] and sends through an [`Emitter`]: on the
 //! machine, `/dev/uinput` under the machine's root ([`Uinput`]) and
@@ -38,12 +46,12 @@
 use std::path::PathBuf;
 
 use atomos_syscall::uinput::{
-    ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP,
-    BUTTON_TOOL_FINGER, BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description,
-    Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META,
-    KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X, MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT,
-    MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y,
-    SWITCH_LID,
+    ABSOLUTE_PRESSURE, ABSOLUTE_X, ABSOLUTE_Y, Axis, BUS_VIRTUAL, BUTTON_LEFT, BUTTON_STYLUS,
+    BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER, BUTTON_TOOL_PEN, BUTTON_TOOL_QUADTAP,
+    BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Device, Event, KEY_ESCAPE, KEY_HOME, KEY_L,
+    KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_META, KEY_LEFT_SHIFT, KEY_RIGHT, Kind, MULTITOUCH_POSITION_X,
+    MULTITOUCH_POSITION_Y, MULTITOUCH_SLOT, MULTITOUCH_TRACKING_ID, PROPERTY_BUTTONPAD,
+    PROPERTY_DIRECT, PROPERTY_POINTER, RELATIVE_X, RELATIVE_Y, SWITCH_LID,
 };
 use atomos_syscall_process::Errno;
 
@@ -274,17 +282,132 @@ pub fn keyboard_description() -> Description {
 /// pixels: each axis's values are its pixels, from 0 to the last.
 #[must_use]
 pub fn placing_description(width: u32, height: u32) -> Description {
-    let axis = |code, pixels: u32| Axis {
+    Description {
+        keys: vec![BUTTON_LEFT],
+        absolute: vec![
+            spanning(ABSOLUTE_X, width, 0),
+            spanning(ABSOLUTE_Y, height, 0),
+        ],
+        ..described("atomos hardware harness placing pointer", 5)
+    }
+}
+
+/// The pen's resolution, units a millimetre: a value libinput reads its
+/// tablet by, the axes' units still the screen's pixels.
+pub const PEN_RESOLUTION: i32 = 4;
+
+/// The most pressure the pen reads.
+pub const PEN_PRESSURE: i32 = 4_095;
+
+/// An axis spanning `pixels` of the logical space, a value a pixel, with
+/// `resolution` units a millimetre.
+fn spanning(code: u16, pixels: u32, resolution: i32) -> Axis {
+    Axis {
         code,
         minimum: 0,
         maximum: i32::try_from(pixels.max(1) - 1).unwrap_or(i32::MAX),
-        resolution: 0,
-    };
-    Description {
-        keys: vec![BUTTON_LEFT],
-        absolute: vec![axis(ABSOLUTE_X, width), axis(ABSOLUTE_Y, height)],
-        ..described("atomos hardware harness placing pointer", 5)
+        resolution,
     }
+}
+
+/// The virtual touch screen over a logical space `width` by `height`
+/// pixels.
+#[must_use]
+pub fn touchscreen_description(width: u32, height: u32) -> Description {
+    Description {
+        keys: vec![BUTTON_TOUCH],
+        absolute: vec![
+            spanning(ABSOLUTE_X, width, 0),
+            spanning(ABSOLUTE_Y, height, 0),
+            Axis {
+                code: MULTITOUCH_SLOT,
+                minimum: 0,
+                maximum: 1,
+                resolution: 0,
+            },
+            Axis {
+                code: MULTITOUCH_TRACKING_ID,
+                minimum: 0,
+                maximum: 65_535,
+                resolution: 0,
+            },
+            spanning(MULTITOUCH_POSITION_X, width, 0),
+            spanning(MULTITOUCH_POSITION_Y, height, 0),
+        ],
+        properties: vec![PROPERTY_DIRECT],
+        ..described("atomos hardware harness touch screen", 6)
+    }
+}
+
+/// The virtual pen over a logical space `width` by `height` pixels.
+#[must_use]
+pub fn pen_description(width: u32, height: u32) -> Description {
+    Description {
+        keys: vec![BUTTON_TOUCH, BUTTON_TOOL_PEN, BUTTON_STYLUS],
+        absolute: vec![
+            spanning(ABSOLUTE_X, width, PEN_RESOLUTION),
+            spanning(ABSOLUTE_Y, height, PEN_RESOLUTION),
+            Axis {
+                code: ABSOLUTE_PRESSURE,
+                minimum: 0,
+                maximum: PEN_PRESSURE,
+                resolution: 0,
+            },
+        ],
+        properties: vec![PROPERTY_DIRECT],
+        ..described("atomos hardware harness pen", 7)
+    }
+}
+
+/// A finger put on the touch screen at the logical pixel `x`, `y`, as
+/// touch `tracking`, in its first slot.
+#[must_use]
+pub fn screen_touched(tracking: i32, x: i32, y: i32) -> Vec<Event> {
+    vec![
+        event(Kind::Absolute, MULTITOUCH_SLOT, 0),
+        event(Kind::Absolute, MULTITOUCH_TRACKING_ID, tracking),
+        event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
+        event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
+        event(Kind::Key, BUTTON_TOUCH, 1),
+        event(Kind::Absolute, ABSOLUTE_X, x),
+        event(Kind::Absolute, ABSOLUTE_Y, y),
+    ]
+}
+
+/// The finger on the touch screen moved to `x`, `y`.
+#[must_use]
+pub fn screen_touch_moved(x: i32, y: i32) -> Vec<Event> {
+    vec![
+        event(Kind::Absolute, MULTITOUCH_SLOT, 0),
+        event(Kind::Absolute, MULTITOUCH_POSITION_X, x),
+        event(Kind::Absolute, MULTITOUCH_POSITION_Y, y),
+        event(Kind::Absolute, ABSOLUTE_X, x),
+        event(Kind::Absolute, ABSOLUTE_Y, y),
+    ]
+}
+
+/// The finger lifted off the touch screen.
+#[must_use]
+pub fn screen_touch_lifted() -> Vec<Event> {
+    vec![
+        event(Kind::Absolute, MULTITOUCH_SLOT, 0),
+        event(Kind::Absolute, MULTITOUCH_TRACKING_ID, -1),
+        event(Kind::Key, BUTTON_TOUCH, 0),
+    ]
+}
+
+/// The pen at `x`, `y`, pressing `pressure` -- nought above the screen --,
+/// its tip on the screen where `down`, near it where `near`: what changed
+/// since its last frame is the kernel's to filter.
+#[must_use]
+pub fn pen(near: bool, down: bool, (x, y): (i32, i32), pressure: i32) -> Vec<Event> {
+    vec![
+        event(Kind::Key, BUTTON_TOOL_PEN, i32::from(near)),
+        event(Kind::Absolute, ABSOLUTE_X, x),
+        event(Kind::Absolute, ABSOLUTE_Y, y),
+        event(Kind::Absolute, ABSOLUTE_PRESSURE, pressure),
+        event(Kind::Key, BUTTON_TOUCH, i32::from(down)),
+    ]
 }
 
 /// An event of `kind` and `code` with `value`.
@@ -457,6 +580,9 @@ mod tests {
     use std::cell::RefCell;
 
     use atomos_syscall::uinput::{
+        ABSOLUTE_PRESSURE, BUTTON_STYLUS, BUTTON_TOOL_PEN, PROPERTY_DIRECT,
+    };
+    use atomos_syscall::uinput::{
         ABSOLUTE_X, ABSOLUTE_Y, Axis, BUTTON_LEFT, BUTTON_TOOL_DOUBLETAP, BUTTON_TOOL_FINGER,
         BUTTON_TOOL_QUADTAP, BUTTON_TOOL_TRIPLETAP, BUTTON_TOUCH, Description, Event, KEY_D, KEY_E,
         KEY_ENTER, KEY_F, KEY_G, KEY_HOME, KEY_I, KEY_L, KEY_LEFT, KEY_LEFT_ALT, KEY_LEFT_CTRL,
@@ -471,6 +597,10 @@ mod tests {
         TOUCHPAD_WIDTH, Uinput, VENDOR, fingers_down, fingers_moved, fingers_up, key,
         keyboard_description, lid_description, motion, placed, placing_description,
         pointer_description, touch_begun, touch_ended, touch_moved, touchpad_description,
+    };
+    use super::{
+        PEN_PRESSURE, PEN_RESOLUTION, pen, pen_description, screen_touch_lifted,
+        screen_touch_moved, screen_touched, touchscreen_description,
     };
     use crate::machine::Machine;
 
@@ -562,12 +692,14 @@ mod tests {
             lid_description(),
             keyboard_description(),
             placing_description(1_536, 864),
+            touchscreen_description(1_536, 864),
+            pen_description(1_536, 864),
         ];
         for device in &devices {
             assert_eq!(device.vendor, VENDOR);
             assert!(device.name.starts_with("atomos hardware harness "));
         }
-        assert_eq!(devices.map(|device| device.product), [1, 2, 3, 4, 5]);
+        assert_eq!(devices.map(|device| device.product), [1, 2, 3, 4, 5, 6, 7]);
         assert_eq!(pointer_description().relative, [RELATIVE_X, 1]);
         assert_eq!(lid_description().switches, [SWITCH_LID]);
     }
@@ -620,6 +752,57 @@ mod tests {
             }]
         );
         assert_eq!(key(KEY_TAB, false)[0].value, 0);
+    }
+
+    /// The touch screen is direct, its positions the screen's logical
+    /// pixels on its two slots' axes and the single-touch ones; the pen is
+    /// direct too, its tool, tip and lower button keys, its pressure, and
+    /// axes of a resolution, as libinput takes a tablet by them.
+    ///
+    /// Verifies: M22.155. Technique: equivalence partitioning by device.
+    /// Oracle: libinput's device classification (`INPUT_PROP_DIRECT`,
+    /// `BTN_TOOL_PEN`, a tablet's resolution) and evdev's multitouch
+    /// protocol B (`Documentation/input/multi-touch-protocol.rst`).
+    #[test]
+    fn the_touch_screen_and_the_pen_are_direct_and_span_the_screen() {
+        let screen = touchscreen_description(1_536, 864);
+        assert_eq!(screen.properties, [PROPERTY_DIRECT]);
+        assert_eq!(screen.keys, [BUTTON_TOUCH]);
+        assert_eq!(screen.absolute[0].maximum, 1_535);
+        assert_eq!(screen.absolute[5].maximum, 863);
+        let pen_device = pen_description(1_536, 864);
+        assert_eq!(pen_device.properties, [PROPERTY_DIRECT]);
+        assert_eq!(
+            pen_device.keys,
+            [BUTTON_TOUCH, BUTTON_TOOL_PEN, BUTTON_STYLUS]
+        );
+        assert_eq!(pen_device.absolute[1].resolution, PEN_RESOLUTION);
+        assert_eq!(pen_device.absolute[2].maximum, PEN_PRESSURE);
+        let value = |events: &[Event], code: u16| {
+            events
+                .iter()
+                .find(|event| event.code == code && event.kind == Kind::Absolute)
+                .map(|event| event.value)
+        };
+        let touched = screen_touched(7, 100, 200);
+        assert_eq!(value(&touched, MULTITOUCH_TRACKING_ID), Some(7));
+        assert_eq!(value(&touched, MULTITOUCH_POSITION_X), Some(100));
+        assert_eq!(value(&screen_touch_moved(110, 210), ABSOLUTE_Y), Some(210));
+        assert_eq!(
+            value(&screen_touch_lifted(), MULTITOUCH_TRACKING_ID),
+            Some(-1)
+        );
+        let drawn = pen(true, true, (300, 400), 2_000);
+        assert_eq!(value(&drawn, ABSOLUTE_PRESSURE), Some(2_000));
+        assert_eq!(
+            drawn
+                .iter()
+                .filter(|event| event.kind == Kind::Key)
+                .map(|event| (event.code, event.value))
+                .collect::<Vec<_>>(),
+            [(BUTTON_TOOL_PEN, 1), (BUTTON_TOUCH, 1)]
+        );
+        assert_eq!(pen(false, false, (0, 0), 0)[0].value, 0);
     }
 
     /// The placing pointer's axes run from the first logical pixel to the

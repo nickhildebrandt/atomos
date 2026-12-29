@@ -106,7 +106,22 @@ Three questions had to be answered by atomos's rules, not by habit:
    handed to clients in a sealed memfd. Clients repeat keys themselves:
    `wl_seat` is served at version 9, with GNOME's repeat (a delay of
    500 ms, 33 a second). Version 10, where the compositor repeats, is
-   later work.
+   later work. **Amended 2026-12-29** (block inputdevices, roadmap
+   M22.155): `wl_seat` is served at version 10. A keyboard of version 10
+   is told a rate of 0 and the compositor repeats for it: the key held
+   last, where the keymap says it repeats, is told `repeated` after
+   GNOME's delay of 500 ms and then every 30 ms (its `repeat-interval`),
+   to the client with the keyboard's focus, until it is let go, another
+   key is pressed -- a modifier too, which would change midway what the
+   held key types (Shift while A repeats ends the repeat) --, or the
+   keyboard's focus moves, to another window, the lock screen or nobody:
+   a key repeats only for the client it was pressed for, as a client that
+   repeats itself stops at its keyboard's `leave` and repeats no key of an
+   `enter`, so that Ctrl+W held closes one window, not one after another.
+   A key the compositor takes never repeats, and a key the input method
+   takes repeats only where fcitx5 sends its press again. A keyboard of
+   an older version is told GNOME's rate and repeats itself, as before.
+   Version 11's pointer warp is not served.
 
 4. **The pointer's image is the Adwaita theme's `default` cursor at 24
    pixels**, found as libXcursor finds it and read by the `xcursor` crate
@@ -216,8 +231,62 @@ Three questions had to be answered by atomos's rules, not by habit:
   console's requests (`atomos_compositor::console`, decision 0293). Since
   decision 0293's amendment of 2026-12-24 it holds no terminal: the
   console is held by a process of root's, the session's unit bound to it.
+- Touch screens and drawing tablets (amendment of 2026-12-29, roadmap
+  M22.155). A touch screen spans the whole logical space, as an absolute
+  pointer does -- no screen of its own is mapped yet, as Mutter's
+  `MetaInputMapper` maps one; each point goes to the surface it went down
+  on until it is up, the first point focusing and raising the window
+  under it as a click does, and never moving the pointer; three fingers
+  or more that move past 8 pixels on the desktop, unlocked, are the
+  desktop's swipe, gnome-shell's `TouchSwipeGesture`, and the clients
+  touched are told their points were cancelled. A tablet's tool goes to
+  the surface under it, held while its tip is down: a client that took
+  the tool through tablet-v2 hears it there, one that did not hears the
+  pointer, its tip the left button and the stylus's buttons the middle
+  and right ones. The pointer's cursor follows the tool and shows where
+  it is -- a cursor a client sets for the tool is taken and not drawn,
+  where Mutter draws each tool's own --; while a client hears the tool
+  through tablet-v2, the pointer is nobody's: that client is told no
+  `wl_pointer` event, the cursor moves alone, and the pointer's focus is
+  the surface under it again once the tool leaves the client; the tool's
+  press counts as the pointer's for the grab of a popup it opens. A pad
+  goes to the keyboard's focus. A tablet seat a client binds late is told
+  at once what has the focus on its surfaces already: each pad's `enter`,
+  then its groups' modes, and each tool's `proximity_in`, its tip's
+  `down` where it is down. A pad's dials are counted from its groups, as
+  the `input` crate reads no count of them; the feedback a client gives a
+  pad's control is not shown, as atomos has no on-screen display for it
+  (decision 0340's Wacom page is "none").
+
+  Two figures of this amendment are atomos's own choices, not facts read
+  from Mutter, which has neither in its tablet tool's code: the swipe's 8
+  pixels, few enough that a swipe meant starts at once and enough that
+  fingers landing a little apart or resting start none -- the distance at
+  which GTK 4 makes a press a drag (`gtk-dnd-drag-threshold`'s default);
+  and the stylus's lower and upper buttons heard as the middle and right
+  buttons by a client that takes no tablet, because a person presses a
+  pen's side button for what a mouse's other buttons do there -- paste,
+  a context menu --, and the X server's drivers have mapped them so by
+  default (`xf86-input-wacom`'s and `xf86-input-libinput`'s buttons 2 and
+  3; known from their use, their sources not read for this amendment).
+  Read from Mutter's mirror on 2026-12-29 (github.com/GNOME/mutter,
+  branch main; gitlab.gnome.org refuses the lane): a pad's groups are
+  told their mode after its `enter` (`meta-wayland-tablet-pad.c`,
+  `set_focus`: the entry broadcast, then `update_groups_focus`, whose
+  `sync_focus` sends the mode, then the buttons) -- confirmed, as built;
+  and the tool's handler ends an event where a client of the tool has
+  the focus (`meta-wayland-tablet-tool.c`, `CLUTTER_EVENT_STOP`), which
+  the pointer being nobody's above follows. Mutter's merge requests
+  !4538, !3724, !5026 and !5043 stay unread, the web refused in the
+  block's sessions: the roadmap's M22.155 is "Built in part" with them
+  named. Not done yet, named there too: a touch cannot move or resize a
+  window, nor a stylus a client hears through tablet-v2 -- a move asks
+  for a pointer's button held --; each touch screen and display tablet
+  spans the whole space, mapped onto no head of its own.
 - Not yet: text-input-v3, which needs an input method in the image
   (served since decision 0222, fcitx5 the input method);
   switching layouts with Super+Space, as there is one; touch screens and
-  tablets; the cursor on a hardware plane; resizing and maximising; the
+  tablets (served since the amendment of 2026-12-29, roadmap M22.155:
+  `wl_touch` with GNOME's swipe of three fingers, tablet-v2 at version
+  2); the cursor on a hardware plane; resizing and maximising; the
   clipboard (D-10).

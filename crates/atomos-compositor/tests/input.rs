@@ -4,13 +4,21 @@
 //! as its devices hand them, read back as its clients hear them -- the
 //! keyboard's focus, click-to-focus, the switcher, the session's own keys,
 //! moving a window, the pointer's image, popups and their grab, a
-//! touchpad's gestures, and the session leaving the front of its seat.
+//! touchpad's gestures, a held key's repeats, a touch screen's points, a
+//! drawing tablet's stylus and pad, and the session leaving the front of
+//! its seat.
 
 mod common;
 #[path = "input/gestures.rs"]
 mod gestures;
+#[path = "input/repeat.rs"]
+mod repeat;
+#[path = "input/tablet.rs"]
+mod tablet;
 #[path = "input/taken.rs"]
 mod taken;
+#[path = "input/touch.rs"]
+mod touch;
 
 use std::io::Write as _;
 use std::rc::Rc;

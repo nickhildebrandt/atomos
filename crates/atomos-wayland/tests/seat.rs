@@ -95,7 +95,7 @@ fn a_seat_has_a_keyboard_and_a_pointer_and_is_named_from_version_two() {
 #[test]
 fn a_keyboard_is_handed_the_sealed_keymap_and_from_version_four_how_keys_repeat() {
     let mut world = World::new();
-    for version in [1, 3, 4, SEAT_VERSION] {
+    for version in [1, 3, 4, 9, SEAT_VERSION] {
         let seat: WlSeat = world.bind(version);
         let _keyboard = seat.get_keyboard(&world.queue(), ());
         let heard = keyboard_events(world.heard());
@@ -116,11 +116,14 @@ fn a_keyboard_is_handed_the_sealed_keymap_and_from_version_four_how_keys_repeat(
         // No client can change what every other client reads.
         assert!(file.write_at(b"!", 0).is_err());
         if version >= 4 {
+            // From version 10 the compositor repeats, and the rate told is
+            // nought, which keeps the client from repeating too.
+            let rate = if version >= 10 { 0 } else { REPEAT.rate };
             assert!(
                 matches!(
                     &heard[1..],
-                    [wl_keyboard::Event::RepeatInfo { rate, delay }]
-                        if (*rate, *delay) == (REPEAT.rate, REPEAT.delay)
+                    [wl_keyboard::Event::RepeatInfo { rate: told, delay }]
+                        if (*told, *delay) == (rate, REPEAT.delay)
                 ),
                 "{heard:?}"
             );
@@ -166,7 +169,8 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
     let released = seat.key(20, 30, false).expect("a client told");
     assert!(seat.key(21, 31, true).is_some());
     assert!(seat.is_held(31) && !seat.is_held(30));
-    // A press of a key already held is not counted twice.
+    // A press of a key already held is not counted twice: it is the key's
+    // repeat.
     assert!(seat.key(22, 31, true).is_some());
     seat.set_modifiers(Modifiers {
         locked: 2,
@@ -198,6 +202,15 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
         }
     ));
     assert!(matches!(
+        heard[2],
+        wl_keyboard::Event::Key {
+            time: 22,
+            key: 31,
+            state: WEnum::Value(wl_keyboard::KeyState::Repeated),
+            ..
+        }
+    ));
+    assert!(matches!(
         heard[3],
         wl_keyboard::Event::Modifiers {
             mods_locked: 2,
@@ -216,6 +229,127 @@ fn the_focused_client_is_told_of_its_entry_its_keys_and_its_modifiers() {
         matches!(&heard[..], [wl_keyboard::Event::Leave { .. }]),
         "{heard:?}"
     );
+    world.assert_served();
+}
+
+/// Verifies: M22.155. Technique: equivalence partitioning by the
+/// keyboard's version (9 repeats itself, 10 hears repeats) and the key's
+/// state. Oracle: `wl_keyboard`'s `key_state` and `key` texts of wayland
+/// 1.26 (a repeat only after a press and before the release, and only
+/// where the rate told was nought).
+#[test]
+fn a_held_key_s_repeats_are_told_to_keyboards_of_version_ten_and_older_ones_repeat_it_themselves() {
+    let mut world = World::new();
+    let (newer, _pointer, surface) = seated(&mut world, SEAT_VERSION);
+    let older_seat: WlSeat = world.bind(9);
+    let older = older_seat.get_keyboard(&world.queue(), ());
+    let _ = world.heard();
+    let seat = &world.server.seat;
+    // No key held: nothing repeats.
+    assert_eq!(seat.key_repeated(1, 30), None);
+    seat.set_keyboard_focus(Some(&surface));
+    let pressed = seat.key(2, 30, true).expect("a client told");
+    let repeated = seat.key_repeated(502, 30).expect("the key repeats");
+    assert!(u32::from(repeated) > u32::from(pressed));
+    let heard = world.heard();
+    // Each key event a keyboard heard: its serial, time, key and state.
+    let of = |keyboard: &WlKeyboard| -> Vec<(u32, u32, u32, wl_keyboard::KeyState)> {
+        heard
+            .iter()
+            .filter_map(|event| match event {
+                Event::Keyboard(
+                    id,
+                    wl_keyboard::Event::Key {
+                        serial,
+                        time,
+                        key,
+                        state: WEnum::Value(state),
+                    },
+                ) if *id == keyboard.id() => Some((*serial, *time, *key, *state)),
+                _ => None,
+            })
+            .collect()
+    };
+    assert_eq!(
+        of(&newer),
+        [
+            (u32::from(pressed), 2, 30, wl_keyboard::KeyState::Pressed),
+            (
+                u32::from(repeated),
+                502,
+                30,
+                wl_keyboard::KeyState::Repeated
+            ),
+        ]
+    );
+    // The keyboard of version 9 heard the press alone: its client repeats.
+    assert_eq!(
+        of(&older),
+        [(u32::from(pressed), 2, 30, wl_keyboard::KeyState::Pressed)]
+    );
+    let seat = &world.server.seat;
+    // Another key not held does not repeat; the key let go no longer does.
+    assert_eq!(seat.key_repeated(503, 31), None);
+    assert!(seat.key(504, 30, false).is_some());
+    assert_eq!(seat.key_repeated(505, 30), None);
+    // Held with the focus nowhere, it repeats for no one.
+    assert!(seat.key(506, 30, true).is_some());
+    seat.set_keyboard_focus(None);
+    assert_eq!(seat.key_repeated(507, 30), None);
+    // Held when the focus was given afresh, it is no one's, and no repeat.
+    seat.set_keyboard_focus_afresh(Some(&surface));
+    assert_eq!(seat.key_repeated(508, 30), None);
+    // Forgotten with the keyboards taken away, it repeats no more.
+    assert!(seat.key(509, 31, true).is_some());
+    seat.forget_keys();
+    assert_eq!(seat.key_repeated(510, 31), None);
+    // The client's keyboards all of version 9, its client repeats: the key
+    // held repeats for no one, so that what repeats it stops.
+    newer.release();
+    let _ = world.heard();
+    let seat = &world.server.seat;
+    assert!(seat.key(511, 32, true).is_some());
+    assert_eq!(seat.key_repeated(512, 32), None);
+    let heard = keyboard_events(world.heard());
+    assert!(
+        !heard.iter().any(|event| matches!(
+            event,
+            wl_keyboard::Event::Key {
+                state: WEnum::Value(wl_keyboard::KeyState::Repeated),
+                time: 503..,
+                ..
+            }
+        )),
+        "{heard:?}"
+    );
+    world.assert_served();
+}
+
+/// Verifies: M22.155. Technique: state transition of a held key's repeat
+/// as the keyboard's focus moves away and back. Oracle: a client that
+/// repeats itself (`wl_keyboard` before version 10) stops at its
+/// keyboard's `leave` and starts no repeat for the keys of an `enter`: a
+/// key held as the focus moves repeats for nobody, one pressed after it
+/// repeats where the focus is.
+#[test]
+fn a_key_held_as_the_focus_moves_repeats_for_nobody() {
+    let mut world = World::new();
+    let (_keyboard, _pointer, ours) = seated(&mut world, SEAT_VERSION);
+    let seated = world.seated_neighbour();
+    let seat = &world.server.seat;
+    seat.set_keyboard_focus(Some(&ours));
+    assert!(seat.key(1, 30, true).is_some());
+    assert!(seat.key_repeated(501, 30).is_some());
+    seat.set_keyboard_focus(Some(&seated.surface_on_server));
+    assert_eq!(seat.key_repeated(531, 30), None);
+    // Back where it was pressed, it repeats no more there either.
+    seat.set_keyboard_focus(Some(&ours));
+    assert_eq!(seat.key_repeated(561, 30), None);
+    assert!(seat.key(562, 31, true).is_some());
+    assert!(seat.key_repeated(1062, 31).is_some());
+    let _ = seated.keyboard;
+    let _ = seated.pointer;
+    let _ = seated.surface;
     world.assert_served();
 }
 

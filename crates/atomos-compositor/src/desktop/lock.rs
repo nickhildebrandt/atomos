@@ -193,6 +193,8 @@ impl Desktop {
         self.cancel_prompts(Cancel::Locked);
         self.dismiss_popups();
         self.end_pointer_grabs();
+        self.touch_cancel();
+        self.tools_leave();
         self.pressed = None;
         self.management.switcher = None;
         self.changed = Changed::Places;

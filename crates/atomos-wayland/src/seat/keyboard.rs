@@ -103,8 +103,11 @@ impl KeymapFile {
     }
 }
 
-/// How a held key repeats: the client repeats it itself, as the protocol
-/// has it, at this rate after this delay.
+/// How a held key repeats: at this rate after this delay. A keyboard of
+/// version 10 or later is told a rate of nought and hears each repeat
+/// from the compositor, as a key in the protocol's `repeated` state
+/// ([`SeatState::key_repeated`]); an older keyboard's client is told the
+/// rate and the delay and repeats the key itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Repeat {
     /// Repeats a second; nought repeats nothing.
@@ -147,13 +150,26 @@ pub(super) fn introduce(keyboard: &WlKeyboard, inner: &Inner, serials: &SerialCo
         inner.keymap.size(),
     );
     if keyboard.version() >= wl_keyboard::EVENT_REPEAT_INFO_SINCE {
-        keyboard.repeat_info(inner.repeat.rate, inner.repeat.delay);
+        // From version 10 the compositor repeats: a rate of nought keeps
+        // the client from repeating too, the delay told all the same.
+        let rate = if repeats_itself(keyboard) {
+            inner.repeat.rate
+        } else {
+            0
+        };
+        keyboard.repeat_info(rate, inner.repeat.delay);
     }
     if let Some(surface) = &inner.keyboard.surface
         && surface.id().same_client_as(&keyboard.id())
     {
         enter(keyboard, surface, inner, serials.next_serial());
     }
+}
+
+/// Whether `keyboard`'s client repeats a held key itself: one older than
+/// version 10, which has no `repeated` state.
+fn repeats_itself(keyboard: &WlKeyboard) -> bool {
+    keyboard.version() < KeyState::Repeated.since()
 }
 
 /// `keyboard` told it has the focus on `surface`, and the modifiers.
@@ -194,6 +210,7 @@ impl SeatState {
             }
         }
         inner.keyboard.surface = surface.cloned();
+        inner.keyboard.pressed_here.clear();
         if let Some(surface) = surface
             && let Some(client) = surface.client()
         {
@@ -228,6 +245,10 @@ impl SeatState {
     /// focus. Returns its serial, where a client was told. A key withheld
     /// when the focus was given afresh is told to nobody until it is
     /// released, its release neither.
+    ///
+    /// A press of a key already held is its repeat, told as
+    /// [`SeatState::key_repeated`] tells one: the protocol has no press of
+    /// a key that is down.
     #[must_use = "the serial is what a popup's grab is asked for with"]
     pub fn key(&self, time: u32, key: u32, pressed: bool) -> Option<Serial> {
         let mut inner = locked(&self.inner);
@@ -239,11 +260,14 @@ impl SeatState {
         }
         let held = &mut inner.keyboard.pressed;
         if pressed {
-            if !held.contains(&key) {
-                held.push(key);
+            if held.contains(&key) {
+                return self.repeated(&inner, time, key);
             }
+            held.push(key);
+            inner.keyboard.pressed_here.push(key);
         } else {
             held.retain(|other| *other != key);
+            inner.keyboard.pressed_here.retain(|other| *other != key);
         }
         let client = focused_client(&inner)?;
         let serial = self.next_serial();
@@ -254,6 +278,40 @@ impl SeatState {
         };
         for keyboard in of_client(&inner.keyboards, &client) {
             keyboard.key(serial.into(), time, key, state);
+        }
+        Some(serial)
+    }
+
+    /// The key `key`, held, repeated at `time`: told to each keyboard of
+    /// version 10 or later of the client with the focus, in the `repeated`
+    /// state; an older keyboard's client repeats it itself and is told
+    /// nothing. Returns the serial where the key is held and the client
+    /// with the focus has a keyboard of version 10; none where the key is
+    /// not held -- released, withheld or forgotten --, was pressed before
+    /// the focus came where it is, or no keyboard hears its repeats, so
+    /// that what repeats it stops.
+    #[must_use = "none says the key no longer repeats"]
+    pub fn key_repeated(&self, time: u32, key: u32) -> Option<Serial> {
+        self.repeated(&locked(&self.inner), time, key)
+    }
+
+    /// The held key `key` repeated at `time`, told to the focused client's
+    /// keyboards that hear repeats; none where it was not pressed since the
+    /// focus came where it is, or the client has no such keyboard -- one
+    /// whose keyboards all repeat themselves --, so that what repeats it
+    /// stops.
+    fn repeated(&self, inner: &Inner, time: u32, key: u32) -> Option<Serial> {
+        if !inner.keyboard.pressed_here.contains(&key) {
+            return None;
+        }
+        let client = focused_client(inner)?;
+        let mut hearing = of_client(&inner.keyboards, &client)
+            .filter(|keyboard| !repeats_itself(keyboard))
+            .peekable();
+        hearing.peek()?;
+        let serial = self.next_serial();
+        for keyboard in hearing {
+            keyboard.key(serial.into(), time, key, KeyState::Repeated);
         }
         Some(serial)
     }
@@ -292,6 +350,7 @@ impl SeatState {
     pub fn forget_keys(&self) {
         let mut inner = locked(&self.inner);
         inner.keyboard.pressed.clear();
+        inner.keyboard.pressed_here.clear();
         inner.keyboard.withheld.clear();
     }
 }

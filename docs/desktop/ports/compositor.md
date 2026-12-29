@@ -141,7 +141,7 @@ licence line alone. These counts are of block DESK-2; block D-3 added the seat
 | `wayland/socket.rs` | `socket` | **Rewritten.** A refused `accept(2)` pauses and backs off (F-3). |
 | `backend/egl`, `backend/renderer/gles` | `atomos-graphics` | **Replaced**: the graphics exception crate is written fresh from the Khronos specifications (decision 0113), its `unsafe` in one `raw` module, safe types around it. |
 | `backend/drm`, `backend/allocator/gbm` | `atomos-compositor::kms`, `atomos-graphics`, `atomos-syscall::drm` | **Replaced**: a scanout buffer drawn on the render node is shared with the card's open by PRIME and made a framebuffer there, as Mutter does (`ADDFB2`), and shown by atomic commits, through atomos-syscall's KMS calls (decision 0157 and its amendment; the drm crate before). `DrmCompositor`'s overlay planes and direct scanout come later (D-6). |
-| `wayland/seat/` | `seat` | **Rewritten** (decision 0116): `wl_seat` at version 9, `wl_keyboard` and `wl_pointer` with their foci held by the seat and handed by the compositor; every instance bounded per client (`quota::SEAT_OBJECTS`), the keymap in a sealed memfd of at most `quota::KEYMAP_BYTES`; a cursor set only by the focused client for its latest entry; no touch (`missing_capability`). The pointer's grabs and the keyboard's focus policy are the compositor's, not the seat's. |
+| `wayland/seat/` | `seat` | **Rewritten** (decision 0116): `wl_seat` at version 9, `wl_keyboard` and `wl_pointer` with their foci held by the seat and handed by the compositor; every instance bounded per client (`quota::SEAT_OBJECTS`), the keymap in a sealed memfd of at most `quota::KEYMAP_BYTES`; a cursor set only by the focused client for its latest entry; no touch (`missing_capability`). **Amended 2026-12-29** (inputdevices, roadmap M22.155): `wl_seat` at version 10, its `repeated` keys told by the compositor; `wl_touch` while a touch screen is plugged, each point held by the surface it went down on, a cancel to every client touched; tablet-v2 at version 2 in `wayland/tablet.rs` of its own. The pointer's grabs and the keyboard's focus policy are the compositor's, not the seat's. |
 | `backend/libinput`, `backend/session`, `backend/udev`, `input/` | `atomos-compositor::input`, `atomos-compositor::logind` | **Replaced**: libinput through the `input` crate and logind over `atomos-dbus` (decision 0150), as Mutter speaks them; no libseat (decision 0116). A device is asked of logind by the numbers sysfs says for its name (`/sys/class/<class>/<name>/dev`, the class whose `DEVNAME` is the path below `/dev`, a character device), never by a device file: the compositor's own `/dev` holds none of the seat's devices, which are the session's only as logind opens them. |
 | `desktop/` | — | **Not taken.** Mutter's window management is ported instead (§2). |
 | `backend/x11`, `backend/winit`, `xwayland/`, `wayland/xwayland_*` | — | **Cut.** No X11 session (owner); Xwayland waits for DQ-10; a nested session runs on the headless screen instead of winit. |
@@ -587,7 +587,7 @@ imports buffers is not offered there.
 | `wl_subcompositor` | 1 | every connection | always |
 | `wl_shm` | 2 | every connection | always |
 | `wl_output` | 4 | every connection | always |
-| `wl_seat` | 9 | every connection | always |
+| `wl_seat` | 10 | every connection | always |
 | `wl_data_device_manager` | 4 | every connection | always |
 | `xdg_wm_base` | 7 | every connection | always |
 | `xdg_activation_v1` | 1 | every connection | always |
@@ -596,6 +596,7 @@ imports buffers is not offered there.
 | `wp_fractional_scale_manager_v1` | 1 | every connection | always |
 | `zwp_primary_selection_device_manager_v1` | 1 | every connection | always |
 | `zwp_pointer_gestures_v1` | 3 | every connection | always |
+| `zwp_tablet_manager_v2` | 2 | every connection | always |
 | `zwp_text_input_manager_v3` | 1 | every connection | always |
 | `wp_fifo_manager_v1` | 1 | every connection | always |
 | `wp_commit_timing_manager_v1` | 1 | every connection | always |

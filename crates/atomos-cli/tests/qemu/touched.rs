@@ -6,13 +6,16 @@
 //! swipes of three and four fingers -- in a kiosk of a GTK 4 program, which
 //! hears every one, the swipes the desktop would take among them, and in a
 //! kiosk of a page, which Chromium zooms as the fingers part
-//! (`acceptance::gestures` says how each is read).
+//! (`acceptance::gestures` says how each is read). And the harness's touch
+//! screen and pen (roadmap M22.155) touch and draw on the GTK 4 window,
+//! which hears them through `wl_touch` and tablet-v2.
 
 use atomos_testkit::qemu::workspace;
 use atomos_testkit::served::Served;
 
 use crate::acceptance::gestures::{
-    PINCHED_PAGE, a_kiosk_of_a_gtk_window, a_kiosk_of_the_page, a_pinch_zooms_a_kiosk_s_page,
+    PINCHED_PAGE, a_kiosk_of_a_gtk_window, a_kiosk_of_the_page,
+    a_kiosk_s_program_is_touched_and_drawn_on, a_pinch_zooms_a_kiosk_s_page,
     every_gesture_reaches_a_kiosk_s_program,
 };
 use crate::acceptance::kiosk_session::{a_kiosk_of, reachable};
@@ -43,4 +46,15 @@ fn a_kiosk_s_page_pinched_on_a_touchpad_is_zoomed_by_its_browser() {
     reachable(&kiosk);
     a_pinch_zooms_a_kiosk_s_page(&kiosk);
     assert!(served.fetched("pinched.html") >= 1, "the page was fetched");
+}
+
+#[test]
+fn a_kiosk_s_program_is_touched_and_drawn_on_through_libinput() {
+    // Technique: an end-to-end example (roadmap M22.155). Oracle: what the
+    // program heard, libwayland's record of it in the journal -- the
+    // finger through wl_touch, the pen through tablet-v2.
+    let at = workspace();
+    let kiosk = a_kiosk_of(&at, &a_kiosk_of_a_gtk_window()).session();
+    reachable(&kiosk);
+    a_kiosk_s_program_is_touched_and_drawn_on(&kiosk);
 }

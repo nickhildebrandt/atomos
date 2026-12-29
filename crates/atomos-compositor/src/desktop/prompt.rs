@@ -249,7 +249,8 @@ impl Desktop {
     /// once more as it goes -- to the window, the lock screen or nobody the
     /// keyboard goes back to -- so that a key held in the question, a
     /// password's included, is told to no other client, its release
-    /// neither (`SeatState::set_keyboard_focus_afresh`).
+    /// neither (`SeatState::set_keyboard_focus_afresh`). A tablet's pads
+    /// follow the keyboard.
     pub(super) fn give_keyboard_from_prompt(
         &mut self,
         target: Option<&WlSurface>,
@@ -260,6 +261,7 @@ impl Desktop {
         } else {
             self.seat.set_keyboard_focus(target);
         }
+        self.pads_follow(target);
     }
 
     /// The question that has the keyboard: the one shown last, once a frame
@@ -322,6 +324,8 @@ impl Desktop {
         if !was_prompting {
             self.dismiss_popups();
             self.end_pointer_grabs();
+            self.touch_cancel();
+            self.tools_leave();
             self.pressed = None;
             self.cursor_image_changed();
         }

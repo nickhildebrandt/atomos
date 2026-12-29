@@ -197,6 +197,8 @@ impl Desktop {
         if !in_front {
             self.pressed = None;
             self.let_go_of_buttons();
+            self.touch_cancel();
+            self.tools_leave();
             self.finish_switcher_fade();
         }
         self.focus_keyboard();
@@ -205,11 +207,24 @@ impl Desktop {
 
     /// The key `code` pressed or released at `time`, told to the input
     /// method where it takes keys, else to the client with the keyboard's
-    /// focus.
-    pub fn key(&mut self, time: u32, code: u32, pressed: bool) {
-        if !self.key_to_input_method(time, code, pressed) {
-            self.key_to_client(time, code, pressed);
+    /// focus. Returns whether it went to the keyboards of the focused
+    /// client's: a press that did is one the compositor repeats while it
+    /// is held ([`crate::input::repeat`]); the input method repeats what it
+    /// takes itself.
+    pub fn key(&mut self, time: u32, code: u32, pressed: bool) -> bool {
+        if self.key_to_input_method(time, code, pressed) {
+            return false;
         }
+        self.key_to_client(time, code, pressed);
+        true
+    }
+
+    /// The key `code`, held, repeated at `time` for the client with the
+    /// keyboard's focus; whether it is still held there, so that it
+    /// repeats on. A key the input method took meanwhile is held there no
+    /// longer.
+    pub fn key_repeated(&mut self, time: u32, code: u32) -> bool {
+        !self.input_method_keys.contains(&code) && self.seat.key_repeated(time, code).is_some()
     }
 
     /// The key `code` pressed or released at `time`, told to the client

@@ -39,7 +39,9 @@ pub mod layout;
 pub mod libinput;
 pub mod queue;
 pub mod reader;
+pub mod repeat;
 pub mod switcher;
+pub mod tablet;
 
 use std::fmt::Debug;
 use std::io;
@@ -47,6 +49,7 @@ use std::os::fd::OwnedFd;
 
 use atomos_journal::Said;
 use atomos_wayland::seat::{AxisFrame, Gesture, GestureUpdate};
+use atomos_wayland::tablet::Control;
 use wayland_server::Resource as _;
 use wayland_server::backend::ObjectId;
 use xkbcommon::xkb;
@@ -56,6 +59,7 @@ use bindings::{
     ABOVE_TAB, Action, Keys, WindowAction, WorkspaceTarget, binding, greeter_binding, kiosk_binding,
 };
 use keyboard::{Keyboard, Leds};
+use repeat::Repeating;
 use switcher::{Start, Switcher};
 
 /// One event of the devices, its time in microseconds of
@@ -131,6 +135,127 @@ pub enum Event {
         time_us: i64,
         /// Whether it was cancelled.
         cancelled: bool,
+    },
+    /// A finger put on a touch screen.
+    TouchDown {
+        /// When.
+        time_us: i64,
+        /// Its point's number, unique among the points down on the seat's
+        /// touch screens: libinput's seat slot.
+        point: i32,
+        /// From the left, in logical pixels.
+        x: f64,
+        /// From the top, in logical pixels.
+        y: f64,
+    },
+    /// A finger on a touch screen moved.
+    TouchMotion {
+        /// When.
+        time_us: i64,
+        /// Its point's number.
+        point: i32,
+        /// From the left, in logical pixels.
+        x: f64,
+        /// From the top, in logical pixels.
+        y: f64,
+    },
+    /// A finger lifted from a touch screen.
+    TouchUp {
+        /// When.
+        time_us: i64,
+        /// Its point's number, free again.
+        point: i32,
+    },
+    /// The end of a frame of a touch screen's: the points' changes read
+    /// together.
+    TouchFrame {
+        /// When.
+        time_us: i64,
+    },
+    /// Every point down on a touch screen cancelled by the device.
+    TouchCancel {
+        /// When.
+        time_us: i64,
+    },
+    /// Whether the seat has a touch screen: said when the first comes and
+    /// when the last goes. A change of the devices, no person's input: it
+    /// is never held back, dropped or woken by.
+    Touchscreen {
+        /// When.
+        time_us: i64,
+        /// Whether one is there.
+        present: bool,
+    },
+    /// A tablet or a pad unplugged, by the reader's number of it: a change
+    /// of the devices, as [`Event::Touchscreen`] is. One plugged is
+    /// described apart ([`Devices::take_plugged`]).
+    TabletGone {
+        /// When.
+        time_us: i64,
+        /// The reader's number of it.
+        device: u32,
+    },
+    /// A tool first seen over a tablet, by the reader's number of it: a
+    /// change of the devices, as [`Event::Touchscreen`] is.
+    ToolSeen {
+        /// When.
+        time_us: i64,
+        /// The reader's number of it.
+        tool: u32,
+        /// What it is.
+        seen: tablet::ToolSeen,
+    },
+    /// A tool's frame: its place and axes, and whether it came, went, or
+    /// its tip went down or up.
+    Tool {
+        /// When.
+        time_us: i64,
+        /// The reader's number of it.
+        tool: u32,
+        /// What it read.
+        frame: tablet::ToolFrame,
+    },
+    /// A tool's button pressed or released, by the kernel's code.
+    ToolButton {
+        /// When.
+        time_us: i64,
+        /// The reader's number of the tool.
+        tool: u32,
+        /// The kernel's code, `BTN_STYLUS`.
+        button: u32,
+        /// Whether pressed.
+        pressed: bool,
+    },
+    /// A pad's button pressed or released, by its number on the pad.
+    PadButton {
+        /// When.
+        time_us: i64,
+        /// The reader's number of the pad.
+        pad: u32,
+        /// Its number on the pad.
+        button: u32,
+        /// Whether pressed.
+        pressed: bool,
+    },
+    /// A pad's ring, strip or dial moved.
+    PadControl {
+        /// When.
+        time_us: i64,
+        /// The reader's number of the pad.
+        pad: u32,
+        /// Which, and how.
+        control: Control,
+    },
+    /// A group of a pad's controls switched to another mode.
+    PadMode {
+        /// When.
+        time_us: i64,
+        /// The reader's number of the pad.
+        pad: u32,
+        /// The group's place on the pad.
+        group: u32,
+        /// Its mode now.
+        mode: u32,
     },
 }
 
@@ -224,6 +349,11 @@ pub trait Devices: Debug {
     /// The lines said since the last call, taken: the devices found, and
     /// those that could not be opened.
     fn take_said(&mut self) -> Vec<Said>;
+
+    /// The tablets and pads plugged since the last call, described, taken:
+    /// each read with the events that came with it, before them, so that
+    /// none of its events is read before it is known.
+    fn take_plugged(&mut self) -> Vec<tablet::Plugged>;
 }
 
 /// What a key does while the switcher chooses.
@@ -325,6 +455,9 @@ pub struct Input {
     /// Whether the gesture under way is the desktop's own, from its begin
     /// to its end.
     gesture_taken: bool,
+    /// The key the compositor repeats for the focused client, where one is
+    /// held ([`repeat`]).
+    repeating: Option<Repeating>,
 }
 
 /// Milliseconds of `time_us`, as `wl_keyboard` and `wl_pointer` count
@@ -345,6 +478,7 @@ impl Input {
             taken: Vec::new(),
             overlay: false,
             gesture_taken: false,
+            repeating: None,
         }
     }
 
@@ -375,8 +509,23 @@ impl Input {
 
     /// Hands `event` to whom it is for, on `desktop`; returns what the
     /// session is asked to do, where a key asks it.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one arm for each kind of event the devices bring"
+    )]
     pub fn handle(&mut self, event: Event, desktop: &mut Desktop) -> Option<Request> {
-        if let Event::Key { pressed: true, .. } | Event::Button { pressed: true, .. } = event {
+        if let Event::Key { pressed: true, .. }
+        | Event::Button { pressed: true, .. }
+        | Event::TouchDown { .. }
+        | Event::ToolButton { pressed: true, .. }
+        | Event::PadButton { pressed: true, .. }
+        | Event::Tool {
+            frame: tablet::ToolFrame {
+                tip: Some(true), ..
+            },
+            ..
+        } = event
+        {
             desktop.person_pressed();
         }
         match event {
@@ -426,6 +575,69 @@ impl Input {
                     desktop.gesture_end(milliseconds(time_us), cancelled);
                 }
             }
+            Event::TouchDown {
+                time_us,
+                point,
+                x,
+                y,
+            } => {
+                self.overlay = false;
+                desktop.touch_down(milliseconds(time_us), point, x, y);
+            }
+            Event::TouchMotion {
+                time_us,
+                point,
+                x,
+                y,
+            } => desktop.touch_motion(
+                milliseconds(time_us),
+                point,
+                x,
+                y,
+                self.keys == Keys::Desktop,
+            ),
+            Event::TouchUp { time_us, point } => desktop.touch_up(milliseconds(time_us), point),
+            Event::TouchFrame { .. } => desktop.touch_frame(),
+            Event::TouchCancel { .. } => desktop.touch_cancel(),
+            Event::Touchscreen { present, .. } => desktop.set_touchscreen(present),
+            Event::TabletGone { device, .. } => desktop.tablet_gone(device),
+            Event::ToolSeen { tool, seen, .. } => desktop.tool_seen(tool, seen),
+            Event::Tool {
+                time_us,
+                tool,
+                frame,
+            } => {
+                if frame.tip == Some(true) {
+                    self.overlay = false;
+                }
+                desktop.tool_frame(milliseconds(time_us), tool, &frame);
+            }
+            Event::ToolButton {
+                time_us,
+                tool,
+                button,
+                pressed,
+            } => {
+                self.overlay = false;
+                desktop.tool_button(milliseconds(time_us), tool, button, pressed);
+            }
+            Event::PadButton {
+                time_us,
+                pad,
+                button,
+                pressed,
+            } => desktop.pad_button(milliseconds(time_us), pad, button, pressed),
+            Event::PadControl {
+                time_us,
+                pad,
+                control,
+            } => desktop.pad_control(milliseconds(time_us), pad, control),
+            Event::PadMode {
+                time_us,
+                pad,
+                group,
+                mode,
+            } => desktop.pad_mode(milliseconds(time_us), pad, group, mode),
         }
         None
     }
@@ -436,12 +648,31 @@ impl Input {
         self.keyboard.leds()
     }
 
+    /// When the key held next repeats, in microseconds of
+    /// `CLOCK_MONOTONIC`: none where no key repeats.
+    #[must_use]
+    pub fn repeat_deadline(&self) -> Option<i64> {
+        self.repeating.map(|repeating| repeating.due_us)
+    }
+
+    /// The key held repeated for the focused client, where its repeat is
+    /// due at `now_us`; it stops where the client no longer holds it.
+    pub fn repeat(&mut self, now_us: i64, desktop: &mut Desktop) {
+        let Some(repeating) = self.repeating.filter(|repeating| repeating.is_due(now_us)) else {
+            return;
+        };
+        self.repeating = desktop
+            .key_repeated(milliseconds(repeating.due_us), repeating.code)
+            .then(|| repeating.next(now_us));
+    }
+
     /// Every key up again, its locks kept, the switch cancelled: the
     /// session's keyboards were taken away, and the releases of keys their
     /// reader did not hand on will not come.
     pub fn lose_keys(&mut self, desktop: &mut Desktop) {
         self.keyboard.reset();
         self.taken.clear();
+        self.repeating = None;
         self.overlay = false;
         // Forgotten before the switch lets the keyboard go: the client it
         // comes back to is told no key is held.
@@ -541,7 +772,8 @@ impl Input {
         } else if !pressed && self.taken.contains(&code) {
             self.taken.retain(|other| *other != code);
         } else {
-            desktop.key(time, code, pressed);
+            let to_client = desktop.key(time, code, pressed);
+            self.follow_repeat(time_us, code, pressed, to_client);
         }
         desktop.set_modifiers(self.keyboard.modifiers());
         if toggle {
@@ -556,6 +788,23 @@ impl Input {
             desktop.commit_switcher();
         }
         request
+    }
+
+    /// What repeats after the key `code` went down or up at `time_us`,
+    /// told to the focused client's keyboards where `to_client`: a press
+    /// told there of a key the keymap repeats repeats in place of any
+    /// other; any other press -- a modifier's among them -- and the
+    /// release of the key repeating stop it.
+    fn follow_repeat(&mut self, time_us: i64, code: u32, pressed: bool, to_client: bool) {
+        if pressed {
+            self.repeating = (to_client && self.keyboard.repeats(code))
+                .then(|| Repeating::pressed(code, time_us));
+        } else if self
+            .repeating
+            .is_some_and(|repeating| repeating.code == code)
+        {
+            self.repeating = None;
+        }
     }
 
     /// A key pressed at `now_us` while the switcher chooses what it
