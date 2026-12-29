@@ -130,7 +130,7 @@ impl Desktop {
     /// did not hear go down.
     fn release_to_client(&mut self, time: u32, code: u32) {
         if self.seat.is_held(code) {
-            self.key_to_client(time, code, false);
+            let _told = self.key_to_client(time, code, false);
         }
     }
 
@@ -224,7 +224,7 @@ impl VirtualKeyboardHandler for Desktop {
                 self.release_to_client(time, key);
             }
         } else if self.keys_to_input_method() {
-            self.key_to_client(time, key, true);
+            let _told = self.key_to_client(time, key, true);
         }
     }
 

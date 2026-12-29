@@ -162,6 +162,8 @@ pub(crate) struct Told {
     pub(crate) pressed: Option<u32>,
     /// The serial of the last key's release told.
     pub(crate) key_released: Option<u32>,
+    /// The serial of the last modifiers told.
+    pub(crate) modifiers: Option<u32>,
     /// The serial of the last pointer entry told.
     pub(crate) entered: Option<u32>,
     /// Each toplevel configure: the toplevel's protocol id, and whether
@@ -1299,6 +1301,26 @@ impl Dispatch<wl_callback::WlCallback, ()> for Told {
     }
 }
 
+/// A round trip a client asks (`wl_display.sync`), as GTK asks one before
+/// it repeats a key held: its answer is heard as the line `round trip
+/// answered`, in its place among the keyboard's and the pointer's lines.
+pub(crate) struct RoundTrip;
+
+impl Dispatch<wl_callback::WlCallback, RoundTrip> for Told {
+    fn event(
+        told: &mut Self,
+        _callback: &wl_callback::WlCallback,
+        event: wl_callback::Event,
+        _round_trip: &RoundTrip,
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        if let wl_callback::Event::Done { .. } = event {
+            told.heard.push("round trip answered".to_owned());
+        }
+    }
+}
+
 impl Dispatch<wl_buffer::WlBuffer, ()> for Told {
     fn event(
         told: &mut Self,
@@ -1397,12 +1419,15 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Told {
                 format!("key {key} {}", if pressed { "pressed" } else { "released" })
             }
             wl_keyboard::Event::Modifiers {
+                serial,
                 mods_depressed,
                 mods_latched,
                 mods_locked,
                 group,
-                ..
-            } => format!("modifiers {mods_depressed} {mods_latched} {mods_locked} {group}"),
+            } => {
+                told.modifiers = Some(serial);
+                format!("modifiers {mods_depressed} {mods_latched} {mods_locked} {group}")
+            }
             wl_keyboard::Event::RepeatInfo { rate, delay } => format!("repeat {rate} {delay}"),
             _ => return,
         };
