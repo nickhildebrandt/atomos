@@ -98,7 +98,6 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
-use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
@@ -141,19 +140,6 @@ impl Module for Hardening {
     fn legacy(&self) -> Option<&dyn Legacy> {
         Some(self)
     }
-}
-
-/// The rule that lets an NVIDIA card no driver takes sleep (decision
-/// 0407), installed in `image`.
-fn undriven_graphics_sleeps(image: &mut Rootfs) -> Result<(), Error> {
-    systemfile::install_value(
-        image,
-        &SystemFile {
-            path: UNDRIVEN_GRAPHICS_RULES.to_owned(),
-            contents: undriven_graphics_rules(),
-            because: "decision 0407: no driver takes an NVIDIA card, which sleeps".to_owned(),
-        },
-    )
 }
 
 impl Legacy for Hardening {
