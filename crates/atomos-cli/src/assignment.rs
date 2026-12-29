@@ -227,6 +227,7 @@ mod tests {
                 .expect("the project reads"),
             name: name.to_owned(),
             file: at.join(format!("{name}.atomos.yaml")),
+            whole: false,
         }
     }
 
@@ -274,7 +275,7 @@ mod tests {
             .map_err(|error| atomos_error::said(error.as_ref()))
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn each_settings_file_goes_to_the_machine_its_hostname_names_and_no_other() {
         // Partition over several machines built: no file, one file, a file
@@ -328,7 +329,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn one_machine_takes_a_file_that_names_it_or_none_and_refuses_another_s() {
         // Partition over one machine built: no file, a file without a
@@ -386,7 +387,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_naming_no_machine_built_none_among_several_or_one_machine_twice_is_refused() {
         // The invalid classes over several machines built: a `hostname` no
@@ -433,7 +434,7 @@ mod tests {
         assert!(why.contains("are both the settings of gw01"), "{why}");
     }
 
-    /// Verifies: REQ-CONFIG-712. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-CONFIG-716. Technique: partition. Oracle: specification.
     #[test]
     fn a_file_that_does_not_read_or_one_for_an_image_is_refused_before_anything_else() {
         // An image built already was bound by its build's settings, and a
@@ -470,7 +471,7 @@ mod tests {
         // within a test's time.
         #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
-        /// Verifies: REQ-CONFIG-712. Technique: property. Oracle: specification.
+        /// Verifies: REQ-CONFIG-716. Technique: property. Oracle: specification.
         #[test]
         fn whatever_their_order_each_file_is_its_machine_s(
             named in proptest::sample::subsequence(vec![0_usize, 1, 2, 3, 4], 0..=5),

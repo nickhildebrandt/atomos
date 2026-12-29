@@ -61,6 +61,7 @@
 //!
 //! [decision 0148]: ../../../../docs/decisions/0148-k3s-the-cluster-of-a-site.md
 
+use std::collections::BTreeSet;
 use std::net::{IpAddr, Ipv4Addr};
 
 use atomos_brake::kept::Kept;
@@ -68,7 +69,7 @@ use atomos_ip_address::Prefix;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
-use super::{Entry, ImageFile, Instances, Project, refused};
+use super::{Attachment, Entry, ImageFile, Instances, Project, refused};
 use crate::error::{Error, Location};
 use crate::schema::networks::parse_cidr;
 use crate::schema::registry;
@@ -613,7 +614,9 @@ fn voters(path: &str, block: &Spanned<SiteCluster>) -> Result<(), Error> {
 
 /// Each member of each site's cluster told of it, once every machine of the
 /// project is assembled: its network, every member's address on it and its
-/// own -- and each member held to what a member keeps.
+/// own -- and each member held to what a member keeps. A cluster one of
+/// whose members' files is refused, by its name in `refused`, is told to
+/// none of them ([`super::assemble_without`]).
 ///
 /// # Errors
 ///
@@ -629,11 +632,18 @@ pub(super) fn clustered(
     project: &Project,
     path: &str,
     machines: &mut [(&Entry, String, Config)],
+    refused: &BTreeSet<String>,
 ) -> Result<(), Error> {
     let (objects, entries) = given(project, path)?;
     let mut missing = Vec::new();
     for (index, site) in project.sites.iter().enumerate() {
-        let Some(block) = &site.cluster else {
+        let Some(block) = site.cluster.as_ref().filter(|block| {
+            !block
+                .value
+                .machines
+                .iter()
+                .any(|named| refused.contains(&named.value))
+        }) else {
             continue;
         };
         let mut members = Vec::with_capacity(block.value.machines.len());
@@ -643,7 +653,7 @@ pub(super) fn clustered(
                 .find(|(entry, _, _)| entry.name.value == named.value)
                 .map(|(_, _, config)| config)
                 .ok_or_else(|| {
-                    refused(
+                    super::refused(
                         path,
                         at(named),
                         "sites.cluster.machines",
@@ -927,7 +937,11 @@ pub(crate) fn unwritten(
     if asked_of.is_empty() {
         return Ok(());
     }
-    let named = super::network_plan::addresses_from_names(project, project_path, read)?;
+    let attached: Vec<(&Entry, &[Attachment])> = read
+        .iter()
+        .map(|(entry, _, machine)| (*entry, machine.networks.as_slice()))
+        .collect();
+    let named = super::network_plan::addresses_from_names(project, project_path, &attached)?;
     for (index, site, block) in asked_of {
         // In the block's order, as its members are assembled.
         let mut fixed = Vec::with_capacity(block.value.machines.len());
@@ -1080,7 +1094,12 @@ mod tests {
                 .zip(configs)
                 .map(|(entry, config)| (entry, entry.file(), config))
                 .collect();
-            let refusal = clustered(&project, crate::project::FILE, &mut assembled);
+            let refusal = clustered(
+                &project,
+                crate::project::FILE,
+                &mut assembled,
+                &std::collections::BTreeSet::new(),
+            );
             assert!(matches!(
                 &refusal,
                 Err(Error::Unwritten(unwritten))

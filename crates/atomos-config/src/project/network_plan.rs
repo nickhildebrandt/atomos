@@ -261,16 +261,17 @@ pub(super) fn subdomains_hide_no_name(
 pub(super) fn tunnels_ended(
     project: &Project,
     project_path: &str,
-    machines: &[(&str, &ImageFile)],
+    machines: &[(&Entry, Option<&[Attachment]>)],
 ) -> Result<(), Error> {
     for network in &project.networks {
         let Some(tunnelled) = &network.wireguard else {
             continue;
         };
         let name = network.name.value.as_str();
-        if machines.iter().any(|(_, machine)| {
-            attachment_on(machine, name).is_some_and(|(_, attachment)| attachment.provides())
-        }) {
+        if machines
+            .iter()
+            .any(|(_, networks)| may_provide(*networks, name))
+        {
             continue;
         }
         return Err(Contradiction {
@@ -395,7 +396,8 @@ impl Hosts {
 /// says so. A class is handed its addresses by DHCP, and a network nobody in
 /// the project provides is somebody else's to address.
 ///
-/// Each machine's, by its place in `machines`.
+/// Each machine's, by its place in `machines`: each machine's entry and the
+/// networks its file attaches it to -- all of its file this reads.
 ///
 /// # Errors
 ///
@@ -404,7 +406,7 @@ impl Hosts {
 pub(super) fn addresses_from_names(
     project: &Project,
     project_path: &str,
-    machines: &[(&Entry, String, ImageFile)],
+    machines: &[(&Entry, &[Attachment])],
 ) -> Result<Vec<Vec<FromAName>>, Error> {
     let mut derived: Vec<Vec<FromAName>> = machines.iter().map(|_| Vec::new()).collect();
     for network in &project.networks {
@@ -416,8 +418,8 @@ pub(super) fn addresses_from_names(
         else {
             continue;
         };
-        let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
-            attachment_on(machine, on)
+        let Some(provider) = machines.iter().find_map(|(entry, networks)| {
+            attachment_on(networks, on)
                 .filter(|(_, attachment)| attachment.provides())
                 .map(|_| entry.name.value.host_name())
         }) else {
@@ -434,9 +436,9 @@ pub(super) fn addresses_from_names(
         let mut named: Vec<(usize, usize, &Entry)> = machines
             .iter()
             .enumerate()
-            .filter(|(_, (entry, ..))| entry.instances.value != Instances::Many)
-            .filter_map(|(index, (entry, _, machine))| {
-                let (there, attachment) = attachment_on(machine, on)?;
+            .filter(|(_, (entry, _))| entry.instances.value != Instances::Many)
+            .filter_map(|(index, (entry, networks))| {
+                let (there, attachment) = attachment_on(networks, on)?;
                 // A member of a pair takes its own address from its name on
                 // the networks the pair provides too: what is written, or
                 // derived, for the provider there is the pair's virtual one.
@@ -515,14 +517,14 @@ pub(super) fn handed_where_handed_out(
     {
         let on = network.name.value.as_str();
         let Some(provider) = machines.iter().find_map(|(entry, _, machine)| {
-            attachment_on(machine, on)
+            attachment_on(&machine.networks, on)
                 .filter(|(_, attachment)| attachment.provides())
                 .map(|_| entry.name.value.host_name())
         }) else {
             continue;
         };
         for (entry, path, machine) in machines {
-            let Some((_, attachment)) = attachment_on(machine, on) else {
+            let Some((_, attachment)) = attachment_on(&machine.networks, on) else {
                 continue;
             };
             if attachment.provides() || attachment.pppoe.is_some() {
@@ -560,11 +562,11 @@ pub(super) fn handed_where_handed_out(
 fn held_before_the_names(
     network: &ProjectNetwork,
     first: u32,
-    machines: &[(&Entry, String, ImageFile)],
+    machines: &[(&Entry, &[Attachment])],
 ) -> BTreeMap<u32, String> {
     let mut taken: BTreeMap<u32, String> = BTreeMap::new();
-    for (entry, _, machine) in machines {
-        let Some((_, attachment)) = attachment_on(machine, &network.name.value) else {
+    for (entry, networks) in machines {
+        let Some((_, attachment)) = attachment_on(networks, &network.name.value) else {
             continue;
         };
         let name = &entry.name.value;
@@ -597,11 +599,20 @@ fn held_before_the_names(
     taken
 }
 
+/// Whether a machine whose file says it is on `networks` provides
+/// `network` -- or, where what its file says does not read, may: a refused
+/// file that tells the others nothing refuses nothing of the project by
+/// itself.
+pub(super) fn may_provide(networks: Option<&[Attachment]>, network: &str) -> bool {
+    networks.is_none_or(|networks| {
+        attachment_on(networks, network).is_some_and(|(_, attachment)| attachment.provides())
+    })
+}
+
 /// A machine's attachment to `network`, as its file writes it, and which of
 /// its attachments that is.
-fn attachment_on<'a>(machine: &'a ImageFile, network: &str) -> Option<(usize, &'a Attachment)> {
-    machine
-        .networks
+fn attachment_on<'a>(networks: &'a [Attachment], network: &str) -> Option<(usize, &'a Attachment)> {
+    networks
         .iter()
         .enumerate()
         .find(|(_, attachment)| attachment.network.value == network)
@@ -697,6 +708,31 @@ fn of_its_file(file: &str, primary: &str) -> Option<String> {
     (file != primary).then(|| file.to_owned())
 }
 
+/// Every fixed address the files of the single machines `apart` write --
+/// files refused as a whole, read for what they tell the others: they hold
+/// those hosts as much as an assembled machine's file does.
+fn written_apart<'a>(apart: &'a [(&Entry, &'a str, &'a [Attachment])]) -> Vec<Held<'a>> {
+    apart
+        .iter()
+        .filter(|(entry, ..)| entry.instances.value == Instances::One)
+        .flat_map(|(entry, file, networks)| {
+            networks.iter().filter_map(move |attachment| {
+                let address = attachment.address.as_ref()?;
+                Some(Held {
+                    network: &attachment.network.value,
+                    host: u32::from_be_bytes(parse_octets(&address.value)?),
+                    holder: Holder::Machine {
+                        name: entry.name.value.host_name(),
+                        provides: attachment.provides(),
+                    },
+                    file,
+                    at: at(address),
+                })
+            })
+        })
+        .collect()
+}
+
 /// Every fixed address on the project's networks: each `WireGuard` peer's,
 /// as the project declares it, then each machine's, as assembled -- a
 /// provider's that its file does not write said of the range it is derived
@@ -784,8 +820,10 @@ pub(super) fn addresses_held_once(
     project: &Project,
     project_path: &str,
     machines: &[(&Entry, String, Config)],
+    apart: &[(&Entry, &str, &[Attachment])],
 ) -> Result<(), Error> {
-    let held = held(project_path, machines);
+    let mut held = held(project_path, machines);
+    held.extend(written_apart(apart));
     for (index, here) in held.iter().enumerate() {
         let address = Ipv4Addr::from(here.host);
         let network = here.network;
@@ -875,21 +913,37 @@ pub(super) fn vlans_apart_on_each_site(
     project: &Project,
     project_path: &str,
     machines: &[(&Entry, String, Config)],
+    apart: &[(&Entry, &[Attachment])],
 ) -> Result<(), Error> {
     // Each site's ids: the network on it, a machine of the site on that
-    // network, and the line the id is written at.
+    // network, and the line the id is written at. A machine whose file is
+    // refused is on the networks it tells the others of, each with the id
+    // the project gives it.
+    let assembled = machines.iter().map(|(entry, _, config)| {
+        let on: Vec<(&str, &Spanned<u16>)> = config
+            .networks
+            .iter()
+            .filter_map(|network| Some((network.name.value.as_str(), network.vlan.as_ref()?)))
+            .collect();
+        (*entry, config.name.value.host_name(), on)
+    });
+    let refused = apart.iter().map(|(entry, networks)| {
+        let on: Vec<(&str, &Spanned<u16>)> = networks
+            .iter()
+            .filter_map(|attachment| {
+                let name = attachment.network.value.as_str();
+                Some((name, project.network(name)?.vlan.as_ref()?))
+            })
+            .collect();
+        (*entry, entry.name.value.host_name(), on)
+    });
     let mut seen: BTreeMap<(&str, u16), (&str, &str, Location)> = BTreeMap::new();
-    for (entry, _, config) in machines {
+    for (entry, machine, on) in assembled.chain(refused) {
         // Every machine is at a site once its choices are settled.
         let site = project
             .site_of(project_path, entry)?
             .map_or("", |site| site.name.value.as_str());
-        let machine = config.name.value.host_name();
-        for network in &config.networks {
-            let Some(vlan) = &network.vlan else {
-                continue;
-            };
-            let name = network.name.value.as_str();
+        for (name, vlan) in on {
             let Some(&(other, theirs, there)) = seen.get(&(site, vlan.value)) else {
                 seen.insert((site, vlan.value), (name, machine, at(vlan)));
                 continue;

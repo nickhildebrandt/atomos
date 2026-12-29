@@ -721,11 +721,15 @@ pub(crate) fn by_the_build(
 /// project's vault lacks it, once -- so that no machine is built before the
 /// root it trusts is there, a machine with no vault of its own among them.
 /// Said as a route of its own and a summary, where anything is made; each
-/// machine's build then finds it.
+/// machine's build then finds it. For a pair or the machines a command
+/// names, each refusal of another machine's file that tells them nothing
+/// is said as a warning, as their reading says it.
 ///
 /// # Errors
 ///
-/// A machine of the project that does not read, and as [`made`].
+/// A machine of the project that does not read -- for a pair or machines
+/// named, one of them, or one whose file says a fact they are told -- and
+/// as [`made`].
 pub(crate) fn for_the_project(
     places: &[Place],
     asking: &crate::vault::Asking,
@@ -742,18 +746,37 @@ pub(crate) fn for_the_project(
     let Some(Place::Machine { project, .. }) = places.first() else {
         return Ok(());
     };
-    let chosen: Vec<&Config> = project
-        .machines()?
+    // A command about every machine reads them all, each its own to refuse;
+    // one about a pair or the machines it names reads each as a command
+    // about it alone does ([`crate::reading::Resolution::machine`]).
+    let whole = places
         .iter()
-        .filter(|machine| names.contains(&machine.name.as_str()))
-        .map(|machine| &machine.config)
-        .collect();
+        .any(|place| matches!(place, Place::Machine { whole: true, .. }));
+    let chosen: Vec<std::borrow::Cow<'_, Config>> = if whole {
+        project
+            .machines()?
+            .iter()
+            .filter(|machine| names.contains(&machine.name.as_str()))
+            .map(|machine| std::borrow::Cow::Borrowed(&machine.config))
+            .collect()
+    } else {
+        names
+            .iter()
+            .map(|name| {
+                let asked = project.alone(name, output)?;
+                Ok::<_, Error>(std::borrow::Cow::Owned(asked.machine.config))
+            })
+            .collect::<Result<_, _>>()?
+    };
     // A member of a router pair waits for what holds the pair's addresses,
     // before anything is made for it.
     for config in &chosen {
         atomos_config::project::awaiting_vrrp(project.display(), config)?;
     }
-    let wanted: Vec<Key> = chosen.into_iter().flat_map(for_the_build).collect();
+    let wanted: Vec<Key> = chosen
+        .iter()
+        .flat_map(|config| for_the_build(config))
+        .collect();
     let route = output.route(format!(
         "Make what the machines of {} need",
         project.display()
@@ -994,6 +1017,58 @@ mod tests {
             &atomos_output::Output::new(false),
         )
         .expect("nothing to make");
+    }
+
+    /// Verifies: REQ-CONFIG-712, REQ-CONFIG-714. Technique: partition. Oracle: specification.
+    ///
+    /// Two machines a command names, beside a third whose file is refused
+    /// and tells them nothing: what the project derives for them is read of
+    /// each alone, and goes on; for every machine of the project, it is
+    /// refused for the third's file.
+    #[test]
+    fn the_machines_named_beside_a_refused_file_are_read_each_alone() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-cli-derived-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = at.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\n    people: 4\n\
+             networks:\n  - name: lab\n    range: 10.9.0.0/24\n    internet: none\nmachines:\n  \
+             - name: a\n    instances: one\n  - name: b\n    instances: one\n  - name: c\n    \
+             instances: one\n",
+        )
+        .expect("a project");
+        for (machine, host) in [("a", 2), ("b", 3), ("c", 4)] {
+            std::fs::write(
+                at.path().join(format!("{machine}.atomos.yaml")),
+                format!("networks:\n  - network: lab\n    address: 10.9.0.{host}\n"),
+            )
+            .expect("a machine");
+        }
+        atomos_config::recommended::write(at.path()).expect("its choices written");
+        let c = at.path().join("c.atomos.yaml");
+        let text = std::fs::read_to_string(&c).expect("c");
+        std::fs::write(&c, format!("{text}colour: blue\n")).expect("refused");
+        let named = ["a".to_owned(), "b".to_owned()];
+        let every = || {
+            crate::reading::resolution(&project)
+                .expect("the project reads")
+                .places()
+        };
+        let asking = crate::vault::Asking::new(true);
+        let output = atomos_output::Output::new(false);
+        let alone = crate::reading::chosen(every(), &named).expect("a and b");
+        super::for_the_project(&alone, &asking, &output).expect("a and b, told nothing of c");
+        let of_every: Vec<crate::reading::Place> = every()
+            .into_iter()
+            .filter(|place| place.name().is_some_and(|name| name != "c"))
+            .collect();
+        let refused =
+            super::for_the_project(&of_every, &asking, &output).expect_err("c's file refused");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains("colour"), "{said}");
     }
 
     /// Verifies: REQ-BUILD-696. Technique: partition -- the image, beside a

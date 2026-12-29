@@ -568,6 +568,12 @@ entries! {
     /// one that does has lapsed -- which holds the command (decision 0154).
     FINDING_NOT_ACKNOWLEDGED = "finding-not-acknowledged", Sense, Refused, Configuration, None,
         "A held finding is not acknowledged";
+    /// Another machine's file of the project is refused, and the machine a
+    /// command is about is told nothing it says (archreview-r82 R82-12,
+    /// R89-5): the refusal said whole, the command going on
+    /// ([`crate::project::told`]).
+    ANOTHER_MACHINE_REFUSED = "another-machine-refused", Sense, Operational, Configuration, None,
+        "Another machine's file is refused, and tells this one nothing";
     /// `location.lookup: google` on a machine with a desktop session: the
     /// Geolocation API's terms allow its positions to be shown on Google's
     /// maps alone, and a desktop's applications show them on any (decision
