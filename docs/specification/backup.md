@@ -2,18 +2,17 @@
 
 The requirements of the backup ([Q-454](../QUESTIONS.md), [decision
 0058](../decisions/0058-the-backup-role.md); the module's page,
-[backup](../modules/backup.md)), each once, with a stable identifier that
-is never reused (CONTRIBUTING §7a). A test names the requirement it
-verifies in the first line of its doc comment, as `Verifies:
-REQ-BACKUP-<n>`. The rows here are the grammar of the lines that cross the
-network between a machine and its hub, and of the restore order, as
-contracts of the readers in `atomos_config::schema::backup`: the endpoint,
-the pull and the fetch are shell until their ports (roadmap M10.46) and
-read by expressions of their own, so the system-level rows join with those
-ports. A hub
-that is compromised writes the lines a machine reads, and a key the
-endpoint lets in writes the requests it reads, so a reader that takes a
-line outside the grammar is a breach of integrity.
+[backup](../modules/backup.md)), each once, with a stable identifier that is
+never reused (CONTRIBUTING §7a). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-BACKUP-<n>`. The rows here
+are the grammar of the lines that cross the network between a machine and
+its hub, and of the restore order, as contracts of the readers in
+`atomos_config::schema::backup`: the endpoint, the pull and the fetch are
+shell until their ports (roadmap M10.46) and read by expressions of their
+own, so the system-level rows join with those ports. A hub that is
+compromised writes the lines a machine reads, and a key the endpoint lets in
+writes the requests it reads, so a reader that takes a line outside the
+grammar is a breach of integrity.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

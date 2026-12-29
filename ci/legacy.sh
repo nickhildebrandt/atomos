@@ -1872,14 +1872,14 @@ stage_contract() {
 }
 
 # §8, the owner's of 2026-12-17: the README, the repository's front door,
-# kept current. ci/readme.py holds what reads the tree -- every path it
-# names there, the steps a new Debian 13 runs (the release tier's readme
-# stage runs them), the clone from the workspace's repository, and its
-# status table to the roadmap's share done -- and asks itself its FIXED
-# cases first; atomos-cli's tests/readme.rs holds every atomos command it
-# shows to the command line's own grammar, and its build step to the one
-# entry point a release's programs are built by. Its links are the docs
-# stage's, as every page's.
+# kept current. ci/readme.py holds what reads the tree -- the steps a new
+# Debian 13 runs (the release tier's readme stage runs them), the clone
+# from the workspace's repository, and its status table to the roadmap's
+# share done -- and asks itself its FIXED cases first; atomos-cli's
+# tests/readme.rs holds every atomos command it shows to the command
+# line's own grammar, and its build step to the one entry point a
+# release's programs are built by. Its links and the paths it names are
+# the docs stage's, as every page's (C-DOCS-6, C-DOCS-5).
 check_readme() {
     have_python "the README" || return
     local found

@@ -169,13 +169,13 @@ before the script's part is deleted. Beside them run the driver's own jobs.
 Stage 1's are the driver's own since CI-3 (M0.82): `commit/messages` judges
 the commit messages and the languages a change drops
 (`atomos_conformance::commits`, read with git), `format/rustfmt` is
-`cargo fmt --all -- --check`, `lint/rules`, `unsafe/rules` and `docs/rules`
-hold the index to the repository's rules, each stage its own set of them
+`cargo fmt --all -- --check`, the `rules` jobs of the stages `lint`,
+`unsafe` and `docs` hold the index to the repository's rules, each stage its own set of them
 -- `lint`'s and `deps`' since CI-5c (M0.86) also the rules of the
 `contract` stage that read only the tree, the manifests read from the index
 rather than by `cargo metadata` over the working tree --
 `secrets/scan` reads the scope's files and every version its commits wrote,
-and `docs/style` runs Vale over the manual. Since CI-5a (M0.84) the
+and the `docs` stage's `style` job runs Vale over the manual. Since CI-5a (M0.84) the
 `lint` stage's set holds the contract stage's rules of errors and tests
 too, each read from the index: the owner's answer Q1 of decision 0200 moves
 every rule that only reads the tree into stage 1, where a violation is
@@ -2376,7 +2376,7 @@ pure function with its inverse (decemberplan §3.4.2).
   library -- is left where it is and said.
 - **S, the structure.** Every member moves to the place its
   `[package.metadata.atomos]` declares, renamed where the declaration
-  says; the fuzz targets' folder becomes cargo-fuzz's `fuzz/fuzz_targets`; the root
+  says; the fuzz targets' folder takes cargo-fuzz's name, `fuzz_targets`; the root
   lists its members by globs; both locks have the renamed names; the
   declarations of the place go -- `domain` and `renamed`, the program's
   facts beside them staying -- since the path then says the place. Every path a text

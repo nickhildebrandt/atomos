@@ -1,15 +1,15 @@
 # Specification: peripherals
 
-The requirements of which device plugged into a machine gets a driver,
-and when -- the decision PID 1 and `atomos-hotplug` make
-([decision 0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md);
-the owner, 2026-12-23 06:24) -- each once, with a stable identifier that
-is never reused (decision 0259: the test strategy's specification, a page
-per area). A test names the requirement it verifies in the first line of
-its doc comment, as `Verifies: REQ-PERIPHERAL-<n>`. A device is input from
-outside the machine's trust boundary, and a wrong verdict admits a driver
-an attacker chose, so their integrity level is critical (decision 0259,
-section 6). REQ-PERIPHERAL-8 to -10, -12 and -13 were never handed out: numbers are
+The requirements of which device plugged into a machine gets a driver, and
+when -- the decision PID 1 and `atomos-hotplug` make ([decision
+0310](../decisions/0310-new-hardware-at-a-locked-machine-gets-no-driver.md);
+the owner, 2026-12-23 06:24) -- each once, with a stable identifier that is
+never reused (decision 0259: the test strategy's specification, a page per
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-PERIPHERAL-<n>`. A device is input from outside the
+machine's trust boundary, and a wrong verdict admits a driver an attacker
+chose, so their integrity level is critical (decision 0259, section 6).
+REQ-PERIPHERAL-8 to -10, -12 and -13 were never handed out: numbers are
 claimed above the highest in use, and an identifier is never reused.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |

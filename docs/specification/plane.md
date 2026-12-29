@@ -2,13 +2,13 @@
 
 The requirements of how a project is told managed or an image project, where
 its atomos Management Plane runs, and what that machine is held to -- each
-once, with a stable identifier that is never reused (decision 0259, proposed:
-the test strategy's specification, a page per area). A test names the
-requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-PLANE-<n>`. A plane placed wrong, or a project left without
-the plane it needs, exposes the project's management key, directory, CA and
-telemetry at once, so the area's integrity level is major, the placement on
-the perimeter critical (decision 0259, section 6).
+once, with a stable identifier that is never reused (decision 0259,
+proposed: the test strategy's specification, a page per area). Each row is
+written as [the specification's README](README.md) says; this page's ids are
+`REQ-PLANE-<n>`. A plane placed wrong, or a project left without the plane
+it needs, exposes the project's management key, directory, CA and telemetry
+at once, so the area's integrity level is major, the placement on the
+perimeter critical (decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

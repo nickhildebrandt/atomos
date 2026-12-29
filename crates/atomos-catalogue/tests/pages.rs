@@ -137,7 +137,7 @@ fn page(entry: &Entry) -> String {
     let _ = write!(
         page,
         "\n# {}: {}\n\n| | |\n| --- | --- |\n| Identifier | `{}` |\n| Kind | {}, raised by a \
-         running machine; never acknowledged |\n| Item of `atomos status` | {item} |\n| \
+         running machine; never acknowledged |\n| Item of the machine's status | {item} |\n| \
          Category | {} |\n| Evaluator | `atomos_catalogue::runtime::evaluate::{}`, on the \
          machine |\n| Inputs | {} |\n\n## What it means\n\n{}\n\n## How it is judged\n\n",
         entry.id,
@@ -203,7 +203,7 @@ fn index() -> String {
     page.push_str(
         "\n# The runtime catalogue\n\nThe checks a running machine judges itself by: entries of \
          the one catalogue of findings ([decision 0042](../../decisions/0042-the-warnings-catalogue.md)), \
-         of the operational kind, each judging an item of `atomos status` \
+         of the operational kind, each judging an item of the machine's status \
          ([decision 0302](../../decisions/0302-what-a-machine-says-of-itself.md)) in five verdicts -- \
          fine, notice, warning, unknown and fault, the metric `atomos_check_state` 0 to 4 -- and \
          saying what to do at each problem. Every check is judged on the machine, by its \
@@ -226,7 +226,7 @@ fn index() -> String {
     }
     page.push_str(
         "\n## The table of thresholds\n\nThe one table: each row the one place its numbers are \
-         written, in the quantity's base unit. It judges the items of `atomos status` on the \
+         written, in the quantity's base unit. It judges the items of the machine's status on the \
          machine and colours the Resource Monitor's and `resmon`'s figures, and the fleet's rules \
          are generated from it. A row no check judges by colours a figure alone. A reading at a \
          bound, or past it the worse way, is given the bound's verdict.\n\n| Row | Quantity | Unit \

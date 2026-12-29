@@ -2,13 +2,8 @@
 
 This page holds the requirements of atomos's shared readers and writers of formats and protocols, each written once and used by every program that needs it: tar and ZIP (`atomos-archive`, with the Archive Manager's engine `atomos-archive-manager-model` and its sandboxed reader `atomos-archive-reader`), PNG's framing (`atomos-png`), XML (`atomos-xml`), CRC-32 (`atomos-crc`), message catalogues and text domains (`atomos-gettext`, `atomos-textdomain`), CycloneDX (`atomos-cyclonedx`), the image editor's project file (`atomos-openraster`), the PulseAudio protocol (`atomos-pulseaudio`), a picture's metadata (`atomos-image-viewer-model`'s `metadata`) and the confined decode helper with its client (`atomos-picture-loader`, `atomos-picture`), and the readers of QR codes, DNS messages, Debian's formats, JSONPath, the account databases and CBOR, with the encoding catalogue, the picture writer and the media worker still to come. Levels run from minor (a crate's dependencies and licence, rules for developers alone) through major (every reader of input from outside the machine, its bounds and its refusals) to critical. The critical rows are those whose failure silently corrupts a person's own files or breaches the machine (decision 0259 §6 as amended 2026-12-23): extraction beneath the destination alone and the engine's re-validation of what its reader answers, the tar and ZIP readers' integrity checks and their writers, the CRC-32 every one of them trusts, the orientation a lossless save writes, the picture client's check of a decode helper that may be hostile, and an OpenRaster save that always reads back.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-FORMAT-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-FORMAT-<n>`.
 
 Percent-encoding and the `file` URI are read and written by `atomos-uri`
 ([decision 0366](../decisions/0366-one-percent-encoding-and-one-file-uri.md)),

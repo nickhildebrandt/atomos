@@ -292,7 +292,7 @@ each reader of a peer's bytes against its grammar and with any bytes
 (property tests), the pre-filter's steps and budgets, the link's
 transport end to end with loss, reordering and duplication, a
 model-based property test of a connection's states, and the readers'
-fuzz targets (`fuzz/README.md`).
+fuzz targets (`fuzz/targets/`).
 
 ## Not taken
 

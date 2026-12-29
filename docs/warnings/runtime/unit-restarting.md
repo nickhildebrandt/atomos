@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `unit-restarting` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `health.units.<unit>`, a finding for each unit |
+| Item of the machine's status | `health.units.<unit>`, a finding for each unit |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::unit_restarting`, on the machine |
 | Inputs | node_systemd_service_restart_total |
@@ -25,7 +25,7 @@ By the row `unit-restarts` of the [table of thresholds](README.md#the-table-of-t
 
 ## What to do
 
-- **warning:** The unit fails and is started again in a loop: its messages say why it ends, `atomos logs` shows them.
+- **warning:** The unit fails and is started again in a loop: its messages say why it ends.
 - **unknown:** systemd's count of the unit's restarts could not be read: the agent's messages say why.
 
 ## Test vectors

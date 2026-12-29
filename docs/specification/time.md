@@ -2,13 +2,8 @@
 
 The time: the clock atomos keeps and serves. `atomos-time` is one program of seven roles (decision 0207): `synchronise`, a network process with no capability that keeps the clock over NTS alone and counts agreement per operator; `steer`, the one process that sets the clock, holding `CAP_SYS_TIME` alone, one step a boot and within the image's dates; `wait`, `status` and `check`; `serve`, a router's NTS and NTP server; and `retain-journal`, which keeps the journal by the clock as set (decision 0295). Beside it `atomos-ntp` (ntp-proto 1.9.0 adopted pure, decision 0153) holds the protocol, the key exchange's records and the clock's selection, and `atomos-time-record` the status record; the `time` module of `atomos-modules`, the image's date in `/usr/lib/clock-epoch`, the time saved across boots, a router pair's time and DHCP failover and the test world's time servers complete it. Its requirements range from minor (the program's shape, wording) to critical: the steerer's bounds, NTS's authentication, the operators' quorum, the saved time, the server's key exchange and cookies and the journal's retention are critical, because a clock set wrongly moves the validity of every certificate and signature the machine judges, a server answering wrongly as authenticated misleads every machine behind a router, and a retention that misdates the journal deletes security evidence not yet due.
 
-Each requirement is written once, with an identifier never given twice
-(decision 0259 section 1; CONTRIBUTING §7a rule 1), its source and that
-source's newest amendment, its status, its quality key, its integrity level
-and the techniques that verify it. A test names the requirement it verifies
-in the first line of its doc comment, `Verifies: REQ-TIME-<n>`. The page is
-read by the repository's rules §7a.1 and §7a.2 (`atomos-conformance`); the
-levels of the modules that implement it are the README's.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-TIME-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

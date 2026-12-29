@@ -486,7 +486,7 @@ when the service or the machine starts again; a card plugged in again, a
 lease at another router, a link made anew are written as planned. A network
 stays configured while its link and its addresses are held as declared,
 though a route by it departed; one whose link's own state or addresses
-departed is not. Until `atomos status` shows the network's departures, read them in
+departed is not. Until the machine's status shows the network's departures, read them in
 the Network Manager's journal or as its model's link state `departed`. Images
 run NetworkManager until atomos's own ships (roadmap M21); this is how
 atomos's behaves.

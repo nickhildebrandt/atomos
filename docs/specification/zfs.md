@@ -1,13 +1,13 @@
 # Specification: ZFS through its own libraries
 
-The requirements of atomos's binding of OpenZFS's libzfs, `libzfs_core`
-and libnvpair (`atomos-zfs`, its model `atomos-zfs-model`) and of the acts
-a pool's units ask of `atomos-pools` through it -- each once, with a stable
+The requirements of atomos's binding of OpenZFS's libzfs, `libzfs_core` and
+libnvpair (`atomos-zfs`, its model `atomos-zfs-model`) and of the acts a
+pool's units ask of `atomos-pools` through it -- each once, with a stable
 identifier that is never reused (decision 0259, proposed: a page per area).
-A test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-ZFS-<n>`. The binding is the one place `unsafe`
-touches ZFS and the pools hold what a machine keeps, so its integrity level
-is critical (decision 0259, section 6); the acts' wording is major.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-ZFS-<n>`. The binding is the one place `unsafe` touches
+ZFS and the pools hold what a machine keeps, so its integrity level is
+critical (decision 0259, section 6); the acts' wording is major.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

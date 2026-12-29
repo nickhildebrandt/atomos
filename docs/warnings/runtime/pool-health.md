@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `pool-health` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `storage.pool.<pool>`, a finding for each pool |
+| Item of the machine's status | `storage.pool.<pool>`, a finding for each pool |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::pool_health`, on the machine |
 | Inputs | the pool's state, as ZFS says it |
@@ -32,14 +32,14 @@ No threshold, because ZFS says a pool's health itself, in its own words: a disk 
 
 ## What to do
 
-- **warning**, `DEGRADED`: The pool runs without its full redundancy: one more failure may lose data. `atomos status storage.pool.<pool>` names the disk that is missing or failing; where it is only disconnected, connect it again. How a failed disk is replaced on atomos is not decided yet (study diskreplace): until it is, keep the backup current and change nothing on the pool.
-- **fault**, `FAULTED`: The pool has lost more disks than its redundancy holds, and what it holds cannot be read. Bring back the disks `atomos status storage.pool.<pool>` names as missing; where they are lost, the data comes back from its backup.
-- **fault**, `UNAVAIL`: The pool's disks cannot be opened: see whether they are connected and powered, as `atomos status storage.pool.<pool>` names them.
+- **warning**, `DEGRADED`: The pool runs without its full redundancy: one more failure may lose data. Find the disk that is missing or failing; where it is only disconnected, connect it again. How a failed disk is replaced on atomos is not decided yet (study diskreplace): until it is, keep the backup current and change nothing on the pool.
+- **fault**, `FAULTED`: The pool has lost more disks than its redundancy holds, and what it holds cannot be read. Bring back the disks that are missing; where they are lost, the data comes back from its backup.
+- **fault**, `UNAVAIL`: The pool's disks cannot be opened: see whether they are connected and powered.
 - **fault**, `OFFLINE`: The pool was taken offline: nothing on it can be read or written. Restart the machine, which imports it again; atomos has no command yet that brings a pool online while the machine runs, and one changed by hand is a departure its status warns of.
 - **fault**, `REMOVED`: The pool's device was removed while the machine ran: connect it again.
 - **fault**, `SUSPENDED`: ZFS stopped the pool's input and output after errors it could not get past: see whether its disks are connected and answer, then restart the machine, which imports the pool again. atomos has no command yet that lets ZFS go on while the machine runs, and one changed by hand is a departure its status warns of.
-- **unknown**, any other word: ZFS said a state of the pool this check does not know: `atomos status storage.pool.<pool>` says it as ZFS does, and the pool is judged unknown until atomos knows the word.
-- **unknown:** The pool's state could not be read: see whether it is imported -- `atomos status storage` names every pool -- and the machine's messages say why its state was not read.
+- **unknown**, any other word: ZFS said a state of the pool this check does not know, and the pool is judged unknown until atomos knows the word.
+- **unknown:** The pool's state could not be read: see whether it is imported, and the machine's messages say why its state was not read.
 
 ## Test vectors
 

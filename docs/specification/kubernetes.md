@@ -4,14 +4,14 @@ The requirements of the one client of Kubernetes' API ([decision
 0389](../decisions/0389-one-client-of-kubernetes-api.md), the crate
 `atomos-kubernetes`), each once, with a stable identifier that is never
 reused (decision 0259: the test strategy's specification, a page per area).
-A test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-KUBERNETES-<n>`. Every program of atomos's that
-asks a cluster's API server asks through it: a misread object is written
-back over a change it did not see, and a client that trusts another server
-hands it the program's certificate, so each is critical (decision 0259,
-section 6). REQ-KUBERNETES-5, a gated pod released to one node, was
-claimed for the node agent the owner's decision of 2026-12-26 took away
-(D-20261226-1644); it is never reused.
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-KUBERNETES-<n>`. Every program of atomos's that asks a
+cluster's API server asks through it: a misread object is written back over
+a change it did not see, and a client that trusts another server hands it
+the program's certificate, so each is critical (decision 0259, section 6).
+REQ-KUBERNETES-5, a gated pod released to one node, was claimed for the node
+agent the owner's decision of 2026-12-26 took away (D-20261226-1644); it is
+never reused.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

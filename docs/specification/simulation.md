@@ -3,11 +3,11 @@
 The requirements of the deterministic simulation that tests atomos's own
 distributed protocol logic (`atomos_testkit::simulation`; decision 0259,
 roadmap M0.139), each once, with a stable identifier that is never reused
-(decision 0259: the test strategy's specification, a page per area). A
-test names the requirement it verifies in the first line of its doc
-comment, as `Verifies: REQ-SIMULATION-<n>`. A simulation that draws, runs
-or reports wrongly lets a model check pass that should fail, so every
-requirement here is critical (decision 0259, section 6).
+(decision 0259: the test strategy's specification, a page per area). Each
+row is written as [the specification's README](README.md) says; this page's
+ids are `REQ-SIMULATION-<n>`. A simulation that draws, runs or reports
+wrongly lets a model check pass that should fail, so every requirement here
+is critical (decision 0259, section 6).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

@@ -13,8 +13,9 @@
 //!   The `build` step builds the programs by the one entry point
 //!   (`atomos_programs::BUILT_BY`, decision 0318).
 //!
-//! The paths, the status table and the steps' order are `ci/readme.py`'s,
-//! in the same contract stage.
+//! The status table and the steps' order are `ci/readme.py`'s, in the
+//! same contract stage; the paths it names are the `docs` stage's rule
+//! C-DOCS-5's, as every hand-written page's.
 
 #[expect(
     dead_code,

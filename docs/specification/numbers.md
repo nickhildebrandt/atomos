@@ -2,11 +2,11 @@
 
 The requirements of the numbers the Calculator counts with -- the adopted
 crate `atomos-multiprecision` over Debian's GMP, MPFR and MPC (decision
-0131), and the numerical operations of `atomos-calculator-model`'s
-`Number` that call it (decision 0106) -- each once, with a stable
-identifier that is never reused (decision 0259: the test strategy's
-specification, a page per area). A test names the requirement it verifies
-in the first line of its doc comment, as `Verifies: REQ-NUM-<n>`.
+0131), and the numerical operations of `atomos-calculator-model`'s `Number`
+that call it (decision 0106) -- each once, with a stable identifier that is
+never reused (decision 0259: the test strategy's specification, a page per
+area). Each row is written as [the specification's README](README.md) says;
+this page's ids are `REQ-NUM-<n>`.
 
 A wrong number the Calculator shows is a function a person relies on
 failing, silently rather than visibly, so the arithmetic's requirements

@@ -1,6 +1,6 @@
 # The words of PDF's syntax (ISO 32000-2 section 7), for a campaign on
 # read_pdf_objects, read_pdf_cross_reference, read_pdf_object_stream,
-# read_pdf_revisions or decode_pdf_filter (fuzz/README.md): AFL finds a
+# read_pdf_revisions or decode_pdf_filter (fuzz/targets/): AFL finds a
 # keyword, a key that steers the reading or a filter's name slowly byte by
 # byte.
 header="%PDF-1.7"

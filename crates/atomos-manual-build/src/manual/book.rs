@@ -16,8 +16,8 @@ use mdbook_preprocessor::{Preprocessor, PreprocessorContext};
 use serde::de::IgnoredAny;
 
 use super::{
-    Error, commands, configuration, diagrams, pages, pictures, read, structure, terminology, terms,
-    transcripts, write,
+    Error, commands, configuration, diagrams, directives, pages, pictures, read, structure,
+    terminology, terms, transcripts, write,
 };
 
 /// The chapter the command reference is put under, one page a command.
@@ -101,6 +101,17 @@ impl Preprocessor for Atomos {
             let (figured, faults) =
                 pictures::inline(&source, &chapter.content, &pictures, &mut shown);
             chapter.content = figured;
+            found.faults.extend(faults);
+            // What the page of releases says once, held where a page names
+            // it (crate::site::checking).
+            let (held, faults) = directives::replaced(
+                &source.display().to_string(),
+                &chapter.content,
+                "release",
+                &mut BTreeSet::new(),
+                |name| crate::site::checking::held(&self.workspace, name),
+            );
+            chapter.content = held;
             found.faults.extend(faults);
             found.faults.extend(structure::cited(
                 &source.display().to_string(),

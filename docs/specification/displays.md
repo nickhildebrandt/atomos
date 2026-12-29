@@ -11,9 +11,9 @@ the test strategy's specification, a page per area). They come from
 0294](../decisions/0294-the-hand-over-between-sessions-compositors.md)
 point 5, and are built in `atomos-monitor`, which the compositor applies
 and the Settings' Displays page shows, and in `atomos-display-scale`, the
-one type of the scale the compositor draws at. A test names the requirement
-it verifies in the first line of its doc comment, as `Verifies:
-REQ-DISPLAY-<n>`; the desktop rulebook's R22.41, as decision 0341 amends
+one type of the scale the compositor draws at. Each row is written as [the
+specification's README](README.md) says; this page's ids are
+`REQ-DISPLAY-<n>`, and the desktop rulebook's R22.41, as decision 0341 amends
 it, keeps its own id. A wrong configuration costs a person the screen they
 work on, so their integrity level is major; the windows' places and the
 settling, which decide whether work is lost from sight, are critical.

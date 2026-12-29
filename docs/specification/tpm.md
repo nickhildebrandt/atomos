@@ -1,20 +1,20 @@
 # Specification: the TPM and its signer
 
-The requirements of what atomos keeps in the TPM and of the one program
-that uses those keys -- the storage parent, the moment's policy, the
-journal's anchor key, `atomos-device-signer` behind its socket and the unit
-the image writes for it (decision 0065 as amended 2026-12-23; roadmap
-M4.69 and M18.4; [what atomos keeps in the TPM](../boot/tpm.md)) -- each
-once, with a stable identifier that is never reused (decision 0259,
-proposed: the test strategy's specification, a page per area). A test
-names the requirement it verifies in the first line of its doc comment, as
-`Verifies: REQ-TPM-<n>`. A key used outside the moment it is bound to, or
-a caller signed for that the image never admitted, breaks the journal's
-anchor that the machine's evidence rests on, so the integrity level of
-every requirement that guards one is critical (decision 0259, section 6).
-The readers of a kept key, of the image's signature and of the signer's
-requests are fuzzed by the targets `read_tpm_key`,
-`read_vault_seal` and `read_signer_request` (CONTRIBUTING §7).
+The requirements of what atomos keeps in the TPM and of the one program that
+uses those keys -- the storage parent, the moment's policy, the journal's
+anchor key, `atomos-device-signer` behind its socket and the unit the image
+writes for it (decision 0065 as amended 2026-12-23; roadmap M4.69 and M18.4;
+[what atomos keeps in the TPM](../boot/tpm.md)) -- each once, with a stable
+identifier that is never reused (decision 0259, proposed: the test
+strategy's specification, a page per area). Each row is written as [the
+specification's README](README.md) says; this page's ids are `REQ-TPM-<n>`.
+A key used outside the moment it is bound to, or a caller signed for that
+the image never admitted, breaks the journal's anchor that the machine's
+evidence rests on, so the integrity level of every requirement that guards
+one is critical (decision 0259, section 6). The readers of a kept key, of
+the image's signature and of the signer's requests are fuzzed by the targets
+`read_tpm_key`, `read_vault_seal` and `read_signer_request` (CONTRIBUTING
+§7).
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -25,7 +25,7 @@ requests are fuzzed by the targets `read_tpm_key`,
 | REQ-TPM-5 | A kept key shall be its two marshalled halves, each framed by its length and at most the largest half, with nothing after them; it shall read back as the bytes it was kept as, and anything else shall be refused, naming what. | M18.4; M4.69 | in force | security.integrity | critical | test: partition, boundary, property |
 | REQ-TPM-6 | The TPM shall be reached on the kernel's resource manager, `/dev/tpmrm0`, alone, in sessions salted and bound to the storage parent; a PCR shall be selected by its bit, none beyond 23; a policy session a PCR measurement broke (`TPM_RC_PCR_CHANGED`) shall be started again at most 30 times, then refused, said. | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; M18.4; systemd 257's `RETRY_UNSEAL_MAX` | in force | security.integrity | critical | test: partition, boundary, fault-injection |
 | REQ-TPM-7 | The signer's protocol shall be typed and versioned: one record a request and one its answer, each operation named by its purpose, every record at most the protocol's largest, a reason shortened at a character's boundary; a record that is no request or answer of the version shall be refused as unread, naming why, and a signer that cannot be reached shall be said as such. | M4.69 | in force | security.integrity | critical | test: partition, boundary, syntax, scenario, property, fault-injection, exhaustive |
-| REQ-TPM-8 | The signer shall sign no bytes a caller names: the message shall be its own, the prefix `atomos journal boot start v1` and a nought, then the typed fields, never a TPM's attestation; a boot's start shall be signed only for the boot this is, as its unit hands it on (`ATOMOS_BOOT`, systemd's `%b`), and refused before the TPM is asked for another boot, where none was handed on, for a kept key that is none or a moment not handed on. | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; M4.69 | in force | security.integrity | critical | test: partition, boundary, scenario, property, fault-injection |
+| REQ-TPM-8 | The signer shall sign no bytes a caller names: the message shall be its own, the prefix `"atomos journal boot start v1"` and a nought, then the typed fields, never a TPM's attestation; a boot's start shall be signed only for the boot this is, as its unit hands it on (`ATOMOS_BOOT`, systemd's `%b`), and refused before the TPM is asked for another boot, where none was handed on, for a kept key that is none or a moment not handed on. | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; M4.69 | in force | security.integrity | critical | test: partition, boundary, scenario, property, fault-injection |
 | REQ-TPM-9 | Each caller shall be judged by the kernel -- its connection's pidfd and the unit whose own group holds it -- against the image's admissions of a unit to an operation; an operation its unit is not admitted to, a caller in no unit, in a person's session or in a group below the admitted unit's, and one whose group cannot be read shall be refused by name -- a caller whose unit is admitted to no operation before its request is read, the caller reading the refusal and never a reset of its connection --, and the journal shall say who asked for what; admissions that are missing or no list shall stop the signer, naming the path or the line. | M4.69; [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | in force | security.confidentiality | critical | test: partition, syntax, property, fault-injection |
 | REQ-TPM-10 | The image shall carry the signer only where a module admits a unit to it; its unit shall run as its own account in the group `tss`, given `/dev/tpmrm0` through its TPM role and no other device, in a network namespace of its own with local sockets alone, started by a socket that listens before `sysinit.target`, ordered after `tpm2.target` and systemd's early TPM units, with decision 0065's barrier laid by the stack that measures it; it shall see its callers' processes (`ProtectProc=` left out, its reason said in the unit, `ProcSubset=pid` kept) and be handed the boot it runs as systemd says it; a write the image refuses shall be named. | [0065](../decisions/0065-the-signed-pcr-policy.md), amended 2026-12-23; M4.69 | in force | security.confidentiality | critical | test: partition, boundary, fault-injection |
 | REQ-TPM-11 | The device signer and the keyring shall be the two programs of atomos's that link the TPM Software Stack, and they shall link Debian's libraries and no others. | [0074](../decisions/0074-the-cryptography-crate.md), amended 2026-12-23; [0258](../decisions/0258-the-vault-sealed-to-the-tpm-at-installation.md), amended 2026-12-23 (D-20261223-0242) | in force | security.integrity | major | test: partition |

@@ -14,9 +14,8 @@ use crate::status::Verdict::{Fault, Fine, Unknown, Warning};
 use crate::{Category, Entry, Kind, Known};
 
 /// What to do where a pool's state could not be read.
-const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported -- \
-                           `atomos status storage` names every pool -- and the machine's \
-                           messages say why its state was not read.";
+const POOL_UNREAD: &str = "The pool's state could not be read: see whether it is imported, and \
+                           the machine's messages say why its state was not read.";
 
 /// A pool whose blocks take much of its capacity.
 pub static POOL_ROOM: Entry = Entry {
@@ -71,8 +70,7 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Warning,
                     remedy: Some(
                         "The pool runs without its full redundancy: one more failure may \
-                         lose data. `atomos status storage.pool.<pool>` names the disk that is \
-                         missing or failing; \
+                         lose data. Find the disk that is missing or failing; \
                          where it is only disconnected, connect it again. How a failed disk \
                          is replaced on atomos is not decided yet (study diskreplace): until \
                          it is, keep the backup current and change nothing on the pool.",
@@ -86,9 +84,8 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Fault,
                     remedy: Some(
                         "The pool has lost more disks than its redundancy holds, and what it \
-                         holds cannot be read. Bring back the disks `atomos status \
-                         storage.pool.<pool>` names as missing; where they are lost, the data \
-                         comes back from its backup.",
+                         holds cannot be read. Bring back the disks that are missing; where \
+                         they are lost, the data comes back from its backup.",
                     ),
                 },
                 State {
@@ -97,7 +94,7 @@ pub static POOL_HEALTH: Entry = Entry {
                     verdict: Fault,
                     remedy: Some(
                         "The pool's disks cannot be opened: see whether they are connected \
-                         and powered, as `atomos status storage.pool.<pool>` names them.",
+                         and powered.",
                     ),
                 },
                 State {
@@ -135,9 +132,8 @@ pub static POOL_HEALTH: Entry = Entry {
                     ),
                 },
             ],
-            unlisted: "ZFS said a state of the pool this check does not know: `atomos status \
-                       storage.pool.<pool>` says it as ZFS does, and the pool is judged \
-                       unknown until atomos knows the word.",
+            unlisted: "ZFS said a state of the pool this check does not know, and the pool is \
+                       judged unknown until atomos knows the word.",
             vectors: &[
                 ("ONLINE", Fine),
                 ("DEGRADED", Warning),
@@ -490,14 +486,13 @@ pub static UNIT_FAILED: Entry = Entry {
                               crashed, an operation timed out, or it was restarted too often",
                     verdict: Fault,
                     remedy: Some(
-                        "The unit's messages say why it ended: `atomos logs` shows them. What \
-                         depends on it stopped with it.",
+                        "The unit's messages say why it ended. What depends on it stopped \
+                         with it.",
                     ),
                 },
             ],
-            unlisted: "systemd said a state of the unit this check does not know: `atomos \
-                       status health.units.<unit>` says it as systemd does, and the unit is \
-                       judged unknown until atomos knows the word.",
+            unlisted: "systemd said a state of the unit this check does not know, and the unit \
+                       is judged unknown until atomos knows the word.",
             vectors: &[
                 ("active", Fine),
                 ("reloading", Fine),

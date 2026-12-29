@@ -6,7 +6,7 @@
 | --- | --- |
 | Identifier | `memory-pressure` |
 | Kind | operational, raised by a running machine; never acknowledged |
-| Item of `atomos status` | `health.pressure` |
+| Item of the machine's status | `health.pressure` |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::memory_pressure`, on the machine |
 | Inputs | node_pressure_memory_stalled_seconds_total |

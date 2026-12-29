@@ -21,7 +21,6 @@ docs/planning/roadmap.md merge=atomos-rows
 docs/specification/README.md merge=atomos-rows
 docs/specification/sources.md merge=atomos-rows
 docs/test-kinds.md merge=atomos-rows
-fuzz/README.md merge=atomos-rows
 ci/*.tsv merge=atomos-rows
 # The command reference, whose transcripts' counts each block raises,
 # number by number.

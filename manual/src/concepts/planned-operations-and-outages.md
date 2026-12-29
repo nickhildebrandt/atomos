@@ -47,9 +47,9 @@ measured. These drills are planned.
 ## The honest limit: a service that runs once
 
 A service with one instance cannot be in two places at once, so it pauses
-while it moves. atomos keeps the pause as short as it can, and `atomos
-plan` and the drain name every service that pauses, and for about how
-long, before anything starts.
+while it moves. atomos keeps the pause as short as it can, and the drain
+names every service that pauses, and for about how long, before anything
+starts.
 
 - **A volume atomos replicates** moves by a handover that loses nothing.
   The workload stops; its machine snapshots what was written since the
@@ -107,8 +107,8 @@ administrator's command moves a service.
 
 ## A machine that does not return
 
-`atomos machine out-of-service` is the administrators' signed statement
-that a machine is off and does not return as it was. It lets Kubernetes
+The administrators' signed statement that a machine is off and does not
+return as it was is planned, as a command of its own. It lets Kubernetes
 start the machine's ordinal members and virtual machines elsewhere, which
 it never does while it cannot know that the machine is off. A wrong
 statement would run them twice, so it takes four eyes where the project

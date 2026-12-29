@@ -450,7 +450,7 @@ moment; a unit asked for its own processes says `PrivatePIDs=yes`, once for
 root, and nothing where it is not asked; a unit in its account's slice says
 `Slice=user-<uid>.slice` once and `OOMPolicy=kill`, and one beside a session
 or of no fixed account is refused. The engine's audit test
-(`crates/atomos-engine/tests/audit/main.rs`) refuses the kiosk's unit beside a
+(`crates/atomos-engine/tests/audit/consoles.rs`) refuses the kiosk's unit beside a
 desktop's session or any other unit that opens a session on a console, and
 passes it beside the account's service manager and a unit that holds a
 console with no session of PAM's. The compositor's
