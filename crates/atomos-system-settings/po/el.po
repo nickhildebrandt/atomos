@@ -129,6 +129,15 @@ msgstr "Λεπτομέρειες υλικού και εκδόσεις λογισ
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "συσκευή;σύστημα;πληροφορίες;όνομα υπολογιστή;μνήμη;επεξεργαστής;έκδοση;προεπιλογή;εφαρμογή;προτιμώμενη;cd;dvd;usb;ήχος;βίντεο;δίσκος;αφαιρούμενα;μέσα;αυτόματη εκτέλεση;winver;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Εμφάνιση"
+
+msgid "Change your background image or the UI colors"
+msgstr "Αλλάξτε την εικόνα φόντου ή τα χρώματα του περιβάλλοντος χρήστη"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Φόντο;Ταπετσαρία;Επιφάνεια εργασίας;Στιλ;Θέμα;Εμφάνιση;Σκούρο;Ανοιχτόχρωμο;Σκουρόχρωμο;Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+
 msgid "Battery Level"
 msgstr "Επίπεδο μπαταρίας"
 
@@ -466,6 +475,39 @@ msgstr "Αποσυνδεδεμένη"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Δεν έχει ρυθμιστεί"
+
+msgid "Style"
+msgstr "Θέμα"
+
+msgid "_Default"
+msgstr "Προεπι_λεγμένο"
+
+msgid "Da_rk"
+msgstr "Σ_κούρο"
+
+msgid "Background"
+msgstr "Φόντο"
+
+msgid "_Add Picture…"
+msgstr "_Προσθήκη εικόνας…"
+
+msgid "Select Picture"
+msgstr "Επιλογή εικόνας"
+
+msgid "Remove Background"
+msgstr "Αφαίρεση φόντου"
+
+msgid "Background removed"
+msgstr "Αφαιρέθηκε φόντο"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "Αφαιρέθηκε %d φόντο"
+msgstr[1] "Αφαιρέθηκαν %d φόντα"
+
+msgid "_Undo"
+msgstr "Α_ναίρεση"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
