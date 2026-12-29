@@ -974,6 +974,19 @@ fn a_member_of_the_resolver_s_group_reaches_its_socket_as_its_unit_starts_and_re
     );
 }
 
+/// atomos's reload of the resolver, built from this checkout, laid in the
+/// root `at` at `reload`, where its unit runs it.
+fn reload_laid(at: &std::path::Path, reload: &str) {
+    let built = atomos_testkit::workspace::program(
+        atomos_programs::UNBOUND_RELOAD.package,
+        atomos_programs::UNBOUND_RELOAD.name,
+        std::path::Path::new(env!("CARGO_TARGET_TMPDIR")),
+    );
+    let laid = at.join(reload.trim_start_matches('/'));
+    std::fs::create_dir_all(laid.parent().expect("beneath the root")).expect("a directory");
+    std::fs::copy(&built, &laid).expect("the program laid");
+}
+
 /// Requirement: the resolver's unit is one systemd reads whole -- every
 /// directive known, every value read, its programs there (§7). Technique:
 /// one representative per shape, the resolver over TLS, whose unit says the
