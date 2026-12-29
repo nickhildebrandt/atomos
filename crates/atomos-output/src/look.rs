@@ -119,15 +119,51 @@ impl Look {
     }
 }
 
+/// What [`duration`] writes after a number of seconds.
+const SECONDS: &str = " s";
+
+/// What [`duration`] writes between its minutes and its seconds.
+const MINUTES: &str = " min ";
+
 /// A duration as a person reads it: `0.4 s`, `42.3 s`, `3 min 07 s`.
 #[must_use]
 pub fn duration(took: Duration) -> String {
     let seconds = took.as_secs_f64();
     if seconds < 60.0 {
-        return format!("{seconds:.1} s");
+        return format!("{seconds:.1}{SECONDS}");
     }
     let whole = took.as_secs();
-    format!("{} min {:02} s", whole / 60, whole % 60)
+    format!("{}{MINUTES}{:02}{SECONDS}", whole / 60, whole % 60)
+}
+
+/// How many bytes of the start of `text` are a duration as [`duration`]
+/// writes one -- `0.4 s`, `3 min 07 s`, white space and all --, none where
+/// what starts it is none: what a transcript's one field stands for where
+/// a time stands (`atomos_testkit::transcript`), so that a step of a minute
+/// reads as one of a second. Read through [`duration`] itself: the number
+/// it starts with is taken as a duration, written again, and holds only
+/// where it is written so.
+#[must_use]
+pub fn duration_at(text: &str) -> Option<usize> {
+    let digits = |text: &str| {
+        text.find(|character: char| !character.is_ascii_digit())
+            .unwrap_or(text.len())
+    };
+    let whole = digits(text);
+    let number: u64 = text.get(..whole)?.parse().ok()?;
+    let after = &text[whole..];
+    let took = if let Some(tenths) = after.strip_prefix('.') {
+        let tenth: u64 = tenths.get(..1)?.parse().ok()?;
+        // A tenth of a millisecond below the time written, which `{:.1}`
+        // writes as it: `60.0 s` is written of 59.96 s, never of 60 s.
+        let millis = number.checked_mul(1000)?.checked_add(tenth * 100)?;
+        Duration::from_millis(millis).saturating_sub(Duration::from_micros(100))
+    } else {
+        let seconds: u64 = after.strip_prefix(MINUTES)?.get(..2)?.parse().ok()?;
+        Duration::from_secs(number.checked_mul(60)?.checked_add(seconds)?)
+    };
+    let written = duration(took);
+    text.starts_with(&written).then_some(written.len())
 }
 
 /// A span of time as a person reads it at a glance, in its largest unit and
@@ -246,14 +282,46 @@ pub(crate) fn spread(left: &str, right: &str, width: usize) -> String {
 mod tests {
     use std::time::Duration;
 
-    use super::{Look, cut, duration, size, span, spread, width};
+    use proptest::prelude::*;
+
+    use super::{Look, cut, duration, duration_at, size, span, spread, width};
 
     #[test]
     fn a_duration_reads_as_seconds_and_then_as_minutes() {
         assert_eq!(duration(Duration::from_millis(40)), "0.0 s");
         assert_eq!(duration(Duration::from_millis(4_250)), "4.2 s");
         assert_eq!(duration(Duration::from_millis(59_940)), "59.9 s");
+        assert_eq!(duration(Duration::from_millis(59_960)), "60.0 s");
         assert_eq!(duration(Duration::from_secs(187)), "3 min 07 s");
+    }
+
+    /// Verifies: REQ-DOCS-272. Technique: partition. Oracle: specification.
+    ///
+    /// A duration is read where it is written as [`duration`] writes one,
+    /// to its unit and no further; anything else written like one is none.
+    #[test]
+    fn a_duration_is_read_as_it_is_written_and_nothing_else_is() {
+        for (text, read) in [
+            ("0.4 s", Some(5)),
+            ("0.4 s and on", Some(5)),
+            ("60.0 s", Some(6)),
+            ("3 min 07 s", Some(10)),
+            ("75 min 00 s cached", Some(11)),
+            ("0.4", None),
+            ("0.45 s", None),
+            ("75.0 s", None),
+            (".4 s", None),
+            ("3 min 7 s", None),
+            ("3 min 60 s", None),
+            ("03 min 07 s", None),
+            ("3 min", None),
+            ("3 s", None),
+            ("s", None),
+            ("", None),
+            ("99999999999999999999 min 00 s", None),
+        ] {
+            assert_eq!(duration_at(text), read, "{text:?}");
+        }
     }
 
     /// Verifies: REQ-STATUS-11. Technique: boundary. Oracle: specification.
@@ -366,5 +434,20 @@ mod tests {
     fn a_spread_line_keeps_both_ends() {
         assert_eq!(spread("ab", "cd", 8), "ab    cd");
         assert_eq!(spread("abcdef", "gh", 4), "abcdef gh", "never cut short");
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Verifies: REQ-DOCS-272. Technique: property. Oracle: round trip.
+        ///
+        /// Every duration [`duration`] writes, below a minute, above it and
+        /// above an hour, is read whole, and with words after it.
+        #[test]
+        fn every_duration_written_is_read_whole(millis in 0_u64..30_000_000) {
+            let written = duration(Duration::from_millis(millis));
+            prop_assert_eq!(duration_at(&written), Some(written.len()));
+            let followed = format!("{written} cached");
+            prop_assert_eq!(duration_at(&followed), Some(written.len()));
+        }
     }
 }
