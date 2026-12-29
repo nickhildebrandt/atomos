@@ -1981,30 +1981,72 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
     assert!(!all.contains("== "), "no stage ran: {all}");
     // A stage that needs nothing of it runs.
     assert_eq!(fixture.xtask(&["ci", "clippy"], &[]).code, Some(0));
-    // The setup says the same, and with --check installs nothing.
-    let said = fixture.xtask(&["setup", "--check"], &[]);
-    assert_eq!(said.code, Some(1), "{said:?}");
-    assert!(said.all().contains("atomos-no-such-tool"), "{said:?}");
+    // The setup says the same, and with --check installs nothing: a tool
+    // lacking fails a checkout's check and a stage's, named last.
+    for arguments in [
+        &["setup", "--check"][..],
+        &["setup", "--check", "--for", "contract"],
+    ] {
+        let said = fixture.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(1), "{arguments:?}: {said:?}");
+        assert_eq!(
+            said.errors.lines().last(),
+            Some(
+                "error: the check fails: this machine lacks 1 thing(s) of ci/tools.tsv a setup \
+                 can give: cargo atomos-no-such-tool 1.0.0"
+            ),
+            "{arguments:?}: {said:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-381. Technique: partition -- a check with `--for` and
+/// without, the setup, a driver of another command. Oracle: the brief
+/// setupscope and decision 0252 (amended 2026-12-28).
+#[test]
+fn a_clone_without_the_merge_drivers_fails_only_a_whole_checkout_s_check() {
     // A clone has its tools and lacks the repository's merge drivers,
-    // which no clone carries over: the check says each and fails, the
-    // setup writes them, and the check holds after it.
+    // which no clone carries over: a machine set up for stages is not
+    // held to them, since no stage merges in the checkout, and says so;
+    // the check of a whole checkout fails, naming each last; the setup
+    // writes them, and the check holds after it.
     let ready = Fixture::new(TOOLS);
+    let said = ready.xtask(&["setup", "--check", "--for", "all"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "this repository's configuration lacks the fold's merge drivers, needed only where \
+             Git merges in this checkout -- a fold, a merge, a pick or a rebase -- which none of \
+             the stages named does: merge.atomos-rows.driver is not defined;"
+        ),
+        "{said:?}"
+    );
     let said = ready.xtask(&["setup", "--check"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
-    for lacking in [
-        "merge.atomos-rows.driver is not defined",
-        "merge.atomos-locks.driver is not defined",
-        "merge.atomos-numbers.driver is not defined",
-        "merge.atomos-derived.driver is not defined",
-        "this machine has everything of ci/tools.tsv a setup can give",
-    ] {
-        assert!(said.all().contains(lacking), "{lacking}: {said:?}");
-    }
+    assert!(
+        said.all()
+            .contains("this machine has everything of ci/tools.tsv a setup can give"),
+        "{said:?}"
+    );
+    assert_eq!(
+        said.errors.lines().last(),
+        Some(
+            "error: the check fails: this repository's configuration lacks the fold's merge \
+             drivers, which a checkout set up without --for is held to, since Git runs them at \
+             every merge, pick and rebase in it: merge.atomos-rows.driver is not defined; \
+             merge.atomos-locks.driver is not defined; merge.atomos-numbers.driver is not \
+             defined; merge.atomos-derived.driver is not defined; `cargo xtask setup` writes \
+             them"
+        ),
+        "{said:?}"
+    );
     let said = ready.xtask(&["setup"], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert!(
-        said.all()
-            .contains("the fold's merge drivers written into this repository's configuration"),
+        said.all().contains(
+            "the fold's merge drivers written into this repository's configuration, where \
+             merge.atomos-rows.driver is not defined;"
+        ),
         "{said:?}"
     );
     let said = ready.xtask(&["setup", "--check"], &[]);
@@ -2027,6 +2069,16 @@ fn a_machine_that_lacks_a_tool_starts_no_job_and_names_it() {
         said.all().contains(
             "merge.atomos-rows.driver is `cat %A`, not the fold's `timeout --kill-after=30 600 \
              cargo --locked xtask fold rows --driver %O %A %B %P`"
+        ),
+        "{said:?}"
+    );
+    // The setup writes it over, saying what it replaced.
+    let said = ready.xtask(&["setup"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "the fold's merge drivers written into this repository's configuration, where \
+             merge.atomos-rows.driver is `cat %A`, not the fold's"
         ),
         "{said:?}"
     );
@@ -2057,8 +2109,23 @@ fn a_program_an_oracle_group_runs_that_the_list_does_not_declare_starts_no_job()
     let said = fixture.xtask(&["setup", "--check", "--for", "mechanism"], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
+        said.all().contains(
+            "note: 1 thing(s) the oracle groups of ci/oracles.tsv run are not declared in \
+             ci/tools.tsv:\n"
+        ),
+        "{said:?}"
+    );
+    assert!(
         said.all()
             .contains("atomos-no-such-program: not on this machine"),
+        "{said:?}"
+    );
+    assert_eq!(
+        said.errors.lines().last(),
+        Some(
+            "error: the check fails: ci/tools.tsv does not declare 1 thing(s) the oracle \
+             groups run: atomos-no-such-program"
+        ),
         "{said:?}"
     );
     // A stage that runs no oracle group is not held to them.
