@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! A QR code the viewfinder read: a link offered to open only where it is
-//! `http` or `https` in printable ASCII, every other text to copy, and the
-//! text kept as it is for the copy.
+//! `http` or `https` in printable ASCII, every other text to copy, the
+//! text kept as it is for the copy, and copied as a secret where its format
+//! carries one.
 
-use atomos_camera_model::code::{Content, SCHEMES, content};
+use atomos_camera_model::code::{Content, SCHEMES, SECRET_FORMATS, content};
 use proptest::prelude::*;
 
 /// Verifies: R18.2. Technique: partition. Oracle: specification.
@@ -81,6 +82,70 @@ fn a_web_address_rfc_3986_does_not_read_is_only_copied() {
     }
 }
 
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// A code whose format carries a secret -- a Wi-Fi network's, with its
+/// password or without, a one-time password's key, an authenticator's
+/// export, a `WireGuard` tunnel's configuration, a Matter or `HomeKit` pairing
+/// code -- in any case of its prefix, is copied as a secret.
+#[test]
+fn a_code_that_carries_a_secret_is_copied_as_one() {
+    for text in [
+        "WIFI:T:WPA;S:home;P:secret;;",
+        "WIFI:S:open-cafe;T:nopass;;",
+        "wifi:t:wpa;s:home;p:secret;;",
+        "otpauth://totp/Example:ada?secret=JBSWY3DPEHPK3PXP&issuer=Example",
+        "OTPAUTH://hotp/ada?secret=JBSWY3DPEHPK3PXP&counter=1",
+        "otpauth-migration://offline?data=CjEKCkhlbGxvId6tvu8SBGFkYQ",
+        "[Interface]\nPrivateKey = yAnz5TF+lXXJte14tji3zlMNq+hd2rYUIgJBgB3fBmk=\n",
+        "MT:Y.K9042C00KA0648G00",
+        "X-HM://0023ISYWYABCD",
+    ] {
+        let read = content(text);
+        assert_eq!(read, Content::Text(text.to_owned()), "{text}");
+        assert!(read.holds_secret(), "{text}");
+        assert_eq!(
+            read.text(),
+            text,
+            "what is copied is the code's text as it is"
+        );
+    }
+    assert_eq!(
+        SECRET_FORMATS,
+        [
+            "WIFI:",
+            "otpauth:",
+            "otpauth-migration:",
+            "[Interface]",
+            "MT:",
+            "X-HM://"
+        ]
+    );
+}
+
+/// Verifies: R22.37. Technique: partition. Oracle: specification.
+///
+/// Every other code -- a link, text, a scheme that only begins like one
+/// of the formats, a format's name later in the text, a prefix cut short,
+/// letters beyond ASCII where the prefix would end, nothing -- is copied
+/// as ordinary text.
+#[test]
+fn every_other_code_is_copied_as_ordinary_text() {
+    for text in [
+        "https://example.org/wifi",
+        "mailto:someone@example.org",
+        "WIF",
+        "WIFIS:home",
+        "otpauthx://totp/ada",
+        "the code says WIFI:S:home;;",
+        "WIF\u{c4}:S:home;;",
+        "\u{1f511}",
+        "",
+    ] {
+        assert!(!content(text).holds_secret(), "{text:?}");
+    }
+}
+
 proptest! {
     #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: R18.2. Technique: property. Oracle: invariant.
@@ -116,5 +181,50 @@ proptest! {
         let read = content(&text);
         prop_assert_eq!(read.opens(), expected, "{:?} read as {:?}", text, read);
         prop_assert_eq!(read.text(), text.as_str());
+    }
+
+    /// Verifies: R22.37. Technique: property. Oracle: specification.
+    ///
+    /// A prefix of [`SECRET_FORMATS`], each of its letters in either case
+    /// as `upper` draws them, followed by any text, beyond ASCII too: the
+    /// code is copied as a secret, its text as it is.
+    #[test]
+    fn a_secret_format_s_prefix_in_any_case_before_any_text_is_a_secret(
+        format in 0..SECRET_FORMATS.len(),
+        upper in proptest::collection::vec(any::<bool>(), 20),
+        rest in ".{0,40}",
+    ) {
+        let prefix: String = SECRET_FORMATS[format]
+            .chars()
+            .zip(upper.iter().cycle())
+            .map(|(letter, &up)| {
+                if up {
+                    letter.to_ascii_uppercase()
+                } else {
+                    letter.to_ascii_lowercase()
+                }
+            })
+            .collect();
+        let text = format!("{prefix}{rest}");
+        let read = content(&text);
+        prop_assert!(read.holds_secret(), "{:?} read as {:?}", text, read);
+        prop_assert_eq!(read.text(), text.as_str());
+    }
+
+    /// Verifies: R22.37. Technique: property. Oracle: specification.
+    ///
+    /// Any text, drawn so that many begin like one of the formats, a
+    /// letter short or beyond ASCII: copied as a secret exactly where it
+    /// begins with a prefix of [`SECRET_FORMATS`] in some case -- the
+    /// specification's oracle, ASCII case folded over the whole text.
+    #[test]
+    fn a_code_is_a_secret_exactly_where_it_begins_with_a_secret_format(
+        text in "(?i)(wifi|otpauth|otpauth-migration|\\[interface\\]|mt|x-hm|wif\u{c4})?[:/]{0,3}.{0,30}",
+    ) {
+        let folded = text.to_ascii_lowercase();
+        let expected = SECRET_FORMATS
+            .iter()
+            .any(|prefix| folded.starts_with(&prefix.to_ascii_lowercase()));
+        prop_assert_eq!(content(&text).holds_secret(), expected, "{:?}", text);
     }
 }
