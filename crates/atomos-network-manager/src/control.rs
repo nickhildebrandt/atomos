@@ -19,8 +19,8 @@
 //!
 //! Nothing on this interface changes the machine's configuration (A-10):
 //! the facts and the enforcement it takes are run-time state (research
-//! section 4.2), and an administrator reaches only `Explain` and
-//! `Snapshot`.
+//! section 4.2), and an administrator reaches only `Explain`,
+//! `ExplainPacket` and `Snapshot`, which read.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
@@ -31,6 +31,7 @@ use atomos_network_plan::InterfaceName;
 use atomos_varlink::message::{self, Call, Message};
 use atomos_varlink::service::{self, Failure, Interface};
 
+use crate::explain::packet::{FLAGS, Packet, State};
 use crate::hosting::reply::{Neighbour, NeighbourKey};
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Key, Kind};
@@ -180,8 +181,14 @@ pub enum Request {
     Acknowledge(u64),
     /// `Explain`: the object asked about.
     Explain(Key),
-    /// `Snapshot`.
-    Snapshot,
+    /// `ExplainPacket`: the packet asked about.
+    ExplainPacket(Packet),
+    /// `Snapshot`: whether the full form is asked for, rather than the
+    /// pseudonymised.
+    Snapshot {
+        /// Whether the full form is asked for.
+        full: bool,
+    },
     /// `Configured`: the networks asked about.
     Configured(Vec<InterfaceName>),
 }
@@ -450,6 +457,96 @@ fn fact(value: &Value) -> Result<Fact, Failure> {
     }
 }
 
+/// A number of the protocol that fits `T`.
+fn small<T: TryFrom<u64>>(value: &Value, name: &str) -> Result<T, Failure> {
+    value
+        .as_u64()
+        .and_then(|number| T::try_from(number).ok())
+        .ok_or_else(|| invalid(name))
+}
+
+/// An IPv4 address, whatever it names.
+fn address(value: Option<&&Value>, name: &str) -> Result<Ipv4Addr, Failure> {
+    value
+        .and_then(|value| value.as_str())
+        .and_then(|word| word.parse().ok())
+        .ok_or_else(|| invalid(name))
+}
+
+/// The packet `ExplainPacket` asks about: IPv4 addresses, the protocol's
+/// number, ports and an ICMP type that fit their fields, the TCP flags by
+/// their words each once, a state of the tracker's.
+fn packet(value: &Value) -> Result<Packet, Failure> {
+    let name = "packet";
+    let packet = fields(
+        value,
+        &[
+            "input",
+            "output",
+            "protocol",
+            "source",
+            "destination",
+            "sourcePort",
+            "destinationPort",
+            "icmpType",
+            "flags",
+            "state",
+        ],
+        name,
+    )?;
+    let interface = |field: &str| {
+        packet
+            .get(field)
+            .map(|value| interface_name(Some(value), name))
+            .transpose()
+    };
+    let number = |field: &str| {
+        packet
+            .get(field)
+            .map(|value| small::<u16>(value, name))
+            .transpose()
+    };
+    let flags = match packet.get("flags") {
+        Some(Value::Array(words)) if words.len() <= FLAGS.len() => {
+            let mut bits = 0_u8;
+            for word in words {
+                let bit = word
+                    .as_str()
+                    .and_then(|word| FLAGS.iter().position(|flag| *flag == word))
+                    .map(|place| 1_u8 << place)
+                    .filter(|bit| bits & bit == 0)
+                    .ok_or_else(|| invalid(name))?;
+                bits |= bit;
+            }
+            Some(bits)
+        }
+        Some(_) => return Err(invalid(name)),
+        None => None,
+    };
+    let state = match packet.get("state") {
+        Some(value) => value
+            .as_str()
+            .and_then(|word| State::ALL.into_iter().find(|state| state.word() == word))
+            .ok_or_else(|| invalid(name))?,
+        None => State::New,
+    };
+    Ok(Packet {
+        input: interface("input")?,
+        output: interface("output")?,
+        protocol: small(packet.get("protocol").ok_or_else(|| invalid(name))?, name)?,
+        source: address(packet.get("source"), name)?,
+        destination: address(packet.get("destination"), name)?,
+        source_port: number("sourcePort")?,
+        destination_port: number("destinationPort")?,
+        icmp_type: packet
+            .get("icmpType")
+            .map(|value| small::<u8>(value, name))
+            .transpose()?,
+        flags,
+        state,
+    })
+}
+
 /// One element asked for.
 fn element(value: &Value) -> Result<ElementRequest, Failure> {
     let name = "elements";
@@ -589,9 +686,23 @@ fn request(call: &Call, method: &str) -> Result<Request, Failure> {
             }
             Ok(Request::Explain((kind, key.to_owned())))
         }
+        "ExplainPacket" => {
+            let parameters = Parameters::of(call, &["packet"])?;
+            Ok(Request::ExplainPacket(packet(
+                parameters.required("packet")?,
+            )?))
+        }
         "Snapshot" => {
-            Parameters::of(call, &[])?;
-            Ok(Request::Snapshot)
+            let parameters = Parameters::of(call, &["full"])?;
+            let full = match parameters
+                .fields
+                .get("full")
+                .filter(|value| !value.is_null())
+            {
+                Some(value) => value.as_bool().ok_or_else(|| invalid("full"))?,
+                None => false,
+            };
+            Ok(Request::Snapshot { full })
         }
         "Configured" => {
             let parameters = Parameters::of(call, &["networks"])?;

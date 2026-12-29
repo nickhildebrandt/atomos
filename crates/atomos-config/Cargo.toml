@@ -177,6 +177,11 @@ atomos-program-manifest = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# The one file the ruleset lives in, named by the crate that reads what it
+# says (roadmap M21.23): the firewall's file here is that name, never a
+# second spelling of it. Nothing else of the proof is reached (decision
+# 0309).
+atomos-ruleset = { workspace = true }
 # A copy's security documents read by their one reader, recognised by
 # content and held to the bytes copied (decision 0281, R3): a pure leaf.
 atomos-security-documents = { workspace = true }

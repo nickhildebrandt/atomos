@@ -39,7 +39,9 @@ atomos-catalogue = { workspace = true }
 # seccomp allow-list, keyed by its slots (decision 0139, roadmap M21.6).
 atomos-confinement = { workspace = true }
 # A card's own address on each person's network, derived by the policy's
-# HKDF from the machine's secret (roadmap M21.12, the MAC policy).
+# HKDF from the machine's secret (roadmap M21.12, the MAC policy); and the
+# support snapshot's pseudonyms, HMAC under a key drawn for each snapshot
+# (roadmap M21.23).
 atomos-cryptography = { workspace = true }
 # wpa_supplicant over D-Bus, atomos's own synchronous client (decision
 # 0150): the Wi-Fi station's one way to the program that holds Wi-Fi's
@@ -72,6 +74,10 @@ atomos-network-pppoe = { workspace = true }
 # other end as it connected, which is all this service judges -- no pidfd
 # opened (decision 0216).
 atomos-peer = { workspace = true }
+# The ruleset the image carries, read by its one reader and evaluated as
+# the build proves it, against the enforcement the model holds:
+# `ExplainPacket` (roadmap M21.23, decision 0309).
+atomos-ruleset = { workspace = true }
 # Every Wi-Fi passphrase, WireGuard key and profile file held in the one
 # secret type, wiped when it goes and never printed (decision 0156).
 atomos-secret = { workspace = true }
