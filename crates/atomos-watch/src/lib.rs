@@ -30,6 +30,11 @@
 //! behind, an upstream gone quiet with an open advisory an item of its
 //! own ([`lag`]).
 //!
+//! Beside the upstreams it watches the conditions
+//! `ci/watched-conditions.tsv` declares ([`conditions`]): work of a roadmap
+//! row that waits for what a browser ships, each read from the browsers'
+//! own registers ([`browsers`]), an item once a browser ships it.
+//!
 //! The items and the day each source was last read are kept in the job's
 //! state, `~/.local/state/atomos-watch/` ([`items`]); each change of an item
 //! is said once, a line each, in the job's journal. The open items, every
@@ -60,7 +65,9 @@
 #![forbid(unsafe_code)]
 
 pub mod archive;
+pub mod browsers;
 pub mod comparison;
+pub mod conditions;
 pub mod dates;
 pub mod dependencies;
 pub mod feeds;
@@ -400,13 +407,14 @@ struct World {
 }
 
 /// What the run over the checkout at `root` reads through `upstreams` on
-/// `today`: every upstream `watched` follows, every crate the locks pin as
-/// `pinned`, the dated facts the checkout holds, and each part's open
-/// advisories.
+/// `today`: every upstream `watched` follows, the browsers' answers each of
+/// `conditions` asks, every crate the locks pin as `pinned`, the dated
+/// facts the checkout holds, and each part's open advisories.
 fn reading(
     root: &Path,
     upstreams: &dyn Upstreams,
     watched: &[Watched],
+    conditions: &[conditions::Condition],
     pinned: &dependencies::Pinned,
     today: Date,
 ) -> World {
@@ -424,6 +432,11 @@ fn reading(
             read.read_sources.insert(one.source_name());
         }
     }
+    let asked = conditions::ask(conditions, upstreams, today);
+    read.current.extend(asked.found);
+    read.read_sources.extend(asked.read);
+    read.unread_crates.extend(asked.kept);
+    read.unread_sources.extend(asked.unread);
     for (name, versions) in pinned {
         let source = format!("crates.io {name}");
         match dependency(upstreams, name, versions, today) {
@@ -502,6 +515,48 @@ fn unread_previous(previous: &BTreeMap<Key, Item>, read: &World) -> BTreeSet<(St
         .collect()
 }
 
+/// Whether what the item `key` is of has reached it, of `watched` crates,
+/// `pinned` crates and `conditions`: each lock or crate the item names, a
+/// lock by its pins, a crate by what it follows now, by its kind's rule --
+/// however the crates that follow the upstream are grouped now; a crate
+/// that follows it no longer has, and so has a dated fact no longer found,
+/// whose day was written anew or whose row went. A condition's item, where
+/// the list asks it no more.
+fn reached(
+    key: &Key,
+    pinned: &dependencies::Pinned,
+    watched: &[Watched],
+    conditions: &[conditions::Condition],
+) -> bool {
+    if let Some(asked) = conditions::asks(conditions, key) {
+        return !asked;
+    }
+    key.directory.split(" and ").all(|part| {
+        if dependencies::LOCKS.contains(&part) {
+            return dependencies::reached(pinned, &key.upstream, &key.release);
+        }
+        watched
+            .iter()
+            .find(|one| {
+                one.name == key.upstream
+                    && one
+                        .directory
+                        .split(" and ")
+                        .any(|directory| directory == part)
+            })
+            .is_none_or(|one| survey::reached(one, &key.release))
+    })
+}
+
+/// The conditions the checkout at `root` declares watched
+/// ([`conditions::LIST`]).
+fn declared(root: &Path) -> Result<Vec<conditions::Condition>, Error> {
+    conditions::read(&read(root, conditions::LIST)?).map_err(|error| Error::Record {
+        file: conditions::LIST.to_owned(),
+        why: atomos_error::said(&error),
+    })
+}
+
 /// The watch run over the checkout at `root`, reading through
 /// `upstreams` at `now` and judging the scheduled jobs' liveness by `jobs`
 /// ([`liveness`]), its items and the days its sources were read kept in
@@ -522,13 +577,14 @@ pub fn watch(
 ) -> Result<Report, Error> {
     let today = jiff::tz::Offset::UTC.to_datetime(now).date();
     let watched = watched(root)?;
+    let conditions = declared(root)?;
     let mut locks = Vec::new();
     for lock in dependencies::LOCKS {
         locks.push((lock, read(root, lock)?));
     }
     let pinned =
         dependencies::pinned(&locks).map_err(|(lock, error)| Error::Lock { lock, error })?;
-    let mut read_world = reading(root, upstreams, &watched, &pinned, today);
+    let mut read_world = reading(root, upstreams, &watched, &conditions, &pinned, today);
     let items_path = state.join(ITEMS);
     let (lively_before, previous): (BTreeMap<Key, Item>, BTreeMap<Key, Item>) =
         match read_if_there(state, ITEMS)? {
@@ -540,28 +596,7 @@ pub fn watch(
         }
         .into_iter()
         .partition(|(key, _)| liveness::is_of(key));
-    // Reached where each lock or crate the item names has: a lock by its
-    // pins, a crate by what it follows now, by its kind's rule -- however
-    // the crates that follow the upstream are grouped now; a crate that
-    // follows it no longer has, and so has a dated fact no longer found,
-    // whose day was written anew or whose row went.
-    let reached = |key: &Key| {
-        key.directory.split(" and ").all(|part| {
-            if dependencies::LOCKS.contains(&part) {
-                return dependencies::reached(&pinned, &key.upstream, &key.release);
-            }
-            watched
-                .iter()
-                .find(|one| {
-                    one.name == key.upstream
-                        && one
-                            .directory
-                            .split(" and ")
-                            .any(|directory| directory == part)
-                })
-                .is_none_or(|one| survey::reached(one, &key.release))
-        })
-    };
+    let reached = |key: &Key| reached(key, &pinned, &watched, &conditions);
     let unread = unread_previous(&previous, &read_world);
     let current = std::mem::take(&mut read_world.current);
     let (mut kept, mut said) = items::merge(&previous, current, &unread, reached, today);
@@ -1085,6 +1120,59 @@ mod tests {
         fn answers_at(&self, url: &str) -> Result<String, Unread> {
             Ok(url.to_owned())
         }
+
+        /// The browsers' sources as they answered on 2026-12-29: Firefox's
+        /// bugs 2092696 (fixed in 162, out) and 2100583 (fixed in 164, not
+        /// yet out), 2090536 (a duplicate) and 2105915 (open), Mozilla's
+        /// list of releases, chromestatus's search for ML-DSA.
+        fn document(&self, url: &str) -> Result<Option<Vec<u8>>, Unread> {
+            let bug = |id: &str| {
+                format!(
+                    "{}/rest/bug/{id}?include_fields={}",
+                    super::conditions::BUGZILLA,
+                    super::browsers::bug::FIELDS
+                )
+            };
+            let served = [
+                (bug("2092696"), CERTIFICATES),
+                (bug("2100583"), TRAINS),
+                (bug("2090536"), DUPLICATE),
+                (bug("2105915"), OPEN),
+                (super::conditions::FIREFOX_RELEASES.to_owned(), RELEASES),
+                (
+                    format!(
+                        "{}/api/v0/features?q=ML-DSA&num=500",
+                        super::conditions::CHROMESTATUS
+                    ),
+                    SEARCH,
+                ),
+            ];
+            served
+                .iter()
+                .find(|(served, _)| served == url)
+                .map(|(_, text)| Some(text.as_bytes().to_vec()))
+                .ok_or_else(|| unread(url))
+        }
+    }
+
+    const CERTIFICATES: &str = include_str!("../tests/fixtures/watch/bugzilla-bug-2092696.json");
+    const TRAINS: &str = include_str!("../tests/fixtures/watch/bugzilla-bug-2100583.json");
+    const DUPLICATE: &str = include_str!("../tests/fixtures/watch/bugzilla-bug-2090536.json");
+    const OPEN: &str = include_str!("../tests/fixtures/watch/bugzilla-bug-2105915.json");
+    const RELEASES: &str =
+        include_str!("../tests/fixtures/watch/product-details-firefox-major-releases.json");
+    const SEARCH: &str = include_str!("../tests/fixtures/watch/chromestatus-search-ML-DSA.json");
+
+    /// The list of the conditions watched, its rows `rows`.
+    fn conditions(rows: &[&str]) -> String {
+        let mut text = "# kind: data\n# columns:\trow\tsource\twork\twhy\n".to_owned();
+        for row in rows {
+            let _ = writeln!(
+                text,
+                "M4.31\t{row}\tmove the internal CA to ML-DSA (M4.31; Q-413)\tthe browser's"
+            );
+        }
+        text
     }
 
     fn written(root: &Path, files: &[(&str, &str)]) {
@@ -1180,6 +1268,7 @@ mod tests {
                 ("Cargo.lock", &lock(&[("dep", "0.1.0")])),
                 ("fuzz/Cargo.lock", &lock(&[])),
                 (REGISTER, LOOKED),
+                (super::conditions::LIST, &conditions(&[])),
             ],
         );
         written(root, &MODULE);
@@ -1196,6 +1285,7 @@ mod tests {
         for lock in ["Cargo.lock", "fuzz/Cargo.lock"] {
             std::fs::write(root.join(lock), "version = 4\n").expect("written");
         }
+        std::fs::write(root.join(super::conditions::LIST), conditions(&[])).expect("written");
         let register = root.join(atomos_conformance::technology_register::REGISTER);
         std::fs::create_dir_all(register.parent().expect("a directory")).expect("made");
         std::fs::write(
@@ -1564,6 +1654,17 @@ mod tests {
             Error::Kept { .. }
         ));
         assert!(matches!(
+            failed(&|root, _| written(root, &[(super::conditions::LIST, "x\n")])),
+            Error::Record { file, .. } if file == super::conditions::LIST
+        ));
+        assert!(matches!(
+            failed(
+                &|root, _| std::fs::remove_file(root.join(super::conditions::LIST))
+                    .expect("removed")
+            ),
+            Error::Read { .. }
+        ));
+        assert!(matches!(
             failed(&|_, state| written(state, &[(READ, "x\n")])),
             Error::Kept { .. }
         ));
@@ -1822,6 +1923,121 @@ mod tests {
         );
     }
 
+    /// The changes `report` said of M4.31's items: each change's word and
+    /// the item's browser and release.
+    fn conditions_said(report: &super::Report) -> Vec<(&'static str, String)> {
+        report
+            .said
+            .iter()
+            .filter(|said| said.item.key.directory == "M4.31")
+            .map(|said| {
+                (
+                    said.change.word(),
+                    format!("{} {}", said.item.key.upstream, said.item.key.release),
+                )
+            })
+            .collect()
+    }
+
+    /// Verifies: REQ-DEP-281, REQ-DEP-282, REQ-DEP-283.
+    /// Technique: scenario over recorded answers -- M4.31's condition
+    /// watched by Firefox's bug of ML-DSA in TLS on every channel (fixed in
+    /// 164, not yet out) and chromestatus's search for ML-DSA, its one
+    /// entry judged: nothing said, every source read; watched by the bug of
+    /// ML-DSA certificates (fixed in 162, out): an item of M4.31, kept while
+    /// a source of Firefox's is unread (a duplicate), beside the bug that
+    /// ships it or alone, the run said unread; withdrawn where the bug
+    /// watched ships nothing (open); the search's entry unjudged, an item,
+    /// kept while the search is unread, closed once judged; the item of a
+    /// browser whose rows go, closed.
+    #[test]
+    fn the_condition_of_m4_31_is_watched_by_its_sources() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("checkout");
+        let state = directory.path().join("state");
+        std::fs::create_dir_all(&state).expect("made");
+        checkout(&root);
+        let list = |rows: &[&str]| written(&root, &[(super::conditions::LIST, &conditions(rows))]);
+        let run = |rows: &[&str]| {
+            list(rows);
+            watch(&root, &state, &Stand, now(TODAY), PERIOD, &no_jobs()).expect("ran")
+        };
+        let kept_items = || std::fs::read_to_string(state.join(ITEMS)).expect("read");
+        let search = "chromestatus search ML-DSA";
+        let judged = "chromestatus judged 5198951632470016 Algorithm Updates in WebCrypto";
+        let quiet = run(&["bugzilla bug 2100583", search, judged]);
+        assert_eq!(conditions_said(&quiet), []);
+        let kept = std::fs::read_to_string(state.join(READ)).expect("read");
+        for source in [
+            "bugzilla bug 2100583",
+            "product-details Firefox's major releases",
+            "chromestatus search ML-DSA",
+        ] {
+            assert!(kept.contains(&format!("{TODAY}\t\"{source}\"\n")), "{kept}");
+        }
+        assert!(!quiet.lines().iter().any(|line| line.contains("bugzilla")));
+        let met = run(&["bugzilla bug 2092696", search, judged]);
+        assert_eq!(
+            conditions_said(&met),
+            [("OPENED", "Firefox 162".to_owned())]
+        );
+        let item = &met.said[0].item;
+        assert_eq!(
+            (item.due, item.deadline),
+            (date(2026, 12, 15), date(2099, 2, 15))
+        );
+        assert!(
+            item.what
+                .ends_with(": move the internal CA to ML-DSA (M4.31; Q-413)")
+        );
+        let unread = run(&[
+            "bugzilla bug 2092696",
+            "bugzilla bug 2090536",
+            search,
+            judged,
+        ]);
+        assert_eq!(conditions_said(&unread), []);
+        assert!(!unread.whole());
+        assert!(unread.lines().iter().any(|line| {
+            line.starts_with("UNREAD\tbugzilla bug 2090536: never read; ")
+                && line.ends_with("is a duplicate of bug 2086058: record that bug\"")
+        }));
+        // Firefox's one source unread: its item kept as it was, never
+        // withdrawn.
+        let alone = run(&["bugzilla bug 2090536", search, judged]);
+        assert_eq!(conditions_said(&alone), []);
+        assert!(!alone.whole());
+        assert!(kept_items().contains("\tM4.31\tFirefox\t162\t"));
+        // Only the bug that tracks nothing shipped is left: Firefox ships
+        // it no more.
+        let changed = run(&["bugzilla bug 2105915", search]);
+        assert_eq!(
+            conditions_said(&changed),
+            [
+                ("OPENED", "chromestatus entry 5198951632470016".to_owned()),
+                ("WITHDRAWN", "Firefox 162".to_owned())
+            ]
+        );
+        // The search unread: the entry to judge kept as it was.
+        let unsearched = run(&["bugzilla bug 2105915", "chromestatus search Merkle"]);
+        assert_eq!(conditions_said(&unsearched), []);
+        assert!(!unsearched.whole());
+        assert!(kept_items().contains("\tM4.31\tchromestatus\tentry 5198951632470016\t"));
+        let judging = run(&["bugzilla bug 2092696", search, judged]);
+        assert_eq!(
+            conditions_said(&judging),
+            [
+                ("OPENED", "Firefox 162".to_owned()),
+                ("CLOSED", "chromestatus entry 5198951632470016".to_owned())
+            ]
+        );
+        let done = run(&[]);
+        assert_eq!(
+            conditions_said(&done),
+            [("CLOSED", "Firefox 162".to_owned())]
+        );
+    }
+
     /// Verifies: REQ-DEP-274.
     /// Technique: scenario -- the job's run over a checkout that follows
     /// nothing and pins nothing: no source asked, nothing unread; and one
@@ -1838,6 +2054,7 @@ mod tests {
                 ("Cargo.lock", "version = 4\n"),
                 ("fuzz/Cargo.lock", "version = 4\n"),
                 (REGISTER, LOOKED),
+                (super::conditions::LIST, &conditions(&[])),
             ],
         );
         written(&root, &MODULE);
