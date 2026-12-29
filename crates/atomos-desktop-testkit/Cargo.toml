@@ -25,6 +25,12 @@ name = "display"
 harness = false
 name = "conformance"
 
+# The look's references recorded, as the person's session draws, on their
+# own display (roadmap M22.463, measurement 0425).
+[[test]]
+harness = false
+name = "reference"
+
 [dependencies]
 adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
@@ -37,6 +43,9 @@ atomos-desktop-entry = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
+# The scale a variant of the look's references is drawn at, the desktop's
+# one type of it (decision 0341).
+atomos-display-scale = { workspace = true }
 # An error a check finds, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # An app's PO file compiled into the MO file the C library reads, for a
@@ -78,6 +87,9 @@ thiserror = { workspace = true }
 # The test programs' application identifiers, names within the namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The size of a recorded picture read from its PNG's header by the one
+# reader of a PNG's framing (decision 0251), no decoder run on it.
+atomos-png = { workspace = true }
 # What a directory's listing decides, held the same in every order the
 # listing may come in (§5d rule 41), and any key file and command line
 # read alike by `atomos-desktop-entry` and by GLib (decision 0342).
