@@ -100,7 +100,7 @@ fn child(case: &str) -> ! {
     let stopped = case == STOPPED;
     let Err(unheard) = stop.heard_while(
         &at_its_stop,
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
         move || {
             if !stopped {
                 return ITS_OWN;

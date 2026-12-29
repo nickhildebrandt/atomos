@@ -17,10 +17,13 @@
 //! A panic and an overrun are caught file by file and named; an abort (a
 //! stack overflow, an allocation that fails) ends the test's process, and
 //! the output the test harness captured with it. So before each file is
-//! read its path is written to a file of its own ([`Reading`]), whose
-//! place the gate says at its start on the standard error, which the
-//! harness does not capture: after an abort, that file names the file
-//! being read. A run that read every file removes it.
+//! read its path is written to a file of its own ([`Reading`]),
+//! `parse-gate-reading` in cargo's temporary directory for the tests
+//! (`CARGO_TARGET_TMPDIR`, `target/tmp` beneath the target directory):
+//! after an abort, that file names the file being read. A run that read
+//! every file removes it. Its place is said here, not by the gate: a line
+//! the gate wrote past the harness's capture would stand in every job's
+//! log, a green run's too (CONTRIBUTING §6b).
 //!
 //! Behind the `network` feature: it fetches the files from their origins.
 
@@ -62,19 +65,12 @@ struct Reading {
 }
 
 impl Reading {
-    /// The file in `directory`, its place said as the workspace's tools
-    /// say what they do (atomos-output, CONTRIBUTING section 6b): on the
-    /// standard error itself, which the harness does not capture -- it
-    /// captures only what its tests print -- so an abort cannot take the
-    /// line back.
-    fn said_in(directory: &Path) -> Self {
-        let path = directory.join("parse-gate-reading");
-        atomos_output::Output::new(false).note(&format!(
-            "parse-level gate: the corpus file being read is named in {}; after an abort it \
-             names the file the syntax was reading",
-            path.display()
-        ));
-        Self { path }
+    /// The file in `directory`, at the place the module's documentation
+    /// names.
+    fn beneath(directory: &Path) -> Self {
+        Self {
+            path: directory.join("parse-gate-reading"),
+        }
     }
 
     /// `path` named as the file being read, before it is read.
@@ -198,7 +194,7 @@ fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
     let mut refusals: BTreeMap<String, usize> = BTreeMap::new();
     let mut read = Totals::default();
     let mut unread = Vec::new();
-    let reading = Reading::said_in(Path::new(env!("CARGO_TARGET_TMPDIR")));
+    let reading = Reading::beneath(Path::new(env!("CARGO_TARGET_TMPDIR")));
     for entry in &files {
         let bytes = match store.read(entry) {
             Ok(bytes) => bytes,
@@ -261,7 +257,7 @@ fn every_corpus_file_chosen_reads_whole_with_no_panic_and_in_time() {
 #[test]
 fn the_file_being_read_is_named_where_an_abort_leaves_it() {
     let directory = atomos_testkit::shallow::directory("parse-gate").expect("a directory");
-    let reading = Reading::said_in(directory.path());
+    let reading = Reading::beneath(directory.path());
     let named = directory.path().join("parse-gate-reading");
     reading.now("pdfjs/first.pdf");
     reading.now("verapdf/second file.pdf");
