@@ -2061,7 +2061,7 @@ mod tests {
         clippy::too_many_lines,
         reason = "a table of the values, one case each"
     )]
-    fn a_value_written_reads_back_as_itself() {
+    fn every_value_of_each_type_is_written_in_its_one_spelling_and_read_back() {
         let operators = [
             Operator::Less,
             Operator::Greater,
