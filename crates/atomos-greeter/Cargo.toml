@@ -91,6 +91,9 @@ atomos-json = { workspace = true }
 # The login daemon itself, served on a socket of the test's own with a PAM
 # stack of the test's own: the greeter's reader held to its replies.
 atomos-login = { workspace = true }
+# The machine's clock the session's headless screen counts its blanks on,
+# through the one reading of now (§5d rule 28).
+atomos-monotonic = { workspace = true }
 # The daemon's throttle and list, as the daemon is made with them.
 atomos-password-policy = { workspace = true }
 # The built program started with the test's channels, its end waited for

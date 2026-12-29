@@ -6,13 +6,26 @@ license = "MIT OR Apache-2.0"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45)"
+description = "The one reading of now (§5d rule 28): the kernel's clocks of elapsed time -- the monotonic one as an Instant and in the kernel's own form, and the boot clock, which counts a suspend -- and the pauses a wait takes, through one seam, with a deadline reckoned on it; the kernel's clocks and a sleep in a program, a clock only the test moves in a test, so that the test holds a bound by its cause (§5d rule 45)"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [package.metadata.atomos.origin]
 kind = "own"
+
+[dependencies]
+# The kernel's clocks read, `clock_gettime(2)` of `CLOCK_MONOTONIC` and
+# `CLOCK_BOOTTIME`, and the form it says them in (M4.77).
+atomos-syscall = { workspace = true }
+# The error number a reading of the kernel's fails with (decision 0200).
+atomos-syscall-process = { workspace = true }
+
+[dev-dependencies]
+# The configuration every property test runs by (§5d rule 34).
+atomos-testkit = { workspace = true }
+# A moved clock's and a deadline's arithmetic held over any moves (§7).
+proptest = { workspace = true }
 
 [lints]
 workspace = true

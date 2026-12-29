@@ -114,7 +114,7 @@ fn slow_gpu(start: i64, gpu_us: i64, commit_us: i64) -> SlowGpu {
     let clock = Stepped::new();
     clock.reach(start);
     SlowGpu {
-        inner: headless_on(clock.clone()),
+        inner: headless_on(clock.moved()),
         clock,
         gpu_us,
         commit_us,

@@ -243,6 +243,49 @@ an entry's text in a GLib process (a template, a check of an app's entry),
 reads them through `atomos-desktop-entry`. The two are held to each other
 by that crate's oracle test against GLib.
 
+**Amended 2026-12-29** (block oneserving, taking in dbuswaiting by the
+coordinator's ruling): **nothing read is slept over.** A connection reads
+its socket in chunks, and a chunk may hold more than the read was for --
+the answer a call waited for with a signal behind it, a peer's first call
+with the end of its authentication --, which the socket never says again;
+three programs slept over such a message (the session manager, the Secret
+Service's peers, the compositor's logind at its start), each having to
+know to ask `pending()` before its wait. So a program on atomos's event
+loop (decision 0149) waits on a connection as the loop's source,
+`atomos_dbus::waiting::Source`: a connection, or a client made of one, is
+`Watched`, and its `Watch` carries the socket together with whether
+something is held -- a client's own queued work said with it
+(`Watch::or_held`) --; the loop asks the source before each wait
+(calloop's `before_sleep`, adopted for it, decision 0149's amendment of
+the same day) and dispatches it without a wait while anything is held.
+The socket leaves the crate only into that source, which waits on a
+duplicate of it: so the source lives in `atomos-dbus`, behind its
+`event-loop` feature, by which alone it depends on `atomos-event-loop` --
+a crate whose program runs no loop and waits by a connection's own
+`receive` (the QEMU harness, the hardware harness, the login daemon,
+systemd's client's command-line users) does not turn it on, and builds
+without the loop by itself; a build that holds a looping program beside
+it links it for both, as Cargo unifies a build's features; a place in
+`atomos-serving` would need
+the socket handed out of the crate, which is the hole this closes. A
+second wait of its own over many descriptors, as dbuswaiting built it
+(`Wait`), is not taken: it would be a second event loop. A header whose
+start breaks the protocol (an order no byte names, fields or a message
+past their bounds) counts as held, so that the next receive reports it at
+once and a server lets that peer go instead of keeping its slot
+(REQ-BUS-155, REQ-BUS-156). The bus's launcher is the first program moved:
+onto `atomos-serving`'s service loop, its controller and its connection to
+the system's manager each such a source (REQ-BUS-157); what one wait
+found handled in one turn, the broker's end first (REQ-BUS-158); a loop
+that fails, or cannot let go of a manager given up, ends it with its
+broker (REQ-BUS-159). The broker's own
+loop stays its own (decision 0228): it serves every connection's bytes in
+rounds of its own order and admission, and asks its supervisor before each
+wait. The other programs that wait on a connection's descriptor by a loop
+of their own move onto the source one by one; once the last has, the
+connection hands its descriptor out no more (`AsFd`), and the wrong wait
+cannot be written.
+
 ## What checks it
 
 - **Unit and property tests** in every module: the spec's own example
