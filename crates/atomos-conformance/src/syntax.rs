@@ -11,6 +11,7 @@ use std::sync::{Arc, Mutex, OnceLock};
 
 use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
+use crate::imports::Imports;
 use crate::{Finding, Tree, flat};
 
 /// The deepest the groups of a file a rule reads nest: `(`, `[` and `{`.
@@ -217,7 +218,15 @@ thread_local! {
     /// Whether this thread is the run's first, which runs the rules that
     /// parse ([`memoised`]).
     static PARSES: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
+    /// The imports of each file this thread parsed in the run, laid once a
+    /// file and module ([`imports`]): syntax trees are this thread's own,
+    /// and so are the imports laid from them.
+    static IMPORTS: RefCell<Option<Laid>> = const { RefCell::new(None) };
 }
+
+/// The imports a thread laid of each file in a run ([`imports`]): by the
+/// file's path and the module it was read as.
+type Laid = HashMap<(String, Vec<String>), Rc<Imports>>;
 
 #[cfg(test)]
 thread_local! {
@@ -480,8 +489,9 @@ pub(crate) fn memoised<T>(
             let lexed = LEXED.with(|read| read.borrow_mut().take());
             let parsed = PARSED.with(|read| read.borrow_mut().take());
             let shared = RUN.with(|run| run.borrow_mut().take());
+            let imports = IMPORTS.with(|kept| kept.borrow_mut().take());
             if self.0 == Ending::WithTheProcess {
-                std::mem::forget((lexed, parsed, shared));
+                std::mem::forget((lexed, parsed, shared, imports));
             }
         }
     }
@@ -489,6 +499,7 @@ pub(crate) fn memoised<T>(
     PARSED.with(|read| *read.borrow_mut() = Some(HashMap::new()));
     RUN.with(|run| *run.borrow_mut() = Some(Arc::clone(reading)));
     PARSES.with(|first| first.set(parses));
+    IMPORTS.with(|kept| *kept.borrow_mut() = Some(HashMap::new()));
     let _forget = Forget(ending);
     run()
 }
@@ -645,6 +656,57 @@ pub(crate) fn from_tokens<T: Send + Sync + 'static>(
         fresh,
     )
     .map_err(unread)
+}
+
+/// The imports of `file`, the file at `path` of `tree` read as a file of
+/// `module`, as `lay` lays them: once in a run of [`memoised`], where
+/// `tree` is the tree the run reads whole ([`derived`]) and `file` the
+/// syntax tree this thread read at `path` in the run ([`read`]) -- the one
+/// at its address, which the run keeps to its end -- so that each rule
+/// that resolves the file's paths as that module's reads the one laying;
+/// anew for any other tree or file, or outside a run. Kept by the thread,
+/// as its syntax trees are, not shared by the run ([`Run`]).
+pub(crate) fn imports(
+    tree: &Tree,
+    (path, module): (&str, &[String]),
+    file: &syn::File,
+    lay: impl FnOnce() -> Imports,
+) -> Rc<Imports> {
+    let whole = RUN.with(|run| {
+        run.borrow()
+            .as_deref()
+            .is_some_and(|run| run.whole == std::ptr::from_ref(tree).addr())
+    });
+    let read = whole
+        && PARSED.with(|parsed| {
+            parsed
+                .borrow()
+                .as_ref()
+                .and_then(|parsed| parsed.get(path))
+                .is_some_and(
+                    |kept| matches!(&kept.read, Ok(read) if std::ptr::eq(Rc::as_ptr(read), file)),
+                )
+        });
+    let key = (path.to_owned(), module.to_vec());
+    let kept = IMPORTS.with(|kept| {
+        kept.borrow()
+            .as_ref()
+            .filter(|_| read)
+            .and_then(|kept| kept.get(&key))
+            .cloned()
+    });
+    if let Some(kept) = kept {
+        return kept;
+    }
+    let laid = Rc::new(lay());
+    if read {
+        IMPORTS.with(|kept| {
+            kept.borrow_mut()
+                .as_mut()
+                .map(|kept| kept.insert(key, Rc::clone(&laid)))
+        });
+    }
+    laid
 }
 
 /// What `read` gives for the file at `path` of `bytes`: kept in `memory`
@@ -1209,7 +1271,8 @@ mod tests {
 
     use super::{
         DEEPEST, Ending, LONGEST, Making, PARSES, Run, Running, derived, from_tokens, holds,
-        is_production, is_rust, is_test, lexed, made_once, memoised, read, required_features,
+        imports, is_production, is_rust, is_test, lexed, made_once, memoised, read,
+        required_features,
     };
     use crate::{Scope, Set, Tree, check, flat, of, owners};
 
@@ -1485,6 +1548,60 @@ mod tests {
         let after = derived(&whole, count);
         assert!(!Arc::ptr_eq(&first, &after));
         assert_eq!(derivations.get(), 6);
+    }
+
+    /// Verifies: REQ-CI-6169. Technique: state transition (outside a run,
+    /// in one over its whole tree, over another tree or another reading of
+    /// the file in it, the file as another module, after it). Oracle:
+    /// invariant -- a file's imports are laid once in a run and module, for
+    /// the run's own reading of it in its whole tree, and anew otherwise.
+    #[test]
+    fn a_file_s_imports_are_laid_once_in_a_run() {
+        let path = "crates/a/src/lib.rs";
+        let bytes = "use a::b as c;\nfn f() { c::D }\n";
+        let mut whole = Tree::new();
+        whole.insert(path, bytes);
+        let part = whole.clone();
+        let layings = std::cell::Cell::new(0);
+        let module = ["m".to_owned()];
+        let laid_as = |tree: &Tree, file: &syn::File, module: &[String]| {
+            imports(tree, (path, module), file, || {
+                layings.set(layings.get() + 1);
+                crate::imports::Imports::of(file, module)
+            })
+        };
+        let laid = |tree: &Tree, file: &syn::File| laid_as(tree, file, &[]);
+        let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+        // Outside a run, each asking lays.
+        assert!(!Rc::ptr_eq(
+            &laid(&whole, file.as_ref()),
+            &laid(&whole, file.as_ref())
+        ));
+        assert_eq!(layings.get(), 2);
+        within(&whole, &[(path, bytes.as_bytes())], Ending::Freed, || {
+            let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+            let first = laid(&whole, file.as_ref());
+            assert!(Rc::ptr_eq(&first, &laid(&whole, file.as_ref())));
+            assert_eq!(layings.get(), 3);
+            // Another tree, or a reading of the file not the run's, is laid
+            // anew.
+            assert!(!Rc::ptr_eq(&first, &laid(&part, file.as_ref())));
+            let other = syn::parse_file(bytes).expect("Rust");
+            assert!(!Rc::ptr_eq(&first, &laid(&whole, &other)));
+            assert_eq!(layings.get(), 5);
+            // The file read as another module's is laid once as that one.
+            let moved = laid_as(&whole, file.as_ref(), &module);
+            assert!(Rc::ptr_eq(&moved, &laid_as(&whole, file.as_ref(), &module)));
+            assert!(!Rc::ptr_eq(&first, &moved));
+            assert_eq!(layings.get(), 6);
+        });
+        // After it, nothing is kept.
+        let file = read(path, bytes.as_bytes(), "\u{a7}0").expect("Rust");
+        assert!(!Rc::ptr_eq(
+            &laid(&whole, file.as_ref()),
+            &laid(&whole, file.as_ref())
+        ));
+        assert_eq!(layings.get(), 8);
     }
 
     /// Verifies: REQ-CI-42 (roadmap M0.213). Technique: state transition
