@@ -22,29 +22,34 @@
 //!   every answer written. Whom logind's name is held by, and whose word is
 //!   logind's, is atomos-dbus's follower's to say: `drive_name_follower`
 //!   drives it;
-//! - `4`: the rest as what the sound server sends, through the sound's
-//!   `Session::received` in two pieces cut at its first byte's place: it
-//!   reads or ends the session, never panics; what it publishes then has a
-//!   level of 0 to 100 for each direction, and a change asked of it is
-//!   either refused or taken into a state whose level is the one asked
-//!   (decision 0241).
+//! - `4`: the rest as what the sound server sends: records of PipeWire's
+//!   messages and of the session's syncs, through one of
+//!   `atomos-pipewire`'s sound graphs as the daemon's session feeds it
+//!   (`graphed`); and its words as the volumes of the default output's
+//!   channels, at most the scale's top: of both, what the daemon publishes
+//!   has a level of 0 to 100, and a change asked of them is either refused
+//!   or taken into a state whose level is the one asked (decision 0241,
+//!   amended 2026-12-29).
 //!
 //! The files come from the kernel and its drivers, the reply from the power
 //! service, systemd's word from the machine, a message from any process on
 //! the person's bus -- or, read as logind's, from whatever the system bus
-//! hands the daemon --, and the sound server's packets from the person's own
-//! server.
+//! hands the daemon --, and the sound server's messages from the person's
+//! own server.
 //!
 //! Checksums: none.
 
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::Message;
+use atomos_pipewire::message;
+use atomos_pipewire::protocol::{Event, Interface};
+use atomos_pipewire::sound::channels::{MAX, Position};
+use atomos_pipewire::sound::{Ask, Defaults, Device, Direction, Graph, Sound as Snapshot};
 use atomos_settingsd::backlight::{self, Backlight, Kind, Scale};
 use atomos_settingsd::interface::{self, Handled, Published};
 use atomos_settingsd::logind;
 use atomos_settingsd::power::{Power, Warning};
-use atomos_settingsd::sound::session::Session;
 use atomos_settingsd::sound::{self, Change, object};
 use atomos_settingsd::state::Display;
 
@@ -175,33 +180,73 @@ fn call(rest: &[u8]) {
     }
 }
 
-/// The rest as what the sound server sends.
-fn sound(rest: &[u8]) {
-    let now = std::time::Instant::now();
-    let mut session = Session::new(now);
-    let cut = rest
-        .first()
-        .map_or(0, |byte| usize::from(*byte))
-        .min(rest.len());
-    let read = session
-        .received(&rest[..cut], now)
-        .and_then(|_| session.received(&rest[cut..], now));
-    if read.is_err() {
-        return;
+/// The records of `rest` -- each a kind byte, a length of two bytes,
+/// little-endian, and that many bytes -- through one sound graph, as the
+/// daemon's session feeds it: a kind of 0 modulo 4 a message of the
+/// daemon's, taken as each interface's event, each parameter the graph
+/// asks for enumerated under the next sequence; 1 the registry's sync
+/// done; 2 a sync posted where the graph wants one; 3 the `Done` of the
+/// sequence its first four bytes say, or of the last sync posted.
+fn graphed(rest: &[u8]) -> Snapshot {
+    let mut graph = Graph::new();
+    let mut next: i32 = 1;
+    let mut synced = None;
+    let mut rest = rest;
+    while let [kind, low, high, after @ ..] = rest {
+        let length = usize::from(u16::from_le_bytes([*low, *high])).min(after.len());
+        let (bytes, more) = after.split_at(length);
+        rest = more;
+        match kind % 4 {
+            0 => {
+                let Ok(read) = message::read(bytes) else {
+                    continue;
+                };
+                for interface in Interface::ALL {
+                    let Ok(event) = Event::of(interface, read.id, &read) else {
+                        continue;
+                    };
+                    for ask in graph.take(&event) {
+                        if let Ask::Enumerate { object, id } = ask {
+                            graph.enumerating(next, object, id);
+                            next = next.wrapping_add(1);
+                        }
+                    }
+                }
+            }
+            1 => graph.registered(),
+            2 => {
+                if graph.wants_sync() {
+                    graph.syncing(next);
+                    synced = Some(next);
+                    next = next.wrapping_add(1);
+                }
+            }
+            _ => {
+                let sequence = match bytes {
+                    [a, b, c, d, ..] => Some(i32::from_le_bytes([*a, *b, *c, *d])),
+                    _ => synced,
+                };
+                if sequence.is_some_and(|sequence| graph.synced(sequence)) {
+                    synced = None;
+                }
+            }
+        }
     }
-    let published = sound::Published::of(session.snapshot());
+    graph.sound()
+}
+
+/// What the daemon publishes of `snapshot` has a level of 0 to 100, and
+/// the level `level` asked of its default output is refused or shown.
+fn held(snapshot: Snapshot, level: u8) {
+    let published = sound::Published::of(Some(&snapshot));
     for side in [&published.output, &published.input] {
         assert!(side.volume.is_none_or(|level| level <= 100), "{side:?}");
     }
-    let Some(snapshot) = session.snapshot().cloned() else {
-        return;
-    };
-    let level = rest.last().map_or(0, |byte| byte % 101);
-    let change = Change::Volume(atomos_pulseaudio::Direction::Output, level);
-    if let Ok(requests) = sound::requests(&snapshot, &change) {
+    let change = Change::Volume(Direction::Output, level);
+    if let Ok(writes) = sound::requests(&snapshot, &change) {
         let mut after = snapshot;
-        for request in &requests {
-            after.apply(request);
+        for write in &writes {
+            sound::apply(&mut after, write);
         }
         assert_eq!(
             sound::Published::of(Some(&after)).output.volume,
@@ -209,6 +254,43 @@ fn sound(rest: &[u8]) {
             "a level asked is the level shown"
         );
     }
+}
+
+/// The rest as what the sound server sends: its records through the
+/// graph, and its words as the volumes of a default output's channels.
+fn sound(rest: &[u8]) {
+    let level = rest.last().map_or(0, |byte| byte % 101);
+    held(graphed(rest), level);
+    let volumes: Vec<u32> = rest
+        .chunks_exact(4)
+        .take(8)
+        .map(|word| u32::from_le_bytes([word[0], word[1], word[2], word[3]]) % (MAX + 1))
+        .collect();
+    let output = Device {
+        node: 40,
+        name: "output".to_owned(),
+        description: String::new(),
+        positions: vec![Position::FRONT_LEFT; volumes.len()],
+        volumes,
+        muted: rest.first().is_some_and(|byte| byte % 2 == 1),
+        card: None,
+        card_device: None,
+        ports: Vec::new(),
+        port: None,
+        route: None,
+        form_factor: None,
+    };
+    held(
+        Snapshot {
+            defaults: Defaults {
+                output: Some("output".to_owned()),
+                input: None,
+            },
+            outputs: vec![output],
+            ..Snapshot::default()
+        },
+        level,
+    );
 }
 
 /// One run: the first byte chooses the reader, the rest is its input.

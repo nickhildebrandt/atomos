@@ -21,13 +21,12 @@ use atomos_pipewire::param::{
     Channel, DspFormat, NodeCommand, ParamId, PortConfigMode, Profile, Props, Route, port_config,
 };
 use atomos_pipewire::pod::{Text, Value};
-use atomos_pipewire::properties::Properties;
 use atomos_pipewire::protocol::{Direction, Event, Interface, LinkState, NodeState};
 use atomos_pipewire::registry::Global;
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use common::daemon::{Daemon, Logged, MANAGER, POLICY, Session, text};
+use common::daemon::{Daemon, Logged, MANAGER, POLICY, Session, properties, text};
 
 /// The type of the `default` metadata's values: JSON, as `pipewire-pulse`
 /// and WirePlumber write them.
@@ -35,15 +34,6 @@ const JSON: &str = "Spa:String:JSON";
 
 /// The key the default sink is said by.
 const DEFAULT_SINK: &str = "default.audio.sink";
-
-/// `items` as properties.
-fn properties(items: &[(&str, &str)]) -> Properties {
-    items
-        .iter()
-        .fold(Properties::new(), |properties, (key, value)| {
-            properties.with(text(key), text(value))
-        })
-}
 
 /// `connection`'s events read until `wanted` finds what it waits for in
 /// them or in the registry -- each read waits for the daemon's next
