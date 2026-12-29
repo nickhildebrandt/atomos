@@ -28,9 +28,10 @@ use atomos_journal::message::compositor::{
     COMPOSITOR_DIAGNOSIS, COMPOSITOR_DRAWING_DECIDED, COMPOSITOR_DRAWING_NOT_WRITTEN,
     COMPOSITOR_FAILED, COMPOSITOR_FRAME_ATTRIBUTION, COMPOSITOR_FRAME_STATISTICS,
     COMPOSITOR_IMAGE_NOT_DRAWN, COMPOSITOR_INTERFACES_NOT_SERVED, COMPOSITOR_INTERFACES_SERVED,
-    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KIOSK_CLIENT_REFUSED,
-    COMPOSITOR_KIOSK_PROGRAM_CONNECTED, COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ,
-    COMPOSITOR_NESTED, COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
+    COMPOSITOR_KEYBOARD_LAYOUT, COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED,
+    COMPOSITOR_KIOSK_CLIENT_REFUSED, COMPOSITOR_KIOSK_PROGRAM_CONNECTED,
+    COMPOSITOR_KIOSK_PROGRAM_LEFT, COMPOSITOR_LAYOUTS_NOT_READ, COMPOSITOR_NESTED,
+    COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
     COMPOSITOR_STATE_NOT_HERS, COMPOSITOR_STOPPING, COMPOSITOR_SYSTEMD_NOT_TOLD, FRAMES_PRESENTED,
 };
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
@@ -881,29 +882,88 @@ fn a_state_that_is_no_directory_is_said_and_kept_no_window_s_place() {
     assert_eq!(beside, [OsStr::new("state")]);
 }
 
-#[test]
-fn a_cursor_theme_without_the_pointer_s_image_is_said_and_the_program_serves() {
-    let empty = tempfile::tempdir().expect("a directory of no themes");
-    let program = started_with(&[("XCURSOR_PATH", empty.path().as_os_str())]);
-    // Stopped first, so that a failed check leaves no program running.
+/// The lines the program, started headless with its environment's
+/// `variables` set and stopped, said of its keyboard and of the pointer's
+/// image: what a keymap and a cursor theme it read decided.
+fn keyboard_and_pointer_said(variables: &[(&str, &OsStr)]) -> Vec<String> {
+    let program = started_with(variables);
     let before = program.before.clone();
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
-    assert!(
-        before.contains(&format!(
-            "{}the keyboard's layout is ",
-            opening(Priority::Info, &COMPOSITOR_KEYBOARD_LAYOUT)
-        )),
-        "{before}"
-    );
-    assert!(
-        said.contains(&format!(
-            "{}the pointer has no image of its own: the cursor theme Adwaita has no cursor \
-             default\n",
-            opening(Priority::Warning, &COMPOSITOR_IMAGE_NOT_DRAWN)
-        )),
-        "{said}"
-    );
+    let openings = [
+        opening(Priority::Info, &COMPOSITOR_KEYBOARD_LAYOUT),
+        opening(Priority::Warning, &COMPOSITOR_KEYBOARD_LAYOUT_NOT_USED),
+        opening(Priority::Warning, &COMPOSITOR_IMAGE_NOT_DRAWN),
+    ];
+    before
+        .lines()
+        .chain(said.lines())
+        .filter(|line| {
+            openings
+                .iter()
+                .any(|opened| line.starts_with(opened.as_str()))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Verifies: REQ-COMPOSITOR-20, REQ-COMPOSITOR-21. Technique: metamorphic. Oracle: relation.
+///
+/// Breakers: each place libxkbcommon and libXcursor look in by default,
+/// laid with a file of the person's (a keymap's rules that compile nothing,
+/// a cursor that is no cursor) as the person's own programs could lay it,
+/// the program started without the session's confinement, which hides the
+/// home; what it says of its keyboard and pointer is what the program
+/// started without them says (decision 0297, point 2: it reads the
+/// system's keymaps and cursors alone). Before the compositor read the
+/// system's places alone, each failed: a keymap the rules of the person's
+/// could not compile ended the program, and a cursor of theirs was said
+/// not drawn.
+#[test]
+fn a_keymap_or_cursor_theme_laid_in_the_person_s_places_changes_nothing() {
+    let reference = keyboard_and_pointer_said(&[]);
+    let laid = tempfile::tempdir().expect("the person's places");
+    let at = |path: &str| laid.path().join(path);
+    for rules in [
+        "config/xkb/rules/evdev",
+        "home/.config/xkb/rules/evdev",
+        "home/.xkb/rules/evdev",
+        "extra/rules/evdev",
+    ] {
+        let file = at(rules);
+        std::fs::create_dir_all(file.parent().expect("its directory")).expect("laid");
+        std::fs::write(&file, "! this is no rule of XKB's\n").expect("laid");
+    }
+    for cursor in [
+        "icons/Adwaita/cursors/default",
+        "home/.icons/Adwaita/cursors/default",
+        "home/.local/share/icons/Adwaita/cursors/default",
+        "data/icons/Adwaita/cursors/default",
+    ] {
+        let file = at(cursor);
+        std::fs::create_dir_all(file.parent().expect("its directory")).expect("laid");
+        std::fs::write(&file, "no cursor").expect("laid");
+    }
+    let empty = at("empty");
+    std::fs::create_dir(&empty).expect("laid");
+    for variables in [
+        &[("XDG_CONFIG_HOME", at("config"))][..],
+        &[("HOME", at("home"))],
+        &[("XKB_CONFIG_EXTRA_PATH", at("extra"))],
+        &[("XKB_CONFIG_ROOT", empty.clone())],
+        &[("XCURSOR_PATH", at("icons"))],
+        &[("XDG_DATA_HOME", at("data"))],
+    ] {
+        let variables: Vec<(&str, &OsStr)> = variables
+            .iter()
+            .map(|(name, path)| (*name, path.as_os_str()))
+            .collect();
+        assert_eq!(
+            keyboard_and_pointer_said(&variables),
+            reference,
+            "{variables:?}"
+        );
+    }
 }
 
 #[test]
@@ -2015,6 +2075,34 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
     }
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
+}
+
+/// Verifies: REQ-SEC-141. Technique: scenario. Oracle: specification.
+///
+/// The person's other process -- this test, of the compositor's user --
+/// reading what it may of the compositor as it serves, against the
+/// kernel's ptrace access modes (`proc(5)`: `/proc/pid/environ` and
+/// `/proc/pid/maps` are governed by a `PTRACE_MODE_READ_FSCREDS` check,
+/// which an undumpable process fails for another process of its user,
+/// trusteddialog's measurement, row 7): the keys typed into the protected
+/// dialog pass through the compositor (decision 0297, point 2), and neither
+/// its environment nor the map of its memory is the person's other
+/// programs' to read.
+#[test]
+fn neither_its_environment_nor_its_memory_s_map_is_the_person_s_other_programs_to_read() {
+    let program = started();
+    let process = format!("/proc/{}", program.child.0.id());
+    let read = |file: &str| {
+        std::fs::read(format!("{process}/{file}"))
+            .map(drop)
+            .map_err(|error| error.kind())
+    };
+    let environ = read("environ");
+    let maps = read("maps");
+    let (succeeded, said, _runtime) = stopped(program);
+    assert!(succeeded, "{said}");
+    assert_eq!(environ, Err(std::io::ErrorKind::PermissionDenied));
+    assert_eq!(maps, Err(std::io::ErrorKind::PermissionDenied));
 }
 
 #[test]

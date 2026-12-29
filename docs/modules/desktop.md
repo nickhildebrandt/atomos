@@ -133,7 +133,26 @@ opens, and **the browser** it opens in, offline.
   both out again once PAM's environment is merged (`UnsetEnvironment=`,
   applied after PAM: measured on systemd 257, the sessionpaths block's
   report). The desktop shell's components are handed the same two places as
-  `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`.
+  `XDG_RUNTIME_DIR` and `DBUS_SESSION_BUS_ADDRESS`. `HOME`, which systemd
+  sets to the person's home for the unit's `User=`, goes with them: the
+  compositor sees every key typed into the protected dialog, and its
+  environment names no place of the person's home, where libxkbcommon,
+  the cursor themes, Mesa and fontconfig would look (decision 0297,
+  point 2; REQ-COMPOSITOR-22). The rest of its environment is written
+  whole, by name: what systemd and the session's PAM stack (`pam_unix`,
+  `pam_systemd`, no `pam_env`, so no file of the person's) tell it,
+  `atomos_program_manifest::COMPOSITOR_TOLD`, and what its unit says,
+  `COMPOSITOR_OWN` -- the unit's writer refuses any other variable of a
+  compositor's unit, and the desktop's QEMU test reads the running
+  compositor's environment and holds it to the two. It compiles its keymaps from `/usr/share/X11/xkb` and reads
+  the pointer's image from `/usr/share/icons` whatever its environment
+  says (REQ-COMPOSITOR-20, REQ-COMPOSITOR-21); it is undumpable from its
+  exec (decision 0365), and its unit writes no dump of its memory
+  (`LimitCORE=0`, REQ-SEC-141): killed by a signal whose action is a
+  core, it leaves none,
+  and what a crash says on its standard error, a panic's line, place and
+  message, is in the journal. The confinement's `ProtectHome=` is not
+  what keeps the person's files out of it.
 - **What of the person's a session's unit is handed, judged by the
   object** (the coordinator's ruling on block shellinimage, 2026-12-25):
   systemd binds a unit's places as root and follows every link on the path

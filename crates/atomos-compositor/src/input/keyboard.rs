@@ -16,7 +16,19 @@
 //! before the key changed it, as a toolkit reads a key; the keys an input
 //! method types back are resolved with the modifiers it says
 //! ([`TypedBack`]).
+//!
+//! The compositor sees every key typed into the protected dialog, so it is
+//! in the prompt's trusted base, and reads the system's keymaps alone
+//! (decision 0297, point 2): every keymap is compiled from XKB's data in
+//! [`SYSTEM_DATA`] and from nothing else ([`context`]). libxkbcommon's own
+//! default looks first in the person's places -- `$XDG_CONFIG_HOME/xkb`,
+//! `~/.config/xkb`, `~/.xkb` -- then in `/etc/xkb`, and in the places and
+//! names its environment gives (`XKB_CONFIG_ROOT`, `XKB_CONFIG_EXTRA_PATH`,
+//! `XKB_DEFAULT_*`), where a file of the person's own programs would change
+//! what each key types, the lock's password field's included (the attacker
+//! review's F7).
 
+use std::path::Path;
 use std::{fmt, io};
 
 use atomos_journal::message::compositor::{
@@ -38,6 +50,29 @@ const EVDEV_OFFSET: u32 = 8;
 
 /// The rules every layout is compiled with: the kernel's key codes.
 const RULES: &str = "evdev";
+
+/// Where XKB's data is: xkeyboard-config's, as the image lays it (Debian's
+/// `xkb-data`), the one place every keymap is compiled from.
+pub const SYSTEM_DATA: &str = "/usr/share/X11/xkb";
+
+/// The context every keymap is compiled in: XKB's data in [`SYSTEM_DATA`]
+/// alone, whatever the environment says -- none of libxkbcommon's default
+/// places (`XKB_CONTEXT_NO_DEFAULT_INCLUDES`: the person's, `/etc/xkb`,
+/// and those `XKB_CONFIG_ROOT` and `XKB_CONFIG_EXTRA_PATH` name) -- and no
+/// name of the environment's for one left empty
+/// (`XKB_CONTEXT_NO_ENVIRONMENT_NAMES`: `XKB_DEFAULT_MODEL` for an empty
+/// model, `XKB_DEFAULT_OPTIONS` for no options, as [`Keyboard::new`] passes
+/// a layout without them). Where the data is not there, no keymap compiles
+/// ([`Error::Compile`]).
+#[must_use]
+pub fn context() -> xkb::Context {
+    let mut context =
+        xkb::Context::new(xkb::CONTEXT_NO_DEFAULT_INCLUDES | xkb::CONTEXT_NO_ENVIRONMENT_NAMES);
+    // Refused where the directory is not there: then the context has no
+    // place at all, and the compile says so.
+    let _appended = context.include_path_append(Path::new(SYSTEM_DATA));
+    context
+}
 
 /// Why no keymap could be made.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -322,7 +357,7 @@ impl Keyboard {
     ///
     /// [`Error::Compile`] when XKB cannot compile the layout.
     pub fn new(layout: &Layout) -> Result<Self, Error> {
-        let context = xkb::Context::new(xkb::CONTEXT_NO_FLAGS);
+        let context = context();
         // The layout's names hold XKB's characters alone (`layout::read`),
         // never a NUL, which the binding would refuse with a panic.
         let options = (!layout.options.is_empty()).then(|| layout.options.clone());
@@ -614,6 +649,57 @@ mod tests {
             layout: name.to_owned(),
             ..Layout::default()
         }
+    }
+
+    /// Verifies: REQ-COMPOSITOR-20. Technique: exhaustive. Oracle: specification.
+    ///
+    /// The one context, its include path as libxkbcommon lists it
+    /// (`xkb_context_include_path_get`): the system's XKB data and no other
+    /// place -- none of the person's, whatever the environment of the test
+    /// names (decision 0297, point 2).
+    #[test]
+    fn every_keymap_is_compiled_from_the_system_s_xkb_data_alone() {
+        let context = super::context();
+        let places: Vec<&std::path::Path> = context.include_paths().collect();
+        assert_eq!(places, [std::path::Path::new(super::SYSTEM_DATA)]);
+        assert_eq!(super::SYSTEM_DATA, "/usr/share/X11/xkb");
+    }
+
+    /// The variable libxkbcommon reads the options of a layout without
+    /// them from, unless its context is told not to.
+    const DEFAULT_OPTIONS: &str = "XKB_DEFAULT_OPTIONS";
+
+    /// Verifies: REQ-COMPOSITOR-20. Technique: fault-injection, in a child
+    /// of the test's own started with [`DEFAULT_OPTIONS`] set to
+    /// `ctrl:swapcaps`. Oracle: xkeyboard-config's `us` layout, whose Caps
+    /// Lock key types `Caps_Lock` -- and `Control_L` under that option.
+    ///
+    /// A layout without options, as [`Keyboard::new`] is given one, takes
+    /// none from the environment (`XKB_CONTEXT_NO_ENVIRONMENT_NAMES`): a
+    /// variable of the person's own programs changes no key.
+    #[test]
+    fn a_layout_without_options_takes_none_from_the_environment() {
+        if std::env::var_os(DEFAULT_OPTIONS).is_some() {
+            let american = Keyboard::new(&layout("us")).expect("us");
+            let caps = american.state.key_get_one_sym(keycode(KEY_CAPSLOCK));
+            assert_eq!(
+                caps.raw(),
+                xkb::keysyms::KEY_Caps_Lock,
+                "Caps Lock types {}",
+                xkb::keysym_get_name(caps)
+            );
+            return;
+        }
+        let said = atomos_testkit::run::test_output(
+            "input::keyboard::tests::a_layout_without_options_takes_none_from_the_environment",
+            DEFAULT_OPTIONS,
+            "ctrl:swapcaps",
+            atomos_testkit::timeout::Timeout::Start,
+        )
+        .expect("the child ran");
+        let output = String::from_utf8_lossy(&said.stdout);
+        assert!(said.status.success(), "{output}");
+        assert!(output.contains("test result: ok. 1 passed"), "{output}");
     }
 
     #[test]

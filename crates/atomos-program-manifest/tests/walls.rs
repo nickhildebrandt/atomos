@@ -13,9 +13,9 @@ use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_ip_address::Prefix;
 use atomos_program_manifest::{
-    AddressFamily, BASELINE, Capability, ClockAccess, Command, Device, Exception, Group,
-    GroupAccess, Helpers, Input, Kind, Mounting, Network, PersonBus, ProgramManifest, Restart,
-    Root, Screen, Session, SystemCalls, User, facts,
+    AddressFamily, BASELINE, COMPOSITOR_OWN, COMPOSITOR_TOLD, Capability, ClockAccess, Command,
+    Device, Exception, Group, GroupAccess, HANDED_BACK, Helpers, Input, Kind, Mounting, Network,
+    PersonBus, ProgramManifest, Restart, Root, Screen, Session, SystemCalls, User, facts,
 };
 
 use common::plain;
@@ -253,6 +253,61 @@ fn session(screen: Screen) -> Session {
         pam: "kiosk".to_owned(),
         console: 2,
         screen,
+    }
+}
+
+/// Verifies: REQ-COMPOSITOR-22, REQ-SEC-141. Technique: partition. Oracle: specification.
+///
+/// What draws on a session's screen: a compositor's environment names no
+/// place of the person's home (decision 0297, point 2), so `HOME`, which
+/// systemd sets for its `User=` (systemd.exec(5), "Environment Variables in
+/// Spawned Processes"), is taken out with the variables PAM sets, and its
+/// memory, which holds every key typed into the dialog, is never dumped
+/// (REQ-SEC-141); a text session keeps its home, and its limit.
+#[test]
+fn a_compositor_s_session_takes_its_home_out_and_is_never_dumped_and_a_text_one_is_not() {
+    let compositor = session(Screen::NodesFromLogind);
+    assert_eq!(
+        compositor.unset(),
+        ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS", "HOME"]
+    );
+    assert!(compositor.undumped());
+    let text = session(Screen::Text);
+    assert_eq!(
+        text.unset(),
+        ["XDG_RUNTIME_DIR", "DBUS_SESSION_BUS_ADDRESS"]
+    );
+    assert!(!text.undumped());
+}
+
+/// Verifies: REQ-COMPOSITOR-22. Technique: exhaustive, over every name of
+/// both lists. Oracle: specification -- decision 0297, point 2: no
+/// variable that names the person's home, their runtime directory or bus,
+/// or a library or module to load.
+///
+/// What a compositor is told by its manager and what its unit may say are
+/// apart, each name once, and none of them is one its unit takes out
+/// (`Session::unset`), the dynamic loader's (`LD_*`), a library's or
+/// module's path (`*_PATH` beside systemd's own `PATH`), or a base
+/// directory of the person's (`XDG_*_HOME` beside its own state's, bound
+/// below its runtime directory); the descriptor handed back is among what
+/// its manager tells it.
+#[test]
+fn what_a_compositor_is_told_is_its_manager_s_and_its_unit_s_and_names_nothing_of_the_person_s() {
+    let unset = session(Screen::NodesFromLogind).unset();
+    let mut seen = std::collections::BTreeSet::new();
+    for name in COMPOSITOR_TOLD.iter().chain(&COMPOSITOR_OWN) {
+        assert!(seen.insert(*name), "{name} twice");
+        assert!(!unset.contains(name), "{name} is taken out");
+        assert!(!name.starts_with("LD_"), "{name}");
+        assert!(*name == "PATH" || !name.ends_with("_PATH"), "{name}");
+        assert!(
+            *name == "XDG_STATE_HOME" || !(name.starts_with("XDG_") && name.ends_with("_HOME")),
+            "{name}"
+        );
+    }
+    for name in HANDED_BACK {
+        assert!(COMPOSITOR_TOLD.contains(&name), "{name}");
     }
 }
 

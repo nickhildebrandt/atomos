@@ -649,7 +649,7 @@ pub(crate) mod card {
         let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
         // An image of `size` pixels made for the cursor's own size: drawn
         // at its pixels at scale 1 ([`crate::cursor::scaled`]).
-        let image = size.map_or(Err(crate::cursor::Error::Missing), |side| {
+        let image = size.map_or(Err(crate::cursor::Error::absent()), |side| {
             let pixels = usize::try_from(side * side).unwrap_or_default();
             Ok(crate::cursor::Theme {
                 images: vec![crate::cursor::Image {

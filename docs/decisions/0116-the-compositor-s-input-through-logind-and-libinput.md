@@ -142,12 +142,23 @@ Three questions had to be answered by atomos's rules, not by habit:
    handed to clients in a sealed memfd. Clients repeat keys themselves:
    `wl_seat` is served at version 9, with GNOME's repeat (a delay of
    500 ms, 33 a second). Version 10, where the compositor repeats, is
-   later work.
+   later work. **Amended 2026-12-29** (block compositorinputs, roadmap
+   M22.228; decision 0297, point 2): every keymap is compiled from the
+   system's XKB data in `/usr/share/X11/xkb` alone -- a context without
+   libxkbcommon's default places (`~/.config/xkb`, `~/.xkb`, `/etc/xkb`,
+   `XKB_CONFIG_ROOT`, `XKB_CONFIG_EXTRA_PATH`) and without the
+   environment's names (`XKB_DEFAULT_*`) --, since the compositor sees
+   every key typed into the protected dialog (REQ-COMPOSITOR-20).
 
 4. **The pointer's image is the Adwaita theme's `default` cursor at 24
    pixels**, found as libXcursor finds it and read by the `xcursor` crate
    (0.3.12, pure Rust), a file of at most 4 MiB. Until a pointer is first
    used none is drawn, as Mutter draws none on a seat without a pointer.
+   **Amended 2026-12-29** (block compositorinputs, roadmap M22.228;
+   decision 0297, point 2): the file is the system's,
+   `/usr/share/icons/Adwaita/cursors/default`, read there alone, no longer
+   found as libXcursor finds it (`XCURSOR_PATH`, `~/.local/share/icons`,
+   `~/.icons` first); the `xcursor` crate parses it (REQ-COMPOSITOR-21).
 
 5. **Window management as Mutter's defaults have it.** A window that maps
    is focused and raised, and told it is activated only then. A press on a

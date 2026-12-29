@@ -73,6 +73,94 @@ pub const SESSION_BUS: Variable = match Variable::new("DBUS_SESSION_BUS_ADDRESS"
     Err(_) => panic!("DBUS_SESSION_BUS_ADDRESS is a variable a unit sets"),
 };
 
+/// What a compositor's unit takes out of its program's environment beside
+/// [`SESSION_UNSET`] ([`Screen::NodesFromLogind`]): `HOME`, which systemd
+/// sets to the account's home for its `User=`. A compositor sees every key
+/// typed into the protected dialog and reads the system's keymaps, cursors
+/// and fonts alone (decision 0297, point 2); every library it loads looks
+/// in the home `HOME` names -- libxkbcommon in `~/.xkb` and
+/// `~/.config/xkb`, the cursor themes in `~/.icons`, Mesa in `~/.drirc`,
+/// fontconfig in `~/.config/fontconfig` --, where the person's own
+/// programs could lay what changes what it reads. So its environment names
+/// no place of the person's home, whatever its confinement hides, and it
+/// is told what it keeps there by a variable of its own (`PersonsOwn`).
+/// Mesa's shader cache, which falls back to the account's home in the
+/// password database where `HOME` is unset, is off in a compositor's
+/// confinement ([`MESA_ENVIRONMENT`]).
+pub const COMPOSITOR_UNSET: [&str; 1] = ["HOME"];
+
+/// What a compositor's process is told by those that start it
+/// ([`Screen::NodesFromLogind`]), by name: with [`COMPOSITOR_OWN`] its
+/// whole environment, and no other variable (decision 0297, point 2;
+/// REQ-COMPOSITOR-22).
+///
+/// - systemd, for every process it starts (systemd.exec(5), "Environment
+///   Variables in Spawned Processes"): `PATH`; the locale it read from
+///   `/etc/locale.conf`, `LANG`; for its `User=`, `USER`, `LOGNAME` and
+///   `SHELL` (and `HOME`, taken out: [`COMPOSITOR_UNSET`]); the run's
+///   `INVOCATION_ID` and `SYSTEMD_EXEC_PID`; `JOURNAL_STREAM` for its
+///   output to the journal; `TERM` for its `TTYPath=`; `RUNTIME_DIRECTORY`;
+///   `NOTIFY_SOCKET` and `WATCHDOG_PID` and `WATCHDOG_USEC`, as it says it
+///   is ready and is watched; the memory pressure it is told of
+///   (`MEMORY_PRESSURE_WATCH`, `MEMORY_PRESSURE_WRITE`); where its unit
+///   keeps a store of descriptors for it, the store's size (`FDSTORE`:
+///   the desktop's, for its lock's record), and, started again, the
+///   descriptor it stored ([`HANDED_BACK`]);
+/// - PAM's session (`pam_systemd`, the one module of the stack that sets
+///   any): the session, its seat and its console (and the person's runtime
+///   directory and bus, taken out: [`SESSION_UNSET`]).
+///
+/// None names a place of the person's home, a library or a module to load.
+pub const COMPOSITOR_TOLD: [&str; 22] = [
+    "PATH",
+    "LANG",
+    "USER",
+    "LOGNAME",
+    "SHELL",
+    "INVOCATION_ID",
+    "SYSTEMD_EXEC_PID",
+    "JOURNAL_STREAM",
+    "TERM",
+    "RUNTIME_DIRECTORY",
+    "NOTIFY_SOCKET",
+    "WATCHDOG_PID",
+    "WATCHDOG_USEC",
+    "MEMORY_PRESSURE_WATCH",
+    "MEMORY_PRESSURE_WRITE",
+    "FDSTORE",
+    HANDED_BACK[0],
+    HANDED_BACK[1],
+    HANDED_BACK[2],
+    "XDG_SESSION_ID",
+    "XDG_SEAT",
+    "XDG_VTNR",
+];
+
+/// What systemd tells a compositor started again of the descriptor it
+/// stored, its lock's record (decision 0365): none at its first start.
+pub const HANDED_BACK: [&str; 3] = ["LISTEN_FDS", "LISTEN_PID", "LISTEN_FDNAMES"];
+
+/// What a compositor's unit may say itself ([`Screen::NodesFromLogind`]),
+/// by name, in its own lines (`Environment=`) or the file of its drawing
+/// unit's (`EnvironmentFile=`) -- with [`COMPOSITOR_TOLD`] its whole
+/// environment (decision 0297, point 2; REQ-COMPOSITOR-22): the session's
+/// class, type and desktop, which logind reads; glibc's threshold for
+/// serving an allocation by mmap(2) (the desktop's, desktop-quality ST-5);
+/// where its own state is bound (`XDG_STATE_HOME`, below its runtime
+/// directory: [`PersonsOwn`]); and how Mesa draws ([`MESA_ENVIRONMENT`],
+/// [`SOFTWARE_RASTERISER`]), with GTK's renderer beside it in the drawing
+/// unit's file. The unit's writer refuses any other (`sayable`).
+pub const COMPOSITOR_OWN: [&str; 8] = [
+    SESSION_CLASS.word(),
+    SESSION_TYPE.word(),
+    SESSION_DESKTOP.word(),
+    GLIBC_TUNABLES.word(),
+    "XDG_STATE_HOME",
+    MESA_ENVIRONMENT[0].0.word(),
+    SOFTWARE_RASTERISER.0.word(),
+    "GSK_RENDERER",
+];
+
 /// What draws on a session's screen.
 ///
 /// logind opens the seat's devices for the session -- a graphics card's
@@ -212,6 +300,34 @@ pub const MESA_ENVIRONMENT: [(Variable, &str); 1] = [(
 )];
 
 impl Session {
+    /// The variables its unit takes out of its program's environment once
+    /// PAM has set its own (`UnsetEnvironment=`): [`SESSION_UNSET`], and
+    /// for a compositor [`COMPOSITOR_UNSET`] besides.
+    #[must_use]
+    pub fn unset(&self) -> Vec<&'static str> {
+        let mut names = SESSION_UNSET.map(Variable::word).to_vec();
+        match self.screen {
+            Screen::NodesFromLogind => names.extend(COMPOSITOR_UNSET),
+            Screen::Text => {}
+        }
+        names
+    }
+
+    /// Whether no dump of its program's memory is written when it crashes
+    /// (`LimitCORE=0`), from its exec on: a compositor's
+    /// ([`Screen::NodesFromLogind`]), whose memory holds every key typed
+    /// into the protected dialog (decision 0297, point 2), as every service
+    /// whose memory holds a secret runs (REQ-SEC-141). It makes itself
+    /// undumpable as well, before it reads any input (decision 0365); a
+    /// text session's program holds no such keys.
+    #[must_use]
+    pub const fn undumped(&self) -> bool {
+        match self.screen {
+            Screen::NodesFromLogind => true,
+            Screen::Text => false,
+        }
+    }
+
     /// What its confinement holds of the machine, as its unit says it: its
     /// devices, and, for a compositor, how Mesa draws in it
     /// ([`MESA_ENVIRONMENT`]).

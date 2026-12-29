@@ -552,3 +552,41 @@ numbered question 5 below as its "Q4" and question 6 as its "Q5".)
   builds it (M22.16) keeps it out of `capture::elements` and tests that it
   is. The windows' return after suspension reads the same list (a window
   of a trusted role is drawn anew).
+
+- **2026-12-29, compositorinputs (M22.228): point 2's "non-dumpable and
+  reads only system keymaps, cursors and fonts".**
+  - Non-dumpable: the compositor is undumpable from its exec (its program
+    laid executable alone, decision 0365) and makes itself so before it
+    reads any input; every compositor's unit writes `LimitCORE=0`
+    (REQ-SEC-141). The person's other processes read neither its
+    environment nor the map of its memory (`proc(5)`'s
+    `PTRACE_MODE_READ_FSCREDS`), tested on the program. On a desktop
+    machine, root's `SIGABRT` (a sent `SIGSEGV` Rust's standard library
+    catches once) leaves no core of it where the kernel is told
+    to start a helper for every dump, and a panic under its unit leaves
+    its line, place and message in the journal (the desktop's QEMU test;
+    the panic a stand-in's, as the compositor panics at no input and §6
+    lets no test's switch make it).
+  - Keymaps: every keymap is compiled from `/usr/share/X11/xkb` alone,
+    without libxkbcommon's default places and the environment's names
+    (REQ-COMPOSITOR-20); cursors: the pointer's image from
+    `/usr/share/icons/Adwaita/cursors/default` alone (REQ-COMPOSITOR-21);
+    the environment: written whole, by name -- what systemd and the PAM
+    session tell a compositor (`COMPOSITOR_TOLD`) and what its unit says
+    (`COMPOSITOR_OWN`), the unit's writer refusing any other, the running
+    compositor's held to both on a desktop machine --, `HOME` taken out
+    with the variables PAM sets, so that it names no place of the person's
+    home (REQ-COMPOSITOR-22). Each was a breaker on the tree before: a keymap's
+    rules laid in `~/.config/xkb`, `~/.xkb`, `XKB_CONFIG_EXTRA_PATH` or an
+    empty `XKB_CONFIG_ROOT` ended the compositor at its start, and a
+    cursor laid in `XCURSOR_PATH` or `XDG_DATA_HOME` was read in place of
+    the system's.
+  - Fonts: the compositor draws no text (dialogbriefs' correction 5); the
+    font index on the image is 01-compositordrawing's.
+  - Not settled here: the person's keyboard layout as a setting
+    (04-personkeyboard, `keyboard.layouts`, values from the project's
+    `keyboards`), and the cursor-shape protocol the coordinator added to
+    M22.228 on 2026-12-24, with tablet-v2's bindings for
+    `get_tablet_tool_v2`: 02-iconpackimage's, whose pack holds the
+    pointer's cursors of every shape (the coordinator's ruling of
+    2026-12-29 10:50).

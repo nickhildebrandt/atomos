@@ -418,7 +418,10 @@ atomos-peer = { workspace = true }
 atomos-pppoe = { workspace = true }
 # Where AppArmor's parser lies and the profiles and the kernel's policy are,
 # as the unit writer, the claims and the test daemon say them: the QEMU
-# tests of enforced profiles and of k3s's containerd read them there.
+# tests of enforced profiles and of k3s's containerd read them there; and
+# what a compositor's process is told, by name, which a booted desktop's
+# compositor's environment is held to (decision 0297 point 2,
+# REQ-COMPOSITOR-22).
 atomos-program-manifest = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
