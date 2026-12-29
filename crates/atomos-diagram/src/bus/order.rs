@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The order of a site's buses, top to bottom: its provider lines first, in
 //! their caller's order, for their lines rise to the Internet above; then
 //! its own networks in the order that costs the drawing least.
