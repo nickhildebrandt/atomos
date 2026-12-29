@@ -269,6 +269,7 @@ entered by the block that adds it.
 | [0378](../decisions/0378-a-workload-keeps-durable-state-only-in-a-platform-service-or-an-acknowledged-volume.md) | amended 2026-12-26 | in force | none: no requirement of the CLUSTER, CONFIG or STORAGE pages names it yet |
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
+| [0365](../decisions/0365-the-lock-s-record-is-reached-by-its-compositor-alone.md) | amended 2026-12-28 | in force | REQ-LOGIN-170 |
 
 ## Settled questions
 
@@ -2370,7 +2371,7 @@ entered by the block that adds it.
 | M22.133 | - | in force | R22.40 |
 | M22.170 | - | in force | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
 | M22.176 | - | in force | none: the forecast service's per-person cache |
-| M22.109 | amended 2026-12-23 | in force | REQ-LOGIN-38, REQ-LOGIN-49, REQ-LOGIN-73, REQ-LOGIN-74, R22.36, R22.48 |
+| M22.109 | amended 2026-12-28 | in force | REQ-LOGIN-38, REQ-LOGIN-49, REQ-LOGIN-73, REQ-LOGIN-74, REQ-LOGIN-170, R22.36, R22.48 |
 | M22.167 | amended 2026-12-22 | in force | R6.1, R22.17, R22.18 |
 | M22.178 | amended 2026-12-23 | in force | REQ-TEST-425, R22.22 |
 | M22.179 | - | in force | R3.1 |

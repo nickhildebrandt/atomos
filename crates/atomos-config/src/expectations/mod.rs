@@ -77,6 +77,7 @@ use crate::schema::Config;
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::firewall::Port;
 
+pub use bus::SESSION_CONTROL_POLICY;
 pub use desktop::SCREEN_COMMAND_LINE;
 pub use engines::{ENGINE_UNIT, engines};
 pub use firewall::BACKEND_AFTER_RULESET;

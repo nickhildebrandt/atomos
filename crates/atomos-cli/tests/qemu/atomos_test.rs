@@ -72,6 +72,10 @@ const BITTEN: &[&str] = &[
     "reflect:one_way/dmz/private",
     "reflect:ssdp/dmz/private",
     "reflect:rate/dmz",
+    // No account takes a session's control but from inside it (decision
+    // 0365, amended 2026-12-28), broken by the bus's file of it moved away
+    // and the bus's configuration read again, where logind hears the call.
+    "bus:session_control",
 ];
 
 /// The gateway's clock served over NTS on each network it runs (R18-25 c),

@@ -946,7 +946,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
         "it installs packages: the kernel, the stub, the microcode",
     ),
     ("manuals", "it installs the manual's reader"),
-    ("bus", "it installs the system bus"),
     (
         "nss",
         "it installs systemd's module of the name service switch",

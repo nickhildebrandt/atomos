@@ -5,7 +5,11 @@ coordinator's ruling on lane lockrecord's independent review: it lands as
 the strict improvement it is, and the seat at a restart, which it leaves
 open, is the brief 02-seatrestart's (the brief lockrecord, from the
 security review of greetermode at foldw, 2026-12-24: roadmap M22.109's
-"Open", which stays open for that) ·
+"Open", which stays open for that); amended 2026-12-28 ("The seat at a
+restart", below: the race shown on a machine and closed by the system
+bus's policy -- the coordinator's ruling of that day on lane
+seatrestart's measurement, which amends the ruling of 2026-12-25 that
+named atomos's broker) ·
 **Amends:** the security review's S3 as greetermode built it
 (`atomos_compositor::lock_record`, roadmap M22.17 and M22.109 as amended
 2026-12-23) · **Paragraphs:** §3, §12 ·
@@ -130,7 +134,8 @@ may manage units before it looks at the unit's state (tried on the
 machine on the running unit, each refused as `Access denied`): a new run,
 which begins with no record, is not hers to begin.
 
-**Not closed by this decision -- the seat at a restart.** logind lets any
+**Not closed by this decision -- the seat at a restart** (shown and closed
+by the amendment of 2026-12-28, "The seat at a restart" below). logind lets any
 process of the session's owner take control of a session nobody controls
 (`TakeControl` without force: the caller's user, and no controller). At a
 restart the session is a new one, and the compositor reaches
@@ -157,8 +162,114 @@ the person brings. The coordinator's ruling (2026-12-25): the brief
 `TakeControl` behind atomos's broker; until it lands, roadmap M22.109
 stays open.
 
+## The seat at a restart (amended 2026-12-28)
+
+Lane seatrestart showed the race on a desktop machine and closed it. The
+coordinator ruled on its measurement the same day, and that ruling amends
+the ruling of 2026-12-25, which named atomos's broker.
+
+**Shown.** A program of `ada`'s, run over her login, listens on the system
+bus for logind's `SessionNew`, kills her compositor, and asks logind for
+the new session's control the moment it is announced. logind gave it the
+control 0.37 to 0.5 s after the kill, then the card's device (`TakeDevice
+226:0`). The successor was refused with `EBUSY` and ended. Two runs showed
+this, with logs kept by the lane; no `SIGSTOP` was needed.
+
+**Where the compositor runs.** It runs in its session's scope,
+`/user.slice/user-<uid>.slice/session-c<N>.scope`, not in
+`atomos-desktop.service`'s group: pam_systemd moves the process that opens
+the session there. This was read from the run's journal, and it is
+`atomos_peer::session`'s measurement 0042. A check by the unit's control
+group, as the 2026-12-25 ruling worded it, would refuse the compositor
+itself. The scope is root's and not delegated, so no other process of the
+person's can enter it.
+
+**Closed by the system bus's policy.** The `bus` module writes
+`/etc/dbus-1/system.d/atomos-session-control.conf`
+([docs/modules/bus.md](../modules/bus.md)), read after logind's own file.
+It lets `TakeControl` reach logind on the object
+`/org/freedesktop/login1/session/self` alone. logind takes that object to
+be the caller's own session, found from the caller's control group, so a
+process takes control of the session it is in and of no other. `auto` is
+not let through: to a caller in no session it is the person's graphical
+session.
+
+This needs no account for the compositor, and no wait for the broker.
+`dbus-daemon` reads the file today; atomos's broker compiles the same file
+(decision 0228, "The policy", with `send_path`) once 07-busimages1 puts it on
+the system bus.
+
+The compositor asks for its session as `self` (`GetSession("self")` for its
+path, and `TakeControl` on `self`; `atomos_peer::session::OWN_SESSION`).
+The session that `XDG_SESSION_ID` names is no longer read, since no other
+session is one it could control. It is the one program atomos ships that
+takes a session's control: the greeter's and the kiosk's sessions are each
+served by it. Setup has no session and no compositor (it is the console's
+installer, `atomos-setup`, and names no `login1`), and the consoles' holder
+takes no control either.
+
+Measured on the machine under the policy:
+
+- The program of `ada`'s is refused `AccessDenied` by the bus.
+- A program in the compositor's place, in the session's scope, is refused
+  by its session's path.
+- The same program is given the control and the card when it asks by
+  `self`.
+
+**What else of the control a program of the person's reaches.** Nothing.
+logind answers its session controller alone for every other method of the
+control (`logind-session-dbus.c`: `ReleaseControl`, `TakeDevice`,
+`ReleaseDevice`, `PauseDeviceComplete`, `SetType`, `SetDisplay`,
+`SetTTY`). The QEMU test asks each of `ReleaseControl`, `SetType` and
+`TakeDevice` as `ada`, on the session her compositor holds, and asserts
+logind's `NotInControl`, with the compositor serving on.
+
+**What it rests on.** `self` is a session's own only while that
+session's scope holds nothing the person's other processes can steer: today
+the compositor, which forks nothing (no `Command` and no `spawn` in
+`atomos-compositor`'s program, and its unit no `ExecStartPre=` or
+`ExecStartPost=`), and its `(sd-pam)`, which systemd's change of
+credentials leaves undumpable (`fs.suid_dumpable` 0, §2 above). A helper
+the compositor forks one day -- Xwayland among them -- is born in the
+scope, and must be undumpable as the compositor is, or the block that
+brings it says how its control is kept.
+
+It rests, second, on no process of the person's opening a session of its
+own on the seat, in whose scope `self` would name a seat's session. Today
+that holds three ways: no file of an image raises a privilege (decision
+0325: no `su`, no set-user-ID program at all), so the person reaches
+`pam_systemd` through no PAM stack of their own choosing; logind's
+`CreateSession` is root's alone; and an SSH session has no seat, as sshd
+accepts no environment from its client (the `ssh` module writes its whole
+`sshd_config` with no `AcceptEnv`, and `PermitUserEnvironment no`), so no
+`XDG_SEAT` or `XDG_VTNR` reaches `pam_systemd` from there. What notices a
+break: the build's audit refuses an image with a file that raises a
+privilege (`atomos-engine`'s
+`a_file_that_raises_a_privilege_is_refused_whatever_raises_it`), and the
+QEMU desktop test asserts that `ada`'s SSH session, from which every
+program of hers there runs, is on no seat
+(`desktop_lock_record::nothing_of_the_control_is_another_program_s_of_hers`).
+A block that brings back a set-user-ID PAM program, or lets an SSH session
+name a seat, reopens the race and has to say how the seat is kept.
+
+**What waits.** The successor need not wait for a held control to end (the
+brief's step 3). At a restart the session is a new one, and its scope holds
+only the successor, so no other holder can exist. logind also says nothing
+when a control ends: its session has no controller property.
+
 ## Consequences
 
+- The `bus` module writes `/etc/dbus-1/system.d/atomos-session-control.conf`
+  on every image (`atomos_peer::session::control_policy`), and the
+  compositor asks for its session and its control as `self`
+  (`atomos_peer::session::OWN_SESSION`); `XDG_SESSION_ID` is not read
+  (amended 2026-12-28).
+- Every image claims `bus:session_control`: an account's `TakeControl` on
+  another session's object is refused `AccessDenied` by the bus, broken by
+  the file moved out of the bus's directory and its configuration read
+  again (the coordinator's ruling on review 1, 2026-12-29), so that a
+  machine whose image lost the file, or reads it before logind's, fails
+  `atomos test` wherever it runs.
 - `atomos-programs` declares `undumpable`; the engine lays each program
   with its mode; the compositor is the one program declared so.
 - A compositor started from a readable copy is a test's, never an

@@ -11,15 +11,25 @@
 //! And the one way a module proves a policy file of the system bus it
 //! writes ([`compiled_policy`]): by the bus's own compiler, where its plan
 //! is made, so that `atomos validate` refuses what the build would.
+//!
+//! And what the bus lets reach logind's control of a session
+//! ([`SESSION_CONTROL_POLICY`], `atomos_peer::session::control_policy`;
+//! decision 0365's amendment of 2026-12-28):
+//! `TakeControl` on the caller's own session alone, so that no program of a
+//! session's person takes the seat of a session its compositor is started
+//! again in.
 
 use atomos_bus_policy::{Accounts, Compiled, Policy, Scope, compile_text};
+use atomos_config::expectations::SESSION_CONTROL_POLICY;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Legacy, Module, ModuleId};
 use atomos_modulekit::step::Step;
+use atomos_peer::session;
 
 use crate::apt::{self, Request};
+use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("bus");
@@ -77,7 +87,7 @@ impl Module for Bus {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[apt::ID]
+        &[systemfile::ID, apt::ID]
     }
 
     fn legacy(&self) -> Option<&dyn Legacy> {
@@ -87,6 +97,9 @@ impl Module for Bus {
 
 impl Legacy for Bus {
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
+        // The policy the step writes, compiled by the bus's own compiler,
+        // so that the plan fails where the build would.
+        compiled_policy(ID, SESSION_CONTROL_POLICY, &session::control_policy())?;
         // Not a field (§11b): a machine without the bus its services talk
         // over is not one this project builds.
         Ok(vec![apt::installing(
@@ -96,6 +109,16 @@ impl Legacy for Bus {
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        apt::install(build, &Request::of([PACKAGE])?)
+        apt::install(build, &Request::of([PACKAGE])?)?;
+        systemfile::install_value(
+            build.image,
+            &SystemFile {
+                path: SESSION_CONTROL_POLICY.to_owned(),
+                contents: session::control_policy(),
+                because: "a session's control is taken by a process in that session alone \
+                          (decision 0365)"
+                    .to_owned(),
+            },
+        )
     }
 }

@@ -208,6 +208,8 @@ the system bus:
   <deny send_destination="org.freedesktop.locale1" send_interface="org.freedesktop.locale1" send_member="SetLocale"/> <!-- /usr/share/dbus-1/system.d/systemd-localed-read-only.conf, line 19 -->
   <deny send_destination="org.freedesktop.locale1" send_interface="org.freedesktop.locale1" send_member="SetVConsoleKeyboard"/> <!-- /usr/share/dbus-1/system.d/systemd-localed-read-only.conf, line 20 -->
   <deny send_destination="org.freedesktop.locale1" send_interface="org.freedesktop.locale1" send_member="SetX11Keyboard"/> <!-- /usr/share/dbus-1/system.d/systemd-localed-read-only.conf, line 21 -->
+  <deny send_destination="org.freedesktop.login1" send_interface="org.freedesktop.login1.Session" send_member="TakeControl"/> <!-- /etc/dbus-1/system.d/atomos-session-control.conf, line 5 -->
+  <allow send_destination="org.freedesktop.login1" send_interface="org.freedesktop.login1.Session" send_member="TakeControl" send_path="/org/freedesktop/login1/session/self"/> <!-- /etc/dbus-1/system.d/atomos-session-control.conf, line 6 -->
 </policy>
 <policy user="0">
   <allow send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.systemd1.Activator"/> <!-- the bus's defaults -->
