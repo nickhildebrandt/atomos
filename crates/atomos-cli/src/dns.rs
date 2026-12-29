@@ -32,7 +32,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use anyhow::{Context as _, Error};
 use atomos_config::error::Location;
 use atomos_config::schema::Config;
-use atomos_config::schema::networks::Role;
+use atomos_config::schema::networks::Served;
 use atomos_config::threats::{Allowed, Passed, Protection, Rule};
 use atomos_feeds::asked::{self, Answer, Code, Kind};
 use atomos_feeds::feed::{Feed, Format};
@@ -733,24 +733,24 @@ fn scoped(allowed: &Allowed, written: &str) -> String {
     )
 }
 
-/// The networks `config` serves, whose clients an allowance can be scoped
-/// to.
+/// The networks `config` serves the DNS of, whose clients an allowance can
+/// be scoped to (roadmap M3.172).
 fn served(config: &Config) -> Vec<String> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(Served::Dns))
         .map(|network| network.name.value.clone())
         .collect()
 }
 
-/// The machine's address on each network it serves, where its resolver
-/// answers.
+/// The machine's address on each network it serves the DNS of, where its
+/// resolver answers.
 fn served_addresses(config: &Config) -> Vec<Ipv4Addr> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(Served::Dns))
         .filter_map(|network| network.address.value.fixed())
         .map(atomos_config::schema::networks::Fixed::host)
         .collect()

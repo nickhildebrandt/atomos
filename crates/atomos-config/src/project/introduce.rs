@@ -18,7 +18,7 @@ use std::collections::BTreeMap;
 use super::{Entry, Instances};
 use crate::error::{Error, Location};
 use crate::schema::firewall::Protocol;
-use crate::schema::networks::Role;
+use crate::schema::networks::{Network, Role, Served};
 use crate::schema::{Config, at};
 
 /// A machine of the project on a network this machine runs, as its resolver
@@ -42,6 +42,11 @@ pub struct Neighbour {
     /// it where the network keeps its clients apart (Q-492). Sorted, each
     /// once.
     pub openings: Vec<Reached>,
+    /// Whether a service of its own speaks DNS to the network (`speaks:
+    /// [dns]`, reachable from it): a resolver of the project's, which the
+    /// network's DHCP tells its clients where atomos's own does not serve
+    /// it (roadmap M3.172).
+    pub resolves: bool,
 }
 
 /// One port a machine of the project answers on from a network another
@@ -109,9 +114,14 @@ impl Trust {
 /// resolver answers its name there.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NamedBy {
-    /// Its address on the network, without its prefix length: the resolver
-    /// the network's clients are told to ask.
-    pub resolver: String,
+    /// Its address on the network, without its prefix length: the one its
+    /// clients reach it at, which the observer of isolation tells apart.
+    pub address: String,
+    /// The same address, where its resolver serves the network
+    /// ([`crate::schema::networks::Served::Dns`]): the resolver the
+    /// network's clients are told to ask. None where it serves no DNS there
+    /// (roadmap M3.172), and nobody of the project answers names there.
+    pub resolver: Option<String>,
     /// Where it is entered in the project file: what the claim is derived
     /// from.
     pub entered: Location,
@@ -179,19 +189,25 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
     for (index, (runs, _, provider)) in machines.iter().enumerate() {
         // Each network it runs, at the address its resolver answers there:
         // every one has a fixed address by now, as each machine alone was
-        // admitted only so (`providers_have_a_fixed_address`).
-        for (attached, network, resolver) in
-            provider
-                .networks
-                .iter()
-                .enumerate()
-                .filter_map(|(attached, network)| {
-                    (network.role.value == Role::Provider)
-                        .then(|| provider.served_address(network))
-                        .flatten()
-                        .map(|resolver| (attached, network, resolver))
-                })
-        {
+        // admitted only so (`providers_have_a_fixed_address`). Those that
+        // serve the most come first, so that a machine on several of them
+        // is told the resolver and the clock of one that serves them,
+        // whichever order they are written in (roadmap M3.172).
+        let mut provided: Vec<(usize, &Network, String)> = provider
+            .networks
+            .iter()
+            .enumerate()
+            .filter_map(|(attached, network)| {
+                (network.role.value == Role::Provider)
+                    .then(|| provider.served_address(network))
+                    .flatten()
+                    .map(|resolver| (attached, network, resolver))
+            })
+            .collect();
+        provided.sort_by_key(|(_, network, _)| {
+            (!network.serves(Served::Dns), !network.serves(Served::Ntp))
+        });
+        for (attached, network, resolver) in provided {
             let on = network.name.value.as_str();
             // Every other machine on it, and whether it is a single one --
             // which the router answers by name; a class's devices it
@@ -225,6 +241,7 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                 .map(str::to_owned);
             let clock = crate::schema::time::certified_names(provider)
                 .and(crate::schema::time::reached(provider))
+                .filter(|_| network.serves(Served::Ntp))
                 .and_then(|_| crate::schema::time::served_name(provider, network));
             let pair_of = |entry: &Entry| {
                 entry
@@ -247,7 +264,8 @@ pub(super) fn introduce(machines: &mut [(&Entry, String, Config)]) -> Result<(),
                         *other,
                         *there,
                         NamedBy {
-                            resolver: resolver.clone(),
+                            address: resolver.clone(),
+                            resolver: network.serves(Served::Dns).then(|| resolver.clone()),
                             entered: at(&runs.name),
                             also: Vec::new(),
                             hardware: hardware.clone(),
@@ -388,7 +406,7 @@ fn provider_s_address(machines: &[(&Entry, String, Config)], network: &str) -> O
             .networks
             .iter()
             .find(|own| own.name.value == network && own.role.value == Role::Provider)
-            .and_then(crate::schema::networks::Network::own_address)
+            .and_then(Network::own_address)
     })
 }
 
@@ -411,11 +429,7 @@ fn routed_out(machines: &[(&Entry, String, Config)], network: &str) -> bool {
 
 /// A way out written on another network than the one the project knows,
 /// or beside a network the internet is behind, which is the machine's own.
-fn said_twice(
-    path: &str,
-    written: &crate::schema::networks::Network,
-    known: &crate::schema::networks::Network,
-) -> Error {
+fn said_twice(path: &str, written: &Network, known: &Network) -> Error {
     crate::error::Invalid {
         path: path.to_owned(),
         location: written.way_out.unwrap_or_else(|| at(&written.name)),
@@ -494,6 +508,7 @@ fn neighbour(entry: &Entry, machine: &Config, network: &str) -> Option<(usize, N
             // Told once every machine's openings are derived
             // ([`told_what_they_open`]).
             openings: Vec::new(),
+            resolves: machine.answers_on(Served::Dns.word(), network),
         },
     ))
 }

@@ -207,7 +207,9 @@ pub(crate) const PACKAGES: &[&str] = &["kea-dhcp4-server"];
 pub(crate) const UNIT: &str = "kea-dhcp4-server.service";
 
 /// Hand addresses out on `networks`, the served networks with a pool, in the
-/// order the configuration names them.
+/// order the configuration names them; the leases of `named`, those of them
+/// whose names atomos's resolver answers (decision 0076; roadmap M3.172),
+/// told to it by name.
 ///
 /// # Errors
 ///
@@ -216,6 +218,7 @@ pub(crate) const UNIT: &str = "kea-dhcp4-server.service";
 pub fn hand_out(
     build: &mut Build<'_>,
     networks: &[String],
+    named: &[String],
     failovers: &[Failover],
 ) -> Result<(), Error> {
     if let Some(network) = networks.iter().find(|network| !interface_name(network)) {
@@ -268,9 +271,14 @@ pub fn hand_out(
             )?;
         }
     }
+    // What names the leases, where a resolver of atomos's answers them:
+    // they leave with it (roadmap M3.172).
+    if named.is_empty() {
+        return Ok(());
+    }
     build
         .image
-        .write(PROGRAM, program(networks).as_bytes(), 0o755)
+        .write(PROGRAM, program(named).as_bytes(), 0o755)
         .map_err(|error| Error::tree(ID, format!("writing {PROGRAM}"), error))?;
     systemd::install(build.image, ID, &naming())
 }
@@ -674,18 +682,29 @@ pub struct Pooled {
     /// The logical name, which is also its interface's.
     pub network: String,
     /// This machine's address on it, without its prefix length: what a
-    /// client is told its router, its resolver and its clock are.
+    /// client is told its router is.
     pub address: String,
+    /// The resolvers a client is told to ask, each once: this machine's
+    /// address where atomos's resolver serves the network, the addresses
+    /// of the project's own resolvers there where it does not (roadmap
+    /// M3.172), and none where neither -- the network's DNS then the
+    /// person's own business.
+    pub resolvers: Vec<String>,
+    /// Whether a client is told this machine's address as its clock: where
+    /// atomos's time service serves the network.
+    pub clock: bool,
     /// The network itself, `192.168.10.0/24`.
     pub subnet: String,
     /// The first and last address handed out.
     pub pool: (String, String),
-    /// The domain names on this network live under: its own subdomain, the
-    /// one it declares or its name (decision 0076). Told to its clients, and
-    /// what a lease's name is qualified with -- always, so that no client
-    /// names a name at the top of the tree, or one directly under the
-    /// instance's domain, where it could be a public one.
-    pub domain: String,
+    /// The domain names on this network live under, where atomos's
+    /// resolver answers them: its own subdomain, the one it declares or its
+    /// name (decision 0076). Told to its clients, and what a lease's name is
+    /// qualified with -- always, so that no client names a name at the top
+    /// of the tree, or one directly under the instance's domain, where it
+    /// could be a public one. None where atomos serves no DNS there: no
+    /// lease is named, and its clients are told no domain.
+    pub domain: Option<String>,
     /// The project's other machines that take their address here by DHCP
     /// (round 15): the name each one's lease asks for, which is its alone.
     pub members: Vec<Member>,
@@ -721,6 +740,8 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
     let Pooled {
         network,
         address,
+        resolvers,
+        clock,
         subnet,
         pool: (first, last),
         domain,
@@ -744,26 +765,35 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
     // every build, which a lease is kept against.
     let id = u32::from_be_bytes(octets);
     let base = octets.map(|octet| octet.to_string()).join(".");
-    let options = [
-        format!("{{ \"name\": \"routers\", \"data\": \"{address}\" }}"),
-        format!("{{ \"name\": \"domain-name-servers\", \"data\": \"{address}\" }}"),
-        // Where there is DHCP there is time, and nothing in the
-        // configuration asked for it.
-        format!("{{ \"name\": \"ntp-servers\", \"data\": \"{address}\" }}"),
-        format!("{{ \"name\": \"domain-name\", \"data\": \"{domain}\" }}"),
-    ];
+    // The router: this machine. The resolver, the clock and the domain a
+    // name here is under where atomos serves them there (roadmap M3.172):
+    // what is left out is not told.
+    let option =
+        |name: &str, data: &str| format!("{{ \"name\": \"{name}\", \"data\": \"{data}\" }}");
+    let mut options = vec![option("routers", address)];
+    if !resolvers.is_empty() {
+        options.push(option("domain-name-servers", &resolvers.join(", ")));
+    }
+    if *clock {
+        options.push(option("ntp-servers", address));
+    }
+    options.extend(domain.iter().map(|domain| option("domain-name", domain)));
+    // And what a lease's name is qualified with.
+    let suffix = domain
+        .as_ref()
+        .map_or_default(|domain| format!(",\n\x20   \"ddns-qualifying-suffix\": \"{domain}\""));
     let out = format!(
         "{{\n\
          \x20   # Kea's number for {network}: its first address, as 32 bits.\n\
          \x20   \"id\": {id},\n\
          \x20   \"subnet\": \"{subnet}\",\n\
          \x20   \"pools\": [ {{ \"pool\": \"{first} - {last}\" }} ],\n\
-         \x20   # The router, the resolver and the clock: this machine; and the domain\n\
-         \x20   # a name here is under, which a lease's name is qualified with.\n\
+         \x20   # The router: this machine; the resolver, the clock and the domain a\n\
+         \x20   # name here is under, which a lease's name is qualified with, where\n\
+         \x20   # they are served here.\n\
          \x20   \"option-data\": [\n\
          \x20       {}\n\
-         \x20   ],\n\
-         \x20   \"ddns-qualifying-suffix\": \"{domain}\"\n\
+         \x20   ]{suffix}\n\
          }}\n",
         options.join(",\n        ")
     );
@@ -775,6 +805,9 @@ pub fn pool(build: &mut Build<'_>, pooled: &Pooled) -> Result<(), Error> {
             because: format!("networks.{network}.dhcp, which this machine hands out"),
         },
     )?;
+    let Some(domain) = domain else {
+        return Ok(());
+    };
     systemfile::install(
         build.image,
         &SystemFile {
