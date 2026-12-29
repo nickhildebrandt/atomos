@@ -40,7 +40,7 @@ use atomos_syscall_process::supervision::Stop;
 use atomos_task_grammar::verdict::Share;
 use serde::{Deserialize, Serialize};
 
-use super::{Judging, Verdict, honoured, judged, today};
+use super::{Judging, Verdict, honoured, judged};
 use crate::task::{self, Misread};
 
 /// The extension of the file a job's verdict is written to, beside its
@@ -220,7 +220,7 @@ pub fn judging(asked: &Asked, output: &Output) -> Result<Judged, Unjudged> {
         log: &log,
         run: &asked.run,
         root: &asked.root,
-        today: today(),
+        today: crate::clock::today(),
         // A repetition ends on a signal this program noted, never on a
         // flag: nothing sets one here.
         stop: Arc::new(Stop::new()),
@@ -558,7 +558,7 @@ echo 'test closes ... ok'
             git(root, &["checkout", "-q", "-"]);
             elsewhere
         };
-        let today = crate::verdict::today();
+        let today = crate::clock::today();
         let row = format!(
             "atomos-files/test/window/closes\t{}\tkind: flaky\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: {proof} a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
             atomos_conformance::quarantine::signature(

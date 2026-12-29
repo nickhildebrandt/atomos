@@ -4,9 +4,9 @@
 //! them, a breaker each must find, and for each a passer beside it -- the
 //! same tree kept -- each must pass. A breaker says what its finding says,
 //! in part; a passer says nothing. The day of every case is [`TODAY`],
-//! 2026-12-22; its horizon, 92 days ahead, 2027-03-24. Those of the rules
-//! over the rows stand in [`super::row_cases`], on the same day and on
-//! trees written here in part.
+//! 2026-12-22, the day its trees were written; its horizon, three calendar
+//! months after it, 2027-03-22. Those of the rules over the rows stand in
+//! [`super::row_cases`], on the same day and on trees written here in part.
 
 use crate::Pair;
 
