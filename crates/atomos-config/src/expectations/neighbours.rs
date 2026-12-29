@@ -15,7 +15,7 @@
 
 use super::{Breaker, Check, Expectation, Level, NameFrom, Origin, dropped_on_the_way_out};
 use crate::schema::Config;
-use crate::schema::networks::Role;
+use crate::schema::networks::Served;
 
 /// What a network this machine runs answers of the project's other machines:
 /// each one's name as its address, each one's own name asked of itself, and
@@ -36,11 +36,12 @@ fn apart(config: &Config) -> Vec<Expectation> {
     let Some(written) = config.device_of().and(config.hostname.as_ref()) else {
         return Vec::new();
     };
-    if config
-        .networks
-        .iter()
-        .any(|network| network.named_by.is_none())
-    {
+    if config.networks.iter().any(|network| {
+        network
+            .named_by
+            .as_ref()
+            .is_none_or(|runs| runs.resolver.is_none())
+    }) {
         return Vec::new();
     }
     config
@@ -75,7 +76,7 @@ fn answered(config: &Config) -> Vec<Expectation> {
     for network in config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(Served::Dns))
     {
         let on = &network.name.value;
         for neighbour in &network.neighbours {
@@ -135,8 +136,13 @@ fn named(config: &Config) -> Vec<Expectation> {
                 || config.device_of().is_some()
                 || network.hardware_address().is_some()
         })
-        .filter_map(|network| Some((network, network.named_by.as_ref()?)))
-        .filter_map(|(network, runs)| {
+        // Where its provider serves the network's DNS (roadmap M3.172):
+        // nobody else answers its name there.
+        .filter_map(|network| {
+            let runs = network.named_by.as_ref()?;
+            Some((network, runs, runs.resolver.as_deref()?))
+        })
+        .filter_map(|(network, runs, resolver)| {
             // A class's device by the name it made itself at boot, which its
             // lease asks for and the router answers qualified with the
             // network's own domain alone (decision 0076, Q-273) -- none
@@ -147,9 +153,9 @@ fn named(config: &Config) -> Vec<Expectation> {
                 (None, Some(domain)) => format!("'{}.{}'", config.host_name(), domain.value),
                 (None, None) => format!("'{}'", config.host_name()),
             };
-            Some((network, runs, name))
+            Some((network, runs, resolver, name))
         })
-        .map(|(network, runs, name)| {
+        .map(|(network, runs, resolver, name)| {
             let on = &network.name.value;
             let devices: Vec<String> = std::iter::once(on)
                 .chain(&runs.also)
@@ -180,7 +186,6 @@ fn named(config: &Config) -> Vec<Expectation> {
                              ahostsv4 {name} | cut -d' ' -f1 | sort -u); do for d in {devices}; \
                              do ip -4 -o address show dev \"$d\" | grep -qF \" inet $a/\" && exit \
                              0; done; done; exit 1",
-                            resolver = runs.resolver,
                             devices = devices.join(" "),
                         ),
                     ],

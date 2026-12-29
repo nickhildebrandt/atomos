@@ -551,6 +551,38 @@ impl Config {
             .find(|network| network.role.value == Role::Provider)
     }
 
+    /// The first network atomos serves `service` on here
+    /// ([`Network::served`], roadmap M3.172): the one a claim of what
+    /// follows from serving it names as its origin.
+    #[must_use]
+    pub fn first_serving(&self, service: networks::Served) -> Option<&Network> {
+        self.networks.iter().find(|network| network.serves(service))
+    }
+
+    /// Whether a service of its own -- the person's -- speaks `protocol`, a
+    /// protocol by its name, to the clients of `network`: what a network's
+    /// DHCP tells them where atomos's own part is left out (roadmap M3.172).
+    #[must_use]
+    pub fn answers_on(&self, protocol: &str, network: &str) -> bool {
+        self.services.iter().any(|service| {
+            service
+                .speaks
+                .iter()
+                .any(|spoken| spoken.value.protocol_name() == protocol)
+                && service
+                    .reachable_from
+                    .iter()
+                    .any(|reached| reached.value == network)
+        })
+    }
+
+    /// Whether its resolver answers a network's clients: atomos's DNS
+    /// served on a network it provides ([`networks::Served::Dns`]).
+    #[must_use]
+    pub fn resolves_for_a_network(&self) -> bool {
+        self.first_serving(networks::Served::Dns).is_some()
+    }
+
     /// Whether it keeps its domain pointing at its public address (its
     /// `dyndns` block): the program that keeps it is built into its image,
     /// and runs under its own ceiling.
@@ -619,8 +651,9 @@ impl Config {
     /// the resolver, the network backend, the decisions and the claims all
     /// read.
     ///
-    /// A machine that provides a network runs the resolver its clients ask,
-    /// and asks it too: it alone knows the names of the networks it serves.
+    /// A machine whose resolver a network it provides asks -- atomos's DNS
+    /// served there ([`Self::resolves_for_a_network`]) -- asks it too: it
+    /// alone knows the names of the networks it serves.
     /// A machine whose `dns` block names the resolvers to ask -- on whatever
     /// networks, however it is addressed on them -- asks them through a
     /// resolver of its own as well, so that what the block says of them
@@ -639,7 +672,7 @@ impl Config {
         if let Some(block) = &self.dns {
             return dns::Resolution::Local(dns::Forwarding::Upstream(block));
         }
-        if self.provides_a_network() {
+        if self.resolves_for_a_network() {
             return dns::Resolution::Local(dns::Forwarding::Alone);
         }
         let told = self.networks.iter().any(|network| {
@@ -703,18 +736,20 @@ impl Config {
             return Vec::new();
         }
         // Each network this machine is on that a machine of the project
-        // runs, with that one's resolver: told on the first of its networks
-        // alone, and the rest named there.
+        // runs, with that one's resolver where it serves the network's DNS
+        // (roadmap M3.172): told on the first of its networks alone, and
+        // the rest named there.
         let asked: Vec<(&Network, &str)> = self
             .networks
             .iter()
-            .filter_map(|network| Some((network, network.named_by.as_ref()?)))
-            .flat_map(|(network, runs)| {
+            .filter_map(|network| Some((network, network.named_by.as_ref()?.resolver.as_deref()?)))
+            .flat_map(|(network, resolver)| {
+                let also = network.named_by.iter().flat_map(|runs| &runs.also);
                 std::iter::once(network)
-                    .chain(runs.also.iter().filter_map(|also| {
+                    .chain(also.filter_map(|also| {
                         self.networks.iter().find(|other| other.name.value == *also)
                     }))
-                    .map(|network| (network, runs.resolver.as_str()))
+                    .map(move |network| (network, resolver))
             })
             .collect();
         let mut zones: Vec<dns::ProjectZone> = Vec::new();
@@ -872,7 +907,7 @@ impl Config {
     pub fn handing_out(&self) -> impl Iterator<Item = &Network> {
         self.networks
             .iter()
-            .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+            .filter(|network| network.serves(networks::Served::Dhcp))
     }
 
     /// The pool this machine keeps its journal on (Q-136): the one that
@@ -922,7 +957,7 @@ impl Config {
             .filter(|network| network.kept_apart_by_its_provider)
             .filter_map(|network| {
                 let provider = network.named_by.as_ref()?;
-                Some((network, provider.resolver.as_str()))
+                Some((network, provider.address.as_str()))
             })
             .collect()
     }
@@ -1167,9 +1202,9 @@ impl Config {
     pub fn failovers(&self) -> impl Iterator<Item = &crate::project::Shared> {
         self.pair.iter().flat_map(|pair| {
             pair.networks.iter().filter(|shared| {
-                self.networks
-                    .iter()
-                    .any(|there| there.name.value == shared.network && there.dhcp.is_some())
+                self.networks.iter().any(|there| {
+                    there.name.value == shared.network && there.serves(networks::Served::Dhcp)
+                })
             })
         })
     }
@@ -1699,10 +1734,7 @@ impl Config {
         // a TPM opens it, which is not built yet: until it is, the clock is
         // served over plain NTP, and the root waits for the installer.
         if time::certified_names(self).is_some()
-            && let Some(provider) = self
-                .networks
-                .iter()
-                .find(|network| network.role.value == Role::Provider)
+            && let Some(provider) = self.first_serving(networks::Served::Ntp)
         {
             out.push(Reference {
                 field: "networks.role",

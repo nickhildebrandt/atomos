@@ -17,6 +17,10 @@ mod kernel_parameters;
 // The observer of the networks kept apart, on a client of one.
 #[path = "networks/observing.rs"]
 mod observing;
+// What a router builds of each service a network serves, and of none left
+// out (roadmap M3.172).
+#[path = "networks/served.rs"]
+mod served;
 
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
@@ -545,7 +549,9 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
         sandbox: &common::sandboxes::Nothing,
         written: &atomos_modulekit::written::Written::default(),
     };
-    for missing in ["instance", "full_name"] {
+    // And what is served on it (roadmap M3.172), which every served
+    // network's step says.
+    for missing in ["instance", "full_name", "served"] {
         let mut step = Step::new(
             atomos_modules::networks::ID,
             "serve something",
@@ -555,7 +561,8 @@ fn a_served_network_s_step_without_the_domain_is_refused_rather_than_guessed_at(
         .with("address", "192.168.10.1/24")
         .with("host", "gw")
         .with("instance", "office.example.com")
-        .with("full_name", "gw.office.example.com");
+        .with("full_name", "gw.office.example.com")
+        .with("served", "dns ntp");
         step.inputs.remove(missing);
         let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
             panic!("a step with no {missing} in it should be refused");
@@ -594,6 +601,7 @@ fn a_pooled_network_s_step_without_its_subdomain_is_refused_rather_than_named_un
     .with("host", "gw")
     .with("instance", "office.example.com")
     .with("full_name", "gw.office.example.com")
+    .with("served", "dhcp dns ntp")
     .with("pool", "192.168.10.100-192.168.10.200");
     let Err(error) = atomos_modules::networks::Networks.run(&step, &mut build) else {
         panic!("a pooled step with no domain in it should be refused");
@@ -1244,7 +1252,7 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()], &[])
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan/../x".to_owned()], &[], &[])
     else {
         panic!("a network that is no interface's name should be refused");
     };
@@ -1258,9 +1266,11 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         &atomos_modules::kea::Pooled {
             network: "lan".to_owned(),
             address: "192.168.10.1".to_owned(),
+            resolvers: vec!["192.168.10.1".to_owned()],
+            clock: true,
             subnet: "no network".to_owned(),
             pool: ("192.168.10.100".to_owned(), "192.168.10.200".to_owned()),
-            domain: "lan.office.example.com".to_owned(),
+            domain: Some("lan.office.example.com".to_owned()),
             members: Vec::new(),
             taken: Vec::new(),
         },
@@ -1290,7 +1300,8 @@ fn a_server_asked_for_what_the_check_step_refuses_says_so_and_writes_nothing() {
         sandbox: &sandbox,
         written: &atomos_modulekit::written::Written::default(),
     };
-    let Err(error) = atomos_modules::kea::hand_out(&mut build, &["lan".to_owned()], &[]) else {
+    let lan = ["lan".to_owned()];
+    let Err(error) = atomos_modules::kea::hand_out(&mut build, &lan, &lan, &[]) else {
         panic!("a directory where the program goes is not that program");
     };
     assert!(
