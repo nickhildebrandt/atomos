@@ -569,8 +569,13 @@ view, so anything it could reach would be theirs to lose.
   has at most 8,192 processes, and none leaves a dump -- each process's
   and each user's bounds, not the sandbox's in total
   ([residual R19](sandbox-security.md)); a Landlock domain lets the
-  programs read, run and write the tree and make no device in it, which
-  the kernel refuses them already but for a whiteout; a seccomp filter
+  programs read and run the tree, write beneath the places their grant
+  says they write and in the sandbox's own `/dev`, and make no device,
+  which the kernel refuses them already but for a whiteout -- dpkg's
+  scripts and a recipe's tools the whole tree, each of the image's cache
+  builders the directories of its own cache alone, in a programs'
+  process of its own, as a domain only ever narrows ([the image's
+  caches](image-caches.md)); a seccomp filter
   answers the calls that reach past the sandbox -- io_uring, the kernel's
   keyrings, `bpf`, another process's memory -- as calls the kernel does not
   have, and a socket of a family the loopback does not need as one of a
