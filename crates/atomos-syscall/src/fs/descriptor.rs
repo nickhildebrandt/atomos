@@ -192,6 +192,98 @@ pub fn copy_file_range(
     Ok(copied)
 }
 
+/// The most bytes [`copy_whole`] reads and writes at once where the kernel
+/// cannot copy: its buffer, whatever chunk it is given.
+const BUFFER: usize = 8 << 20;
+
+/// What stopped [`copy_whole`].
+#[derive(Debug, thiserror::Error)]
+pub enum Copying {
+    /// The kernel refused a copy: of the first chunk, for a reason other
+    /// than that it cannot copy between the two; of any later one.
+    #[error("the kernel could not copy it")]
+    Copy(#[source] Errno),
+    /// The source could not be read, where the kernel cannot copy it.
+    #[error("it could not be read")]
+    Read(#[source] std::io::Error),
+    /// The target could not be written, where the kernel cannot copy.
+    #[error("it could not be written")]
+    Write(#[source] std::io::Error),
+    /// `copied` said to stop, after `bytes` were copied.
+    #[error("it was stopped after {bytes} bytes")]
+    Stopped {
+        /// How many bytes were copied when it stopped.
+        bytes: u64,
+    },
+}
+
+/// `from` copied whole into `to` from `at` on, the one loop over
+/// [`copy_file_range`]: calls of at most `chunk` bytes, from `from`'s
+/// start, until the kernel copies nothing, `copied` told each chunk's
+/// bytes after it and the copy stopped where it says `false`; how many
+/// bytes were. Where the kernel cannot copy between the two
+/// ([`Errno::XDEV`], [`Errno::INVAL`], [`Errno::OPNOTSUPP`],
+/// [`Errno::NOSYS`] before anything is copied: across file systems on an
+/// older kernel, from a pipe, on a file system with no copy of its own),
+/// `from` is read from its own offset -- its start, as it was opened --
+/// and written at `to`'s place, in chunks of at most `chunk` bytes and
+/// 8 MiB, its buffer. A `chunk` of 0 copies nothing.
+///
+/// # Errors
+///
+/// [`Copying`]: what the kernel answered, what reading or writing said
+/// where it cannot copy, or that `copied` stopped it.
+pub fn copy_whole(
+    from: &std::fs::File,
+    (to, at): (&std::fs::File, u64),
+    chunk: usize,
+    mut copied: impl FnMut(usize) -> bool,
+) -> Result<u64, Copying> {
+    let (mut read_at, mut written_at) = (0, at);
+    loop {
+        let bytes = written_at - at;
+        match copy_file_range(from, &mut read_at, to, &mut written_at, chunk) {
+            Ok(0) => return Ok(bytes),
+            Ok(moved) if copied(moved) => {}
+            Ok(_) => {
+                return Err(Copying::Stopped {
+                    bytes: written_at - at,
+                });
+            }
+            Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP | Errno::NOSYS) if bytes == 0 => {
+                return copy_by_reading(from, (to, at), chunk, copied);
+            }
+            Err(error) => return Err(Copying::Copy(error)),
+        }
+    }
+}
+
+/// [`copy_whole`] where the kernel cannot copy: `from` read from its own
+/// offset and written at `to`'s place.
+fn copy_by_reading(
+    mut from: &std::fs::File,
+    (to, at): (&std::fs::File, u64),
+    chunk: usize,
+    mut copied: impl FnMut(usize) -> bool,
+) -> Result<u64, Copying> {
+    use std::io::Read as _;
+    use std::os::unix::fs::FileExt as _;
+    let mut buffer = vec![0_u8; chunk.min(BUFFER)];
+    let mut bytes = 0_u64;
+    loop {
+        let read = from.read(&mut buffer).map_err(Copying::Read)?;
+        if read == 0 {
+            return Ok(bytes);
+        }
+        to.write_all_at(&buffer[..read], at + bytes)
+            .map_err(Copying::Write)?;
+        bytes += read as u64;
+        if !copied(read) {
+            return Err(Copying::Stopped { bytes });
+        }
+    }
+}
+
 /// `ioctl(FICLONE)`: `to`'s contents made `from`'s, sharing its blocks.
 ///
 /// # Errors
@@ -574,6 +666,104 @@ mod tests {
         );
         let (reader, _writer) = std::io::pipe().expect("a pipe");
         assert!(super::copy_file_range(&reader, &mut source, &to, &mut target, 1).is_err());
+    }
+
+    #[test]
+    fn a_whole_file_is_copied_chunk_by_chunk_to_where_it_is_placed() {
+        let (_from_directory, mut from) = temporary();
+        let (_to_directory, mut to) = temporary();
+        from.write_all(b"ten bytes!").expect("written");
+        let mut chunks = Vec::new();
+        let copied = super::copy_whole(&from, (&to, 2), 4, |bytes| {
+            chunks.push(bytes);
+            true
+        });
+        assert_eq!(copied.ok(), Some(10));
+        // More than one call's chunk: three calls, the last one short.
+        assert_eq!(chunks, [4, 4, 2]);
+        let mut read = Vec::new();
+        to.read_to_end(&mut read).expect("read");
+        assert_eq!(read, b"\0\0ten bytes!");
+        // An empty file: nothing copied, nothing told.
+        let (_empty_directory, empty) = temporary();
+        let (_into_directory, into) = temporary();
+        let mut told = 0;
+        let copied = super::copy_whole(&empty, (&into, 0), 4, |_| {
+            told += 1;
+            true
+        });
+        assert_eq!((copied.ok(), told), (Some(0), 0));
+        assert_eq!(into.metadata().expect("its status").len(), 0);
+        // Told to stop after the first chunk, it stops there.
+        let (_stopped_directory, stopped) = temporary();
+        let copied = super::copy_whole(&from, (&stopped, 0), 4, |_| false);
+        assert!(
+            matches!(copied, Err(super::Copying::Stopped { bytes: 4 })),
+            "{copied:?}"
+        );
+        assert_eq!(stopped.metadata().expect("its status").len(), 4);
+    }
+
+    #[test]
+    fn a_whole_copy_says_what_the_kernel_answered() {
+        let (_from_directory, mut from) = temporary();
+        from.write_all(b"bytes").expect("written");
+        let (directory, _) = temporary();
+        let read_only = std::fs::File::open(directory.path().join("file")).expect("opened");
+        let copied = super::copy_whole(&from, (&read_only, 0), 4, |_| true);
+        assert!(
+            matches!(copied, Err(super::Copying::Copy(Errno::BADF))),
+            "{copied:?}"
+        );
+    }
+
+    #[test]
+    fn a_whole_copy_reads_and_writes_where_the_kernel_cannot_copy() {
+        // A pipe, which copy_file_range(2) refuses.
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"piped bytes").expect("written");
+        drop(writer);
+        let from = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (_to_directory, mut to) = temporary();
+        let mut chunks = Vec::new();
+        let copied = super::copy_whole(&from, (&to, 1), 4, |bytes| {
+            chunks.push(bytes);
+            true
+        });
+        assert_eq!(copied.ok(), Some(11));
+        assert_eq!(chunks.iter().sum::<usize>(), 11);
+        assert!(chunks.iter().all(|&bytes| bytes <= 4), "{chunks:?}");
+        let mut read = Vec::new();
+        to.read_to_end(&mut read).expect("read");
+        assert_eq!(read, b"\0piped bytes");
+        // Told to stop, it stops after the chunk it was told of.
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"piped").expect("written");
+        drop(writer);
+        let from = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (_stopped_directory, stopped) = temporary();
+        let copied = super::copy_whole(&from, (&stopped, 0), 4, |_| false);
+        assert!(
+            matches!(copied, Err(super::Copying::Stopped { bytes: 4 })),
+            "{copied:?}"
+        );
+        // A source that cannot be read: a pipe's end for writing.
+        let (_reader, writer) = std::io::pipe().expect("a pipe");
+        let unread = std::fs::File::from(std::os::fd::OwnedFd::from(writer));
+        let copied = super::copy_whole(&unread, (&to, 0), 4, |_| true);
+        assert!(matches!(copied, Err(super::Copying::Read(_))), "{copied:?}");
+        // A target that cannot be written: open only for reading.
+        let (reader, mut writer) = std::io::pipe().expect("a pipe");
+        writer.write_all(b"piped").expect("written");
+        drop(writer);
+        let from = std::fs::File::from(std::os::fd::OwnedFd::from(reader));
+        let (directory, _) = temporary();
+        let read_only = std::fs::File::open(directory.path().join("file")).expect("opened");
+        let copied = super::copy_whole(&from, (&read_only, 0), 4, |_| true);
+        assert!(
+            matches!(copied, Err(super::Copying::Write(_))),
+            "{copied:?}"
+        );
     }
 
     #[test]
