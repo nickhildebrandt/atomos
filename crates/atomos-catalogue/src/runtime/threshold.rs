@@ -54,6 +54,23 @@ pub struct Threshold {
     /// Readings below, at and above each bound, with the verdict each must
     /// be given.
     pub vectors: &'static [(Exact, Verdict)],
+    /// The crates that read its numbers themselves, besides the checks
+    /// that judge by it, which their entries name. A row no check judges
+    /// by names one at least (REQ-OBSERVE-390).
+    pub readers: &'static [Reader],
+}
+
+/// A crate of atomos's that reads a row of the table of thresholds itself,
+/// and what it does with it: the storage module's room watch reads its
+/// row's fault. C-WARNINGS-3 holds the crate to reading the row in its
+/// code, and the crate's own test holds the row to naming it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Reader {
+    /// The crate's name, as its directory under `crates/` is named:
+    /// `atomos-modules`.
+    pub name: &'static str,
+    /// What it reads the row for, in words.
+    pub reads: &'static str,
 }
 
 impl Threshold {

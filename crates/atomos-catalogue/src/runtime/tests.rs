@@ -11,7 +11,7 @@ use std::str::FromStr as _;
 
 use super::entries::ENTRIES;
 use super::rows::{THRESHOLDS, row};
-use super::{Bound, Check, Exact, Judged, Measure, Observed, Rule, Threshold, Worse};
+use super::{Bound, Check, Exact, Judged, Measure, Observed, Reader, Rule, Threshold, Worse};
 use crate::status::{Category, Verdict};
 use crate::{Kind, Known};
 
@@ -282,7 +282,7 @@ fn evaluated(evaluator: &str, observed: &Observed<'_>) -> Option<Judged> {
         Observed::Exact(_) | Observed::Marked(_) | Observed::Unreadable => None,
     };
     Some(match evaluator {
-        "pool_room" => pool_room("tank", Some((whole(), denominator))),
+        "pool_room" => pool_room("tank", Some((whole(), denominator - whole()))),
         "file_system_room" => file_system_room("/var", Some((whole(), denominator))),
         "pool_health" => pool_health("tank", word),
         "unit_failed" => unit_failed("kea.service", word),
@@ -394,50 +394,140 @@ proptest::proptest! {
 /// Verifies: REQ-OBSERVE-370. Technique: partition. Oracle: specification.
 #[test]
 fn a_row_is_found_by_its_name_and_no_other() {
-    // Partitions: a name of the table, a name of none; and the monitor
-    // strand's `some` row of memory pressure (§5.4: 10 % and 60 %),
-    // a quantity of its own beside the `full` row.
+    // Partitions: a name of the table, a name of none -- an entry's
+    // identifier is not a row's -- and the `full` stall of memory, a row
+    // of its own, whose bounds are its own.
     assert_eq!(
-        row("pool-allocated").map(|row| row.measure),
+        row("pool-room-used").map(|row| row.measure),
         Some(Measure::Ratio)
     );
     assert_eq!(row("pool-room"), None);
-    let some = row("memory-some-stall-share").expect("the `some` row");
+    assert_eq!(row("memory-some-stall-share"), None);
+    let full = row("memory-stall-share").expect("the `full` row");
     assert_eq!(
-        some.bounds()
+        full.bounds()
             .into_iter()
             .map(|(verdict, bound)| (verdict, bound.at))
             .collect::<Vec<_>>(),
         [
-            (Verdict::Warning, Exact::decimal(1, 1)),
-            (Verdict::Fault, Exact::decimal(6, 1))
+            (Verdict::Warning, Exact::decimal(5, 2)),
+            (Verdict::Fault, Exact::decimal(2, 1))
         ]
     );
-    assert_ne!(row("memory-stall-share"), Some(some));
 }
 
-/// Verifies: REQ-OBSERVE-370, REQ-ZFS-11. Technique: boundary value
-/// analysis of the room watch's bound. Oracle: specification -- Q-296's
-/// nine tenths, of the room the root dataset says (measurement 0203).
+/// Verifies: REQ-OBSERVE-370, REQ-OBSERVE-389, REQ-ZFS-11. Technique:
+/// boundary value analysis of the pool's room's bounds. Oracle:
+/// specification -- Q-296's nine tenths, of the room the root dataset
+/// says (measurement 0203), and the study statusview's 80 % warning.
 #[test]
-fn the_room_watch_s_quantity_is_a_row_of_its_own_faulted_at_nine_tenths() {
-    // The room the datasets may fill, not the pool's blocks written: a row
-    // apart from `pool-allocated`, at the same nine tenths, its fault the
-    // only bound the watch says.
-    let room = row("pool-room-used").expect("the room watch's row");
-    assert_ne!(Some(room), row("pool-allocated"));
+fn a_pool_s_room_is_one_row_the_status_judges_by_and_the_watch_reads() {
+    // The room the datasets may fill, not the pool's blocks written: the
+    // one row of a pool's room, which the check of `atomos status` judges
+    // by and whose fault the room watch says; nothing else of a pool's
+    // fill is a row.
+    let room = row("pool-room-used").expect("the pool's room");
     assert_eq!((room.measure, room.worse), (Measure::Ratio, Worse::Higher));
     assert_eq!(
         room.bounds()
             .into_iter()
             .map(|(verdict, bound)| (verdict, bound.at))
             .collect::<Vec<_>>(),
-        [(Verdict::Fault, Exact::decimal(9, 1))]
+        [
+            (Verdict::Warning, Exact::decimal(8, 1)),
+            (Verdict::Fault, Exact::decimal(9, 1))
+        ]
     );
-    assert_eq!(room.judge(Exact::decimal(899, 3)), Verdict::Fine);
+    assert_eq!(room.judge(Exact::decimal(799, 3)), Verdict::Fine);
+    assert_eq!(room.judge(Exact::decimal(8, 1)), Verdict::Warning);
+    assert_eq!(room.judge(Exact::decimal(899, 3)), Verdict::Warning);
     assert_eq!(room.judge(Exact::decimal(9, 1)), Verdict::Fault);
     assert_eq!(room.judge(Exact::whole(1)), Verdict::Fault);
     assert!(room.source.contains("measurement 0203"), "{}", room.source);
+    let check = super::entries::POOL_ROOM.check.expect("a check");
+    assert!(matches!(check.rule, Rule::Bounds(by) if std::ptr::eq(by, room)));
+    assert_eq!(check.evaluator, "pool_room");
+    assert_eq!(
+        room.readers,
+        [Reader {
+            name: "atomos-modules",
+            reads: "the storage module's room watch, `atomos-pool-room-<pool>`, fails at its \
+                    fault, said at the journal's warning priority",
+        }]
+    );
+    assert_eq!(
+        THRESHOLDS
+            .iter()
+            .filter(|row| row.name.starts_with("pool-"))
+            .count(),
+        1
+    );
+}
+
+/// The checks that judge by `row`, by their entries' identifiers.
+fn judging(row: &Threshold) -> Vec<&'static str> {
+    checks()
+        .into_iter()
+        .filter(|(_, check)| matches!(check.rule, Rule::Bounds(by) if std::ptr::eq(by, row)))
+        .map(|(id, _)| id)
+        .collect()
+}
+
+/// Verifies: REQ-OBSERVE-390. Technique: exhaustive. Oracle:
+/// specification -- a row is read by a check that judges by it or by a
+/// crate it names, and by nothing else.
+#[test]
+fn every_row_is_judged_by_a_check_or_read_by_a_crate_it_names() {
+    // Each row: some check judges by it, or it names a crate, each by the
+    // name of a crate of atomos's -- whose own test holds the row to
+    // naming it -- with what it reads the row for.
+    for row in THRESHOLDS {
+        assert!(
+            !judging(row).is_empty() || !row.readers.is_empty(),
+            "{}: no check judges by it and no crate reads it",
+            row.name
+        );
+        for reader in row.readers {
+            assert!(
+                reader.name.starts_with("atomos-")
+                    && reader
+                        .name
+                        .bytes()
+                        .all(|byte| byte.is_ascii_lowercase() || byte == b'-'),
+                "{}: {}",
+                row.name,
+                reader.name
+            );
+            assert!(
+                !reader.reads.trim().is_empty() && reader.reads.is_ascii(),
+                "{}",
+                row.name
+            );
+        }
+    }
+}
+
+/// Verifies: REQ-OBSERVE-390. Technique: partition. Oracle: specification
+/// -- decision 0302: the table holds the checks' thresholds; the room
+/// watch's is a check's too.
+#[test]
+fn a_row_is_judged_by_a_check_and_may_be_read_by_a_crate_besides() {
+    // The rows a check judges by, and those a crate reads: the pool's
+    // room is both, and every row is in their union.
+    let checked: BTreeSet<&str> = THRESHOLDS
+        .iter()
+        .filter(|row| !judging(row).is_empty())
+        .map(|row| row.name)
+        .collect();
+    let read: BTreeSet<&str> = THRESHOLDS
+        .iter()
+        .filter(|row| !row.readers.is_empty())
+        .map(|row| row.name)
+        .collect();
+    assert_eq!(read, BTreeSet::from(["pool-room-used"]));
+    assert!(read.is_subset(&checked));
+    let named: BTreeSet<&str> = THRESHOLDS.iter().map(|row| row.name).collect();
+    assert_eq!(&checked | &read, named);
 }
 
 /// Verifies: REQ-OBSERVE-369. Technique: exhaustive. Oracle: specification.
@@ -481,6 +571,7 @@ fn made(worse: Worse, bounds: [Option<i64>; 3]) -> Threshold {
         window: "now",
         source: "a test",
         vectors: &[],
+        readers: &[],
     }
 }
 
@@ -530,7 +621,7 @@ fn a_row_with_a_notice_gives_it_and_a_row_without_a_bound_gives_none() {
     assert_eq!(three.bound(Verdict::Fine), None);
     assert_eq!(three.bound(Verdict::Unknown), None);
     assert_eq!(
-        Rule::Bounds(&super::rows::POOL_ALLOCATED).verdicts(),
+        Rule::Bounds(&super::rows::POOL_ROOM_USED).verdicts(),
         [Verdict::Fine, Verdict::Warning, Verdict::Fault]
     );
 }
