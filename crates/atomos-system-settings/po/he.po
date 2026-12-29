@@ -127,6 +127,15 @@ msgstr "מידע על החומרה וגרסות התכנה"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "יישום;flatpak;הרשאה;הרשאות;הגדרה;הגדרות;ברירת מחדל;ברירת מחדל;העדפה;מדיה;הרצה אוטומטית;הפעלה אוטומטית;התקן;מערכת;העדפה;מועדף;דיסק;תקליטור;DVD;USB;שמע;אודיו;חוזי;וידאו;נשלף;נתיק;מדיה;הרצה אוטומטית;הפעלה אוטומטית;גרסת חלונות;גרסת וינדוס;גרסה;גירסה;גרסאות;גירסאות;גרסות;גירסות;"
 
+msgid "Appearance"
+msgstr "מראה"
+
+msgid "Change your background image or the UI colors"
+msgstr "החלפת תמונת הרקע או צבעי ממשק המשתמש"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "רקע;תמונת רקע;צג;מסך;שולחן עבודה;סגנון;בהיר;כהה;סטייל;מראה;"
+
 msgid "Battery Level"
 msgstr "רמת טעינת סוללה"
 
@@ -451,6 +460,41 @@ msgstr "מנותק"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "לא הוגדר"
+
+msgid "Style"
+msgstr "סגנון"
+
+msgid "_Default"
+msgstr "_ברירת מחדל"
+
+msgid "Da_rk"
+msgstr "_כהה"
+
+msgid "Background"
+msgstr "רקע"
+
+msgid "_Add Picture…"
+msgstr "הו_ספת תמונה…"
+
+msgid "Select Picture"
+msgstr "בחירת תמונה"
+
+msgid "Remove Background"
+msgstr "הסרת רקע"
+
+msgid "Background removed"
+msgstr "תמונת רקע הוסרה"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "תמונת רקע הוסרה"
+msgstr[1] "שתי תמונות רקע הוסרו"
+msgstr[2] "%d תמונות רקע הוסרו"
+msgstr[3] "%d תמונות רקע הוסרו"
+
+msgid "_Undo"
+msgstr "_ביטול"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
