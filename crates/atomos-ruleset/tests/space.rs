@@ -100,6 +100,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
         Dimension::OriginalDestinationPort,
         Dimension::Ipv4Destination,
         Dimension::Ipv6Destination,
+        Dimension::HopLimit,
     ] {
         assert_eq!(space.size(dimension), 1, "{dimension:?}");
     }
@@ -130,7 +131,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(DIMENSIONS.len(), 22);
+    assert_eq!(DIMENSIONS.len(), 23);
     for (index, dimension) in DIMENSIONS.iter().enumerate() {
         assert_eq!(dimension.index(), index);
         assert_eq!(
@@ -569,7 +570,12 @@ fn a_packet_of_every_other_protocol_is_said_as_a_person_reads_it() {
             (Dimension::Ipv6Destination, 0),
         ],
     );
-    assert!(said(&space, &six).starts_with("icmpv6 from ::1 to :: type 1 (invalid)"));
+    // One atom of every hop limit, which a value past its first stands for.
+    assert!(
+        said(&space, &six).starts_with("icmpv6 from ::1 to :: type 1 (invalid, hop limit 1)"),
+        "{}",
+        said(&space, &six)
+    );
     let other = point(&space, &[(Dimension::Protocol, 47)]);
     assert!(said(&space, &other).starts_with("protocol 47 from 0.0.0.1 to 0.0.0.1 (invalid)"));
     let packet = space.everything().packet(&space);
