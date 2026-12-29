@@ -71,9 +71,7 @@ settings, laid out as in GNOME:
   machine awake longer than you meant to costs its battery, and leaves an
   unlocked screen in front of whoever passes by. It holds off only what
   your absence would do: closing a laptop's lid still suspends it where
-  it would have without Keep Awake. Closing the lid does not lock the
-  screen: no image locks it yet, not on the lid and not when the system
-  asks it to (roadmap M22.109), so a laptop left open stays unlocked.
+  it would have without Keep Awake.
 
 {{#picture shell-quick-settings}}
 
