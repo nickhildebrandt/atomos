@@ -138,6 +138,7 @@ dependencies = [
  "atomos-archive",
  "atomos-archive-encoder",
  "atomos-archive-methods",
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-matching",
  "atomos-syscall",
@@ -317,6 +318,7 @@ dependencies = [
 name = "atomos-calculator-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-confinement",
  "atomos-gettext",
  "atomos-matching",
@@ -330,6 +332,7 @@ dependencies = [
 name = "atomos-camera-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-encoding",
  "atomos-gettext",
  "atomos-journal",
@@ -435,6 +438,7 @@ dependencies = [
 name = "atomos-clocks-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-palette",
@@ -678,6 +682,7 @@ dependencies = [
 name = "atomos-console-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-namespace",
  "atomos-peer",
  "atomos-systemd-client",
@@ -823,6 +828,7 @@ dependencies = [
 name = "atomos-document-scanner-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-budget",
  "atomos-gettext",
  "atomos-pdf-syntax",
@@ -1088,6 +1094,7 @@ dependencies = [
 name = "atomos-files-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-backup-moment",
  "atomos-confinement",
  "atomos-desktop-entry",
@@ -2390,6 +2397,7 @@ dependencies = [
 name = "atomos-output"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-catalogue",
  "atomos-error",
  "atomos-json",
@@ -3274,6 +3282,7 @@ dependencies = [
 name = "atomos-sound-recorder-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "thiserror",
@@ -3351,6 +3360,7 @@ name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
  "atomos-accounts",
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
@@ -3364,6 +3374,7 @@ dependencies = [
 name = "atomos-system-settings-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-gettext",
  "atomos-json",
  "atomos-matching",
@@ -3542,6 +3553,7 @@ dependencies = [
 name = "atomos-text-editor-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-json",
  "atomos-matching",
  "atomos-uri",
@@ -3838,6 +3850,7 @@ dependencies = [
 name = "atomos-weather-model"
 version = "0.1.0"
 dependencies = [
+ "atomos-arguments",
  "atomos-forecasts-interface",
  "atomos-gettext",
  "atomos-json",

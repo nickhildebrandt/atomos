@@ -15,6 +15,11 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# A program's command line answered on its streams (atomos_output::invoked):
+# the reading, the help and the refusals are atomos-arguments', the one
+# reader of command lines (D-20261223-0659-4), a leaf; the streams are
+# written here alone (§6b).
+atomos-arguments = { workspace = true }
 # The catalogue's entries (decision 0154, roadmap M3.114): every finding is
 # said as an entry, its label from the entry's kind, so that no diagnostic
 # is said without its identifier.

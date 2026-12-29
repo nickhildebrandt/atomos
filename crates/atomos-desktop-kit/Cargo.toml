@@ -94,6 +94,9 @@ name = "commands"
 
 [dependencies]
 adw = { workspace = true }
+# The one reader of command lines, whose tree of an app the kit's Program
+# names (D-20261223-0659-4).
+atomos-arguments = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type
 # every program judges a caller by, GLib's or not (rulebook R22.35).
 atomos-dbus = { workspace = true }

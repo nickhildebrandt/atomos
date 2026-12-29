@@ -2233,8 +2233,17 @@ fn failures(port: u16, root: &Path, unit: &str, since: f64) -> Vec<f64> {
     .collect()
 }
 
-/// systemd's word of a start of a part that exited with status 1.
+/// systemd's word of a start of a part that exited with status 1: the
+/// shell's when the compositor's socket its unit names cannot be reached.
 const FAILED_AT_ONCE: &str = "Main process exited, code=exited, status=1/FAILURE";
+
+/// The compositor's socket a failing part is pointed at, which is not
+/// there: the part fails at once at every start, in one line of its own.
+/// Not a role the tree refuses: that is a usage error, said in GNU's words
+/// with the roles listed (REQ-ARG-2, REQ-ARG-16), the more lines a person
+/// at a terminal is owed, where this case holds a crash loop's lines to
+/// [`OWN_LINES`].
+const NO_SOCKET: &str = "/nonexistent/atomos-shell-test/wayland";
 
 /// A part that fails at once at every start, while the compositor serves:
 /// started again at a bounded pace -- the waits between its starts growing
@@ -2259,10 +2268,9 @@ pub(crate) fn a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(
         port,
         root,
         &format!(
-            "mkdir -p {path} && printf '[Service]\\nExecStart=\\nExecStart={} refused\\n' \
+            "mkdir -p {path} && printf '[Service]\\nEnvironment=WAYLAND_DISPLAY={NO_SOCKET}\\n' \
              > {path}/{FAILING} && systemctl daemon-reload && systemctl kill \
-             --signal=SIGKILL --kill-whom=main {unit}",
-            atomos_programs::SHELL.path
+             --signal=SIGKILL --kill-whom=main {unit}"
         ),
     );
     #[expect(
