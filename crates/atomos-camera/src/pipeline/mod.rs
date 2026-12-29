@@ -92,11 +92,12 @@
 //!   of encodings' one table: the first row the machine has and plays, the
 //!   person's chosen codec first ([`atomos_encoding::recording::encoders`],
 //!   [`plays`]) -- H.264 in MP4
-//!   on the graphics processor where the project consents to patent-pool
-//!   formats, AV1 or VP9 in `WebM` on it with the consent and a card
-//!   without H.264, VP9 by libvpx on the processor without the consent or
-//!   where the card encodes none; VA-API's elements come only with the
-//!   consent. One that fails before its first frame gives way to the next
+//!   on the graphics processor where the card encodes it, AV1 or VP9 in
+//!   `WebM` on it with a card without H.264, VP9 by libvpx on the
+//!   processor where the card encodes none; every image carries the
+//!   patent-pool codecs' elements as it carries the royalty-free ones
+//!   (`manual/src/concepts/what-is-not-free.md`). One that fails before
+//!   its first frame gives way to the next
 //!   of the machine's ([`Happened::Unstarted`]). On the graphics processor the
 //!   frames go to the encoder by VA-API's post-processor, which uploads
 //!   them where they lie in system memory and turns them there; on the

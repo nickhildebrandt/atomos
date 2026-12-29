@@ -503,7 +503,7 @@ Defined-By: atomos
 
 As a video starts, the Camera says its codec, its container and its sound, the encoder that makes it and whether the graphics processor or the processor runs it. It chooses a format the machine itself plays wherever it can encode one. It is said as information where the machine plays the video, and as a warning where no decoder of the machine's takes its codec: the video is recorded, and plays elsewhere only.
 
-What to do: Nothing, where the entry is information. Where it warns, the image lacks a decoder of the codec the entry names: an image with the project's consent to patent-pool formats carries one for H.264.
+What to do: Nothing, where the entry is information. Where it warns, the image lacks a decoder of the codec the entry names. Every image carries one for H.264: where the entry names H.264, report it as a defect of atomos.
 
 -- 4e93092a659d4875a4d70a7ea0bdef38
 Subject: A video's encoder failed, so the next one records it

@@ -527,7 +527,7 @@ nothing is written -- does not exist: what was one is now the
 | --- | --- | --- |
 | **identity** | -- | `name`: a pool's, a dataset's, a test's, a service's. Never absent: required |
 | **fact** | Fact | `disks`, `range`, `vlan`, `instances`, a bond's `mode`, an account's `service`, a machine's `address`, `site` and `way_out`, the project's `organisation` and `title` |
-| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `language`, `sites`, `proprietary`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
+| **choice** | Choice | `target`, `keyboard`, `locale`, `sleep`, `file_cache`, `updates.reachable_from`, `vault.unlock`; the project's `language`, `sites`, `retention`'s periods, `time.servers`, `threats`, `backup.every`, `backup.keep`, `plane` and, with a desktop, `location.lookup` |
 | **standard** | Standard | `dnssec`, `isolation`, a pool's `encrypted`, a network's `connections`, the project's `brake` limits |
 | **consequence** | Consequence | a machine's `file` in the project's entry; the half of a field that does not apply (below) |
 | **opening** | Nothing | `reachable_from`, a service's `speaks`, an account's `groups`, a kiosk's `allow` |
@@ -701,8 +701,8 @@ And, for every field:
   (S-BLOCK-1). What is the project's -- whose clocks it trusts
   (`time.servers`), which threat feeds it takes under whose terms
   (`threats`), how often its backups run and how long they are kept
-  (`backup`), its sites and their timezones, whether its images take what
-  is proprietary (`proprietary`), how long each class of its data is kept
+  (`backup`), its sites and their timezones, which machine its Management
+  Plane runs on (`plane`), how long each class of its data is kept
   (`retention`, decision 0160), the language its release document is
   written in (`language`, Q-504) -- is the project file's; what is one
   build's -- how its image reaches it, its console's layout, its file
@@ -1278,7 +1278,6 @@ today, with what ends it.
 | `priority` | A default route's place among the machine's several, `1` for the one it goes out by first. | singular; value | English | `metric`, `order`, `weight` |
 | `process` | In a test, a process running on the machine, by the command name the kernel gives it (`comm`). | singular; value | standard: POSIX.1-2024 | `pid`, `program` |
 | `project` | The brake's limits on every administrator's acts taken together, a field for each class of acts as for one administrator. *Departs:* Under `brake` the word means every administrator together, not the project; M3.178 makes it `together`. | singular; block | English | `all`, `global` |
-| `proprietary` | Whether the project's images take what is not free (processor microcode, non-free firmware, codecs under patent pools) as one consent for all of it. | adjective; value | English | `non_free`, `unfree`, `third_party`, `codecs`, `firmware` |
 | `publications` | The brake's limits on versions published for machines, a list of rates per hour or per day, for one administrator or, under `project`, for every administrator together. | plural; values | atomos: A class of the velocity brake's catalogue of security-critical acts (decision 0097), which no standard names; M3.178 makes the classes values of one field `act`, and this key goes. | `releases`, `rollouts` |
 | `radius` | How far from a position's point its machines may be, a distance, `100m`. | singular; value | English | `accuracy`, `tolerance` |
 | `range` | A project network's addresses as an IPv4 prefix, `192.168.10.0/24`, absent where somebody else hands out the addresses on it. | singular; value | atomos: Coined before the general word was chosen; RFC 4632's `subnet` (Kea, Docker's IPAM) names an address prefix, while a range is a run of addresses, as the language's own `dhcp` is; M3.177 renames it `subnet`. | `cidr`, `prefix`, `network` |

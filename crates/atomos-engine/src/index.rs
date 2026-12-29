@@ -1261,8 +1261,7 @@ mod tests {
             );
             assert_eq!(component.is_free(), free, "{path}");
         }
-        // No component Debian has: a package of it is of no provenance the
-        // consent can tell.
+        // No component Debian has: a package of it is of none.
         assert_eq!(
             Component::of_index("restricted/binary-amd64/Packages"),
             None

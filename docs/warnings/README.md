@@ -218,7 +218,6 @@ Each held entry's own impact:
 | [`older-cryptography-excepted`](older-cryptography-excepted.md) | medium |
 | [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | medium |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | low |
-| [`proprietary-left-out`](proprietary-left-out.md) | medium |
 | [`state-in-memory`](state-in-memory.md) | low |
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`pool-redundancy-lowered`](pool-redundancy-lowered.md) | high |
@@ -481,7 +480,6 @@ space of the identifiers here.
 | [`older-cryptography-excepted`](older-cryptography-excepted.md) | security | A server or a site is let in without a post-quantum key exchange | held until acknowledged | server or site, by its name -- `s3.storage.example.net` |
 | [`pppoe-password-in-the-clear`](pppoe-password-in-the-clear.md) | security | A PPPoE session may send its password in the clear | held until acknowledged | network |
 | [`threat-feed-left-out`](threat-feed-left-out.md) | security | A free threat feed is left out of the project's threats | held until acknowledged | -- |
-| [`proprietary-left-out`](proprietary-left-out.md) | security | The project takes no microcode, non-free firmware or patent-pool codecs | held until acknowledged | -- |
 | [`state-in-memory`](state-in-memory.md) | security | What the machine's services keep is in memory, and lost at every reboot | held until acknowledged | -- |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | operational | -- |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | operational | -- |

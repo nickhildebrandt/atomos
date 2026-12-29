@@ -1,21 +1,62 @@
 # 0118 -- One consent for everything proprietary
 
-**Date:** 2026-12-20 · **Status:** amended; accepted: the consent, what it
-covers,
-`false` as an acknowledged weakening, `init` asking, by the owner's
-decision of 2026-12-18 (Q-521); the field's name, its recommendation, a
-virtual machine's microcode and the guard on Debian's components the
-builder's readings within it · **Amends:** Q-068 (microcode and firmware
-on every image unasked), [0015](0015-coarse-driver-categories.md) ("all
-four components active on every target, without a decision per
+**Date:** 2026-12-20 · **Status:** superseded in part 2026-12-29 by
+the owner (D-20261229-1147-10): the consent, its field, its warning,
+`init`'s question and the guard are gone, every image carries the
+proprietary parts its hardware needs; still in force: what each part is
+and on which machine it is taken, a virtual machine's microcode, NVIDIA
+out (Q-072), and the note on a licence a program asks to be accepted;
+accepted before that: the consent, what it covers, `false` as an
+acknowledged weakening, `init` asking, by the owner's decision of
+2026-12-18 (Q-521) · **Amends:** Q-068 (microcode and firmware on every
+image unasked), [0015](0015-coarse-driver-categories.md) ("all four
+components active on every target, without a decision per
 configuration") · **Paragraphs:** §6a, §11b, §12c · [the
-warning](../warnings/proprietary-left-out.md) · **Amended by:**
+page](../../manual/src/concepts/what-is-not-free.md) · **Amended by:**
 [0300](0300-the-exit-from-debian.md) (2026-12-23: the consent guards
 firmware, microcode and patent-pool codecs by a licence per recipe and file,
 not by Debian's components),
 [0399](0399-atomos-media-one-media-engine-on-ffmpeg-s-codecs.md)
 (2026-12-26: FFmpeg named by its patent-pool codecs, in a build of their
-own; GStreamer's sets leave)
+own; GStreamer's sets leave) · **Superseded in part by:** the owner,
+2026-12-29 (roadmap M3.356)
+
+> **Superseded in part 2026-12-29** by the owner (D-20261229-1147-10;
+> roadmap M3.356, block closedparts): "Closed parts for hardware support --
+> Intel, AMD, codecs, microcode -- are always used where well maintained
+> and sensible. No switch, no question; building an atomos image agrees to
+> them; documented transparently."
+> 1. **No consent.** The field `proprietary` is gone from the project file
+>    and refused as a removed key, naming the page; the warning
+>    `proprietary-left-out` is raised no more, and an acknowledgement of it
+>    is refused as one of a warning atomos no longer raises; `atomos init`
+>    asks nothing about it and `--proprietary` is gone.
+> 2. **Every image carries what its hardware needs**, by the table below,
+>    which stands: a real machine the microcode of both vendors and the
+>    general firmware, a hardware category its firmware and its VA-API
+>    video decoding, a desktop its patent-pool codecs. A virtual machine
+>    still takes no microcode and no general firmware: the reason is the
+>    kernel's, not the consent's.
+> 3. **No guard.** Nothing refuses a package by its component, a named
+>    list or its provenance; the paragraphs on `false`, the guard, the
+>    graphical kiosk and the residue below are history. The archive index
+>    no longer records a package's component.
+> 4. **Said once, on every build.** [What is not free in an
+>    image](../../manual/src/concepts/what-is-not-free.md) names each
+>    proprietary part, its maker and its terms, and that building an image
+>    agrees to them; `atomos build` says so in one line naming that page,
+>    and `validate`'s decisions say what each machine carries.
+> 5. **Bounds the decision does not lift:** only what its maker allows to
+>    be passed on is carried (a part whose licence forbids redistribution
+>    stays out, and the page names it); NVIDIA's own driver stays out
+>    (Q-072); atomos's own code stays under its licence boundary
+>    (CONTRIBUTING). What the patent pools ask of a distributor is stated
+>    on the page and decided by nobody here.
+> 6. **Consequences for 0300 and 0399:** 0300's points 2 and 4 of the
+>    2026-12-23 amendment lose their condition -- the patent-pool build
+>    options of atomos's recipes are on in every build that carries them --
+>    and 0399's `_pool` build of FFmpeg, laid only under the consent, has no
+>    reason of its own left (noted there).
 
 > **Amended 2026-12-23** by [decision 0300](0300-the-exit-from-debian.md)
 > (the owner, voice, 02:06, 02:29). The consent `proprietary`, its warning

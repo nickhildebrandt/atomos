@@ -681,13 +681,13 @@ fn mesa_builds_the_supported_hardware_s_drivers_for_wayland_without_llvm() {
     assert!(clc.outputs.runtime.is_empty(), "a build tool ships nothing");
 }
 
-/// Requirement: the line's Mesa builds the video codecs that play without
-/// the proprietary consent and no codec of a patent pool, each named --
-/// AV1 and VP9 by Q-650 (c) and D-20261222-2338, knowingly with Sisvel's
-/// claims, and JPEG -- while every codec of a pool waits for the owner
-/// with Q-650, MPEG-2 with it (the coordinator's ruling of 2026-12-27 on
-/// mesarecipe's review). Technique: example of the line's own recipe, and
-/// error guessing -- Mesa's default `all_free`, which brings MPEG-2.
+/// Requirement: the line's Mesa builds today's codecs, each named -- AV1
+/// and VP9 (D-20261222-2338) and JPEG -- and no codec of a patent pool yet
+/// (the coordinator's ruling of 2026-12-27 on mesarecipe's review); every
+/// image carries what its hardware decodes (D-20261229-1147-10), the pools'
+/// with `video-codecs=all` by M24.17, changing this test. Technique:
+/// example of the line's own recipe, and error guessing -- Mesa's default
+/// `all_free`, which brings MPEG-2.
 /// Oracle: those words, as Mesa 26.3.3 names its codecs
 /// (meson.build:457-458): the exact list, and none of its patent list.
 #[test]
