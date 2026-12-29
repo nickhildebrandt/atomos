@@ -629,6 +629,43 @@ fn a_table_that_cannot_be_had_is_refused_with_its_place() {
 }
 
 #[test]
+fn a_table_changed_after_it_was_found_compiles_to_nothing_and_its_keys_type_their_own_text() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let own = directory.path().join(COMMON_LOCALE);
+    std::fs::create_dir(&own).expect("its directory");
+    std::fs::write(own.join("Compose"), "<a> <b> : \"c\"\n").expect("a table");
+    let typed = [by_client("a", None), by_client("b", None)];
+    // Grown past the bound between its finding and its first key: what is
+    // read is bounded all the same.
+    let grown = ComposeTable::for_locale(directory.path(), "C").expect("found");
+    let large = vec![b'#'; usize::try_from(composition::TABLE_BYTES).expect("a size") + 1];
+    std::fs::write(own.join("Compose"), large).expect("the table grown");
+    let mut by_grown = TextComposer::new(Some(&grown));
+    assert_eq!(
+        composed_of(
+            &mut by_grown,
+            &[plain(keysyms::KEY_a), plain(keysyms::KEY_b)]
+        ),
+        typed
+    );
+    assert!(!grown.is_compiled(), "{grown:?}");
+    // Replaced by a directory, which opens but cannot be read.
+    std::fs::write(own.join("Compose"), "<a> <b> : \"c\"\n").expect("a table again");
+    let replaced = ComposeTable::for_locale(directory.path(), "C").expect("found");
+    std::fs::remove_file(own.join("Compose")).expect("the table gone");
+    std::fs::create_dir(own.join("Compose")).expect("a directory in its place");
+    let mut by_replaced = TextComposer::new(Some(&replaced));
+    assert_eq!(
+        composed_of(
+            &mut by_replaced,
+            &[plain(keysyms::KEY_a), plain(keysyms::KEY_b)]
+        ),
+        typed
+    );
+    assert!(!replaced.is_compiled(), "{replaced:?}");
+}
+
+#[test]
 fn the_table_is_compiled_at_the_first_key_handed_to_it_and_not_before() {
     let table = table();
     assert!(!table.is_compiled(), "found at start alone");
