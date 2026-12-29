@@ -1606,7 +1606,7 @@ fn a_session_started_on_a_terminal_not_in_front_is_away_until_logind_says_otherw
 fn a_session_switched_away_while_it_started_is_away_from_its_first_turn() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
-    let mut logind = Logind::connect_to_session(Some(bus.address()), Some("31")).expect("logind");
+    let mut logind = Logind::connect_to_session(Some(bus.address())).expect("logind");
     assert!(logind.is_active());
     // The switch is made just before the screen's device is taken: logind
     // has said it before it answers the call. The device is taken once, as

@@ -32,7 +32,7 @@ use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::{
-    Bus, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say, Switch,
+    Bus, Caller, Flooder, Keeping, LogindStandIn, MANAGER, Misanswer, NULL, SESSION, Say, Switch,
     flooded_system_bus, system_bus,
 };
 
@@ -78,13 +78,18 @@ fn changes(logind: &mut Logind, count: usize) -> Vec<Change> {
     }
 }
 
-/// The session on `bus`, by its id.
+/// The session on `bus`: the test's own process's, as logind keeps it.
 fn session(bus: &Bus) -> Logind {
-    Logind::connect_to_session(Some(bus.address()), Some("31")).expect("the session")
+    Logind::connect_to_session(Some(bus.address())).expect("the session")
 }
 
+/// Verifies: REQ-LOGIN-170. Technique: scenario. Oracle: specification.
+/// The compositor's session is the one it runs in, and its control is
+/// asked on `self`, the one object the system bus lets `TakeControl` reach
+/// (decision 0365, amended 2026-12-28), on a bus that judges by the
+/// image's own policy of it.
 #[test]
-fn the_session_named_is_controlled_and_its_seat_and_state_read() {
+fn its_own_session_is_controlled_by_self_and_its_seat_and_state_read() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let logind = session(&bus);
@@ -93,29 +98,36 @@ fn the_session_named_is_controlled_and_its_seat_and_state_read() {
     assert_eq!(
         stand_in.calls(),
         [
-            "GetSession 31",
+            "GetSession self",
             "Get org.freedesktop.login1.Session Seat",
             "Get org.freedesktop.login1.Session VTNr",
             "Get org.freedesktop.login1.Session Active",
             "TakeControl 0",
         ]
     );
+    assert_eq!(
+        stand_in.paths_of("TakeControl"),
+        [atomos_peer::session::OWN_SESSION]
+    );
+    // Everything else on the session's own path, which logind's signals
+    // name.
+    assert!(
+        stand_in
+            .paths_of("Get")
+            .iter()
+            .all(|path| path == common::logind::SESSION),
+        "{:?}",
+        stand_in.paths_of("Get")
+    );
     assert!(format!("{logind:?}").contains("seat0"));
 }
 
+/// The bus is the one the environment names, and the session is still the
+/// process's own, asked as `self`: a session `XDG_SESSION_ID` names is
+/// never asked for, by name or by the process's id (decision 0365: the
+/// variable is not read).
 #[test]
-fn without_a_name_the_session_is_the_one_of_this_process() {
-    let bus = system_bus();
-    let stand_in = LogindStandIn::start(&bus, Keeping::default());
-    let _logind = Logind::connect_to_session(Some(bus.address()), None).expect("the session");
-    assert_eq!(
-        stand_in.calls()[0],
-        format!("GetSessionByPID {}", std::process::id())
-    );
-}
-
-#[test]
-fn the_session_and_the_bus_are_read_from_the_environment() {
+fn the_bus_is_read_from_the_environment() {
     if std::env::var_os(CHILD).is_some() {
         let logind = Logind::connect(None).expect("the session of the environment");
         assert_eq!(logind.seat(), "seat0");
@@ -124,18 +136,24 @@ fn the_session_and_the_bus_are_read_from_the_environment() {
     let bus = system_bus();
     let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let status = atomos_testkit::run::command(std::env::current_exe().expect("the test binary"))
-        .args([
-            "--exact",
-            "the_session_and_the_bus_are_read_from_the_environment",
-        ])
+        .args(["--exact", "the_bus_is_read_from_the_environment"])
         .env(CHILD, "1")
-        .env("XDG_SESSION_ID", "31")
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus.address())
+        .env("XDG_SESSION_ID", "c7")
         .stdout(Stdio::null())
         .status()
         .expect("the test again");
     assert!(status.success());
-    assert_eq!(stand_in.calls()[0], "GetSession 31");
+    assert_eq!(
+        stand_in.calls(),
+        [
+            "GetSession self",
+            "Get org.freedesktop.login1.Session Seat",
+            "Get org.freedesktop.login1.Session VTNr",
+            "Get org.freedesktop.login1.Session Active",
+            "TakeControl 0",
+        ]
+    );
 }
 
 #[test]
@@ -164,10 +182,9 @@ fn a_system_bus_named_by_no_text_is_refused() {
 }
 
 #[test]
-fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
+fn a_process_in_no_session_or_no_logind_at_all_is_refused() {
     let bus = system_bus();
-    let refused =
-        Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no logind");
+    let refused = Logind::connect_to_session(Some(bus.address())).expect_err("no logind");
     // Nobody holds the name: logind is absent, and no refusal of the bus's
     // is made up for it.
     assert!(matches!(refused, Error::Absent), "{refused:?}");
@@ -175,17 +192,25 @@ fn a_session_logind_does_not_know_or_no_logind_at_all_is_refused() {
         atomos_error::said(&refused),
         "nobody holds logind's name on the bus"
     );
-    let _stand_in = LogindStandIn::start(&bus, Keeping::default());
-    let refused = Logind::connect_to_session(Some(bus.address()), Some("99"))
-        .expect_err("an unknown session");
+    let _stand_in = LogindStandIn::start(
+        &bus,
+        Keeping {
+            caller: Caller::InNoSession,
+            ..Keeping::default()
+        },
+    );
+    let refused = Logind::connect_to_session(Some(bus.address())).expect_err("in no session");
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("logind did not name the compositor's session"),
         "{said}"
     );
-    assert!(said.contains("No session '99' known"), "{said}");
+    assert!(
+        said.contains("Caller does not belong to any known session."),
+        "{said}"
+    );
     let refused =
-        Logind::connect_to_session(Some(atomos_testkit::bus::CLOSED), None).expect_err("no bus");
+        Logind::connect_to_session(Some(atomos_testkit::bus::CLOSED)).expect_err("no bus");
     assert!(matches!(refused, Error::Connect(_)), "{refused:?}");
     assert_eq!(refused.to_string(), "the system bus could not be reached");
 }
@@ -200,7 +225,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
             ..Keeping::default()
         },
     );
-    let refused = Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err("no seat");
+    let refused = Logind::connect_to_session(Some(bus.address())).expect_err("no seat");
     assert!(matches!(refused, Error::NoSeat), "{refused:?}");
     assert!(
         !stand_in
@@ -216,8 +241,7 @@ fn a_session_on_no_seat_or_controlled_by_another_is_refused() {
             ..Keeping::default()
         },
     );
-    let refused = Logind::connect_to_session(Some(bus.address()), Some("31"))
-        .expect_err("another controller");
+    let refused = Logind::connect_to_session(Some(bus.address())).expect_err("another controller");
     let said = atomos_error::said(&refused);
     assert!(
         said.contains("give the compositor control of its session"),
@@ -785,8 +809,7 @@ fn an_answer_of_another_shape_than_its_method_s_is_refused() {
                 ..Keeping::default()
             },
         );
-        let refused =
-            Logind::connect_to_session(Some(bus.address()), Some("31")).expect_err(misanswered.0);
+        let refused = Logind::connect_to_session(Some(bus.address())).expect_err(misanswered.0);
         assert_eq!(
             atomos_error::said(&refused),
             format!("logind did not {asked}: the answer to {method} is not of its method's shape"),

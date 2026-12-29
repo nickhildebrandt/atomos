@@ -299,7 +299,9 @@ const ROWS: &[Row] = &[
     Row {
         id: "bus",
         claims: Claimed::Ids(&["bus:"]),
-        oracle: Not("it installs Debian's daemon and writes nothing of its own"),
+        oracle: Tests(&[
+            "a_session_s_control_reaches_logind_on_the_caller_s_own_session_alone_on_dbus_daemon",
+        ]),
         scenario: Tests(EVERY_IMAGE),
         faults: Tests(BROKEN),
     },

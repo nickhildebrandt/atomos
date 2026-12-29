@@ -294,6 +294,7 @@ entered by the block that adds it.
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | - | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
 | [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | amended by [0449](../decisions/0449-the-update-path-machines-fetch-and-the-device-judges.md) | in force | REQ-CI-6109, REQ-DEP-291, REQ-DEP-292, REQ-DEP-293, REQ-DEP-294 |
+| [0365](../decisions/0365-the-lock-s-record-is-reached-by-its-compositor-alone.md) | amended 2026-12-28 | in force | REQ-LOGIN-170 |
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-BACKUP-17, REQ-CLUSTER-125, REQ-CONFIG-388, REQ-FLEET-9, REQ-FLEET-13, REQ-FLEET-32, REQ-FLEET-68, REQ-FLEET-92, REQ-FLEET-95, REQ-FLEET-96, REQ-FLEET-102, REQ-FLEET-104, REQ-FLEET-110, REQ-FLEET-141, REQ-FLEET-211, REQ-FLEET-232, REQ-FLEET-258, REQ-FLEET-259, REQ-FLEET-266, REQ-FLEET-280, REQ-FLEET-322, REQ-FLEET-325, REQ-FLEET-327, REQ-FLEET-329, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-IDENTITY-252, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
@@ -2525,7 +2526,7 @@ entered by the block that adds it.
 | M22.133 | - | in force | R22.40 |
 | M22.170 | - | in force | none: a row of the atomos Desktop, whose requirements are its rulebook's rules, no rule states this row's yet (M0.415) |
 | M22.176 | - | in force | none: the forecast service's per-person cache |
-| M22.109 | amended 2026-12-31 | in force | REQ-LOGIN-38, REQ-LOGIN-49, REQ-LOGIN-73, REQ-LOGIN-74, REQ-LOGIN-180, REQ-LOGIN-181, REQ-LOGIN-182, R22.36, R22.48 |
+| M22.109 | amended 2026-12-31 | in force | REQ-LOGIN-38, REQ-LOGIN-49, REQ-LOGIN-73, REQ-LOGIN-74, REQ-LOGIN-170, REQ-LOGIN-180, REQ-LOGIN-181, REQ-LOGIN-182, R22.36, R22.48 |
 | M22.167 | amended 2026-12-22 | in force | R6.1, R22.17, R22.18 |
 | M22.178 | amended 2026-12-23 | in force | REQ-TEST-425, R22.22 |
 | M22.179 | - | in force | R3.1 |

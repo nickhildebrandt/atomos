@@ -90,6 +90,10 @@ mod stop_kept;
 // the pointer moved on a cursor plane without a frame (0289).
 #[path = "qemu/desktop_session.rs"]
 mod desktop_session;
+// A person's seat at her compositor's restart, its own alone (decision
+// 0365).
+#[path = "qemu/desktop_seat.rs"]
+mod desktop_seat;
 // The starts of her places unit a desktop session's shell test fails on
 // purpose, told from a unit that failed to start.
 #[path = "qemu/desktop_places.rs"]

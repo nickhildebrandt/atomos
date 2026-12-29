@@ -82,6 +82,7 @@ use self::unit_files::{AddedUnit, CopiedUnit, DropIn, Section};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
+pub use bus::SESSION_CONTROL_POLICY;
 pub use desktop::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
     FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, UNMAPPED_CONSOLES,

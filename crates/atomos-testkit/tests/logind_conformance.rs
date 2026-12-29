@@ -343,6 +343,37 @@ fn every_listed_property_is_the_state_s_value_of_its_listed_type() {
     );
 }
 
+/// Verifies: the object `session/self` is the caller's own session, as the
+/// compositor asks its control there (decision 0365, amended 2026-12-28),
+/// and unknown to a caller in none. Technique: partition (a caller in a
+/// session, one in none). Oracle: `logind-session-dbus.c`'s
+/// `session_object_find`, which finds `self` by `get_sender_session` and
+/// finds nothing where that finds no session (`-ENXIO`).
+#[test]
+fn the_object_self_is_the_caller_s_session_and_unknown_to_a_caller_in_none() {
+    let bus = logind_bus();
+    let logind = Logind::start(&bus, machine());
+    let mut client = bus.connect();
+    let own = "/org/freedesktop/login1/session/self";
+    assert_eq!(
+        get(&mut client, own, SESSION.word(), "Id"),
+        Ok(Value::String("31".to_owned()))
+    );
+    assert_eq!(
+        outcome_of(&mut client, own, SESSION, "TakeControl", vec![false.into()]),
+        Ok(())
+    );
+    drop(logind);
+    let _empty = Logind::start(&bus, State::default());
+    assert_eq!(
+        outcome_of(&mut client, own, SESSION, "TakeControl", vec![false.into()]),
+        refusal(
+            "org.freedesktop.DBus.Error.UnknownObject",
+            &format!("Unknown object '{own}'.")
+        )
+    );
+}
+
 /// Verifies: what logind does not serve is refused as sd-bus refuses it --
 /// an object, a method, a property, an interface not the object's, a
 /// signature not the method's -- and what polkit denies as a denial.

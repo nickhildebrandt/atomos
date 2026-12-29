@@ -13,12 +13,16 @@
 
 use std::path::Path;
 
-use atomos_journal::message::compositor::{COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED};
+use atomos_journal::message::compositor::{
+    COMPOSITOR_SERVING, COMPOSITOR_STARTS_LOCKED, COMPOSITOR_STARTS_UNLOCKED,
+};
+use atomos_peer::session::OWN_SESSION;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::timeout::Timeout;
 
 use super::compositor;
 use super::desktop::{as_ada, instances_of, unit_property};
+use super::graphics_device::SYSTEM_BUS_CLIENT;
 use super::login::logged_in;
 
 /// What `ada` -- any program of hers -- tries on the running machine to
@@ -27,8 +31,8 @@ use super::login::logged_in;
 /// mode and owner, and its bytes read; the compositor's descriptors
 /// listed, its record -- at 3 in a compositor systemd started again --
 /// opened anew for writing, its memory opened; systemd's descriptors
-/// listed; a compositor of her own started on the session, as the
-/// session's compositor is, its last line of error and its exit status;
+/// listed; a compositor of her own started, as the session's compositor
+/// is, its last line of error and its exit status;
 /// the session's unit restarted, its failure reset and the unit started,
 /// each with its exit status and what systemctl said; and the unit's main
 /// process before all this and after it.
@@ -40,10 +44,8 @@ const REACHING_THE_RECORD: &str = "\
     echo \"record $( (: 9<> /proc/$pid/fd/3) 2>&1)\"; \
     echo \"memory $( (: 9<> /proc/$pid/mem) 2>&1)\"; \
     echo \"manager $( (ls /proc/1/fd > /dev/null) 2>&1)\"; \
-    session=$(loginctl list-sessions --no-legend --no-pager | \
-        while read -r id uid user seat rest; do [ \"$seat\" = seat0 ] && echo \"$id\"; done); \
-    echo \"session $session\"; runtime=$(mktemp -d); \
-    second=$(XDG_SESSION_ID=$session RUNTIME_DIRECTORY=$runtime timeout 60 \
+    runtime=$(mktemp -d); \
+    second=$(RUNTIME_DIRECTORY=$runtime timeout 60 \
         /usr/lib/atomos/atomos-compositor --device /dev/dri/card0 2>&1); \
     echo \"second $? $(printf '%s\\n' \"$second\" | grep '^<3>' | tail -n 1)\"; \
     printf '%s\\n' \"$second\" | grep -c '^<6>\\[[a-z-]*\\] serving ' | sed 's/^/served /'; \
@@ -55,17 +57,20 @@ const REACHING_THE_RECORD: &str = "\
     echo \"main $pid $(systemctl show -p MainPID --value atomos-desktop.service)\"";
 
 /// No program of the person's reaches the lock's record, nor takes the
-/// session's seat from its compositor while it holds it, nor begins a new
-/// run of the session's unit (decision 0365), on the running machine, once
-/// its compositor was started again and holds the record systemd handed it
-/// at 3: the compositor's program is executable and not readable by `ada`,
-/// root's; its descriptors -- the record among them -- and its memory are
-/// refused to her for want of permission, and so are systemd's; a
-/// compositor of her own started on the session ends without serving,
-/// logind refusing it the session's control, which the session's
-/// compositor holds; the unit's restart, the reset of its failure and its
-/// start, by which a new run with no record would begin, are refused to
-/// her; and the session's compositor serves on, never started again.
+/// session's seat from its compositor while it holds it (that, asked of
+/// the session itself, is
+/// `nothing_of_the_control_is_another_program_s_of_hers`'s), nor begins a
+/// new run of the session's unit (decision 0365), on the running machine,
+/// once its compositor was started again and holds the record systemd
+/// handed it at 3: the compositor's program is executable and not readable
+/// by `ada`, root's; its descriptors -- the record among them -- and its
+/// memory are refused to her for want of permission, and so are systemd's;
+/// a compositor of her own ends without serving, as the one session it may
+/// take the control of is the one it runs in -- her login's, on no seat
+/// (decision 0365, amended 2026-12-28); the unit's restart, the reset of
+/// its failure and its start, by which a new run with no record would
+/// begin, are refused to her; and the session's compositor serves on,
+/// never started again.
 ///
 /// A regression net, not the proof of the change: these probes run long
 /// after the compositor made itself undumpable by its own call, so the
@@ -96,12 +101,13 @@ pub(crate) fn no_program_of_hers_reaches_the_lock_s_record(port: u16, key: &Path
             "{way} was not refused for want of permission: {refused}\n{said}"
         );
     }
-    assert!(!tried("session").is_empty(), "{said}");
     let second = tried("second");
+    // Her own compositor takes the session it runs in, her login's, which
+    // is on no seat: it never names the session's.
     assert!(
-        second.starts_with("1 <3>")
-            && second.contains("give the compositor control of its session"),
-        "a second compositor of hers was not refused the session's control: {second}\n{said}"
+        second.starts_with("1 <3>") && second.ends_with("the session is on no seat"),
+        "a second compositor of hers did not end for want of a seat of its own: \
+         {second}\n{said}"
     );
     assert_eq!(tried("served"), "0", "{said}");
     // systemctl's exit status for a job refused is the LSB init scripts'
@@ -222,5 +228,234 @@ pub(crate) fn a_killed_compositor_takes_its_lock_s_record_back(
     println!(
         "killed and back: the commonest colour {colour:?} at {share:.3} of the screen, \
          {colour_before:?} at {share_before:.3} before"
+    );
+}
+
+/// How long, in seconds, [`TAKER`] holds a control logind gave it before it
+/// lets it go: long enough for the session's compositor, started again, to
+/// reach logind and say what it was answered.
+const TAKER_HOLDS: u32 = 8;
+
+/// What `ada` -- any program of hers -- runs to take the seat of the
+/// session the compositor is started again in (decision 0365, "Not closed
+/// by this decision"), after [`SYSTEM_BUS_CLIENT`]: it listens on the
+/// system bus for logind's `SessionNew`, and once the bus has its rule it
+/// kills the compositor whose process its first word names; the moment
+/// logind announces the session systemd opens for the compositor's
+/// successor, it asks logind for that session's control (`TakeControl`,
+/// without force). It says, each with the machine's uptime, what logind
+/// answered, the session's PAM service, and -- where it was given the
+/// control -- what logind answered its ask for the session's card
+/// (`TakeDevice`, the device numbers of `/dev/dri/card0`), the device a
+/// compositor draws the screen with; it holds what it was given for its
+/// second word's seconds, and ends, which lets it go.
+const TAKER: &str = r#"
+sub now { open(my $u, '<', '/proc/uptime') or return '?'; (split / /, scalar <$u>)[0] }
+sub say_ { printf "taker: %s at uptime %s\n", $_[0], now() }
+my ($compositor, $holds) = @ARGV;
+call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
+my $rule = '';
+str_(\$rule, "type='signal',sender='org.freedesktop.login1',path='/org/freedesktop/login1',interface='org.freedesktop.login1.Manager',member='SessionNew'");
+say_('listens for SessionNew: ' . call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'AddMatch', 'org.freedesktop.DBus', 's', $rule));
+kill('KILL', $compositor) or die "taker: kill $compositor: $!\n";
+say_("her compositor $compositor killed");
+my ($id, $path);
+until (defined $path) {
+    my ($type, $fields, $body) = message();
+    next unless $type == 4 && index($fields, "SessionNew\0") >= 0;
+    my $length = unpack('V', $body);
+    $id = substr($body, 4, $length);
+    my $at = 4 + $length + 1;
+    $at += (-$at) % 4;
+    $path = substr($body, $at + 4, unpack('V', substr($body, $at, 4)));
+}
+my $session = 'org.freedesktop.login1.Session';
+my $taken = call($path, $session, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0));
+say_("session $id announced; TakeControl $taken");
+my $asked = '';
+str_(\$asked, $session);
+str_(\$asked, 'Service');
+my ($got, $value) = call($path, 'org.freedesktop.DBus.Properties', 'Get', 'org.freedesktop.login1', 'ss', $asked);
+say_('the session\'s service ' . ($got eq 'returned' ? substr($value, 8, unpack('V', substr($value, 4, 4))) : $got));
+exit 0 unless $taken eq 'returned';
+my $card = (stat('/dev/dri/card0'))[6] // die "taker: /dev/dri/card0: $!\n";
+my ($major, $minor) = (($card >> 8) & 0xfff, ($card & 0xff) | (($card >> 12) & 0xfff00));
+say_("TakeDevice $major:$minor " . call($path, $session, 'TakeDevice', 'org.freedesktop.login1', 'uu', pack('VV', $major, $minor)));
+sleep $holds;
+say_("lets the control go after $holds s");
+"#;
+
+/// The seat of the session its compositor is started in again is that
+/// compositor's alone (decision 0365, "Not closed by this decision";
+/// roadmap M22.109): a program of `ada`'s, [`TAKER`], that listens for
+/// logind's announcement of a new session, kills her compositor, and asks
+/// for the new session's control the moment it is announced, before the
+/// successor can, is refused by the system bus -- `AccessDenied`, by the
+/// bus's policy, which lets `TakeControl` through on the caller's own
+/// session alone, whoever reaches logind first -- and the session's compositor,
+/// started again, takes the control and serves.
+///
+/// Red where any process of the session's person may take the control of
+/// a session nobody controls (logind's own rule, `TakeControl` without
+/// force): the program is given the control, and with it the session's
+/// card, and the successor is refused the control it needs to serve.
+pub(crate) fn the_seat_of_a_restarted_session_is_its_compositor_s_alone(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let started = compositor::read_by_root(port, root, &[&COMPOSITOR_SERVING])
+        .unwrap_or_else(|| panic!("the compositor's journal could not be read"));
+    let served = instances_of(&started, &COMPOSITOR_SERVING);
+    let (ran, said) = logged_in(
+        port,
+        key,
+        &format!(
+            "perl - \"$(systemctl show -p MainPID --value atomos-desktop.service)\" \
+             {TAKER_HOLDS} <<'TAKER'\n{SYSTEM_BUS_CLIENT}{TAKER}\nTAKER\n"
+        ),
+    );
+    // The session's compositor serves again: an entry of
+    // [`COMPOSITOR_SERVING`] more, read by root as its lines come on the
+    // console.
+    let again = compositor::awaited(
+        machine,
+        (port, root),
+        &[&COMPOSITOR_SERVING],
+        Timeout::Boot.duration(),
+        |entries| instances_of(entries, &COMPOSITOR_SERVING) > served,
+    );
+    let lines = compositor::Listing(&again);
+    println!("ada's taker:\n{said}\nthe session meanwhile:\n{lines}");
+    assert!(ran, "ada's taker did not run to its end: {said}");
+    let told = |what: &str| {
+        said.lines()
+            .find_map(|line| line.strip_prefix("taker: ")?.strip_prefix(what))
+            .map_or_else(
+                || panic!("the taker never said {what:?}: {said}"),
+                str::trim,
+            )
+    };
+    assert!(
+        told("listens for SessionNew: ").starts_with("returned"),
+        "{said}"
+    );
+    assert!(
+        told("her compositor ").contains(" killed at uptime "),
+        "{said}"
+    );
+    assert!(
+        told("the session's service ").starts_with("atomos-desktop at uptime "),
+        "the taker raced for another session than the one opened for the compositor: {said}"
+    );
+    let taken = said
+        .lines()
+        .find_map(|line| line.split_once("; TakeControl ").map(|(_, taken)| taken))
+        .unwrap_or_else(|| panic!("the taker never asked for the control: {said}"));
+    assert!(
+        taken.starts_with("failed:") && taken.contains("org.freedesktop.DBus.Error.AccessDenied"),
+        "a program of hers was given the control of the session her compositor was started \
+         again in, which the compositor's alone may have: {taken}\n{said}\n{lines}"
+    );
+    assert!(
+        instances_of(&again, &COMPOSITOR_SERVING) > served,
+        "the session's compositor did not serve again:\n{lines}"
+    );
+}
+
+/// What `ada` -- any program of hers -- asks of the session her compositor
+/// controls, after [`SYSTEM_BUS_CLIENT`]: the session in front of `seat0`
+/// (its `ActiveSession`), and on it each method logind answers a session's
+/// controller -- `ReleaseControl`, `SetType` to `x11`, `TakeDevice` of the
+/// card (`/dev/dri/card0`'s numbers) -- and `TakeControl`, each with what
+/// it was answered.
+const CONTROL_ASKER: &str = r#"
+sub say_ { printf "asker: %s\n", $_[0] }
+call('/org/freedesktop/DBus', 'org.freedesktop.DBus', 'Hello', 'org.freedesktop.DBus', '', '');
+my $asked = '';
+str_(\$asked, 'org.freedesktop.login1.Seat');
+str_(\$asked, 'ActiveSession');
+my ($got, $value) = call('/org/freedesktop/login1/seat/seat0', 'org.freedesktop.DBus.Properties', 'Get', 'org.freedesktop.login1', 'ss', $asked);
+die "asker: no session in front: $got\n" unless $got eq 'returned';
+# A variant of (so): its signature in 6 bytes, the structure at 8 -- the
+# ID's length, the ID, and the path's length at the next multiple of 4.
+my $length = unpack('V', substr($value, 8, 4));
+my $at = 12 + $length + 1;
+$at += (-$at) % 4;
+my $path = substr($value, $at + 4, unpack('V', substr($value, $at, 4)));
+say_('session ' . substr($value, 12, $length) . " at $path");
+my $session = 'org.freedesktop.login1.Session';
+my $card = (stat('/dev/dri/card0'))[6] // die "asker: /dev/dri/card0: $!\n";
+my ($major, $minor) = (($card >> 8) & 0xfff, ($card & 0xff) | (($card >> 12) & 0xfff00));
+my $type = '';
+str_(\$type, 'x11');
+say_('ReleaseControl ' . call($path, $session, 'ReleaseControl', 'org.freedesktop.login1', '', ''));
+say_('SetType ' . call($path, $session, 'SetType', 'org.freedesktop.login1', 's', $type));
+say_('TakeDevice ' . call($path, $session, 'TakeDevice', 'org.freedesktop.login1', 'uu', pack('VV', $major, $minor)));
+say_('TakeControl ' . call($path, $session, 'TakeControl', 'org.freedesktop.login1', 'b', pack('V', 0)));
+"#;
+
+/// Nothing of a session's control is a program of its person's to use
+/// while the session's compositor holds it (decision 0365, amended
+/// 2026-12-28): a program of `ada`'s, [`CONTROL_ASKER`], asks on her
+/// session in front each method logind answers the session's controller
+/// alone -- letting the control go, changing the session's type, taking
+/// its card -- and logind refuses each as she is not in control; and the
+/// control itself, which the bus refuses her on any session but the one
+/// she asks from. The session's compositor serves on: its process the
+/// same before and after, and the session's type `wayland`. And the
+/// session her programs run in, her SSH login's, is on no seat: `self`
+/// names no seat's session for any program of hers there (decision 0365,
+/// "What it rests on", its second premise).
+pub(crate) fn nothing_of_the_control_is_another_program_s_of_hers(port: u16, key: &Path) {
+    let (ran, said) = logged_in(
+        port,
+        key,
+        &format!(
+            "before=$(systemctl show -p MainPID --value atomos-desktop.service); \
+             perl - <<'ASKER'\n{SYSTEM_BUS_CLIENT}{CONTROL_ASKER}\nASKER\n\
+             echo \"main $before $(systemctl show -p MainPID --value atomos-desktop.service)\"; \
+             loginctl show-session -p Type \
+             \"$(loginctl show-seat seat0 -p ActiveSession --value)\"; \
+             echo \"her own session's seat $(busctl --system get-property \
+             org.freedesktop.login1 {OWN_SESSION} org.freedesktop.login1.Session Seat 2>&1)\""
+        ),
+    );
+    println!("ada's asker:\n{said}");
+    assert!(ran, "ada's asker did not run to its end: {said}");
+    let told = |what: &str| {
+        said.lines()
+            .find_map(|line| line.strip_prefix("asker: ")?.strip_prefix(what))
+            .map_or_else(
+                || panic!("the asker never said {what:?}: {said}"),
+                str::trim,
+            )
+    };
+    for method in ["ReleaseControl ", "SetType ", "TakeDevice "] {
+        assert!(
+            told(method).starts_with("failed:")
+                && told(method).contains("org.freedesktop.login1.NotInControl"),
+            "{method}was not refused her as not in control: {said}"
+        );
+    }
+    assert!(
+        told("TakeControl ").contains("org.freedesktop.DBus.Error.AccessDenied"),
+        "{said}"
+    );
+    let main = said
+        .lines()
+        .find_map(|line| line.strip_prefix("main "))
+        .unwrap_or_else(|| panic!("no main process said: {said}"));
+    let (was, is) = main.split_once(' ').unwrap_or((main, ""));
+    assert_eq!(
+        was, is,
+        "the session's compositor was started again: {said}"
+    );
+    assert!(said.lines().any(|line| line == "Type=wayland"), "{said}");
+    // No seat: an empty name and logind's root for its object.
+    assert!(
+        said.lines()
+            .any(|line| line == "her own session's seat (so) \"\" \"/\""),
+        "her SSH login's session is on a seat: {said}"
     );
 }

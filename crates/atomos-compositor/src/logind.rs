@@ -10,13 +10,19 @@
 //! `src/backends/native/meta-device-pool.c`; the code is atomos's own, over
 //! the system bus through `atomos-dbus` (decision 0150), synchronous:
 //!
-//! - **The session** is the one `XDG_SESSION_ID` names, asked of logind with
-//!   `GetSession`; where it names none, the one logind keeps this process in
-//!   (`GetSessionByPID`). Mutter falls back from a session it cannot find to
-//!   the user's graphical one; here a named session logind does not know is
-//!   an error, said, rather than another session taken in silence.
-//! - **Control** is taken without force (`TakeControl(false)`): a session
-//!   another compositor controls is refused, not taken from it.
+//! - **The session** is the compositor's own: the one logind keeps it in,
+//!   found from its control group -- its session's scope, where `pam_systemd`
+//!   put it -- and asked of logind as `GetSession("self")` for its object's
+//!   path, which logind's signals name. Mutter takes the session
+//!   `XDG_SESSION_ID` names, and falls back to the user's graphical one;
+//!   here no other session is ever the compositor's, as no other is one it
+//!   could control.
+//! - **Control** is taken without force (`TakeControl(false)`), on the
+//!   session's object `self` ([`atomos_peer::session::OWN_SESSION`]): the
+//!   one object the system bus lets `TakeControl` reach (decision 0365,
+//!   amended 2026-12-28), so that a process takes control of the session it
+//!   is in and of no other. A session another compositor controls is
+//!   refused, not taken from it.
 //! - **Devices** are asked for by their numbers (`TakeDevice`), read from
 //!   what the kernel says of the device in sysfs -- never from a device
 //!   file, which the compositor's own `/dev` does not hold (its unit gives
@@ -94,12 +100,17 @@ use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::specified::PROPERTIES;
 use atomos_dbus::value::Value;
 use atomos_namespace::{ReverseDomainName, Standard};
+use atomos_peer::session::OWN_SESSION;
 
 /// logind's name on the bus.
 pub const LOGIND: &str = "org.freedesktop.login1";
 
 /// The manager's object.
 const MANAGER: &str = "/org/freedesktop/login1";
+
+/// The word for its caller's own session in logind's `GetSession`, as in
+/// the session's object [`OWN_SESSION`].
+const OWN: &str = "self";
 
 /// The manager's interface.
 const MANAGER_INTERFACE: ReverseDomainName =
@@ -390,30 +401,27 @@ impl Logind {
     /// ([`atomos_dbus::address::of`]) -- at the one
     /// `DBUS_SYSTEM_BUS_ADDRESS` names, or else where the D-Bus
     /// Specification puts it, the variable read, and a value that is no
-    /// text refused, even where `address` is given; the session
-    /// `XDG_SESSION_ID` names, or else the one logind keeps this process
-    /// in.
+    /// text refused, even where `address` is given. The session is the one
+    /// logind keeps this process in.
     ///
     /// # Errors
     ///
     /// When the system bus's variable holds what is no text, the bus
-    /// cannot be reached, logind knows no such session or refuses its
-    /// control, or the session is on no seat.
+    /// cannot be reached, logind keeps this process in no session or
+    /// refuses its control, or the session is on no seat.
     pub fn connect(address: Option<&str>) -> Result<Self, Error> {
-        let named = std::env::var("XDG_SESSION_ID").ok();
         let system = atomos_dbus::address::of_the_process(Bus::System).map_err(Error::Unnamed)?;
-        Self::connect_to_session(Some(address.unwrap_or(&system)), named.as_deref())
+        Self::connect_to_session(Some(address.unwrap_or(&system)))
     }
 
-    /// The session named `session`, or, where none is named, the one logind
-    /// keeps this process in, controlled, on the bus at `address` or else
-    /// the system bus: [`Logind::connect`] with its environment read by the
-    /// caller.
+    /// The session logind keeps this process in, controlled, on the bus at
+    /// `address` or else the system bus: [`Logind::connect`] with its
+    /// environment read by the caller.
     ///
     /// # Errors
     ///
     /// As [`Logind::connect`].
-    pub fn connect_to_session(address: Option<&str>, session: Option<&str>) -> Result<Self, Error> {
+    pub fn connect_to_session(address: Option<&str>) -> Result<Self, Error> {
         let address = address.unwrap_or(atomos_dbus::address::SYSTEM_BUS);
         let mut connection = Connection::open(address, ANSWER).map_err(Error::Connect)?;
         // Who logind is on the bus now, and each change of it: a signal
@@ -426,25 +434,18 @@ impl Logind {
         // Nobody else's word is heeded, so nobody else's is kept while a
         // call waits: a stranger's flood is discarded as it comes.
         connection.keep_only_from(logind.heeded());
-        let asked = match session {
-            Some(id) => Call::new(
-                LOGIND,
-                MANAGER,
-                MANAGER_INTERFACE,
-                "GetSession",
-                vec![id.into()],
-            ),
-            None => Call::new(
-                LOGIND,
-                MANAGER,
-                MANAGER_INTERFACE,
-                "GetSessionByPID",
-                vec![std::process::id().into()],
-            ),
-        };
-        let member = asked.member;
+        // Its own session's path, as logind's signals on it name it: the
+        // session `self` is, which logind finds from this process's
+        // control group.
+        let asked = Call::new(
+            LOGIND,
+            MANAGER,
+            MANAGER_INTERFACE,
+            "GetSession",
+            vec![OWN.into()],
+        );
         let path = call(&mut connection, asked, "name the compositor's session")?;
-        let path = text(&path, member, "name the compositor's session")?;
+        let path = text(&path, "GetSession", "name the compositor's session")?;
         // Listened for before anything is read, so that nothing said in
         // between is missed: logind's signals on the session and the
         // manager.
@@ -492,7 +493,7 @@ impl Logind {
             &mut connection,
             Call::new(
                 LOGIND,
-                &path,
+                OWN_SESSION,
                 SESSION_INTERFACE,
                 "TakeControl",
                 vec![false.into()],

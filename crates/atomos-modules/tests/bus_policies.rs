@@ -117,6 +117,10 @@ struct Compiled {
     written: Result<String, String>,
     /// What was set aside, a line each, both buses'.
     set_aside: Vec<String>,
+    /// What its system bus lets a person send of a session's control, each
+    /// claim's holding with what it says ([`session_control`]); or why it
+    /// could not be judged.
+    session_control: Result<Vec<(bool, String)>, String>,
 }
 
 /// Verifies: M22.37, REQ-PERM-115. Technique: a whole build of every example image from the real archive, its bus policies compiled and compared as golden files. Oracle: the build's own audit, `every_bus_policy_compiles`, and the approved golden copies under `tests/golden/bus-policy/`, read against dbus-daemon(1).
@@ -192,6 +196,17 @@ fn every_example_image_s_bus_policies_compile_to_the_approved_ones() -> ExitCode
         );
         for aside in &compiled.set_aside {
             println!("   {example}: set aside: {aside}");
+        }
+        match &compiled.session_control {
+            Ok(judged) => {
+                for (holds, said) in judged {
+                    claim(*holds, format!("{example}: {said}"));
+                }
+            }
+            Err(why) => claim(
+                false,
+                format!("{example}: its session control is judged: {why}"),
+            ),
         }
         match compiled.written {
             Ok(policies) => written.push((example, policies)),
@@ -408,7 +423,114 @@ fn built_and_compiled(example: &str, at: &Path) -> Result<Compiled, String> {
         audited,
         written,
         set_aside,
+        session_control: session_control(image),
     })
+}
+
+/// An image's policy files with one left out, as an image without it would
+/// have them: the bus reads nothing at `path`, and its directory does not
+/// name it.
+struct LeftOut<'a> {
+    /// The image's files.
+    files: atomos_engine::audit::BusPolicyFiles<'a>,
+    /// The file left out, absolute.
+    path: &'a str,
+}
+
+impl atomos_bus_policy::Sources for LeftOut<'_> {
+    fn file(&self, path: &str) -> Result<Option<Vec<u8>>, std::io::Error> {
+        if path == self.path {
+            Ok(None)
+        } else {
+            self.files.file(path)
+        }
+    }
+
+    fn directory(&self, path: &str) -> Result<Vec<String>, std::io::Error> {
+        let mut names = self.files.directory(path)?;
+        names.retain(|name| format!("{}/{name}", path.trim_end_matches('/')) != self.path);
+        Ok(names)
+    }
+}
+
+/// What `image`'s system bus, compiled from its own files by the bus's own
+/// compiler, lets a person's process send logind of a session's control
+/// (decision 0365, amended 2026-12-28; REQ-LOGIN-170), each claim with
+/// whether it holds: `TakeControl` on the caller's own session, `self`,
+/// and on no other -- another's by its path, `auto` -- while logind's other
+/// methods of the control pass the bus, as logind judges them; and the
+/// breaker, the same policy with the `bus` module's file left out, in
+/// which `TakeControl` reaches logind on another's session as systemd's
+/// own file lets it -- so that it is the module's file that refuses it.
+fn session_control(
+    image: &atomos_modulekit::rootfs::Rootfs,
+) -> Result<Vec<(bool, String)>, String> {
+    use atomos_bus_policy::{Accounts, Groups, Policy, Principal, Sources, compile};
+    use atomos_config::expectations::SESSION_CONTROL_POLICY;
+    use atomos_namespace::{ReverseDomainName, Standard};
+    use atomos_peer::session::OWN_SESSION;
+
+    const LOGIND: &str = "org.freedesktop.login1";
+    const SESSION: ReverseDomainName =
+        ReverseDomainName::standard(Standard::FreeDesktop, "org.freedesktop.login1.Session");
+    // A session's object other than the caller's own: `c1`'s, the first
+    // session logind starts itself.
+    const ANOTHER: &str = "/org/freedesktop/login1/session/_63_31";
+    const AUTO: &str = "/org/freedesktop/login1/session/auto";
+    // A person: an account's own user and group, as on a desktop machine.
+    let groups = Groups::of([1000]);
+    let person = Principal {
+        uid: 1000,
+        groups: &groups,
+    };
+    let system = |sources: &dyn Sources| -> Result<Policy, String> {
+        let accounts = Accounts::read(sources)
+            .map_err(|error| format!("its accounts: {}", atomos_error::said(&error)))?;
+        compile(Scope::System, sources, &accounts)
+            .map(|compiled| compiled.policy)
+            .map_err(|error| format!("the system bus: {}", atomos_error::said(&error)))
+    };
+    let sends = |policy: &Policy, member: &str, path: &str| {
+        let call = atomos_dbus::message::Message::method_call(path, member)
+            .and_then(|call| call.with_interface(SESSION))
+            .and_then(|call| call.with_destination(LOGIND))
+            .expect("a call");
+        policy.send(person, &call, &[LOGIND]).allows()
+    };
+    let files = atomos_engine::audit::BusPolicyFiles(image);
+    let held = system(&files)?;
+    let left_out = system(&LeftOut {
+        files: atomos_engine::audit::BusPolicyFiles(image),
+        path: SESSION_CONTROL_POLICY,
+    })?;
+    let mut judged = vec![
+        (
+            sends(&held, "TakeControl", OWN_SESSION),
+            "a person's TakeControl reaches logind on its own session".to_owned(),
+        ),
+        (
+            !sends(&held, "TakeControl", ANOTHER),
+            "a person's TakeControl on another's session is refused by the bus".to_owned(),
+        ),
+        (
+            !sends(&held, "TakeControl", AUTO),
+            "a person's TakeControl on `auto` is refused by the bus".to_owned(),
+        ),
+    ];
+    for member in ["ReleaseControl", "SetType", "TakeDevice"] {
+        judged.push((
+            sends(&held, member, ANOTHER),
+            format!("a person's {member} passes the bus, logind's to judge"),
+        ));
+    }
+    judged.push((
+        sends(&left_out, "TakeControl", ANOTHER),
+        format!(
+            "without {SESSION_CONTROL_POLICY}, a person's TakeControl on another's session \
+             reaches logind (the breaker)"
+        ),
+    ));
+    Ok(judged)
 }
 
 /// The system bus's policy, then the session bus's, of `image` as the golden

@@ -50,11 +50,12 @@
 //! **Where it answers otherwise than logind.** Each of these is a case no
 //! test of a caller has needed; one that does makes it logind's here.
 //! `Suspend` is answered without looking at inhibitors or a sleep
-//! underway. The objects `self` and `auto` under `session/`, `seat/` and
-//! `user/` are unknown. An idle hint is announced on the session alone,
-//! not on its seat, its user and the manager. `GetUser` of the invalid
-//! user IDs, `GetSessionByPID` of a process ID past `i32`, and a device
-//! name past 255 bytes are answered as any other.
+//! underway. The object `auto` under `session/`, and `self` and `auto`
+//! under `seat/` and `user/`, are unknown; `session/self` is the first
+//! session, as every caller is in it. An idle hint is announced on the
+//! session alone, not on its seat, its user and the manager. `GetUser` of
+//! the invalid user IDs, `GetSessionByPID` of a process ID past `i32`, and
+//! a device name past 255 bytes are answered as any other.
 
 mod interface;
 
@@ -792,6 +793,12 @@ impl Object {
     fn at(state: &State, path: &str) -> Option<Self> {
         if path == PATH {
             return Some(Self::Manager);
+        }
+        // The caller's own session, which every process is in the first of
+        // (`GetSession("self")`); logind finds none for a caller in none,
+        // and its object is unknown then (`session_object_find`).
+        if path == format!("{PATH}/session/self") {
+            return (!state.sessions.is_empty()).then_some(Self::Session(0));
         }
         let found = |paths: Vec<String>| paths.iter().position(|each| each == path);
         found(state.sessions.iter().map(Session::path).collect())

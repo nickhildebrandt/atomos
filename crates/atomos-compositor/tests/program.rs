@@ -70,8 +70,7 @@ fn refused_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
         Run::new(PROGRAM)
             .args(arguments)
             .env("RUNTIME_DIRECTORY", NO_RUNTIME)
-            .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
-            .env("XDG_SESSION_ID", "31"),
+            .env("DBUS_SYSTEM_BUS_ADDRESS", bus),
     )
 }
 
@@ -194,7 +193,6 @@ fn on_a_device_s_screen_a_compositor_refused_its_filter_does_not_serve() {
         .args(["--device", "/nonexistent/atomos-compositor/card0"])
         .env("RUNTIME_DIRECTORY", NO_RUNTIME)
         .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
-        .env("XDG_SESSION_ID", "31")
         .timeout(retained::WITHIN)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -276,7 +274,6 @@ fn said_on(bus: &str, arguments: &[&str]) -> (Option<i32>, String) {
         .args(arguments)
         .env("RUNTIME_DIRECTORY", NO_RUNTIME)
         .env("DBUS_SYSTEM_BUS_ADDRESS", bus)
-        .env("XDG_SESSION_ID", "31")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     (
@@ -1963,10 +1960,7 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
             OsStr::new("--session-target"),
             OsStr::new("atomos-desktop.target"),
         ],
-        &[
-            ("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address())),
-            ("XDG_SESSION_ID", OsStr::new("31")),
-        ],
+        &[("DBUS_SYSTEM_BUS_ADDRESS", OsStr::new(system.address()))],
     );
     let socket = program.runtime.path().join(&program.name);
     let asked = manager(&bus, socket.clone(), ());
@@ -2326,7 +2320,6 @@ fn a_desktop_whose_lock_s_record_cannot_be_stored_is_not_served() {
             .env("RUNTIME_DIRECTORY", runtime.path())
             .env_remove("DBUS_SESSION_BUS_ADDRESS")
             .env("DBUS_SYSTEM_BUS_ADDRESS", NO_BUS)
-            .env("XDG_SESSION_ID", "31")
             .env("NOTIFY_SOCKET", &path)
             .env("FDSTORE", "1")
             .output()
