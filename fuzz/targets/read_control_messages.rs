@@ -12,6 +12,7 @@
 //! Checksums: none.
 
 use atomos_network_manager::control::{CAUSE, Called, KEY, MOST, Request, is_set_name, read};
+use atomos_network_manager::explain::packet::FLAGS;
 use atomos_varlink::message::{self, Message};
 
 /// The bounds a request read holds to.
@@ -32,7 +33,11 @@ fn bounded(called: &Called) {
         Request::Acknowledge(generation) => assert!(i64::try_from(*generation).is_ok()),
         Request::Explain((_, key)) => assert!(key.len() <= KEY),
         Request::Configured(networks) => assert!(networks.len() <= MOST),
-        Request::Service(_) | Request::Snapshot => {}
+        // The TCP flags a packet names are the six FLAGS words, each once.
+        Request::ExplainPacket(packet) => {
+            assert!(packet.flags.is_none_or(|flags| flags < 1 << FLAGS.len()));
+        }
+        Request::Service(_) | Request::Snapshot { .. } => {}
     }
 }
 

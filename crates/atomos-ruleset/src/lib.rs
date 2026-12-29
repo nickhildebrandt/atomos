@@ -35,11 +35,18 @@
 //!   decides, for the claims an image is tested against and for `atomos
 //!   diff` (the owner, 2026-12-24 14:34 and 14:40).
 //!
-//! The crate does nothing but decide: no file, no process, no clock. The
-//! build runs it on every plan; the Network Manager's `Explain(packet)`
-//! (roadmap M21.23) will run the same evaluation against a machine's sets.
+//! The crate does nothing but decide: no file, no process, no clock -- it
+//! names the file the kernel loads ([`FILE`]), and its callers read it. The
+//! build runs it on every plan; the Network Manager's `ExplainPacket`
+//! (roadmap M21.23) runs the same evaluation against the sets a machine's
+//! model holds.
 
 #![forbid(unsafe_code)]
+
+/// The file the kernel loads the ruleset from, which the `firewall` module
+/// writes and this crate reads: the build to prove it, the Network
+/// Manager's `ExplainPacket` to say what becomes of a packet.
+pub const FILE: &str = "/etc/nftables.conf";
 
 pub mod evaluation;
 pub mod proof;

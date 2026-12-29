@@ -479,6 +479,94 @@ impl fmt::Display for Cause {
     }
 }
 
+/// Every cause a transaction was made for -- each fact, request, expiry or
+/// announcement that one transaction carries, in the order of their kinds
+/// and who made them, each once --, never none: a transaction is said by
+/// what made it, whatever it coalesced (REQ-OBSERVE-287).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(try_from = "Vec<Cause>", into = "Vec<Cause>")]
+pub struct Causes {
+    /// The first.
+    first: Cause,
+    /// The others, after it.
+    rest: Vec<Cause>,
+}
+
+/// A transaction said to be made for no cause, as a kept model's may not
+/// be.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+#[error("a transaction names no cause")]
+pub struct Uncaused;
+
+impl Causes {
+    /// The causes of `causes`, in the order of their kinds and who made
+    /// them, each once; none where it is empty.
+    #[must_use]
+    pub fn of(causes: impl IntoIterator<Item = Cause>) -> Option<Self> {
+        let mut said: Vec<Cause> = causes.into_iter().collect();
+        said.sort_by(|one, other| (one.kind, &one.from).cmp(&(other.kind, &other.from)));
+        said.dedup();
+        let mut said = said.into_iter();
+        let first = said.next()?;
+        Some(Self {
+            first,
+            rest: said.collect(),
+        })
+    }
+
+    /// Each cause, the first first.
+    pub fn iter(&self) -> impl Iterator<Item = &Cause> {
+        std::iter::once(&self.first).chain(&self.rest)
+    }
+
+    /// These causes and `more`, in order, each once.
+    #[must_use]
+    pub fn with(self, more: impl IntoIterator<Item = Cause>) -> Self {
+        let all = Self::of(self.iter().cloned().chain(more));
+        // Never none: these are one at least.
+        all.unwrap_or(self)
+    }
+}
+
+impl From<Cause> for Causes {
+    fn from(cause: Cause) -> Self {
+        Self {
+            first: cause,
+            rest: Vec::new(),
+        }
+    }
+}
+
+impl TryFrom<Vec<Cause>> for Causes {
+    type Error = Uncaused;
+
+    fn try_from(causes: Vec<Cause>) -> Result<Self, Self::Error> {
+        Self::of(causes).ok_or(Uncaused)
+    }
+}
+
+impl From<Causes> for Vec<Cause> {
+    fn from(causes: Causes) -> Self {
+        std::iter::once(causes.first).chain(causes.rest).collect()
+    }
+}
+
+impl fmt::Display for Causes {
+    /// Each cause, and the last after "and".
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let count = 1 + self.rest.len();
+        for (place, cause) in self.iter().enumerate() {
+            match place {
+                0 => {}
+                _ if place + 1 == count => formatter.write_str(" and ")?,
+                _ => formatter.write_str(", ")?,
+            }
+            write!(formatter, "{cause}")?;
+        }
+        Ok(())
+    }
+}
+
 /// A transaction the model keeps.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -487,8 +575,8 @@ pub struct Transaction {
     pub generation: u64,
     /// When it was committed, in seconds since 1970.
     pub at: u64,
-    /// Why.
-    pub cause: Cause,
+    /// Why: every cause it carries.
+    pub causes: Causes,
     /// What came of it, in words.
     pub outcome: String,
 }
@@ -614,13 +702,13 @@ mod entries {
 
 impl Model {
     /// `objects`, the whole of what the model is to hold after a
-    /// transaction made for `cause`, committed at `at` with `outcome`:
+    /// transaction made for `causes`, committed at `at` with `outcome`:
     /// the changes, where there are any, at a generation one above the
     /// last.
     pub fn commit(
         &mut self,
         objects: &BTreeMap<Key, Object>,
-        cause: &Cause,
+        causes: impl Into<Causes>,
         at: u64,
         outcome: &str,
     ) -> Option<Delta> {
@@ -672,7 +760,7 @@ impl Model {
         self.history.push_back(Transaction {
             generation,
             at,
-            cause: cause.clone(),
+            causes: causes.into(),
             outcome: outcome.to_owned(),
         });
         while self.history.len() > HISTORY {

@@ -249,7 +249,7 @@ fn a_kept_model_is_the_model_and_the_profiles_alone_and_read_back_whole() {
         .push_back(atomos_network_manager::model::Transaction {
             generation: 3,
             at: 1_800_000_000,
-            cause: Cause::from(CauseKind::Fact, "atomos-kea-leases"),
+            causes: Cause::from(CauseKind::Fact, "atomos-kea-leases").into(),
             outcome: "taken".to_owned(),
         });
     let kept = Kept::of(&kept_model, &Retained::default());

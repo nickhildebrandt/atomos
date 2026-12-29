@@ -1,7 +1,8 @@
 # The atomos Network Manager's model (decision 0136): its objects by kind,
 # each with the generation it last changed in; the facts the machine's own
 # services learnt, and the enforcement they ask for; the firewall writer's
-# acknowledgements; and why each object is as it is. Nothing on this
+# acknowledgements; why each object is as it is, and what the firewall does
+# with a packet; and the model as one document for support. Nothing on this
 # interface changes the machine's configuration (A-10): that changes by
 # version alone.
 interface de.ts13.atomos.NetworkManager
@@ -144,19 +145,74 @@ type Object (
   radio: ?Radio
 )
 
-# What a transaction was made for, and by whom.
+# What a transaction was made for, and by whom: an account, root, a uid,
+# or a link's engine.
 type Cause (
   kind: (start, kernel, retry, fact, request, expiry, holdDown),
   from: ?string
 )
 
 # A transaction: its generation, when it was committed (in seconds since
-# 1970), why, and what came of it.
+# 1970), every cause it carried -- one at least --, and what came of it.
 type Transaction (
   generation: int,
   at: int,
-  cause: Cause,
+  causes: []Cause,
   outcome: string
+)
+
+# The layer an object comes from: the plan the image carries, what the
+# kernel holds, a fact an agent or an engine told, enforcement an agent
+# asked for.
+type Origin (plan, kernel, fact, request)
+
+# An object another is made from, the layer it comes from, and the
+# transactions that made it what it is.
+type Provenance (
+  object: Object,
+  origin: Origin,
+  transactions: []Transaction
+)
+
+# A packet asked about: IPv4 (IPv6 comes with roadmap M21.28), arriving on
+# an interface -- or, with none, sent by the machine itself --, of a
+# protocol (IANA's number) from an address to an address, in a state of the
+# connection tracker's (new where none is said). What it does not say -- the interface it leaves by, a
+# port, its TCP flags by their words (fin, syn, rst, psh, ack, urg) -- may
+# be anything, and each fate says what it holds for.
+type Packet (
+  input: ?string,
+  output: ?string,
+  protocol: int,
+  source: string,
+  destination: string,
+  sourcePort: ?int,
+  destinationPort: ?int,
+  icmpType: ?int,
+  flags: ?[]string,
+  state: ?(new, established, related, invalid)
+)
+
+# A rule of the ruleset, by its table, chain and line, its text and the
+# comment that says why it is there; without a line, the chain's policy.
+type Rule (
+  table: string,
+  chain: string,
+  line: ?int,
+  text: ?string,
+  comment: ?string
+)
+
+# A way the ruleset may take a packet: what becomes of it, the rule or
+# policy that drops it or hands it to the SYN proxy, the rules that accept
+# it on its way, and what this way holds for -- a value of what the packet
+# does not say, what a set the model does not fill holds, a limit over or
+# within; nothing where it is the packet's one way.
+type Fate (
+  verdict: (accepted, dropped, proxied),
+  decidedBy: ?Rule,
+  acceptedBy: []Rule,
+  assuming: []string
 )
 
 # The key of a learnt network's lease.
@@ -217,14 +273,26 @@ method Enforce(elements: []Element) -> (generation: int)
 # it was sent -- on a connection beside the one its stream is read on.
 method Acknowledge(generation: int) -> ()
 
-# An object, and the transactions that made it what it is.
+# An object, the layer it comes from and the transactions that made it
+# what it is; and what it is made from, nearest first, each with its layer
+# and its transactions, as far as the caller reads their kinds.
 method Explain(kind: Kind, key: string) -> (
   object: ?Object,
-  transactions: []Transaction
+  origin: ?Origin,
+  transactions: []Transaction,
+  provenance: []Provenance
 )
 
-# The whole model, as one document for support.
-method Snapshot() -> (document: object)
+# Every way the firewall's ruleset of the image may take a packet, against
+# the enforcement the model holds: the evaluation the version was proved
+# by, no trace of the kernel's.
+method ExplainPacket(packet: Packet) -> (fates: []Fate)
+
+# The whole model as one bounded document for support: what names a person
+# or their machine -- a client's address, hardware address and name, an
+# element's cause, all a neighbour says of itself -- pseudonymised under a
+# key drawn for this document alone, unless the full form is asked for.
+method Snapshot(full: ?bool) -> (document: object)
 
 # Whether each network named is configured; with 'more', again whenever
 # that changes.
