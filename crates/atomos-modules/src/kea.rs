@@ -349,7 +349,7 @@ fn serving(network: &str, failover: Option<&Failover>) -> systemd::Service {
             atomos_program_manifest::Capability::BindPrivilegedPort,
             atomos_program_manifest::Capability::RawSocket,
         ],
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         restart: atomos_program_manifest::Restart::Recovering(RECOVERY),
         environment: [
             (PIDFILE_DIRECTORY, format!("/run/{runtime}")),
