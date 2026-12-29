@@ -731,6 +731,47 @@ entries! {
     /// with it (roadmap M15.93, the study's D-17).
     COMMAND_LEFT_A_PROCESS = "command-left-a-process", Build, Operational, Operation, None,
         "A program the build ran left a process running, which ended with it";
+    /// A program action left what every machine of the image would share
+    /// and none may: a private key, a keystore, an SSH host key, or the
+    /// bytes of a secret it was granted, raw, in base64 or in hexadecimal
+    /// (decision 0326 points 9 and 14, roadmap M15.95).
+    GENERATED_SECRET = "generated-secret", Security, Refused, Tree, None,
+        "A program action left a key or a secret's bytes in the tree";
+    /// A program action laid a path naming the kernel of the machine the
+    /// build ran on: what it built is that machine's, not the image's
+    /// (decision 0326 point 14, the study's section 4.2).
+    BUILD_HOST_LEAKED = "build-host-leaked", Security, Refused, Tree, None,
+        "A program action laid a path naming the build machine's kernel";
+    /// A program action laid an activation point or a trust anchor of the
+    /// closed list -- a generator, PAM, sudoers, a trust store and the rest
+    /// -- that has no typed form: held until acknowledged, path by path
+    /// (decision 0326 point 13).
+    ACTIVATION_POINT_LAID = "activation-point-laid", Security, Held(High), Tree, Some("path"),
+        "A program action laid an activation point or a trust anchor";
+    /// A program action laid something where it may not: outside what it
+    /// claims, in a typed kind's place and not in its form, an activation
+    /// point that has a typed form, what the package step owns, or a
+    /// program, library or link leading into a place a booted machine
+    /// writes (decision 0326 points 13 and 14, the study's D-30).
+    LANDED_OUT_OF_PLACE = "landed-out-of-place", Security, Refused, Tree, None,
+        "A program action laid something where it may not land";
+    /// A program action left a file owned by an identifier no account or
+    /// group of the image has (decision 0326 point 18).
+    OWNER_NOT_ALLOCATED = "owner-not-allocated", Security, Refused, Tree, None,
+        "A program action left a file whose owner no account is";
+    /// A program action laid a cron table or an init script, which atomos
+    /// does not run: what it says is never done (decision 0326 point 14).
+    CRON_OR_INIT_SCRIPT = "cron-or-init-script", Sense, Held(Low), Tree, Some("path"),
+        "A program action laid a cron table or an init script, which never runs";
+    /// A file or a directory a program action laid that every account may
+    /// write, a directory without its sticky bit (decision 0326 point 14).
+    WORLD_WRITABLE_LAID = "world-writable-laid", Security, Held(Medium), Tree, Some("path"),
+        "A program action laid a path every account may write";
+    /// A link a program action laid that starts, names or masks a unit,
+    /// taken back: a service runs only as its module enables it (Q-398,
+    /// decision 0326 point 14).
+    ENABLEMENT_TAKEN_BACK = "enablement-taken-back", Build, Information, Tree, None,
+        "A unit a program action enabled is left as its module decides";
     /// A write of several files -- a project's file and its vault -- that a
     /// crash cut short, finished by this command from its journal (decision
     /// 0101).
