@@ -355,13 +355,7 @@ pub fn entries(
         .iter()
         .map(|entry| entry.test.crate_name.as_str())
         .collect();
-    let crates: BTreeSet<String> = crate::repository::files(root, Some(base))
-        .unwrap_or_default()
-        .iter()
-        .filter_map(|(_, path)| atomos_conformance::domains::in_crate(path))
-        .filter(|krate| named.contains(krate.folder))
-        .map(|krate| format!("{}/", krate.directory))
-        .collect();
+    let crates = crate::repository::crate_directories(root, base, &named).unwrap_or_default();
     let mut places: Vec<&str> = vec![quarantine::SPECIFICATION];
     places.extend(crates.iter().map(String::as_str));
     // Unread, the base's sources are none, and admit nothing: a test's
@@ -500,7 +494,7 @@ echo 'test closes ... ok'
 "#;
 
     /// The quarantine's header.
-    const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+    const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
     /// `git` asked in `root`, its own variables left out, which must
     /// agree: what it said, trimmed.
@@ -576,7 +570,7 @@ echo 'test closes ... ok'
         };
         let today = crate::verdict::today();
         let row = format!(
-            "atomos-files/test/window/closes\t{}\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: {proof} a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
+            "atomos-files/test/window/closes\t{}\tkind: flaky\tfailed: 2\truns: 40\tcondition: stage 2 coverage\tcaptured: {proof} a.log b.log\towner: 00-windowflakes\tentered: {today}\tuntil: {}\trow: M0.8\ta window test that loses its race now and then\n",
             atomos_conformance::quarantine::signature(
                 "crates/atomos-files/tests/window.rs:61:9",
                 "assertion failed: 3 windows"
