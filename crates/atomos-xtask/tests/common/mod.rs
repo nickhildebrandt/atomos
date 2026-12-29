@@ -52,3 +52,26 @@ pub(crate) fn commit_of(root: &Path, revision: &str) -> String {
     assert!(said.status.success(), "git rev-parse {revision}: {said:?}");
     String::from_utf8_lossy(&said.stdout).trim().to_owned()
 }
+
+/// A directory of the test's own.
+pub(crate) fn directory() -> tempfile::TempDir {
+    tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory of the test's own")
+}
+
+/// What `git` said in `directory`, asked with `arguments`, where it ended 0.
+pub(crate) fn git(directory: &Path, arguments: &[&str]) -> String {
+    let said = Run::new("git")
+        .args(arguments)
+        .current_dir(directory)
+        .env_remove("GIT_DIR")
+        .env_remove("GIT_INDEX_FILE")
+        .env_remove("GIT_WORK_TREE")
+        .timeout(Timeout::Answer)
+        .output()
+        .expect("git ran");
+    assert!(said.status.success(), "git {arguments:?}: {said:?}");
+    String::from_utf8(said.stdout)
+        .expect("git says text")
+        .trim()
+        .to_owned()
+}

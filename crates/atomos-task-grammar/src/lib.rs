@@ -70,6 +70,7 @@ pub mod recipes;
 pub mod release;
 pub mod restructure;
 pub mod schedule;
+pub mod selection;
 pub mod suites;
 pub mod sysroot;
 pub mod tools;
