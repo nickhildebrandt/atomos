@@ -1322,6 +1322,7 @@ entered by the block that adds it.
 | M3.340 | - | in force | none: one reader and writer of systemd's unit files, whose behaviour is systemd's own (systemd.syntax(7)), its sites' requirements their own areas' (REQ-BOOT-215) |
 | M3.348 | - | in force | REQ-CI-6162 |
 | M3.353 | - | in force | REQ-CI-6162 |
+| M3.355 | - | in force | REQ-CI-6184 |
 | M4.1 | - | in force | REQ-DEP-260, REQ-SIGN-1, REQ-SIGN-40 |
 | M4.2 | - | in force | REQ-DEP-261 |
 | M4.3 | amended 2026-12-23 | in force | REQ-SCAN-2, REQ-SCAN-3, REQ-SCAN-6, REQ-SCAN-8, REQ-SCAN-11, REQ-SCAN-14, REQ-SCAN-15, REQ-SCAN-21, REQ-SCAN-23, REQ-SCAN-103, REQ-SCAN-106 |
