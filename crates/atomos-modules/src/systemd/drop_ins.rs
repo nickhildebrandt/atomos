@@ -9,7 +9,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
+use atomos_config::expectations::{
+    CREDENTIALS_DROP_IN, HARDENING_DROP_IN, STOPPED_DROP_IN, STOPPED_SAYS, VARLINK_DROP_IN,
+};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
@@ -1074,6 +1076,53 @@ pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(
     )
 }
 
+/// Where [`stopped_with_the_machine`] writes for `unit`: what a step that
+/// lays it says it writes.
+#[must_use]
+pub fn stopping_with_the_machine(unit: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{unit}.d/{STOPPED_DROP_IN}.conf"))
+}
+
+/// Have a unit a package ships without systemd's default dependencies
+/// stopped by the machine's stop as atomos's own early units are
+/// ([`super::Service::early`]): in conflict with `shutdown.target` and
+/// ordered before it, in a drop-in of this project's own
+/// ([`STOPPED_DROP_IN`]), saying [`STOPPED_SAYS`], which the claims read.
+/// The stop's transaction then cancels its start where it is still to
+/// come, rather than letting it start with the machine half stopped
+/// (`systemd.special(7)`; docs/boot/testd.md, "Its stops").
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no unit's or a reason that
+/// is not one line; [`Error::Tree`], naming the drop-in.
+pub fn stopped_with_the_machine(
+    rootfs: &mut Rootfs,
+    unit: &str,
+    because: &[&str],
+) -> Result<(), Error> {
+    if let Some(problem) = unsayable_drop_in(unit, STOPPED_DROP_IN, because) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the stop of {unit}: {problem}"),
+        });
+    }
+    let mut out = String::new();
+    for line in because {
+        let _ = writeln!(out, "# {line}");
+    }
+    out.push_str("[Unit]\n");
+    out.push_str(STOPPED_SAYS);
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{unit}.d/{STOPPED_DROP_IN}.conf"),
+            contents: out,
+            because: format!("that the machine's stop stops {unit}"),
+        },
+    )
+}
+
 /// Lay a [`Changed`] over a unit the image already has, in a drop-in of this
 /// project's own.
 ///
@@ -1523,7 +1572,10 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::step::Step;
 
-    use super::{BOOT_CHECK, Carried, Failed, PLACED, boot_critical, carried, place};
+    use super::{
+        BOOT_CHECK, Carried, Failed, PLACED, STOPPED_DROP_IN, boot_critical, carried, place,
+        stopped_with_the_machine, stopping_with_the_machine,
+    };
 
     /// The text of `path` in `rootfs`, past the two lines that say who wrote
     /// it.
@@ -1545,6 +1597,30 @@ mod tests {
             entries: atomos_brake::kept::Kept::default(),
         });
         config
+    }
+
+    /// Requirement: a package's unit without systemd's default dependencies
+    /// is stopped by the machine's stop as atomos's own early units are, so
+    /// that a start still queued as the stop begins is cancelled
+    /// (shutdownjudged, 2026-12-29: three such starts made in a reboot of a
+    /// first start). Technique: equivalence classes of the unit and its
+    /// reason (a socket's and a service's name; a name that is no unit's, a
+    /// reason of two lines). Oracle: systemd.special(7), `shutdown.target`:
+    /// `Conflicts=` and `Before=` it, as the default dependencies say them.
+    #[test]
+    fn a_package_s_early_unit_is_stopped_with_the_machine_by_a_drop_in_of_its_own() {
+        let mut rootfs = Rootfs::new();
+        for unit in ["systemd-sysext.socket", "console-setup.service"] {
+            stopped_with_the_machine(&mut rootfs, unit, &["why, one line"]).expect("laid");
+            let path = format!("/etc/systemd/system/{unit}.d/{STOPPED_DROP_IN}.conf");
+            assert_eq!(stopping_with_the_machine(unit).to_string(), path);
+            assert_eq!(
+                body(&rootfs, &path),
+                "# why, one line\n[Unit]\nConflicts=shutdown.target\nBefore=shutdown.target\n"
+            );
+        }
+        assert!(stopped_with_the_machine(&mut rootfs, "no unit", &[]).is_err());
+        assert!(stopped_with_the_machine(&mut rootfs, "a.socket", &["two\nlines"]).is_err());
     }
 
     /// A step that makes a check.

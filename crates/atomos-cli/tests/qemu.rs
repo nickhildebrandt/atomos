@@ -608,7 +608,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
             tail(said)
         );
     }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
+    nothing_failed_to_start_but(&started, &machine, &UNSET_WITHOUT_ITS_NETWORKS);
     the_raise_the_clock_holds_back_is_said(&machine);
     // Its writer's claim asks the kernel first whether the clock is set,
     // and fails at once where it is not, the writer never started: it would
@@ -626,11 +626,10 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         ),
         "{writer_clock}"
     );
-    // Its journal handed out as it was written, which a failed run keeps:
-    // the second start's. The first, the stand-in's, starts again before
-    // its file systems are mounted, before the journal is readable by its
-    // group, and is on its console alone.
-    its_journal_came_out_of_every_start(at, 1);
+    // Its journal handed out as it was written, which a failed run keeps
+    // and its stops are judged by: both starts', the stand-in's, which
+    // starts again before its file systems are mounted, among them.
+    its_journal_came_out_of_every_start(at, 2);
 }
 
 /// What the minimum's raise says after its pass skipped for the clock,
@@ -686,16 +685,32 @@ fn the_raise_the_clock_holds_back_is_said(machine: &Machine) {
 
 /// The journal the machine of the workspace `at` wrote on its port
 /// (docs/boot/testd.md, "Its journal, as it is written"): in journald's
-/// export format, the entries of `starts` boots each its own -- those that
-/// reached their file systems --, every one with the fields the console's
-/// forwarded lines leave out, and the unit that writes it started by the
-/// port's appearance. Oracle: the export
-/// format's text fields, `NAME=value` a line, and the entry systemd writes
-/// as it starts a unit, `UNIT=` its name.
+/// export format, the entries of `starts` boots each its own, every one
+/// with the fields the console's forwarded lines leave out, handed over
+/// from the start of the socket journald forwards them to, which the
+/// port's appearance started. Oracle: the export format's text fields,
+/// `NAME=value` a line, journald's address of an entry forwarded (its
+/// time since the boot last, which the reader of the format finds an
+/// entry's end by after a cut, `atomos_testkit::export`), and the entry
+/// systemd writes as it starts a unit, `UNIT=` its name.
 fn its_journal_came_out_of_every_start(at: &Path, starts: usize) {
     let path = at.join(atomos_testkit::qemu::JOURNAL);
     let written = std::fs::read(&path)
         .unwrap_or_else(|error| panic!("{}: {}", path.display(), atomos_error::said(&error)));
+    // Every entry ends in its time since the boot, but where a stop cut
+    // one short: at most a start's last.
+    let unaddressed = atomos_testkit::export::entries(&written)
+        .iter()
+        .filter(|entry| {
+            entry.last().is_none_or(|field| {
+                [field.name.as_slice(), b"="].concat() != atomos_testkit::export::MONOTONIC
+            })
+        })
+        .count();
+    assert!(
+        unaddressed <= starts,
+        "{unaddressed} entries do not end in their time since the boot"
+    );
     let written = String::from_utf8_lossy(&written);
     let mut boots: Vec<&str> = written
         .lines()
@@ -710,13 +725,13 @@ fn its_journal_came_out_of_every_start(at: &Path, starts: usize) {
         boots.len()
     );
     for field in [
-        "__CURSOR=",
-        "_PID=",
-        "_SYSTEMD_UNIT=atomos-testd.service",
-        "UNIT=atomos-test-journal.service",
+        "__REALTIME_TIMESTAMP=".to_owned(),
+        "_PID=".to_owned(),
+        "_SYSTEMD_UNIT=atomos-testd.service".to_owned(),
+        format!("UNIT={}", atomos_test_world::JOURNAL_HANDED),
     ] {
         assert!(
-            written.lines().any(|line| line.starts_with(field)),
+            written.lines().any(|line| line.starts_with(&field)),
             "no entry with {field} in {}",
             path.display()
         );

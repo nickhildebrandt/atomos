@@ -18,7 +18,9 @@ use std::path::Path;
 use atomos_testkit::qemu::{plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{powered_off_at_once, tail};
+use crate::acceptance::booted::{
+    powered_off_at_once, powered_off_at_once_after_restarts_of_its_own, tail,
+};
 use crate::acceptance::slots::{
     Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
     the_firmware, writes_said,
@@ -156,8 +158,11 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
         publication.contains(&format!("flipped fell back to {}", sealed.second.version)),
         "{publication}"
     );
-    // An ordinary shutdown, held up by nothing (measurement 0358).
-    powered_off_at_once(&mut machine);
+    // An ordinary shutdown, held up by nothing (measurement 0358); its
+    // stops not judged here, the three restarts of the version on trial
+    // being atomos-init's, no stop of systemd's, but with the next
+    // machine's, which shares the workspace's journal.
+    powered_off_at_once_after_restarts_of_its_own(&mut machine);
     drop(machine);
 
     runs_on_without_its_vault(&sealed, &at);

@@ -295,7 +295,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
     every_pool_claim_holds(&said);
     every_claim_it_makes_about_itself(&said, &[], 20);
     // Both starts, the shutdown between them included.
-    nothing_failed_to_start(&said);
+    nothing_failed_to_start(&said, &machine);
 }
 
 /// The pooled machine built in `at` and booted under Secure Boot: every claim

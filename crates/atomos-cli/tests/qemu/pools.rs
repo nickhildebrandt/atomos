@@ -182,8 +182,10 @@ fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
 #[test]
 fn a_machine_rebooted_while_it_creates_its_pool_keeps_it_as_its_own_at_the_next_start() {
     // Q-370 against a reboot asked at the first start while the pool is
-    // created: nothing fails to start in the shutdown nor after, and the
-    // start after imports the pool by the GUID its ESP keeps.
+    // created: nothing fails to start, nothing fails or is started in the
+    // stop, as its journal's message ids say (docs/boot/testd.md, "Its
+    // stops"), and the start after imports the pool by the GUID its ESP
+    // keeps.
     kept_as_its_own_after_a_reboot_asked_while_it_is_created(&workspace());
 }
 

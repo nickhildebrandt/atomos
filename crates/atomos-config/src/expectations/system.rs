@@ -363,6 +363,15 @@ fn timezone(config: &Config) -> Vec<Expectation> {
     ]
 }
 
+/// The console's two units, of Debian's `console-setup-linux`, which the
+/// keyboard module lays: both start early, without
+/// systemd's default dependencies, and are stopped with the machine
+/// ([`super::STOPPED_DROP_IN`]) -- a reboot asked while the first start
+/// still ran made the console's, queued before the stop, with the machine
+/// half stopped and its font refused (shutdownjudged, 2026-12-29).
+pub const CONSOLE_STOPPED_WITH_THE_MACHINE: [&str; 2] =
+    ["keyboard-setup.service", "console-setup.service"];
+
 fn keyboard(config: &Config) -> Vec<Expectation> {
     let value = config.keyboard.value.as_str().to_owned();
     let origin = Origin::declared("keyboard", config.keyboard.defined.line());
@@ -399,8 +408,17 @@ fn keyboard(config: &Config) -> Vec<Expectation> {
             origin: origin.clone(),
             check: Check::ConsoleKeymapIs { layout: value },
         },
-        keymap_compiled_once(origin),
+        keymap_compiled_once(origin.clone()),
     ]
+    .into_iter()
+    .chain(CONSOLE_STOPPED_WITH_THE_MACHINE.iter().map(|unit| {
+        super::stopped_with_the_machine(
+            format!("system:keyboard/stopped_with_the_machine/{unit}"),
+            unit,
+            origin.clone(),
+        )
+    }))
+    .collect()
 }
 
 /// No boot compiles the keymap (M15.31): the console is set from what the

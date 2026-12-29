@@ -430,6 +430,18 @@ pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Ma
     journalled
 }
 
+/// The file `journalled`'s journal is handed out into: its
+/// [`JOURNAL_PORT`]'s end where that is a file, none where a test named the
+/// port to a socket of its own.
+fn journal_of(journalled: &machine::Machine) -> Option<PathBuf> {
+    journalled
+        .port(JOURNAL_PORT)
+        .and_then(|port| match &port.end {
+            End::File(file) => Some(file.clone()),
+            End::Socket(_) => None,
+        })
+}
+
 /// The claims a test knows fail where it boots the machine, each an id or
 /// the beginning of ids ending in `/` or `:`: the system credential
 /// `atomos.failing`, by which the daemon asks and says them, and does not
@@ -496,6 +508,9 @@ const ASKED: &str = "asked.sock";
 pub struct Machine {
     guest: Child,
     serial: PathBuf,
+    /// The file its journal is handed out into as it is written
+    /// ([`journalled`]), where its port's end is one.
+    journal: Option<PathBuf>,
     /// What its kernel is to say of Secure Boot, and the store that says
     /// so: its firmware's.
     secure_boot: (Verdict, PathBuf),
@@ -557,7 +572,9 @@ impl Machine {
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }
-        let prepared = prepared(&journalled(&crate::measured::shared(described), workspace));
+        let journalled = journalled(&crate::measured::shared(described), workspace);
+        let journal = journal_of(&journalled);
+        let prepared = prepared(&journalled);
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by
@@ -601,6 +618,7 @@ impl Machine {
         let mut started = Self {
             guest,
             serial: prepared.serial,
+            journal,
             secure_boot: (firmware.verdict, firmware.variables.clone()),
             line,
             qmp: prepared.qmp,
@@ -931,6 +949,19 @@ impl Machine {
             panic!("{}", verdict::refusal(*expected, breach, variables));
         }
         said
+    }
+
+    /// The journal it handed out up to now, in journald's export format,
+    /// every start's entries in the order written (docs/boot/testd.md,
+    /// "Its journal, as it is written"): what [`crate::stops`] judges its
+    /// stops by. Empty where its port's end is no file or nothing was
+    /// written yet.
+    #[must_use]
+    pub fn journal(&self) -> Vec<u8> {
+        self.journal
+            .as_ref()
+            .and_then(|file| std::fs::read(file).ok())
+            .unwrap_or_default()
     }
 
     /// Wait until the machine has stopped itself, and return what it said.
