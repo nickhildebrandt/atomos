@@ -113,15 +113,32 @@ every item is a brief.
 A date is judged in one place for each kind of fact. Whether the pin of
 the Rust toolchain is current is judged where work lands (`cargo xtask
 fold check`) and in the release tier, never in a block's stages, whose
-verdict must not change because the world did (CONTRIBUTING §2). The days
-of the CI's lists are judged today by C-LISTS-1 in stage 1, and a row of
-`ci/obsolete.tsv` past its day by the contract stage's job
-`contract/obsolete` (the rule written for D-20261224-0210, CONTRIBUTING
-§9, item 3), so that on the days many rows end at once -- 2027-01-31, 2027-03-22 and 2027-03-24/25 -- every
-tree turns red until they are dealt with. Decision 0412 point 6 makes the
-toolchain's way the rule for every date, subject to the owner's answer to
-PF6; until he answers, the lists are judged as they are, and the block
-clockonce, held on his answer, moves the judgement.
+verdict must not change because the world did (CONTRIBUTING §2). So are
+the days of the CI's lists (decision 0412 point 6; PF6 answered (a) by the
+coordinator, 2026-12-27 20:45, under D-20261227-1953-6): a debt past its
+day -- a row of `ci/obsolete.tsv` among them, whose rule written for
+D-20261224-0210 is kept there -- is refused by `cargo xtask fold check`
+and by the release tier's job `contract/expiry`, and a block's stages
+judge only what the tree says: a debt's form, its row and grant, and its
+day no more than 92 days after the day of the commit that writes it
+(CONTRIBUTING §10, "The calendar where work lands"). On the days many
+rows end at once -- 2027-01-31, 2027-03-22 and 2027-03-24/25 -- no tree
+in flight turns red; a landing that brings no such debt and ends one of
+them lands, and one that ends none waits until they are ended (the
+coordinator's ruling of 2026-12-29 10:50), but for an exact revert of a
+landed commit, which goes first. A row of
+the quarantine past its day is to hold only the landings decision 0424
+point 5 names; until 01-redcourse builds that, it fails every run and
+holds every landing.
+
+Three judgements of the calendar still stand in a block's stages, each
+to move where work lands: C-TECHNOLOGY-2's look of at most 60 days
+before the run (`atomos_conformance::documents::technology`); the
+hardening expectations' debt rows, held by a test of
+`atomos-config` to the system clock (`expectations::hardening`, rows
+ending 2027-04-18 to 2027-06-24); and the quarantine's verdict above.
+The first two are roadmap M0.624 (the brief 02-clockjudgements); the
+third is 01-redcourse's.
 
 ## The runbooks' form
 
@@ -162,7 +179,6 @@ queue holds until its condition).
 | the signed release index every host checks | releaseindex (roadmap M2.24) |
 | the interface ledger | interfaceledger |
 | one ledger of departures | departuresledger |
-| the date judged where work lands | clockonce, held on PF6 |
 | firmware updates on machines | firmwarerecord (D-20261227-1912-5) |
 | a project's own `due` findings and upgrade path | projectdues |
 | how far behind the newest version, and since when, in every dashboard (roadmap M7.13) | dashboardpages |
