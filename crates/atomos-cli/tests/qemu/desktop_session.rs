@@ -217,13 +217,33 @@ fn the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(port: u1
             && drawn.ends_with(", a software rasteriser"),
         "{drawn}"
     );
-    let dmabuf = dmabuf_line(&said);
+    let dmabuf = headless_dmabuf_line(&said);
     assert!(
         dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): ")
             && dmabuf.ends_with(", on no DRM device, so clients draw in software"),
         "{dmabuf}"
     );
 }
+
+/// What the headless compositor's unit's lines `said` say of DMA-BUF
+/// buffers: the line from [`HEADLESS_DMABUF`] on, what it serves clients'
+/// buffers of and on which device.
+fn headless_dmabuf_line(said: &str) -> String {
+    said.lines()
+        .find_map(|line| line.split_once(HEADLESS_DMABUF))
+        .map_or_else(
+            || {
+                panic!(
+                    "the headless compositor said nothing of DMA-BUF buffers\n{}",
+                    tail(said)
+                )
+            },
+            |(_, rest)| format!("{HEADLESS_DMABUF}{rest}"),
+        )
+}
+
+/// How the compositor's line of DMA-BUF buffers begins, served or not.
+const HEADLESS_DMABUF: &str = "DMA-BUF buffers are";
 
 /// That the machine claimed no virtual console on its screen
 /// (`desktop:screen/console`), read from what it `told` of its claims: anywhere in

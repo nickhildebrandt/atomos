@@ -41,7 +41,7 @@ const CLIENT: &str = "packages: [libsecret-tools]\n";
 /// A desktop to log in to ([`super::alarms::a_desktop_to_log_in_to`]), with
 /// [`CLIENT`] laid on it.
 pub(crate) fn a_desktop_with_a_client_of_its_secrets(at: &Path) -> Desktop {
-    a_desktop_with(at, CLIENT, |network| its_hardware(at, network))
+    a_desktop_with(at, CLIENT, |network| its_hardware(at, network), &[]).0
 }
 
 /// The secret: no other message of the machine carries it.
