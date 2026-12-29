@@ -62,12 +62,13 @@ use atomos_event_loop::EventLoop;
 use atomos_journal::entry::Entry;
 use atomos_journal::message::keyring::{
     KEYRING_EARLY_GIVEN, KEYRING_EARLY_NOT_ASKED_FOR, KEYRING_EARLY_REFUSED,
-    KEYRING_PASSPHRASE_REFUSED,
 };
 use atomos_journal::{Journal, Priority, Said};
 use atomos_secret::SecretBox;
 use atomos_serving::accepting::{Accepted, Accepting};
 use atomos_vault::{EarlyKey, UnlockKey, Vault};
+
+use crate::journal::passphrase_refused;
 
 /// Where the early key and the unlock key are given: the early unit's
 /// runtime directory, which only root may enter.
@@ -117,9 +118,8 @@ where
             .ok_or(Unopened::Withdrawn)?;
         match Vault::open_on_device_by_passphrase(written, &passphrase, &kept.wraps) {
             Ok(opened) => return Ok(opened),
-            Err(atomos_vault::Error::Passphrase) => journal.say(
-                Priority::Warning,
-                &KEYRING_PASSPHRASE_REFUSED,
+            Err(atomos_vault::Error::Passphrase) => passphrase_refused(
+                journal,
                 "that passphrase does not open this machine's vault; asked again",
             ),
             Err(other) => return Err(Unopened::Vault(other)),
@@ -774,16 +774,16 @@ mod tests {
         served.join().expect("served").expect("ended");
         let said: Vec<(Priority, Option<&str>)> = heard
             .try_iter()
-            .map(|entry| (entry.priority, entry.message.map(|message| message.name)))
+            .map(|entry| (entry.priority, entry.message.map(|message| message.id)))
             .collect();
         assert_eq!(
             said,
             [
-                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
-                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
-                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.name)),
-                (Priority::Info, Some(KEYRING_EARLY_GIVEN.name)),
-                (Priority::Warning, Some(KEYRING_EARLY_NOT_ASKED_FOR.name)),
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.id)),
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.id)),
+                (Priority::Warning, Some(KEYRING_EARLY_REFUSED.id)),
+                (Priority::Info, Some(KEYRING_EARLY_GIVEN.id)),
+                (Priority::Warning, Some(KEYRING_EARLY_NOT_ASKED_FOR.id)),
             ]
         );
         // Nobody answers there any more.
@@ -870,10 +870,7 @@ mod tests {
         // Each passphrase that did not open it said, as a warning.
         assert_eq!(
             said.said(),
-            [
-                KEYRING_PASSPHRASE_REFUSED.name,
-                KEYRING_PASSPHRASE_REFUSED.name
-            ]
+            [KEYRING_PASSPHRASE_REFUSED.id, KEYRING_PASSPHRASE_REFUSED.id]
         );
         assert!(
             said.entries

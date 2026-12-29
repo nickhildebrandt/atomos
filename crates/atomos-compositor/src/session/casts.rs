@@ -35,8 +35,7 @@ use std::sync::Arc;
 use atomos_display_scale::Scale;
 use atomos_event_loop::Ping;
 use atomos_graphics::{Colour, Size, Ticket};
-use atomos_journal::message::compositor::COMPOSITOR_CAST_PICTURE_LOST;
-use atomos_journal::{Priority, Said};
+use atomos_journal::Said;
 use atomos_wayland::geometry::{Logical, Point};
 
 use super::{Screen, Session, screen_space};
@@ -455,14 +454,10 @@ fn pixel_budget(sizes: impl IntoIterator<Item = Size>) -> u64 {
 /// it was not.
 fn not_drawn(drawn: Result<(), capture::Error>) -> Option<Said> {
     drawn.err().map(|error| {
-        (
-            Priority::Warning,
-            &COMPOSITOR_CAST_PICTURE_LOST,
-            format!(
-                "a cast's picture could not be drawn: {}",
-                atomos_error::said(&error)
-            ),
-        )
+        crate::journal::cast_picture_lost(format!(
+            "a cast's picture could not be drawn: {}",
+            atomos_error::said(&error)
+        ))
     })
 }
 
@@ -470,14 +465,10 @@ fn not_drawn(drawn: Result<(), capture::Error>) -> Option<Said> {
 /// where it was not.
 fn not_read_back(read: &Result<Picture, atomos_graphics::Error>) -> Option<Said> {
     read.as_ref().err().map(|error| {
-        (
-            Priority::Warning,
-            &COMPOSITOR_CAST_PICTURE_LOST,
-            format!(
-                "a cast's picture could not be read back: {}",
-                atomos_error::said(error)
-            ),
-        )
+        crate::journal::cast_picture_lost(format!(
+            "a cast's picture could not be read back: {}",
+            atomos_error::said(error)
+        ))
     })
 }
 

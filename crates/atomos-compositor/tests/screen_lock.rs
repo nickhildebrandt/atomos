@@ -126,7 +126,7 @@ fn logind_s_lock_locks_and_lets_sleep_go_only_once_a_lock_frame_was_presented() 
         &COMPOSITOR_SCREEN_LOCKED,
     ));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks as logind asked".to_owned()
@@ -159,7 +159,7 @@ fn the_machine_about_to_sleep_is_locked_within_200_ms_and_waits_for_the_frame() 
         &COMPOSITOR_SCREEN_LOCKED,
     ));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks before the machine sleeps".to_owned()
@@ -197,7 +197,7 @@ fn super_l_locks_the_screen_and_reaches_no_client() {
     super_l(&mut world);
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks as Super+L asked".to_owned()
@@ -216,7 +216,7 @@ fn super_l_locks_the_screen_and_reaches_no_client() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         []
     );
@@ -243,7 +243,7 @@ fn logind_s_unlock_is_said_and_refused() {
         &COMPOSITOR_UNLOCK_REFUSED,
     ));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_UNLOCK_REFUSED.name),
+        lines_said_as(&said, COMPOSITOR_UNLOCK_REFUSED.id),
         std::slice::from_ref(&refused)
     );
     assert!(!world.session.desktop().is_locked());
@@ -255,7 +255,7 @@ fn logind_s_unlock_is_said_and_refused() {
         &COMPOSITOR_UNLOCK_REFUSED,
     ));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_UNLOCK_REFUSED.name),
+        lines_said_as(&said, COMPOSITOR_UNLOCK_REFUSED.id),
         [refused]
     );
     world.pump();
@@ -284,13 +284,13 @@ fn an_unlock_during_a_sleep_keeps_the_lock_and_after_it_waits_for_the_inhibitor(
         .expect("logind read");
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks again: it was unlocked as the machine went to sleep".to_owned()
         )]
     );
-    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name), []);
+    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id), []);
     assert!(world.session.desktop().is_locked());
     // Nothing asked of logind while it sleeps.
     assert_eq!(stand_in.inhibitors(), (1, 0));
@@ -301,7 +301,7 @@ fn an_unlock_during_a_sleep_keeps_the_lock_and_after_it_waits_for_the_inhibitor(
         .expect("logind read");
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id),
         [(
             Priority::Notice,
             "the screen unlocks: the person was authenticated".to_owned()
@@ -334,13 +334,13 @@ fn an_unlock_as_a_sleep_begins_unread_is_undone_by_logind_s_refusal() {
         .expect("logind read");
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks again: it was unlocked as the machine went to sleep".to_owned()
         )]
     );
-    assert_eq!(lines_said_as(&said, COMPOSITOR_SLEEP_NOT_DELAYED.name), []);
+    assert_eq!(lines_said_as(&said, COMPOSITOR_SLEEP_NOT_DELAYED.id), []);
     assert!(
         stand_in.calls().contains(
             &"Inhibit sleep atomos Desktop The screen is locked before the machine sleeps delay"
@@ -375,7 +375,7 @@ fn a_session_started_as_a_sleep_runs_locks_at_once() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         [(
             Priority::Notice,
@@ -412,7 +412,7 @@ fn an_inhibitor_logind_s_policy_refuses_is_said_and_the_lock_goes_on_without_it(
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SLEEP_NOT_DELAYED.name
+            COMPOSITOR_SLEEP_NOT_DELAYED.id
         ),
         std::slice::from_ref(&not_delayed)
     );
@@ -426,13 +426,10 @@ fn an_inhibitor_logind_s_policy_refuses_is_said_and_the_lock_goes_on_without_it(
         .expect("logind read");
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SLEEP_NOT_DELAYED.name),
+        lines_said_as(&said, COMPOSITOR_SLEEP_NOT_DELAYED.id),
         [not_delayed]
     );
-    assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name).len(),
-        1
-    );
+    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id).len(), 1);
     assert!(!world.session.desktop().is_locked());
     assert!(!stand_in.locked_hint());
 }
@@ -447,7 +444,7 @@ fn a_hint_logind_refuses_is_said() {
     super_l(&mut world);
     let said = world.said_until(&COMPOSITOR_LOCKED_HINT_NOT_TOLD, "logind was not told");
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_LOCKED_HINT_NOT_TOLD.name),
+        lines_said_as(&said, COMPOSITOR_LOCKED_HINT_NOT_TOLD.id),
         [(
             Priority::Warning,
             "logind was not told the session is locked: logind did not take whether the \
@@ -484,7 +481,7 @@ fn a_session_that_leaves_the_front_is_locked_then_and_comes_back_to_the_lock() {
         &COMPOSITOR_SESSION_AWAY,
     ));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks as the session left the front".to_owned()
@@ -503,7 +500,7 @@ fn a_session_that_leaves_the_front_is_locked_then_and_comes_back_to_the_lock() {
         &mut world.session,
         &COMPOSITOR_SESSION_IN_FRONT,
     ));
-    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name), []);
+    assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id), []);
     world.until_session(|_| film.borrow().len() > left, "a frame back in front");
     assert!(!shows_the_window(&film.borrow()[left]));
     assert!(world.session.desktop().is_locked());
@@ -546,11 +543,7 @@ fn a_switch_by_key_locks_before_logind_is_asked() {
     let said: Vec<(&str, String)> = named(world.session.take_said())
         .into_iter()
         .filter(|(_, name, _)| {
-            [
-                COMPOSITOR_SCREEN_LOCKED.name,
-                COMPOSITOR_SWITCH_NOT_MADE.name,
-            ]
-            .contains(name)
+            [COMPOSITOR_SCREEN_LOCKED.id, COMPOSITOR_SWITCH_NOT_MADE.id].contains(name)
         })
         .map(|(_, name, text)| (name, text))
         .collect();
@@ -558,11 +551,11 @@ fn a_switch_by_key_locks_before_logind_is_asked() {
     assert_eq!(
         said[0],
         (
-            COMPOSITOR_SCREEN_LOCKED.name,
+            COMPOSITOR_SCREEN_LOCKED.id,
             "the screen locks before the virtual terminal is switched".to_owned()
         )
     );
-    assert_eq!(said[1].0, COMPOSITOR_SWITCH_NOT_MADE.name);
+    assert_eq!(said[1].0, COMPOSITOR_SWITCH_NOT_MADE.id);
     assert!(world.session.is_in_front());
     assert!(world.session.desktop().is_locked());
     world.until_session(|_| stand_in.locked_hint(), "the hint told");
@@ -588,7 +581,7 @@ fn a_switch_by_key_locks_before_logind_is_asked() {
         &COMPOSITOR_SESSION_AWAY,
     )));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks before the virtual terminal is switched".to_owned()
@@ -687,14 +680,14 @@ fn an_authentication_away_or_asleep_never_waits_for_a_lock_client_s_lock() {
         said = named(world.session.take_said());
     });
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks again: it was unlocked while the session was away from the front"
                 .to_owned()
         )]
     );
-    assert_eq!(lines_said_as(&said, COMPOSITOR_UNLOCK_WAITS.name), []);
+    assert_eq!(lines_said_as(&said, COMPOSITOR_UNLOCK_WAITS.id), []);
     let_go(&mut world, &mut locker);
     assert!(world.session.desktop().is_locked());
     // Authenticated asleep: undone, and said.
@@ -708,7 +701,7 @@ fn an_authentication_away_or_asleep_never_waits_for_a_lock_client_s_lock() {
         .expect("logind read");
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks again: it was unlocked as the machine went to sleep".to_owned()
@@ -758,7 +751,7 @@ fn a_compositor_started_again_away_from_the_front_locks_a_session_left_unlocked(
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         [(
             Priority::Notice,
@@ -785,7 +778,7 @@ fn leaving_the_front_locks_only_a_session_that_locks_itself() {
             &mut world.session,
             &COMPOSITOR_SESSION_AWAY,
         ));
-        assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name), []);
+        assert_eq!(lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id), []);
         assert!(!world.session.desktop().is_locked());
         assert!(!stand_in.locked_hint());
     };
@@ -826,7 +819,7 @@ fn leaving_the_front_locks_only_a_session_that_locks_itself() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         []
     );
@@ -859,7 +852,7 @@ fn a_session_that_comes_back_locked_holds_the_lock_as_its_own() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         [(
             Priority::Notice,
@@ -886,7 +879,7 @@ fn a_session_that_comes_back_locked_holds_the_lock_as_its_own() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_UNLOCKED.name
+            COMPOSITOR_SCREEN_UNLOCKED.id
         ),
         [(
             Priority::Notice,
@@ -912,7 +905,7 @@ fn a_session_that_comes_back_locked_holds_the_lock_as_its_own() {
     assert_eq!(stand_in.calls().len(), calls);
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_UNLOCK_WAITS.name),
+        lines_said_as(&said, COMPOSITOR_UNLOCK_WAITS.id),
         [(
             Priority::Notice,
             "the person was authenticated: the screen unlocks once the lock screen's lock \
@@ -921,7 +914,7 @@ fn a_session_that_comes_back_locked_holds_the_lock_as_its_own() {
         )]
     );
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id),
         Vec::new()
     );
     // The lock client unlocks: nothing holds the session any more.
@@ -934,7 +927,7 @@ fn a_session_that_comes_back_locked_holds_the_lock_as_its_own() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_UNLOCKED.name
+            COMPOSITOR_SCREEN_UNLOCKED.id
         ),
         [(
             Priority::Notice,
@@ -963,7 +956,7 @@ fn a_lock_client_s_lock_holds_the_session_until_the_person_is_authenticated() {
     assert_eq!(
         lines_said_as(
             &named(world.session.take_said()),
-            COMPOSITOR_SCREEN_LOCKED.name
+            COMPOSITOR_SCREEN_LOCKED.id
         ),
         [(
             Priority::Notice,
@@ -1024,14 +1017,14 @@ fn a_session_without_a_seat_locks_and_unlocks_without_logind() {
     assert!(!world.session.desktop().is_locked());
     let said = named(world.session.take_said());
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_LOCKED.id),
         [(
             Priority::Notice,
             "the screen locks as Super+L asked".to_owned()
         )]
     );
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_UNLOCKED.id),
         [(
             Priority::Notice,
             "the screen unlocks: the person was authenticated".to_owned()
@@ -1041,7 +1034,7 @@ fn a_session_without_a_seat_locks_and_unlocks_without_logind() {
         &COMPOSITOR_SLEEP_NOT_DELAYED,
         &COMPOSITOR_LOCKED_HINT_NOT_TOLD,
     ] {
-        assert_eq!(lines_said_as(&said, message.name), Vec::new());
+        assert_eq!(lines_said_as(&said, message.id), Vec::new());
     }
 }
 
@@ -1067,12 +1060,12 @@ fn only_a_session_that_grants_the_lock_role_locks_itself() {
     assert_eq!(stand_in.inhibitors(), (0, 0));
     stand_in.say(Say::Lock);
     let said = read_after(&mut world, &stand_in, Say::Sleep(true));
-    let mut said = lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.name);
+    let mut said = lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.id);
     let _said = read_after(&mut world, &stand_in, Say::Sleep(false));
     super_l(&mut world);
     said.extend(lines_said_as(
         &named(world.session.take_said()),
-        COMPOSITOR_SCREEN_NOT_LOCKED.name,
+        COMPOSITOR_SCREEN_NOT_LOCKED.id,
     ));
     assert_eq!(
         said,
@@ -1104,7 +1097,7 @@ fn only_a_session_that_grants_the_lock_role_locks_itself() {
     stand_in.say(Say::Lock);
     let said = read_after(&mut kiosk, &stand_in, Say::Lock);
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.id),
         [(
             Priority::Notice,
             "the screen is not locked as logind asked: a kiosk's session is never locked"
@@ -1127,7 +1120,7 @@ fn only_a_session_that_grants_the_lock_role_locks_itself() {
     greeter.until_session(|_| stand_in.inhibitors() == (2, 0), "the inhibitor let go");
     let said = read_after(&mut greeter, &stand_in, Say::Sleep(true));
     assert_eq!(
-        lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.name),
+        lines_said_as(&said, COMPOSITOR_SCREEN_NOT_LOCKED.id),
         [(
             Priority::Notice,
             "the screen is not locked before the machine sleeps: the login screen has no \

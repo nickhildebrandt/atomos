@@ -203,7 +203,7 @@ fn words_it_does_not_take_are_refused_with_its_usage() {
         // Its standard error no journal's stream: each entry as text, its
         // priority and its message's name before it, a line each.
         let said = String::from_utf8_lossy(&out.stderr);
-        let entry = format!("<3>[{}] ", COMMAND_LINE_REFUSED.name);
+        let entry = format!("<3>[{}] ", COMMAND_LINE_REFUSED.id);
         assert!(said.lines().all(|line| line.starts_with(&entry)), "{said}");
         assert_eq!(said.lines().count(), 2, "{said}");
     }

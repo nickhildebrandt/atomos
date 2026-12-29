@@ -16,8 +16,7 @@
 use atomos_encoding::codec::VideoCodec;
 use atomos_encoding::picture::PictureFormat;
 use atomos_encoding::step::{Kind as Of, Step};
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
-use atomos_journal::{Journal, Priority};
+use atomos_journal::Journal;
 use gio::prelude::SettingsExt as _;
 
 /// The schema's identifier: the application's.
@@ -96,12 +95,11 @@ pub fn written(result: Result<(), glib::BoolError>) {
 }
 
 /// Says in `journal` the settings' refusal `refused`, where they refused,
-/// as [`APP_SETTING_NOT_WRITTEN`].
+/// as `app-setting-not-written` ([`atomos_journal::desktop::setting_not_written`]).
 fn unwritten(journal: &mut dyn Journal, refused: Option<&glib::BoolError>) {
     if let Some(error) = refused {
-        journal.say(
-            Priority::Warning,
-            &APP_SETTING_NOT_WRITTEN,
+        atomos_journal::desktop::setting_not_written(
+            journal,
             format_args!(
                 "a setting could not be written: {}",
                 atomos_desktop_kit::journal::said(error)

@@ -13,8 +13,6 @@
 
 use atomos_clocks_model::clock_face::Format;
 use atomos_desktop_kit::settings;
-use atomos_journal::Priority;
-use atomos_journal::message::desktop::APP_SETTING_NOT_WRITTEN;
 use gio::prelude::*;
 
 /// The schema's identifier: the application's, by which the alarm service
@@ -59,9 +57,8 @@ pub fn clock_format(settings: Option<&gio::Settings>) -> Format {
 /// Says in the journal a setting that could not be written.
 pub fn written(result: Result<(), glib::BoolError>) {
     if let Err(error) = result {
-        atomos_journal::say(
-            Priority::Warning,
-            &APP_SETTING_NOT_WRITTEN,
+        atomos_journal::desktop::setting_not_written(
+            &mut atomos_journal::Process,
             format_args!(
                 "a setting could not be written: {}",
                 atomos_desktop_kit::journal::said(&error)

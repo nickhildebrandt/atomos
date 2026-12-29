@@ -34,7 +34,8 @@
 //!   its replies written.
 //! - [`answering`]: one connection answered.
 //! - [`program`]: the two runs, as the program's units start them, and
-//!   what they say.
+//!   what they say; the messages more than one of their places says, each
+//!   by one function of the module `journal`.
 //!
 //! The program is `src/main.rs`; this library is what it, the integration
 //! tests and the fuzz target `read_reference_rates` link.
@@ -46,6 +47,7 @@ pub mod cache;
 pub mod calendar;
 pub mod fetch;
 pub mod interface;
+mod journal;
 pub mod program;
 pub mod rates;
 pub mod renewal;

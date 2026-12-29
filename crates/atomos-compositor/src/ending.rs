@@ -61,7 +61,7 @@ use atomos_event_loop::{EventLoop, Received, RegistrationToken};
 use atomos_journal::entry::Entry;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENTS_LEFT, COMPOSITOR_CLIENTS_LEFT_CONNECTED, COMPOSITOR_MANAGER_SILENT,
-    COMPOSITOR_NESTED, COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
+    COMPOSITOR_SESSION_END_NOT_ASKED, COMPOSITOR_SESSION_ENDING,
 };
 use atomos_journal::{Journal, Priority, Said};
 use atomos_systemd_client::manager::{self, Mode};
@@ -160,7 +160,7 @@ pub fn end<S: Screen + 'static>(
         return Ok(());
     };
     if !session.is_display_server() {
-        record(&Entry::new(Priority::Info, &COMPOSITOR_NESTED, NESTED));
+        record(&crate::journal::nested(NESTED));
         return Ok(());
     }
     let told = asked(event_loop, address.to_owned(), start.clone())?;
@@ -310,12 +310,8 @@ mod tests {
     fn an_answer_ends_the_session_or_says_why_it_cannot() {
         let (answer, (priority, message, line)) = answered_as(Ok(()));
         assert_eq!(
-            (answer, priority, message.name),
-            (
-                Answer::Ending,
-                Priority::Info,
-                COMPOSITOR_SESSION_ENDING.name
-            )
+            (answer, priority, message.id),
+            (Answer::Ending, Priority::Info, COMPOSITOR_SESSION_ENDING.id)
         );
         // The target it stops.
         assert!(line.contains(TARGET), "{line}");
@@ -327,11 +323,11 @@ mod tests {
         ));
         let (answer, (priority, message, line)) = answered_as(Err(refused));
         assert_eq!(
-            (answer, priority, message.name),
+            (answer, priority, message.id),
             (
                 Answer::Refused,
                 Priority::Notice,
-                COMPOSITOR_SESSION_END_NOT_ASKED.name
+                COMPOSITOR_SESSION_END_NOT_ASKED.id
             )
         );
         // The refusal, with every cause.
@@ -357,13 +353,13 @@ mod tests {
         // long they took.
         let left = |answer, connected, waited_us| match next(Some(answer), connected, 0, waited_us)
         {
-            Next::End(Some((priority, message, line))) => Some((priority, message.name, line)),
+            Next::End(Some((priority, message, line))) => Some((priority, message.id, line)),
             Next::End(None) | Next::Turn => None,
         };
         let said = |count: usize, took: i64| {
             Some((
                 Priority::Info,
-                COMPOSITOR_CLIENTS_LEFT.name,
+                COMPOSITOR_CLIENTS_LEFT.id,
                 format!("its {count} client(s) left within {took} ms"),
             ))
         };
@@ -386,8 +382,8 @@ mod tests {
             panic!("the wait ends at its bound");
         };
         assert_eq!(
-            (priority, message.name),
-            (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.name)
+            (priority, message.id),
+            (Priority::Notice, COMPOSITOR_CLIENTS_LEFT_CONNECTED.id)
         );
         assert!(
             line.starts_with("1 of its 3 ") && line.contains(" 5 s "),
@@ -397,8 +393,8 @@ mod tests {
             panic!("the wait ends at its bound");
         };
         assert_eq!(
-            (priority, message.name),
-            (Priority::Notice, COMPOSITOR_MANAGER_SILENT.name)
+            (priority, message.id),
+            (Priority::Notice, COMPOSITOR_MANAGER_SILENT.id)
         );
         assert!(line.ends_with(" 5 s"), "{line}");
     }

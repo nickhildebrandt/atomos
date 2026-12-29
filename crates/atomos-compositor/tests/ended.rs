@@ -23,7 +23,6 @@ use atomos_compositor::frame_clock::State;
 use atomos_compositor::headless::{Headless, NAME};
 use atomos_compositor::session::Session;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::{
     COMPOSITOR_CLIENT_CONNECTION_ENDED, COMPOSITOR_DIAGNOSIS, COMPOSITOR_FRAME_DIAGNOSED,
     COMPOSITOR_PICTURES_DESTROYED,
@@ -314,7 +313,7 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             "{switched:?}"
         );
         gone_with_the_next_frame(&mut world, guest, &[GREEN_READ]);
-        let debug: Vec<(&Message, String)> = world
+        let debug: Vec<(&atomos_catalogue::Entry, String)> = world
             .session
             .take_said()
             .into_iter()
@@ -341,7 +340,7 @@ fn the_diagnosis_says_an_end_its_pictures_and_the_frame_only_while_it_is_on() {
             )
         );
         let (message, frame) = &debug[2];
-        assert_eq!(message.name, COMPOSITOR_FRAME_DIAGNOSED.name);
+        assert_eq!(message.id, COMPOSITOR_FRAME_DIAGNOSED.id);
         assert!(
             frame.starts_with(&format!("a frame of {NAME} drawn in "))
                 && frame.contains(" us: ")

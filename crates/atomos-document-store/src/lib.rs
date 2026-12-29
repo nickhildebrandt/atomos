@@ -45,7 +45,6 @@ pub mod service;
 pub mod view;
 
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 
 /// Says `text`, an instance of the catalogue's `message`, to the journal
 /// at `priority`: the one place the store writes a line (§5d rule 27).
@@ -53,7 +52,7 @@ use atomos_journal::message::Message;
 pub fn say(
     journal: &mut dyn atomos_journal::Journal,
     priority: Priority,
-    message: &'static Message,
+    message: &'static atomos_catalogue::Entry,
     text: impl std::fmt::Display,
 ) {
     journal.say(priority, message, text);

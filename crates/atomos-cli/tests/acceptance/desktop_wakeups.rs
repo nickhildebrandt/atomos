@@ -220,7 +220,7 @@ pub(crate) fn rested(port: u16, root: &Path, rest: Duration) -> Rest {
 /// records in the journal between the wall clock's seconds before and after
 /// the rest. Asked after a rest, not between two, as [`jobs`] is.
 pub(crate) fn drops_said(port: u16, root: &Path, rest: &Rest) -> u64 {
-    let id = atomos_journal::message::compositor::FRAME_RATE_FELL.id();
+    let id = atomos_journal::message::id(&atomos_journal::message::compositor::FRAME_RATE_FELL);
     let said = said_in(port, root, rest, &id, "drops");
     u64::try_from(said.len()).unwrap_or(u64::MAX)
 }
@@ -232,7 +232,7 @@ pub(crate) fn drops_said(port: u16, root: &Path, rest: &Rest) -> u64 {
 /// deadline of the compositor's own, which wakes it at rest by a timer
 /// armed for up to its longest wait.
 pub(crate) fn periods_said(port: u16, root: &Path, rest: &Rest) -> u64 {
-    let id = atomos_journal::message::compositor::FRAMES_PRESENTED.id();
+    let id = atomos_journal::message::id(&atomos_journal::message::compositor::FRAMES_PRESENTED);
     let mut said = said_in(port, root, rest, &id, "periods");
     said.dedup();
     u64::try_from(said.len()).unwrap_or(u64::MAX)

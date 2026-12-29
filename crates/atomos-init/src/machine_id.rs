@@ -1359,7 +1359,7 @@ fn carried_twice(own: &Path, others: &[PathBuf]) -> String {
         "atomos-init: [{}] {} on {disk} {carry} the GUID of the machine's ESP, {}, on the disk \
          of the slot verified at this start, too: {are} never mounted, read or written -- a copy \
          of the disk, or a disk made to pass for it\n",
-        atomos_journal::message::init::INIT_ESP_GUID_ON_ANOTHER_DISK.name,
+        atomos_journal::message::init::INIT_ESP_GUID_ON_ANOTHER_DISK.id,
         named.join(", "),
         own.display(),
     )

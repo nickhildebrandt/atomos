@@ -71,6 +71,9 @@ atomos-varlink = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The catalogue's entries the engine's lines are instances of, which the
+# capture's test finds its lines by (decision 0256 §2, amended 2026-12-29).
+atomos-catalogue = { workspace = true }
 # What the engine says, read back field by field from the datagrams its
 # journal sends, by the one reader of their framing (roadmap M7.114).
 atomos-journal-export = { workspace = true }

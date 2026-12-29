@@ -632,7 +632,7 @@ mod tests {
         let missing = Drift::Missing("steer".to_owned());
         let told = |said: Vec<atomos_journal::Said>| {
             said.into_iter()
-                .map(|(priority, message, line)| (priority, message.name, line))
+                .map(|(priority, message, line)| (priority, message.id, line))
                 .collect::<Vec<_>>()
         };
         assert_eq!(
