@@ -55,12 +55,12 @@ struct Former {
 /// a place of it, so a refreeze gives files this test reads alone, with no
 /// edit by hand (M0.183). Each is written `"../../<path>"`, as the rule
 /// holds it, and is the narrowest directory or file that holds its YAML,
-/// so that a page, a template or a source beside it runs no differential.
-const PLACES: [&str; 17] = [
-    "../../crates/atomos-base-line/data/finished",
-    "../../crates/atomos-base-line/data/list.yaml",
-    "../../crates/atomos-base-line/data/recipes",
-    "../../crates/atomos-base-line/data/toolchain.yaml",
+/// so that a page, a template or a source beside it runs no differential --
+/// and holds a frozen file: the base line's data is one place, since its
+/// finished releases were written after the readings were frozen, and a
+/// place of theirs alone would hold none until the next refreeze.
+const PLACES: [&str; 14] = [
+    "../../crates/atomos-base-line/data",
     "../../crates/atomos-cli/data",
     "../../crates/atomos-s3/model/pins.yaml",
     "../../crates/atomos-testkit/data",
