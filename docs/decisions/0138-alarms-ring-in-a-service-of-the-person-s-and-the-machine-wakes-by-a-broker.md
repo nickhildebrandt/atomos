@@ -268,6 +268,11 @@ mark to a file.
   connection, atomically, and nothing to parse but the eight bytes.
 - **Varlink**: atomos's own Varlink is roadmap M21.4, not built; one written
   here for one method would be a second one beside it.
+  (Amended 2026-12-27, coretech-r26: atomos-varlink is built
+  ([0136](0136-varlink-synchronous-for-the-network-manager-s-model.md)); the
+  wake broker keeps its fixed record over `SOCK_SEQPACKET` for its own
+  reason -- a broker holding `CAP_WAKE_ALARM` parses an eight-byte record,
+  never JSON -- not for a missing Varlink.)
 - **`/sys/class/rtc/rtc0/wakealarm`**, written by a root service: one alarm
   for the whole machine, which any other writer overwrites, set on the wall
   clock, and root for it; the kernel's `alarmtimer` keeps any number and
