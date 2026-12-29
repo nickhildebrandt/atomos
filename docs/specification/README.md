@@ -3403,7 +3403,6 @@ not the decision tables or the mutants.
 | crates/atomos-testkit/src/command_line.rs | minor | CONTRIBUTING §7; D-20261223-0659-4 | a program's start lines and its answers held to its tree, for the tests alone |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
-| crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/decision_table.rs | critical | REQ-TEST-883; REQ-TEST-884 | the one judge of a decision table enumerated whole: a wrong comparison passes a security verdict that should fail |
 | crates/atomos-testkit/src/descriptors.rs | minor | CONTRIBUTING §7, §5d rule 44 | room for a test's open descriptors: the soft limit raised to the hard one, whatever limit the test was started with; and the process's table of descriptors held full in a test's child, one freed when the test says |
 | crates/atomos-testkit/src/disks.rs | minor | CONTRIBUTING §7 | a disk of the machine a test runs on, which a test is refused to write |

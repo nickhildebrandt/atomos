@@ -21,7 +21,7 @@ use atomos_journal::message::realtime::{
     REALTIME_CALLER_NOT_ENTITLED, REALTIME_SERVICE_FAILED, REALTIME_UNGUARDED,
 };
 use atomos_realtime::service::{INTERFACE, NAME, PATH};
-use atomos_testkit::dbus_daemon::DbusDaemon;
+use atomos_testkit::bus::Bus;
 use atomos_testkit::timeout::Timeout;
 
 use common::{PATIENCE, answered, call};
@@ -69,7 +69,7 @@ fn the_program_answers_its_command_line_as_its_tree_says() {
 
 #[test]
 fn the_program_serves_its_bus_and_refuses_whoever_may_not_ask() {
-    let mut bus = DbusDaemon::session("realtime");
+    let mut bus = Bus::start("realtime");
     let directory = atomos_testkit::shallow::directory("realtime-notify").expect("a directory");
     let notify = directory.path().join("notify");
     let systemd = UnixDatagram::bind(&notify).expect("systemd's socket");
