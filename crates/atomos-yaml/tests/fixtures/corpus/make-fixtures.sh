@@ -11,9 +11,13 @@
 # 0126); it is no dependency of the workspace any more, so its readings are
 # frozen here, made by a program of its own in a directory of its own.
 #
-# Each file is listed by its path from the repository's root with the
-# SHA-256 of its content and what the former parser read: the value as JSON,
-# its keys in order, or the reason it refused the file. The files are every
+# Each file is listed by its path from the repository's root with a reading
+# of each content it was frozen with: the SHA-256 of the content and what the
+# former parser read, the value as JSON, its keys in order, or the reason it
+# refused the file. A reading is appended for a content not frozen before,
+# and none is rewritten: a file that changed keeps its old readings, which
+# the readings of its other contents stand beside. The files are those named
+# as arguments, by their paths from the repository's root, or else every
 # tracked YAML file outside fuzz/: the fuzzing corpora hold inputs made to be
 # refused, not configurations. Each lies beneath a place the test names --
 # PLACES in tests/corpus.rs, the one list of them -- by the lint stage's
@@ -25,7 +29,7 @@
 # refusal atomos-yaml gives instead, and carried over from the file this
 # script replaces.
 #
-# Run it from anywhere, on the tree as it is. Offline (CARGO_NET_OFFLINE)
+# Run it from anywhere, on the tree as it is: make-fixtures.sh [path...]. Offline (CARGO_NET_OFFLINE)
 # it refuses at once, saying so, rather than when cargo finds no
 # serde-saphyr.
 set -eu
@@ -79,7 +83,11 @@ fn main() {
 }
 EOF
 
-git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/paths"
+if [ "$#" -gt 0 ]; then
+    printf '%s\0' "$@" >"$work/paths"
+else
+    git -C "$root" ls-files -z -- '*.yaml' '*.yml' ':!:fuzz/' >"$work/paths"
+fi
 CARGO_TARGET_DIR="$work/target" cargo run --quiet --release \
     --manifest-path "$work/Cargo.toml" -- "$root" <"$work/paths" >"$work/readings.jsonl"
 
@@ -88,27 +96,29 @@ import hashlib, json, os, sys
 
 root, lines, out = sys.argv[1:]
 by_design = {}
+files = {}
 if os.path.exists(out):
     with open(out, encoding="utf-8") as kept:
-        by_design = json.load(kept).get("by_design", {})
-files = {}
+        frozen = json.load(kept)
+        by_design = frozen.get("by_design", {})
+        files = frozen.get("files", {})
 with open(lines, encoding="utf-8") as read:
     for line in read:
         entry = json.loads(line)
         path = entry.pop("path")
         with open(os.path.join(root, path), "rb") as file:
             entry = {"sha256": hashlib.sha256(file.read()).hexdigest(), **entry}
-        files[path] = entry
-for path in by_design:
-    by_design[path]["sha256"] = files[path]["sha256"]
+        readings = files.setdefault(path, [])
+        if all(reading["sha256"] != entry["sha256"] for reading in readings):
+            readings.append(entry)
 document = {"former": "serde-saphyr 1.3.0", "by_design": by_design, "files": files}
 with open(out, "w", encoding="utf-8") as written:
     written.write("{\n")
     written.write(f'"former": {json.dumps(document["former"])},\n')
     written.write(f'"by_design": {json.dumps(by_design, sort_keys=True, ensure_ascii=False)},\n')
     written.write('"files": {\n')
-    rows = [f"{json.dumps(path)}: {json.dumps(entry, sort_keys=True, ensure_ascii=False, separators=(',', ':'))}"
-            for path, entry in sorted(files.items())]
+    rows = [f"{json.dumps(path)}: {json.dumps(readings, sort_keys=True, ensure_ascii=False, separators=(',', ':'))}"
+            for path, readings in sorted(files.items())]
     written.write(",\n".join(rows))
     written.write("\n}\n}\n")
 EOF
