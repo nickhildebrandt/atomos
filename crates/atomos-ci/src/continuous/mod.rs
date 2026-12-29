@@ -551,7 +551,7 @@ mod tests {
     use crate::process::Program;
 
     /// A list of the host's tools every machine has: `/dev/null`.
-    const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\twhy\n\
+    const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\tused by\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
                          device\t/dev/null\t-\tall\tci/host-setup.sh\tthe tests' one need\n";
 
     /// A cargo that builds the one target `edit` as AFL's program: one

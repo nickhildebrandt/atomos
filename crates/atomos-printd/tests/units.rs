@@ -63,6 +63,7 @@ fn the_service_runs_as_a_user_of_the_moment_under_the_baseline_on_the_local_netw
         ("ProtectSystem", "strict"),
         ("ProtectHome", "yes"),
         ("PrivateTmp", "disconnected"),
+        ("TemporaryFileSystem", "/dev/shm:mode=1777"),
         ("ProtectProc", "invisible"),
         ("ProcSubset", "pid"),
         ("ProtectKernelTunables", "yes"),
