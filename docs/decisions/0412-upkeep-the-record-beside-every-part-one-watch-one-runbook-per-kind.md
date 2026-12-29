@@ -1,6 +1,6 @@
 # 0412 -- Upkeep: every part keeps its record beside it, one watch turns versions, weaknesses and dates into dated items, one runbook per kind, the clock judged where work lands, checks admitted by class
 
-**Date:** 2026-12-27 · **Status:** accepted: the design of the study
+**Date:** 2026-12-27 · **Status:** amended (2026-12-29, clockonce: PF6 answered (a) by the coordinator, point 6 built); accepted: the design of the study
 upkeepstudy (its report of 2026-12-27, kept outside the repository),
 taken in by the coordinator's brief upkeeprecord the same day under the
 owner's order D-20261227-1526-5 (dictated in chat, 2026-12-27 15:26:
@@ -14,9 +14,10 @@ tested, migrated where needed, released); the owner's answers to PF2
 (D-20261227-1936-5, a successor to the release key), PF1
 (D-20261227-2012-4, what atomos does not take over stays an ordinary
 dependency from its makers) and PF5 (D-20261227-2253-10, the list of
-updates expires after 30 days) written in; PF3 and PF6 open with the
-owner, each with the study's recommendation marked, and point 6 subject
-to PF6 · **Paragraphs:**
+updates expires after 30 days) written in; PF6 answered (a) by the
+coordinator, 2026-12-27 20:45, under D-20261227-1953-6, and point 6
+built (clockonce, roadmap M0.610); PF3 open with the owner, the study's
+recommendation marked · **Paragraphs:**
 §2, §4, §5d, §7a, §8, §10, §13a; [the maintainers' part](../upkeep/README.md)
 · roadmap M0.526, M0.527 · **Amends:**
 [0125](0125-atomos-syscall.md) (§6's watch reads every part, not only
@@ -27,7 +28,12 @@ admission rule, and a rule's class no longer self-declared),
 release notes come from the interface ledger, recorded before 1.0 and
 binding from 1.0),
 [0147](0147-a-feed-is-current-by-its-content.md) (a scheduled job's
-liveness is a dated fact of the watch)
+liveness is a dated fact of the watch) · **Amended by:**
+D-20261227-1953-6 (the coordinator's answer (a) to PF6, 2026-12-27
+20:45, under the owner's leave over the test and landing system; point 6
+built 2026-12-29, clockonce, roadmap M0.610), and the coordinator's
+ruling of 2026-12-29 10:50 (the landing's rule of point 6, and a revert
+let through)
 
 ## Context
 
@@ -117,13 +123,28 @@ and on static checks (Tricorder, Infer).
    tree says; a date is judged by `cargo xtask fold check` at the landing,
    by the release tier and by the watch, which opens the carrier's item 14
    days ahead -- the toolchain's rule (CONTRIBUTING §2; the coordinator's
-   rulings of 2026-12-23 22:09 and 2026-12-24 11:50) made general. *Subject
+   rulings of 2026-12-23 22:09 and 2026-12-24 11:50) made general. ~~*Subject
    to the owner's answer to PF6: the rule written for his decision
    D-20261224-0210 (CONTRIBUTING §9, item 3) names the contract stage's
    job `contract/obsolete` for a row of `ci/obsolete.tsv` past its day,
    and a choice between that rule and the coordinator's rulings is his.
    Until he answers, C-LISTS-1 judges the lists' days in stage 1 and
-   `contract/obsolete` the obsolete rows' as they do today.*
+   `contract/obsolete` the obsolete rows' as they do today.*~~
+   **Amended 2026-12-29** (clockonce, roadmap M0.610): PF6 answered (a),
+   below. A debt's day a commit writes is held, in every stage, to no
+   earlier than the author's day of that commit and at most three
+   calendar months after it (C-LISTS-1; the coordinator's ruling of
+   2026-12-29 on coretech-r53, D S-2: a row written on 27 December may end
+   on 27 March, in place of 92 days). By the coordinator's ruling of 2026-12-29 10:50, a
+   landing brings no debt past its day, and ends at least one where
+   `develop` holds some: `cargo xtask fold check` refuses a pick that does
+   either -- a quarantine row counted as every list's until point 5 of
+   [0424](0424-how-a-change-lands.md) is built -- but for a pick whose
+   change is the exact inverse of a landed commit, judged on the trees,
+   which goes first as 0424's point 7 has a revert go; the release tier's
+   job `contract/expiry` refuses every debt past its day; and the owner's
+   rule that a row of `ci/obsolete.tsv` past its day fails is kept there
+   (CONTRIBUTING §10, "The calendar where work lands").
 7. **Credentials.** One `Lifetime` type (valid for, renew before, warn
    before; renewal automatic, by a command, or by a ceremony) for every
    credential; one generated page of lifetimes and renewals; a successor
@@ -217,10 +238,14 @@ with its earlier decisions; the study's recommendation is marked.
   in a month without a release is not in the answer and stays open, the
   coordinator's. The index's 48-hour timestamp goes in any case
   (D-20261227-1526-9: no further key that confirms daily).
-- **PF6, open: where the clock judges dates.** (a) *recommended:* point
-  6, at the landing, the release and the watch; (b) as today, C-LISTS-1
-  in stage 1, which on 2027-01-31, 2027-03-22 and 2027-03-24/25 turns
-  every tree red at once.
+- **PF6, ~~open~~ answered (a)** by the coordinator, 2026-12-27 20:45,
+  under the owner's D-20261227-1953-6 (the test and landing system wholly
+  the coordinator's), keeping the owner's rule that a row past its day
+  fails at the landing and in the release tier; built 2026-12-29
+  (clockonce, roadmap M0.610): **where the clock judges dates.** (a)
+  *recommended:* point 6, at the landing, the release and the watch; (b)
+  as today, C-LISTS-1 in stage 1, which on 2027-01-31, 2027-03-22 and
+  2027-03-24/25 turns every tree red at once.
 
 ## Alternatives
 
@@ -235,8 +260,8 @@ with its earlier decisions; the study's recommendation is marked.
   about 0 % fixed as a list, over 70 % at review); refused for a roll that
   opens one gated change per part.
 - **Keep judging dates in stage 1:** cliff days turn every tree red at
-  once; refused for judgement where work lands (point 6), if the owner
-  answers PF6 (a).
+  once; refused for judgement where work lands (point 6): PF6 answered
+  (a).
 - **A signer that renews the index on the watch's request:** it would be
   the machine that fetches requests D-20261227-1526-9 declined; refused
   for one signing path, the release key's (point 7).
