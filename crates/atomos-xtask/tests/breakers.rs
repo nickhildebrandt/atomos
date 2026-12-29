@@ -11,10 +11,14 @@
 //! check could not fail (2026-12-23). The script is asked under this
 //! crate's program, the driver, as every stage of it is.
 
+mod common;
+
 use std::path::Path;
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
+
+use common::git;
 
 /// The script of this checkout whose breakers the test asks: it runs in the
 /// checkout it is part of, wherever it is started.
@@ -22,24 +26,6 @@ const PIPELINE_SCRIPT: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/leg
 
 /// The driver, which the script asks as a stage does.
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
-
-/// What `git` said in `directory`, asked with `arguments`, where it ended 0.
-fn git(directory: &Path, arguments: &[&str]) -> String {
-    let said = Run::new("git")
-        .args(arguments)
-        .current_dir(directory)
-        .env_remove("GIT_DIR")
-        .env_remove("GIT_INDEX_FILE")
-        .env_remove("GIT_WORK_TREE")
-        .timeout(Timeout::Answer)
-        .output()
-        .expect("git ran");
-    assert!(said.status.success(), "git {arguments:?}: {said:?}");
-    String::from_utf8(said.stdout)
-        .expect("git says text")
-        .trim()
-        .to_owned()
-}
 
 /// A real commit, as a gate's base is, of a repository in `directory`,
 /// which no breaker's repository holds.
