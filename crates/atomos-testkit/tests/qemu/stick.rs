@@ -6,11 +6,11 @@
 //! guest carries for it, and the boot that finds the slot on it.
 
 use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::initramfs_modules;
-use super::{Parts, firmware, image_with_the_shipped_init, reported};
+use super::{GUEST_MEMORY, Parts, firmware, image_with_the_shipped_init, reported};
 
 #[test]
 fn a_usb_stick_s_drivers_are_carried_with_what_they_need_and_the_devices_they_are_for() {
@@ -73,6 +73,11 @@ fn logged_at(said: &str, text: &str) -> f64 {
 
 #[test]
 fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let disk = image_with_the_shipped_init(&parts, &at);
@@ -84,7 +89,7 @@ fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![machine::Disk {
                 bus: Bus::Usb,
                 boot_order: Some(0),

@@ -20,6 +20,9 @@ mod acceptance;
     reason = "a summary read back alone: the acceptance tests run every command themselves"
 )]
 mod common;
+// The gateway built without its settings, started holding what it can.
+#[path = "qemu/gateway_unbound.rs"]
+mod gateway_unbound;
 // The minimum version's boots, a seam of their own (decision 0078).
 #[path = "qemu/floor.rs"]
 mod floor;
@@ -341,31 +344,30 @@ use atomos_config::requirements::{
 use atomos_hardware::level::BASELINE;
 use atomos_journal::message::keyring::KEYRING_PERIODS;
 use atomos_qemu::machine::{self, Card, Display, Handed, Processor};
-use atomos_test_image::fitting::setup_installed;
 use atomos_testkit::qemu::{
-    self, Machine, Said, booted_from, card, credential, described, described_with_a_harness_line,
-    enclosing, plain, user_network, workspace,
+    self, Machine, Machines, booted_from, card, credential, described, enclosing, plain,
+    user_network, workspace,
 };
 use atomos_testkit::served::Served;
 use atomos_testkit::timeout::Timeout;
 
 use acceptance::atomos_test::{
-    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, atomos_test_run, atomos_test_told,
-    broken_and_mended, every_claim_of_the_member_held, held_when_first_told, left_unbroken,
-    not_asked, only_the_flagship_s_attacks_not_asked, release_tier, the_prober_held_its_own_claims,
+    FIREWALL_ANSWERS, THE_FLAGSHIP_ATTACKS, THE_FLAGSHIP_BREAKS, a_boot_of_atomos_test,
+    atomos_test_run, atomos_test_told, broken_and_mended, every_claim_of_the_member_held,
+    held_when_first_told, image_at_most, left_unbroken, not_asked,
+    only_the_flagship_s_attacks_not_asked, prober, release_tier, the_prober_held_its_own_claims,
 };
 use acceptance::booted::{
-    beside_its_own, claim_held, every_claim_it_makes_about_itself, hashed_by, it_handed_over,
-    left_out_of, nothing_failed_to_start, nothing_failed_to_start_but, pool_disks, pool_listed,
-    reported, tail, the_system_came_up,
+    claim_held, every_claim_it_makes_about_itself, it_handed_over, nothing_failed_to_start,
+    reported, tail,
 };
 use acceptance::building::{
-    PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from,
-    build_the_image, built, built_answering, built_for, enrolled_firmware, flagship_bound,
-    flagship_sealed, listed_on, on_what_it_needs, output, pinned_in_its_project, setup_credential,
-    shipped, signed_as_built, signing_keys, started_from, wire,
+    PinnedDownload, SIGNED_CONFIGURATION, Starting, after_sealing, around, build_from, built,
+    built_answering, built_for, enrolled_firmware, flagship_bound, listed_on, on_what_it_needs,
+    output, pinned_in_its_project, setup_credential, shipped, signed_as_built, signing_keys,
+    started_from, wire,
 };
-use acceptance::kept::{host_keys_at, machine_own, vault_secret, with_ssh_forwarded};
+use acceptance::kept::{host_keys_at, machine_own, with_ssh_forwarded};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
@@ -378,7 +380,6 @@ use acceptance::login::{
     logged_in, logged_in_as, moved_by_sftp,
 };
 use acceptance::manual::every_page_followed;
-use acceptance::pooled::RESTARTING;
 use acceptance::prober::{
     GATEWAY_WIRES, gateway_with_wireguard, handed_to_the_prober, standing,
     the_prober_asked_every_one, the_prober_built, the_prober_goes_without_the_package_tooling,
@@ -391,11 +392,12 @@ use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
 use acceptance::shares::{every_part_held_within_its_share, its_uki};
-use acceptance::slots::{after_the_last, on_the_esp, on_the_esp_making};
+use acceptance::slots::{on_the_esp, on_the_esp_making};
 use acceptance::threats::{refused_and_let_through, step_taken};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_stored, atomos_typed};
 use acceptance::vm::changed_in_its_project;
 use common::fixtures::edited;
+use gateway_unbound::starts_holding_every_claim_it_can_unbound;
 
 /// The parts the gateway the prober asks runs, each of which its readout
 /// judges. No push, as on the vaulted machine (`vault_opened`): nobody
@@ -415,6 +417,46 @@ const GATEWAY: &[Measured] = &[
     UPDATER,
 ];
 
+/// What `atomos test` gives the machine of a project's Management Plane at
+/// most: the floor the plane is held to (Q-513,
+/// [`atomos_config::requirements::PLANE_MEMORY`]), or what its image needs
+/// where that is more ([`image_at_most`]).
+fn plane_at_most() -> std::num::NonZeroU64 {
+    crate::acceptance::atomos_test::PLANE.max(image_at_most())
+}
+
+/// The machine of a project's Management Plane, as `atomos test` boots it
+/// beside another of the project's or as the one tested
+/// ([`plane_at_most`]), declared.
+fn the_plane() -> Machines {
+    Machines::of(1, plane_at_most(), Display::OF_A_MACHINE)
+}
+
+/// What `atomos test` of a project of a router and one machine more boots
+/// at once at most: each machine's test boots the router, which runs the
+/// project's plane, the other machine and the prober beside it, and both
+/// tests run at once where the host carries them (M0.146).
+fn both_tests_of_a_router_and_its_neighbour() -> Machines {
+    let each = the_plane().and(a_boot_of_atomos_test());
+    each.and(each)
+}
+
+/// The one machine an update starts (`acceptance::slots::Updated::started`):
+/// the flipped machine, given the harness's memory, raised to what its
+/// build's record asks, which a UKI that fits its half of the ESP asks no
+/// more than ([`image_at_most`]); what a test of it declares.
+fn flipped_as_updated() -> Machines {
+    Machines::of(1, qemu::MEMORY.max(image_at_most()), Display::OF_A_MACHINE)
+}
+
+/// What `atomos test` gives a member of a site's cluster at most: what its
+/// image needs where nothing raises it ([`image_at_most`]), and k3s's share
+/// beside it, which its build's record counts in its minimum (decision 0148,
+/// [`atomos_config::requirements::K3S`]).
+fn member_at_most() -> std::num::NonZeroU64 {
+    image_at_most().saturating_add(atomos_config::requirements::K3S.share(1) >> 20)
+}
+
 #[test]
 fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them() {
     acceptance::recipes::said_of_a_cache_that_holds_them(&workspace());
@@ -422,11 +464,13 @@ fn a_configuration_s_recipes_alone_are_said_of_a_cache_that_holds_them() {
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     starts_holding_every_claim_it_can_unbound(&workspace(), Processor::Newest);
 }
 
 #[test]
 fn a_configuration_becomes_a_machine_that_starts_on_the_oldest_processor_atomos_supports() {
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::OF_A_MACHINE));
     // Decision 0301: the oldest processor of the baseline with AES-NI --
     // QEMU's Haswell for x86-64-v3, without AVX-512, the SHA extensions or
     // VAES -- boots the image every program of which atomos compiled, and
@@ -537,182 +581,6 @@ const UNBOUND: &[(&str, &str)] = &[
     ("updates:writer_dev_read_only", NO_CLOCK),
     ("ingress:privilege_unheld", NO_CLOCK),
 ];
-
-/// What `machine`, the gateway, said through the start after the one the
-/// test's stand-in for atomos Setup seals in, to its summary and
-/// `multi-user.target`, and the length its transcript had as that start
-/// began. Patience for firmware and systemd twice, a hang a failed test. The
-/// start sealed in ends by starting again (`SuccessAction=reboot`): by the
-/// kernel's last line of it, its daemon's every line is in the transcript --
-/// a write to the port returns once QEMU took it -- and the next daemon says
-/// nothing before the firmware ran again. A summary of the first start's
-/// ends no wait (2026-12-24: a round ran past the patience, and the claims
-/// asked by then held all the same).
-fn the_start_after_the_sealing(machine: &Machine) -> (Said, usize) {
-    let patience = Timeout::Boot.duration() * 2;
-    let waited = std::time::Instant::now();
-    let _ = machine.waiting_for("the restart after the sealing", patience, |said| {
-        after_the_last(&plain(said), &setup_installed()).contains(RESTARTING)
-    });
-    let from = machine.transcript().len();
-    let started = machine
-        .waiting_for(
-            "the summary of the start after the sealing, and multi-user.target",
-            patience.saturating_sub(waited.elapsed()),
-            |said| {
-                said.holds_all(&["Reached target multi-user.target"])
-                    && said.transcript().get(from..).is_some_and(|sealed| {
-                        sealed
-                            .lines()
-                            .any(|line| line.starts_with("TESTD summary "))
-                    })
-            },
-        )
-        .plain();
-    (started, from)
-}
-
-/// The gateway's configuration, built in `at`, installed on its disks and
-/// started on a machine of `processor`: it hands over, creates its pool and
-/// holds every claim it makes but those it cannot built without its
-/// settings ([`UNBOUND`]), which its daemon never asks.
-fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
-    // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
-    // signed alone: built with a db key, and started on firmware that
-    // enrols it.
-    signing_keys(&at.join("keys"));
-    let image = build_the_image(at);
-    assert_eq!(&image[..2], b"MZ", "what came out is a PE image");
-
-    // On a disk around it, as an installation's: and Q-370, the gateway's
-    // pool `system` is two disks, which the installer marks as its members --
-    // stood in for here -- and the machine creates the pool on them at its
-    // first start.
-    let members = pool_disks(at, "system", 2);
-    let disk = at.join("gateway.qcow2");
-    around(
-        &disk,
-        &image,
-        pool_listed("system", 2).as_bytes(),
-        Starting::Built(&output(at, "efi")),
-    );
-    // Its vault opened by its TPM (decision 0258): handed what the test's
-    // stand-in for atomos Setup seals at the first start, which starts the
-    // machine again.
-    // Of its claims, those it cannot hold built without its settings left
-    // out ([`UNBOUND`]), each with why; every other asked and judged.
-    let left_out = at.join("left-out.credential");
-    let asked = left_out_of(&image, UNBOUND, &left_out);
-    let description = machine::Machine {
-        processor,
-        disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
-        credentials: [flagship_sealed(at), machine::Credential::File(left_out)]
-            .into_iter()
-            .chain(atomos_testkit::qemu::failing(
-                &UNSET_WITHOUT_ITS_NETWORKS.map(|(claim, _)| claim),
-            ))
-            .collect(),
-        // An installation's, whose console is its screen.
-        ..described_with_a_harness_line(at)
-    };
-    let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
-    let (started, from) = the_start_after_the_sealing(&machine);
-    let said = after_sealing(&started);
-    let sealed = started.transcript().since(from);
-
-    it_handed_over(said);
-    the_system_came_up(said);
-    // Its system hashed by the processor's own instructions (roadmap
-    // M15.87): the host's, as KVM gives them, or its model's.
-    hashed_by(said, &description);
-    // At its first start, the one the stand-in sealed in.
-    assert!(
-        started.contains("creating the pool system on mirror "),
-        "the pool was not created on its two disks:\n{}",
-        tail(&started)
-    );
-    // Handed its own passphrase as a file's path alone, and built with the
-    // project's typed: neither, nor the ISP's password, said on its
-    // console.
-    let own = vault_secret(&at.join("office"), "machines/gw01/passphrase");
-    assert!(
-        ![own.as_str(), PASSPHRASE, "the ISP's password"]
-            .iter()
-            .any(|secret| started.contains(secret)),
-        "a secret was said on the console"
-    );
-    for claim in BUILT_WITHOUT_ITS_SETTINGS {
-        assert!(
-            reported(&sealed)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&sealed)
-        );
-    }
-    // Every claim asked holds but the three told failing -- more than half
-    // of them answered `ok`, the rest those only the prober or the
-    // installer answers -- and none left out was asked: the credential
-    // reached the daemon, which otherwise waits 195 s for what cannot hold.
-    every_claim_it_makes_about_itself(&sealed, &UNSET_WITHOUT_ITS_NETWORKS, asked / 2);
-    let unasked: Vec<String> = sealed
-        .lines()
-        .filter_map(atomos_test_world::answer::Answer::read)
-        .filter(|answer| {
-            UNBOUND
-                .iter()
-                .any(|(name, _)| atomos_test_world::selection::names(name, &answer.id))
-        })
-        .map(|answer| answer.id)
-        .collect();
-    assert!(
-        unasked.is_empty(),
-        "claims left out were asked: {unasked:?}"
-    );
-    // Nothing failed to start at either start: the one the stand-in sealed
-    // in, whose reboot may come while the pool is created, and the one
-    // after -- but the instances its untrue claims were asked in, which
-    // fail as their report.
-    for (claim, why) in UNSET_WITHOUT_ITS_NETWORKS {
-        assert!(
-            reported(&sealed)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD failed {claim} "))),
-            "{claim} is not untrue, where {why}:\n{}",
-            tail(&sealed)
-        );
-    }
-    nothing_failed_to_start_but(&started, &UNSET_WITHOUT_ITS_NETWORKS);
-    nothing_to_raise_is_said_outstanding(&machine);
-    // Its writer's claim asks the kernel first whether the clock is set,
-    // and fails at once where it is not, the writer never started: it would
-    // hear the same, and its start waits behind the raise's five minutes
-    // for the clock (roadmap M9.95, asked by the coordinator on
-    // 2026-12-26). That a writer refuses a push while the clock is not set
-    // is `atomos-update/tests/pushed.rs`'s (`UNSET_CLOCK`).
-    let writer_clock = reported(&sealed)
-        .into_iter()
-        .find(|line| line.starts_with("TESTD failed updates:writer_clock "))
-        .unwrap_or_else(|| panic!("updates:writer_clock not answered:\n{}", tail(&sealed)));
-    assert!(
-        writer_clock.contains(
-            "the kernel does not say that the clock is set, so the writer, which starts after"
-        ),
-        "{writer_clock}"
-    );
-    // Its journal handed out as it was written, which a failed run keeps:
-    // that of the start after the sealing, the one held to its claims. The
-    // machine starts twice by design -- the stand-in's start, Setup's
-    // installation, which ends by starting it again
-    // (`SuccessAction=reboot`), and the sealed one after it -- and the
-    // first may hand out entries of its own before it ends or none: the
-    // stand-in counts the minimum to the installed version's day a step at
-    // a time first, which takes the TPM some twenty seconds, while that
-    // start mounts its file systems and starts the journal's writer, or not
-    // yet; nothing orders the two. Those entries are Setup's start's, not
-    // the machine's, and are not counted.
-    its_journal_came_out_of_its_last_start(at, said);
-}
 
 /// What systemd says as it starts the unit that writes the journal on the
 /// machine's port ([`its_journal_came_out_of_its_last_start`]): its kernel
@@ -864,6 +732,8 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     // world the test serves answers (`acceptance::kiosk_world`); the pages
     // it shows are the test's host's, on its intranet, where it sends to
     // nothing else.
+    // The kiosk on its screen, and the prober beside it as its world.
+    let _machines = qemu::declared(Machines::of(1, qemu::MEMORY, Display::Vga).and(prober()));
     let workspace = workspace();
     let (at, world_at) = (workspace.directory("kiosk"), workspace.directory("world"));
     // Three origins: the page's, one it may go to, and one it may not (Q-113).
@@ -989,6 +859,15 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
 /// builds.
 #[test]
 fn atomos_peer_reads_logind_s_sessions_and_people_as_logind_itself_answers() {
+    // The kiosk on its screen, and the prober standing beside it as its
+    // world (`acceptance::kiosk_world`).
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            acceptance::prober::MEMORY,
+            Display::None,
+        )),
+    );
     let at = workspace();
     let kiosk = acceptance::session_scope::a_kiosk_to_log_in_to(&at);
     let (sessions, people) = acceptance::session_scope::logind_read_both_ways(&kiosk);
@@ -1027,6 +906,15 @@ fn a_kiosk_shows_its_one_program_full_screen_and_lets_nobody_out() {
         the_program_cannot_reach_the_compositor, the_program_fills_the_screen,
         the_screen_blanks_and_wakes, the_workload_killed_leaves_the_holder,
     };
+    // The kiosk on its screen, and the prober standing beside it as its
+    // world (`acceptance::kiosk_world`).
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            acceptance::prober::MEMORY,
+            Display::None,
+        )),
+    );
     let workspace = workspace();
     let powered_on = a_kiosk_of_one_program(&workspace);
     let (kernel, power) = first_frame(&powered_on);
@@ -1071,6 +959,15 @@ fn a_kiosk_s_page_holds_what_its_seat_session_may_and_meets_its_bound() {
         it_sent_to_its_page_and_the_host_alone, the_page_holds_more_than_a_quarter_and_answers,
         the_page_runs_in_its_account_s_slice,
     };
+    // The kiosk on its screen, and the prober standing beside it as its
+    // world (`acceptance::kiosk_world`).
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            acceptance::prober::MEMORY,
+            Display::None,
+        )),
+    );
     let workspace = workspace();
     let mut page = a_kiosk_of_a_heavy_page(&workspace);
     let said = page
@@ -1121,6 +1018,15 @@ fn a_kiosk_s_page_is_drawn_and_reaches_its_server_again_once_its_browser_lost_a_
     use acceptance::kiosk_memory::{
         a_kiosk_of_a_heavy_page, it_sent_to_its_page_and_the_host_alone,
     };
+    // The kiosk on its screen, and the prober standing beside it as its
+    // world (`acceptance::kiosk_world`).
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            acceptance::prober::MEMORY,
+            Display::None,
+        )),
+    );
     let workspace = workspace();
     let page = a_kiosk_of_a_heavy_page(&workspace);
     the_page_is_drawn_again_after_its_graphics_process_ended(&page);
@@ -1137,6 +1043,15 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     // the booted kiosk and printed, logind's records and the scope's
     // processes copied beside it. The kiosk in a world the test serves, on
     // its intranet the test's own alone (`acceptance::kiosk_world`).
+    // The kiosk on its screen, and the prober standing beside it as its
+    // world (`acceptance::kiosk_world`).
+    let _machines = qemu::declared(
+        Machines::of(1, qemu::MEMORY, Display::Vga).and(Machines::of(
+            1,
+            acceptance::prober::MEMORY,
+            Display::None,
+        )),
+    );
     let at = workspace();
     let readout = acceptance::session_scope::read_out(&at);
     assert!(
@@ -1222,6 +1137,14 @@ fn a_login_is_greeted_by_the_message_of_the_day_the_image_holds_and_by_nothing_b
     // base-files' scripts of the message of the day are not unpacked, so
     // no dynamic part comes before it. Which program of the login prints
     // the greeting is not asked.
+    // The machine to log in to, given what
+    // `acceptance::login::a_machine_to_log_in_to` gives it, or what its
+    // image needs where that is more.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::login::MEMORY.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (_machine, port, key) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");
@@ -1284,6 +1207,7 @@ fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // radio's supplicant confined. Booted twice, the second time to break
     // what it claims, and disturbed: a cable pulled on the WLAN's wire is the
     // access point's uplink gone, and the access point is taken off the air.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
     let named = configuration.as_os_str();
@@ -1371,6 +1295,14 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
     // disk is full; what fills them all is killed, and only it -- not even
     // its account's other processes; and the machine runs on, every claim
     // holding again.
+    // The machine to log in to, given what
+    // `acceptance::login::a_machine_to_log_in_to` gives it, or what its
+    // image needs where that is more.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        acceptance::login::MEMORY.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (mut machine, port, key) = a_machine_to_log_in_to(&at);
 
@@ -1454,27 +1386,30 @@ fn a_login_that_fills_memory_takes_itself_down_and_nothing_else() {
 /// alone (the owner, 2026-12-24 01:20).
 #[test]
 fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
+    // Given a gibibyte, or what its image needs where that is more.
+    let memory = machine::mebibytes(1024);
+    let given = memory.max(image_at_most());
+    let _machines = qemu::declared(Machines::of(1, given, Display::OF_A_MACHINE));
     let at = workspace();
-    let (machine, port, key) =
-        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(1024), |project| {
-            let file = project.join("bounded.atomos.yaml");
-            let public = std::fs::read_to_string(project.join("key.pub")).expect("ada's key");
-            let text = std::fs::read_to_string(&file).expect("the machine's file");
-            let text = edited(
-                &text,
-                "\nssh:\n",
-                "  - name: bea\n    shell: /usr/sbin/nologin\n    service: false\n\nssh:\n",
-            );
-            let text = edited(
-                &text,
-                "    - user: root\n",
-                &format!(
-                    "    - user: bea\n      keys:\n        - {}\n    - user: root\n",
-                    public.trim()
-                ),
-            );
-            std::fs::write(&file, text).expect("written");
-        });
+    let (machine, port, key) = a_machine_of_its_project_to_log_in_to(&at, memory, |project| {
+        let file = project.join("bounded.atomos.yaml");
+        let public = std::fs::read_to_string(project.join("key.pub")).expect("ada's key");
+        let text = std::fs::read_to_string(&file).expect("the machine's file");
+        let text = edited(
+            &text,
+            "\nssh:\n",
+            "  - name: bea\n    shell: /usr/sbin/nologin\n    service: false\n\nssh:\n",
+        );
+        let text = edited(
+            &text,
+            "    - user: root\n",
+            &format!(
+                "    - user: bea\n      keys:\n        - {}\n    - user: root\n",
+                public.trim()
+            ),
+        );
+        std::fs::write(&file, text).expect("written");
+    });
     // bea's shell is no shell: a command she asks for is refused by it.
     let (ended, refused) = logged_in_as("bea", port, &key, "true");
     assert!(
@@ -1563,33 +1498,13 @@ fn a_person_without_a_shell_moves_files_by_sftp_and_an_rsa_key_is_refused() {
 
 // --- the administrators' rights --------------------------------------------
 
-#[test]
-fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared() {
-    // Decision 0096 on a running machine: tester holds `full`, dora
-    // `diagnostics` on `bounded`. A right admits an administrator to what
-    // reads the machine from afar and makes no account at it: the accounts
-    // with a login are those bounded declares, sshd lets in exactly
-    // `ssh.users`, dora's key is refused as each declared account and for
-    // a name no declaration makes -- sshd's journal saying of that very
-    // connection that there is no such user -- and ada still logs in.
-    let at = workspace();
-    let mut dora = None;
-    // The memory its image recommends: a machine of a project with an
-    // administrator is held to the minimum (decision 0099). Its maker has
-    // logged in as ada and as root before it answers.
-    let (machine, port, ada) =
-        a_machine_of_its_project_to_log_in_to(&at, machine::mebibytes(2048), |project| {
-            dora = Some(admitted_to_diagnose(project));
-        });
-    let dora = dora.expect("the administrator admitted");
-    let root = at.join("keys/ssh-root");
-
-    // The accounts with a login: root and ada, as bounded declares them,
-    // and Debian's `sync`, whose shell, /bin/sync, flushes the disks and
-    // ends. Every other account's shell refuses.
-    let (ended, passwd) = logged_in_as("root", port, &root, "getent passwd");
+/// The accounts of the machine reached through `port`, read as root by
+/// the key at `root`, whose shell lets them log in -- in the order the
+/// account database holds them -- and the database as read.
+fn the_accounts_with_a_login(port: u16, root: &Path) -> (Vec<String>, String) {
+    let (ended, passwd) = logged_in_as("root", port, root, "getent passwd");
     assert!(ended, "root could not read the accounts: {passwd}");
-    let logins: Vec<&str> = passwd
+    let logins = passwd
         .lines()
         .filter_map(|line| {
             let fields: Vec<&str> = line.split(':').collect();
@@ -1600,9 +1515,45 @@ fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_decla
                 *shell,
                 "/usr/sbin/nologin" | "/bin/false" | "/usr/bin/false"
             ))
-            .then_some(*name)
+            .then(|| (*name).to_owned())
         })
         .collect();
+    (logins, passwd)
+}
+
+#[test]
+fn a_right_held_on_a_machine_makes_no_login_there_and_its_people_log_in_as_declared() {
+    // Decision 0096 on a running machine: tester holds `full`, dora
+    // `diagnostics` on `bounded`. A right admits an administrator to what
+    // reads the machine from afar and makes no account at it: the accounts
+    // with a login are those bounded declares, sshd lets in exactly
+    // `ssh.users`, dora's key is refused as each declared account and for
+    // a name no declaration makes -- sshd's journal saying of that very
+    // connection that there is no such user -- and ada still logs in.
+    // Two administrators make its project a managed one, its plane on its
+    // one machine (`acceptance::rights::admitted_to_diagnose`): held to the
+    // plane's floor, where that is more than it is given.
+    let memory = machine::mebibytes(2048);
+    let _machines = qemu::declared(Machines::of(
+        1,
+        memory.max(plane_at_most()),
+        Display::OF_A_MACHINE,
+    ));
+    let at = workspace();
+    let mut dora = None;
+    // The memory its image recommends: a machine of a project with an
+    // administrator is held to the minimum (decision 0099). Its maker has
+    // logged in as ada and as root before it answers.
+    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(&at, memory, |project| {
+        dora = Some(admitted_to_diagnose(project));
+    });
+    let dora = dora.expect("the administrator admitted");
+    let root = at.join("keys/ssh-root");
+
+    // The accounts with a login: root and ada, as bounded declares them,
+    // and Debian's `sync`, whose shell, /bin/sync, flushes the disks and
+    // ends. Every other account's shell refuses.
+    let (logins, passwd) = the_accounts_with_a_login(port, &root);
     eprintln!("the accounts with a login: {logins:?}");
     assert_eq!(logins, ["root", "sync", "ada"], "{passwd}");
     // sshd, as it reads its configuration for a connection: `ssh.users`
@@ -1761,46 +1712,43 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .enumerate()
         .map(|(index, (_, _, _, mac))| card(mac, None, wire(&prober_at, index, true)))
         .collect();
-    let prober = standing(
-        &prober_at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(1536),
-            disks: vec![booted_from(&started_from(&prober_at))],
-            cards: prober_cards,
-            handed: [
-                ("claims", claims_file.clone()),
-                ("networks", networks_file.clone()),
-                ("world", world_file.clone()),
-                ("wires", wires_file.clone()),
-                ("zone", zone_file.clone()),
-                ("clock", clock_file.clone()),
-                // The instance's root, as `atomos test` hands it from the
-                // keys directory: what the clock's NTS is served by (Q-263);
-                // packed, as the prober unpacks every file it is handed.
-                (
+    let prober_described = machine::Machine {
+        memory: atomos_qemu::machine::mebibytes(1536),
+        disks: vec![booted_from(&started_from(&prober_at))],
+        cards: prober_cards,
+        handed: [
+            ("claims", claims_file.clone()),
+            ("networks", networks_file.clone()),
+            ("world", world_file.clone()),
+            ("wires", wires_file.clone()),
+            ("zone", zone_file.clone()),
+            ("clock", clock_file.clone()),
+            // The instance's root, as `atomos test` hands it from the
+            // keys directory: what the clock's NTS is served by (Q-263);
+            // packed, as the prober unpacks every file it is handed.
+            (
+                "authority",
+                atomos_test_image::handed::written(
+                    &prober_at,
                     "authority",
-                    atomos_test_image::handed::written(
-                        &prober_at,
-                        "authority",
-                        &std::fs::read_to_string(
-                            gateway_at.join("atomos.project.keys").join("ca-root.crt"),
-                        )
-                        .expect("the instance's root"),
+                    &std::fs::read_to_string(
+                        gateway_at.join("atomos.project.keys").join("ca-root.crt"),
                     )
-                    .expect("handed"),
-                ),
-            ]
-            .into_iter()
-            .map(|(name, file)| Handed {
-                name: name.to_owned(),
-                file,
-            })
-            .collect(),
-            // It stands for the world, and nothing shows on its screen.
-            display: machine::Display::None,
-            ..described(&prober_at)
-        },
-    );
+                    .expect("the instance's root"),
+                )
+                .expect("handed"),
+            ),
+        ]
+        .into_iter()
+        .map(|(name, file)| Handed {
+            name: name.to_owned(),
+            file,
+        })
+        .collect(),
+        // It stands for the world, and nothing shows on its screen.
+        display: machine::Display::None,
+        ..described(&prober_at)
+    };
 
     let gateway_cards: Vec<Card> = GATEWAY_WIRES
         .iter()
@@ -1808,31 +1756,35 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
     let (vault, own) = machine_own(&gateway_at, "gateway");
+    let gateway_described = on_what_it_needs(
+        &gateway_at,
+        machine::Machine {
+            memory: atomos_qemu::machine::mebibytes(2048),
+            disks: vec![booted_from(&started_from(&gateway_at))],
+            cards: gateway_cards,
+            // Beside its passphrase, the image's key the stand-in for
+            // atomos Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            credentials: vec![
+                credential("atomos.vault", &own),
+                setup_credential(&gateway_at, &vault, &own),
+            ],
+            // Asked on its line what each part of it held, once the
+            // prober asked everything.
+            ports: vec![qemu::asked(&gateway_at)],
+            // On the prober's wires: started in the test's workspace, which
+            // holds both machines' directories.
+            directory: enclosing(&[&prober_at, &gateway_at]),
+            ..described(&gateway_at)
+        },
+    );
+    // Both at once, the gateway as its record and the plane's floor hold it.
+    let _machines = qemu::declared(Machines::all_like(&[&prober_described, &gateway_described]));
+    let prober = standing(&prober_at, &prober_described);
     let mut gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
-        &on_what_it_needs(
-            &gateway_at,
-            machine::Machine {
-                memory: atomos_qemu::machine::mebibytes(2048),
-                disks: vec![booted_from(&started_from(&gateway_at))],
-                cards: gateway_cards,
-                // Beside its passphrase, the image's key the stand-in for
-                // atomos Setup installs its vault with at the first start
-                // (D-20261224-0120).
-                credentials: vec![
-                    credential("atomos.vault", &own),
-                    setup_credential(&gateway_at, &vault, &own),
-                ],
-                // Asked on its line what each part of it held, once the
-                // prober asked everything.
-                ports: vec![qemu::asked(&gateway_at)],
-                // On the prober's wires: started in the test's workspace, which
-                // holds both machines' directories.
-                directory: enclosing(&[&prober_at, &gateway_at]),
-                ..described(&gateway_at)
-            },
-        ),
+        &gateway_described,
     );
     let gateway_said = gateway.until(&["TESTD summary"], Timeout::Boot.duration());
     let prober_said = prober.until(&["TESTD probed summary"], Timeout::Scenario.duration());
@@ -1863,6 +1815,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // its slot is outside the UKI, held by dm-verity to the root hash on the
     // signed command line (decision 0061), which reads a changed block there
     // as an error, or corrects it by its parity, and never as it was changed.
+    // Each of its three machines, one after another, given as much.
+    const GIVEN: std::num::NonZeroU64 = machine::mebibytes(2048);
+    let _machines = qemu::declared(Machines::of(1, GIVEN, Display::OF_A_MACHINE));
     let at = workspace();
     let keys = at.join("keys");
     signing_keys(&keys);
@@ -1877,7 +1832,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &shipped_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             // The raw disk itself, as its hypervisor imports it (Q-427).
             disks: vec![machine::Disk {
                 format: machine::Format::Raw,
@@ -1924,7 +1879,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &tested_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             disks: vec![booted_from(&started_from(&at))],
             ..described(&tested_at)
         },
@@ -1958,7 +1913,7 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
         &enrolled_firmware(&at.join("keys"), &at),
         &changed_at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: GIVEN,
             disks: vec![qemu::esp(&esp)],
             ..described(&changed_at)
         },
@@ -1980,7 +1935,9 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
 fn a_router_refuses_what_its_threat_feed_lists() {
     // Decisions 0089 and 0092: every claim holds and is broken, the
     // feeds', the countries' and the operator's tests but those of steps,
-    // which the tests beside it take, one each.
+    // which the tests beside it take, one each. The guarding gateway, its
+    // project's plane, tested beside the prober.
+    let _machines = qemu::declared(the_plane().and(prober()));
     refused_and_let_through(&workspace());
 }
 
@@ -1988,17 +1945,20 @@ fn a_router_refuses_what_its_threat_feed_lists() {
 // own, asked alone in a world of its own and broken by its last check there
 // ([`step_taken`]), beside the test of the feeds and each other, as they
 // share nothing; `every_test_of_steps_is_a_test_of_its_own` holds them to
-// the gateway's.
+// the gateway's. Each boots the guarding gateway, its project's plane,
+// beside the prober.
 
 #[test]
 fn a_router_refuses_a_name_its_collection_lists() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(&workspace(), "tests:a-collected-name-is-refused");
 }
 
 #[test]
 fn a_router_keeps_its_collection_s_version_before_where_a_fetch_fails() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(
         &workspace(),
         "tests:a-failed-collection-fetch-keeps-the-version-before",
@@ -2008,6 +1968,7 @@ fn a_router_keeps_its_collection_s_version_before_where_a_fetch_fails() {
 #[test]
 fn a_router_keeps_its_firewall_s_set_where_a_fetch_fails() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(
         &workspace(),
         "tests:a-failed-fetch-keeps-the-firewall-s-set",
@@ -2017,6 +1978,7 @@ fn a_router_keeps_its_firewall_s_set_where_a_fetch_fails() {
 #[test]
 fn a_router_keeps_the_version_before_where_its_threat_feed_fails() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(
         &workspace(),
         "tests:a-failed-fetch-keeps-the-version-before",
@@ -2026,12 +1988,14 @@ fn a_router_keeps_the_version_before_where_its_threat_feed_fails() {
 #[test]
 fn a_router_refuses_an_answer_its_threat_feed_lists() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(&workspace(), "tests:a-listed-answer-is-refused");
 }
 
 #[test]
 fn a_router_takes_an_address_it_needs_out_of_a_version() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(
         &workspace(),
         "tests:a-needed-address-is-taken-out-of-a-version",
@@ -2041,12 +2005,14 @@ fn a_router_takes_an_address_it_needs_out_of_a_version() {
 #[test]
 fn a_router_refuses_a_collection_s_version_that_would_empty_it() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(&workspace(), "tests:a-vanished-collection-is-refused");
 }
 
 #[test]
 fn a_router_refuses_a_version_that_would_empty_a_large_zone() {
     // Decisions 0089 and 0277 §3.
+    let _machines = qemu::declared(the_plane().and(prober()));
     step_taken(&workspace(), "tests:a-vanished-version-is-refused");
 }
 
@@ -2086,6 +2052,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     // none be left unmended, and none be without a breaker. Not disturbed:
     // the gateway fixture's test disturbs a gateway, and the vaulted
     // machine's a dialled session.
+    // The gateway and the prober, and the file server beside them, the
+    // project's plane.
+    let _machines = qemu::declared(the_plane().and(a_boot_of_atomos_test()));
     let at = workspace();
     let (gateway, settings) = flagship_bound(&at);
     let mut arguments = vec![
@@ -2189,6 +2158,9 @@ fn a_client_kept_apart_on_a_wire_reaches_what_a_machine_opens_there_with_the_rou
     // the handshake: the claim asks it with the router booted beside the
     // server. And the router's build says once that isolation on its wire
     // depends on the switch (`clients-isolated-on-a-wire`).
+    // The router, the project's plane, and the other machine and the prober
+    // beside it, in either's test, both tests at once.
+    let _machines = qemu::declared(both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     let project = with_its_vault(
         APART,
@@ -2247,6 +2219,9 @@ fn a_desk_keeps_its_clock_through_the_router_it_goes_out_by() {
     // leaves out what is done to the machines once their claims held, which
     // the other tests of a router and a desk do (Q-189); the release tier does
     // it here as well.
+    // The router, the project's plane, and the other machine and the prober
+    // beside it, in either's test, both tests at once.
+    let _machines = qemu::declared(both_tests_of_a_router_and_its_neighbour());
     let at = workspace();
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -2322,6 +2297,9 @@ fn a_desk_trusts_the_instance_s_root_until_its_member_and_link_are_set_aside() {
     // router booted beside it; what the network asks of each scan's ports is
     // the other tests' to break (measurement 0073), and what is done to the
     // machine once its claims held as well (Q-189).
+    // The router, the project's plane, and the other machine and the prober
+    // beside it, in either's boot.
+    let _machines = qemu::declared(the_plane().and(a_boot_of_atomos_test()));
     let at = workspace();
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -2381,6 +2359,9 @@ fn a_router_lives_some_eight_hours_on_the_virtual_clock_and_every_claim_holds() 
         );
         return;
     }
+    // The router, the project's plane, and the other machine and the prober
+    // beside it, in either's boot.
+    let _machines = qemu::declared(the_plane().and(a_boot_of_atomos_test()));
     let at = workspace();
     let project = at.join("behind");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -2460,6 +2441,13 @@ fn a_hub_s_two_links_each_carry_its_site_to_the_hub_and_back() {
     // name leads to, none on WireGuard's own. A merge leaves out what is done
     // to the machine once its claims held, which the router's and the desk's
     // own tests do (Q-189); the release tier does it beside the links.
+    // Berlin's router, the project's plane, Hamburg's, Munich's and the
+    // prober.
+    let _machines = qemu::declared(
+        the_plane()
+            .and(Machines::of(2, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     let at = workspace();
     let project = at.join("linked");
     std::fs::create_dir_all(&project).expect("a directory for the project");
@@ -2534,6 +2522,13 @@ fn a_link_holds_while_its_lease_aims_routes_past_it() {
     // Berlin's way out is leased beside its links, so the observer of
     // overlaps runs there, under its own profile, enforced
     // (D-20261230-0038-3): its claims hold with every other.
+    // Berlin's router, the project's plane, Hamburg's, Munich's and the
+    // prober.
+    let _machines = qemu::declared(
+        the_plane()
+            .and(Machines::of(2, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     let at = workspace();
     let project = with_its_vault(
         LINKED,
@@ -2594,6 +2589,8 @@ fn a_router_goes_out_by_its_next_way_when_the_first_fails_and_by_the_first_again
     // holds again. A merge leaves out the rest of what is done to a machine,
     // which the router's and the desk's own tests do (Q-189); the release
     // tier does it beside this.
+    // The router, its project's plane, and the prober.
+    let _machines = qemu::declared(the_plane().and(prober()));
     let at = workspace();
     let project = with_its_vault(
         UPLINKS,
@@ -2655,6 +2652,8 @@ fn a_link_follows_the_dialling_end_to_its_next_way_out_and_back() {
     // plugged back, Berlin goes out by the fibre again, and every claim on
     // both ends holds again. A merge leaves out the rest of what is done to a
     // machine (Q-189).
+    // Berlin's router, the project's plane, Hamburg's and the prober.
+    let _machines = qemu::declared(the_plane().and(a_boot_of_atomos_test()));
     let at = workspace();
     let project = with_its_vault(
         LINKED_UPLINKS,
@@ -2734,6 +2733,31 @@ fn the_grant_was_lost_where_systemd_applied_the_scope(said: &str) {
     );
 }
 
+/// What `atomos test` is told for a member of a cluster
+/// ([`a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone`]):
+/// left out besides what a member's world does not have, its links delayed
+/// and lossy, which the gateway's test does to a wired machine, and the
+/// catalogue of exhaustion attacks, which the flagship's tests ask once for
+/// every image -- each a round of every claim again, k3s's among them, past
+/// the time a member's test is given.
+const A_MEMBER_S_ARGUMENTS: [&str; 15] = [
+    "--yes",
+    "--leave-out",
+    "time",
+    "--leave-out",
+    "cables",
+    "--leave-out",
+    "disk",
+    "--leave-out",
+    "reset",
+    "--leave-out",
+    "delay",
+    "--leave-out",
+    "loss",
+    "--leave-out",
+    THE_FLAGSHIP_ATTACKS,
+];
+
 #[test]
 fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone() {
     // M5.1 (decision 0148): three servers of one site, each a member of the
@@ -2765,6 +2789,8 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
     // broken and mended, k3s stopped and started again from its data each
     // time, and the machine rebooted: a member that joined starts again
     // from etcd's data, its authorities as the vault holds them.
+    let _machines =
+        qemu::declared(Machines::of(3, member_at_most(), Display::OF_A_MACHINE).and(prober()));
     let at = workspace();
     let project = with_its_vault(
         CLUSTER,
@@ -2776,10 +2802,9 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
         ],
         &at.join("cluster"),
     );
-    // k3s's binary pinned in the project's lock list as its module pins
-    // the release (decision 0148), which its publisher keeps at its
-    // address: the first build that wants it fetches it into the store
-    // every test shares, and every build after takes it from there.
+    // k3s's binary pinned in the project's lock list as its module pins the
+    // release (decision 0148), kept at its publisher's address: the first
+    // build fetches it into the store every test shares, the rest take it.
     pinned_in_its_project(
         (&project, &at.join("cache")),
         &["node1", "node2", "node3"],
@@ -2793,32 +2818,10 @@ fn a_cluster_of_three_servers_is_healthy_and_keeps_its_quorum_when_one_is_gone()
             bytes: None,
         }],
     );
-    // Left out besides what a member's world does not have: its links
-    // delayed and lossy, which the gateway's test does to a wired machine,
-    // and the catalogue of exhaustion attacks, which the flagship's tests
-    // ask once for every image -- each a round of every claim again, k3s's
-    // among them, past the time a member's test is given.
-    let arguments = [
-        "--yes",
-        "--leave-out",
-        "time",
-        "--leave-out",
-        "cables",
-        "--leave-out",
-        "disk",
-        "--leave-out",
-        "reset",
-        "--leave-out",
-        "delay",
-        "--leave-out",
-        "loss",
-        "--leave-out",
-        THE_FLAGSHIP_ATTACKS,
-    ];
     let (said, passed) = atomos_test_run(
         &project.join("node2.atomos.yaml"),
         &at,
-        (&arguments, &[PASSPHRASE]),
+        (&A_MEMBER_S_ARGUMENTS, &[PASSPHRASE]),
         "real",
     );
     // Everything it said, for whoever reads the run's log.
@@ -2880,6 +2883,12 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
     // router the name of each address: two names, and neither missing --
     // a name both had would be the last lease's, and the other desk's
     // address would be answered by none, whichever asked first.
+    // The router, the project's plane, both desks and the prober.
+    let _machines = qemu::declared(
+        the_plane()
+            .and(Machines::of(2, image_at_most(), Display::OF_A_MACHINE))
+            .and(prober()),
+    );
     let at = workspace();
     // The router's clock is served over NTS from the instance's CA (Q-263).
     let project = with_its_vault(
@@ -2943,5 +2952,8 @@ fn a_class_is_tested_as_two_devices_that_keep_out_of_each_other_s_way() {
 fn every_page_of_the_manual_with_steps_for_stage_3_is_followed_as_written() {
     // Each page whose transcripts build or boot, every transcript of it in
     // its order, each command as the page writes it (decision 0072).
+    // The machine of *Your first image* and the prober, which `atomos test`
+    // boots: the one page that boots a machine.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     every_page_followed();
 }

@@ -934,6 +934,11 @@ fn remounted(desktop: &Desktop) {
     }
 }
 
+/// The memory of the machine the prices are measured on ([`measured`]), in
+/// mebibytes, its screen the desktop's ([`its_hardware`]): what a test of
+/// it declares its machine at (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(4096);
+
 /// The measurement on one boot: the machine booted, which setting it has
 /// said, the prices timed, the ways run, every stage said.
 pub(crate) fn measured(at: &Path) {
@@ -941,7 +946,7 @@ pub(crate) fn measured(at: &Path) {
         at,
         "",
         |network| machine::Machine {
-            memory: machine::mebibytes(4096),
+            memory: MEMORY,
             processors: std::num::NonZeroU32::new(4).expect("four"),
             ..its_hardware(at, network)
         },

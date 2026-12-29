@@ -5,8 +5,12 @@
 //! hypervisor imports, in each sector size, and a hypervisor starting the
 //! machine from it.
 
-use atomos_qemu::machine::{self, Bus};
-use atomos_testkit::qemu::{self, Machine, bench, booted_from, described, workspace};
+use std::num::NonZeroU64;
+
+use atomos_qemu::machine::{self, Bus, Display};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, Said, bench, booted_from, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{
@@ -38,6 +42,10 @@ const UNSET_ON_A_BENCH: [(&str, &str); 2] = [
     ),
 ];
 
+/// The memory the virtual machine on a bench is given, at each of its
+/// starts, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(2048);
+
 /// What a virtual machine's image claims on a bench that no breaker can
 /// take away there: that it reads its hypervisor's clock where that is KVM,
 /// which holds wherever it is not.
@@ -54,6 +62,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // virtio disk starts it -- firmware, partition table, ESP, UKI, kernel,
     // systemd -- and the machine answers its own claims, including its
     // console.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     // The runner as it ships, and two filesystems somebody else made for it,
     // mounted by what they are (Q-114): one by its UUID, and a subvolume of a
@@ -119,7 +128,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             identity: bench(&at),
             iommu: machine::Iommu::Intel,
             credentials: qemu::failing(&UNSET_ON_A_BENCH.map(|(claim, _)| claim))
@@ -145,15 +154,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         tail(&said)
     );
     // Asked, and answered: not only claims that did not fail.
-    for claim in ANSWERED_ON_ITS_DISK {
-        assert!(
-            reported(&said)
-                .iter()
-                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
-            "{claim} was not answered:\n{}",
-            tail(&said)
-        );
-    }
+    each_answered(&said, &ANSWERED_ON_ITS_DISK);
     // The pool created on the partition the installer marked as its member,
     // at this first start (Q-370), and nothing failed to start: every mount was
     // made, the pool's and both filesystems somebody else made.
@@ -163,13 +164,16 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
+    // Gone before the next start, and its memory given back with it: one
+    // machine at a time.
+    drop(machine);
 
     // Booted once more, made to break what it claims (Q-230): the
     // filesystems somebody else made, the kiosk on its console.
     broken_again(
         &file,
         machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: MEMORY,
             identity: bench(&at),
             iommu: machine::Iommu::Intel,
             disks: beside.to_vec(),
@@ -180,6 +184,20 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     );
 }
 
+/// That the machine which said `said` answered each of `claims` held:
+/// asked, and not only not failed.
+fn each_answered(said: &Said, claims: &[&str]) {
+    for claim in claims {
+        assert!(
+            reported(said)
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
+            "{claim} was not answered:\n{}",
+            tail(said)
+        );
+    }
+}
+
 #[test]
 fn a_virtual_machine_s_raw_disk_the_installer_wrote_boots() {
     // Decision 0141 as amended (Q-427), M8.28, M11.12: the one image every
@@ -188,6 +206,12 @@ fn a_virtual_machine_s_raw_disk_the_installer_wrote_boots() {
     // disk in unless told otherwise, with the descriptor VMware reads it
     // through beside it; read through that descriptor by QEMU, and a machine
     // started from it.
+    // As `acceptance::vm::written_raw_and_booted` gives its one machine.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::vm::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes512);
 }
 
@@ -196,5 +220,11 @@ fn a_virtual_machine_s_raw_disk_of_4096_byte_sectors_boots() {
     // Decisions 0133 and 0141: the same, laid out in 4096-byte sectors
     // (`--sector-size 4096`) for a hypervisor told to present the disk in
     // them, and presented so.
+    // As `acceptance::vm::written_raw_and_booted` gives its one machine.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::vm::MEMORY,
+        Display::OF_A_MACHINE,
+    ));
     written_raw_and_booted(&workspace(), atomos_image::sector::Size::Bytes4096);
 }

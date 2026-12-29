@@ -15,10 +15,12 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::login::{a_machine_to_log_in_to, logged_in, logged_in_as};
+use crate::acceptance::atomos_test::image_at_most;
+use crate::acceptance::login::{self, a_machine_to_log_in_to, logged_in, logged_in_as};
 
 /// The client on the machine, as the test daemon runs it.
 const ASK: &str = "/usr/lib/atomos/atomos-testd service-manager";
@@ -90,6 +92,14 @@ fn described_alike(port: u16, root: &Path, unit: &str, apart: &[&str]) -> String
 
 #[test]
 fn systemd_s_manager_answers_atomos_s_client_as_its_own_tools_read_it() {
+    // The machine `a_machine_to_log_in_to` starts, raised to what its
+    // build's record asks, which a UKI that fits its half of the ESP asks
+    // no more than.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        login::MEMORY.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (mut machine, port, key) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");
