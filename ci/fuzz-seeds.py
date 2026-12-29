@@ -49,7 +49,13 @@ No seed is put aside, and every target with a seed that passed is fuzzed:
   fuzzes no target with a failing seed, which is a finding already.
 - `judge`: what AFL's runs left in `--out`, a target at a time, each target
   with no failing seed: an input AFL saved as a crash, and a run that ended
-  otherwise than by its time, fail.
+  otherwise than by its time, fail. Each crash is replayed first, outside
+  AFL's fork server, by the instrumented program AFL ran (`--programs`),
+  then by the plain build (`--plain`): one the instrumented program
+  reproduces is the input's, and its line names the build that reproduces
+  it; one it passes is the fork server's alone, which no reproduction by
+  hand shows, and fails as the harness's, not the input's (archreview-r124
+  R124-6).
 
 BUDGET_MS is a quarter of the most AFL ever chooses for an execution by
 itself (EXEC_TIMEOUT, 1000 ms, include/config.h), and holds a seed's run as
@@ -77,8 +83,11 @@ that are fast, slow, slow once, without end, waiting, slow once and then
 waiting, waiting for good, failing with words of a clock in their panic,
 failing, killed or missing,
 and AFL's runs that ended by their time, with a crash and without, that
-ended otherwise, that were cut short, and of a target with a failing seed;
-each must be said as it expects, and nothing else.
+ended otherwise, that were cut short, and of a target with a failing seed,
+and the crashes' replays: one both builds reproduce, one AFL's program
+alone reproduces, one it passes -- AFL's fork server's alone --, one it
+cannot run, and one the plain build cannot run; each must be said as it
+expects, and nothing else.
 """
 
 import argparse
@@ -98,6 +107,16 @@ SPREAD = 5
 ROUND_MS = 20
 CEILING_S = 1
 DEADLINE_S = 600
+# How long the judge lets the replay of a crash AFL saved run on the clock:
+# the crash ran within AFL's -t, the target's, which the table holds and
+# which bounds the replay's processor time too (at least CEILING_S); a
+# minute leaves a loaded machine's clock its margin past the longest -t
+# measured (12.3 s, TIMEOUTS), and a program that waits past it is said so.
+REPLAY_S = 60
+# How many of a target's crashes the judge replays, in the order AFL saved
+# them: each replay may take REPLAY_S of the clock twice, and AFL may save
+# dozens of one fault; the rest are counted, in a FAIL of their own.
+REPLAYED = 8
 # How long the measurer sleeps at once while it waits for a run's end.
 SLICE_MS = 50
 # How often a seed is run at most, until two runs in a row agree.
@@ -196,11 +215,11 @@ def asked_itself():
     return wrong
 
 
-def limited():
+def limited(ceiling=CEILING_S):
     """In the measured child, before it executes the program: no core file,
-    and the kernel's end past CEILING_S of the processor."""
+    and the kernel's end past `ceiling` seconds of the processor."""
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
-    resource.setrlimit(resource.RLIMIT_CPU, (CEILING_S, CEILING_S + 1))
+    resource.setrlimit(resource.RLIMIT_CPU, (ceiling, ceiling + 1))
 
 
 def schedstat(path):
@@ -249,7 +268,7 @@ def watched(waiting, since, deadline):
             return True, since
 
 
-def run(program, seed, deadline):
+def run(program, seed, deadline, ceiling=CEILING_S):
     """One run of `program` on `seed` as its standard input, a Run. Its
     wait for a processor and when it started are read off the ended child
     before it is reaped; what it waited otherwise is its life -- from its
@@ -271,7 +290,7 @@ def run(program, seed, deadline):
         start = time.monotonic()
         try:
             child = subprocess.Popen([program], stdin=given, stdout=subprocess.DEVNULL, stderr=said,
-                                     preexec_fn=limited)
+                                     preexec_fn=lambda: limited(ceiling))
         except OSError as error:
             return Run(0.0, 0.0, 0.0, 0.0, "start", "could not be started: %s" % error.strerror, 0.0, 0.0)
         handle = os.pidfd_open(child.pid)
@@ -312,7 +331,7 @@ def run(program, seed, deadline):
     if ended == "deadline":
         why = "did not end within %d s of the clock" % deadline
     elif os.WIFSIGNALED(status) and os.WTERMSIG(status) == signal.SIGXCPU:
-        ended, why = "ceiling", "was ended by the kernel past %d s of the processor" % CEILING_S
+        ended, why = "ceiling", "was ended by the kernel past %d s of the processor" % ceiling
     elif os.WIFSIGNALED(status):
         ended = "signal"
         why = "was ended by signal %d (%s)" % (os.WTERMSIG(status), signal.Signals(os.WTERMSIG(status)).name)
@@ -495,6 +514,78 @@ def read_status(out):
         return "none"
 
 
+def replayed(program, crash, ceiling):
+    """How `program` ends on `crash` as its standard input, run by itself --
+    outside AFL's fork server, as a person reproduces it --, within
+    `ceiling` seconds of the processor and REPLAY_S of the clock: "passed",
+    "crashed" -- an exit status or a signal -- or "unjudged" -- past a
+    bound, or never started --, with the words of it."""
+    measured = run(program, crash, REPLAY_S, ceiling)
+    if measured.end is None:
+        return "passed", "passes"
+    return ("crashed" if measured.end in ("exit", "signal") else "unjudged"), measured.why
+
+
+def crashes_judged(target, found, ceiling, arguments):
+    """FAIL lines on the crashes `found` of `target`, each replayed first by
+    the instrumented program AFL ran (`--programs`), outside its fork
+    server, then by the plain build (`--plain`), each within `ceiling`
+    seconds of the processor. A crash the instrumented program reproduces
+    is the input's, and the line names the build that reproduces it: the
+    plain one where it does, AFL's own where only it does -- their frames
+    differ (measurement 0249), so a crash at the margin of C-FUZZ-1's
+    stack may be reproduced by one build alone. One the instrumented
+    program passes is AFL's fork server's alone, which a reproduction by
+    hand never shows: the harness's, not the input's -- state the target
+    carries across AFL's fork or from one input to the next in its
+    persistent loop, or a run that differs from process to process
+    (archreview-r124 R124-6: a key made before the fork server, in secret
+    memory no child is given). One it neither passes nor crashes on is
+    said with why. The first REPLAYED are replayed, and the rest counted."""
+    instrumented = os.path.join(arguments.programs, target)
+    plain = os.path.join(arguments.plain, target)
+    shown_program = os.path.relpath(instrumented, arguments.root)
+    inputs, harness, unjudged = [], [], []
+    for crash in found[:REPLAYED]:
+        shown = os.path.relpath(crash, arguments.root)
+        ended, why = replayed(instrumented, crash, ceiling)
+        if ended == "passed":
+            harness.append(shown)
+        elif ended == "unjudged":
+            unjudged.append((shown, why))
+        else:
+            inputs.append((shown, why, replayed(plain, crash, ceiling)))
+    lines = []
+    if inputs:
+        # The first the plain build reproduces, where it reproduces any.
+        shown, why, (again, words) = next((each for each in inputs if each[2][0] == "crashed"), inputs[0])
+        if again == "crashed":
+            reproduce = "reproduce: cargo run --manifest-path fuzz/Cargo.toml --bin %s < %s" % (target, shown)
+        elif again == "passed":
+            reproduce = ("reproduce it with AFL's own build, whose frames differ from the plain build's, which "
+                         "passes on it: %s < %s" % (shown_program, shown))
+        else:
+            reproduce = ("reproduce it with AFL's own build: %s < %s -- the plain build could not judge it: it %s"
+                         % (shown_program, shown, words))
+        lines.append("FAIL\tfuzz target \"%s\" crashed on %d input(s), outside AFL's fork server as well: %s %s "
+                     "(§7)\t%s" % (target, len(inputs), shown, why, reproduce))
+    if harness:
+        lines.append("FAIL\tfuzz target \"%s\" crashed under AFL's fork server on %d input(s) that its program "
+                     "passes outside it, %s the first: the harness, not the input (§7, C-FUZZ-1)\twhat the "
+                     "target carries across AFL's fork -- state made before the fork server, a secret among it "
+                     "(fuzz/src/lib.rs, run_with) -- or from one input to the next in its persistent loop, or "
+                     "what differs from process to process" % (target, len(harness), harness[0]))
+    for shown, why in unjudged:
+        lines.append("FAIL\tfuzz target \"%s\": AFL saved %s as a crash, which its program, outside AFL's fork "
+                     "server, could not judge: it %s (§7)\treplay it by hand: %s < %s"
+                     % (target, shown, why, shown_program, shown))
+    if len(found) > REPLAYED:
+        lines.append("FAIL\tfuzz target \"%s\": AFL saved %d crash(es) past the first %d, which the stage "
+                     "replays, judged by none (§7)\treplay them by hand: %s < <crash>"
+                     % (target, len(found) - REPLAYED, REPLAYED, shown_program))
+    return lines
+
+
 def judge(arguments):
     """The `judge` command: a target at a time, FAIL lines and notes."""
     lines = []
@@ -507,12 +598,13 @@ def judge(arguments):
         shown = os.path.relpath(out, arguments.root)
         status = read_status(out)
         # AFL reports a finding by saving it, not by failing: what it saved
-        # is a failure however its run ended.
+        # is a failure however its run ended, and whose it is the replay
+        # says.
         found = crashes_saved(out)
-        if found:
-            lines.append("FAIL\tfuzz target \"%s\" crashed on %d input(s) (§7)\treproduce: cargo run "
-                         "--manifest-path fuzz/Cargo.toml --bin %s < <one of> %s/default/crashes/*"
-                         % (target, len(found), target, shown))
+        # AFL's -t bounds the replay's processor time as it bounded the
+        # execution that crashed.
+        ceiling = max(CEILING_S, math.ceil(timeouts[target] / 1000))
+        lines.extend(crashes_judged(target, found, ceiling, arguments))
         if status != "0":
             cut = ", cut by the stage's clock" if status == "124" else ""
             lines.append("FAIL\tfuzz target \"%s\" did not complete its smoke run: AFL ended with status %s%s "
@@ -579,41 +671,75 @@ MEASURED = {
     "missing": "could not be started: No such file or directory",
 }
 
-# The judge over AFL's runs: (target, its program, AFL's status, a crash
-# saved), and the words a line on it must hold -- a FAIL's, or a note's,
-# then no FAIL -- or None, where nothing may be said of it.
+# The judge over AFL's runs: (target, its instrumented program, its plain
+# build's, AFL's status, how many crashes AFL saved), and the words a line
+# on it must hold -- a FAIL's, or a note's, then no FAIL; each of a list --
+# or None, where nothing may be said of it.
 JUDGED = [
-    ("quiet", "fast", "0", False, "quiet survived a 1 s run"),
-    ("found", "fast", "0", True, "FAIL\tfuzz target \"found\" crashed on 1 input"),
-    ("ended", "fast", "1", False, "FAIL\tfuzz target \"ended\" did not complete its smoke run: AFL ended with "
-     "status 1 (§7)"),
-    ("never_ran", "fast", "none", False, "FAIL\tfuzz target \"never_ran\" did not complete its smoke run: AFL "
-     "ended with status none"),
-    ("cut_short", "fast", "124", False, "FAIL\tfuzz target \"cut_short\" did not complete its smoke run: AFL "
-     "ended with status 124, cut by the stage's clock"),
-    ("cut_found", "fast", "124", True, "FAIL\tfuzz target \"cut_found\" crashed on 1 input"),
+    ("quiet", "fast", "fast", "0", 0, "quiet survived a 1 s run"),
+    ("found", "fails", "fails", "0", 1, "FAIL\tfuzz target \"found\" crashed on 1 input(s), outside AFL's "
+     "fork server as well: out/found/default/crashes/id:000000,sig:06 exited 101: panicked at targets/x.rs:3:5: "
+     "the seed (§7)\treproduce: cargo run --manifest-path fuzz/Cargo.toml --bin found < "
+     "out/found/default/crashes/id:000000,sig:06"),
+    # A crash at the margin of the fixed stack: the two builds' frames
+    # differ (measurement 0249), and only AFL's own build reproduces it.
+    ("deep", "aborts", "fast", "0", 1, "FAIL\tfuzz target \"deep\" crashed on 1 input(s), outside AFL's fork "
+     "server as well: out/deep/default/crashes/id:000000,sig:06 was ended by signal 6 (SIGABRT) (§7)\treproduce "
+     "it with AFL's own build, whose frames differ from the plain build's, which passes on it: programs/deep < "
+     "out/deep/default/crashes/id:000000,sig:06"),
+    # A crash the plain build cannot run, its build failed: AFL's own
+    # program named, and why the plain one judged nothing.
+    ("unbuilt", "aborts", "missing", "0", 1, "FAIL\tfuzz target \"unbuilt\" crashed on 1 input(s), outside "
+     "AFL's fork server as well: out/unbuilt/default/crashes/id:000000,sig:06 was ended by signal 6 (SIGABRT) "
+     "(§7)\treproduce it with AFL's own build: programs/unbuilt < out/unbuilt/default/crashes/id:000000,sig:06 -- "
+     "the plain build could not judge it: it could not be started"),
+    # A crash of AFL's fork server alone: the harness's (archreview-r124
+    # R124-6), never the input's, though the plain build passes too.
+    ("forked", "fast", "fast", "0", 1, "FAIL\tfuzz target \"forked\" crashed under AFL's fork server on 1 "
+     "input(s) that its program passes outside it, out/forked/default/crashes/id:000000,sig:06 the first: the "
+     "harness, not the input (§7, C-FUZZ-1)"),
+    ("unreplayed", "missing", "fast", "0", 1, "FAIL\tfuzz target \"unreplayed\": AFL saved "
+     "out/unreplayed/default/crashes/id:000000,sig:06 as a crash, which its program, outside AFL's fork server, "
+     "could not judge: it could not be started"),
+    ("ended", "fast", "fast", "1", 0, "FAIL\tfuzz target \"ended\" did not complete its smoke run: AFL ended "
+     "with status 1 (§7)"),
+    ("never_ran", "fast", "fast", "none", 0, "FAIL\tfuzz target \"never_ran\" did not complete its smoke run: "
+     "AFL ended with status none"),
+    ("cut_short", "fast", "fast", "124", 0, "FAIL\tfuzz target \"cut_short\" did not complete its smoke run: "
+     "AFL ended with status 124, cut by the stage's clock"),
+    ("cut_found", "aborts", "aborts", "124", 1, "FAIL\tfuzz target \"cut_found\" crashed on 1 input(s), "
+     "outside AFL's fork server as well"),
+    # More crashes than the judge replays: the first REPLAYED judged, the
+    # rest counted.
+    ("many", "fails", "fails", "0", REPLAYED + 1, [
+        "FAIL\tfuzz target \"many\" crashed on %d input(s), outside AFL's fork server as well" % REPLAYED,
+        "FAIL\tfuzz target \"many\": AFL saved 1 crash(es) past the first %d, which the stage replays, judged "
+        "by none (§7)\treplay them by hand: programs/many < <crash>" % REPLAYED]),
     # A seed `measure` found failing: said there, once, and not fuzzed.
-    ("crashes_alone", "fails", "1", True, None),
+    ("crashes_alone", "fails", "fails", "1", 1, None),
 ]
 
 
 def lay(scratch, targets):
     """The breakers' programs and corpora under `scratch`, each target the
-    program its name or JUDGED says, and the seed "s"."""
-    programs, corpus = os.path.join(scratch, "programs"), os.path.join(scratch, "corpus")
+    program its name or JUDGED says -- under `programs`, and under `plain`
+    the plain build's JUDGED says --, and the seed "s"."""
+    programs, plain, corpus = (os.path.join(scratch, name) for name in ("programs", "plain", "corpus"))
     filled = {"python": sys.executable, "slow": 1.2 * BUDGET_MS / 1000, "once_over": 1.2 * BUDGET_MS / 1000,
               "pieces": PIECES, "piece": 2 * BUDGET_MS / 1000 / PIECES}
     for target in targets:
-        kind = target if target in PROGRAMS else next(given for name, given, *_ in JUDGED if name == target)
-        if PROGRAMS[kind] is not None:
-            path = os.path.join(programs, target)
-            with open(path, "w", encoding="ascii") as program:
-                program.write(PROGRAMS[kind] % filled if "%(" in PROGRAMS[kind] else PROGRAMS[kind])
-            os.chmod(path, 0o755)
+        judged = next((kinds for name, *kinds in JUDGED if name == target), None)
+        kinds = [(programs, target)] if judged is None else [(programs, judged[0]), (plain, judged[1])]
+        for directory, kind in kinds:
+            if PROGRAMS[kind] is not None:
+                path = os.path.join(directory, target)
+                with open(path, "w", encoding="ascii") as program:
+                    program.write(PROGRAMS[kind] % filled if "%(" in PROGRAMS[kind] else PROGRAMS[kind])
+                os.chmod(path, 0o755)
         os.makedirs(os.path.join(corpus, target))
         with open(os.path.join(corpus, target, "s"), "wb") as seed:
             seed.write(b"seed\n")
-    return programs, corpus
+    return programs, plain, corpus
 
 
 def breakers():
@@ -623,8 +749,9 @@ def breakers():
     with tempfile.TemporaryDirectory(prefix="atomos-fuzz-seeds-") as scratch:
         out = os.path.join(scratch, "out")
         os.makedirs(os.path.join(scratch, "programs"))
+        os.makedirs(os.path.join(scratch, "plain"))
         os.mkdir(out)
-        programs, corpus = lay(scratch, list(MEASURED) + [target for target, *_ in JUDGED])
+        programs, plain, corpus = lay(scratch, list(MEASURED) + [target for target, *_ in JUDGED])
         # The clock's whole deadline for each, so that no load ends a
         # program before the kernel does; a second for the one that waits
         # for good, which no load ends sooner.
@@ -655,22 +782,24 @@ def breakers():
         with open(table, "w", encoding="utf-8") as given:
             given.writelines("timeout\t%s\t40\n" % target for target, *_ in JUDGED)
             given.write("failed\tcrashes_alone\ts\n")
-        for target, _, status, crash, _ in JUDGED:
+        for target, _, _, status, crashes, _ in JUDGED:
             # A run the stage never started left no status.
             if status != "none":
                 with open(os.path.join(out, target + ".status"), "w", encoding="ascii") as given:
                     given.write(status + "\n")
             os.makedirs(os.path.join(out, target, "default", "crashes"))
-            if crash:
-                with open(os.path.join(out, target, "default", "crashes", "id:000000,sig:06"), "wb") as given:
+            for number in range(crashes):
+                with open(os.path.join(out, target, "default", "crashes", "id:%06d,sig:06" % number), "wb") as given:
                     given.write(b"x")
-        said = judge(argparse.Namespace(corpus=corpus, programs=programs, table=table, out=out, root=scratch,
-                                        seconds=1, targets=[target for target, *_ in JUDGED]))
-        for target, _, _, _, words in JUDGED:
+        said = judge(argparse.Namespace(corpus=corpus, programs=programs, plain=plain, table=table, out=out,
+                                        root=scratch, seconds=1, targets=[target for target, *_ in JUDGED]))
+        for target, *_, words in JUDGED:
             about = [line for line in said if '"%s"' % target in line or line.startswith(target + " ")]
             failing = [line for line in about if line.startswith("FAIL\t")]
-            if (words is None and about) or (words is not None and (
-                    not any(words in line for line in about) or (not words.startswith("FAIL") and failing))):
+            expected = [] if words is None else words if isinstance(words, list) else [words]
+            if (words is None and about) or any(
+                    not any(each in line for line in about) or (not each.startswith("FAIL") and failing)
+                    for each in expected):
                 wrong.append("FAIL\tthe breaker %s: judged, it was said as %r, where %r was expected"
                              % (target, about, words))
     return wrong
@@ -681,6 +810,7 @@ def main():
     parser.add_argument("command", choices=("measure", "judge", "breakers"))
     parser.add_argument("--corpus")
     parser.add_argument("--programs")
+    parser.add_argument("--plain")
     parser.add_argument("--table")
     parser.add_argument("--out")
     parser.add_argument("--root")
@@ -697,7 +827,8 @@ def main():
         print("\n".join(wrong) if wrong else
               "%d breakers, each said as it fails, and nothing else" % (len(MEASURED) + len(JUDGED)))
         return 1 if wrong else 0
-    needed = ("table",) + (("out", "root", "seconds") if arguments.command == "judge" else ("corpus", "programs"))
+    needed = ("table", "programs") + (("out", "root", "seconds", "plain") if arguments.command == "judge"
+                                      else ("corpus",))
     missing = [name for name in needed if getattr(arguments, name) is None]
     if missing:
         parser.error("missing: " + ", ".join("--" + name for name in missing))
