@@ -773,11 +773,7 @@ fn a_reserve_past_the_total_holds_only_whom_the_service_admits() {
     );
     let mut past = UnixStream::connect(&path).expect("connected");
     ended_while(&mut past, &mut event_loop, &mut echo);
-    let messages: Vec<&str> = echo
-        .said
-        .iter()
-        .map(|(_, message, _)| message.name)
-        .collect();
+    let messages: Vec<&str> = echo.said.iter().map(|(_, message, _)| message.id).collect();
     assert_eq!(
         messages,
         [

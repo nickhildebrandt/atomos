@@ -8,8 +8,8 @@
 //!
 //! Both live in this leaf, beneath the status model (`atomos-status`) and the
 //! runtime checks of this catalogue alike, so that a check's "what to do"
-//! for a verdict, the model's judgement and `lshardware`'s word for a device
-//! are one type, never three. `status::Category` is the status's grouping
+//! for a verdict, the model's judgement and the word the Resource Monitor
+//! says of a device are one type, never three. `status::Category` is the status's grouping
 //! (decision 0302's word, `atomos status <category>`); the crate's root
 //! [`Category`](crate::Category) is what a finding is about (decision
 //! 0154): the module's path keeps the two apart.
@@ -51,7 +51,8 @@ impl Verdict {
         Self::Fault,
     ];
 
-    /// The word the command line, the JSON and `lshardware` say it with.
+    /// The word the command line, the JSON and the Resource Monitor say it
+    /// with.
     #[must_use]
     pub fn word(self) -> &'static str {
         match self {
@@ -141,7 +142,8 @@ pub enum Category {
     Applications,
     /// Who is logged in.
     People,
-    /// The hardware, in one line pointing to `lshardware`.
+    /// The hardware, in one line pointing to the Resource Monitor, which
+    /// shows each part (D-20261228-0305-7).
     Hardware,
     /// What it said that matters.
     Messages,

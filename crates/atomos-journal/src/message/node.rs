@@ -3,7 +3,6 @@
 //! The messages of the node agent, `atomos-node`: its observer of a
 //! network kept apart (`atomos-node observe-isolation`, roadmap M5.74).
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
@@ -11,10 +10,12 @@ messages! {
     /// this machine directly, past the provider (research network-isolation
     /// §6.1, roadmap M5.74): raised once for the network, by `atomos-node
     /// observe-isolation`, and ended by [`ISOLATION_LEAK_CLEARED`].
-    ISOLATION_LEAK = Message {
-        id: 0xddde_7bb8_294a_f65a_b4d6_ee38_578b_1b48,
-        name: "isolation-leak",
-        subject: "A device reaches this machine directly on a network kept apart",
+    ISOLATION_LEAK = {
+        id: "isolation-leak",
+        message_id: 0xddde_7bb8_294a_f65a_b4d6_ee38_578b_1b48,
+        kind: Operational,
+        category: Security,
+        title: "A device reaches this machine directly on a network kept apart",
         explanation: "On a network whose provider keeps its clients apart, every \
                       neighbour this machine has resolves to the provider's own \
                       hardware address: what one client sends another passes the \
@@ -48,10 +49,12 @@ messages! {
 
     /// No neighbour on a network kept apart reaches this machine directly any
     /// more: the end of an [`ISOLATION_LEAK`] of the network.
-    ISOLATION_LEAK_CLEARED = Message {
-        id: 0x059d_caaa_aa84_6595_6cca_1f5e_aeee_ad94,
-        name: "isolation-leak-cleared",
-        subject: "No device reaches this machine directly on a network kept apart",
+    ISOLATION_LEAK_CLEARED = {
+        id: "isolation-leak-cleared",
+        message_id: 0x059d_caaa_aa84_6595_6cca_1f5e_aeee_ad94,
+        kind: Operational,
+        category: Security,
+        title: "No device reaches this machine directly on a network kept apart",
         explanation: "The isolation leak said earlier for the network \
                       ATOMOS_NETWORK names has ended: every neighbour this \
                       machine still has there in a state the kernel confirmed \
@@ -65,4 +68,42 @@ messages! {
                  when it reaches it directly once more.",
         finding: None,
     };
+}
+
+/// Whether `message`, the catalogue's entry a reader found an entry of the
+/// journal to be, is [`ISOLATION_LEAK`]: how the test daemon's claim knows
+/// a leak the observer said, so that the observer stays its one sayer
+/// (C-WARNINGS-2).
+#[must_use]
+pub fn is_isolation_leak(message: &atomos_catalogue::Entry) -> bool {
+    message.id == ISOLATION_LEAK.id
+}
+
+/// The line `journalctl --catalog` explains [`ISOLATION_LEAK`] by:
+/// `Subject: ` and its title, as the catalogue's stanza says it.
+#[must_use]
+pub fn isolation_leak_subject() -> String {
+    format!("Subject: {}", ISOLATION_LEAK.title)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{
+        ISOLATION_LEAK, ISOLATION_LEAK_CLEARED, is_isolation_leak, isolation_leak_subject,
+    };
+
+    /// Requirement: the test daemon's claim knows a leak by the message an
+    /// entry is an instance of, and by its subject as `journalctl --catalog`
+    /// explains it (C-WARNINGS-2). Technique: equivalence partitioning, the
+    /// leak and an entry of another message. Oracle: the identifier and the
+    /// title as the catalogue's page writes them.
+    #[test]
+    fn a_leak_is_known_by_its_message_and_explained_by_its_subject() {
+        assert!(is_isolation_leak(&ISOLATION_LEAK));
+        assert!(!is_isolation_leak(&ISOLATION_LEAK_CLEARED));
+        assert_eq!(
+            isolation_leak_subject(),
+            "Subject: A device reaches this machine directly on a network kept apart"
+        );
+    }
 }

@@ -10,16 +10,17 @@
 //! as text, which journald takes from the stream its unit hands it and
 //! shows on the console as well.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// What keeps the device's key -- the TPM's seal, or the key wrap --
     /// was written on a place of an ESP.
-    TEST_SETUP_KEPT_WRITTEN = Message {
-        id: 0xd0a9_c9b5_d975_4fd5_8acc_5189_9905_2e26,
-        name: "test-setup-kept-written",
-        subject: "The test's stand-in for Setup kept the device's key on an ESP",
+    TEST_SETUP_KEPT_WRITTEN = {
+        id: "test-setup-kept-written",
+        message_id: 0xd0a9_c9b5_d975_4fd5_8acc_5189_9905_2e26,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup kept the device's key on an ESP",
         explanation: "At a test machine's first start, the stand-in for atomos \
                       Setup made the device's own key and wrote what keeps it \
                       on one of the places it was named on an ESP: the key \
@@ -32,10 +33,12 @@ messages! {
 
     /// What keeps the device's key could not be written on a place of an
     /// ESP: the place is left without it.
-    TEST_SETUP_KEPT_UNWRITTEN = Message {
-        id: 0x0aa6_6cf8_6d3b_4b12_b7ad_796a_a97a_5513,
-        name: "test-setup-kept-unwritten",
-        subject: "The test's stand-in for Setup could not keep the device's key on an ESP",
+    TEST_SETUP_KEPT_UNWRITTEN = {
+        id: "test-setup-kept-unwritten",
+        message_id: 0x0aa6_6cf8_6d3b_4b12_b7ad_796a_a97a_5513,
+        kind: Operational,
+        category: Test,
+        title: "The test's stand-in for Setup could not keep the device's key on an ESP",
         explanation: "At a test machine's first start, the stand-in for atomos \
                       Setup could not write what keeps the device's key on one \
                       of the places it was named on an ESP; the entry says \
@@ -50,10 +53,12 @@ messages! {
 
     /// The image carries no recovery key: the device's key is escrowed
     /// nowhere.
-    TEST_SETUP_ESCROWED_NOWHERE = Message {
-        id: 0xcfda_4944_4e79_4239_a419_8abd_e989_1a66,
-        name: "test-setup-escrowed-nowhere",
-        subject: "The test's stand-in for Setup escrowed the device's key nowhere",
+    TEST_SETUP_ESCROWED_NOWHERE = {
+        id: "test-setup-escrowed-nowhere",
+        message_id: 0xcfda_4944_4e79_4239_a419_8abd_e989_1a66,
+        kind: Operational,
+        category: Test,
+        title: "The test's stand-in for Setup escrowed the device's key nowhere",
         explanation: "The test image carries no recovery key of the project's, \
                       so the stand-in for atomos Setup escrowed the device's \
                       own key to nobody: it is lost with the TPM that seals it, \
@@ -67,10 +72,12 @@ messages! {
 
     /// The device's own key was made; its fingerprint is said, never the
     /// key.
-    TEST_SETUP_KEY_MADE = Message {
-        id: 0x51ef_cb43_6d35_483b_a813_3463_f71c_aa13,
-        name: "test-setup-key-made",
-        subject: "The test's stand-in for Setup made the device's own key",
+    TEST_SETUP_KEY_MADE = {
+        id: "test-setup-key-made",
+        message_id: 0x51ef_cb43_6d35_483b_a813_3463_f71c_aa13,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup made the device's own key",
         explanation: "At a test machine's first start, the stand-in for atomos \
                       Setup made the device's own key from the kernel's \
                       generator and the TPM's, and wrapped the vault's master \
@@ -83,10 +90,12 @@ messages! {
 
     /// The device's vault is installed, as atomos Setup installs it: the
     /// line after which a test lets the machine start again.
-    TEST_SETUP_INSTALLED = Message {
-        id: 0xd8f3_c774_391f_4216_a04f_b941_05e0_8ff2,
-        name: "test-setup-installed",
-        subject: "The test's stand-in for Setup installed the device's vault",
+    TEST_SETUP_INSTALLED = {
+        id: "test-setup-installed",
+        message_id: 0xd8f3_c774_391f_4216_a04f_b941_05e0_8ff2,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup installed the device's vault",
         explanation: "The stand-in for atomos Setup installed the device's \
                       vault at a test machine's first start, as Setup's \
                       installation does: its key made, kept on the ESP and \
@@ -101,10 +110,12 @@ messages! {
 
     /// The TPM holds an index at the handle of one of atomos's: the machine
     /// is installed already, and no index is defined again.
-    TEST_SETUP_INDICES_FOUND = Message {
-        id: 0x4e9d_7ce1_3813_4279_a2c8_bb69_5806_2fc1,
-        name: "test-setup-indices-found",
-        subject: "The test's stand-in for Setup found an NV index of atomos's defined",
+    TEST_SETUP_INDICES_FOUND = {
+        id: "test-setup-indices-found",
+        message_id: 0x4e9d_7ce1_3813_4279_a2c8_bb69_5806_2fc1,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup found an NV index of atomos's defined",
         explanation: "The stand-in for atomos Setup was to define atomos's NV \
                       indices in the TPM, and found an index at the handle of \
                       one of them, which the entry names: the machine is \
@@ -117,10 +128,12 @@ messages! {
     };
 
     /// atomos's NV indices were defined as Setup defines them.
-    TEST_SETUP_INDICES_DEFINED = Message {
-        id: 0x6137_a2da_7ea0_4826_b2be_5fa4_6f09_cafa,
-        name: "test-setup-indices-defined",
-        subject: "The test's stand-in for Setup defined atomos's NV indices",
+    TEST_SETUP_INDICES_DEFINED = {
+        id: "test-setup-indices-defined",
+        message_id: 0x6137_a2da_7ea0_4826_b2be_5fa4_6f09_cafa,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup defined atomos's NV indices",
         explanation: "On a test machine that takes updates, the stand-in for \
                       atomos Setup defined atomos's NV indices in the TPM \
                       through the one call Setup makes: the minimum counted to \
@@ -134,10 +147,12 @@ messages! {
 
     /// The record of the last version marked good is not written: nothing
     /// was lowered.
-    TEST_SETUP_RECORD_UNWRITTEN = Message {
-        id: 0x6250_347a_78d7_48ff_8ffd_be11_2660_b714,
-        name: "test-setup-record-unwritten",
-        subject: "The test's stand-in for Setup found the last good version's record unwritten",
+    TEST_SETUP_RECORD_UNWRITTEN = {
+        id: "test-setup-record-unwritten",
+        message_id: 0x6250_347a_78d7_48ff_8ffd_be11_2660_b714,
+        kind: Operational,
+        category: Test,
+        title: "The test's stand-in for Setup found the last good version's record unwritten",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       lower the record of the last version marked good, and \
                       the record is defined but not written: nothing was kept \
@@ -147,10 +162,12 @@ messages! {
     };
 
     /// The record of the last version marked good was lowered by one.
-    TEST_SETUP_RECORD_LOWERED = Message {
-        id: 0x4f8b_6e7a_c491_40e0_9952_4535_50e9_a8ca,
-        name: "test-setup-record-lowered",
-        subject: "The test's stand-in for Setup lowered the record of the last good version",
+    TEST_SETUP_RECORD_LOWERED = {
+        id: "test-setup-record-lowered",
+        message_id: 0x4f8b_6e7a_c491_40e0_9952_4535_50e9_a8ca,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup lowered the record of the last good version",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       lower the record of the last version marked good: what it \
                       held was kept in the file the breaker named, and the \
@@ -163,10 +180,12 @@ messages! {
     };
 
     /// The count a lowering kept was written back into the record.
-    TEST_SETUP_RECORD_RESTORED = Message {
-        id: 0xb82d_c23c_4fe9_4646_b05c_aff1_dc48_efd5,
-        name: "test-setup-record-restored",
-        subject: "The test's stand-in for Setup wrote the record of the last good version back",
+    TEST_SETUP_RECORD_RESTORED = {
+        id: "test-setup-record-restored",
+        message_id: 0xb82d_c23c_4fe9_4646_b05c_aff1_dc48_efd5,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup wrote the record of the last good version back",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       write back the count it kept when it lowered the record \
                       of the last version marked good, and it was written \
@@ -177,10 +196,12 @@ messages! {
     };
 
     /// Another program's index was defined at the handle of one of atomos's.
-    TEST_SETUP_FOREIGN_INDEX = Message {
-        id: 0xd33a_e398_0c65_4d2f_85a8_c766_f2c7_39b2,
-        name: "test-setup-foreign-index",
-        subject: "The test's stand-in for Setup set another program's index in atomos's place",
+    TEST_SETUP_FOREIGN_INDEX = {
+        id: "test-setup-foreign-index",
+        message_id: 0xd33a_e398_0c65_4d2f_85a8_c766_f2c7_39b2,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup set another program's index in atomos's place",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       take one of atomos's NV indices away and define another \
                       program's index of another shape at its handle, as a \
@@ -194,10 +215,12 @@ messages! {
 
     /// The index of atomos's that another program's took the place of was
     /// defined again.
-    TEST_SETUP_INDEX_RESTORED = Message {
-        id: 0xcfec_0cba_78b0_4163_9a93_4ed6_b757_c385,
-        name: "test-setup-index-restored",
-        subject: "The test's stand-in for Setup defined an index of atomos's again",
+    TEST_SETUP_INDEX_RESTORED = {
+        id: "test-setup-index-restored",
+        message_id: 0xcfec_0cba_78b0_4163_9a93_4ed6_b757_c385,
+        kind: Information,
+        category: Build,
+        title: "The test's stand-in for Setup defined an index of atomos's again",
         explanation: "A claim's breaker asked the stand-in for atomos Setup to \
                       take away the other program's index it had set, found it \
                       there as it was set, and defined atomos's index at its \
@@ -208,10 +231,12 @@ messages! {
     };
 
     /// The stand-in did not do what it was asked, and ended with failure.
-    TEST_SETUP_FAILED = Message {
-        id: 0xe3e4_25a4_28fb_4d36_be02_3d82_60f2_3160,
-        name: "test-setup-failed",
-        subject: "The test's stand-in for Setup failed",
+    TEST_SETUP_FAILED = {
+        id: "test-setup-failed",
+        message_id: 0xe3e4_25a4_28fb_4d36_be02_3d82_60f2_3160,
+        kind: Operational,
+        category: Test,
+        title: "The test's stand-in for Setup failed",
         explanation: "The stand-in for atomos Setup ended with status 1 without \
                       doing what it was asked: its words were not a way it is \
                       run, a file it was named could not be read or written, \
@@ -226,4 +251,13 @@ messages! {
                  state.",
         finding: None,
     };
+}
+
+/// The start of the text of a [`TEST_SETUP_INSTALLED`] entry, as the
+/// journal's stream writes it -- what a test finds the line by --: the one
+/// reader of its identifier beside the place that says it, declared with it
+/// (C-WARNINGS-2).
+#[must_use]
+pub fn installed_said() -> String {
+    format!("[{}] ", TEST_SETUP_INSTALLED.id)
 }

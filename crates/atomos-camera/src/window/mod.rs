@@ -47,8 +47,8 @@ use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
 use atomos_encoding::unit::Unit;
 use atomos_journal::Priority;
 use atomos_journal::message::camera::{
-    CAMERA_CAMERAS_NOT_LISTED, CAMERA_DECODER_REPLACED, CAMERA_FAILED, CAMERA_FRAME_PATH,
-    CAMERA_PORTAL_ABSENT, CAMERA_PORTAL_APPEARED, CAMERA_PORTAL_NOT_ASKED, CAMERA_WINDOW_STATE,
+    CAMERA_DECODER_REPLACED, CAMERA_FRAME_PATH, CAMERA_PORTAL_ABSENT, CAMERA_PORTAL_APPEARED,
+    CAMERA_PORTAL_NOT_ASKED, CAMERA_WINDOW_STATE,
 };
 use atomos_microphones::Microphones;
 use gstreamer::prelude::DeviceExt as _;
@@ -335,11 +335,9 @@ impl Window {
                 match started {
                     Ok((Ok(provider), remote)) => window.follow(provider, remote),
                     Ok((Err(why), _)) => {
-                        atomos_journal::say(
-                            Priority::Error,
-                            &CAMERA_CAMERAS_NOT_LISTED,
-                            format_args!("the cameras could not be listed: {why}"),
-                        );
+                        crate::journal::cameras_not_listed(format_args!(
+                            "the cameras could not be listed: {why}"
+                        ));
                         window.happen(Event::Failure);
                     }
                     Err(_) => window.happen(Event::Failure),
@@ -378,14 +376,10 @@ impl Window {
             Ok(watch) => watch,
             Err(error) => {
                 // A bus takes one watch: another window's still on it.
-                atomos_journal::say(
-                    Priority::Error,
-                    &CAMERA_CAMERAS_NOT_LISTED,
-                    format_args!(
-                        "the cameras cannot be followed: {}",
-                        atomos_error::said(&error)
-                    ),
-                );
+                crate::journal::cameras_not_listed(format_args!(
+                    "the cameras cannot be followed: {}",
+                    atomos_error::said(&error)
+                ));
                 provider.stop();
                 self.happen(Event::Failure);
                 return;
@@ -469,14 +463,10 @@ impl Window {
             if matches!(error, pipeline::Error::Decoding(_)) && self.decoded_again(&error) {
                 return;
             }
-            atomos_journal::say(
-                Priority::Error,
-                &CAMERA_FAILED,
-                format_args!(
-                    "the camera could not be shown: {}",
-                    atomos_error::said(&error)
-                ),
-            );
+            crate::journal::failed(format_args!(
+                "the camera could not be shown: {}",
+                atomos_error::said(&error)
+            ));
             imp.failed.replace(Some(listed.camera.key.clone()));
             self.stop_camera();
             self.happen(Event::Failure);

@@ -83,8 +83,8 @@ impl HangJournal {
             &format!(
                 "exec journalctl --boot --follow --lines=all --output=export \
                  MESSAGE_ID={} MESSAGE_ID={}",
-                APP_DID_NOT_ANSWER.id(),
-                MAIN_LOOP_DID_NOT_ANSWER.id()
+                atomos_journal::message::id(&APP_DID_NOT_ANSWER),
+                atomos_journal::message::id(&MAIN_LOOP_DID_NOT_ANSWER)
             ),
         )
         .stdin(Stdio::null())
@@ -196,8 +196,8 @@ fn unanswered(entry: &Entry) -> u128 {
 }
 
 /// Whether `entry` was said as `message`.
-fn said_as(entry: &Entry, message: &atomos_journal::message::Message) -> bool {
-    entry.get("MESSAGE_ID") == Some(&message.id())
+fn said_as(entry: &Entry, message: &atomos_catalogue::Entry) -> bool {
+    entry.get("MESSAGE_ID") == Some(&atomos_journal::message::id(message))
 }
 
 /// The time `entry` says its app stood still, in microseconds of the
@@ -507,9 +507,12 @@ pub(crate) fn an_app_that_hangs_is_recorded(
 /// are two.
 #[test]
 fn a_hang_said_from_outside_and_inside_counts_once() {
-    let entry = |message: &atomos_journal::message::Message, app: &str, written: u64, ms: u64| {
+    let entry = |message: &atomos_catalogue::Entry, app: &str, written: u64, ms: u64| {
         Entry::from([
-            ("MESSAGE_ID".to_owned(), message.id()),
+            (
+                "MESSAGE_ID".to_owned(),
+                atomos_journal::message::id(message),
+            ),
             (APP_ID.word().to_owned(), app.to_owned()),
             ("__MONOTONIC_TIMESTAMP".to_owned(), written.to_string()),
             (UNANSWERED_MS.word().to_owned(), ms.to_string()),

@@ -48,7 +48,7 @@ use std::num::{NonZeroU32, NonZeroU64};
 
 use atomos_hardware::asked::{Above, Asked, BOOT_COPIES, InPhase, Kept, MEMORY_STEP};
 use atomos_hardware::capability::Capability;
-use atomos_hardware::fitness::{Configuration, Finding, RULES};
+use atomos_hardware::fitness::{Configuration, Finding, RULES, Rule};
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
@@ -1176,12 +1176,6 @@ fn entry(dimension: Dimension) -> &'static atomos_catalogue::Entry {
     }
 }
 
-/// The entry of the catalogue a finding of the hardware's rule `id`
-/// raises: the one of the same identifier (`processor-vulnerable`).
-fn of_rule(id: &str) -> Option<&'static atomos_catalogue::Entry> {
-    warnings::entry(id).filter(|entry| entry.known == atomos_catalogue::Known::Hardware)
-}
-
 /// What the configuration `config` says that the hardware's rules apply by
 /// ([`atomos_hardware::fitness::Configuration`]): what its build records,
 /// so that the installer and `atomos doctor` judge a machine by the same.
@@ -1200,7 +1194,7 @@ pub fn acknowledged(config: &Config) -> Acknowledged {
     let raised = Dimension::ALL
         .into_iter()
         .map(entry)
-        .chain(RULES.iter().filter_map(|rule| of_rule(rule.id)))
+        .chain(RULES.iter().filter_map(Rule::entry))
         .map(|entry| Warning::new(entry, String::new()))
         .collect();
     Acknowledged {
@@ -1219,12 +1213,14 @@ pub fn below_recommended(shortfall: &Shortfall) -> Warning {
 }
 
 /// The finding of the catalogue a finding of a rule of the hardware's is:
-/// its rule's entry, saying what the rule found. None for a rule whose
-/// identifier names no entry the hardware raises, which no rule of
-/// [`RULES`] is.
+/// its rule's entry, saying what the rule found. None for a silent rule,
+/// which has no entry and raises no finding.
 #[must_use]
 pub fn of_finding(finding: &Finding) -> Option<Warning> {
-    of_rule(finding.rule().id).map(|entry| Warning::new(entry, finding.said()))
+    finding
+        .rule()
+        .entry()
+        .map(|entry| Warning::new(entry, finding.said()))
 }
 
 /// What of a machine's hardware `judgement` needed and could not read: one
@@ -2166,7 +2162,7 @@ mod tests {
             &super::acknowledged_findings(&acknowledging),
         )
         .expect("acknowledged");
-        assert_eq!(answered.findings[0].rule().id, "processor-vulnerable");
+        assert_eq!(answered.findings[0].rule().id(), "processor-vulnerable");
         // Said with its reason, as the catalogue's held entry.
         let said = super::said(
             &super::acknowledged(&acknowledging),
@@ -2245,25 +2241,27 @@ mod tests {
         );
     }
 
-    /// Requirement: every rule of the hardware's raises its catalogue's
-    /// entry, of its own kind. Technique: exhaustive over the rule table.
-    /// Oracle: decision 0154's kinds and the catalogue.
+    /// Requirement: every rule of the hardware's raises its entry of the
+    /// configuration's one catalogue by reference -- the entry the
+    /// catalogue lists, found by its identifier, its page and its
+    /// acknowledgement with it -- and no rule ties itself to an entry by a
+    /// string (brief onecatalogue item 4, decision 0154). Technique:
+    /// exhaustive over the rule table. Oracle: the catalogue.
     #[test]
-    fn every_rule_of_the_hardware_s_raises_its_entry_of_its_kind() {
+    fn every_rule_of_the_hardware_s_raises_its_entry_of_the_catalogue() {
         for rule in RULES {
-            let entry = super::of_rule(rule.id).expect("an entry of the hardware's");
-            let kind = match rule.kind {
-                atomos_hardware::fitness::Effect::Refused => atomos_catalogue::Kind::Refused,
-                atomos_hardware::fitness::Effect::Held => atomos_catalogue::Kind::Held,
-                atomos_hardware::fitness::Effect::Information
-                | atomos_hardware::fitness::Effect::Silent => atomos_catalogue::Kind::Information,
-            };
-            assert_eq!(entry.kind, kind, "{}", rule.id);
+            let entry = rule.entry().expect("a rule of the table raises an entry");
+            let listed = crate::warnings::entry(rule.id()).expect("in the catalogue");
+            assert!(std::ptr::eq(entry, listed), "{}", rule.id());
+            assert!(
+                crate::warnings::CATALOGUE
+                    .iter()
+                    .any(|catalogued| std::ptr::eq(*catalogued, entry)),
+                "{}",
+                rule.id()
+            );
             assert_eq!(entry.category, atomos_catalogue::Category::Hardware);
         }
-        // An identifier of no entry of the hardware's raises none.
-        assert_eq!(super::of_rule("root-over-ssh"), None);
-        assert_eq!(super::of_rule("no-such-entry"), None);
     }
 
     /// Requirement: decision 0099 as amended 2026-12-24 (an acknowledgement

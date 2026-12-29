@@ -26,7 +26,6 @@ use std::path::Path;
 use std::process::Stdio;
 use std::time::{Duration, Instant};
 
-use atomos_journal::message::Message;
 use atomos_journal::message::session_manager::{
     SESSION_INHIBITION_HELD, SESSION_INHIBITION_RELEASED,
 };
@@ -111,7 +110,7 @@ const MANAGER_SAID: &str =
 /// The texts of the session manager's entries of `message` this boot,
 /// found by their identity ([`entries`]), never by their prose (decision
 /// 0256).
-fn manager_entries(port: u16, root: &Path, message: &Message) -> Vec<String> {
+fn manager_entries(port: u16, root: &Path, message: &atomos_catalogue::Entry) -> Vec<String> {
     let asked = entries::command(&format!("-b _SYSTEMD_UNIT={MANAGER}"), &[]);
     entries::texts(&as_root(port, root, &asked), &[message])
 }
@@ -124,7 +123,7 @@ fn manager_entries(port: u16, root: &Path, message: &Message) -> Vec<String> {
 fn manager_said(
     port: u16,
     root: &Path,
-    message: &Message,
+    message: &atomos_catalogue::Entry,
     within: Duration,
     done: impl Fn(&[String]) -> bool,
 ) -> bool {
@@ -235,7 +234,7 @@ pub(crate) fn the_session_manager_serves(machine: &Machine, port: u16, key: &Pat
     // holder they name: one without them is said with the manager's own
     // lines.
     let named = format!("inhibition {cookie} of busctl ");
-    let said = |message: &Message| {
+    let said = |message: &atomos_catalogue::Entry| {
         manager_said(port, root, message, Timeout::Answer.duration(), |texts| {
             texts.iter().any(|text| text.starts_with(&named))
         })

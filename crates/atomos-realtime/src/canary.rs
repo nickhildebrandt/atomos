@@ -675,7 +675,7 @@ mod tests {
             });
         }
         assert_eq!(*kept.0.lock().expect("the list"), [(thread, ORDINARY)]);
-        assert_eq!(written.said(), [REALTIME_STARVATION.name], "{written:?}");
+        assert_eq!(written.said(), [REALTIME_STARVATION.id], "{written:?}");
         let said = &written.entries[0];
         assert_eq!(said.priority, Priority::Warning);
         assert_eq!(
@@ -858,7 +858,7 @@ mod tests {
                 assert_eq!(demoted, Ok((thread, ORDINARY)));
             });
         }
-        assert_eq!(written.said()[0], REALTIME_STARVATION.name, "{written:?}");
+        assert_eq!(written.said()[0], REALTIME_STARVATION.id, "{written:?}");
         assert_eq!(written.entries[0].priority, Priority::Warning);
     }
 
@@ -963,9 +963,9 @@ mod tests {
         assert_eq!(
             written.said(),
             [
-                REALTIME_STARVATION.name,
-                REALTIME_NOT_DEMOTED.name,
-                REALTIME_STARVATION.name
+                REALTIME_STARVATION.id,
+                REALTIME_NOT_DEMOTED.id,
+                REALTIME_STARVATION.id
             ]
         );
         let [first, failed, second] = written.entries.as_slice() else {

@@ -203,9 +203,9 @@ fn negative_claims_are_derived_too() {
     }
 }
 
-/// systemd's message identifier of a process that dumped core, which its
-/// own catalogue explains.
-const CORE_DUMPED: &str = "fc2e22bc6ee647b6b90729ab34a250b1";
+/// The `MESSAGE_ID` of atomos's message `entries-left-out`, which atomos's
+/// catalogue explains.
+const ENTRIES_LEFT_OUT: &str = "fdace22a75b84508b6bb5001fb225e10";
 
 /// Verifies: REQ-BUILD-715. Technique: partition. Oracle: specification.
 #[test]
@@ -266,10 +266,10 @@ fn every_image_claims_its_caches_were_made_in_the_build_and_none_remade_at_its_s
     assert_eq!(
         by_id("system:caches/catalogue").check,
         Check::CommandOutputContains {
-            argv: ["journalctl", "--list-catalog", CORE_DUMPED]
+            argv: ["journalctl", "--dump-catalog", ENTRIES_LEFT_OUT]
                 .map(str::to_owned)
                 .to_vec(),
-            needle: CORE_DUMPED.to_owned(),
+            needle: "Subject: Entries left out for their number".to_owned(),
         }
     );
     assert_eq!(

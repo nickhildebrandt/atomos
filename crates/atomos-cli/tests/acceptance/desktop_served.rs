@@ -53,7 +53,7 @@ pub(crate) fn dmabuf_line(port: u16, root: &Path) -> (&'static str, String) {
         .into_iter()
         .find_map(|message| {
             Some((
-                message.name,
+                message.id,
                 compositor::first(&entries, message)?.text.clone(),
             ))
         })
@@ -137,10 +137,7 @@ pub(crate) fn timed_by_fences(port: u16, root: &Path) {
                  {entries:?}"
             )
         });
-    println!(
-        "[{}] {}",
-        COMPOSITOR_FRAMES_TIMED_BY_FENCES.name, entry.text
-    );
+    println!("[{}] {}", COMPOSITOR_FRAMES_TIMED_BY_FENCES.id, entry.text);
 }
 
 /// Waits until the compositor says it serves on the machine's screen --

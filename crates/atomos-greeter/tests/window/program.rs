@@ -143,7 +143,7 @@ fn the_greeter_serves_until_it_is_ended() {
             "{entries:?}"
         );
         if !bus {
-            assert_eq!(said.said()[0], GREETER_POWER_MENU_NOT_OFFERED.name);
+            assert_eq!(said.said()[0], GREETER_POWER_MENU_NOT_OFFERED.id);
             assert_eq!(entries[0].priority, Priority::Notice);
         }
     }
@@ -351,13 +351,8 @@ fn run(arguments: &[&str]) -> (Option<i32>, String) {
 /// with the entry's priority and its message's name, `<3>[name] `, as a
 /// stream shows an entry -- read by its identity, never by its prose
 /// (decision 0256).
-fn said_as(
-    said: &str,
-    priority: Priority,
-    message: &atomos_journal::message::Message,
-    datum: &str,
-) -> bool {
-    let entry = format!("<{}>[{}] ", priority.level(), message.name);
+fn said_as(said: &str, priority: Priority, message: &atomos_catalogue::Entry, datum: &str) -> bool {
+    let entry = format!("<{}>[{}] ", priority.level(), message.id);
     said.lines()
         .any(|line| line.starts_with(&entry) && line.contains(datum))
 }

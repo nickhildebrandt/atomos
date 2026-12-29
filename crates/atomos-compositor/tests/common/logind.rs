@@ -12,6 +12,7 @@ use std::fs::File;
 use std::os::fd::OwnedFd;
 use std::time::Instant;
 
+use atomos_catalogue::Entry as Catalogued;
 use atomos_compositor::input::Devices;
 use atomos_compositor::logind::{self, DeviceNumber, Logind};
 use atomos_compositor::session::{Screen, Seat, Session};
@@ -20,7 +21,6 @@ use atomos_dbus::message::Message;
 use atomos_dbus::specified::{BUS, BUS_PATH, INVALID_ARGS, PROPERTIES};
 use atomos_dbus::value::Value;
 use atomos_journal::Said;
-use atomos_journal::message::Message as JournalMessage;
 use atomos_namespace::ReverseDomainName;
 use atomos_testkit::bus::{Call, Record};
 use atomos_testkit::logind::{
@@ -593,7 +593,7 @@ pub(crate) fn said_by_logind<S: Screen>(session: &mut Session<S>) -> Vec<Said> {
 /// 0256).
 pub(crate) fn said_by_logind_until<S: Screen>(
     session: &mut Session<S>,
-    wanted: &JournalMessage,
+    wanted: &Catalogued,
 ) -> Vec<Said> {
     let started = Instant::now();
     let mut said = Vec::new();
@@ -602,16 +602,13 @@ pub(crate) fn said_by_logind_until<S: Screen>(
             .read_logind(session.now_us().expect("the clock"))
             .expect("logind read");
         said.extend(session.take_said());
-        if said
-            .iter()
-            .any(|(_, message, _)| message.name == wanted.name)
-        {
+        if said.iter().any(|(_, message, _)| message.id == wanted.id) {
             return said;
         }
         assert!(
             started.elapsed() < Timeout::Answer.duration(),
             "never said {}: {said:?}",
-            wanted.name
+            wanted.id
         );
     }
 }

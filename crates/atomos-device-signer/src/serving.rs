@@ -19,15 +19,15 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
-use atomos_journal::message::Message;
 use atomos_journal::message::device_signer::{
-    DEVICE_SIGNER_CALLER_REFUSED, DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
+    DEVICE_SIGNER_OPERATION_DONE, DEVICE_SIGNER_OPERATION_REFUSED,
 };
 use atomos_signer::admission::Admissions;
 use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
+use crate::journal::caller_refused;
 use crate::operations::Machine;
 
 /// How long a caller has to send its request.
@@ -56,7 +56,7 @@ pub struct Served {
     /// How much it matters.
     pub priority: Priority,
     /// The catalogue's message it is an instance of.
-    pub message: &'static Message,
+    pub message: &'static atomos_catalogue::Entry,
     /// What was asked, by whom, and what came of it.
     pub line: String,
 }
@@ -182,14 +182,10 @@ impl Signer {
                     .map(|placement| placement.unit.clone()),
             ),
             Err(refusal) => {
-                return Served {
-                    priority: Priority::Warning,
-                    message: &DEVICE_SIGNER_CALLER_REFUSED,
-                    line: format!(
-                        "a caller who could not be told was refused: {}",
-                        atomos_error::said(&refusal)
-                    ),
-                };
+                return caller_refused(format!(
+                    "a caller who could not be told was refused: {}",
+                    atomos_error::said(&refusal)
+                ));
             }
         };
         let caller = match &unit {
@@ -209,22 +205,14 @@ impl Signer {
         if !admitted_to_any {
             let line = format!("{caller} is not admitted to any operation: refused, unread");
             answered_unread(&mut connection, &Answer::Refused(line.clone()));
-            return Served {
-                priority: Priority::Warning,
-                message: &DEVICE_SIGNER_CALLER_REFUSED,
-                line,
-            };
+            return caller_refused(line);
         }
         let request = match read(&mut connection) {
             Ok(request) => request,
             Err(error) => {
                 let line = format!("{caller} sent no request: {}", atomos_error::said(&error));
                 answer(&mut connection, &Answer::Refused(line.clone()));
-                return Served {
-                    priority: Priority::Warning,
-                    message: &DEVICE_SIGNER_CALLER_REFUSED,
-                    line,
-                };
+                return caller_refused(line);
             }
         };
         let operation = request.operation();
@@ -235,11 +223,7 @@ impl Signer {
             let line =
                 format!("{caller} asked for {operation}, and is not admitted to it: refused");
             answer(&mut connection, &Answer::Refused(line.clone()));
-            return Served {
-                priority: Priority::Warning,
-                message: &DEVICE_SIGNER_CALLER_REFUSED,
-                line,
-            };
+            return caller_refused(line);
         }
         let (served, said) = match self.machine.done(&request) {
             Ok(done) => (
@@ -416,7 +400,7 @@ mod tests {
                 },
                 |pause| paused.push(pause),
                 &mut |served| {
-                    messages.push(served.message.name);
+                    messages.push(served.message.id);
                     said.push(served.line);
                 },
             )

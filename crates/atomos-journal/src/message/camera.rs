@@ -8,15 +8,16 @@
 //! [`super::desktop`]'s; the microphones it shares with the Sound Recorder
 //! say [`super::microphones`]'s.
 
-use super::Message;
 use super::declaration::messages;
 
 messages! {
     /// The window came to another state: the page it shows follows from it.
-    CAMERA_WINDOW_STATE = Message {
-        id: 0x422b_f440_9bc3_4cd0_a2a0_5b21_a472_abd9,
-        name: "camera-window-state",
-        subject: "The Camera's window came to another state",
+    CAMERA_WINDOW_STATE = {
+        id: "camera-window-state",
+        message_id: 0x422b_f440_9bc3_4cd0_a2a0_5b21_a472_abd9,
+        kind: Information,
+        category: Build,
+        title: "The Camera's window came to another state",
         explanation: "The Camera's window is in one state at a time -- \
                       asking, unserved, refused, absent, opening, viewing, \
                       counting, photographing, recording, finishing or failed \
@@ -29,10 +30,12 @@ messages! {
     };
 
     /// The session bus has no Camera portal, and the window says so.
-    CAMERA_PORTAL_ABSENT = Message {
-        id: 0x76cf_1b60_52af_4aae_b707_c749_f25d_3aa1,
-        name: "camera-portal-absent",
-        subject: "The session has no Camera portal, so the Camera shows no camera",
+    CAMERA_PORTAL_ABSENT = {
+        id: "camera-portal-absent",
+        message_id: 0x76cf_1b60_52af_4aae_b707_c749_f25d_3aa1,
+        kind: Operational,
+        category: Reliability,
+        title: "The session has no Camera portal, so the Camera shows no camera",
         explanation: "The Camera reaches the cameras only through the Camera \
                       portal (org.freedesktop.portal.Camera on the session \
                       bus), which asks the person and hands over the camera's \
@@ -48,10 +51,12 @@ messages! {
     };
 
     /// A Camera portal came on the session bus, and it is asked.
-    CAMERA_PORTAL_APPEARED = Message {
-        id: 0xf5d5_1ce4_19c2_4ebe_ba20_46ca_77ff_8007,
-        name: "camera-portal-appeared",
-        subject: "A Camera portal came on the session bus",
+    CAMERA_PORTAL_APPEARED = {
+        id: "camera-portal-appeared",
+        message_id: 0xf5d5_1ce4_19c2_4ebe_ba20_46ca_77ff_8007,
+        kind: Information,
+        category: Build,
+        title: "A Camera portal came on the session bus",
         explanation: "The Camera had found no Camera portal on the session bus \
                       (camera-portal-absent) and waited for one. A connection \
                       now owns the portal's name, and the Camera asks it for \
@@ -62,10 +67,12 @@ messages! {
 
     /// The Camera portal could not be asked, or answered no reply of its
     /// interface.
-    CAMERA_PORTAL_NOT_ASKED = Message {
-        id: 0xabaa_dbf3_6db0_4ff4_b7d5_8737_af15_92bd,
-        name: "camera-portal-not-asked",
-        subject: "The Camera portal could not be asked for the camera",
+    CAMERA_PORTAL_NOT_ASKED = {
+        id: "camera-portal-not-asked",
+        message_id: 0xabaa_dbf3_6db0_4ff4_b7d5_8737_af15_92bd,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera portal could not be asked for the camera",
         explanation: "The Camera asks the Camera portal for the camera on the \
                       session bus. The call failed -- the portal refused it or \
                       did not answer, it answered with a reply its interface \
@@ -80,10 +87,12 @@ messages! {
 
     /// The cameras could not be listed or followed, and the window shows
     /// its failure page.
-    CAMERA_CAMERAS_NOT_LISTED = Message {
-        id: 0x77c1_7d73_b8fc_4e03_bd09_4a48_20ad_5c77,
-        name: "camera-cameras-not-listed",
-        subject: "The Camera could not list the cameras",
+    CAMERA_CAMERAS_NOT_LISTED = {
+        id: "camera-cameras-not-listed",
+        message_id: 0x77c1_7d73_b8fc_4e03_bd09_4a48_20ad_5c77,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera could not list the cameras",
         explanation: "With the stream the Camera portal handed over, the Camera \
                       lists the cameras through GStreamer's PipeWire device \
                       provider and follows those plugged in and out on its \
@@ -97,10 +106,12 @@ messages! {
     };
 
     /// The camera shown could not be played, or its stream failed.
-    CAMERA_FAILED = Message {
-        id: 0x4eba_e334_2358_4612_968e_3ea7_b049_9dd8,
-        name: "camera-failed",
-        subject: "A camera could not be shown, or its stream failed",
+    CAMERA_FAILED = {
+        id: "camera-failed",
+        message_id: 0x4eba_e334_2358_4612_968e_3ea7_b049_9dd8,
+        kind: Operational,
+        category: Reliability,
+        title: "A camera could not be shown, or its stream failed",
         explanation: "The Camera plays the chosen camera's stream into its \
                       viewfinder. The stream could not be built or started, or \
                       it failed while it ran -- the camera unplugged, its \
@@ -116,10 +127,12 @@ messages! {
 
     /// The graphics processor's JPEG decoder failed before the first frame,
     /// and the processor decodes the camera instead.
-    CAMERA_DECODER_REPLACED = Message {
-        id: 0x3a31_b9c9_de85_462f_bf60_a32d_1d61_b6bf,
-        name: "camera-decoder-replaced",
-        subject: "The graphics processor's JPEG decoder failed, so the processor decodes the camera",
+    CAMERA_DECODER_REPLACED = {
+        id: "camera-decoder-replaced",
+        message_id: 0x3a31_b9c9_de85_462f_bf60_a32d_1d61_b6bf,
+        kind: Operational,
+        category: Reliability,
+        title: "The graphics processor's JPEG decoder failed, so the processor decodes the camera",
         explanation: "A camera that sends JPEG frames is decoded by the \
                       graphics processor where the machine has its decoder. It \
                       failed before the first frame was shown -- not made, not \
@@ -135,10 +148,12 @@ messages! {
     };
 
     /// The way the viewfinder's frames take, said as the first is shown.
-    CAMERA_FRAME_PATH = Message {
-        id: 0x59a5_c8c1_1248_41da_80b9_52ea_09dd_d844,
-        name: "camera-frame-path",
-        subject: "The way the viewfinder's frames take",
+    CAMERA_FRAME_PATH = {
+        id: "camera-frame-path",
+        message_id: 0x59a5_c8c1_1248_41da_80b9_52ea_09dd_d844,
+        kind: Operational,
+        category: Reliability,
+        title: "The way the viewfinder's frames take",
         explanation: "As a camera's first frame is shown, the Camera says how \
                       its frames reach the screen: what the camera sends, who \
                       decodes and converts them, whether they stay in the \
@@ -157,10 +172,12 @@ messages! {
 
     /// A frame could not be read for QR codes, from a reason of the
     /// Camera's own frames.
-    CAMERA_FRAME_NOT_READ_FOR_CODES = Message {
-        id: 0x1707_7f59_a6cc_499a_8efd_1526_d12a_0b96,
-        name: "camera-frame-not-read-for-codes",
-        subject: "The Camera could not read its frames for QR codes",
+    CAMERA_FRAME_NOT_READ_FOR_CODES = {
+        id: "camera-frame-not-read-for-codes",
+        message_id: 0x1707_7f59_a6cc_499a_8efd_1526_d12a_0b96,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera could not read its frames for QR codes",
         explanation: "In its mode that reads codes, the Camera hands the \
                       viewfinder's frames to its reader of QR codes. A frame \
                       was not read: it came without the caps of a video frame, \
@@ -176,10 +193,12 @@ messages! {
 
     /// A QR code was found and not shown: it could not be read, or its text
     /// does not convert.
-    CAMERA_CODE_NOT_READ = Message {
-        id: 0x80a1_524e_6aab_43ef_aee3_cc72_6f58_ebb5,
-        name: "camera-code-not-read",
-        subject: "A QR code was found and could not be read",
+    CAMERA_CODE_NOT_READ = {
+        id: "camera-code-not-read",
+        message_id: 0x80a1_524e_6aab_43ef_aee3_cc72_6f58_ebb5,
+        kind: Operational,
+        category: Reliability,
+        title: "A QR code was found and could not be read",
         explanation: "In its mode that reads codes, the Camera found a QR code \
                       in a frame and did not show it: the code could not be \
                       read -- damaged, of a version or a kind the reader does \
@@ -194,10 +213,12 @@ messages! {
     };
 
     /// The shutter's sound could not be played as a picture was taken.
-    CAMERA_SHUTTER_SOUND_NOT_PLAYED = Message {
-        id: 0xd15b_8a85_ab20_4dc4_b3a1_1ae0_129b_124c,
-        name: "camera-shutter-sound-not-played",
-        subject: "The Camera's shutter sound could not be played",
+    CAMERA_SHUTTER_SOUND_NOT_PLAYED = {
+        id: "camera-shutter-sound-not-played",
+        message_id: 0xd15b_8a85_ab20_4dc4_b3a1_1ae0_129b_124c,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera's shutter sound could not be played",
         explanation: "Where the person keeps it on, the Camera sounds its \
                       shutter as it takes a picture. The sound could not be \
                       played, for the reason the entry says; the picture is \
@@ -208,10 +229,12 @@ messages! {
     };
 
     /// The encoder a video is recorded by, said as the video starts.
-    CAMERA_VIDEO_ENCODER_CHOSEN = Message {
-        id: 0x14c7_373b_61ff_4ec5_bcd3_45aa_3b2e_e067,
-        name: "camera-video-encoder-chosen",
-        subject: "The format and encoder a video is recorded with",
+    CAMERA_VIDEO_ENCODER_CHOSEN = {
+        id: "camera-video-encoder-chosen",
+        message_id: 0x14c7_373b_61ff_4ec5_bcd3_45aa_3b2e_e067,
+        kind: Operational,
+        category: Reliability,
+        title: "The format and encoder a video is recorded with",
         explanation: "As a video starts, the Camera says its codec, its \
                       container and its sound, the encoder that makes it and \
                       whether the graphics processor or the processor runs it. \
@@ -229,10 +252,12 @@ messages! {
 
     /// A video's encoder failed before the first frame, and the next one
     /// records it instead.
-    CAMERA_VIDEO_ENCODER_FAILED = Message {
-        id: 0x4e93_092a_659d_4875_a4d7_0a7e_a0bd_ef38,
-        name: "camera-video-encoder-failed",
-        subject: "A video's encoder failed, so the next one records it",
+    CAMERA_VIDEO_ENCODER_FAILED = {
+        id: "camera-video-encoder-failed",
+        message_id: 0x4e93_092a_659d_4875_a4d7_0a7e_a0bd_ef38,
+        kind: Operational,
+        category: Reliability,
+        title: "A video's encoder failed, so the next one records it",
         explanation: "The Camera tries the encoders the machine has in order, \
                       the graphics processor's first. The one it chose failed \
                       before anything reached the video's file -- a graphics \
@@ -246,10 +271,12 @@ messages! {
     };
 
     /// A picture could not be taken or a video not recorded.
-    CAMERA_CAPTURE_FAILED = Message {
-        id: 0x7793_d8c2_fdfa_40aa_997b_2a76_994b_8f04,
-        name: "camera-capture-failed",
-        subject: "A picture could not be taken, or a video not recorded",
+    CAMERA_CAPTURE_FAILED = {
+        id: "camera-capture-failed",
+        message_id: 0x7793_d8c2_fdfa_40aa_997b_2a76_994b_8f04,
+        kind: Operational,
+        category: Reliability,
+        title: "A picture could not be taken, or a video not recorded",
         explanation: "The Camera could not take a picture or record a video, \
                       and told the person in a toast. The entry says which, and \
                       why: its file could not be made in the person's Pictures \
@@ -264,10 +291,12 @@ messages! {
 
     /// The last capture or a code's link could not be opened in the app
     /// that opens it.
-    CAMERA_NOT_HANDED_ON = Message {
-        id: 0xe3ca_42ea_5f8b_45bb_b3f8_076e_c642_b332,
-        name: "camera-not-handed-on",
-        subject: "The Camera could not open a capture or a link in another app",
+    CAMERA_NOT_HANDED_ON = {
+        id: "camera-not-handed-on",
+        message_id: 0xe3ca_42ea_5f8b_45bb_b3f8_076e_c642_b332,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera could not open a capture or a link in another app",
         explanation: "The Camera hands the last capture of its gallery to the \
                       app that opens its type, and a link a QR code holds to \
                       the person's browser. The app could not be started or \
@@ -281,10 +310,12 @@ messages! {
 
     /// A code's secret the person chose to copy could not be copied to
     /// the clipboard, and nothing was copied.
-    CAMERA_CODE_NOT_COPIED = Message {
-        id: 0x5b81_a4cd_375a_2057_06cd_fece_a65e_3e39,
-        name: "camera-code-not-copied",
-        subject: "The Camera could not copy a code's secret to the clipboard",
+    CAMERA_CODE_NOT_COPIED = {
+        id: "camera-code-not-copied",
+        message_id: 0x5b81_a4cd_375a_2057_06cd_fece_a65e_3e39,
+        kind: Operational,
+        category: Reliability,
+        title: "The Camera could not copy a code's secret to the clipboard",
         explanation: "The person chose to copy what a QR code the Camera read \
                       holds -- a Wi-Fi network's password or another secret -- \
                       and the clipboard did not take it with the mark that \
