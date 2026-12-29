@@ -691,21 +691,31 @@ fn a_batch_answer_is_read_object_by_object() {
 #[test]
 fn a_raw_difference_is_read_path_by_path_a_rename_with_where_it_came_from() {
     let changed =
-        |mode: &str, object: &str, status: char, from: Option<&str>, path: &str| super::RawChange {
-            mode: mode.to_owned(),
-            object: object.to_owned(),
-            status,
-            from: from.map(str::to_owned),
-            path: path.to_owned(),
+        |old: (&str, &str), new: (&str, &str), status: char, from: Option<&str>, path: &str| {
+            let (mode, object) = new;
+            super::RawChange {
+                old: (old.0.to_owned(), old.1.to_owned()),
+                mode: mode.to_owned(),
+                object: object.to_owned(),
+                status,
+                from: from.map(str::to_owned),
+                path: path.to_owned(),
+            }
         };
     let said = b":100644 100644 aaaa bbbb M\0a.rs\0:000000 100644 0000 cccc A\0b c.rs\0\
                  :100644 100644 dddd eeee R087\0old/x.pem\0new/x.pem\0";
     assert_eq!(
         super::raw(said),
         Ok(vec![
-            changed("100644", "bbbb", 'M', None, "a.rs"),
-            changed("100644", "cccc", 'A', None, "b c.rs"),
-            changed("100644", "eeee", 'R', Some("old/x.pem"), "new/x.pem"),
+            changed(("100644", "aaaa"), ("100644", "bbbb"), 'M', None, "a.rs"),
+            changed(("000000", "0000"), ("100644", "cccc"), 'A', None, "b c.rs"),
+            changed(
+                ("100644", "dddd"),
+                ("100644", "eeee"),
+                'R',
+                Some("old/x.pem"),
+                "new/x.pem"
+            ),
         ])
     );
     assert_eq!(super::raw(b""), Ok(Vec::new()));
@@ -1396,7 +1406,8 @@ proptest! {
                 said.extend_from_slice(name.as_bytes());
                 said.push(0);
             }
-            expected.push(super::RawChange { mode, object, status, from, path });
+            let old = ("100644".to_owned(), "0000".to_owned());
+            expected.push(super::RawChange { old, mode, object, status, from, path });
         }
         prop_assert_eq!(super::raw(&said), Ok(expected));
     }

@@ -181,7 +181,7 @@ pub fn run(root: &Path, log: File, arguments: &[String], named: Option<&str>) ->
 /// named, or under `root`, and a finding where it is neither; a range,
 /// which Git refuses where it names none; the block.
 fn judged(root: &Path, arguments: &[String], named: Option<&str>) -> Said {
-    judged_on(root, arguments, named, crate::verdict::today())
+    judged_on(root, arguments, named, crate::clock::today())
 }
 
 /// [`judged`] on `today`, the day a message the hook is handed is written.
