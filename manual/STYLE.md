@@ -178,9 +178,10 @@ error: refused: 1 refusal above
   (`atomos_terminal_text::transcript::rendered`): no `? failed` under a
   command whose output says it failed, `(exit status <n>)` at the end of one
   whose output does not, or `(failed)` where the source holds no number, no
-  step's time and `failed` for `failed after [..] s`, an ellipsis for every
-  other `[..]` and for `...`, and a command whose whole output is `...`
-  alone. So a page never explains `[..]`.
+  step's time, `failed` for `failed after [..] s` and `no answer` for
+  `no answer after [..] s`, an ellipsis for every other `[..]` and for
+  `...`, the latter at its line's indentation, and a command whose whole
+  output is `...` alone. So a page never explains `[..]`.
 - It runs where its reader is: in a project `atomos init` made, with the
   files of the listing the page's `listing:` names -- or the one a
   `<!-- listing: ... -->` comment just above the block names -- written over
