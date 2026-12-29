@@ -9,9 +9,17 @@
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
 //! - a list read answers for every library its entries name the source
-//!   that provides it, unbuilt where a plan or a replacement names it and
-//!   never where a module's recipe ships it, and for every development
-//!   package its entry's source.
+//!   that names it; the source that provides it where a plan or a
+//!   module's recipe names it -- unbuilt for a plan, never for a module --,
+//!   and none for a replacement, whose library is awaited, unbuilt and not
+//!   lacking; for every development package its entry's source;
+//! - a source the base keeps for its linkers is read only where each of
+//!   them is kept; `asked` stands only beside an entry that takes its
+//!   source away, and an example's ask is unoffered exactly where the
+//!   entry takes the source away without naming the example;
+//! - every source it has an entry for is listed, and a name no entry can
+//!   have is not, so that an image's source is named unlisted exactly
+//!   where the list has no entry for it.
 //!
 //! Checksums: none.
 
@@ -30,12 +38,39 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
     let Ok(read) = first else {
         return;
     };
+    // No name Debian Policy allows, so no entry's: an upper-case letter.
+    assert_eq!(read.unlisted(["Unlisted"]), ["Unlisted"]);
     for (source, entry) in read.entries() {
+        assert!(read.unlisted([source.as_str()]).is_empty());
+        let takes_away = matches!(
+            entry.disposition,
+            Disposition::LeftOut(_) | Disposition::Replaced { .. }
+        );
         match &entry.disposition {
-            Disposition::Planned { libraries, .. } | Disposition::Replaced { libraries, .. } => {
+            Disposition::Planned {
+                libraries,
+                linked_by,
+                ..
+            } => {
                 for library in libraries {
                     assert_eq!(read.provider(library.as_str()), Some(source));
                     assert_eq!(read.unbuilt([library.as_str()]), [library.as_str()]);
+                }
+                for linker in linked_by {
+                    assert!(read.entries().get(linker).is_some_and(|linked| matches!(
+                        linked.disposition,
+                        Disposition::Recipe(_)
+                            | Disposition::Planned { .. }
+                            | Disposition::Module { .. }
+                    )));
+                }
+            }
+            Disposition::Replaced { libraries, .. } => {
+                for library in libraries {
+                    assert_eq!(read.source_of(library.as_str()), Some(source));
+                    assert_eq!(read.provider(library.as_str()), None);
+                    assert_eq!(read.unbuilt([library.as_str()]), [library.as_str()]);
+                    assert!(read.unprovided([library.as_str()]).is_empty());
                 }
             }
             Disposition::Module { libraries, .. } => {
@@ -44,7 +79,24 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
                     assert!(read.unbuilt([library.as_str()]).is_empty());
                 }
             }
-            Disposition::Recipe(_) | Disposition::Finished(_) | Disposition::Host(_) => {}
+            Disposition::Recipe(_)
+            | Disposition::Finished(_)
+            | Disposition::Host(_)
+            | Disposition::LeftOut(_) => {}
+        }
+        let asking = entry.asked.as_ref();
+        assert!(asking.is_none() || takes_away);
+        // An example by a name no example can have: an upper-case letter.
+        assert_eq!(
+            read.unoffered("Example", [source.as_str()]).len(),
+            usize::from(takes_away)
+        );
+        for example in asking.iter().flat_map(|asked| &asked.examples) {
+            assert!(
+                read.unoffered(example.as_str(), [source.as_str()])
+                    .is_empty()
+            );
+            assert!(read.no_longer_asked(example.as_str(), []).contains(&source));
         }
         for package in &entry.development {
             assert_eq!(read.developed_by(package.as_str()), Some(source));

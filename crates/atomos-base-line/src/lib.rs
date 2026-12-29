@@ -187,9 +187,9 @@ const TOOLCHAIN: &str = include_str!("../data/toolchain.yaml");
 /// The recipe list, as `data/list.yaml` says it.
 const LIST: &str = include_str!("../data/list.yaml");
 
-/// How many libraries the programs of atomos's that ship need of which
-/// the list's sources provide, but no recipe of the line ships yet -- a
-/// plan's or a replacement's ([`RecipeList::unbuilt`]), counted once
+/// How many libraries the programs of atomos's that ship need that no
+/// recipe of the line ships yet -- a plan's, or one a replacement still to
+/// stand takes away ([`RecipeList::unbuilt`]) --, counted once
 /// across the programs the effect stage builds (rule C-RECIPES-1). The
 /// number may only fall (roadmap M24.8, the coordinator's ruling of
 /// 2026-12-27): the effect stage fails where the programs need more, and

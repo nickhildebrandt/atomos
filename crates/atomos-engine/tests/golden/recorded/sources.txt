@@ -1,0 +1,5 @@
+atomos-openzfs
+gtk4
+linux-signed-amd64
+openssl
+vim

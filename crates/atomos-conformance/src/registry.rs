@@ -51,10 +51,12 @@ use crate::{CHANGE_RULES, RULES};
 /// target's `main` and the replay of `hold_the_fixed_stack` hold
 /// (C-FUZZ-1), and every reader's recursion counted against a named bound,
 /// which each reader's tests at its bound and one past it hold (C-DEPTH-1);
-/// the recipe list's three, which the tests of the crates they cross hold:
+/// the recipe list's four, which the tests of the crates they cross hold:
 /// every library a shipped program needs provided by the base, in the
 /// effect stage (C-RECIPES-1), the hosts' development packages the list's
-/// (C-RECIPES-2), and every plan an open roadmap row's (C-RECIPES-3); and
+/// (C-RECIPES-2), every plan and every source left out by a row an open
+/// roadmap row's (C-RECIPES-3), and every source an example image's build
+/// record names an entry's, in the effect stage (C-RECIPES-4); and
 /// §5d rule 27's, a journal entry an instance of a message of the
 /// journal's catalogue (C-HELPERS-2), which atomos-journal's types and
 /// Clippy's `disallowed-methods` hold by construction (decision 0256 as
@@ -79,6 +81,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-RECIPES-1",
     "C-RECIPES-2",
     "C-RECIPES-3",
+    "C-RECIPES-4",
     "C-HELPERS-2",
 ];
 
