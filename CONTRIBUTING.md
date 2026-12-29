@@ -9185,6 +9185,21 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   whose every byte the test writes. A new stand-in is written on them,
   never as a loop or a scripted bus of a crate's own; those older than
   them move onto them (roadmap M0.248 names what is left).
+- **`atomos test` asks a machine through one seam**: what the harness
+  decides of a machine it hears from it and asks of it through
+  `testing::qemu::Asked` -- what the machine said, a line told its
+  daemon and the answer waited for, and the machine's own time, its pauses
+  included -- with `testing::failing_over::Wire` for its cables and
+  `testing::disturbing::Hypervised` for its hypervisor's buttons. A
+  machine under QEMU is one, and in a host test the one scripted machine,
+  `testing::qemu::tests::Scripted`, which answers from the test's script,
+  keeps what it was told and done in order, and whose time passes only as
+  it is left. A step that decides something of a machine is written
+  against the seam, never against `Running`, so that its decisions are
+  tested on the host and a booted machine is asked only what is the
+  machine's; starting a machine and waiting for its boot take `Running`
+  itself. The steps older than the seam move onto it (roadmap M0.446
+  names what is left).
 - **A test starts a program one way, and gives it no bus of the
   machine's**: `atomos_testkit::run::command` -- and `run::cleared`, for a
   program whose environment the test writes whole -- is the one way a
