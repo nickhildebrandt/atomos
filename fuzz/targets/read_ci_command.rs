@@ -18,10 +18,10 @@
 //! `frames` alone, which runs claims -- of a machine SSH cannot take for an
 //! option, or reboots one for a reason that is not blank and restores
 //! runtime files under `/run/` alone, or compares two trends it names, or
-//! is a usage error; `schedule`'s
-//! runs a job of the definition, the advisories' refresh and check alone
-//! given a checkout, and the schedule's code compared with one, a checkout
-//! never an option; `continuous`'s
+//! starts its compositor headless on such a machine, or is a usage error;
+//! `schedule`'s runs a job of the definition, the advisories' refresh and
+//! check alone given a checkout, and the schedule's code compared with one,
+//! a checkout never an option; `continuous`'s
 //! records a campaign only for a target's name and a revision; and
 //! `bench`'s is a comparison with an even count of rounds from six to
 //! fifty, none but known scenarios and a seed's room of whole gibibytes up
@@ -186,6 +186,12 @@ fn exercise(data: &[u8]) {
                 .flatten()
                 .all(|trend| !trend.as_os_str().is_empty()),
                 "a comparison names its trends"
+            );
+        }
+        Ok(hardware::Task::Headless(headless)) => {
+            assert!(
+                !headless.remote.destination.starts_with('-'),
+                "no machine SSH takes for an option"
             );
         }
         Ok(hardware::Task::Help) | Err(_) => {}
