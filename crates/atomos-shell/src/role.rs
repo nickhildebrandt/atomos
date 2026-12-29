@@ -13,7 +13,6 @@
 //! its own (`atomos-clipboard-history`, roadmap M22.161) -- are none of its.
 
 use std::fmt;
-use std::str::FromStr;
 
 use atomos_wayland_protocols::role::ShellRole;
 
@@ -39,17 +38,6 @@ pub const ROLES: [Role; 4] = [
     Role::CloseDialog,
 ];
 
-/// A role the command line named that is none of this program's.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-#[error(
-    "{given:?} is no role of the desktop shell: it is one of panel, overview, switcher or \
-     close-dialog"
-)]
-pub struct Unknown {
-    /// What was given.
-    pub given: String,
-}
-
 impl Role {
     /// The desktop's role the component plays.
     #[must_use]
@@ -59,24 +47,6 @@ impl Role {
             Self::Overview => ShellRole::Overview,
             Self::Switcher => ShellRole::Switcher,
             Self::CloseDialog => ShellRole::CloseDialog,
-        }
-    }
-
-    /// The component that plays `role`, where this program has one.
-    #[must_use]
-    pub const fn of(role: ShellRole) -> Option<Self> {
-        match role {
-            ShellRole::Panel => Some(Self::Panel),
-            ShellRole::Overview => Some(Self::Overview),
-            ShellRole::Switcher => Some(Self::Switcher),
-            ShellRole::CloseDialog => Some(Self::CloseDialog),
-            ShellRole::ClipboardHistory
-            | ShellRole::Notifications
-            | ShellRole::Lock
-            | ShellRole::Greeter
-            | ShellRole::Launcher
-            | ShellRole::InputMethod
-            | ShellRole::Prompt => None,
         }
     }
 
@@ -93,55 +63,24 @@ impl fmt::Display for Role {
     }
 }
 
-impl FromStr for Role {
-    type Err = Unknown;
-
-    fn from_str(given: &str) -> Result<Self, Self::Err> {
-        ShellRole::from_word(given)
-            .and_then(Self::of)
-            .ok_or_else(|| Unknown {
-                given: given.to_owned(),
-            })
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{ROLES, Role, Unknown};
+    use super::ROLES;
 
+    /// Verifies: REQ-ARG-16. Technique: partition -- the four roles this
+    /// program plays. Oracle: specification (`atomos_wayland_protocols::role`,
+    /// the one enumeration the compositor serves the components by: each
+    /// component is named by its role's word, and no two play one role).
     #[test]
-    fn each_role_reads_back_by_its_word() {
+    fn the_shell_plays_four_roles_each_named_by_its_word() {
+        let mut played: Vec<ShellRole> = Vec::new();
         for role in ROLES {
-            assert_eq!(role.to_string().parse::<Role>(), Ok(role));
-            assert_eq!(Role::of(role.role()), Some(role));
+            assert_eq!(role.to_string(), role.role().word());
+            assert!(!played.contains(&role.role()), "{role} twice");
+            played.push(role.role());
         }
-        assert_eq!(
-            "dock".parse::<Role>(),
-            Err(Unknown {
-                given: "dock".to_owned()
-            })
-        );
-    }
-
-    #[test]
-    fn the_roles_of_other_programs_are_none_of_the_shell_s() {
-        // Partition of the desktop's roles: the four this program plays,
-        // and every other, which is refused by its own word.
-        let played: Vec<ShellRole> = ROLES.into_iter().map(Role::role).collect();
-        for role in ShellRole::ALL {
-            let component = role.word().parse::<Role>();
-            if played.contains(&role) {
-                assert_eq!(component.map(Role::role), Ok(role));
-            } else {
-                assert_eq!(
-                    component,
-                    Err(Unknown {
-                        given: role.word().to_owned()
-                    })
-                );
-            }
-        }
+        assert_eq!(played.len(), 4);
     }
 }
