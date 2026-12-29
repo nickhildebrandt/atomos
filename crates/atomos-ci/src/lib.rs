@@ -43,7 +43,9 @@
 //! -- the commit messages ([`commits`]), rustfmt, the repository's rules, a
 //! stage's set each, their skips judged by the list ([`rules`], [`skips`]),
 //! the secrets scan ([`secrets`]), the manual's style by Vale ([`style`]),
-//! the doc tests, the fuzz targets' corpora replayed ([`replay`]), the
+//! the doc tests and the `docbuild` stage's documentation built and every
+//! example, transcript and revision it shows held ([`docbuild`]), the
+//! fuzz targets' corpora replayed ([`replay`]), the
 //! generated bindings to C libraries held to their generator ([`binding`]),
 //! the `contract` stage's audit of the one crate that chooses cryptography
 //! ([`cryptography`]), its job of the toolchain's currency ([`toolchain`])
@@ -135,6 +137,7 @@ pub mod cryptography;
 pub mod deadline;
 pub mod deps;
 pub mod derive;
+pub mod docbuild;
 pub mod evidence;
 pub mod features;
 pub mod first_answer;
@@ -178,10 +181,12 @@ pub mod shares;
 pub mod skips;
 pub mod snapshot;
 pub mod stacks;
+pub mod steps;
 pub mod style;
 pub mod suites;
 pub mod sweep;
 pub mod sysroot;
+pub mod takeover;
 pub mod task;
 pub mod times;
 pub mod toolchain;

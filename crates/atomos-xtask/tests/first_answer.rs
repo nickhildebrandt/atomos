@@ -164,7 +164,7 @@ struct FourCrates {
 
 impl FourCrates {
     /// The four crates, their workspace and lock, and the lists the first
-    /// answer reads -- `ci/affected.py` the repository's own -- committed.
+    /// answer reads -- `ci/revision.py` the repository's own -- committed.
     fn new() -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let mut fixture = Self {
@@ -194,10 +194,6 @@ impl FourCrates {
             (
                 ".gitignore",
                 "/target/\n/history/\n/order\n/mark\n".to_owned(),
-            ),
-            (
-                "ci/affected.py",
-                include_str!("../../../ci/affected.py").to_owned(),
             ),
             (
                 "ci/revision.py",
@@ -496,7 +492,13 @@ fn a_change_s_crates_are_tested_the_nearest_first_and_a_green_answer_names_stage
 #[test]
 fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its_repetition() {
     let fixture = FourCrates::new();
-    fixture.write("crates/hub/src/lib.rs", "pub fn value( -> u32 { 1 }\n");
+    // An error the compiler finds past its lexer: the selection reads every
+    // crate's tokens first, and refuses a file of none
+    // (`atomos_ci::affected::Error::Unread`).
+    fixture.write(
+        "crates/hub/src/lib.rs",
+        "pub fn value() -> u32 { \"one\" }\n",
+    );
     let said = fixture.driver(&["first-answer"]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
@@ -573,6 +575,37 @@ fn a_compile_error_stops_before_any_test_and_the_first_red_ends_the_run_with_its
         "{again:?}"
     );
     assert_eq!(fixture.order(), ["mid"]);
+}
+
+/// Verifies: REQ-CI-486, REQ-CI-6126. Technique: fault injection -- a
+/// crate's source that does not parse, an opening parenthesis never
+/// closed. Oracle: the selection reads every crate's tokens before it
+/// selects, so the first answer is none and exit 1, naming the file, the
+/// line and column the lexer stopped at and the lexer's own words; no
+/// crate is checked and no test runs.
+#[test]
+fn a_source_that_does_not_parse_is_named_with_its_place_and_the_lexer_s_words() {
+    let fixture = FourCrates::new();
+    fixture.write("crates/hub/src/lib.rs", "pub fn value( -> u32 { 1 }\n");
+    let said = fixture.driver(&["first-answer"]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert_eq!(
+        verdict(&said),
+        "first answer: none -- it could not be given, as said above",
+        "{said:?}"
+    );
+    assert!(
+        said.errors.contains(
+            "crates/hub/src/lib.rs is no Rust the compiler lexes: line 1, column 13: cannot \
+             parse string into token stream"
+        ),
+        "{said:?}"
+    );
+    assert!(
+        !said.all().contains("cargo check"),
+        "nothing checked: {said:?}"
+    );
+    assert_eq!(fixture.order(), Vec::<String>::new(), "no test ran");
 }
 
 /// Verifies: REQ-CI-6129, REQ-CI-6130. Technique: scenario -- `SIGTERM`

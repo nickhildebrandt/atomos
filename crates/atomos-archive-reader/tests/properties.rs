@@ -62,7 +62,7 @@ const LINKS: [&str; 3] = ["l", "d/l", "m"];
 /// back into the archive's own names. Each place out is one the oracle
 /// sees: the climb of two from `l` reaches `ROOT`, and no further. The
 /// climb of two is written `UP/..`, `UP` standing for `..`: a literal of it
-/// in a test is what `ci/affected.py` reads as a test of the repository's
+/// in a test is what the affected selection (`atomos_ci::affected`) reads as a test of the repository's
 /// root, and this one names no path of the repository.
 const TARGETS: [&str; 8] = [
     "..",

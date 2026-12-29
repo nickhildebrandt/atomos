@@ -852,7 +852,7 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     );
     assert_eq!(
         home.calls(),
-        "cargo build --locked --quiet --message-format json-render-diagnostics --package atomos-manual-build\n\
+        "cargo --locked build --quiet --message-format json-render-diagnostics --package atomos-manual-build\n\
          systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer\n"
     );
     for (asked, wanted) in [
@@ -873,7 +873,7 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains(
-            "the verifier, atomos-manual-build, could not be built here: /nonexistent/cargo build"
+            "the verifier, atomos-manual-build, could not be built here: /nonexistent/cargo --locked build"
         ),
         "{}",
         said.all

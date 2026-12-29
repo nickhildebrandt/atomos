@@ -192,7 +192,7 @@ fn back(restructured: &Restructured, text: &str) -> String {
 /// features, targets and dependencies, and every other package as its name
 /// and version: the same, the tree after read back.
 fn metadata(before: &Path, after: &Path, restructured: &Restructured) -> Compared {
-    let arguments = ["metadata", "--format-version", "1", "--locked"];
+    let arguments = ["metadata", "--format-version", "1"];
     let renames = restructured.structure.inverse();
     // The tree after is read back before it is projected, so that its
     // lists are sorted by the names and paths of the tree before.
@@ -387,7 +387,6 @@ fn listing(directory: &Path) -> Result<(String, Vec<String>), Unanswered> {
             "--workspace",
             "--all-targets",
             "--all-features",
-            "--locked",
             "--no-fail-fast",
             "--",
             "--list",
@@ -707,7 +706,7 @@ fn copied(release: &Path, kept: &Path) -> Result<(), Unanswered> {
 
 /// Every release program of the checkout `directory` built, with `flags`.
 fn built(directory: &Path, flags: &[String]) -> Result<(), Unanswered> {
-    let arguments = ["build", "--release", "--locked", "--workspace", "--bins"];
+    let arguments = ["build", "--release", "--workspace", "--bins"];
     let configuration = flagged(directory, flags)?;
     asked(directory, &arguments, Some(&configuration), BUILD).map(drop)
 }

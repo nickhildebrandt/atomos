@@ -27,9 +27,11 @@ const CARGO: &str = env!("CARGO");
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-xtask");
 
 /// The test's cargo: the graph and the resolved features asked of the
-/// real one (`metadata`, `tree`), every tool passing.
-const PASSING: &str =
-    "#!/bin/bash\ncase \"$1\" in metadata|tree) exec @CARGO@ \"$@\" ;; esac\necho \"$1: ok\"\n";
+/// real one (`metadata`, `tree`), every tool passing -- the driver's cargo
+/// handed its global `--locked` first, which it hands on.
+const PASSING: &str = "#!/bin/bash\nlocked=()\n[ \"$1\" != --locked ] || { locked=(--locked); shift; }\n\
+                       case \"$1\" in metadata|tree) exec @CARGO@ \"${locked[@]}\" \"$@\" ;; esac\n\
+                       echo \"$1: ok\"\n";
 
 /// A member's manifest: `name`, at `place` of the domain table (§5d rule
 /// 2), described by `sentence`, atomos's own

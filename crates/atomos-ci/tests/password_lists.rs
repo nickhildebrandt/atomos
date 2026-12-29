@@ -206,10 +206,8 @@ fn stage_3_builds_the_lists_of_compromised_passwords_again() {
         mechanism,
         [
             (
-                "mechanism/legacy".to_owned(),
-                Work::Legacy {
-                    arguments: Vec::new()
-                }
+                "mechanism/tests".to_owned(),
+                Work::Tests { affected: false }
             ),
             ("mechanism/password-lists".to_owned(), Work::PasswordLists),
         ]

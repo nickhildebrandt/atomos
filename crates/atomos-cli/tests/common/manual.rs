@@ -26,7 +26,7 @@ use pulldown_cmark::{CodeBlockKind, Event, Options, Parser, Tag, TagEnd};
 
 use super::transcript::{Shown, shown};
 
-/// The manual's sources, by the path ci/affected.py reads to run these
+/// The manual's sources, by the path the affected selection reads to run these
 /// tests again when one of them changes.
 pub(crate) const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 

@@ -112,7 +112,7 @@ pub(crate) fn threats_left_out(project: &str, threats: &str) -> String {
 /// the acceptance tests boot, the prober's, each project of the manual's
 /// listings, and each block a module's page shows.
 pub(crate) fn configurations() -> Vec<(String, atomos_config::schema::Config)> {
-    // Each by its path, which ci/affected.py reads to test this crate
+    // Each by its path, which the affected selection reads to test this crate
     // again when one of them changes (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = projects(&here.join("../../examples"), false);

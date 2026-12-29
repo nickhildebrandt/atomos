@@ -17,8 +17,10 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
     // and the clippy stage's job of its own, which compiles, as passed.
     // Oracle: what it was asked, in its order, the exit status and what is
     // said.
-    const CHECK: &str = "run --quiet --package atomos-sysroot-check\n";
-    const LAY: &str = "run --quiet --package atomos-manual-build -- sysroot lay\n";
+    // Each held to the lock by cargo's global `--locked`, as every cargo
+    // the driver starts is.
+    const CHECK: &str = "--locked run --quiet --package atomos-sysroot-check\n";
+    const LAY: &str = "--locked run --quiet --package atomos-manual-build -- sysroot lay\n";
     let fixture = Fixture::new(TOOLS);
     let cargo = fixture.directory.path().join("cargo");
     let asked = fixture.directory.path().join("asked");
@@ -26,13 +28,13 @@ fn a_sysroot_is_laid_before_any_job_that_compiles_and_by_the_setup() {
         &cargo,
         "#!/bin/sh\necho \"$*\" >> \"$FIXTURE_ASKED\"\ncase \"$*\" in\n\
          *atomos-sysroot-check) exit \"$FIXTURE_CHECKED\" ;;\n\
-         clippy*) exit 0 ;;\n\
+         \"--locked clippy\"*) exit 0 ;;\n\
          *) exit \"$FIXTURE_LAID\" ;;\nesac\n",
         0o755,
     );
     // The compositor's protocol code held to no reachable panic: the job
     // of the clippy stage that compiles.
-    let panics = format!("{}\n", atomos_ci::plan::WAYLAND_PANICS.join(" "));
+    let panics = format!("--locked {}\n", atomos_ci::plan::WAYLAND_PANICS.join(" "));
     let ran = |arguments: &[&str], (checked, laid): (&str, &str)| {
         std::fs::write(&asked, "").expect("emptied");
         let said = fixture.xtask(

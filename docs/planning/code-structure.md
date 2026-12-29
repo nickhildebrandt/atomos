@@ -357,7 +357,7 @@ functions (991 in `src/`, 2,164 in `tests/`), 95 property tests.
     with goldens blessed through `--bless`, or `tests/fixtures`.
   - A crate's own `tests/` is private to it. Another crate's tests reading
     from it is a hidden dependency that `cargo package` would not ship and
-    that `ci/affected.py` must special-case.
+    that the affected selection (`atomos_ci::affected`) must special-case.
 - **Proposed rule.** *A library's compiled-in data is in the crate's `data/`.
   A test's inputs are in `tests/fixtures/<topic>/`, and its goldens in
   `tests/golden/<id>/`, blessed only by `ATOMOS_BLESS=1`. Nothing but Rust is

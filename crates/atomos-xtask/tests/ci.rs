@@ -20,6 +20,8 @@ mod judging;
 mod landing;
 #[path = "ci/listing.rs"]
 mod listing;
+#[path = "ci/own_jobs.rs"]
+mod own_jobs;
 #[path = "ci/replay.rs"]
 mod replay;
 #[path = "ci/sysroot.rs"]

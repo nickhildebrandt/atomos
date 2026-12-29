@@ -505,13 +505,7 @@ fn built(
     // The cargo that runs the driver, as every cargo the driver starts.
     let mut program = setting
         .within(Program::cargo())
-        .args([
-            "build",
-            "--locked",
-            "--manifest-path",
-            MANIFEST,
-            "--target-dir",
-        ])
+        .args(["build", "--manifest-path", MANIFEST, "--target-dir"])
         .arg(&setting.build);
     for target in targets {
         program = program.arg("--bin").arg(target.name);

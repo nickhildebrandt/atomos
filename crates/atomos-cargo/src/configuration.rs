@@ -106,7 +106,7 @@ const XTASK: &str = "xtask";
 
 /// What `cargo xtask` runs: the task program, built in its own profile
 /// (decision 0200), and nothing else.
-const XTASK_COMMAND: &str = "run --quiet --profile tooling --package atomos-xtask --";
+const XTASK_COMMAND: &str = "run --locked --quiet --profile tooling --package atomos-xtask --";
 
 /// The setting of rustdoc's flags for the target: `cargo doc` and every
 /// doctest, which never read rustc's.
@@ -1200,7 +1200,7 @@ mod tests {
         "[env]",
         "CFLAGS_x86_64_unknown_linux_gnu = \"-march=BASELINE\"",
         "[alias]",
-        "xtask = \"run --quiet --profile tooling --package atomos-xtask --\"",
+        "xtask = \"run --locked --quiet --profile tooling --package atomos-xtask --\"",
         "rustdocflags = [\"-C\", \"target-cpu=BASELINE\"]",
         "# a comment",
         "",
