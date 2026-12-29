@@ -220,6 +220,16 @@ pub enum MacvlanMode {
     Vepa,
     /// The links of one parent reach each other directly: `bridge`.
     Bridge,
+    /// The one link of its parent, which hands it every frame the kernel
+    /// gives no VLAN device of the parent, wearing the parent's hardware
+    /// address: `passthru`. The interface of a network that arrives
+    /// untagged on a port that carries VLANs as well, so that no packet tap
+    /// of the network's sees a VLAN's frame (measurement 0487). Made with
+    /// `nopromisc`: the parent keeps the card's filter of hardware
+    /// addresses, as it had with the network on it, rather than being put
+    /// into promiscuous mode, which hands the machine every frame the
+    /// switch floods.
+    Passthru,
 }
 
 /// One peer of a `WireGuard` link.

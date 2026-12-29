@@ -834,9 +834,10 @@ pub(crate) fn not_from_here(kind: &str) -> Option<Answer> {
             "a clock served over NTS is asked as a client on a network asks it, its certificate \
              trusted by roots the operator's devices hold and this machine does not",
         ),
-        "leased" | "not-leased" | "dhcp-flood-withstood" => Answer::Elsewhere(
-            "an address is handed to a client on a network as it asks for one, and a flood of \
-             made-up clients is sent there as an attacker sends it and what it is answered counted",
+        "leased" | "not-leased" | "dhcp-flood-withstood" | "dhcp-alone" => Answer::Elsewhere(
+            "an address is handed to a client on a network as it asks for one, a flood of made-up \
+             clients is sent there as an attacker sends it and what it is answered counted, and a \
+             host on a VLAN asks as it asks its own server, what answers heard on the wire",
         ),
         "reflected" | "reflected-under-flood" => Answer::Elsewhere(
             "what the reflector passes is announced by a device on one network and heard by a \

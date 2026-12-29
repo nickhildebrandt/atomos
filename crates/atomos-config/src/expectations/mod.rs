@@ -684,6 +684,18 @@ pub enum Check {
         /// The VLAN it arrives tagged with.
         vlan: u16,
     },
+    /// The live ingress program, run on a DHCP server's offer to a client
+    /// and a client's discovery tagged `vlan` -- a VLAN the port does not
+    /// carry -- as arriving on each interface the network of `interface`
+    /// arrives on untagged, drops each, and lets the offer through untagged
+    /// (decision 0086, measurement 0487): the program runs before every
+    /// packet socket of the network's.
+    IngressUncarried {
+        /// The interface, a network's that arrives untagged.
+        interface: String,
+        /// A VLAN no network of the machine's arrives tagged with.
+        vlan: u16,
+    },
     /// The Kea of `interface`'s network serves it as the ingress program
     /// protects it (decision 0086): where the kernel has it, the Kea of the
     /// network runs, started after the network's unit attached the
@@ -805,6 +817,18 @@ pub enum Check {
         network: String,
         /// How its frames are sent.
         flood: Flood,
+    },
+    /// The DHCP server of `served`, a network that arrives untagged on a
+    /// port, hears nothing of `from`, a VLAN on the same port: a discovery
+    /// and a request naming `served`'s server, sent tagged with `from`'s
+    /// VLAN as a host there sends them, are never answered by `served`'s
+    /// server, which answers a discovery sent untagged from the same card,
+    /// and are answered by `from`'s own (roadmap M5.270, measurement 0487).
+    DhcpAlone {
+        /// The VLAN the messages are sent on, which Kea serves.
+        from: String,
+        /// The network arriving untagged on the same port, which Kea serves.
+        served: String,
     },
     /// What a device on `announcer` announces of itself by `protocol`
     /// reaches the clients of `listener` through the machine's reflector

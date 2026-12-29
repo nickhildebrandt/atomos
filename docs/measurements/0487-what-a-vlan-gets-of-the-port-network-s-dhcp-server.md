@@ -30,6 +30,24 @@ VLANs on the port, its Kea heard none of the VLANs' messages and served
 its own clients. No DHCPv6 is served (decision 0086): nothing listens on
 port 547. The ingress program cannot end it: it can only pass or drop a
 frame whole, and the VLAN's own server needs the frame.
+**Extended 2026-12-29** (block dhcpvlan): seven ways compared on the same
+Kea, frames of eight kinds each. **The `passthru` link ends it for every
+VLAN the port carries, on a card and on a bond, and the ingress program's
+drop of a DHCP message -- to a server or to a client -- tagged for a VLAN
+the port does not carry, or behind a service tag of 802.1ad's, ends the
+rest;
+atomos builds both.** A frame tagged for a VLAN the machine does not have
+(99, 4094) reached the port network's Kea through the `passthru` link
+too: the kernel gives the port's receive handler -- the link's -- every
+frame no VLAN's device took, its tag in the metadata. A VLAN-aware bridge
+with the port network a VLAN of its own on it closed the declared VLANs
+and dropped VLAN 99, but handed the port network's Kea a priority-tagged
+frame around VLAN 30's tag (and not VLAN 30's Kea) and one tagged with
+the bridge's own number for the network. A drop at the port's `tc` or
+nftables `netdev` ingress changed nothing for the port network's Kea,
+which still answered every VLAN, and took the VLANs' frames from their own
+Kea. Forwarding through the link cost nothing a loaded VM could tell
+apart from its noise ([below](#the-ways-compared-2026-12-29)).
 
 ---
 
@@ -129,19 +147,158 @@ client sends it. `private`'s Kea offered `192.168.10.200` to the tagged
 discovery and acknowledged the tagged request, past the ingress program,
 which judged both frames as VLAN 30's. What the prober asked it
 with -- the claim `ingress:dhcp_alone/<network>/<vlan>` and its
-`dhcp-alone` -- is not yet on develop: it fails until the hole is closed,
-and lands with what closes it (roadmap M5.270). On the machine only the
+`dhcp-alone` -- landed with what closes it (block dhcpvlan, roadmap
+M5.270): on the gateway built so, `private` a link above the port, the
+claim held (atomos-build8, 2026-12-29): `private`'s server answered its
+own network's untagged discovery (offer 192.168.10.172) and nothing sent
+on VLAN 30, and `voice`'s own server answered the tagged one (offer
+10.30.0.145). On the machine only the
 offer and the acknowledgement were seen: the whole pool taken, the
 release and the decline, DHCPv6, and the directions from the port network
 to a VLAN and between two VLANs were measured in the namespaces above
 alone, with the same Kea.
 
-**A breaker for that claim**, not yet on develop either (`tc` at the port's ingress: the VLAN's DHCP
+**The claim's breaker** (`tc` at the port's ingress: the VLAN's DHCP
 messages' tag taken off, a copy mirrored to the port's own ingress, the
 tag put back), in the same namespaces with `private` on the `passthru`
 link: a discovery sent on VLAN 30 was offered `10.30.0.100` by VLAN 30's
 Kea alone; broken, `private`'s Kea offered `192.168.10.100` to the next as
 well, and VLAN 30's Kea still answered it; mended, VLAN 30's alone again.
+
+## The ways compared (2026-12-29)
+
+**Where.** atomos-build17 (the ways), atomos-build21 (the bonds) and atomos-build5 (throughput),
+the lab above, the same pinned Kea, `kea-dhcp4` with raw sockets on each
+network's interface; one run per way, each in namespaces of its own. The
+ways: the port network on the port (as atomos built it); on a `passthru`
+link above the port, the port a card; the same on an active-backup bond
+of the card; the port in a VLAN-aware bridge (`vlan_filtering 1`), the
+port network on the bridge itself (its PVID), the VLANs' devices on the
+bridge; the same with the port network a VLAN of its own, 4094, untagged
+on the port and its device on the bridge; and the port network on the
+port with a drop of tagged DHCP at the port's ingress, by `tc` (flower,
+`protocol 802.1Q ... ip_proto udp dst_port 67 action drop`) and by
+nftables (`netdev` family, `ingress` hook, priority -500, `vlan type ip
+udp dport 67 drop`). The frames, each a discovery but A2: A1 and A2 of the
+method from VLAN 30, B2 from VLAN 40, and written by hand on the wire's
+untagged end -- tagged 99 and 4094 (VLANs the router does not have),
+priority-tagged (VLAN 0), priority-tagged around VLAN 30's tag, and VLAN
+30's tag within VLAN 30's.
+
+Which Kea logged each (`DHCP4_PACKET_RECEIVED`); **bold** where the port
+network's Kea heard a frame not of its network:
+
+| Way | A1 (VLAN 30) | B2 (VLAN 40) | tagged 99 | tagged 4094 | priority-tagged | priority around 30 | 30 within 30 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| on the port | **port**, VLAN 30 | **port**, VLAN 40 | **port** | **port** | port | VLAN 30 | VLAN 30 |
+| `passthru` link | VLAN 30 | VLAN 40 | **port** | **port** | port | VLAN 30 | VLAN 30 |
+| `passthru` link on a bond | VLAN 30 | VLAN 40 | **port** | **port** | port | VLAN 30 | VLAN 30 |
+| bridge, the network its PVID | **port**, VLAN 30 | **port**, VLAN 40 | none | none | port | **port**, VLAN 30 | VLAN 30 |
+| bridge, the network VLAN 4094 | VLAN 30 | VLAN 40 | none | **port** | port | **port** | VLAN 30 |
+| `tc` drop at the port | **port** | **port** | **port** | **port** | port | VLAN 30 | VLAN 30 |
+| nftables drop at the port | **port** | **port** | **port** | **port** | port | VLAN 30 | VLAN 30 |
+
+A2, the request naming the port network's server, was acknowledged by it
+in exactly the ways it heard A1. The drops counted their frames (`tc`: 6
+dropped; nftables: 6 packets):
+they ran, after the taps. With the bridge, VLAN 30's Kea never heard the
+priority-tagged frame around its tag. Every interface above the port --
+the link, a VLAN's device, the bridge -- wore the port's hardware address,
+and each had an IPv6 link-local address of its own beside the port's
+(atomos serves no IPv6, `networks.md`).
+
+**The other readers of a port network's interface** (atomos-build19, the
+same lab, no Kea): a multicast DNS datagram (UDP 5353 to 224.0.0.251) sent
+untagged, priority-tagged, tagged 30 and tagged 99, heard on the port
+network's interface by three sockets -- a UDP socket bound to it and in
+the group, as the reflector holds one (`atomos-reflect`); a packet socket
+of IPv4 bound to it, as a DHCP client holds one; one of every protocol, as
+Kea holds one. On the port: the UDP socket heard the untagged and the
+priority-tagged alone; both packet sockets heard all four. On the
+`passthru` link: the UDP socket the same two; both packet sockets those two
+and the one tagged 99, never VLAN 30's. A socket of the stack's own sees
+none of a VLAN's frames either way; a packet socket on the link sees a
+frame of a VLAN the port does not carry, which the ingress program drops
+where it is a DHCP message or an LLDP announcement. No router
+advertisement and no DHCPv6 message has a reader -- IPv6 is off as a
+stack on every machine, so no client or server of either runs, and the
+packet sockets that do run read IPv4's or LLDP's alone -- and no VRRP runs
+(a pair is refused).
+
+**The readers again, both directions and LLDP** (2026-12-29, after the
+review; atomos-build8, the same lab, `private` on the port and on a
+`passthru` link made `nopromisc`, `voice` on VLAN 30): from the wire, a
+datagram from port 67 to 68 -- a server's answer to a client -- untagged,
+tagged 99, tagged 30, behind an 802.1ad tag (0x88a8) numbered 30 and one
+numbered 99; and an LLDP announcement untagged, tagged 99 and behind an
+802.1ad tag numbered 30. Heard on `private` by a packet socket of IPv4's
+(a DHCP client's), one of every protocol (Kea's), one of LLDP's (the
+reader of neighbours) and a UDP socket at port 68 bound to it (a client
+with an address):
+
+| Socket | On the port | On the `passthru` link |
+| --- | --- | --- |
+| IPv4's | untagged, 99, 30, 802.1ad 30, 802.1ad 99 | untagged, 99, 802.1ad 30, 802.1ad 99 |
+| every protocol | all eight | the four datagrams the IPv4 socket heard |
+| LLDP's | untagged, 99, 802.1ad 30 | none |
+| UDP, port 68 | untagged | untagged |
+
+A client's packet socket hears an answer from a VLAN the port does not
+carry, and one behind a service tag whatever its number -- the kernel
+looks a VLAN device up by the tag's protocol and number, and no 802.1ad
+device is there -- as an answer from its own network: the ingress program
+drops a DHCP message to port 68 as to port 67, and treats a first 802.1ad
+tag as no VLAN of the machine's. LLDP's reader hears on the port, the
+Ethernet link the plan hears neighbours on: an announcement tagged so is
+dropped too. On the `passthru` link LLDP's socket heard none, the
+untagged announcement among them: the link hands it no group address it
+has not joined -- and the reader is on the port.
+
+**Throughput**, forwarded by the router from a host on the port network,
+untagged, and from one on VLAN 30, to a third namespace: `iperf3` (TCP, 5 s,
+one stream; UDP, 64-byte datagrams, unlimited, 5 s), nine rounds, the ways
+in turn within each round, on a VM whose load stood at 98 to 120 for its
+64 processors -- the medians of the nine, and the lowest and highest:
+
+| Way | untagged TCP, Gbit/s | untagged UDP, thousand packets/s | VLAN 30 TCP, Gbit/s | VLAN 30 UDP, thousand packets/s |
+| --- | --- | --- | --- | --- |
+| on the port | 27.1 (21.0 to 37.1) | 120 (76 to 193) | 25.5 (22.0 to 38.9) | 111 (78 to 155) |
+| `passthru` link | 28.7 (21.9 to 38.0) | 148 (75 to 179) | 29.3 (21.0 to 37.0) | 130 (75 to 181) |
+| bridge, the network VLAN 4094 | 24.0 (20.1 to 38.2) | 99 (76 to 173) | 22.5 (18.7 to 36.0) | 114 (74 to 152) |
+
+The spread of each way covers the others': on a VM this loaded, the link
+costs nothing the measurement tells apart from the noise, and the bridge's
+lower medians are no more than a hint. Every frame of a `veth` pair is
+forwarded on the processor that sent it, so the numbers are the sending
+processor's whole path, the router's forwarding in it. What a card's
+driver costs on the router's own hardware is stage 3's measurement
+(decision 0086).
+
+**What was not measured, and how the rest was seen.** The processor's
+cost was seen only as `iperf3`'s own report of its two ends' processor
+time, which followed the throughput in every way and is not tabled; the
+router's forwarding has no figure of its own. The offloads were read by
+`ethtool -k` on the port network's interface alone, once per way: on the
+`passthru` link generic receive offload off (asked for, and off since the
+`veth` beneath has it off) and the VLAN tag offloads off (fixed), as on
+the bridge's VLAN device; on the port itself the VLAN tag offloads on. No
+card's offloads were read: a `veth` has none of a card's. The SYN proxy
+was run (atomos-build8, after the review), its rules as atomos writes them
+by the network's interface's name: a handshake's SYN to port 22 left
+untracked at `prerouting` (priority -300), then answered by `synproxy` at
+`input`, on the port and on the `passthru` link alike -- two connections
+made and served, two SYNs untracked and four segments -- each
+connection's SYN and its acknowledgement -- through the proxy, none
+dropped as invalid: a frame for the port network enters
+the stack on the link of that name, as it entered on the port of that
+name before. A `passthru` link puts its
+port into promiscuous mode unless made `nopromisc`; made so (atomos-build17,
+the readers' lab), it was the same: a host untagged and one on VLAN 30
+reached the router's addresses, and the three sockets heard what they heard
+on the plain `passthru` link, so atomos makes it `nopromisc` and the card's
+filter of hardware addresses stays as it was. Every way ran in user,
+network and mount namespaces of an unprivileged user on a build VM, not
+on an atomos machine.
 
 ## Why the ingress program cannot end it
 
@@ -203,6 +360,41 @@ tc filter add dev port0 parent ffff: protocol 802.1Q flower vlan_id 30 \
     vlan_ethtype ipv4 ip_proto udp dst_port 67 \
     action vlan pop pipe action mirred ingress mirror dev port0 pipe \
     action vlan push id 30
+# 2026-12-29, the other ways: the bond, the port its one card
+ip link add bond0 type bond mode active-backup; ip link set port0 master bond0
+ip link add link bond0 name private type macvlan mode passthru
+# the bridge, the port network VLAN 4094 untagged on the port
+ip link add br0 type bridge vlan_filtering 1 vlan_default_pvid 0
+ip link set port0 master br0
+bridge vlan add vid 4094 dev port0 pvid untagged; bridge vlan add vid 30 dev port0
+bridge vlan add vid 4094 dev br0 self; bridge vlan add vid 30 dev br0 self
+ip link add link br0 name private type vlan id 4094
+ip link add link br0 name voice type vlan id 30
+# (the bridge's own PVID instead: vlan_default_pvid 1, the bridge named private)
+# the drops at the port, the port network on the port named private
+tc filter add dev private parent ffff: protocol 802.1Q flower \
+    vlan_ethtype ipv4 ip_proto udp dst_port 67 action drop
+nft "add chain netdev lab in { type filter hook ingress device private priority -500; }"
+nft add rule netdev lab in vlan type ip udp dport 67 counter drop
+# frames tagged by hand on the hosts' untagged end: 802.1Q (0x8100) tags of
+# 99, 4094, 0, 0 then 30, 30 then 30 between the source address and 0x0800
+# throughput: a third namespace on a veth from the router (172.16.0.0/24),
+# forwarding on, `iperf3 -c 172.16.0.2 -t 5 -J` and `-u -l 64 -b 0`
+# the readers again: the link made `nopromisc`
+ip link add link port0 name private type macvlan mode passthru nopromisc
+# sockets on private: AF_PACKET of 0x0800, of ETH_P_ALL and of 0x88cc, and
+# UDP at port 68 (SO_BINDTODEVICE); frames from trunk: UDP 67 -> 68 to the
+# broadcast, LLDP to 01:80:c2:00:00:0e, behind 0x8100 or 0x88a8 tags
+# the SYN proxy, by the interface's name
+nft -f - <<'RULES'
+table inet t {
+  chain raw { type filter hook prerouting priority -300;
+    iifname "private" tcp dport 22 tcp flags & (fin|syn|rst|ack) == syn counter notrack; }
+  chain in { type filter hook input priority 0; policy accept;
+    iifname "private" tcp dport 22 ct state invalid,untracked counter synproxy mss 1460 wscale 7 timestamp sack-perm;
+    iifname "private" tcp dport 22 ct state invalid counter drop; }
+}
+RULES
 ```
 
 Each Kea runs as `kea-dhcp4 -c <network>.json`, with

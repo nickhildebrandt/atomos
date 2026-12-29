@@ -465,10 +465,6 @@ fn rebooted(reboot: &[&str]) {
     clippy::disallowed_methods,
     reason = "the test daemon answers the harness on its serial line's standard output, never a person (CONTRIBUTING.md §6b)"
 )]
-#[expect(
-    clippy::too_many_lines,
-    reason = "a table: one arm for each verb the daemon answers"
-)]
 fn subcommand(arguments: &[String]) -> Option<ExitCode> {
     let rest = arguments.get(2..).unwrap_or_default();
     let verb = arguments.get(1).map(String::as_str);
@@ -529,10 +525,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // serve again once released; and a card of a bond taken off its bus
         // and found again, judged by its own unit -- first while the kernel
         // refuses the unit's run. The last two are a test of the machine's
-        // own, in the QEMU test of the gateway and of the router alone.
-        Some(verb @ (ingress::STOPPED_RUNS | ingress::HELD_BACK | ingress::CARD_RETURNED)) => {
-            exited(verb, ingress::verb(verb, rest))
-        }
+        // own, in the QEMU test of the gateway and of the router alone. And
+        // a VLAN the port does not carry made one in the live program's
+        // table, and taken away: `ingress:uncarried`'s breaker.
+        Some(verb) if ingress::VERBS.contains(&verb) => exited(verb, ingress::verb(verb, rest)),
         // What a server of the machine's shows a client there (Q-249).
         Some("audit-tls") => tls::audit(rest),
         // What the machine's SSH server offers a client there.
@@ -574,6 +570,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
                 probe::clock::counting(std::path::Path::new(probe::clock::PORT)),
             ),
         ),
+        // A DHCP discovery and request sent tagged with a VLAN's id, as a
+        // host on the VLAN sends them, from the card that carries the
+        // port's untagged network, and what answers them (roadmap M5.270).
+        Some("ask-from-vlan") => probe::alone::asked_from_vlan(rest),
         // A device's announcements by multicast DNS or SSDP, what the
         // machine's reflector sends a client on another network, and a
         // flood of one device's announcements (roadmap M5.68).
@@ -1679,6 +1679,7 @@ mod tests {
             "watch-segments",
             "flood-syns",
             "flood-discoveries",
+            "ask-from-vlan",
             "attach-ppp",
             "xdp-stopped",
             "horizon",

@@ -79,6 +79,8 @@ static long (*bpf_xdp_load_bytes)(struct xdp_md *context, __u32 offset, void *in
 #define ETHERTYPE_IPV4 0x0800
 #define ETHERTYPE_VLAN 0x8100
 #define ETHERTYPE_QINQ 0x88a8
+/* IEEE 802.1AB's, a neighbour's announcement. */
+#define ETHERTYPE_LLDP 0x88cc
 
 /* IPv4's protocols (in.h). */
 #define PROTOCOL_TCP 6
