@@ -25,9 +25,12 @@
 //!   is read before it held. Which principal the certificate is for -- to
 //!   push, or to read the report -- is what [`Receiver::accept`] answers.
 //!
-//! Both speak TLS 1.3 alone, the key agreed in the policy's hybrid groups
-//! alone, under its 256-bit suites ([`crate::policy::TLS_SERVER`]): the
-//! client is one of atomos's talking to one of atomos's servers. No session
+//! Both speak as atomos's machines speak with each other
+//! ([`crate::policy::Peer::Own`], [`crate::policy::TLS_OWN`]): TLS 1.3 alone,
+//! the key agreed in the highest post-quantum exchange alone,
+//! `SecP384r1MLKEM1024`, under the 256-bit suites -- the client is one of
+//! atomos's talking to one of atomos's servers, and no exception applies
+//! between them (the owner, D-20261227-1555-8). No session
 //! is resumed -- no ticket is issued and none is cached -- since a resumed
 //! session shows no certificate again, and every connection is admitted
 //! anew.
@@ -40,7 +43,7 @@ use atomos_openssl::ec::{EcGroup, EcKey};
 use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::ssl::{
-    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode, SslVersion,
+    Ssl, SslAcceptor, SslConnector, SslMethod, SslSessionCacheMode, SslVerifyMode,
 };
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
@@ -48,7 +51,7 @@ use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
 use super::{Error, Stream, failed, unmade, unmet};
-use crate::policy;
+use crate::policy::Peer;
 
 /// The key a machine's receiver answers with: what its project makes for it
 /// and keeps in its vault.
@@ -188,7 +191,7 @@ impl Receiver {
             let certificate = super::server::certified(name, &key)?;
             // No session resumed, as every server of the policy's: one
             // shows no certificate again.
-            let mut acceptor = super::server::acceptor(&certificate, &key)?;
+            let mut acceptor = super::server::acceptor(&certificate, &key, Peer::Own)?;
             // No authority is trusted: what a client shows is judged by
             // the administrators' keys alone.
             acceptor.set_cert_store(X509StoreBuilder::new()?.build());
@@ -268,8 +271,8 @@ fn judged(
     admission::judged_certificate(certificate, admitted, principals, now())
 }
 
-/// A client of a machine's receiver: TLS 1.3 alone in the policy's hybrid
-/// groups and suites, showing a [`Credential`] an administrator's key
+/// A client of a machine's receiver: as atomos's machines speak with each
+/// other ([`Peer::Own`]), showing a [`Credential`] an administrator's key
 /// issued, and taking the machine by its [`Pin`] alone.
 pub struct Pinned {
     connector: SslConnector,
@@ -294,9 +297,7 @@ impl Pinned {
     pub fn new(pin: &Pin, credential: &Credential) -> Result<Self, Error> {
         let made = (|| {
             let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-            builder.set_min_proto_version(Some(SslVersion::TLS1_3))?;
-            builder.set_ciphersuites(policy::TLS_SERVER.tls13_suites)?;
-            builder.set_groups_list(policy::TLS_SERVER.groups)?;
+            super::spoken(&mut builder, Peer::Own.tls())?;
             builder.set_certificate(&credential.certificate)?;
             builder.set_private_key(&credential.key)?;
             builder.check_private_key()?;
@@ -364,7 +365,7 @@ impl Pinned {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use std::io::{BufRead as _, BufReader, Read as _, Write as _};
     use std::net::{TcpListener, TcpStream};
     use std::thread::JoinHandle;
@@ -394,7 +395,7 @@ mod tests {
 
     /// A credential `seed`'s administrator issues for `principal`, valid
     /// five minutes back and ten ahead.
-    fn credential(seed: u8, principal: &str) -> Credential {
+    pub(in crate::tls) fn credential(seed: u8, principal: &str) -> Credential {
         let now = now();
         admission::issued(
             &administrator(seed).0,
@@ -410,7 +411,7 @@ mod tests {
 
     /// The receiver of the machine `gw`, under a key of its own, admitting
     /// administrator 1 as `ada`: and the key's private half.
-    fn receiver() -> (Receiver, SecretString, String) {
+    pub(in crate::tls) fn receiver() -> (Receiver, SecretString, String) {
         let (key, public) = Identity::generated().expect("a key");
         let receiver = Receiver::new(
             "gw",
@@ -568,19 +569,28 @@ mod tests {
         }
     }
 
+    /// Requirement: a machine's receiver agrees with an administrator's
+    /// client as atomos's machines agree with each other -- the highest
+    /// post-quantum exchange alone, TLS 1.3 alone -- and refuses a client
+    /// that shows no certificate, or offers the middle level, a classical
+    /// group or TLS 1.2 alone (D-20261227-1555-8: between atomos machines
+    /// the highest alone, and no exception). Technique: OpenSSL's own
+    /// client, trusting anything, offering one thing less each time.
+    /// Oracle: the receiver's refusal.
     #[test]
     fn a_client_that_shows_no_certificate_or_speaks_less_than_the_policy_is_refused() {
-        // OpenSSL's own client, trusting anything: with no certificate, or
-        // with TLS 1.2 alone, or a classical group alone.
-        for (configure, what) in [
-            (None, "no certificate"),
-            (Some(SslVersion::TLS1_2), "TLS 1.2"),
+        for (groups, version, what) in [
+            (crate::policy::HIGHEST, None, "no certificate"),
+            (crate::policy::HIGHEST, Some(SslVersion::TLS1_2), "TLS 1.2"),
+            (crate::policy::MIDDLE, None, "the middle level"),
+            ("X25519:P-384", None, "a classical group"),
         ] {
             let (receiver, _, _) = receiver();
             let (port, serving) = serving(receiver);
             let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
             builder.set_verify(SslVerifyMode::NONE);
-            if let Some(version) = configure {
+            builder.set_groups_list(groups).expect("its groups");
+            if let Some(version) = version {
                 builder
                     .set_max_proto_version(Some(version))
                     .expect("its version");
@@ -595,6 +605,8 @@ mod tests {
             }
             let why = serving.join().expect("thread").expect_err("refused");
             assert!(why.starts_with("TLS with a client: "), "{what}: {why}");
+            let certificate = why.contains("certificate");
+            assert_eq!(certificate, what == "no certificate", "{what}: {why}");
         }
     }
 
@@ -667,6 +679,11 @@ mod tests {
         let (receiver, _, _) = receiver();
         let (port, serving) = serving(receiver);
         let mut builder = SslConnector::builder(SslMethod::tls_client()).expect("a client");
+        // The one group an atomos machine agrees, so that the chain is what
+        // is judged.
+        builder
+            .set_groups_list(crate::policy::HIGHEST)
+            .expect("the group");
         builder.set_verify(SslVerifyMode::NONE);
         builder.set_certificate(&shown).expect("its certificate");
         builder.add_extra_chain_cert(authority).expect("the chain");

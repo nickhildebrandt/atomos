@@ -217,6 +217,7 @@ fn assemble_one(
         location: project.location.clone(),
         proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
+        cryptographic_exceptions: project.cryptographic_exceptions.clone(),
         allowances: project.allowances.clone(),
         administrators: crate::schema::administrators::appointed(&project.administrators),
         brake: project.brake.clone(),
@@ -593,6 +594,27 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         for server in &time.value.servers {
             take(at(server), "time.servers", "time.servers");
         }
+    }
+    for exception in &config.cryptographic_exceptions {
+        if let Some(server) = &exception.server {
+            take(
+                at(server),
+                "cryptographic_exceptions.server",
+                "cryptographic_exceptions.server",
+            );
+        }
+        if let Some(served) = &exception.served {
+            take(
+                at(served),
+                "cryptographic_exceptions.served",
+                "cryptographic_exceptions.served",
+            );
+        }
+        take(
+            at(&exception.allows),
+            "cryptographic_exceptions.allows",
+            "cryptographic_exceptions.allows",
+        );
     }
     if let Some(published) = &config.published {
         take(published.at, "administrators", "administrators");

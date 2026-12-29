@@ -23,9 +23,10 @@ What the build writes for it:
 - **Its settings**, `/etc/atomos/telemetry`, by the program's own writer: the
   receiver, the file of the one authority the receiver is taken by -- the
   project's root, which the [`trust`](trust.md) module puts there, for a
-  receiver under the project's domain; for one outside it, the authority
-  the project names, `telemetry.authority`, written to
-  `/etc/atomos/telemetry-authority.pem` -- and the directory
+  receiver under the project's domain, under the key `root`; for one
+  outside it, the authority the project names, `telemetry.authority`,
+  written to `/etc/atomos/telemetry-authority.pem`, under the key
+  `authority` -- and the directory
   journald keeps the journal in -- on the pool where the machine keeps it
   there, in memory otherwise. Names only. A line
   ends at its line feed alone, as the writer ends it, and a line that holds
@@ -160,7 +161,13 @@ Decided here and not offered:
   refused (decision 0122, item 7, amended 2026-12-23). Under the project's
   domain the receiver is the project's own service, certified by the
   project's CA (§12f), and that authority is the project's root; outside
-  it, the authority the project names for it, for its host alone. Never an
+  it, the authority the project names for it, for its host alone. The
+  receiver under the domain is asked as atomos's machines ask each other,
+  `SecP384r1MLKEM1024` alone; one outside it as every server that is not
+  atomos's, `SecP384r1MLKEM1024:*X25519MLKEM768`, as its declared exception
+  allows where the project names one for its host ([decision
+  0066](../decisions/0066-post-quantum-key-exchange.md) as amended on
+  2026-12-28). Never an
   address: the project's CA excludes every address in its name
   constraints, so that a certificate a stolen intermediate signs for one
   verifies nowhere, and `atomos validate` refuses a receiver named by one.

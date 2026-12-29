@@ -13,15 +13,16 @@
 //! either.
 //!
 //! The server, an [`Acceptor`], speaks as every server of atomos's does
-//! ([`crate::policy::TLS_SERVER`]: TLS 1.3 alone, the hybrid groups in the
-//! server's order, the 256-bit suites), and agrees an application protocol
+//! ([`crate::policy::TLS_SERVING`]: TLS 1.3 alone, the highest post-quantum
+//! exchange and the middle one, the 256-bit suites), and agrees an application protocol
 //! by ALPN (RFC 7301) in its own order of preference among those the
 //! client offers (`SSL_select_next_proto`) -- a client that offers none
 //! agrees none, and one that offers only others is refused with the fatal
 //! alert RFC 7301 section 3.2 names. It issues no session ticket and
 //! resumes no session (decision 0261, as amended on 2026-12-26); it asks
 //! no client for a certificate. A client's session is made by [`Client::session`], as
-//! every client of atomos's is ([`crate::policy::TLS_CLIENT`]), offering
+//! every client of atomos's is, as its [`Client`] was made for its peer,
+//! a declared exception for the host applied, offering
 //! the protocols it is given by ALPN. Every buffer
 //! OpenSSL holds for a connection is let go while it is idle
 //! (`SSL_MODE_RELEASE_BUFFERS`, which atomos-openssl's server and client
@@ -67,7 +68,8 @@ use atomos_openssl::ssl::{
 };
 use atomos_openssl::x509::X509;
 
-use super::{Client, alpn_list, server};
+use super::{Asked, Client, NO_SITE_READ, Offered, alpn_list, server};
+use crate::policy::{Named, Peer};
 
 /// What a step of a [`Session`] came to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -113,7 +115,10 @@ pub enum Error {
     /// certificate was refused.
     #[error("the TLS handshake failed: {why}")]
     Unmet {
-        /// The certificate's verdict where that refused it, else OpenSSL's.
+        /// The certificate's verdict where that refused it; the older offer
+        /// refused, whom it was and the exception that would let it in,
+        /// where the handshake says one ([`super::Error::Unoffered`]); else
+        /// OpenSSL's.
         why: String,
     },
     /// The peer broke the protocol, or an alert of its ended the session.
@@ -134,9 +139,11 @@ pub enum Error {
 /// A server of many connections over sockets that do not wait: what
 /// [`Acceptor::session`] makes each connection's [`Session`] from.
 pub struct Acceptor {
-    acceptor: SslAcceptor,
+    server: SslAcceptor,
     /// Its certificate, as PEM.
     certificate: String,
+    /// The name its certificate is for, which a refusal names.
+    site: Option<String>,
 }
 
 impl fmt::Debug for Acceptor {
@@ -159,7 +166,7 @@ impl Acceptor {
         let made = (|| -> Result<_, ErrorStack> {
             let own = X509::from_pem(certificate)?;
             let key = PKey::private_key_from_pem(key)?;
-            let mut acceptor = server::acceptor(&own, &key)?;
+            let mut acceptor = server::acceptor(&own, &key, Peer::Visitor(None))?;
             for above in X509::stack_from_pem(certificate)?.into_iter().skip(1) {
                 acceptor.add_extra_chain_cert(above)?;
             }
@@ -185,7 +192,7 @@ impl Acceptor {
             let curve = EcGroup::from_curve_name(Nid::SECP384R1)?;
             let key = PKey::from_ec_key(EcKey::generate(&curve)?)?;
             let own = server::certified(name, &key)?;
-            Ok((server::acceptor(&own, &key)?, own))
+            Ok((server::acceptor(&own, &key, Peer::Visitor(None))?, own))
         })();
         let (acceptor, own) = made.map_err(unmade)?;
         Self::of(acceptor, protocols, &own)
@@ -206,8 +213,9 @@ impl Acceptor {
                 });
             }
             Ok(Self {
-                acceptor: acceptor.build(),
+                server: acceptor.build(),
                 certificate: String::from_utf8_lossy(&own.to_pem()?).into_owned(),
+                site: server::site_of(own),
             })
         })();
         made.map_err(unmade)
@@ -226,11 +234,15 @@ impl Acceptor {
     ///
     /// [`Error::Unmade`] where OpenSSL would not make the session.
     pub fn session<S: Read + Write>(&self, stream: S) -> Result<Session<S>, Error> {
-        let made = Ssl::new(self.acceptor.context()).and_then(|ssl| SslStream::new(ssl, stream));
+        let made = Ssl::new(self.server.context()).and_then(|ssl| SslStream::new(ssl, stream));
         made.map(|stream| Session {
             stream,
             side: Side::Server,
             established: false,
+            refused: (
+                self.site.clone().map(Named::Site),
+                Asked::Fixed(NO_SITE_READ),
+            ),
         })
         .map_err(unmade)
     }
@@ -260,8 +272,8 @@ impl Client {
         protocols: &[&[u8]],
     ) -> Result<Session<S>, Error> {
         let list = alpn_list(protocols).map_err(|why| Error::Unmade { why })?;
-        let made = self
-            .connector
+        let (connector, asked) = super::asked_by(&self.excepted, &self.connector, host);
+        let made = connector
             .configure()
             .and_then(|configured| configured.into_ssl(host))
             .and_then(|mut ssl| {
@@ -274,6 +286,10 @@ impl Client {
             stream,
             side: Side::Client,
             established: false,
+            refused: (
+                Some(Named::Server(host.to_ascii_lowercase())),
+                self.asking(asked),
+            ),
         })
         .map_err(unmade)
     }
@@ -292,6 +308,10 @@ pub struct Session<S> {
     stream: SslStream<S>,
     side: Side,
     established: bool,
+    /// Whom a refusal of an older offer names -- the server, or the site
+    /// a visitor asked for, where its certificate names one -- and how
+    /// this end asked.
+    refused: (Option<Named>, Asked),
 }
 
 impl<S> fmt::Debug for Session<S> {
@@ -379,9 +399,14 @@ impl<S: Read + Write> Session<S> {
         ) {
             return stepped(error);
         }
-        Err(Error::Unmet {
-            why: unmet(&self.stream, &error),
-        })
+        let (named, asked) = &self.refused;
+        let why = match (named, Offered::read(&error, super::allowed(*asked))) {
+            (Some(named), Some(offered)) => {
+                super::offered_refusal(named.clone(), offered, *asked).to_string()
+            }
+            _ => unmet(&self.stream, &error),
+        };
+        Err(Error::Unmet { why })
     }
 
     /// What the peer sent, into `buffer`: [`Step::Done`] of how many bytes,
@@ -647,6 +672,85 @@ mod tests {
         );
     }
 
+    /// Requirement: a refusal of an older offer says whom and what, and the
+    /// exception that would let it in, on either side
+    /// (D-20261227-2253-12). Technique: one end of OpenSSL's own, in a
+    /// thread, in the classical X25519 alone; the other a session of this
+    /// module, its socket bounded in time. Oracle: what the session's error
+    /// says.
+    #[test]
+    fn a_refused_older_exchange_names_the_peer_and_the_exception_on_either_side() {
+        use std::thread;
+
+        use atomos_openssl::ssl::{SslAcceptor, SslConnector, SslMethod, SslVerifyMode};
+
+        use crate::tls::{Exceptions, Uninterrupted};
+
+        // Each session's socket waits, within a bound, so that its
+        // handshake's one step runs to its end: the other end is a thread
+        // of its own.
+        let waiting = |socket| {
+            Uninterrupted::new(socket, atomos_testkit::timeout::Timeout::Answer.duration())
+        };
+        // A visitor of the classical group alone, to a site of atomos's.
+        let acceptor = Acceptor::self_certified("site.test", &[]).expect("an acceptor");
+        let (theirs, ours) = UnixStream::pair().expect("a pair");
+        let visitor = thread::spawn(move || {
+            let mut connector = SslConnector::builder(SslMethod::tls_client()).expect("made");
+            connector.set_groups_list("X25519").expect("X25519");
+            connector.set_verify(SslVerifyMode::NONE);
+            let _ = connector.build().connect("site.test", theirs);
+        });
+        let mut server = acceptor.session(waiting(ours)).expect("a server's session");
+        let said = server
+            .handshake()
+            .map(drop)
+            .expect_err("refused")
+            .to_string();
+        visitor.join().expect("the visitor ended");
+        assert!(
+            said.starts_with("the TLS handshake failed: TLS with a visitor of site.test: it offered none of the key exchanges served")
+                && said.ends_with(super::NO_SITE_READ),
+            "{said}"
+        );
+        // A server of the world's in the classical group alone, to a client
+        // of atomos's.
+        let curve = EcGroup::from_curve_name(Nid::SECP384R1).expect("P-384");
+        let key = PKey::from_ec_key(EcKey::generate(&curve).expect("a key")).expect("a key");
+        let own = server::certified("world.test", &key).expect("a certificate");
+        let pem = own.to_pem().expect("its PEM");
+        let (theirs, ours) = UnixStream::pair().expect("a pair");
+        let world = thread::spawn(move || {
+            let mut acceptor =
+                SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("made");
+            acceptor.set_private_key(&key).expect("its key");
+            acceptor.set_certificate(&own).expect("its certificate");
+            acceptor.set_groups_list("X25519").expect("X25519");
+            let _ = acceptor.build().accept(theirs);
+        });
+        let client = Client::trusting_roots(
+            &pem,
+            None,
+            crate::policy::Peer::Foreign(None),
+            &Exceptions::none(),
+        )
+        .expect("a client");
+        let mut session = client
+            .session("World.test", waiting(ours), &[])
+            .expect("a session");
+        let said = session
+            .handshake()
+            .map(drop)
+            .expect_err("refused")
+            .to_string();
+        world.join().expect("the server ended");
+        assert!(
+            said.starts_with("the TLS handshake failed: TLS with world.test: it agreed none of the key exchanges asked of it")
+                && said.contains("{server: world.test, allows: classical_key_agreement}"),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_close_over_a_socket_that_ended_is_an_error() {
         let (mut server, client, _) = established();
@@ -690,13 +794,18 @@ mod tests {
 
     /// A client offers the protocols it is given to OpenSSL's own server,
     /// which agrees the first of its own the client offers -- and refuses
-    /// a client offering only others with the alert RFC 7301 names.
+    /// a client offering only others with the alert RFC 7301 names. The
+    /// client trusts one root alone, as between atomos's machines: the
+    /// server is told the highest level, which its defaults lack.
     #[test]
     fn openssl_s_server_agrees_a_protocol_a_client_offers_by_alpn() {
         let directory = super::super::tests::directory("alpn");
         let at = directory.path();
         super::super::tests::certificates(at, "localhost");
-        let control = super::super::tests::Server::start(at, &["-alpn", "h2,http/1.1"]);
+        let control = super::super::tests::Server::start(
+            at,
+            &["-alpn", "h2,http/1.1", "-groups", crate::policy::HIGHEST],
+        );
         let root = std::fs::read(at.join("root.crt")).expect("the root");
         let client = Client::trusting_only(&root).expect("a client");
         let connected = |offered: &[&[u8]]| {

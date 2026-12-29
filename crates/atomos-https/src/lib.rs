@@ -224,7 +224,7 @@ mod tests {
 
     /// A client through `proxies`, every name looked up by `resolver`.
     fn through(resolver: impl Resolve, proxies: Proxies) -> Client {
-        client(resolver, Trust::Machine(OnceLock::new()), proxies)
+        client(resolver, Trust::Machine(OnceLock::new(), None), proxies)
     }
 
     /// The body of a `GET` of `address`, or what it failed with, said.
@@ -331,6 +331,11 @@ mod tests {
             let mut child = atomos_testkit::run::command("openssl")
                 .args(["s_server", "-accept", "127.0.0.1:0", "-cert", "server.crt"])
                 .args(["-key", "server.key", "-HTTP"])
+                // The groups a server of atomos's serves: OpenSSL's
+                // defaults lack the highest level, which a client trusting
+                // one root alone asks for, as atomos's machines ask each
+                // other (D-20261227-1555-8); `more` may say others.
+                .args(["-groups", atomos_cryptography::policy::TLS_SERVING.groups])
                 .args(more)
                 .current_dir(at)
                 .stdin(Stdio::null())
@@ -597,7 +602,7 @@ mod tests {
         // test's.
         let machine = client(
             Loopback,
-            Trust::Machine(OnceLock::new()),
+            Trust::Machine(OnceLock::new(), None),
             Proxies::default(),
         );
         let why = got(&machine, &address).expect_err("refused");
@@ -1657,6 +1662,76 @@ mod tests {
             .map(|_| ())
             .expect_err("no root");
         assert_eq!(none.to_string(), "the roots given hold no certificate");
+    }
+
+    /// Requirement: a client of one server that is not atomos's, certified
+    /// by the authority the project names (decision 0122), is made by the
+    /// roots it is handed alone, and none where they hold no certificate.
+    /// Technique: the constructor with a root and with none. Oracle:
+    /// whether a client is made, and the refusal's words.
+    #[test]
+    fn a_client_of_an_outside_authority_is_made_by_the_roots_it_is_handed_alone() {
+        let temporary = directory("outside");
+        let at = temporary.path();
+        certificates(at, "localhost");
+        let certified = client_certificate(at);
+        let root = std::fs::read_to_string(at.join("root.crt")).expect("the root");
+        let none = tls::Exceptions::none();
+        assert!(Client::trusting_authority_presenting(policy(), &root, &certified, &none).is_ok());
+        let refused = Client::trusting_authority_presenting(policy(), "", &certified, &none)
+            .map(|_| ())
+            .expect_err("no root");
+        assert_eq!(refused.to_string(), "the roots given hold no certificate");
+    }
+
+    /// Requirement: a build's fetch -- the registry's and the archive's
+    /// policy, a plain mirror's too -- refused for what its server offered
+    /// is told where the machine that builds declares the exception, never
+    /// the project built's file; any other program's is told the project's
+    /// file (ruling 2 of 2026-12-28 on D-20261227-2253-12). Technique: a
+    /// client of each policy, the machine's store, every name at the
+    /// loopback, asking a server that speaks TLS 1.2 alone -- refused at its
+    /// version, before its certificate is read. Oracle: the refusal's words.
+    #[test]
+    fn a_build_s_fetch_is_refused_with_the_place_of_the_machine_that_builds() {
+        use atomos_http_agent::policy::{ARCHIVE, FEEDS, Need, PLAIN_MIRROR, REGISTRY};
+
+        let temporary = directory("building");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let server = Server::started(at, &["-tls1_2"]);
+        for (policy, building) in [
+            (REGISTRY, true),
+            (ARCHIVE, true),
+            (PLAIN_MIRROR, true),
+            (FEEDS, false),
+        ] {
+            assert_eq!(
+                policy.need() == Some(Need::Build),
+                building,
+                "{}",
+                policy.asks()
+            );
+            let network = Network {
+                lookup: Addressing::over(&policy, Box::new(Loopback)),
+                ..Network::of(&policy)
+            };
+            let why = got(
+                &Client::over_network(policy, network, None),
+                &format!("https://registry.test:{}/", server.port),
+            )
+            .expect_err("refused");
+            assert_eq!(
+                why.contains(
+                    "A build fetches as the machine it runs on, which agrees nothing older with \
+                     it but by a declared exception named for it there -- the line `server \
+                     registry.test tls_1_2` in its /etc/atomos/cryptographic-exceptions"
+                ),
+                building,
+                "{why}"
+            );
+            assert_eq!(why.contains("the project's file"), !building, "{why}");
+        }
     }
 
     #[test]

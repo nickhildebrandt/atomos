@@ -6,8 +6,9 @@
 
 //! The functions OpenSSL calls into: to verify a certificate of a
 //! session's peer, which calls the Rust closure the session keeps for it,
-//! and to choose a protocol by ALPN, which calls the one its context
-//! keeps.
+//! to choose a protocol by ALPN, which calls the one its context keeps,
+//! and to read a client's hello before the server answers it, which calls
+//! the one its context keeps too.
 //!
 //! OpenSSL's verification callback carries no pointer of the caller's; the
 //! closure is found from the store context it is given -- the session that
@@ -23,9 +24,10 @@ use std::sync::{Arc, Mutex, PoisonError};
 
 use libc::{c_int, c_uchar, c_uint, c_void};
 
+use crate::error::ErrorStack;
 use crate::raw::foreign::ForeignTypeRef;
 use crate::raw::sys as ffi;
-use crate::ssl::{SslRef, Unagreed, alpn_panic_index, verify_callback_index};
+use crate::ssl::{SslRef, Unagreed, callback_panic_index, verify_callback_index};
 use crate::util;
 use crate::x509::{X509StoreContext, X509StoreContextRef};
 
@@ -73,13 +75,13 @@ fn kept(ssl: &SslRef) -> Option<VerifyCallback> {
     ssl.ex_data(verify_callback_index().ok()?).cloned()
 }
 
-/// The panic the verification of `ssl` or its choice of a protocol
-/// raised, taken, if either raised one.
+/// The panic the verification of `ssl`, its choice of a protocol or its
+/// reading of a client's hello raised, taken, if one raised one.
 pub(super) fn take_panic(ssl: &SslRef) -> Option<Box<dyn Any + Send>> {
     kept(ssl)
         .and_then(|verifier| verifier.take_panic())
         .or_else(|| {
-            ssl.ex_data(alpn_panic_index().ok()?)?
+            ssl.ex_data(callback_panic_index().ok()?)?
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner)
                 .take()
@@ -141,9 +143,10 @@ impl Selector {
     }
 }
 
-/// The panic a session's choice of a protocol raised, kept in the session
-/// until its handshake returns and resumes it.
-pub(super) type Selection = Mutex<Option<Box<dyn Any + Send>>>;
+/// The panic a session's choice of a protocol or reading of a client's
+/// hello raised, kept in the session until its handshake returns and
+/// resumes it.
+pub(super) type CallbackPanic = Mutex<Option<Box<dyn Any + Send>>>;
 
 /// The protocols of `list`, ALPN's wire form (RFC 7301 section 3.1), each
 /// with its length byte: the entries up to the first that is empty or cut
@@ -190,10 +193,10 @@ pub(super) extern "C" fn select_alpn(
         Ok(Ok(chosen)) => chosen,
         Ok(Err(_)) => return ffi::SSL_TLSEXT_ERR_ALERT_FATAL,
         Err(panic) => {
-            let selection: Selection = Mutex::new(Some(panic));
+            let kept: CallbackPanic = Mutex::new(Some(panic));
             // Not kept (out of memory), the panic is dropped: the handshake
             // still ends refused.
-            let _kept = alpn_panic_index().and_then(|index| ssl.set_ex_data(index, selection));
+            let _kept = callback_panic_index().and_then(|index| ssl.set_ex_data(index, kept));
             return ffi::SSL_TLSEXT_ERR_ALERT_FATAL;
         }
     };
@@ -209,4 +212,90 @@ pub(super) extern "C" fn select_alpn(
         *out_length = length;
     }
     ffi::SSL_TLSEXT_ERR_OK
+}
+
+/// The closure a server's reading of a client's hello calls: handed the
+/// session, before the server reads the hello's version, groups and
+/// shares, it sets what the session agrees for that client
+/// ([`SslRef::client_hello_server_name`], [`SslRef::set_groups_list`]), or
+/// answers why the handshake ends.
+type Greet = dyn Fn(&mut SslRef) -> Result<(), ErrorStack> + Send + Sync;
+
+/// A context's reading of a client's hello: the closure.
+pub(super) struct Greeter {
+    /// The closure.
+    greet: Box<Greet>,
+}
+
+impl Greeter {
+    /// The reading by `greet`.
+    pub(super) fn new(
+        greet: impl Fn(&mut SslRef) -> Result<(), ErrorStack> + Send + Sync + 'static,
+    ) -> Greeter {
+        Greeter {
+            greet: Box::new(greet),
+        }
+    }
+}
+
+/// The client hello callback of a context (`SSL_client_hello_cb_fn`):
+/// `SSL_CLIENT_HELLO_SUCCESS` where the kept closure answered; else
+/// `SSL_CLIENT_HELLO_ERROR` with the alert `internal_error` -- where the
+/// context keeps no closure, where the closure failed, and where it
+/// panicked, its panic kept in the session.
+pub(super) extern "C" fn client_hello(
+    ssl: *mut ffi::SSL,
+    alert: *mut c_int,
+    argument: *mut c_void,
+) -> c_int {
+    let refused = || {
+        // SAFETY: OS-6: OpenSSL's place for the alert, valid for a write
+        // through the call, or null, which is left alone.
+        if let Some(alert) = unsafe { alert.as_mut() } {
+            *alert = ffi::SSL_AD_INTERNAL_ERROR;
+        }
+        ffi::SSL_CLIENT_HELLO_ERROR
+    };
+    // SAFETY: OS-8: the argument is null or the greeter the context's extra
+    // data keeps for as long as the context lives, which is through every
+    // handshake of its sessions.
+    let Some(greeter) = (unsafe { argument.cast::<Greeter>().as_ref() }) else {
+        return refused();
+    };
+    // SAFETY: OS-3, OS-8: OpenSSL calls the callback with the live session
+    // whose handshake is under way, which nothing else uses while it runs.
+    let ssl = unsafe { SslRef::from_ptr_mut(ssl) };
+    match catch_unwind(AssertUnwindSafe(|| (greeter.greet)(ssl))) {
+        Ok(Ok(())) => ffi::SSL_CLIENT_HELLO_SUCCESS,
+        Ok(Err(_)) => refused(),
+        Err(panic) => {
+            let kept: CallbackPanic = Mutex::new(Some(panic));
+            // Not kept (out of memory), the panic is dropped: the handshake
+            // still ends refused.
+            let _kept = callback_panic_index().and_then(|index| ssl.set_ex_data(index, kept));
+            refused()
+        }
+    }
+}
+
+/// The host name a client's hello asks for, read from the body of its
+/// `server_name` extension (RFC 6066 section 3): the list's first entry of
+/// the type `host_name`, where it is ASCII alone and not empty; none where
+/// the list is cut short, runs beyond its length, or holds none.
+pub(super) fn server_name(extension: &[u8]) -> Option<&str> {
+    let (length, mut list) = extension.split_first_chunk::<2>()?;
+    if usize::from(u16::from_be_bytes(*length)) != list.len() {
+        return None;
+    }
+    while let Some((&kind, rest)) = list.split_first() {
+        let (length, rest) = rest.split_first_chunk::<2>()?;
+        let (name, rest) = rest.split_at_checked(usize::from(u16::from_be_bytes(*length)))?;
+        if c_int::from(kind) == ffi::TLSEXT_NAMETYPE_host_name {
+            return std::str::from_utf8(name)
+                .ok()
+                .filter(|name| !name.is_empty() && name.is_ascii());
+        }
+        list = rest;
+    }
+    None
 }

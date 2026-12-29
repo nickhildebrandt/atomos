@@ -24,9 +24,9 @@ packages:
   - iproute2
   # What asks for a page, as a browser on a network asks it.
   - curl
-  # The provider a machine keeps its domain with (Q-135): socat holding the
-  # TLS of dyndns2's update in front of the daemon, and OpenSSL's command,
-  # which signs the zone server's answers with the key it shares.
+  # socat, which asks a port of the machine from a network kept apart by
+  # its provider (`reached-apart`), and OpenSSL's command, which signs the
+  # zone server's answers with the key the world's provider shares.
   - socat
   - openssl
   # What asks the machine's resolver for a name an operator's test names,

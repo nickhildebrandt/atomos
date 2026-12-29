@@ -307,7 +307,7 @@ const ROWS: &[Row] = &[
     },
     Row {
         id: "trust",
-        claims: Claimed::Ids(&["trust:"]),
+        claims: Claimed::Ids(&["trust:", "cryptography:"]),
         oracle: Tests(&[
             "update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them",
         ]),

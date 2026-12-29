@@ -123,13 +123,15 @@ set.
 **NTS (RFC 8915)**, its key exchange on 4460 and its time on 123:
 
 - the key exchange's TLS is OpenSSL's, through `atomos_cryptography::tls`:
-  TLS 1.3 alone; the key agreed in the server profile's hybrids first,
-  SecP384r1MLKEM1024 and X25519MLKEM768, and in X25519, P-384 or P-256 for
-  a client that offers no hybrid (exception EX-8; [decision
-  0066](../decisions/0066-post-quantum-key-exchange.md)) -- until M4.23:
-  the owner's Q-411 of 2026-12-13 (a client that cannot agree the
-  strongest form does not connect) supersedes EX-8's NTS clause of
-  2026-12-20, recorded 2026-12-25; `ntske/1`
+  TLS 1.3 alone; the key agreed in the two hybrids of the serving profile,
+  `SecP384r1MLKEM1024:X25519MLKEM768`, in one tuple -- a client that sent
+  the X25519MLKEM768 share alone is served with it and never sent back for
+  another, one that asks for SecP384r1MLKEM1024 gets it -- and a client
+  that offers no hybrid refused, unless the project's declared exception
+  for the server's name (`cryptographic_exceptions`, `served:`) lets it in,
+  in X25519, P-384 or P-256 after the hybrids (exception EX-8; [decision
+  0066](../decisions/0066-post-quantum-key-exchange.md) as amended on
+  2026-12-28); `ntske/1`
   required by ALPN -- a client that offers other protocols gets the fatal
   `no_application_protocol` alert (RFC 7301 section 3.2), and one that
   offers none, with which OpenSSL completes the handshake as RFC 7301
@@ -277,6 +279,27 @@ must agree before the clock is set, so an operator whose servers all lie
 is outvoted by the other two, and one unreachable leaves two that still
 set it. Netnod's NTS handshake hands over another of its addresses for the
 time itself, which NTS allows.
+
+Each is asked as its category is: time servers, of which none of the
+public ones atomos recommends agrees a post-quantum key exchange yet, have
+a minimum of their own, which every time server is asked at -- a name
+does not tell a public one from another -- set in the product with its reason and measurement
+([`approved::PUBLIC_TIME`](../downloads.md#what-atomos-approves-below-the-strict-key-exchange);
+the owner's answer of 2026-12-29 to he-1) -- `SecP384r1MLKEM1024`, then
+`X25519MLKEM768`, then the classical groups, TLS 1.3 and its 256-bit suites
+alone, so that a server with a post-quantum exchange agrees it. No
+exception is declared for them -- `validate` refuses one naming a time
+server -- and none changes how a time server is asked; a server of TLS 1.2 alone is refused, as NTS is TLS 1.3's alone (RFC
+8915 section 3). The clock of a machine that runs a network this one is on,
+`nearby`, is asked in SecP384r1MLKEM1024 alone ([decision
+0066](../decisions/0066-post-quantum-key-exchange.md) as amended on
+2026-12-28). Measured 2026-12-29: each of the six agrees X25519 alone, as
+do 19 more public NTS servers of PTB, Netnod, SIDN, Cloudflare, System76,
+NIC.br, FAU and others; two run by private persons, `time.txryan.com` and
+`ntp1.glypnod.com`, agree SecP384r1MLKEM1024. A check of the CI's asks the
+six again (`crates/atomos-cryptography/tests/public_time.rs`, behind
+`network`) and fails the day one of them agrees a post-quantum exchange:
+then the minimum rises.
 
 | Field | What it says |
 | --- | --- |
@@ -493,7 +516,7 @@ What was decided:
 | Security | The process that talks to the network sets nothing; the steerer holds `CAP_SYS_TIME` alone and bounds every request | Decision 0207: a process taken over by whoever answers it moves the clock only within the image's dates, once a boot |
 | Security | Every server over NTS, agreement counted per operator | Q-150, decision 0207: a clock anybody on the path can set decides which certificates are valid |
 | Security | The server a process and an account of its own, no capability, its sockets systemd's | Decision 0207: the key exchange's key and the cookie keys never in the process that parses the internet, the steerer's socket never in the one that parses a served network |
-| Security | The key exchange's TLS 1.3 alone, the hybrids first, `ntske/1` required | Q-249 and decision 0066: every TLS server of the machine's holds 128 bits at every step it chooses, and the hybrid where the client offers it |
+| Security | The key exchange's TLS 1.3 alone, the two hybrids alone, `ntske/1` required | Q-249 and decision 0066 as amended on 2026-12-28: every TLS server of the machine's holds 128 bits at every step it chooses, and a post-quantum exchange with every client, a classical one only where a declared exception names the server |
 | Security | The cookie keys in memory alone, rotated daily, kept a week | RFC 8915 section 6: no key on a disk; a restart costs a client one key exchange |
 | Stability | The alarm while the record is missing, unsynchronised or stale | RFC 5905 section 7.3: no client takes the time of a clock nobody keeps |
 | Stability | `/usr/lib/clock-epoch` and the saved time in systemd's place, applied as the time service starts | Q-244; systemd's own mechanism, which PID 1 cannot apply on atomos, as systemd-timesyncd applies it |
@@ -595,7 +618,7 @@ Where it serves NTS:
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `time:nts/<network>` | L4 | Asked from the network, as a client there asks, 4460/tcp serves a certificate for the machine's name there that the instance's root vouches for (`tls`, [the daemon](../boot/testd.md#as-the-prober)). Broken by the port dropped on its way in |
-| `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as an NTS client meets it, `ntske/1` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups, a client without the hybrid still served, `ntske/1` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
+| `time:nts_audited/<network>` | L4 | And what that port shows a client there, audited by the daemon's own TLS checker as every TLS server of the machine's is (Q-249), met as an NTS client meets it, `ntske/1` offered by ALPN: TLS 1.3 alone, the key agreed in the hybrid X25519MLKEM768 with a client that offers atomos's groups and in SecP384r1MLKEM1024 with one that asks for it, a client without a hybrid refused unless a declared exception for the name lets it in, `ntske/1` agreed, no suite with a short tag nor a group under 128 bits, a certificate for the name within its lifetime and of a key strong enough, chained to the instance's root where the test was handed it (`tls-audited`, [the checks](../boot/testd.md#a-tls-server-audited)). Broken by the port refused on its way in |
 | `time:nts_served/<network>` | L4 | And the clock served over it, to a client there (review R18-25): a key exchange naming the machine's name there under the instance's root, then one time request with a cookie it handed -- answered authenticated, the request's unique identifier back, not the alarm, at a stratum of 1 to 15 (one a clock read straight from a reference, the hypervisor's), its root distance within RFC 5905's MAXDIST of one second (100 ms at stratum 1, on the hypervisor's clock), and its time within its root dispersion, half its root delay, half the round trip and the prober's own 10 ms of the prober's true clock (`nts-time`, [the daemon](../boot/testd.md#the-file-it-reads)). Broken by the synchronising process stopped and its record taken away, which the server answers with the alarm |
 | `time:nts_given` | L1 | The keyring's table, `/etc/atomos/credentials.d/atomos-time-serve`, issues `atomos-time-serve.service` `nts.pem` and `nts.key` |
 

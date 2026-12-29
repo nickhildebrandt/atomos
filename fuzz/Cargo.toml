@@ -158,7 +158,8 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # what is on its way out as its one reader types it (`read_obsolete_list`,
 # CONTRIBUTING §9).
 atomos-conformance = { path = "../crates/atomos-conformance" }
-# An object sealed in segments, opened (`read_sealed_object`); the
+# An object sealed in segments, opened (`read_sealed_object`); a machine's
+# declared cryptographic exceptions (`read_cryptographic_exceptions`); the
 # binder of the link's pre-shared key, written by its fuzz targets' way past
 # it (`read_quic_handshake`), a harness no build of the main workspace
 # turns on (`fuzzing-only`, C-CRYPTO-3); TLS's client and server, each
@@ -3312,3 +3313,7 @@ path = "targets/drive_packet_path.rs"
 [[bin]]
 name = "read_capture_call"
 path = "targets/read_capture_call.rs"
+
+[[bin]]
+name = "read_cryptographic_exceptions"
+path = "targets/read_cryptographic_exceptions.rs"

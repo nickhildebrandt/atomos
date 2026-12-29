@@ -27,12 +27,15 @@ use crate::schema::operator_tests::{Kind, Test};
 const BUNDLE: &str = "/etc/ssl/certs/ca-certificates.crt";
 
 /// The groups OpenSSL's client offers in every script, as every TLS client
-/// of atomos's does, never its default (decision 0066): the hybrid
-/// X25519MLKEM768 first. A literal, for the scripts are; held to
-/// `atomos_cryptography::tls::GROUPS`, the one list, by a test.
+/// of atomos's offers a server it does not know to be atomos's, never its
+/// default (decision 0066 as amended by D-20261227-1555-8): the highest
+/// level listed, the middle level's share sent, nothing classical -- which
+/// a server of atomos's, asking the highest alone, asks again for. A
+/// literal, for the scripts are; held to `atomos_cryptography::tls::GROUPS`,
+/// the one list, by a test.
 macro_rules! groups {
     () => {
-        "*X25519MLKEM768:*X25519:secp384r1:secp256r1"
+        "SecP384r1MLKEM1024:*X25519MLKEM768"
     };
 }
 

@@ -468,6 +468,32 @@ pub(crate) unsafe fn SSL_CTX_set1_groups_list(ctx: *mut SSL_CTX, s: *const c_cha
     answer as c_int
 }
 
+/// ssl.h: `SSL_set1_groups_list(s, str)`; the list is copied.
+///
+/// # Safety
+///
+/// `s` is a valid connection and `list` a NUL-terminated string.
+#[inline]
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "the control answers 1 or 0 (ssl_lib.c), and the header's macro is used as an int"
+)]
+// SAFETY: OS-1: as unsafe to call as the C function or macro it stands for;
+// its `# Safety` says what the caller holds.
+pub(crate) unsafe fn SSL_set1_groups_list(s: *mut SSL, list: *const c_char) -> c_int {
+    // SAFETY: OS-3, OS-7: the caller's contract; OpenSSL only reads the
+    // string, and copies it.
+    let answer = unsafe {
+        SSL_ctrl(
+            s,
+            SSL_CTRL_SET_GROUPS_LIST,
+            0,
+            list.cast_mut().cast::<c_void>(),
+        )
+    };
+    answer as c_int
+}
+
 /// tls1.h: `SSL_set_tlsext_host_name(s, name)`; the name is copied.
 ///
 /// # Safety

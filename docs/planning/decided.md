@@ -840,6 +840,13 @@ what holds now is [CONTRIBUTING §12f](../../CONTRIBUTING.md#12f-certificates-co
   software can; Ed25519 the one signature algorithm wherever atomos
   chooses, but for Secure Boot's RSA-2048, a browser's P-256 and a TPM's
   own key -- the internal CA's P-384 moves under it with roadmap M4.13.
+  **Amended 2026-12-28** (block highestexchange; D-20261227-1555-8,
+  D-20261227-2253-12; [decision 0066's amendment of 2026-12-28](../decisions/0066-post-quantum-key-exchange.md#amendment-2026-12-28-block-highestexchange-the-highest-level-everywhere)):
+  the highest level everywhere -- `SecP384r1MLKEM1024` alone between
+  atomos's machines, `SecP384r1MLKEM1024:X25519MLKEM768` on atomos's
+  servers serving the outside, `SecP384r1MLKEM1024:*X25519MLKEM768`
+  towards servers not atomos's; no classical group and no TLS 1.2, but by
+  a declared exception named for one server or site, acknowledged.
   **Replaced 2026-12-13** (reconciliation R-52, 2026-12-20): "Ed25519 the one signature algorithm"
   gave way to RFC 10073's composite, ML-DSA-87 with ECDSA P-384, for every
   atomos signature ([Q-410](../QUESTIONS.md#settled)), SSH keys staying

@@ -28,23 +28,28 @@
 //!   ([`Error::Changed`]): another device in its place, or the same device
 //!   reset -- which a person confirms again.
 //!
-//! The groups are the policy's client profile
-//! ([`crate::policy::TLS_CLIENT`]), and the version TLS 1.3 alone, as the
-//! standard has every connection outward (O10). Many scanners speak TLS
-//! 1.2 at the most: DQ-14 makes TLS 1.2 to a scanner, as plain HTTP, an
-//! exception the configuration declares for a named peer (roadmap M22.97),
-//! never this client's default.
+//! A device is a server that is not atomos's: it is asked as every such
+//! server is ([`crate::policy::Peer::Foreign`], decision 0066 as amended on
+//! 2026-12-27) -- TLS 1.3 alone, the highest post-quantum exchange listed
+//! and the middle one's share sent, nothing older. Many scanners speak TLS
+//! 1.2 at the most, and few have a post-quantum exchange: DQ-14 makes TLS
+//! 1.2 to a scanner, as plain HTTP, an exception the configuration declares
+//! for a named peer (roadmap M22.97), never this client's default -- the
+//! declared exception's one form (Q-412), which that row carries to the
+//! devices.
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read, Write};
 use std::str::FromStr;
 use std::sync::{Arc, Mutex, PoisonError};
 
-use atomos_openssl::ssl::{SslConnector, SslVerifyMode, SslVersion};
+use atomos_openssl::ssl::{SslConnector, SslVerifyMode};
 use atomos_openssl::x509::X509StoreContextRef;
 use atomos_openssl::x509::store::X509StoreBuilder;
 
-use super::{Error, Stream, builder, failed, unmade};
+use super::{Error, Exceptions, Stream, builder, unmade};
+use crate::policy::{Allowance, Peer};
 
 /// The fingerprint of a device's key: the SHA-256 of its certificate's
 /// `SubjectPublicKeyInfo`, DER-encoded. Written as OpenSSH writes a key's,
@@ -148,12 +153,16 @@ impl FromStr for Fingerprint {
 
 /// A client of the devices of the local network: the policy's client
 /// profile, no authority trusted, each device taken by the fingerprint a
-/// person confirmed.
+/// person confirmed -- a device a declared exception names asked as it
+/// allows.
 pub struct Device {
     connector: SslConnector,
     /// The application protocols it offers by ALPN, as the list writes
     /// them: none where it offers none.
     offered: Option<Vec<u8>>,
+    /// The exceptions it applies, and for each allowance one of them gives
+    /// the connection a device it names is asked by.
+    excepted: (Exceptions, BTreeMap<Allowance, SslConnector>),
 }
 
 impl fmt::Debug for Device {
@@ -168,23 +177,40 @@ impl fmt::Debug for Device {
 type Found = Arc<Mutex<Option<(Presented, bool)>>>;
 
 impl Device {
-    /// The client.
+    /// The client, asking each device the machine's declared exceptions
+    /// name ([`Exceptions::machine`]) as its exception allows.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unexcepted`] where the machine's declared exceptions cannot
+    /// be read; [`Error::Unmade`] where OpenSSL would not make it.
+    pub fn new() -> Result<Self, Error> {
+        Self::excepting(&Exceptions::machine()?)
+    }
+
+    /// [`Device::new`], asking each device `exceptions` names as its
+    /// declared exception allows, and no other.
     ///
     /// # Errors
     ///
     /// [`Error::Unmade`] where OpenSSL would not make it.
-    pub fn new() -> Result<Self, Error> {
-        let mut builder = builder(None)?;
-        // TLS 1.3 alone, outward as the standard asks (O10): TLS 1.2 to a
-        // scanner is an exception the configuration declares for a named
-        // peer (DQ-14), never a client's default.
-        builder
-            .set_min_proto_version(Some(SslVersion::TLS1_3))
-            .map_err(unmade)?;
-        // No authority is trusted: a device is taken by its key alone.
-        builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
+    pub fn excepting(exceptions: &Exceptions) -> Result<Self, Error> {
+        // As every server that is not atomos's is asked: TLS 1.2 to a
+        // scanner is an exception the project declares for it by name
+        // (D-20261227-2253-12), never a client's default.
+        let made = |peer: Peer| -> Result<SslConnector, Error> {
+            let mut builder = builder(peer.tls(), None)?;
+            // No authority is trusted: a device is taken by its key alone.
+            builder.set_cert_store(X509StoreBuilder::new().map_err(unmade)?.build());
+            Ok(builder.build())
+        };
+        let mut excepted = BTreeMap::new();
+        for allowance in exceptions.allowances() {
+            excepted.insert(allowance, made(Peer::Foreign(Some(allowance)))?);
+        }
         Ok(Self {
-            connector: builder.build(),
+            connector: made(Peer::Foreign(None))?,
+            excepted: (exceptions.clone(), excepted),
             offered: None,
         })
     }
@@ -224,7 +250,8 @@ impl Device {
         confirmed: Option<Fingerprint>,
     ) -> Result<Stream<S>, Error> {
         let found: Found = Arc::default();
-        let mut configured = self.connector.configure().map_err(unmade)?;
+        let (connector, asked) = super::asked_by(&self.excepted, &self.connector, name);
+        let mut configured = connector.configure().map_err(unmade)?;
         configured.set_verify_hostname(false);
         configured.set_use_server_name_indication(false);
         if let Some(list) = &self.offered {
@@ -276,7 +303,7 @@ impl Device {
             // authority trusted OpenSSL's own verification would too.
             (Ok(stream), _) => Ok(Stream(stream)),
             (Err(_), Some((presented, false))) => Err(refused(presented)),
-            (Err(error), _) => Err(failed(name, error)),
+            (Err(error), _) => Err(super::refused(name, error, super::Asked::Excepting(asked))),
         }
     }
 }
@@ -292,7 +319,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::super::{Error, Server, Uninterrupted};
-    use super::{Device, Fingerprint, Unfingerprinted};
+    use super::{Allowance, Device, Exceptions, Fingerprint, Unfingerprinted};
 
     /// Base64's alphabet, in the order of the values its characters write.
     const ALPHABET: &str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -333,9 +360,18 @@ mod tests {
 
     /// A connection to the device on `port`, judged by `confirmed`.
     fn asked(port: u16, confirmed: Option<Fingerprint>) -> Result<String, Error> {
+        asked_excepting(port, confirmed, &Exceptions::none())
+    }
+
+    /// [`asked`], by a client applying `exceptions`.
+    fn asked_excepting(
+        port: u16,
+        confirmed: Option<Fingerprint>,
+        exceptions: &Exceptions,
+    ) -> Result<String, Error> {
         let socket = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
         let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
-        let mut stream = Device::new()
+        let mut stream = Device::excepting(exceptions)
             .expect("a client")
             .connect("scanner", socket, confirmed)?;
         let mut said = String::new();
@@ -503,35 +539,59 @@ mod tests {
     }
 
     #[test]
-    fn a_device_that_speaks_tls_1_2_at_most_is_not_spoken_to() {
+    fn a_device_that_speaks_tls_1_2_at_most_is_spoken_to_by_its_own_exception_alone() {
         use atomos_openssl::ssl::{SslAcceptor, SslMethod, SslVersion};
         // A device of TLS 1.2 at most, its certificate its own, its key
         // agreed by ECDHE alone.
         let key = key();
         let certificate = certificate("scanner", &key, None);
         let confirmed = fingerprint_of_certificate(&certificate);
-        let mut acceptor =
-            SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
-        acceptor.set_private_key(&key).expect("its key");
-        acceptor
-            .set_certificate(&certificate)
-            .expect("its certificate");
-        acceptor
-            .set_min_proto_version(Some(SslVersion::TLS1_2))
-            .expect("TLS 1.2 at least");
-        acceptor
-            .set_max_proto_version(Some(SslVersion::TLS1_2))
-            .expect("TLS 1.2 at most");
-        acceptor
-            .set_cipher_list(crate::policy::TLS_CLIENT.tls12_suites)
-            .expect("ECDHE alone");
-        let (port, thread) = accepting(acceptor.build());
-        // Confirmed or not, the handshake fails before any key is judged.
-        match asked(port, Some(confirmed)) {
-            Err(Error::Unmet { host, .. }) => assert_eq!(host, "scanner"),
-            other => panic!("not a failed handshake: {other:?}"),
+        let device = || {
+            let mut acceptor =
+                SslAcceptor::mozilla_modern_v5(SslMethod::tls_server()).expect("an acceptor");
+            acceptor.set_private_key(&key).expect("its key");
+            acceptor
+                .set_certificate(&certificate)
+                .expect("its certificate");
+            acceptor
+                .set_min_proto_version(Some(SslVersion::TLS1_2))
+                .expect("TLS 1.2 at least");
+            acceptor
+                .set_max_proto_version(Some(SslVersion::TLS1_2))
+                .expect("TLS 1.2 at most");
+            acceptor
+                .set_cipher_list(crate::policy::TLS12_SUITES)
+                .expect("ECDHE alone");
+            accepting(acceptor.build())
+        };
+        // Confirmed or not, the handshake fails before any key is judged,
+        // and the refusal says why: the device speaks no TLS 1.3, which
+        // only a declared exception for it lets in -- one for another
+        // device does not.
+        let excepted = |name: &str| {
+            Exceptions::of(&[crate::policy::DeclaredException {
+                named: crate::policy::Named::Server(name.to_owned()),
+                allows: Allowance::Tls12,
+            }])
+        };
+        for exceptions in [Exceptions::none(), excepted("printer")] {
+            let (port, thread) = device();
+            match asked_excepting(port, Some(confirmed), &exceptions) {
+                Err(Error::Unoffered {
+                    named: crate::policy::Named::Server(host),
+                    offered: super::super::Offered::OlderVersion,
+                }) => assert_eq!(host, "scanner"),
+                other => panic!("not a refused older version: {other:?}"),
+            }
+            assert!(!thread.join().expect("the device ended"), "no handshake");
         }
-        assert!(!thread.join().expect("the device ended"), "no handshake");
+        // Its own exception lets it in, its key still the one confirmed.
+        let (port, thread) = device();
+        assert_eq!(
+            asked_excepting(port, Some(confirmed), &excepted("scanner")).expect("a connection"),
+            "ok"
+        );
+        assert!(thread.join().expect("the device ended"));
     }
 
     #[test]

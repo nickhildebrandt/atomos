@@ -795,3 +795,44 @@ fn issued(at: &std::path::Path, site: &str) {
         "site.ext",
     ]);
 }
+
+/// Verifies: the project's declared cryptographic exceptions are the
+/// machine's file of them, which its clients read back as the project
+/// declared them, and a project that declares none writes no file
+/// (decision 0066 as amended, D-20261227-2253-12). Technique: equivalence
+/// partitions -- none, a server's and a site's. Oracle: the one reader of
+/// the file, `atomos_cryptography::tls::Exceptions::read`.
+#[test]
+fn the_project_s_exceptions_are_the_machine_s_file_of_them_and_none_is_no_file() {
+    use atomos_cryptography::policy::Allowance;
+    use atomos_cryptography::tls::{EXCEPTIONS, Exceptions};
+
+    let project = |exceptions: &str| {
+        format!(
+            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
+             Europe/Berlin\nmachines:\n  - name: desk\n    instances: one\n{exceptions}"
+        )
+    };
+    let built = common::built_assembled(common::of_a_project(
+        &project(
+            "cryptographic_exceptions:\n  - server: s3.storage.example.net\n    allows: \
+             classical_key_agreement\n  - server: dynupdate.no-ip.com\n    allows: tls_1_2\n  - \
+             served: time.office.example.com\n    allows: classical_key_agreement\n",
+        ),
+        "",
+    ));
+    assert_eq!(built.writers_of(&EXCEPTIONS[1..]), ["trust"]);
+    let read = Exceptions::read(&built.text(EXCEPTIONS)).expect("the clients read it");
+    assert_eq!(
+        read.allowed("s3.storage.example.net"),
+        Some(Allowance::ClassicalKeyAgreement)
+    );
+    assert_eq!(read.allowed("dynupdate.no-ip.com"), Some(Allowance::Tls12));
+    assert_eq!(read.allowed("other.example.net"), None);
+    assert_eq!(
+        read.served("time.office.example.com"),
+        Some(Allowance::ClassicalKeyAgreement)
+    );
+    let none = common::built_assembled(common::of_a_project(&project(""), ""));
+    assert_eq!(none.writers_of(&EXCEPTIONS[1..]), [] as [&str; 0]);
+}

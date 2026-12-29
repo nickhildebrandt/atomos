@@ -106,7 +106,7 @@ impl Issuer {
             machine_id: given.join("machine-id"),
         };
         let mut out = Vec::new();
-        let sampler = sampling::sampler(&context, root, &mut out, |authority, certified| {
+        let sampler = sampling::sampler(&context, root, &mut out, |(authority, _), certified| {
             let authority = String::from_utf8_lossy(authority);
             match presenting {
                 Some(_) => {

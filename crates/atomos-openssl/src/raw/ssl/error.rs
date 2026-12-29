@@ -74,6 +74,52 @@ impl Error {
     pub(crate) fn would_block(&self) -> bool {
         matches!(self, Error::WantRead(_) | Error::WantWrite(_))
     }
+
+    /// What the two ends of a handshake were found not to share, where
+    /// OpenSSL's errors say it: the alert the peer ended it with, or what
+    /// this end found missing in the peer's offer. None for every other
+    /// failure.
+    #[must_use]
+    pub fn unshared(&self) -> Option<Unshared> {
+        let (Error::Refused(stack) | Error::System(stack)) = self else {
+            return None;
+        };
+        stack
+            .errors()
+            .iter()
+            .filter(|error| error.library_code() == ffi::ERR_LIB_SSL)
+            .find_map(|error| unshared(error.reason_code()))
+    }
+}
+
+/// What the two ends of a handshake did not share ([`Error::unshared`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Unshared {
+    /// The peer ended the handshake with this alert, by its number (RFC
+    /// 8446 section 6): OpenSSL says a received alert by the reason
+    /// `SSL_AD_REASON_OFFSET` and its number. `protocol_version` (70) where
+    /// it speaks no version offered; `handshake_failure` (40) or
+    /// `insufficient_security` (71) where it found no group or suite in
+    /// common.
+    Alert(u8),
+    /// This end found none of its versions in what the peer offered or
+    /// chose (`SSL_R_UNSUPPORTED_PROTOCOL`).
+    Version,
+    /// This end, serving, found none of its groups among those the client
+    /// offered (`SSL_R_NO_SUITABLE_KEY_SHARE`).
+    Group,
+}
+
+/// The [`Unshared`] OpenSSL's reason `reason`, of its library of TLS, says.
+fn unshared(reason: c_int) -> Option<Unshared> {
+    match reason {
+        ffi::SSL_R_UNSUPPORTED_PROTOCOL => Some(Unshared::Version),
+        ffi::SSL_R_NO_SUITABLE_KEY_SHARE => Some(Unshared::Group),
+        alert => alert
+            .checked_sub(ffi::SSL_AD_REASON_OFFSET)
+            .and_then(|number| u8::try_from(number).ok())
+            .map(Unshared::Alert),
+    }
 }
 
 /// The error of OpenSSL's outcome `code` (`SSL_get_error`), with the
@@ -130,6 +176,18 @@ pub(super) fn verdict(ssl: &SslRef) -> String {
     }
 }
 
+impl<S> Unfinished<S> {
+    /// The session the handshake left, where one was set up: what a
+    /// callback of the handshake noted in it is read there.
+    #[must_use]
+    pub fn midway(&self) -> Option<&MidHandshakeSslStream<S>> {
+        match self {
+            Unfinished::Failure(midway) | Unfinished::WouldBlock(midway) => Some(midway),
+            Unfinished::SetupFailure(_) => None,
+        }
+    }
+}
+
 impl<S> From<ErrorStack> for Unfinished<S> {
     fn from(stack: ErrorStack) -> Unfinished<S> {
         Unfinished::SetupFailure(stack)
@@ -141,7 +199,7 @@ mod tests {
     use std::error::Error as _;
     use std::io;
 
-    use super::{Error, outcome};
+    use super::{Error, Unshared, outcome, unshared};
     use crate::error::ErrorStack;
     use crate::raw::sys as ffi;
     use crate::x509::X509;
@@ -162,6 +220,30 @@ mod tests {
             .source()
             .and_then(|source| source.downcast_ref::<io::Error>())
             .map(io::Error::kind)
+    }
+
+    /// Oracle: OpenSSL's `<openssl/sslerr.h>` and `<openssl/ssl.h>` -- a
+    /// received alert is the reason `SSL_AD_REASON_OFFSET` and its number
+    /// (`SSL_R_SSLV3_ALERT_HANDSHAKE_FAILURE` 1040, `SSL_R_TLSV1_ALERT_
+    /// PROTOCOL_VERSION` 1070), an alert's number one byte (RFC 8446
+    /// section 6); every other reason says nothing unshared.
+    #[test]
+    fn a_reason_says_what_was_unshared_by_its_number_alone() {
+        assert_eq!(unshared(1040), Some(Unshared::Alert(40)));
+        assert_eq!(unshared(1070), Some(Unshared::Alert(70)));
+        assert_eq!(unshared(1000), Some(Unshared::Alert(0)));
+        assert_eq!(unshared(1255), Some(Unshared::Alert(255)));
+        assert_eq!(unshared(1256), None);
+        assert_eq!(unshared(999), None);
+        assert_eq!(
+            unshared(ffi::SSL_R_UNSUPPORTED_PROTOCOL),
+            Some(Unshared::Version)
+        );
+        assert_eq!(
+            unshared(ffi::SSL_R_NO_SUITABLE_KEY_SHARE),
+            Some(Unshared::Group)
+        );
+        assert_eq!(unshared(ffi::SSL_R_UNEXPECTED_EOF_WHILE_READING), None);
     }
 
     #[test]

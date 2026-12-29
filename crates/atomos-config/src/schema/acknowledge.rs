@@ -91,6 +91,20 @@ pub enum Lapse {
         /// Its last day.
         on: Day,
     },
+    /// It names no last day, where its finding is answered only for a
+    /// while ([`Acknowledgement::reviewed`]).
+    Unbounded {
+        /// The latest last day it may name.
+        latest: Day,
+    },
+    /// Its last day lies further ahead than its finding may be answered
+    /// for ([`Acknowledgement::reviewed`]).
+    TooLate {
+        /// Its last day.
+        on: Day,
+        /// The latest last day it may name.
+        latest: Day,
+    },
     /// The supplier's statement that proposed it is older than
     /// [`Proposal::VALID_DAYS`].
     ProposalAged {
@@ -113,6 +127,16 @@ impl std::fmt::Display for Lapse {
                  theirs is now {now}"
             ),
             Self::Expired { on } => write!(formatter, "it expired on {on}"),
+            Self::Unbounded { latest } => write!(
+                formatter,
+                "it names no last day, which an acknowledgement of this finding must, a year \
+                 ahead at the most: write `expires: {latest}`, or an earlier day"
+            ),
+            Self::TooLate { on, latest } => write!(
+                formatter,
+                "its last day, {on}, lies more than a year ahead, further than this finding is \
+                 answered for: write `expires: {latest}`, or an earlier day"
+            ),
             Self::ProposalAged { signed } => write!(
                 formatter,
                 "the supplier's statement that proposed it was signed on {signed}, more than {} \
@@ -167,6 +191,20 @@ impl Acknowledgement {
             .map(|proposal| Lapse::ProposalAged {
                 signed: proposal.signed,
             })
+    }
+
+    /// Why it answers, on `today`, a finding that is answered for `within`
+    /// days at the most -- reviewed at least that often, as an exception
+    /// is (Q-412) -- no more: it names no last day, or one further ahead.
+    /// None where its last day is within them.
+    #[must_use]
+    pub fn reviewed(&self, today: Day, within: i64) -> Option<Lapse> {
+        let latest = today.days_later(within);
+        match self.last_day() {
+            None => Some(Lapse::Unbounded { latest }),
+            Some(on) if on > latest => Some(Lapse::TooLate { on, latest }),
+            Some(_) => None,
+        }
     }
 
     /// Its last day, where it names one that reads as a day.
@@ -280,6 +318,45 @@ mod tests {
         assert_eq!(
             undigested.lapse(None, "2099-01-01".parse().expect("a day")),
             None
+        );
+    }
+
+    /// Boundary of a finding answered for a year at the most (Q-412): a
+    /// last day 365 days ahead answers, one a day later does not, and none
+    /// does not either -- each said with the latest day to write.
+    #[test]
+    fn a_finding_answered_for_a_while_needs_a_last_day_within_it() {
+        let today = today();
+        let until = |expires: Option<&str>| Acknowledgement {
+            expires: expires.map(written),
+            ..acknowledgement()
+        };
+        let latest: Day = "2027-12-23".parse().expect("a day");
+        assert_eq!(until(Some("2027-12-23")).reviewed(today, 365), None);
+        assert_eq!(until(Some("2026-12-24")).reviewed(today, 365), None);
+        let late = until(Some("2027-12-24")).reviewed(today, 365);
+        assert_eq!(
+            late,
+            Some(Lapse::TooLate {
+                on: "2027-12-24".parse().expect("a day"),
+                latest
+            })
+        );
+        assert_eq!(
+            late.map(|lapse| lapse.to_string()).as_deref(),
+            Some(
+                "its last day, 2027-12-24, lies more than a year ahead, further than this \
+                 finding is answered for: write `expires: 2027-12-23`, or an earlier day"
+            )
+        );
+        let unbounded = until(None).reviewed(today, 365);
+        assert_eq!(unbounded, Some(Lapse::Unbounded { latest }));
+        assert_eq!(
+            unbounded.map(|lapse| lapse.to_string()).as_deref(),
+            Some(
+                "it names no last day, which an acknowledgement of this finding must, a year \
+                 ahead at the most: write `expires: 2027-12-23`, or an earlier day"
+            )
         );
     }
 

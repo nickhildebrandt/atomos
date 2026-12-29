@@ -135,6 +135,13 @@ pub struct Project {
     /// 0282's layout, L4).
     #[serde(default)]
     pub allowances: Vec<crate::schema::dns::Allowance>,
+    /// The servers and sites named for what they allow below atomos's
+    /// cryptography -- each one host, acknowledged: no post-quantum key
+    /// exchange, or TLS 1.2 (decision 0066 as amended,
+    /// D-20261227-2253-12, Q-412). Every machine of the project applies
+    /// them all.
+    #[serde(default)]
+    pub cryptographic_exceptions: Vec<crate::schema::cryptography::CryptographicException>,
     /// Whose clocks the project trusts: the servers every machine of it
     /// that takes time from the internet keeps time from, over NTS -- a
     /// choice written where one does (Q-150, Q-518).

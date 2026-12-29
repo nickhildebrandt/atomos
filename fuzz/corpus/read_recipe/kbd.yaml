@@ -67,11 +67,11 @@ licence:
   expression: GPL-2.0-or-later
   verified_in: [README:88-92, COPYING:1-2]
 source:
-  url: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.xz
+  url: https://www.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.xz
   sha256: 6e5ca4f8d76ee9e3a8db700b667f13e12aac9933828a64e1aaad93d26be9b479
   size: 1788500
   signature:
-    url: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.sign
+    url: https://www.kernel.org/pub/linux/utils/kbd/kbd-2.10.0.tar.sign
     over: decompressed
     key:
       # Alexey Gladkov, 7F2A3D07298149A0793C9A4EA45ABA544CFFD434, from
@@ -80,7 +80,7 @@ source:
       file: kbd.asc
       sha256: 41d11bca6946594fe1e0d1806e77be90e322b77d50b35838881e189e109244c3
 watch:
-  listing: https://mirrors.edge.kernel.org/pub/linux/utils/kbd/
+  listing: https://www.kernel.org/pub/linux/utils/kbd/
   fixes_in: series
 build:
   autotools:

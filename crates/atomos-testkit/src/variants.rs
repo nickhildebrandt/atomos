@@ -777,6 +777,13 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          never written by an image file: the threats tests' (decision 0089)",
     ),
     (
+        "cryptographic_exceptions",
+        "the project's declared exceptions for an older key exchange, taken from it as it is \
+         assembled, never written by a machine's file: each held until acknowledged, which no \
+         variant is; the trust module's and atomos-cryptography's tests vary them (decision \
+         0066 as amended 2026-12-28)",
+    ),
+    (
         "threats",
         "the project's feeds, taken from it as it is assembled: every variant whose machine \
          would take one writes the free ones, as recommended, and the threats and reputation \

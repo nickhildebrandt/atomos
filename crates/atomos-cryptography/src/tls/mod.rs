@@ -1,13 +1,17 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! TLS, as atomos's clients speak it: the groups a key is agreed in, the
-//! suites and the oldest version -- the policy's client profile
-//! ([`crate::policy::TLS_CLIENT`], decision 0066) -- and the one [`Client`]
-//! every HTTPS request of atomos's is made over: the machine's own trust
-//! store, as [`trust`] finds it, and the host name checked. And a
-//! [`Server`] as the policy's server profile says one speaks
-//! ([`crate::policy::TLS_SERVER`]), which a test stands up for those
-//! clients to ask. And the socket a connection is
+//! TLS, as atomos speaks it: the profile each end of a connection is held
+//! to by whom it meets -- another atomos machine, a visitor of what atomos
+//! serves, a server of the world's ([`crate::policy::Peer`], decision 0066 as
+//! amended by the owner on 2026-12-27) -- applied to OpenSSL's contexts here
+//! alone (`spoken`); and the one [`Client`] every HTTPS request of
+//! atomos's is made over: the machine's own trust store, as [`trust`] finds
+//! it, the host name checked, the declared exceptions ([`Exceptions`])
+//! a project names for a server it asks, and the servers atomos approves
+//! for what a client fetches ([`Client::machine_for`], [`crate::approved`]).
+//! And a [`Server`] as atomos's
+//! servers speak, which a test stands up for those clients to ask. And the
+//! socket a connection is
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
 //! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
@@ -28,8 +32,12 @@
 //! come from ([`Stream::exported`]); and its server ([`NtsServer`]), which
 //! requires `ntske/1`.
 //!
-//! Moved here from `atomos-https` (decision 0074), call for call: every
-//! handshake offers what it offered. `atomos-https` keeps HTTP. The
+//! A peer that offers nothing its profile agrees is refused, and the
+//! refusal says what it lacked and the declared exception that would let it
+//! in ([`Error::Unoffered`]): never a fallback to an older exchange.
+//!
+//! Moved here from `atomos-https` (decision 0074), call for call. `atomos-https`
+//! keeps HTTP. The
 //! checker's own handshake, which offers what the policy refuses, is
 //! `tls::audit`, compiled only with the feature `audit`, which the test daemon
 //! alone enables (decision 0074, amended by 0261).
@@ -39,6 +47,7 @@ pub mod admission;
 pub mod audit;
 mod certified;
 mod device;
+mod exceptions;
 mod mutual;
 pub mod nonblocking;
 mod nts;
@@ -46,43 +55,148 @@ mod server;
 pub mod trust;
 mod uninterrupted;
 
+use std::collections::BTreeMap;
 use std::fmt;
 use std::io::{Read, Write};
 use std::path::Path;
 
 use atomos_error::said;
-use atomos_openssl::ssl::{SslConnector, SslConnectorBuilder, SslMethod, SslStream, SslVersion};
+use atomos_openssl::ssl::{
+    SslConnector, SslConnectorBuilder, SslContextBuilder, SslMethod, SslStream, SslVersion,
+    Unshared,
+};
 use atomos_openssl::x509::X509;
 use atomos_openssl::x509::store::{X509Store, X509StoreBuilder};
 
-use crate::policy::{self, TlsVersion};
+use crate::approved::Need;
+use crate::policy::{self, Allowance, Named, Peer, TlsProfile, TlsVersion};
 
 pub use certified::Certified;
 pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
+pub use exceptions::{EXCEPTIONS, Exceptions, Unread};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
 pub use uninterrupted::{Socket, Uninterrupted};
 
-/// The groups a client of atomos's agrees a key in, as OpenSSL's list says
-/// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision
-/// 0066) -- the hybrid X25519MLKEM768 and X25519, a share of each sent at
-/// once, then P-384 and P-256 -- and nothing under 128 bits. Every client
-/// atomos configures is told this list, never left to its default.
-pub const GROUPS: &str = policy::TLS_CLIENT.groups;
+/// The groups a client of atomos's offers a server it does not know to be
+/// atomos's, as OpenSSL's list says them: the policy's
+/// ([`policy::TLS_FOREIGN`]) -- the highest level listed, the middle level's
+/// share sent, nothing else. What atomos configures another program's client
+/// with (Unbound's, a test's `openssl s_client`), never left to its default.
+pub const GROUPS: &str = policy::TLS_FOREIGN.groups;
 
-/// The suites of TLS 1.2 a [`Client`] agrees, as OpenSSL's list says them:
-/// the policy's, a key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305.
-/// TLS 1.3's suites are another list, and OpenSSL's own.
-const TLS12_SUITES: &str = policy::TLS_CLIENT.tls12_suites;
+/// OpenSSL's version for the policy's.
+const fn openssl_version(version: TlsVersion) -> SslVersion {
+    match version {
+        TlsVersion::Tls12 => SslVersion::TLS1_2,
+        TlsVersion::Tls13 => SslVersion::TLS1_3,
+    }
+}
 
-/// The oldest version a [`Client`] speaks: the policy's, TLS 1.2 for the
-/// world's servers that speak no newer (Q-237), until the standard's TLS
-/// 1.3 alone is built (phase 2, item 10).
-const OLDEST: SslVersion = match policy::TLS_CLIENT.oldest {
-    TlsVersion::Tls12 => SslVersion::TLS1_2,
-    TlsVersion::Tls13 => SslVersion::TLS1_3,
-};
+/// `context` made to speak `profile`, as every client and server of
+/// atomos's is, here alone: its oldest version, its groups, its suites of
+/// TLS 1.3, and those of TLS 1.2 where it speaks it -- said rather than left
+/// to OpenSSL's defaults, which hold `ffdhe2048`, a key carried under the
+/// server's RSA key and 128-bit suites, and change with a release (decision
+/// 0066).
+pub(crate) fn spoken(
+    context: &mut SslContextBuilder,
+    profile: &TlsProfile,
+) -> Result<(), atomos_openssl::error::ErrorStack> {
+    context.set_min_proto_version(Some(openssl_version(profile.oldest)))?;
+    context.set_ciphersuites(profile.tls13_suites)?;
+    if let Some(suites) = profile.tls12_suites {
+        context.set_cipher_list(suites)?;
+    }
+    context.set_groups_list(profile.groups)
+}
+
+/// What a peer that was refused offered, as far as its handshake says it:
+/// what a refusal names ([`Error::Unoffered`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Offered {
+    /// TLS 1.2 or older, and nothing newer.
+    OlderVersion,
+    /// None of the key exchanges asked of it, under a 256-bit suite: no
+    /// post-quantum exchange, most often.
+    OlderExchange,
+}
+
+impl Offered {
+    /// What it offered, read from a handshake's error -- the alert the peer
+    /// ended it with, or what this end found missing in the peer's offer --
+    /// where it says so, this end having asked as `asked` allows.
+    ///
+    /// A peer's `handshake_failure` says only that it shares nothing with
+    /// what it was offered: no post-quantum exchange, most often, which is
+    /// what it is read as -- but also TLS 1.2 alone, from a server that
+    /// does not read TLS 1.3's offer of its versions and finds none of its
+    /// suites among TLS 1.3's. So where the classical groups were offered
+    /// already, it is read as TLS 1.2 alone. What an allowance in force
+    /// already lets in is no older offer an exception would change -- an
+    /// older version under TLS 1.2's, a group missing under either, the
+    /// peer's `handshake_failure` under TLS 1.2's -- and is read as none.
+    pub(crate) fn read(
+        error: &atomos_openssl::ssl::Error,
+        asked: Option<Allowance>,
+    ) -> Option<Self> {
+        let version = |unshared| {
+            matches!(
+                unshared,
+                Unshared::Version | Unshared::Alert(ALERT_PROTOCOL_VERSION)
+            )
+        };
+        let failure = |unshared| {
+            matches!(
+                unshared,
+                Unshared::Alert(ALERT_HANDSHAKE_FAILURE | ALERT_INSUFFICIENT_SECURITY)
+            )
+        };
+        let unshared = error.unshared()?;
+        match asked {
+            None if version(unshared) => Some(Self::OlderVersion),
+            None if failure(unshared) || unshared == Unshared::Group => Some(Self::OlderExchange),
+            Some(Allowance::ClassicalKeyAgreement) if version(unshared) || failure(unshared) => {
+                Some(Self::OlderVersion)
+            }
+            None | Some(Allowance::ClassicalKeyAgreement | Allowance::Tls12) => None,
+        }
+    }
+
+    /// The allowance that would let it in.
+    #[must_use]
+    pub const fn allowance(self) -> Allowance {
+        match self {
+            Self::OlderVersion => Allowance::Tls12,
+            Self::OlderExchange => Allowance::ClassicalKeyAgreement,
+        }
+    }
+}
+
+impl fmt::Display for Offered {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::OlderVersion => formatter.write_str("it speaks TLS 1.2 or older alone"),
+            Self::OlderExchange => write!(
+                formatter,
+                "it agreed none of the key exchanges asked of it -- {} or {} under a 256-bit \
+                 suite",
+                policy::HIGHEST,
+                policy::MIDDLE
+            ),
+        }
+    }
+}
+
+/// `handshake_failure` (RFC 8446 section 6.2).
+const ALERT_HANDSHAKE_FAILURE: u8 = 40;
+
+/// `protocol_version` (RFC 8446 section 6.2).
+const ALERT_PROTOCOL_VERSION: u8 = 70;
+
+/// `insufficient_security` (RFC 8446 section 6.2).
+const ALERT_INSUFFICIENT_SECURITY: u8 = 71;
 
 /// Why there is no client, or no connection.
 #[derive(Debug, thiserror::Error)]
@@ -218,52 +332,265 @@ pub enum Error {
     /// atomos's answers with is.
     #[error("the key is not one of P-384")]
     Unkeyed,
+    /// The machine's declared exceptions ([`EXCEPTIONS`]) could not be
+    /// read: no client is made, rather than one asking more strictly or
+    /// less than the project declared.
+    #[error("the machine's declared exceptions, {EXCEPTIONS}: {why}")]
+    Unexcepted {
+        /// Why: the file's error, or the line refused.
+        why: String,
+    },
+    /// The peer offered nothing its profile agrees -- an older version, an
+    /// older key exchange -- and no declared exception names it: refused,
+    /// said with what it offered and the exception that would let it in,
+    /// never answered by a fallback (D-20261227-2253-12).
+    #[error("{}", refusal(named, *offered))]
+    Unoffered {
+        /// The server asked, or the site a visitor asked for.
+        named: Named,
+        /// What it offered.
+        offered: Offered,
+    },
+    /// The peer offered nothing its profile agrees, and no declared
+    /// exception changes what this end asks it: a machine of the project,
+    /// or a visitor of a server that reads none. Said with what it offered
+    /// and why no exception is named.
+    #[error(
+        "{}: {}. atomos agrees nothing older with it, and no declared exception changes that \
+         here: {because}",
+        side(named),
+        lacked(named, *offered)
+    )]
+    Unexceptable {
+        /// The server asked, or the site a visitor asked for.
+        named: Named,
+        /// What it offered.
+        offered: Offered,
+        /// Why no declared exception applies.
+        because: &'static str,
+    },
+    /// A server a build fetches from offered nothing its profile agrees,
+    /// and no declared exception of the machine that builds names it:
+    /// refused, said with what it offered and where that machine declares
+    /// the exception that would let it in -- never the project built, whose
+    /// exceptions are its machines' (D-20261227-2253-12).
+    #[error("{}", build_refusal(host, *offered))]
+    UnofferedToBuild {
+        /// The server asked.
+        host: String,
+        /// What it offered.
+        offered: Offered,
+    },
+    /// The peer of an NTS key exchange speaks TLS 1.2 or older alone, which
+    /// NTS never agrees (RFC 8915 section 3): refused, and no declared
+    /// exception lets it in.
+    #[error(
+        "{}: it speaks TLS 1.2 or older alone, and NTS's key exchange is TLS 1.3's alone (RFC \
+         8915 section 3): no declared exception lets it in",
+        side(named)
+    )]
+    Unspoken {
+        /// The server asked, or the site a visitor asked for.
+        named: Named,
+    },
 }
 
-/// A TLS client as atomos's clients are: TLS 1.2 at the least with
-/// `TLS12_SUITES`, the key agreed in [`GROUPS`] -- the hybrid
-/// X25519MLKEM768 first -- and the server's certificate checked against the
-/// roots it trusts, with the host name.
+/// Whom a refusal is with: the server, or a visitor of the site.
+fn side(named: &Named) -> String {
+    match named {
+        Named::Server(host) => format!("TLS with {host}"),
+        Named::Site(site) => format!("TLS with a visitor of {site}"),
+    }
+}
+
+/// What the peer `named` lacked, offering `offered`.
+fn lacked(named: &Named, offered: Offered) -> String {
+    match (named, offered) {
+        (Named::Server(_), offered) => offered.to_string(),
+        (Named::Site(_), Offered::OlderVersion) => "it speaks TLS 1.2 or older alone".to_owned(),
+        (Named::Site(_), Offered::OlderExchange) => format!(
+            "it offered none of the key exchanges served -- {} or {} under a 256-bit suite",
+            policy::HIGHEST,
+            policy::MIDDLE
+        ),
+    }
+}
+
+/// What a client of atomos's says of a machine of the project it refused:
+/// no exception changes how one is asked.
+pub(crate) const BETWEEN_MACHINES: &str =
+    "a machine of the project is asked in the highest exchange alone (D-20261227-1555-8)";
+
+/// What a server of atomos's that reads no site's exception says of a
+/// visitor it refused.
+pub(crate) const NO_SITE_READ: &str =
+    "this server reads no declared exception for its sites -- the clock's key exchange alone does";
+
+/// How a handshake's end asked its peer: as the peer's declared exception,
+/// where one names it, allows -- strictly, where none does -- or as no
+/// declared exception changes, and why.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Asked {
+    /// As the peer's declared exception allows, where one names it.
+    Excepting(Option<Allowance>),
+    /// As no declared exception changes.
+    Fixed(&'static str),
+}
+
+/// What a refusal of an older offer says: whom, what it offered, and the
+/// declared exception to write where it is wanted.
+fn refusal(named: &Named, offered: Offered) -> String {
+    let whom = side(named);
+    let (field, name, form) = match named {
+        Named::Server(host) => (
+            "server",
+            host,
+            "a server by its host name or its IPv4 address",
+        ),
+        Named::Site(site) => (
+            "served",
+            site,
+            "a site by the host name its certificate is for",
+        ),
+    };
+    let lacked = lacked(named, offered);
+    if !Exceptions::nameable(name) {
+        return format!(
+            "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception \
+             named for it and acknowledged, which names {form}: this one is not, so none can be \
+             declared for it (D-20261227-2253-12)"
+        );
+    }
+    format!(
+        "{whom}: {lacked}. atomos agrees nothing older with it but by a declared exception named \
+         for it and acknowledged: `cryptographic_exceptions: [{{{field}: {name}, allows: {}}}]` in \
+         the project's file (D-20261227-2253-12)",
+        offered.allowance().word()
+    )
+}
+
+/// What a refusal of an older offer to a build's fetch says: the server,
+/// what it offered, and where the machine that builds declares the
+/// exception -- a build fetches as the machine it runs on, which reads its
+/// own file of exceptions ([`EXCEPTIONS`]); an atomos machine's is written
+/// from its project's acknowledged ones.
+fn build_refusal(host: &str, offered: Offered) -> String {
+    format!(
+        "TLS with {host}: {offered}. A build fetches as the machine it runs on, which agrees \
+         nothing older with it but by a declared exception named for it there -- the line \
+         `server {host} {}` in its {EXCEPTIONS}, which an atomos machine's project declares and \
+         acknowledges -- never by the project being built (D-20261227-2253-12)",
+        offered.allowance().word()
+    )
+}
+
+/// A TLS client as atomos's clients are: the server's certificate checked
+/// against the roots it trusts, with the host name, and the key agreed as
+/// its [`Peer`]'s profile says -- towards the world's servers
+/// ([`Client::machine`]) the highest level listed and the middle level's
+/// share sent, a server a declared exception names asked as it allows
+/// ([`Client::machine_excepting`]), and a server atomos approves for what
+/// it fetches as approved ([`Client::machine_for`]); towards atomos's own
+/// servers
+/// ([`Client::trusting_only`]) the highest level alone.
 pub struct Client {
+    /// The connection every server is asked by.
     connector: SslConnector,
     /// The application protocols it offers by ALPN (RFC 7301), as the
     /// list writes them: none where it offers none.
     offered: Option<Vec<u8>>,
+    /// Whose servers it asks.
+    peer: Peer,
+    /// The exceptions it applies, and for each allowance one of them gives
+    /// the connection a server it names is asked by.
+    excepted: (Exceptions, BTreeMap<Allowance, SslConnector>),
+    /// Whether it fetches for a build ([`Client::machine_for`]).
+    building: bool,
 }
 
 impl fmt::Debug for Client {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.debug_struct("Client").finish_non_exhaustive()
+        formatter
+            .debug_struct("Client")
+            .field("peer", &self.peer)
+            .finish_non_exhaustive()
     }
 }
 
 impl Client {
-    /// A client trusting the machine's store as [`trust`] finds it -- never
-    /// where OpenSSL was built to look, and never nothing.
+    /// A client of the world's servers, trusting the machine's store as
+    /// [`trust`] finds it -- never where OpenSSL was built to look, and
+    /// never nothing -- asking every server strictly but those the
+    /// machine's declared exceptions name ([`Exceptions::machine`]), each as
+    /// its exception allows.
     ///
     /// # Errors
     ///
     /// [`Error::Untrusted`] where the machine has no store, or it yields no
-    /// root; [`Error::Unmade`] where OpenSSL would not make the client.
+    /// root; [`Error::Unexcepted`] where its declared exceptions cannot be
+    /// read; [`Error::Unmade`] where OpenSSL would not make the client.
     pub fn machine() -> Result<Self, Error> {
-        Self::trusting(trust::machine)
+        Self::machine_excepting(&Exceptions::machine()?)
     }
 
-    /// [`Client::machine`], with the machine's store as `machine` finds it.
+    /// [`Client::machine`], for what atomos itself fetches for `need`:
+    /// each server atomos approves for it asked as approved
+    /// ([`crate::approved`]) -- no exception, and none to declare -- and
+    /// every other as the machine's declared exceptions say. A build
+    /// fetches as the machine it runs on, and a server it refuses is said
+    /// with the place that machine declares an exception in
+    /// ([`Error::UnofferedToBuild`]), never the project built's file.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::machine`].
+    pub fn machine_for(need: Need) -> Result<Self, Error> {
+        Self::machine_excepting(&Exceptions::machine()?.approving(need)).map(|client| Self {
+            building: need == Need::Build,
+            ..client
+        })
+    }
+
+    /// [`Client::machine`], asking each server `exceptions` names as its
+    /// declared exception allows, and no other.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::machine`], but for the machine's exceptions, which it
+    /// does not read.
+    pub fn machine_excepting(exceptions: &Exceptions) -> Result<Self, Error> {
+        Self::trusting(trust::machine, exceptions)
+    }
+
+    /// [`Client::machine_excepting`], with the machine's store as `machine`
+    /// finds it.
     fn trusting(
-        machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+        machine: impl Fn() -> Result<trust::Store, trust::Error>,
+        exceptions: &Exceptions,
     ) -> Result<Self, Error> {
+        let mut excepted = BTreeMap::new();
+        for allowance in exceptions.allowances() {
+            let profile = Peer::Foreign(Some(allowance)).tls();
+            excepted.insert(
+                allowance,
+                machine_connector(builder(profile, None)?, &machine)?,
+            );
+        }
         Ok(Self {
-            connector: machine_connector(builder(None)?, machine)?,
+            connector: machine_connector(builder(Peer::Foreign(None).tls(), None)?, &machine)?,
+            peer: Peer::Foreign(None),
+            excepted: (exceptions.clone(), excepted),
+            building: false,
             offered: None,
         })
     }
 
-    /// A client that trusts the roots `pem` holds, and only them -- not the
-    /// machine's store: for a server only its own authority may certify --
-    /// the project's telemetry receiver, by the project's root (decision
-    /// 0122, item 7) -- and a world a test stands up itself, whose servers
-    /// are certified by an authority of its own and by nothing else.
+    /// A client of atomos's own servers that trusts the roots `pem` holds,
+    /// and only them -- not the machine's store: for a server only atomos's
+    /// own authority may certify -- the project's telemetry receiver, by
+    /// the project's root (decision 0122, item 7), a cluster's members --
+    /// and a world a test stands up itself, whose servers speak as atomos's
+    /// do ([`Server`]). It agrees the highest level alone ([`Peer::Own`]).
     ///
     /// # Errors
     ///
@@ -271,7 +598,7 @@ impl Client {
     /// [`Error::Unmade`] where OpenSSL cannot read it, or would not make the
     /// client.
     pub fn trusting_only(pem: &[u8]) -> Result<Self, Error> {
-        Self::trusting_roots(pem, None)
+        Self::trusting_roots(pem, None, Peer::Own, &Exceptions::none())
     }
 
     /// [`Client::trusting_only`], presenting `certified` to every server
@@ -283,16 +610,55 @@ impl Client {
     ///
     /// As [`Client::trusting_only`].
     pub fn trusting_only_presenting(pem: &[u8], certified: &Certified) -> Result<Self, Error> {
-        Self::trusting_roots(pem, Some(certified))
+        Self::trusting_roots(pem, Some(certified), Peer::Own, &Exceptions::none())
     }
 
-    /// [`Client::trusting_only`], presenting what it is given to present.
-    fn trusting_roots(pem: &[u8], presenting: Option<&Certified>) -> Result<Self, Error> {
-        let store = roots(pem)?;
-        let mut builder = builder(presenting)?;
-        builder.set_verify_cert_store(store).map_err(unmade)?;
+    /// A client of one server that is not atomos's, trusting the authority
+    /// `pem` holds alone and presenting `certified` where it is asked: the
+    /// telemetry receiver outside the project's domain, by the authority
+    /// the project names for it (decision 0122). It asks as every foreign
+    /// server is asked ([`Peer::Foreign`]) -- as its declared exception in
+    /// `exceptions` allows, where the machine's name one for it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Client::trusting_only`].
+    pub fn trusting_authority_presenting(
+        pem: &[u8],
+        certified: &Certified,
+        exceptions: &Exceptions,
+    ) -> Result<Self, Error> {
+        Self::trusting_roots(pem, Some(certified), Peer::Foreign(None), exceptions)
+    }
+
+    /// A client of `peer` trusting the roots `pem` holds alone, presenting
+    /// what it is given to present, and asking a server of the world's that
+    /// `exceptions` names as its declared exception allows: none applies to
+    /// atomos's own servers.
+    fn trusting_roots(
+        pem: &[u8],
+        presenting: Option<&Certified>,
+        peer: Peer,
+        exceptions: &Exceptions,
+    ) -> Result<Self, Error> {
+        let made = |peer: Peer| -> Result<SslConnector, Error> {
+            let mut builder = builder(peer.tls(), presenting)?;
+            builder.set_verify_cert_store(roots(pem)?).map_err(unmade)?;
+            Ok(builder.build())
+        };
+        let exceptions = match peer {
+            Peer::Foreign(_) => exceptions.clone(),
+            Peer::Own | Peer::Visitor(_) => Exceptions::none(),
+        };
+        let mut excepted = BTreeMap::new();
+        for allowance in exceptions.allowances() {
+            excepted.insert(allowance, made(Peer::Foreign(Some(allowance)))?);
+        }
         Ok(Self {
-            connector: builder.build(),
+            connector: made(peer)?,
+            peer,
+            excepted: (exceptions, excepted),
+            building: false,
             offered: None,
         })
     }
@@ -320,29 +686,125 @@ impl Client {
     ///
     /// [`Error::Unmade`] where OpenSSL would not configure the connection,
     /// [`Error::Transport`] where the stream failed inside the handshake,
-    /// [`Error::Unmet`] where the handshake was refused.
+    /// [`Error::Unoffered`] where the server offered nothing the profile
+    /// agrees, [`Error::Unmet`] where the handshake was refused otherwise.
     pub fn connect<S: Read + Write>(&self, host: &str, stream: S) -> Result<Stream<S>, Error> {
-        let mut configured = self.connector.configure().map_err(unmade)?;
+        let (connector, asked) = asked_by(&self.excepted, &self.connector, host);
+        let mut configured = connector.configure().map_err(unmade)?;
         if let Some(list) = &self.offered {
             configured.set_alpn_protos(list).map_err(unmade)?;
         }
         configured
             .connect(host, stream)
             .map(Stream)
-            .map_err(|error| failed(host, error))
+            .map_err(|error| self.building(refused(host, error, self.asking(asked))))
+    }
+
+    /// `error`, said as a build's fetch says it where this client fetches
+    /// for one: the place the machine that builds declares an exception.
+    fn building(&self, error: Error) -> Error {
+        match error {
+            Error::Unoffered {
+                named: Named::Server(host),
+                offered,
+            } if self.building && Exceptions::nameable(&host) => {
+                Error::UnofferedToBuild { host, offered }
+            }
+            other => other,
+        }
+    }
+
+    /// How this client asks a server, asked as `allowed`: as its declared
+    /// exception allows, where it is a client of the world's servers; as
+    /// none changes, where it asks atomos's own.
+    fn asking(&self, allowed: Option<Allowance>) -> Asked {
+        match self.peer {
+            Peer::Foreign(_) => Asked::Excepting(allowed),
+            Peer::Own | Peer::Visitor(_) => Asked::Fixed(BETWEEN_MACHINES),
+        }
     }
 }
 
-/// OpenSSL's client, TLS 1.2 at the least with [`TLS12_SUITES`], the key
-/// agreed in [`GROUPS`], presenting `presenting` where it is given one.
-fn builder(presenting: Option<&Certified>) -> Result<SslConnectorBuilder, Error> {
+/// The connection `host` is asked by, and the allowance it asks as: its
+/// declared exception's among `excepted`, where one names it, else
+/// `strict`, allowing nothing.
+fn asked_by<'a>(
+    (exceptions, excepted): &'a (Exceptions, BTreeMap<Allowance, SslConnector>),
+    strict: &'a SslConnector,
+    host: &str,
+) -> (&'a SslConnector, Option<Allowance>) {
+    exceptions
+        .allowed(host)
+        .and_then(|allowance| Some((excepted.get(&allowance)?, Some(allowance))))
+        .unwrap_or((strict, None))
+}
+
+/// The refusal of `named` for what it `offered`, asked as `asked`: the
+/// exception to write, where one would change it.
+fn offered_refusal(named: Named, offered: Offered, asked: Asked) -> Error {
+    match asked {
+        Asked::Excepting(_) => Error::Unoffered { named, offered },
+        Asked::Fixed(because) => Error::Unexceptable {
+            named,
+            offered,
+            because,
+        },
+    }
+}
+
+/// What `asked` allows already.
+const fn allowed(asked: Asked) -> Option<Allowance> {
+    match asked {
+        Asked::Excepting(allowed) => allowed,
+        Asked::Fixed(_) => None,
+    }
+}
+
+/// Why a client's handshake with `host`, asked as `asked`, came to no
+/// connection: the older offer it was refused for, where the handshake
+/// says one, else as [`failed`] says it.
+fn refused<S>(host: &str, error: atomos_openssl::ssl::Unfinished<S>, asked: Asked) -> Error {
+    use atomos_openssl::ssl::Unfinished;
+    let offered = match &error {
+        Unfinished::Failure(midway) => Offered::read(midway.error(), allowed(asked)),
+        Unfinished::SetupFailure(_) | Unfinished::WouldBlock(_) => None,
+    };
+    match offered {
+        Some(offered) => offered_refusal(Named::Server(host.to_ascii_lowercase()), offered, asked),
+        None => failed(host, error),
+    }
+}
+
+/// Why a server's handshake with a visitor of `site`, served as `served`,
+/// came to no connection: the older offer it refused, where the handshake
+/// says one and the server knows its site, else [`Error::Unaccepted`].
+fn unaccepted<S>(
+    site: Option<&str>,
+    error: atomos_openssl::ssl::Unfinished<S>,
+    served: Asked,
+) -> Error {
+    use atomos_openssl::ssl::Unfinished;
+    let offered = match &error {
+        Unfinished::Failure(midway) => Offered::read(midway.error(), allowed(served)),
+        Unfinished::SetupFailure(_) | Unfinished::WouldBlock(_) => None,
+    };
+    match (site, offered) {
+        (Some(site), Some(offered)) => {
+            offered_refusal(Named::Site(site.to_ascii_lowercase()), offered, served)
+        }
+        _ => Error::Unaccepted { why: unmet(error) },
+    }
+}
+
+/// OpenSSL's client speaking `profile`, presenting `presenting` where it is
+/// given one.
+fn builder(
+    profile: &TlsProfile,
+    presenting: Option<&Certified>,
+) -> Result<SslConnectorBuilder, Error> {
     let made = (|| {
         let mut builder = SslConnector::builder(SslMethod::tls_client())?;
-        builder.set_min_proto_version(Some(OLDEST))?;
-        builder.set_cipher_list(TLS12_SUITES)?;
-        // Said here rather than left to OpenSSL's default, which holds
-        // ffdhe2048 and may change with a release (decision 0066).
-        builder.set_groups_list(GROUPS)?;
+        spoken(&mut builder, profile)?;
         if let Some(certified) = presenting {
             certified.presented(&mut builder)?;
         }
@@ -390,7 +852,7 @@ fn certificates(pem: &[u8]) -> Result<Vec<X509>, Error> {
 /// or its file yields no root.
 fn machine_connector(
     mut builder: SslConnectorBuilder,
-    machine: impl FnOnce() -> Result<trust::Store, trust::Error>,
+    machine: impl Fn() -> Result<trust::Store, trust::Error>,
 ) -> Result<SslConnector, Error> {
     let store = machine()?;
     loaded(&mut builder, &store)?;
@@ -536,6 +998,13 @@ impl<S> Stream<S> {
         self.0.ssl().session_reused()
     }
 
+    /// The group its key was agreed in, by OpenSSL's name
+    /// (`SecP384r1MLKEM1024`): what a check of a server's exchange reads.
+    #[must_use]
+    pub fn group(&self) -> Option<&str> {
+        self.0.ssl().group_name()
+    }
+
     /// The protocol the handshake agreed by ALPN (RFC 7301), where it
     /// agreed one.
     #[must_use]
@@ -619,7 +1088,11 @@ pub(crate) mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Client, Error, Stream, Uninterrupted, trust};
+    use super::{
+        Allowance, BETWEEN_MACHINES, Client, Error, Exceptions, Named, Need, Offered, Peer, Stream,
+        Uninterrupted, trust,
+    };
+    use crate::policy::DeclaredException;
 
     /// How many roots `client` holds whole -- a directory's are looked up
     /// when needed, and are not among them.
@@ -900,13 +1373,30 @@ pub(crate) mod tests {
         Uninterrupted::new(stream, Timeout::Answer.duration())
     }
 
-    /// A client of the roots in `root`, or the machine's store where it is
-    /// given none, asking for `name` at the loopback's `port`: the page
-    /// `openssl s_server -www` answers, which says what the client offered.
+    /// A client of the world's servers, of the roots in `root` or the
+    /// machine's store where it is given none, asking for `name` at the
+    /// loopback's `port`: the page `openssl s_server -www` answers, which
+    /// says what the client offered. `openssl s_server` stands for a server
+    /// that is not atomos's.
     fn answered(root: Option<&Path>, name: &str, port: u16) -> Result<String, String> {
+        answered_excepting(root, name, port, &Exceptions::none())
+    }
+
+    /// [`answered`], by a client that applies `exceptions`.
+    fn answered_excepting(
+        root: Option<&Path>,
+        name: &str,
+        port: u16,
+        exceptions: &Exceptions,
+    ) -> Result<String, String> {
         let client = match root {
-            Some(root) => Client::trusting_only(&std::fs::read(root).expect("the root")),
-            None => Client::machine(),
+            Some(root) => Client::trusting_roots(
+                &std::fs::read(root).expect("the root"),
+                None,
+                Peer::Foreign(None),
+                exceptions,
+            ),
+            None => Client::machine_excepting(exceptions),
         }
         .map_err(|error| atomos_error::said(&error))?;
         let mut stream = client
@@ -922,6 +1412,23 @@ pub(crate) mod tests {
             .read_to_string(&mut page)
             .expect("the page, ended by TLS's closure");
         Ok(page)
+    }
+
+    /// The exceptions of one server, `host`, allowing `allows`.
+    fn excepted(host: &str, allows: Allowance) -> Exceptions {
+        Exceptions::of(&[DeclaredException {
+            named: Named::Server(host.to_owned()),
+            allows,
+        }])
+    }
+
+    /// The refusal of `host` for what it `offered`, as a client says it.
+    fn refusal_of(host: &str, offered: Offered) -> String {
+        Error::Unoffered {
+            named: Named::Server(host.to_owned()),
+            offered,
+        }
+        .to_string()
     }
 
     #[test]
@@ -943,82 +1450,443 @@ pub(crate) mod tests {
         // Another name than the certificate's.
         let why = answered(Some(&root), "elsewhere.test", server.port()).expect_err("refused");
         assert!(why.contains("certificate verify failed"), "{why}");
+        // The machine's store with a declared exception for the server:
+        // what it allows changes nothing of whom the client trusts.
+        let why = answered_excepting(
+            None,
+            "registry.test",
+            server.port(),
+            &excepted("registry.test", Allowance::Tls12),
+        )
+        .expect_err("refused");
+        assert!(
+            why.starts_with("TLS with registry.test: certificate verify failed"),
+            "{why}"
+        );
     }
 
     /// Requirement: the library speaking TLS 1.0 and 1.1 for the TLS
     /// checker alone (decision 0261) never lets a client of atomos speak
-    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1).
-    /// The client is the one configuration whose oldest version is below
-    /// TLS 1.3; the others -- the server (`server.rs`), the mutual
-    /// administration link (`mutual.rs`), the device client (`device.rs`)
-    /// and unbound's `MinProtocol` -- take TLS 1.3 at the least, which their
-    /// own tests hold with TLS 1.2, and an oldest version refuses every
-    /// version older than it. Technique: one server of each old version.
-    /// Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose oldest
-    /// version is newer than the server's ends with `protocol_version`.
+    /// either (the coordinator's ruling on archreview-r30 R30-4, item 1),
+    /// and a client speaks TLS 1.2 only with a server a declared exception
+    /// names for it (Q-412, D-20261227-2253-12): refused otherwise, saying
+    /// so and naming the exception. Technique: one server of each old
+    /// version, with and without the exception, and one for another
+    /// server. Oracle: RFC 8446 appendix D and RFC 8996 -- a client whose
+    /// oldest version is newer than the server's ends with
+    /// `protocol_version`.
     #[test]
-    fn a_server_that_speaks_nothing_newer_than_tls_1_1_is_refused() {
+    fn a_server_that_speaks_nothing_newer_than_tls_1_2_is_refused_but_by_its_exception() {
         let temporary = directory("old");
         let at = temporary.path();
         certificates(at, "registry.test");
-        for version in ["-tls1", "-tls1_1"] {
-            let server = Server::start(at, &[version, "-cipher", "DEFAULT@SECLEVEL=0"]);
-            let why = answered(Some(&at.join("root.crt")), "registry.test", server.port())
-                .expect_err("refused");
-            assert!(
-                why.starts_with("TLS with registry.test") && why.contains("protocol version"),
-                "{version}: {why}"
+        let root = at.join("root.crt");
+        let rsa = rsa_certificate(at, "registry.test");
+        let tls12 = excepted("registry.test", Allowance::Tls12);
+        for (old, excepted_too) in [
+            (&["-tls1", "-cipher", "DEFAULT@SECLEVEL=0"][..], false),
+            (&["-tls1_1", "-cipher", "DEFAULT@SECLEVEL=0"], false),
+            (&["-tls1_2", "-groups", "P-256"], true),
+        ] {
+            let server = Server::start(at, &[&rsa[..], old].concat());
+            let why = answered(Some(&root), "registry.test", server.port()).expect_err("refused");
+            assert_eq!(
+                why,
+                refusal_of("registry.test", Offered::OlderVersion),
+                "{old:?}"
             );
+            // Another server's exception changes nothing for this one.
+            let why = answered_excepting(
+                Some(&root),
+                "registry.test",
+                server.port(),
+                &excepted("other.test", Allowance::Tls12),
+            )
+            .expect_err("refused");
+            assert_eq!(
+                why,
+                refusal_of("registry.test", Offered::OlderVersion),
+                "{old:?}"
+            );
+            // Its own exception lets TLS 1.2 in, and nothing older.
+            let answer = answered_excepting(Some(&root), "registry.test", server.port(), &tls12);
+            assert_eq!(answer.is_ok(), excepted_too, "{old:?}: {answer:?}");
         }
     }
 
+    /// Requirement: a build's fetch refused for what its server offered is
+    /// told where the machine that builds declares the exception -- the
+    /// line of its file of exceptions -- and never the project built's
+    /// file; a server by an address no exception names is told as any
+    /// client tells it (ruling 2 of 2026-12-28 on D-20261227-2253-12).
+    /// Technique: the machine's client for a build, of the roots
+    /// `SSL_CERT_FILE` names, asking a TLS 1.2 server in a test of its own;
+    /// the address alike. Oracle: the ruling's words.
     #[test]
-    fn the_key_is_agreed_in_the_hybrid_where_the_server_has_it_and_classically_where_not() {
+    fn a_build_s_fetch_refused_is_told_the_place_of_the_machine_that_builds() {
+        if let Some(port) = std::env::var_os(AGAIN) {
+            let port = port.to_string_lossy().parse().expect("a port");
+            let client = Client::machine_for(Need::Build).expect("a client");
+            let why = client
+                .connect("registry.test", connected(port))
+                .map(|_| ())
+                .expect_err("refused");
+            assert_eq!(
+                why.to_string(),
+                "TLS with registry.test: it speaks TLS 1.2 or older alone. A build fetches as the \
+                 machine it runs on, which agrees nothing older with it but by a declared \
+                 exception named for it there -- the line `server registry.test tls_1_2` in its \
+                 /etc/atomos/cryptographic-exceptions, which an atomos machine's project declares \
+                 and acknowledges -- never by the project being built (D-20261227-2253-12)"
+            );
+            assert!(!why.to_string().contains("project's file"), "{why}");
+            return;
+        }
+        let temporary = directory("building");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let rsa = rsa_certificate(at, "registry.test");
+        let server = Server::start(at, &[&rsa[..], &["-tls1_2", "-groups", "P-256"]].concat());
+        let port = server.port().to_string();
+        let root = at.join("root.crt");
+        again(
+            "tls::tests::a_build_s_fetch_refused_is_told_the_place_of_the_machine_that_builds",
+            &[
+                (AGAIN, port.as_ref()),
+                (trust::FILE_VARIABLE, root.as_os_str()),
+            ],
+            &[trust::DIRECTORY_VARIABLE],
+        );
+        // An address no exception names is told so, building or not.
+        let building = Client {
+            building: true,
+            ..Client::machine_excepting(&Exceptions::default()).expect("a client")
+        };
+        let unnameable = Error::Unoffered {
+            named: Named::Server("2001:db8::7".to_owned()),
+            offered: Offered::OlderVersion,
+        };
+        assert_eq!(
+            building.building(unnameable).to_string(),
+            refusal_of("2001:db8::7", Offered::OlderVersion)
+        );
+        // A client not building tells the project's file.
+        let named = Error::Unoffered {
+            named: Named::Server("registry.test".to_owned()),
+            offered: Offered::OlderVersion,
+        };
+        let fetching = Client::machine_excepting(&Exceptions::default()).expect("a client");
+        assert_eq!(
+            fetching.building(named).to_string(),
+            refusal_of("registry.test", Offered::OlderVersion)
+        );
+    }
+
+    /// Requirement: a server atomos approves for a need is asked as
+    /// approved by a client fetching for that need, with no exception
+    /// declared, and strictly by any other (the owner's answer of
+    /// 2026-12-29 to he-1). Technique: an `openssl s_server` of X25519
+    /// alone certified for `github.com`, asked for a build and for the
+    /// feeds. Oracle: `s_server -www`'s page, and the refusal's words.
+    #[test]
+    fn a_server_atomos_approves_is_asked_as_approved_for_its_need_alone() {
+        let temporary = directory("approved");
+        let at = temporary.path();
+        certificates(at, "github.com");
+        let server = Server::start(at, &["-groups", "X25519"]);
+        let root = at.join("root.crt");
+        let page = answered_excepting(
+            Some(&root),
+            "github.com",
+            server.port(),
+            &Exceptions::none().approving(Need::Build),
+        )
+        .expect("approved for a build");
+        assert!(page.contains("Shared groups: x25519\n"), "{page}");
+        let refused = answered_excepting(
+            Some(&root),
+            "github.com",
+            server.port(),
+            &Exceptions::none().approving(Need::Feeds),
+        )
+        .expect_err("not approved for the feeds");
+        assert_eq!(refused, refusal_of("github.com", Offered::OlderExchange));
+    }
+
+    /// Requirement: towards a server that is not atomos's, the highest
+    /// level is listed first and the middle level's share sent, and
+    /// nothing else is offered; a server of neither is refused, saying
+    /// what it lacked and the exception that would let it in -- and its
+    /// declared exception lets the classical groups in for it alone, TLS
+    /// 1.2's ECDHE under a 256-bit suite too where it allows TLS 1.2, never
+    /// a key carried under RSA, finite-field DHE, a 128-bit suite or a
+    /// group under 128 bits (D-20261227-1555-8, D-20261227-2253-12).
+    /// Technique: one `openssl s_server` of each group, version and suite,
+    /// each asked without an exception, with another server's and with its
+    /// own. Oracle: `s_server -www`'s page, which says what the client
+    /// offered and what the two shared.
+    #[test]
+    fn a_foreign_server_agrees_a_post_quantum_exchange_or_only_what_its_exception_allows() {
         let temporary = directory("groups");
         let at = temporary.path();
         certificates(at, "registry.test");
         let root = at.join("root.crt");
-        // A server of the hybrid alone answers: the client offered it. Its
-        // page says what the client offered, in the client's order.
-        let hybrid = Server::start(at, &["-groups", "X25519MLKEM768"]);
-        let page = answered(Some(&root), "registry.test", hybrid.port()).expect("answered");
-        assert!(
-            page.contains("Supported groups: X25519MLKEM768:x25519:secp384r1:secp256r1\n"),
-            "{page}"
-        );
-        assert!(page.contains("Shared groups: X25519MLKEM768\n"), "{page}");
-        drop(hybrid);
-        // A server without it: X25519, or the curves of NIST alone, and
-        // TLS 1.2's.
-        for groups in [
-            &["-groups", "X25519"][..],
-            &["-groups", "P-256"],
-            &["-groups", "P-384"],
-            &["-tls1_2", "-groups", "P-256"],
+        // The client's offer, as the server read it: the highest and the
+        // middle level, nothing else.
+        for (groups, shared) in [
+            ("SecP384r1MLKEM1024", "SecP384r1MLKEM1024"),
+            ("X25519MLKEM768", "X25519MLKEM768"),
+            (
+                "SecP384r1MLKEM1024:X25519MLKEM768",
+                "SecP384r1MLKEM1024:X25519MLKEM768",
+            ),
         ] {
-            let server = Server::start(at, groups);
+            let server = Server::start(at, &["-groups", groups]);
+            let page = answered(Some(&root), "registry.test", server.port()).expect("answered");
             assert!(
-                answered(Some(&root), "registry.test", server.port()).is_ok(),
-                "{groups:?}"
+                page.contains("Supported groups: SecP384r1MLKEM1024:X25519MLKEM768\n"),
+                "{page}"
+            );
+            assert!(
+                page.contains(&format!("Shared groups: {shared}\n")),
+                "{page}"
             );
         }
-        // TLS 1.2 without ECDHE -- the key carried under the server's RSA
-        // key, or agreed in a finite field the server chooses -- is not
-        // offered at all; with it, it is.
+        let classical = excepted("registry.test", Allowance::ClassicalKeyAgreement);
+        let tls12 = excepted("registry.test", Allowance::Tls12);
+        let other = excepted("other.test", Allowance::Tls12);
+        // A server without either: refused, but by its own exception.
+        for groups in ["X25519", "P-256", "P-384"] {
+            let server = Server::start(at, &["-groups", groups]);
+            for exceptions in [&Exceptions::none(), &other] {
+                let why =
+                    answered_excepting(Some(&root), "registry.test", server.port(), exceptions)
+                        .expect_err("refused");
+                assert_eq!(
+                    why,
+                    refusal_of("registry.test", Offered::OlderExchange),
+                    "{groups}"
+                );
+            }
+            for exceptions in [&classical, &tls12] {
+                let page =
+                    answered_excepting(Some(&root), "registry.test", server.port(), exceptions)
+                        .expect("answered by its exception");
+                assert!(
+                    page.contains(
+                        "Supported groups: \
+                         SecP384r1MLKEM1024:X25519MLKEM768:x25519:secp384r1:secp256r1\n"
+                    ),
+                    "{page}"
+                );
+            }
+        }
+        // TLS 1.2: only by its exception's tls_1_2, by ECDHE under a 256-bit
+        // AEAD alone.
         let rsa = rsa_certificate(at, "registry.test");
         for (suite, agreed) in [
-            ("AES128-GCM-SHA256", false),
-            ("DHE-RSA-AES128-GCM-SHA256", false),
-            ("ECDHE-RSA-AES128-GCM-SHA256", true),
+            ("AES256-GCM-SHA384", false),
+            ("DHE-RSA-AES256-GCM-SHA384", false),
+            ("ECDHE-RSA-AES128-GCM-SHA256", false),
+            ("ECDHE-RSA-AES256-GCM-SHA384", true),
+            ("ECDHE-RSA-CHACHA20-POLY1305", true),
         ] {
             let server = Server::start(at, &[&rsa[..], &["-tls1_2", "-cipher", suite]].concat());
-            let answer = answered(Some(&root), "registry.test", server.port());
+            for exceptions in [&Exceptions::none(), &classical, &other] {
+                let why =
+                    answered_excepting(Some(&root), "registry.test", server.port(), exceptions)
+                        .expect_err("refused");
+                assert_eq!(
+                    why,
+                    refusal_of("registry.test", Offered::OlderVersion),
+                    "{suite}"
+                );
+            }
+            let answer = answered_excepting(Some(&root), "registry.test", server.port(), &tls12);
             assert_eq!(answer.is_ok(), agreed, "{suite}: {answer:?}");
         }
-        // A group under 128 bits is not offered at all.
-        let weak = Server::start(at, &["-groups", "ffdhe2048"]);
-        let why = answered(Some(&root), "registry.test", weak.port()).expect_err("refused");
-        assert!(why.starts_with("TLS with registry.test"), "{why}");
+        // A suite of 128 bits alone, under TLS 1.3, and a group under 128
+        // bits are refused whatever is excepted. The server says only
+        // `handshake_failure`, as a server of TLS 1.2 alone that does not
+        // read TLS 1.3's offer of versions says it too: asked strictly, it
+        // reads as no post-quantum exchange; asked in the classical groups
+        // already, as TLS 1.2 alone; asked in TLS 1.2 too, as nothing an
+        // exception lets in -- each refusal names the next exception, and
+        // none names one twice.
+        for more in [
+            &["-ciphersuites", "TLS_AES_128_GCM_SHA256"][..],
+            &["-groups", "ffdhe2048"],
+        ] {
+            let server = Server::start(at, more);
+            for (exceptions, said) in [
+                (&Exceptions::none(), Some(Offered::OlderExchange)),
+                (&classical, Some(Offered::OlderVersion)),
+                (&tls12, None),
+            ] {
+                let why =
+                    answered_excepting(Some(&root), "registry.test", server.port(), exceptions)
+                        .expect_err("refused");
+                match said {
+                    Some(offered) => {
+                        assert_eq!(why, refusal_of("registry.test", offered), "{more:?}");
+                    }
+                    None => assert!(
+                        why.starts_with("TLS with registry.test: ")
+                            && why.contains("handshake failure")
+                            && !why.contains("cryptographic_exceptions"),
+                        "{more:?}: {why}"
+                    ),
+                }
+            }
+        }
+    }
+
+    /// Requirement: a handshake over a socket that does not wait -- which
+    /// the waiting client and server are not made for -- ends said unmet on
+    /// either side, never taken for an older offer. Technique: error
+    /// guessing. Oracle: the kind of error.
+    #[test]
+    fn a_handshake_over_a_socket_that_does_not_wait_is_unmet_on_either_side() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let ours =
+            TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
+        let (theirs, _) = listener.accept().expect("accepted");
+        ours.set_nonblocking(true).expect("not waiting");
+        theirs.set_nonblocking(true).expect("not waiting");
+        let served = super::Server::self_certified("site.test").expect("a server");
+        let client = Client::trusting_only(served.certificate().as_bytes()).expect("a client");
+        // The client's hello is sent, and its read of the answer would wait;
+        // its socket is kept open, for the server to wait on it in turn.
+        let unmet = client.connect("site.test", &ours).map(|_| ());
+        assert!(matches!(unmet, Err(Error::Unmet { .. })), "{unmet:?}");
+        // The server answers the hello, and its read of the client's
+        // finish would wait.
+        let unaccepted = served.accept(theirs).map(|_| ());
+        assert!(
+            matches!(unaccepted, Err(Error::Unaccepted { .. })),
+            "{unaccepted:?}"
+        );
+        drop(ours);
+    }
+
+    /// Requirement: a refusal names the server, what it offered, and the
+    /// field to write (D-20261227-2253-12, the brief's item 4).
+    /// Technique: each kind of refusal, said whole. Oracle: the decision's
+    /// words and the project file's form.
+    #[test]
+    fn a_refusal_says_whom_what_it_offered_and_the_exception_to_write() {
+        assert_eq!(
+            refusal_of("dynupdate.no-ip.com", Offered::OlderVersion),
+            "TLS with dynupdate.no-ip.com: it speaks TLS 1.2 or older alone. atomos agrees \
+             nothing older with it but by a declared exception named for it and acknowledged: \
+             `cryptographic_exceptions: [{server: dynupdate.no-ip.com, allows: tls_1_2}]` in the \
+             project's file (D-20261227-2253-12)"
+        );
+        assert_eq!(
+            refusal_of("s3.example.net", Offered::OlderExchange),
+            "TLS with s3.example.net: it agreed none of the key exchanges asked of it -- \
+             SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite. atomos agrees nothing \
+             older with it but by a declared exception named for it and acknowledged: \
+             `cryptographic_exceptions: [{server: s3.example.net, allows: \
+             classical_key_agreement}]` in the project's file (D-20261227-2253-12)"
+        );
+        let site = |offered| {
+            Error::Unoffered {
+                named: Named::Site("time.example.org".to_owned()),
+                offered,
+            }
+            .to_string()
+        };
+        assert_eq!(
+            site(Offered::OlderExchange),
+            "TLS with a visitor of time.example.org: it offered none of the key exchanges served \
+             -- SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite. atomos agrees nothing \
+             older with it but by a declared exception named for it and acknowledged: \
+             `cryptographic_exceptions: [{served: time.example.org, allows: \
+             classical_key_agreement}]` in the project's file (D-20261227-2253-12)"
+        );
+        assert!(
+            site(Offered::OlderVersion).starts_with(
+                "TLS with a visitor of time.example.org: it speaks TLS 1.2 or older alone."
+            ),
+            "{}",
+            site(Offered::OlderVersion)
+        );
+        // A server asked by an address no exception can name -- IPv6's --
+        // is told how one could be declared, and no field it cannot take.
+        let unnameable = refusal_of("2001:db8::7", Offered::OlderExchange);
+        assert!(
+            unnameable.ends_with(
+                "which names a server by its host name or its IPv4 address: this one is not, so \
+                 none can be declared for it (D-20261227-2253-12)"
+            ) && !unnameable.contains("cryptographic_exceptions"),
+            "{unnameable}"
+        );
+        // A site of a certificate for a wildcard alike.
+        assert!(
+            Error::Unoffered {
+                named: Named::Site("*.example.org".to_owned()),
+                offered: Offered::OlderExchange,
+            }
+            .to_string()
+            .contains(
+                "which names a site by the host name its certificate is for: this one is not"
+            )
+        );
+        // A machine of the project: no exception is named, and why.
+        assert_eq!(
+            Error::Unexceptable {
+                named: Named::Server("hub.office.example.org".to_owned()),
+                offered: Offered::OlderExchange,
+                because: BETWEEN_MACHINES,
+            }
+            .to_string(),
+            "TLS with hub.office.example.org: it agreed none of the key exchanges asked of it -- \
+             SecP384r1MLKEM1024 or X25519MLKEM768 under a 256-bit suite. atomos agrees nothing \
+             older with it, and no declared exception changes that here: a machine of the \
+             project is asked in the highest exchange alone (D-20261227-1555-8)"
+        );
+        // An NTS peer of TLS 1.2 alone: no exception lets it in.
+        assert_eq!(
+            Error::Unspoken {
+                named: Named::Site("time.example.org".to_owned()),
+            }
+            .to_string(),
+            "TLS with a visitor of time.example.org: it speaks TLS 1.2 or older alone, and NTS's \
+             key exchange is TLS 1.3's alone (RFC 8915 section 3): no declared exception lets it \
+             in"
+        );
+    }
+
+    /// Requirement: the exceptions a client applies are its servers', each
+    /// by its name whatever its case, a site passed over; and one server's
+    /// leaves every other strict. Technique: specification-based.
+    #[test]
+    fn exceptions_are_read_per_server_and_sites_are_a_server_s_to_apply() {
+        let exceptions = Exceptions::of(&[
+            DeclaredException {
+                named: Named::Server("Registry.Test".to_owned()),
+                allows: Allowance::Tls12,
+            },
+            DeclaredException {
+                named: Named::Site("time.example.org".to_owned()),
+                allows: Allowance::ClassicalKeyAgreement,
+            },
+        ]);
+        assert_eq!(exceptions.allowed("registry.test"), Some(Allowance::Tls12));
+        assert_eq!(exceptions.allowed("REGISTRY.test"), Some(Allowance::Tls12));
+        assert_eq!(exceptions.allowed("time.example.org"), None);
+        assert_eq!(exceptions.allowed("other.test"), None);
+        assert_eq!(Exceptions::none().allowed("registry.test"), None);
+        assert_eq!(
+            exceptions.allowances().into_iter().collect::<Vec<_>>(),
+            [Allowance::Tls12]
+        );
+        assert_eq!(Offered::OlderVersion.allowance(), Allowance::Tls12);
+        assert_eq!(
+            Offered::OlderExchange.allowance(),
+            Allowance::ClassicalKeyAgreement
+        );
     }
 
     #[test]
@@ -1038,8 +1906,8 @@ pub(crate) mod tests {
         certificates(at, "registry.test");
         let client = Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the root"))
             .expect("a client");
-        assert_eq!(format!("{client:?}"), "Client { .. }");
-        let server = Server::start(at, &[]);
+        assert_eq!(format!("{client:?}"), "Client { peer: Own, .. }");
+        let server = Server::start(at, &["-groups", "SecP384r1MLKEM1024"]);
         let mut stream = client
             .connect("registry.test", connected(server.port()))
             .expect("a connection");
@@ -1087,14 +1955,16 @@ pub(crate) mod tests {
         // bundle -- beside it.
         let temporary = directory("only");
         let mut store = rooted(temporary.path());
-        let client = Client::trusting(|| Ok(store.clone())).expect("a client");
+        let client =
+            Client::trusting(|| Ok(store.clone()), &super::Exceptions::none()).expect("a client");
         assert_eq!(held(&client), 1);
         // A directory beside it is looked in, not read.
         store.directories.push(trust::Place {
             path: temporary.path().to_path_buf(),
             named_by: None,
         });
-        let client = Client::trusting(|| Ok(store)).expect("a client");
+        let client =
+            Client::trusting(|| Ok(store.clone()), &super::Exceptions::none()).expect("a client");
         assert_eq!(held(&client), 1);
     }
 
@@ -1111,7 +1981,7 @@ pub(crate) mod tests {
                 }),
                 directories: Vec::new(),
             };
-            Client::trusting(|| Ok(store))
+            Client::trusting(|| Ok(store.clone()), &super::Exceptions::none())
                 .map(|_| ())
                 .expect_err("refused")
                 .to_string()
@@ -1152,11 +2022,14 @@ pub(crate) mod tests {
 
     #[test]
     fn a_machine_with_no_store_is_refused_rather_than_trusted_with_nothing() {
-        let error = Client::trusting(|| {
-            Err(trust::Error::Nowhere {
-                read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
-            })
-        })
+        let error = Client::trusting(
+            || {
+                Err(trust::Error::Nowhere {
+                    read: "neither SSL_CERT_FILE nor SSL_CERT_DIR is set, ",
+                })
+            },
+            &super::Exceptions::none(),
+        )
         .map(|_| ())
         .expect_err("refused");
         assert!(
@@ -1457,5 +2330,340 @@ pub(crate) mod tests {
         let mut sent = Vec::new();
         accepted.read_to_end(&mut sent).expect("its end");
         assert_eq!(sent, Vec::<u8>::new());
+    }
+
+    mod matrix {
+        //! Every listener of atomos's against every client of atomos's, in one
+        //! matrix: what each pair agrees, whether the server asked the client
+        //! again, or why it is refused (D-20261227-1555-8; the review of
+        //! 2026-12-28, finding 5). Each producer's own tests hold it to its profile
+        //! and to OpenSSL's own peers; these hold the profiles to each other, so
+        //! that a change in how two of them meet -- an exchange no longer agreed, a
+        //! server that asks again (RFC 8446 section 4.1.4), a refusal of a pair
+        //! that agreed -- is red here.
+        //!
+        //! Not here: [`Client::machine`] and [`Client::machine_for`] trust
+        //! the machine's store alone, which no test's server is in; they are
+        //! [`Client::trusting_authority_presenting`]'s profile, which is.
+
+        use std::io::{Read, Write};
+        use std::net::{TcpListener, TcpStream};
+        use std::sync::Arc;
+        use std::sync::atomic::{AtomicUsize, Ordering};
+
+        use atomos_testkit::timeout::Timeout;
+
+        use crate::policy::{Allowance, DeclaredException, HIGHEST, MIDDLE, Named};
+        use crate::tls::mutual::tests::{credential, receiver};
+        use crate::tls::nonblocking::{Acceptor, Session};
+        use crate::tls::{
+            Certified, Client, Dates, Device, Exceptions, Fingerprint, Identity, NtsClient,
+            NtsServer, Pinned, Receiver, Server, Stream, Uninterrupted,
+        };
+
+        /// A client's connection, counting the handshake records it writes in the
+        /// clear: its `ClientHello`, and a second one where the server asked it
+        /// again for another share (RFC 8446 section 4.1.4); everything after is
+        /// encrypted, and counts nothing.
+        struct Watched {
+            stream: Uninterrupted<TcpStream>,
+            hellos: Arc<AtomicUsize>,
+        }
+
+        impl Read for Watched {
+            fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+                self.stream.read(buffer)
+            }
+        }
+
+        impl Write for Watched {
+            fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+                // OpenSSL hands each flight's records whole: each a type, a
+                // version and a length (RFC 8446 section 5.1).
+                let mut rest = bytes;
+                while let Some((head, after)) = rest.split_first_chunk::<5>() {
+                    let [kind, _, _, high, low] = *head;
+                    if kind == 22 {
+                        self.hellos.fetch_add(1, Ordering::SeqCst);
+                    }
+                    let length = usize::from(u16::from_be_bytes([high, low]));
+                    rest = after.get(length..).unwrap_or_default();
+                }
+                self.stream.write_all(bytes)?;
+                Ok(bytes.len())
+            }
+
+            fn flush(&mut self) -> std::io::Result<()> {
+                self.stream.flush()
+            }
+        }
+
+        /// What one pair did: the group the client agreed or why it failed, the
+        /// group the server agreed or why it refused, and the `ClientHello`s the
+        /// client sent.
+        #[derive(Debug)]
+        struct Met {
+            asked: Result<String, String>,
+            served: Result<String, String>,
+            hellos: usize,
+        }
+
+        impl Met {
+            /// That both ends agreed `group`, the client's first offer taken.
+            fn agreed_at_once(&self, group: &str, pair: &str) {
+                assert_eq!(self.asked.as_deref(), Ok(group), "{pair}: {self:?}");
+                assert_eq!(self.served.as_deref(), Ok(group), "{pair}: {self:?}");
+                assert_eq!(self.hellos, 1, "{pair}: asked again");
+            }
+        }
+
+        /// A server's side of one connection, the group it agreed or why not.
+        type Accept = Box<dyn FnOnce(Uninterrupted<TcpStream>) -> Result<String, String> + Send>;
+
+        /// A server on a port of the loopback's, bound to port 0 and held (section
+        /// 5d rule 37), taking one connection by `accept`, and the client of it
+        /// `ask` makes over a watched connection to it: what each did.
+        fn met(accept: Accept, ask: impl FnOnce(Watched) -> Result<String, String>) -> Met {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).expect("a port of the loopback");
+            let port = listener.local_addr().expect("its address").port();
+            let serving = std::thread::spawn(move || {
+                let (accepted, _) = listener.accept().expect("a connection");
+                accept(Uninterrupted::new(accepted, Timeout::Answer.duration()))
+            });
+            let hellos = Arc::new(AtomicUsize::new(0));
+            let asked = ask(Watched {
+                stream: super::connected(port),
+                hellos: Arc::clone(&hellos),
+            });
+            Met {
+                asked,
+                served: serving.join().expect("the server"),
+                hellos: hellos.load(Ordering::SeqCst),
+            }
+        }
+
+        /// The group a session agreed, its connection closed: the client's side
+        /// reads first, so that the server's close is what it reads.
+        fn agreed<S: Read + Write>(mut stream: Stream<S>, client: bool) -> String {
+            let group = stream.0.ssl().group_name().unwrap_or_default().to_owned();
+            if client {
+                let _ = stream.read(&mut [0; 1]);
+            }
+            stream.close();
+            group
+        }
+
+        /// The group a session that does not wait agreed, its handshake made in
+        /// one step over a socket that does wait.
+        fn stepped<S: Read + Write>(mut session: Session<S>) -> Result<String, String> {
+            let step = session
+                .handshake()
+                .map_err(|error| atomos_error::said(&error))?;
+            assert!(step.is_done(), "a socket that waits ends it in one step");
+            Ok(session.group().unwrap_or_default().to_owned())
+        }
+
+        /// An error, said whole.
+        fn said(error: &crate::tls::Error) -> String {
+            atomos_error::said(error)
+        }
+
+        /// A certificate and its key for `name`, as a client of a world's server
+        /// presents one where it is asked.
+        fn certified(name: &str) -> Certified {
+            let (certificate, key) = NtsServer::self_certified(name).expect("a certificate");
+            let key = atomos_secret::Bytes::from(key.expose_secret().as_bytes().to_vec());
+            Certified::read(certificate.as_bytes(), &key).expect("read")
+        }
+
+        /// [`Server`] for `matrix.test`, serving one connection: its certificate,
+        /// its key's fingerprint, and its side of the connection.
+        fn server_once() -> (String, Fingerprint, Accept) {
+            let server = Server::self_certified("matrix.test").expect("a server");
+            let certificate = server.certificate().to_owned();
+            let fingerprint = server.fingerprint();
+            let accept: Accept = Box::new(move |stream| {
+                server
+                    .accept(stream)
+                    .map(|stream| agreed(stream, false))
+                    .map_err(|error| said(&error))
+            });
+            (certificate, fingerprint, accept)
+        }
+
+        /// Requirement: a machine's own clients -- blocking or not -- agree the
+        /// highest level with a server of atomos's; its clients of the world's
+        /// servers and of devices agree the middle level that such a server serves
+        /// the world with, their one share; none is asked again. Technique: each
+        /// client of atomos's against [`Server`]. Oracle: the group OpenSSL says
+        /// both sessions agreed, and the `ClientHello`s the client sent.
+        #[test]
+        fn every_client_meets_a_server_of_atomos_s_at_its_own_level_at_once() {
+            let (certificate, _, accept) = server_once();
+            met(accept, |stream| {
+                Client::trusting_only(certificate.as_bytes())
+                    .and_then(|client| client.connect("matrix.test", stream))
+                    .map(|stream| agreed(stream, true))
+                    .map_err(|error| said(&error))
+            })
+            .agreed_at_once(HIGHEST, "a machine's own client");
+            let (certificate, _, accept) = server_once();
+            met(accept, |stream| {
+                Client::trusting_authority_presenting(
+                    certificate.as_bytes(),
+                    &certified("client.test"),
+                    &Exceptions::none(),
+                )
+                .and_then(|client| client.connect("matrix.test", stream))
+                .map(|stream| agreed(stream, true))
+                .map_err(|error| said(&error))
+            })
+            .agreed_at_once(MIDDLE, "a client of the world's servers");
+            let (_, fingerprint, accept) = server_once();
+            met(accept, |stream| {
+                Device::excepting(&Exceptions::none())
+                    .and_then(|device| device.connect("matrix.test", stream, Some(fingerprint)))
+                    .map(|stream| agreed(stream, true))
+                    .map_err(|error| said(&error))
+            })
+            .agreed_at_once(MIDDLE, "a device's client");
+            let (certificate, _, accept) = server_once();
+            met(accept, |stream| {
+                let client = Client::trusting_only(certificate.as_bytes()).expect("a client");
+                let session = client
+                    .session("matrix.test", stream, &[])
+                    .map_err(|error| atomos_error::said(&error))?;
+                stepped(session)
+            })
+            .agreed_at_once(HIGHEST, "a session that does not wait");
+        }
+
+        /// Requirement: a server that does not wait meets a machine's own client,
+        /// blocking or not, at the highest level; the NTS client asking a clock of
+        /// the project's agrees the highest level, and asking a clock of the
+        /// world's the middle one, with atomos's own NTS server -- one that serves
+        /// a site by its declared exception alike, the client having a hybrid; none
+        /// is asked again. Technique: the remaining servers against the clients
+        /// that ask them. Oracle: the group OpenSSL says each session agreed, and
+        /// the `ClientHello`s the client sent.
+        #[test]
+        fn the_server_that_does_not_wait_and_the_clock_meet_their_clients_at_once() {
+            for blocking in [true, false] {
+                let acceptor = Acceptor::self_certified("matrix.test", &[]).expect("a server");
+                let certificate = acceptor.certificate().to_owned();
+                let accept: Accept = Box::new(move |stream| {
+                    let session = acceptor
+                        .session(stream)
+                        .map_err(|error| atomos_error::said(&error))?;
+                    stepped(session)
+                });
+                met(accept, |stream| {
+                    let client = Client::trusting_only(certificate.as_bytes()).expect("a client");
+                    if blocking {
+                        return client
+                            .connect("matrix.test", stream)
+                            .map(|stream| agreed(stream, true))
+                            .map_err(|error| said(&error));
+                    }
+                    let session = client
+                        .session("matrix.test", stream, &[])
+                        .map_err(|error| atomos_error::said(&error))?;
+                    stepped(session)
+                })
+                .agreed_at_once(HIGHEST, &format!("blocking {blocking}"));
+            }
+            let dates = Dates {
+                epoch: 0,
+                unsynchronised: false,
+            };
+            let site = Exceptions::of(&[DeclaredException {
+                named: Named::Site("matrix.test".to_owned()),
+                allows: Allowance::ClassicalKeyAgreement,
+            }]);
+            for (own, exceptions, group) in [
+                (true, Exceptions::none(), HIGHEST),
+                (false, Exceptions::none(), MIDDLE),
+                (false, site, MIDDLE),
+            ] {
+                let (certificate, key) =
+                    NtsServer::self_certified("matrix.test").expect("credentials");
+                let clock = NtsServer::presenting_excepting(
+                    certificate.as_bytes(),
+                    key.expose_secret().as_bytes(),
+                    &exceptions,
+                )
+                .expect("a server");
+                let accept: Accept = Box::new(move |stream| {
+                    clock
+                        .accept(stream)
+                        .map(|stream| agreed(stream, false))
+                        .map_err(|error| said(&error))
+                });
+                met(accept, |stream| {
+                    let client =
+                        NtsClient::trusting_only(certificate.as_bytes()).expect("a client");
+                    let made = if own {
+                        client.connect_own("matrix.test", stream, dates)
+                    } else {
+                        client.connect("matrix.test", stream, dates)
+                    };
+                    made.map(|(stream, _)| agreed(stream, true))
+                        .map_err(|error| said(&error))
+                })
+                .agreed_at_once(group, &format!("own {own}, {exceptions:?}"));
+            }
+        }
+
+        /// Requirement: a machine's receiver of pushed versions, which speaks the
+        /// highest level alone, agrees it at once with the administrator's client;
+        /// it takes no client of the world's servers -- but by whom it trusts,
+        /// never by its exchange: that client is asked again for the highest
+        /// level, agrees it, and then finds the receiver's certificate untrusted.
+        /// Technique: the administrator's client, and the client of the world's
+        /// servers trusting another certificate, against [`Receiver`]. Oracle: the
+        /// group agreed and the `ClientHello`s sent; the second client's refusal is
+        /// its check of the certificate, which TLS 1.3 makes only once a key is
+        /// agreed (RFC 8446 section 4.4.2).
+        #[test]
+        fn a_receiver_meets_its_client_at_once_and_refuses_a_world_s_client_by_trust_alone() {
+            let (receiving, _, _) = receiver();
+            let pin = receiving.pin().clone();
+            let accept: Accept = Box::new(move |stream| {
+                receiving
+                    .accept(stream)
+                    .map(|(stream, _)| agreed(stream, false))
+                    .map_err(|error| said(&error))
+            });
+            met(accept, |stream| {
+                Pinned::new(&pin, &credential(1, "update:gw"))
+                    .and_then(|client| client.connect("gw", stream))
+                    .map(|stream| agreed(stream, true))
+                    .map_err(|error| said(&error))
+            })
+            .agreed_at_once(HIGHEST, "the administrator's client");
+            let (key, _) = Identity::generated().expect("a key");
+            let receiving = Receiver::new("gw", &key, Vec::new(), Vec::new()).expect("a receiver");
+            let (other, _) = NtsServer::self_certified("gw").expect("another certificate");
+            let accept: Accept = Box::new(move |stream| {
+                receiving
+                    .accept(stream)
+                    .map(|(stream, _)| agreed(stream, false))
+                    .map_err(|error| said(&error))
+            });
+            let world = met(accept, |stream| {
+                Client::trusting_authority_presenting(
+                    other.as_bytes(),
+                    &certified("client.test"),
+                    &Exceptions::none(),
+                )
+                .and_then(|client| client.connect("gw", stream))
+                .map(|stream| agreed(stream, true))
+                .map_err(|error| said(&error))
+            });
+            let why = world.asked.as_ref().expect_err("refused");
+            assert!(why.contains("certificate verify failed"), "{why}");
+            assert!(world.served.is_err(), "{world:?}");
+            assert_eq!(world.hellos, 2, "asked again for the highest level");
+        }
     }
 }

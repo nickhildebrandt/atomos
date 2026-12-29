@@ -58,6 +58,19 @@ as, and the build refused, naming it, where it is not:
   written with the roots' links alone;
 - every root's file is one certificate.
 
+**The project's declared cryptographic exceptions** are this module's to
+write as well, where the project declares any: each server or site the
+project's `cryptographic_exceptions` names, with what it allows below
+atomos's cryptography, acknowledged
+([`older-cryptography-excepted`](../warnings/older-cryptography-excepted.md)),
+goes into `/etc/atomos/cryptographic-exceptions`, written by
+`atomos_cryptography::tls::Exceptions` alone. Every client of the machine's
+(`tls::Client::machine`; the time client asks at its category's minimum
+and reads none) and `atomos-time serve` read it; no program keeps a list of its own ([decision
+0066](../decisions/0066-post-quantum-key-exchange.md) as amended on
+2026-12-28). Which server is asked how is what the machine trusts, as its
+authorities are. Where the project declares none, no file is written.
+
 ## Parameters
 
 None ([§11b](../../CONTRIBUTING.md#11b-the-surface-is-curated-not-configurable)):

@@ -26,6 +26,21 @@
 
 use std::time::Duration;
 
+/// What atomos itself fetches by a policy, where its servers are atomos's
+/// need rather than a person's choice: the need the registry of servers
+/// atomos approves is kept by (`atomos_cryptography::approved::Need`),
+/// named here by this driver's own word, since it links no OpenSSL
+/// (decision 0405) -- atomos-https, which makes the TLS, takes each to
+/// that registry's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Need {
+    /// A build's fetches: the sources its recipes pin, the images and
+    /// downloads it names.
+    Build,
+    /// The threat feeds of atomos-feeds' catalogue.
+    Feeds,
+}
+
 /// How a program asks over HTTPS: see the [module](self).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Policy {
@@ -39,6 +54,7 @@ pub struct Policy {
     family: Family,
     idle: Idle,
     lookups: Lookups,
+    need: Option<Need>,
 }
 
 /// The times the steps of a request are given, each where a program gives
@@ -155,6 +171,7 @@ impl Policy {
             family: Family::Any,
             idle: Idle::Kept,
             lookups: Lookups::Each,
+            need: None,
         }
     }
 
@@ -188,6 +205,11 @@ impl Policy {
         self
     }
 
+    const fn needed_for(mut self, need: Need) -> Self {
+        self.need = Some(need);
+        self
+    }
+
     /// This policy over plain HTTP too, for `why`: what makes it safe where
     /// it is asked -- a test's server on the loopback, a mirror whose files
     /// are held to their digests.
@@ -203,6 +225,19 @@ impl Policy {
     pub const fn within(mut self, deadline: Duration) -> Self {
         self.deadline = deadline;
         self
+    }
+
+    /// What atomos itself fetches by it, where its servers are atomos's
+    /// need rather than a person's choice: its client asks each server
+    /// atomos approves for that need as approved, no exception declared
+    /// (atomos-https's TLS, by `atomos_cryptography::tls::Client::machine_for`)
+    /// -- and, for a
+    /// build's fetches, tells a server refused for what it offered where
+    /// the machine that builds declares an exception, never the project
+    /// built.
+    #[must_use]
+    pub const fn need(&self) -> Option<Need> {
+        self.need
     }
 
     /// The program whose policy it is.
@@ -327,7 +362,8 @@ pub const FEEDS: Policy = Policy::new(
      the configuration names them, and the threat protection derives each host and never \
      refuses it (atomos_config::threats::fetched)",
 ))
-.over_ipv4();
+.over_ipv4()
+.needed_for(Need::Feeds);
 
 /// `atomos-forecasts`: MET Norway's forecasts (decision 0206), IPv4 alone,
 /// no redirect, no connection kept, each fetch within ten seconds.
@@ -446,7 +482,8 @@ pub const REGISTRY: Policy = Policy::new(
 .steps(REGISTRY_STEPS)
 .following(FOLLOWED)
 .reaching(Reach::Any(BUILD_HOSTS))
-.remembering(BUILD_LOOKUPS);
+.remembering(BUILD_LOOKUPS)
+.needed_for(Need::Build);
 
 /// `atomos-oci`'s archive fetcher: Debian's archive, the downloads a
 /// recipe pins, and the files an application's lock pins at its registry
@@ -462,7 +499,8 @@ pub const ARCHIVE: Policy = Policy::new(
 .steps(REGISTRY_STEPS)
 .following(5)
 .reaching(Reach::Any(BUILD_HOSTS))
-.remembering(BUILD_LOOKUPS);
+.remembering(BUILD_LOOKUPS)
+.needed_for(Need::Build);
 
 /// [`ARCHIVE`] at a mirror the project names over plain HTTP, redirects to
 /// plain HTTP followed too.
@@ -605,7 +643,7 @@ mod tests {
 
     use atomos_testkit::timeout::Timeout;
 
-    use super::{ALL, Family, Idle, Lookups, Policy, Reach, Scheme, Steps};
+    use super::{ALL, Family, Idle, Lookups, Need, Policy, Reach, Scheme, Steps};
 
     /// The register states what each policy holds its program to, and
     /// what it states is whole: a deadline that is no zero, each step's
@@ -682,7 +720,7 @@ mod tests {
     /// A policy is what its statements build: each states one thing and
     /// leaves the rest as a new policy has it -- over HTTPS, following no
     /// redirect, reaching the hosts handed alone, over any address, its
-    /// connections kept and each host looked up. Built here at run time, as
+    /// connections kept, each host looked up, and no build's. Built here at run time, as
     /// the register builds its constants at compile time. Technique: one
     /// policy of no statement, one of every statement. Oracle: the module's
     /// statements of a new policy, read back by its accessors.
@@ -699,6 +737,7 @@ mod tests {
             (Scheme::Https, 0, Reach::Named(&[]), Family::Any)
         );
         assert_eq!((new.idle(), new.lookups()), (Idle::Kept, Lookups::Each));
+        assert_eq!(new.need(), None);
         let steps = Steps {
             connect: Some(deadline),
             ..Steps::NONE
@@ -709,7 +748,9 @@ mod tests {
             .reaching(Reach::Named(&["host.test"]))
             .over_ipv4()
             .closing("no connection kept, for a reason of the test's")
-            .remembering("each host looked up once, for a reason of the test's");
+            .remembering("each host looked up once, for a reason of the test's")
+            .needed_for(Need::Feeds);
+        assert_eq!(stated.need(), Some(Need::Feeds));
         assert_eq!(
             (stated.step_times(), stated.redirects(), stated.reach()),
             (steps, 3, Reach::Named(&["host.test"]))

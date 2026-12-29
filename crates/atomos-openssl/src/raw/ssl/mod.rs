@@ -31,7 +31,7 @@ use std::sync::{Arc, OnceLock};
 use bitflags::bitflags;
 use libc::{c_char, c_int, c_long, c_uint, c_void};
 
-use self::callbacks::{Selection, Selector, Verifier, VerifyCallback};
+use self::callbacks::{CallbackPanic, Greeter, Selector, Verifier, VerifyCallback};
 use crate::error::ErrorStack;
 use crate::ex_data::Index;
 use crate::pkey::{HasPrivate, PKeyRef};
@@ -47,7 +47,7 @@ use crate::{cvt, cvt_n, cvt_p, init};
 pub use self::connector::{
     ConnectConfiguration, SslAcceptor, SslAcceptorBuilder, SslConnector, SslConnectorBuilder,
 };
-pub use self::error::{Error, Unfinished};
+pub use self::error::{Error, Unfinished, Unshared};
 
 mod bio;
 mod callbacks;
@@ -260,9 +260,27 @@ pub fn select_next_proto<'a>(server: &[u8], client: &'a [u8]) -> Option<&'a [u8]
 static ALPN_SELECTOR: OnceLock<Index<SslContext, Selector>> = OnceLock::new();
 
 /// The index of the slot a session keeps the panic of its context's choice
-/// of a protocol in, until its handshake resumes it, made once for the
-/// program.
-static ALPN_PANIC: OnceLock<Index<Ssl, Selection>> = OnceLock::new();
+/// of a protocol or reading of a client's hello in, until its handshake
+/// resumes it, made once for the program.
+static CALLBACK_PANIC: OnceLock<Index<Ssl, CallbackPanic>> = OnceLock::new();
+
+/// The index of the slot a context keeps its reading of a client's hello
+/// in, made once for the program.
+static HELLO_GREETER: OnceLock<Index<SslContext, Greeter>> = OnceLock::new();
+
+/// The index of the slot a context keeps its reading of a client's hello
+/// in.
+///
+/// # Errors
+///
+/// OpenSSL's, where it cannot make the index (out of memory).
+fn hello_greeter_index() -> Result<Index<SslContext, Greeter>, ErrorStack> {
+    if let Some(index) = HELLO_GREETER.get() {
+        return Ok(*index);
+    }
+    let made = new_index::<SslContext, Greeter>(ffi::CRYPTO_EX_INDEX_SSL_CTX)?;
+    Ok(*HELLO_GREETER.get_or_init(|| made))
+}
 
 /// The index of the slot a context keeps its choice of a protocol in.
 ///
@@ -277,17 +295,17 @@ fn alpn_selector_index() -> Result<Index<SslContext, Selector>, ErrorStack> {
     Ok(*ALPN_SELECTOR.get_or_init(|| made))
 }
 
-/// The index of the slot a session keeps its choice's panic in.
+/// The index of the slot a session keeps a context's callback's panic in.
 ///
 /// # Errors
 ///
 /// OpenSSL's, where it cannot make the index (out of memory).
-fn alpn_panic_index() -> Result<Index<Ssl, Selection>, ErrorStack> {
-    if let Some(index) = ALPN_PANIC.get() {
+fn callback_panic_index() -> Result<Index<Ssl, CallbackPanic>, ErrorStack> {
+    if let Some(index) = CALLBACK_PANIC.get() {
         return Ok(*index);
     }
-    let made = new_ex_index::<Selection>()?;
-    Ok(*ALPN_PANIC.get_or_init(|| made))
+    let made = new_ex_index::<CallbackPanic>()?;
+    Ok(*CALLBACK_PANIC.get_or_init(|| made))
 }
 
 /// A new slot of every session's extra data, for a `T`, whose value OpenSSL
@@ -731,6 +749,37 @@ impl SslContextBuilder {
         }
     }
 
+    /// What a server does with a client's hello before it reads the hello's
+    /// version, groups and shares (`SSL_CTX_set_client_hello_cb`): `greet`
+    /// is handed the session, whose [`SslRef::client_hello_server_name`]
+    /// is the host name the client asked for, and sets what the session
+    /// agrees with that client -- [`SslRef::set_groups_list`] -- or answers
+    /// why the handshake ends, with the alert `internal_error`.
+    ///
+    /// A panic of `greet` ends the handshake so too, and is resumed once
+    /// the handshake has returned. Should OpenSSL fail to keep `greet` (out
+    /// of memory), every hello is refused so.
+    pub fn set_client_hello_callback<F>(&mut self, greet: F)
+    where
+        F: Fn(&mut SslRef) -> Result<(), ErrorStack> + 'static + Sync + Send,
+    {
+        let argument = hello_greeter_index()
+            .and_then(|index| self.set_ex_data(index, Greeter::new(greet)))
+            .map_or(ptr::null_mut(), |greeter| ptr::from_ref(greeter).cast_mut());
+        // SAFETY: OS-3, OS-8: the context is live and ours; the callback is
+        // the `extern "C"` function of the type ssl.h declares, and its
+        // argument the greeter the context's extra data keeps as long as
+        // the context lives -- replaced only here, with the argument -- or
+        // null, which the callback refuses.
+        unsafe {
+            ffi::SSL_CTX_set_client_hello_cb(
+                self.as_ptr(),
+                Some(callbacks::client_hello),
+                argument.cast::<c_void>(),
+            );
+        }
+    }
+
     /// Puts `data` in the slot `index` of the context's extra data, which
     /// keeps it until it is replaced or the context is freed: the value as
     /// kept, borrowed with the builder.
@@ -876,6 +925,17 @@ impl Ssl {
         Ok(unsafe { Ssl::from_ptr(ssl) })
     }
 
+    /// A new slot of every session's extra data, for a `T`, whose value
+    /// OpenSSL frees with its session ([`SslRef::set_ex_data`]): what a
+    /// callback notes of a handshake for its caller to read after it.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where it cannot make the index (out of memory).
+    pub fn new_ex_index<T: Send + Sync + 'static>() -> Result<Index<Ssl, T>, ErrorStack> {
+        new_ex_index()
+    }
+
     /// The session as a client over `stream`, its handshake made.
     ///
     /// # Errors
@@ -914,8 +974,9 @@ impl fmt::Debug for SslRef {
 }
 
 impl SslRef {
-    /// The panic the session's verification or its choice of a protocol
-    /// raised during the call into OpenSSL that has just returned, taken:
+    /// The panic the session's verification, its choice of a protocol or
+    /// its reading of a client's hello raised during the call into OpenSSL
+    /// that has just returned, taken:
     /// for a caller that drives the handshake itself (`quic::QuicTls`) to
     /// resume, as a stream's handshake does.
     pub(crate) fn take_callback_panic(&self) -> Option<Box<dyn std::any::Any + Send>> {
@@ -949,6 +1010,51 @@ impl SslRef {
         // the `extern "C"` function of the type ssl.h declares, and the
         // closure it calls is kept in the session's extra data.
         unsafe { ffi::SSL_set_verify(self.as_ptr(), mode.bits(), Some(callbacks::verify)) };
+    }
+
+    /// The host name a client's hello asks for, by its `server_name`
+    /// extension (RFC 6066 section 3), read while the server reads the hello
+    /// ([`SslContextBuilder::set_client_hello_callback`],
+    /// `SSL_client_hello_get0_ext`): none at any other time, where the hello
+    /// names none, and where its list is malformed or the name is not ASCII.
+    #[must_use]
+    pub fn client_hello_server_name(&self) -> Option<&str> {
+        let mut extension = ptr::null();
+        let mut length = 0;
+        // SAFETY: OS-3, OS-6: the session is live; the two places are ours
+        // for OpenSSL to write; outside a client hello callback it writes
+        // neither and answers 0.
+        let found = unsafe {
+            ffi::SSL_client_hello_get0_ext(
+                self.as_ptr(),
+                ffi::TLSEXT_TYPE_server_name.unsigned_abs(),
+                &raw mut extension,
+                &raw mut length,
+            )
+        };
+        if found != 1 || extension.is_null() {
+            return None;
+        }
+        // SAFETY: OS-4, OS-6: not null, the extension's body of that length,
+        // which the session holds until it has read the hello -- borrowed
+        // with the session, which the callback holds for its call.
+        let extension = unsafe { util::from_raw_parts(extension, length) };
+        callbacks::server_name(extension)
+    }
+
+    /// The groups of a key exchange the session agrees, their names joined
+    /// by `:` in the order of preference (`SSL_set1_groups_list`): a
+    /// server's, set as it reads a client's hello, for that client alone.
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's, where a name is no group it has; and where the list holds
+    /// a NUL.
+    pub fn set_groups_list(&mut self, groups: &str) -> Result<(), ErrorStack> {
+        let list = c_string(groups)?;
+        // SAFETY: OS-3, OS-7: the session is live, the list a C string
+        // through the call, which OpenSSL copies.
+        cvt(unsafe { ffi::SSL_set1_groups_list(self.as_ptr(), list.as_ptr()) }).map(drop)
     }
 
     /// The cipher of the session, once it has one
@@ -1155,7 +1261,8 @@ impl SslRef {
 
     /// The value of the slot `index` of the session's extra data, if one
     /// was put there.
-    pub(crate) fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
+    #[must_use]
+    pub fn ex_data<T>(&self, index: Index<Ssl, T>) -> Option<&T> {
         // SAFETY: OS-3: the session is live; the slot is null or the
         // `Box<T>` `set_ex_data` put there for this index's `T`, borrowed
         // with the session.
@@ -1173,11 +1280,7 @@ impl SslRef {
     ///
     /// OpenSSL's, where it cannot keep the value (out of memory, or an
     /// index no slot has); the value is then dropped.
-    pub(crate) fn set_ex_data<T>(
-        &mut self,
-        index: Index<Ssl, T>,
-        data: T,
-    ) -> Result<(), ErrorStack> {
+    pub fn set_ex_data<T>(&mut self, index: Index<Ssl, T>, data: T) -> Result<(), ErrorStack> {
         // SAFETY: OS-3: the session is live and borrowed mutably; the slot is
         // null or the `Box<T>` of this index's `T`, which is replaced in place.
         let existing = unsafe {

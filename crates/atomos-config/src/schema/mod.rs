@@ -15,6 +15,7 @@ pub mod bonds;
 pub mod brake;
 pub mod buckets;
 pub mod cache;
+pub mod cryptography;
 pub mod database_clusters;
 mod delivery;
 pub mod desktop;
@@ -308,6 +309,12 @@ pub struct Config {
     /// Where the project's telemetry is received (roadmap M7.5): its
     /// `telemetry`, taken from the project as the machine is assembled.
     pub telemetry: Option<Spanned<telemetry::Telemetry>>,
+
+    /// The project's `cryptographic_exceptions` -- each server or site
+    /// named for what it allows below atomos's cryptography, acknowledged
+    /// -- taken from the project as the machine is assembled: every machine
+    /// of it applies them all (decision 0066 as amended).
+    pub cryptographic_exceptions: Vec<cryptography::CryptographicException>,
 
     /// The project's `allowances` -- the names the threat feeds never block
     /// -- taken from the project as the machine is assembled (decision

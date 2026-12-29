@@ -81,7 +81,7 @@ row of each.
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
+| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most (Q-412) |
 | `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit, emergency contact or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `bonds` | list | none |
@@ -96,7 +96,7 @@ row of each.
 | `dns` | feature | none: the machine resolves what it does not serve itself, from the root; refused on a machine that serves a network and has a way out, which needs resolvers to forward to |
 | `dns.dnssec` | standard | true, the standard: every answer checked against the root's keys; written only as `false`, which passes answers on unchecked (`dns-without-dnssec`); `true` written states nothing, and is turned away |
 | `dns.feeds_key` | removed | none: refused wherever it is written: a keyed feed's key is its entry's `key` in the project's `threats` (Q-518, decision 0100) |
-| `dns.tls_name` | fact | derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, DNS4EU's, Google's -- and all prove one name; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`) |
+| `dns.tls_name` | fact | derived where every resolver `upstream` names is one atomos knows -- Quad9's, Cloudflare's, Google's -- and all prove one name; DNS4EU's refused over TLS, as they agree no post-quantum exchange; refused where atomos knows not every one (D4, M3.55); `none` asks in the clear (`dns-in-the-clear`) |
 | `dns.upstream` | fact | Refused: which resolvers; `dns` written is written for them, and atomos cannot know whose the operator trusts |
 | `dyndns` | feature | none |
 | `dyndns.address_from` | fact | the exposed network's own address |
@@ -357,7 +357,7 @@ row of each.
 | `acknowledge` | list | none |
 | `acknowledge.because` | fact | Refused: why the machine is right anyway; an acknowledgement without a reason is a dismissal |
 | `acknowledge.digest` | fact | required of every finding of the configuration, as the refusal of the finding says it to copy: it answers the facts of that digest alone; without it the acknowledgement answers nothing, and the refusal names the digest. A finding of the hardware takes none |
-| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD |
+| `acknowledge.expires` | fact | none: the acknowledgement answers until it is taken out; written, until that day, YYYY-MM-DD; required of an acknowledgement of `older-cryptography-excepted`, a year ahead at the most (Q-412) |
 | `acknowledge.subject` | fact | none, where its warning is raised once at most, and refused there; refused where its warning is raised once for each pool, network, account, administrator, limit, emergency contact or thing the internet reaches: which of its findings the acknowledgement answers, as the warning's page names it (decision 0154) |
 | `acknowledge.warning` | identity | Refused: the warning acknowledged; an acknowledgement of nothing says nothing |
 | `administrators` | record | none |
@@ -423,6 +423,10 @@ row of each.
 | `buckets.name` | identity | Refused: the bucket's name, and its name in the S3 API; one namespace with the databases, key-value stores and volumes |
 | `cache` | settings | its defaults: no cap |
 | `cache.size` | tuning | none: reachability alone decides what the build machine's cache keeps -- what an image, a project or a record still uses, and nothing else. A size bounds what this project's roots alone reach, never what another project uses as well |
+| `cryptographic_exceptions` | list | none: every server the machines ask, and every visitor of a site they serve, is asked as atomos's cryptography says -- SecP384r1MLKEM1024 between atomos's machines, with X25519MLKEM768 towards the outside -- and one that offers less is refused, but for the servers atomos itself fetches from, which it approves without an exception (decision 0066 as amended) |
+| `cryptographic_exceptions.allows` | fact | Refused: what the server or site is let in with -- `classical_key_agreement` or `tls_1_2`, a site's never `tls_1_2` |
+| `cryptographic_exceptions.served` | fact | none; one of `server` and `served` is written |
+| `cryptographic_exceptions.server` | fact | none; one of `server` and `served` is written |
 | `database_clusters` | list | none |
 | `database_clusters.databases` | list | Refused: a cluster holds one database at least, and one of none is nothing to run |
 | `database_clusters.databases.connection_limit` | choice | choice-not-written: on each database of a cluster of several, its share of the cluster's connections; refused written on a cluster's one database, whose limit follows (DAS-106) |

@@ -112,6 +112,13 @@ impl Project {
         let known: Vec<String> = self.machines.iter().map(Entry::known_as).collect();
         let machines: Vec<&str> = known.iter().map(String::as_str).collect();
         crate::schema::dns::validate_allowances(path, &self.allowances, &networks, &machines)?;
+        let time_servers: Vec<&str> = self
+            .time
+            .iter()
+            .flat_map(|time| time.value.servers.iter())
+            .map(|server| server.value.as_str())
+            .collect();
+        crate::schema::cryptography::validate(path, &self.cryptographic_exceptions, &time_servers)?;
         self.check_tests(path)
     }
 

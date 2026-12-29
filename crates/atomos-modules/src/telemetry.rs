@@ -396,7 +396,7 @@ impl Legacy for Telemetry {
         // The one authority the receiver is taken by: its own, where the
         // project names one for a receiver outside its domain, and the
         // project's root, which the trust module puts there, where not.
-        let root = match step.inputs.get(RECEIVER_AUTHORITY) {
+        let (root, outside) = match step.inputs.get(RECEIVER_AUTHORITY) {
             Some(authority) => {
                 systemfile::install_value(
                     build.image,
@@ -408,9 +408,9 @@ impl Legacy for Telemetry {
                             .to_owned(),
                     },
                 )?;
-                AUTHORITY
+                (AUTHORITY, true)
             }
-            None => Trust::FILE,
+            None => (Trust::FILE, false),
         };
         let providers = input(SOURCES)?
             .split_whitespace()
@@ -427,6 +427,7 @@ impl Legacy for Telemetry {
         let settings = Settings {
             to: to.clone(),
             root: root.to_owned(),
+            outside,
             journal: journal.clone(),
             sources: providers
                 .iter()

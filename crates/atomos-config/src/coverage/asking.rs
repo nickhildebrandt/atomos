@@ -242,6 +242,7 @@ mod tests {
             name: "gw.example".to_owned(),
             port: 4460,
             speaks: Speaks::Nts,
+            excepted: false,
         });
         let port = |port| Item::Port {
             service: "releases".to_owned(),

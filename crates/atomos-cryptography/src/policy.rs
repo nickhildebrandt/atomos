@@ -25,8 +25,10 @@
 //!
 //! What this crate implements, it reads from here: the parameters are typed
 //! values -- [`SEAL`], [`OBJECT_SEAL`], [`PASSWORD`], [`KEY_DERIVATION`],
-//! [`MAC`], [`TLS_CLIENT`], [`TLS_SERVER`], [`SSH`] -- that the modules take
-//! their constants from, so that the table and the code cannot say two things. A row is
+//! [`MAC`], [`SSH`], and the TLS profiles each [`Peer`] chooses ([`TLS_OWN`],
+//! [`TLS_SERVING`], [`TLS_FOREIGN`] and the forms a [`DeclaredException`]
+//! allows) -- that the modules take their constants from, so that the
+//! table and the code cannot say two things. A row is
 //! [`Status::Held`] only with the profile the code reads, and its words are
 //! held to that profile's by this crate's tests.
 
@@ -197,10 +199,14 @@ pub enum Profile {
     /// [`crate::random`]'s: OpenSSL's generator, its private instance for
     /// private material and its public one for public values.
     Randomness,
-    /// [`crate::tls::Client`]'s.
-    TlsClient(&'static TlsClientProfile),
-    /// [`crate::tls::Receiver`]'s, and the test's [`crate::tls::Server`].
-    TlsServer(&'static TlsServerProfile),
+    /// Every TLS client's of atomos's: [`TLS_OWN`] towards atomos's
+    /// machines, [`TLS_FOREIGN`] towards the world's, as [`Peer`] chooses.
+    TlsClients,
+    /// Every TLS server's of atomos's: [`TLS_OWN`] for atomos's machines,
+    /// [`TLS_SERVING`] for the outside, as [`Peer`] chooses.
+    TlsServers,
+    /// Every TLS connection's version and suites, in both directions.
+    TlsVersions,
     /// [`crate::chap`]'s: MD5, as CHAP fixes it, for its response alone.
     Chap,
     /// [`crate::quic::Link`]'s and [`crate::quic::Handshake`]'s.
@@ -269,14 +275,19 @@ impl Profile {
             Self::Mac(mac) => format!("HMAC-{}, where a protocol asks", mac.digest.word()),
             Self::Digest(digest) => digest.word().to_owned(),
             Self::Randomness => "OpenSSL's DRBG".to_owned(),
-            Self::TlsClient(client) => format!(
-                "{} at the least, the groups {}",
-                client.oldest.word(),
-                client.groups
+            Self::TlsClients => format!(
+                "to atomos's machines {} alone, its share sent; to the world {}, the share of \
+                 the second sent",
+                TLS_OWN.groups.trim_start_matches('*'),
+                TLS_FOREIGN.groups.replace('*', "")
             ),
-            Self::TlsServer(server) => {
-                format!("TLS 1.3 alone, the groups {}", server.groups)
-            }
+            Self::TlsServers => format!(
+                "to atomos's machines {} alone; to the outside {} in one tuple, the share a \
+                 visitor sent taken",
+                TLS_OWN.groups.trim_start_matches('*'),
+                TLS_SERVING.groups
+            ),
+            Self::TlsVersions => format!("{} alone, in both directions", TLS_OWN.oldest.word()),
             Self::Chap => CHAP_PRIMARY.to_owned(),
             Self::Link(link) => format!(
                 "TLS 1.3, external PSK, psk_dhe_ke, the group {}",
@@ -332,13 +343,22 @@ impl Profile {
                 "a key of any length the protocol gives; compared in constant time; {}-bit tags",
                 mac.digest.length() * 8
             )),
-            Self::TlsClient(client) => Some(format!(
-                "TLS 1.2's suites {}; TLS 1.3's OpenSSL's own",
-                client.tls12_suites
+            Self::TlsClients => Some(format!(
+                "classical groups refused; a declared exception for one server, acknowledged, \
+                 adds {CLASSICAL} after them ({}), and TLS 1.2 by ECDHE ({})",
+                Allowance::ClassicalKeyAgreement.word(),
+                Allowance::Tls12.word()
             )),
-            Self::TlsServer(server) => Some(format!(
-                "TLS 1.3's suites {}; no classical group",
-                server.tls13_suites
+            Self::TlsServers => Some(format!(
+                "classical groups refused; a declared exception for one site, acknowledged, adds \
+                 {CLASSICAL} in a tuple after them ({}), and TLS 1.2 by ECDHE ({})",
+                Allowance::ClassicalKeyAgreement.word(),
+                Allowance::Tls12.word()
+            )),
+            Self::TlsVersions => Some(format!(
+                "{TLS13_SUITES}; only a declared exception's {} for one server or site relaxes \
+                 it, to TLS 1.2's {TLS12_SUITES}",
+                Allowance::Tls12.word()
             )),
             Self::Chap => Some(CHAP_PARAMETERS.to_owned()),
             Self::Link(link) => Some(format!(
@@ -564,28 +584,246 @@ impl TlsVersion {
     }
 }
 
-/// How atomos's TLS clients speak, as OpenSSL's lists say it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TlsClientProfile {
-    /// The oldest version spoken.
-    pub oldest: TlsVersion,
-    /// The groups a key is agreed in, most wanted first, a share of each
-    /// marked `*` sent at once.
-    pub groups: &'static str,
-    /// The suites of TLS 1.2.
-    pub tls12_suites: &'static str,
+/// Whom a TLS connection of atomos's meets at its other end, which decides
+/// the key exchanges it asks for (the owner, 2026-12-27, D-20261227-1555-8
+/// and D-20261227-2253-12, amending Q-411; decision 0066): the highest
+/// level is asked for everywhere, and between atomos machines it alone is
+/// agreed; towards the outside the middle level is taken as well; anything
+/// older only by a [`DeclaredException`] named for the one server or site
+/// it is for, which an [`Allowance`] here carries. An atomos machine's end
+/// carries none: the type has no place for one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Peer {
+    /// Another atomos machine, at either end: a push to a machine's
+    /// receiver, the project's telemetry receiver, the cluster's members, a
+    /// network's clock asked by the machines it serves.
+    Own,
+    /// A client of what atomos serves to the outside -- a web site, the mail
+    /// relay, a network's clock asked by the devices on it -- and what a
+    /// declared exception named for that site allows, where one is.
+    Visitor(Option<Allowance>),
+    /// A server that is not atomos's, asked by a client of atomos's -- the
+    /// clock's NTS servers, registries, a `DynDNS` provider, the publishers'
+    /// lists, web feeds -- and what a declared exception named for that
+    /// server allows, where one is.
+    Foreign(Option<Allowance>),
 }
 
-/// How a TLS server of atomos's speaks, as OpenSSL's lists say it: TLS 1.3
-/// alone, and nothing older.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct TlsServerProfile {
-    /// The groups a key is agreed in, in the server's order of preference:
-    /// each its own tuple, as OpenSSL 3.5's list says one.
-    pub groups: &'static str,
-    /// The suites of TLS 1.3, in the server's order of preference.
-    pub tls13_suites: &'static str,
+impl Peer {
+    /// The profile a connection with this end speaks.
+    #[must_use]
+    pub const fn tls(self) -> &'static TlsProfile {
+        match self {
+            Self::Own => &TLS_OWN,
+            Self::Visitor(None) => &TLS_SERVING,
+            Self::Visitor(Some(Allowance::ClassicalKeyAgreement)) => &TLS_SERVING_CLASSICAL,
+            Self::Visitor(Some(Allowance::Tls12)) => &TLS_SERVING_TLS12,
+            Self::Foreign(None) => &TLS_FOREIGN,
+            Self::Foreign(Some(Allowance::ClassicalKeyAgreement)) => &TLS_FOREIGN_CLASSICAL,
+            Self::Foreign(Some(Allowance::Tls12)) => &TLS_FOREIGN_TLS12,
+        }
+    }
 }
+
+/// What a declared cryptographic exception allows below the strict form,
+/// the lowest it lets a connection agree (Q-412, D-20261227-2253-12): one
+/// level, for one server or one site. Ordered weakest last.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum Allowance {
+    /// A key agreed in a classical group -- X25519, P-384 or P-256 -- after
+    /// the hybrids, under TLS 1.3 and its 256-bit suites: for a peer with
+    /// no post-quantum exchange.
+    ClassicalKeyAgreement,
+    /// TLS 1.2 as well, its key agreed by ECDHE in one of those groups under
+    /// a 256-bit AEAD suite: for a peer that speaks nothing newer (Q-412's
+    /// `DynDNS` providers). It allows the classical groups under TLS 1.3 too,
+    /// which are no weaker.
+    Tls12,
+}
+
+impl Allowance {
+    /// Every allowance, the stronger first.
+    pub const ALL: [Self; 2] = [Self::ClassicalKeyAgreement, Self::Tls12];
+
+    /// Its word, as a declared exception's `allows` writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::ClassicalKeyAgreement => "classical_key_agreement",
+            Self::Tls12 => "tls_1_2",
+        }
+    }
+
+    /// The allowance `word` names, where it names one.
+    #[must_use]
+    pub fn named(word: &str) -> Option<Self> {
+        Self::ALL
+            .into_iter()
+            .find(|allowance| allowance.word() == word)
+    }
+
+    /// What it costs, in plain words, as its finding says it.
+    #[must_use]
+    pub const fn cost(self) -> &'static str {
+        match self {
+            Self::ClassicalKeyAgreement => {
+                "its key is agreed without a post-quantum exchange: whoever records the \
+                 connection today can read everything sent over it once a quantum computer \
+                 breaks the classical curve, years from now"
+            }
+            Self::Tls12 => {
+                "its key is agreed without a post-quantum exchange, under TLS 1.2: whoever \
+                 records the connection today can read everything sent over it once a quantum \
+                 computer breaks the classical curve, years from now, and TLS 1.2 shows the \
+                 certificates and more of the handshake to everybody on the way"
+            }
+        }
+    }
+}
+
+/// A declared cryptographic exception (Q-412, D-20261227-2253-12): one
+/// server atomos's clients ask, or one site atomos serves, named, and what
+/// it allows there -- acknowledged in the project as every risk is, and
+/// applied to that name alone. No form names a machine, a network or every
+/// server.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct DeclaredException {
+    /// Which way the connection goes, and the name it is for.
+    pub named: Named,
+    /// What it allows there.
+    pub allows: Allowance,
+}
+
+/// What a [`DeclaredException`] is named for.
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub enum Named {
+    /// A server that is not atomos's, by the host name its clients ask it
+    /// by, lowercase.
+    Server(String),
+    /// A site atomos serves, by the host name its visitors ask it by,
+    /// lowercase.
+    Site(String),
+}
+
+/// How a TLS connection of atomos's speaks with one kind of [`Peer`], as
+/// OpenSSL's lists say it: the same profile for its client and its server.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TlsProfile {
+    /// The oldest version spoken: TLS 1.3, but where a declared exception
+    /// allows TLS 1.2.
+    pub oldest: TlsVersion,
+    /// The groups a key is agreed in, as OpenSSL 3.5's list says them: a
+    /// client's in its order, a share sent of each marked `*` (of the first
+    /// alone where none is); a server's in its order of preference, tuple
+    /// by tuple (`/`), within a tuple the group the client sent a share
+    /// for taken first.
+    pub groups: &'static str,
+    /// The suites of TLS 1.3, most wanted first.
+    pub tls13_suites: &'static str,
+    /// The suites of TLS 1.2, where it is spoken.
+    pub tls12_suites: Option<&'static str>,
+}
+
+/// TLS 1.3's suites atomos speaks, in both directions: the 256-bit ones,
+/// AES-256-GCM first, ChaCha20-Poly1305 for the processor without AES
+/// instructions -- not OpenSSL's own list, which holds AES-128-GCM.
+pub const TLS13_SUITES: &str = "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256";
+
+/// TLS 1.2's suites, where a declared exception allows TLS 1.2: a key
+/// agreed by ECDHE under AES-256-GCM or ChaCha20-Poly1305 -- never a key
+/// carried under the server's RSA key, never finite-field DHE, never a
+/// 128-bit cipher.
+pub const TLS12_SUITES: &str = "ECDHE+AES256+AESGCM:ECDHE+CHACHA20";
+
+/// The highest level: the hybrid of P-384 and ML-KEM-1024
+/// (draft-ietf-tls-ecdhe-mlkem; ML-KEM-1024 as CNSA 2.0 asks, P-384 atomos's
+/// one classical curve), as OpenSSL names it.
+pub const HIGHEST: &str = "SecP384r1MLKEM1024";
+
+/// The middle level: the hybrid of X25519 and ML-KEM-768, the one every
+/// browser and OpenSSL offer first, as OpenSSL names it.
+pub const MIDDLE: &str = "X25519MLKEM768";
+
+/// The classical groups a declared exception allows after the hybrids,
+/// the stronger curves of NIST's after X25519, which every peer of them
+/// has: nothing under 128 bits, no finite field.
+pub const CLASSICAL: &str = "X25519:secp384r1:secp256r1";
+
+/// Between atomos machines, at both ends: the highest level alone, its
+/// share sent at once (the owner, D-20261227-1555-8). No exception
+/// applies.
+pub const TLS_OWN: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls13,
+    groups: "*SecP384r1MLKEM1024",
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: None,
+};
+
+/// Serving the outside -- web sites, the mail relay, a network's clock:
+/// the highest level first, then the middle, in one tuple, so that a
+/// visitor that sent a share for the middle level alone is served with it
+/// and never asked again for another, and one that sent both, or one that
+/// lists the highest, agrees the highest.
+pub const TLS_SERVING: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls13,
+    groups: "SecP384r1MLKEM1024:X25519MLKEM768",
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: None,
+};
+
+/// [`TLS_SERVING`], for a site a declared exception allows a classical
+/// key agreement: the classical groups in a tuple after the hybrids', so
+/// that a visitor that has a hybrid still agrees it.
+pub const TLS_SERVING_CLASSICAL: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls13,
+    groups: "SecP384r1MLKEM1024:X25519MLKEM768/X25519:secp384r1:secp256r1",
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: None,
+};
+
+/// [`TLS_SERVING_CLASSICAL`], and TLS 1.2 by ECDHE, for a site a declared
+/// exception allows it -- which the project refuses to declare while no
+/// server of atomos's speaks TLS 1.2: the one that reads a site's
+/// exception, NTS's key exchange, holds TLS 1.3 over it (RFC 8915 section
+/// 3).
+pub const TLS_SERVING_TLS12: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls12,
+    groups: TLS_SERVING_CLASSICAL.groups,
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: Some(TLS12_SUITES),
+};
+
+/// A client of atomos's towards a server that is not atomos's: the
+/// highest level listed first without a share -- a server that prefers it
+/// asks for it, at a round trip -- and the middle level with its share,
+/// which every server with a post-quantum exchange measured on 2026-12-28
+/// took at once; nothing else.
+pub const TLS_FOREIGN: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls13,
+    groups: "SecP384r1MLKEM1024:*X25519MLKEM768",
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: None,
+};
+
+/// [`TLS_FOREIGN`], towards a server a declared exception allows a
+/// classical key agreement: the classical groups after the hybrids, a share
+/// of X25519 sent too, so that the server that has neither hybrid answers
+/// without a second round trip.
+pub const TLS_FOREIGN_CLASSICAL: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls13,
+    groups: "SecP384r1MLKEM1024:*X25519MLKEM768:*X25519:secp384r1:secp256r1",
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: None,
+};
+
+/// [`TLS_FOREIGN_CLASSICAL`], and TLS 1.2 by ECDHE, towards a server a
+/// declared exception allows it.
+pub const TLS_FOREIGN_TLS12: TlsProfile = TlsProfile {
+    oldest: TlsVersion::Tls12,
+    groups: TLS_FOREIGN_CLASSICAL.groups,
+    tls13_suites: TLS13_SUITES,
+    tls12_suites: Some(TLS12_SUITES),
+};
 
 /// How atomos seals under a long-lived key (Q-236): AES-256-GCM-SIV, its
 /// 96-bit nonce random and its tag 128 bits.
@@ -665,44 +903,6 @@ pub const MAC_SHA512: MacProfile = MacProfile {
     digest: Digest::Sha512,
 };
 
-/// How atomos's clients speak TLS today (decision 0066, Q-237): TLS 1.2 at
-/// the least, for the world's servers that speak no newer, until the
-/// standard's TLS 1.3 alone is built (phase 2, item 10). The groups: the
-/// hybrid X25519MLKEM768, which a key recorded today cannot be read back
-/// from by a quantum computer tomorrow, and X25519 for the server that has
-/// no hybrid, a share of each sent at once; then P-384 and P-256, the
-/// stronger first, at the cost of one more round trip. Nothing under 128
-/// bits: no `ffdhe2048`, which OpenSSL's own list holds. TLS 1.2's suites a
-/// key agreed by ECDHE under AES-GCM or ChaCha20-Poly1305 -- not OpenSSL's
-/// own list, which still holds a key carried under the server's RSA key and
-/// finite-field DHE.
-pub const TLS_CLIENT: TlsClientProfile = TlsClientProfile {
-    oldest: TlsVersion::Tls12,
-    groups: "*X25519MLKEM768:*X25519:secp384r1:secp256r1",
-    tls12_suites: "ECDHE+AESGCM:ECDHE+CHACHA20",
-};
-
-/// How a TLS server of atomos's speaks, as the standard says it: TLS 1.3
-/// alone, the key agreed in a hybrid group alone -- `SecP384r1MLKEM1024`
-/// first, the server's preference -- under a 256-bit suite. The receiver of
-/// the versions an administrator pushes reads it ([`crate::tls::Receiver`],
-/// decision 0098), and [`crate::tls::Server`], the server a test stands up
-/// for atomos's clients to be asked by, so that they are tested against
-/// what atomos's servers speak; the product's other servers do not yet
-/// (phase 2, item 10), so its rows stay [`Status::Planned`], the receiver's
-/// what is done today.
-///
-/// The groups are two of OpenSSL's tuples (`/`), not one list (`:`):
-/// within a tuple OpenSSL 3.5 takes the group the client sent a key share
-/// for over the server's order, so the list would agree `X25519MLKEM768` with
-/// every client that shares a key in it first -- OpenSSL's own and
-/// atomos's. Across tuples the server's order holds, at the cost of a
-/// `HelloRetryRequest` where the client shared no key in the first.
-pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
-    groups: "SecP384r1MLKEM1024/X25519MLKEM768",
-    tls13_suites: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256",
-};
-
 /// How atomos speaks Network Time Security (RFC 8915), whose peer dictates
 /// its cipher (EX-5): the authenticated ciphers its key exchange offers,
 /// and the TLS that exchange is made over.
@@ -710,37 +910,31 @@ pub const TLS_SERVER: TlsServerProfile = TlsServerProfile {
 pub struct NtsProfile {
     /// The authenticated ciphers offered, most wanted first.
     pub algorithms: &'static [Algorithm],
-    /// The oldest version of TLS the key exchange speaks; its client's
-    /// groups are [`TLS_CLIENT`]'s, as every client's are.
-    pub oldest: TlsVersion,
-    /// The groups the key exchange's server agrees a key in, in its order
-    /// of preference, each tuple of OpenSSL 3.5's list its own.
-    pub server_groups: &'static str,
+    /// The one version of TLS the key exchange speaks, whatever a declared
+    /// exception allows: its groups are its [`Peer`]'s, as every
+    /// connection's are.
+    pub version: TlsVersion,
 }
 
 /// How atomos speaks NTS (EX-5): `AEAD_AES_SIV_CMAC_512` first, the
 /// stronger, then `AEAD_AES_SIV_CMAC_256`, which every server has (RFC
 /// 8915 section 5.1) -- no other cipher, since the RFC names no other and
 /// the time servers of the world offer none; the key exchange over TLS 1.3
-/// alone, as RFC 8915 section 3 requires, its key agreed in the client
-/// profile's groups, the hybrid X25519MLKEM768 first (decision 0066).
-///
-/// Its server, `atomos-time serve`, agrees [`TLS_SERVER`]'s hybrid groups
-/// first, each a tuple of its own so that the server's order holds, and
-/// then, for the devices of a network it serves whose NTS client has no
-/// hybrid -- one whose TLS library has no ML-KEM (EX-8) -- X25519, P-384 and
-/// P-256 in a last tuple, the client's share deciding
-/// among them: decision 0066's rule for every NTS port, a hybrid client
-/// agreeing the hybrid and a classical one still served.
+/// alone, as RFC 8915 section 3 requires -- a declared exception's
+/// `tls_1_2` allows its classical groups and never TLS 1.2 -- its key
+/// agreed as its [`Peer`]'s profile says: the clock of a machine of the
+/// project ([`Peer::Own`]) in the highest level alone, a server of the
+/// world's ([`Peer::Foreign`]) as every foreign server is; and
+/// `atomos-time serve` serving the devices of its networks as every server
+/// to the outside does ([`Peer::Visitor`]).
 pub const NTS: NtsProfile = NtsProfile {
     algorithms: &[Algorithm::SivCmac512, Algorithm::SivCmac256],
-    oldest: TlsVersion::Tls13,
-    server_groups: "SecP384r1MLKEM1024/X25519MLKEM768/X25519:secp384r1:secp256r1",
+    version: TlsVersion::Tls13,
 };
 
 /// How the link attestation between two atomos devices agrees its key
 /// (roadmap M4.189; the owner, 2026-12-24, D-20261224-1337): a
-/// profile of its own beside [`TLS_SERVER`] and [`TLS_CLIENT`], for a link
+/// profile of its own beside [`TLS_OWN`], for a link
 /// whose both ends are atomos's and which serves no foreign peer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct LinkProfile {
@@ -1127,49 +1321,35 @@ const PURPOSES: [Row; 36] = [
     },
     Row {
         purpose: Purpose::TlsServerKeyAgreement,
-        primary: "hybrid alone: SecP384r1MLKEM1024:X25519MLKEM768, the server's preference",
-        parameters: "classical groups refused; a declared classical_key_agreement adds X25519, \
-                     P-384 and P-256 after them",
-        sources: &["draft-ietf-tls-ecdhe-mlkem", "FIPS 203"],
-        exception: None,
-        status: Status::Planned {
-            item: Some("phase 2, item 10"),
-            today: Some(Profile::TlsServer(&TLS_SERVER)),
-            until: "2027-03-22",
-            row: "M4.23",
-            granted: None,
-        },
+        primary: "to atomos's machines SecP384r1MLKEM1024 alone; to the outside \
+                  SecP384r1MLKEM1024:X25519MLKEM768 in one tuple, the share a visitor sent taken",
+        parameters: "classical groups refused; a declared exception for one site, acknowledged, \
+                     adds X25519:secp384r1:secp256r1 in a tuple after them \
+                     (classical_key_agreement), and TLS 1.2 by ECDHE (tls_1_2)",
+        sources: &["draft-ietf-tls-ecdhe-mlkem", "FIPS 203", "decision 0066"],
+        exception: Some(Exception::Ex8),
+        status: Status::Held(Profile::TlsServers),
     },
     Row {
         purpose: Purpose::TlsClientKeyAgreement,
-        primary: "to atomos's servers SecP384r1MLKEM1024:X25519MLKEM768 alone; to the world \
-                  X25519MLKEM768, then SecP384r1MLKEM1024, X25519, P-384, P-256",
-        parameters: "a classical group accepted from the world only where the peer offers no \
-                     hybrid",
-        sources: &["draft-ietf-tls-ecdhe-mlkem", "decision 0066"],
+        primary: "to atomos's machines SecP384r1MLKEM1024 alone, its share sent; to the world \
+                  SecP384r1MLKEM1024:X25519MLKEM768, the share of the second sent",
+        parameters: "classical groups refused; a declared exception for one server, \
+                     acknowledged, adds X25519:secp384r1:secp256r1 after them \
+                     (classical_key_agreement), and TLS 1.2 by ECDHE (tls_1_2)",
+        sources: &["draft-ietf-tls-ecdhe-mlkem", "FIPS 203", "decision 0066"],
         exception: Some(Exception::Ex8),
-        status: Status::Planned {
-            item: Some("phase 2, item 10"),
-            today: Some(Profile::TlsClient(&TLS_CLIENT)),
-            until: "2027-03-22",
-            row: "M4.23",
-            granted: None,
-        },
+        status: Status::Held(Profile::TlsClients),
     },
     Row {
         purpose: Purpose::TlsVersionsAndSuites,
         primary: "TLS 1.3 alone, in both directions",
         parameters: "TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256; only a declared \
-                     tls_1_2 or tls_aes_128 relaxes it",
-        sources: &["RFC 8446", "RFC 9325", "RFC 9151"],
-        exception: None,
-        status: Status::Planned {
-            item: Some("phase 2, item 10"),
-            today: Some(Profile::TlsClient(&TLS_CLIENT)),
-            until: "2027-03-22",
-            row: "M4.23",
-            granted: None,
-        },
+                     exception's tls_1_2 for one server or site relaxes it, to TLS 1.2's \
+                     ECDHE+AES256+AESGCM:ECDHE+CHACHA20",
+        sources: &["RFC 8446", "RFC 9325", "RFC 9151", "Q-412"],
+        exception: Some(Exception::Ex8),
+        status: Status::Held(Profile::TlsVersions),
     },
     Row {
         purpose: Purpose::SshKeyAgreement,
@@ -1633,10 +1813,13 @@ const EXCEPTIONS: [ExceptionRow; 10] = [
     },
     ExceptionRow {
         exception: Exception::Ex8,
-        place: "classical key agreement where the other side can do nothing else: the NTS key \
-                exchange's clients of a served network that offer no hybrid, the world client \
-                profile's classical groups, EAP-TLS supplicants",
-        algorithm: "ECDHE",
+        place: "classical key agreement where the other side can do nothing else: a server or \
+                a site a declared exception names, acknowledged, each alone \
+                (D-20261227-2253-12, Q-412) -- its classical_key_agreement's groups, a \
+                server's tls_1_2's TLS 1.2 -- a server atomos itself fetches from, approved in \
+                the product with its reason (approved::APPROVED), the public time servers at \
+                their category's minimum (approved::PUBLIC_TIME), and EAP-TLS supplicants",
+        algorithm: "ECDHE in X25519, P-384 or P-256",
         constraint: "the peers offer no hybrid",
         ends: "the peers",
     },
@@ -1670,13 +1853,6 @@ mod tests {
             "{}",
             row.place
         );
-    }
-
-    #[test]
-    fn the_nts_server_prefers_the_tls_server_s_hybrids_and_serves_a_classical_client_after() {
-        let groups = super::NTS.server_groups;
-        assert!(groups.starts_with(super::TLS_SERVER.groups), "{groups}");
-        assert!(groups.ends_with("/X25519:secp384r1:secp256r1"), "{groups}");
     }
 
     #[test]
