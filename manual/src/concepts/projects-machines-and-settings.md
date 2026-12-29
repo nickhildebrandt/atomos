@@ -128,13 +128,6 @@ vault is refused. It makes the following:
 Some facts in the project file are the project's to state, so `atomos init`
 asks for them rather than assuming them:
 
-- **The consent for what is proprietary**: processor microcode, non-free
-  firmware and codecs under patent pools. `--proprietary true` or
-  `--proprietary false` states it; without it, `atomos init` explains what
-  each answer takes and asks you. An answer that is neither is refused.
-  Under `--yes` the option is required, because nobody gives that consent
-  for somebody else. [What is not free: one
-  consent](what-is-not-free.md) explains the choice.
 - **How many people work from the site**, `--people`. Only the project knows
   it, and atomos weighs what an outage costs by it. Without the option, the
   site is written with a comment in place of the line, `atomos validate`
@@ -260,5 +253,5 @@ warning `write-foreign`, and goes on reading.
 - [Image-based and stateless](image-based-and-stateless.md)
 - [Trust and keys](trust-and-keys.md)
 - [Administrators and their rights](administrators-and-rights.md)
-- [What is not free: one consent](what-is-not-free.md)
+- [What is not free in an image](what-is-not-free.md)
 - [Your first image](../get-started/first-image.md)

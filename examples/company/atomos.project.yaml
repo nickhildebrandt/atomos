@@ -5,7 +5,7 @@
 #
 # - What holds for every image stands here, once: the domain, the places,
 #   the networks, the names the threat feeds never block, the time servers,
-#   the retention, the consent to what is proprietary.
+#   the retention.
 # - What one build is and does stands in its image file, one per entry of
 #   `machines`: a site's gateway, the file server. Three gateways are three
 #   images, as each provides its own site's networks.
@@ -73,7 +73,6 @@ acknowledge:
     digest: 858706fb4cf253f1e50e10af3e0baac002eb63bef8273648f57b7a3124053c54
     because: "remove when copying: `atomos init` makes your project's recovery key"
 
-proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:
   security_evidence: 90d  # the journal, incidents, the audit: attacks surface late (BSI)
 

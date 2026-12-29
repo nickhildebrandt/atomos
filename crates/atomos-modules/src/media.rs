@@ -56,12 +56,11 @@
 //!   [`atomos_config::media`]'s, which the claims read too.
 //! - **GStreamer, with a desktop session** (R22.18): its base and good sets,
 //!   its PipeWire elements, GTK 4's paintable sink and GTK's own media
-//!   backend -- and, where the project consents to codecs under patent pools
-//!   (Q-521), the bad, ugly and libav sets: the VA-API decoders of the bad
-//!   set first, FFmpeg's where the card decodes nothing. Debian's bad set
-//!   depends on x265, `OpenH264`, FAAD2, libde265 and `VisualOn`'s AAC encoder,
-//!   so it cannot be taken without the consent; the VA-API drivers it drives
-//!   are the graphics categories' (`drivers`). The decoders R22.18 never
+//!   backend -- and the bad, ugly and libav sets, which carry codecs under
+//!   patent pools, as every image carries what its hardware support needs
+//!   (D-20261229-1147-10): the VA-API decoders of the bad set first,
+//!   FFmpeg's where the card decodes nothing. The VA-API drivers the bad set
+//!   drives are the graphics categories' (`drivers`). The decoders R22.18 never
 //!   plays through, libvpx's of the good set among them, are ranked out of
 //!   every player's choice ([`NEVER_PLAYED_BY`]).
 
@@ -91,20 +90,16 @@ pub const ID: ModuleId = ModuleId::new("media");
 /// The one sound stack.
 pub const SOUND: &[&str] = &["pipewire", "wireplumber", "pipewire-pulse", "pipewire-alsa"];
 
-/// GStreamer's sets that are free of codecs under patent pools, its sink
-/// and source into PipeWire, GTK 4's paintable sink, and GTK's media
-/// backend, which `GtkMediaFile` and `GtkVideo` play through.
+/// GStreamer's sets, its sink and source into PipeWire, GTK 4's paintable
+/// sink, and GTK's media backend, which `GtkMediaFile` and `GtkVideo` play
+/// through: the bad, ugly and libav sets carry codecs under patent pools,
+/// or depend on libraries that do.
 pub const FRAMEWORK: &[&str] = &[
     "gstreamer1.0-plugins-base",
     "gstreamer1.0-plugins-good",
     "gstreamer1.0-pipewire",
     "gstreamer1.0-gtk4",
     "libgtk-4-media-gstreamer",
-];
-
-/// GStreamer's sets that carry codecs under patent pools, or depend on
-/// libraries that do: with the project's consent alone.
-pub const CONSENTED: &[&str] = &[
     "gstreamer1.0-plugins-bad",
     "gstreamer1.0-plugins-ugly",
     "gstreamer1.0-libav",
@@ -216,15 +211,12 @@ pub fn decoder_ranks() -> String {
 }
 
 /// The packages of the media stack: the sound stack always, GStreamer with
-/// a desktop session, its consented sets with the consent too.
+/// a desktop session.
 #[must_use]
-pub fn packages(framework: bool, codecs: bool) -> Vec<&'static str> {
+pub fn packages(framework: bool) -> Vec<&'static str> {
     let mut out = SOUND.to_vec();
     if framework {
         out.extend_from_slice(FRAMEWORK);
-        if codecs {
-            out.extend_from_slice(CONSENTED);
-        }
     }
     out
 }
@@ -466,7 +458,7 @@ impl Legacy for Media {
         };
         let framework = atomos_config::media::framework(config);
         let bluetooth = crate::drivers::bluetooth_sound(&chosen(&config.hardware));
-        let installed = packages(framework, atomos_config::media::consented_codecs(config));
+        let installed = packages(framework);
         let persons = atomos_config::media::sound_persons(config);
         let step = apt::installing(
             Step::new(

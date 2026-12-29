@@ -3,8 +3,8 @@
 # hardware accelerations (decision 0399, points 4 and 8), its libraries
 # under names of their own -- libavcodec_pool.so.63 and the rest
 # (--build-suffix=_pool) -- so that a program links one build or the other
-# by name. Only an image whose project file says `proprietary: true`
-# carries it (decision 0118: the consent); one build for every such image
+# by name. Which images carry it is decision 0118's, as amended on
+# 2026-12-29 (no consent asked); one build for every such image
 # (decision 0318). Its components are the component list's, build pool.
 #
 # The source is FFmpeg's release tarball, held by atomos's own SHA-256:

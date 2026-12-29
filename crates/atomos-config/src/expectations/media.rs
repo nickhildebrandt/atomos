@@ -21,11 +21,8 @@
 //! WirePlumber's drop-in gives every card's node its seconds of silence.
 //!
 //! **GStreamer has what plays**: the plugins a desktop session's apps play
-//! through -- and, where the project consents to codecs under patent pools,
-//! the graphics card's decoders and FFmpeg's
-//! ([`crate::media::CONSENTED_PLUGINS`]), said at the consent's line.
-//! Where it does not, the build has refused every package of a codec under
-//! a patent pool, and the claim is that one: nothing is claimed twice.
+//! through, the graphics card's decoders and FFmpeg's among them
+//! ([`crate::media::SESSION_PLUGINS`]).
 //!
 //! That sound plays and records through the card, under the confinement
 //! systemd applied, is asked of a booted machine with a sound card and a person logged in, by
@@ -36,9 +33,8 @@ use atomos_peer::unit::PIPEWIRE;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PathKind};
 use crate::media::{
-    Brought, CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
-    SUSPENDED_AFTER, clock_as_merged, consented_codecs, framework, hidden_manager, sound,
-    sound_persons,
+    Brought, CLOCK_DROP_IN, PLUGINS, SESSION_PLUGINS, SILENCE_DROP_IN, SOUND_UNITS,
+    SUSPENDED_AFTER, clock_as_merged, framework, hidden_manager, sound, sound_persons,
 };
 use crate::schema::Config;
 
@@ -137,39 +133,31 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         })
     }));
     out.extend(clock_and_silence(&origin));
-    // The free plugins at the desktop session's line; the consented ones at
-    // the consent's, which brings them.
-    let consent = Origin::in_the_project("proprietary", Some(config.proprietary.defined.line()));
-    let free: &[(&str, &str)] = if framework(config) { FREE_PLUGINS } else { &[] };
-    let consented: &[(&str, &str)] = if consented_codecs(config) {
-        CONSENTED_PLUGINS
+    // The plugins at the desktop session's line, which brings them.
+    let plugins: &[(&str, &str)] = if framework(config) {
+        SESSION_PLUGINS
     } else {
         &[]
     };
-    out.extend(
-        free.iter()
-            .map(|plugin| (plugin, &origin))
-            .chain(consented.iter().map(|plugin| (plugin, &consent)))
-            .map(|((file, _), origin)| {
-                let path = format!("{PLUGINS}/{file}");
-                let aside = format!("/run/atomos-broken-{file}");
-                Expectation {
-                    breaker: Breaker::Commands {
-                        breaks: format!("mv {path} {aside}"),
-                        mends: format!("mv {aside} {path}"),
-                    },
-                    id: format!(
-                        "media:gstreamer/{}",
-                        file.trim_start_matches("libgst").trim_end_matches(".so")
-                    ),
-                    level: Level::Two,
-                    origin: origin.clone(),
-                    check: Check::PathIs {
-                        path,
-                        kind: PathKind::File,
-                    },
-                }
-            }),
-    );
+    out.extend(plugins.iter().map(|(file, _)| {
+        let path = format!("{PLUGINS}/{file}");
+        let aside = format!("/run/atomos-broken-{file}");
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: format!("mv {path} {aside}"),
+                mends: format!("mv {aside} {path}"),
+            },
+            id: format!(
+                "media:gstreamer/{}",
+                file.trim_start_matches("libgst").trim_end_matches(".so")
+            ),
+            level: Level::Two,
+            origin: origin.clone(),
+            check: Check::PathIs {
+                path,
+                kind: PathKind::File,
+            },
+        }
+    }));
     out
 }
