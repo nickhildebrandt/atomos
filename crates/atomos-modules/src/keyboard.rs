@@ -48,6 +48,7 @@
 //!
 //! [§11c]: ../../../CONTRIBUTING.md
 
+use atomos_config::expectations::CONSOLE_STOPPED_WITH_THE_MACHINE;
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -120,17 +121,22 @@ impl Legacy for Keyboard {
     fn steps(&self, config: &Config, _generated: &Generated) -> Result<Vec<Step>, Error> {
         let layout = config.keyboard.value.as_str();
 
+        let step = apt::installing(
+            Step::new(
+                ID,
+                format!("Set keyboard layout: {layout}"),
+                crate::limits::INSTALLS,
+            ),
+            [APPLIES_IT],
+        )
+        .declared("keyboard", at(&config.keyboard))
+        .with("keyboard", layout);
         Ok(vec![
-            apt::installing(
-                Step::new(
-                    ID,
-                    format!("Set keyboard layout: {layout}"),
-                    crate::limits::INSTALLS,
-                ),
-                [APPLIES_IT],
-            )
-            .declared("keyboard", at(&config.keyboard))
-            .with("keyboard", layout),
+            CONSOLE_STOPPED_WITH_THE_MACHINE
+                .iter()
+                .fold(step, |step, unit| {
+                    step.writes(systemd::stopping_with_the_machine(unit))
+                }),
         ])
     }
 
@@ -193,6 +199,20 @@ impl Legacy for Keyboard {
             "every console shows the machine's font and takes its keyboard's layout once the \
              system is up",
         )?;
+        // Both start early, without systemd's default dependencies, and a
+        // reboot asked while the first start still ran made the console's,
+        // queued before the stop, with the machine half stopped and its
+        // font refused (shutdownjudged, 2026-12-29).
+        for unit in CONSOLE_STOPPED_WITH_THE_MACHINE {
+            systemd::stopped_with_the_machine(
+                build.image,
+                unit,
+                &[
+                    "Stopped by the machine's stop, its start cancelled where it is still to come",
+                    "(keyboard; docs/boot/testd.md, \"Its stops\").",
+                ],
+            )?;
+        }
         compiled_once(build.image)
     }
 }

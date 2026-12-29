@@ -12,9 +12,9 @@
 //! is never handed to one. [`Said`] holds both, and reads as its console
 //! where a text is asked for, for the lines of everything but the daemon.
 
-use std::path::{Path, PathBuf};
-
 use atomos_test_world::transcript::{self, Torn};
+
+use super::appended::Appended;
 
 /// The file in a machine's workspace its daemon's transcript is written
 /// into ([`atomos_qemu::machine::TRANSCRIPT_PORT`]): every start's records,
@@ -215,69 +215,45 @@ impl std::fmt::Display for Said {
     }
 }
 
-/// Where a machine's transcript is read from: its file, and how far into
-/// it the machine's own start began -- the file holds every earlier start
-/// of a machine of the same workspace too.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(super) struct Written {
-    /// The file QEMU appends to.
-    pub(super) file: PathBuf,
-    /// Its length as the machine started, in bytes.
-    pub(super) from: u64,
+/// What the daemon has said since the machine started, read from what
+/// QEMU appended of its transcript's port, `appended` ([`Appended::own`]):
+/// every whole record, as QEMU has written them; where QEMU has `ended`,
+/// every record, and none of them cut.
+///
+/// # Panics
+///
+/// Where the transcript is torn ([`Torn`]), or QEMU ended in the middle of
+/// a record: naming the file and the record, as a judge that read on would
+/// judge what the daemon did not say.
+#[must_use]
+pub(super) fn read(appended: &Appended, ended: bool) -> Transcript {
+    Transcript::of(
+        transcript::read(&appended.own())
+            .and_then(|read| {
+                if ended {
+                    read.ended()
+                } else {
+                    Ok(read.said().to_owned())
+                }
+            })
+            .unwrap_or_else(|torn| panic!("{}", torn_in(appended, &torn))),
+    )
 }
 
-impl Written {
-    /// The transcript at `file`, from where it ends now: what a machine
-    /// that starts now writes.
-    pub(super) fn from_now(file: &Path) -> Self {
-        Self {
-            file: file.to_owned(),
-            from: std::fs::metadata(file).map_or(0, |held| held.len()),
-        }
-    }
-
-    /// What the daemon has said since the machine started: every whole
-    /// record, as QEMU has written them; where QEMU has `ended`, every
-    /// record, and none of them cut.
-    ///
-    /// # Panics
-    ///
-    /// Where the transcript is torn ([`Torn`]), or QEMU ended in the middle
-    /// of a record: naming the file and the record, as a judge that read on
-    /// would judge what the daemon did not say.
-    #[must_use]
-    pub(super) fn read(&self, ended: bool) -> Transcript {
-        let bytes = std::fs::read(&self.file).unwrap_or_default();
-        let since = bytes
-            .get(usize::try_from(self.from).unwrap_or(usize::MAX)..)
-            .unwrap_or_default();
-        Transcript::of(
-            transcript::read(since)
-                .and_then(|read| {
-                    if ended {
-                        read.ended()
-                    } else {
-                        Ok(read.said().to_owned())
-                    }
-                })
-                .unwrap_or_else(|torn| panic!("{}", self.torn(&torn))),
-        )
-    }
-
-    /// What a judge that met `torn` in the transcript fails saying.
-    fn torn(&self, torn: &Torn) -> String {
-        format!(
-            "{}, the test daemon's transcript from byte {}: {torn}; the daemon's lines are \
-             judged as it wrote them or not at all (docs/boot/testd.md, \"Its transcript\")",
-            self.file.display(),
-            self.from
-        )
-    }
+/// What a judge that met `torn` in the transcript `appended` fails saying.
+fn torn_in(appended: &Appended, torn: &Torn) -> String {
+    format!(
+        "{}, the test daemon's transcript from byte {}: {torn}; the daemon's lines are \
+         judged as it wrote them or not at all (docs/boot/testd.md, \"Its transcript\")",
+        appended.named(),
+        appended.from
+    )
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Said, Transcript, Written};
+    use super::{Said, Transcript, read};
+    use crate::qemu::appended::Appended;
 
     /// The summary of the red of 2026-12-29, whole.
     const SUMMARY: &str =
@@ -351,17 +327,17 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let file = at.path().join(super::TRANSCRIPT);
         std::fs::write(&file, "1 13 TESTD round 1\n2 70 TESTD sum").expect("written");
-        let written = Written::from_now(&file);
-        assert_eq!(written.read(false), Transcript::default());
+        let written = Appended::from_now(Some(file.clone()));
+        assert_eq!(read(&written, false), Transcript::default());
         let mut appended = std::fs::read(&file).expect("read");
         appended.extend_from_slice(b"1 13 TESTD round 1\n1 2");
         std::fs::write(&file, appended).expect("written");
         assert_eq!(
-            written.read(false).as_str(),
+            read(&written, false).as_str(),
             "TESTD round 1\n",
             "a record begun waits"
         );
-        let cut = std::panic::catch_unwind(|| written.read(true)).expect_err("cut");
+        let cut = std::panic::catch_unwind(|| read(&written, true)).expect_err("cut");
         let said = cut.downcast_ref::<String>().expect("a message");
         assert!(
             said.contains("the transcript ends inside the record that begins at byte 19")
@@ -370,7 +346,7 @@ mod tests {
             "{said}"
         );
         assert_eq!(
-            Written::from_now(&at.path().join("none")).read(true),
+            read(&Appended::from_now(Some(at.path().join("none"))), true),
             Transcript::default(),
             "a machine whose daemon never wrote"
         );
@@ -382,6 +358,12 @@ mod tests {
         let at = tempfile::tempdir().expect("a directory");
         let file = at.path().join(super::TRANSCRIPT);
         std::fs::write(&file, "1 1 a\n3 1 b\n").expect("written");
-        let _ = Written { file, from: 0 }.read(false);
+        let _ = read(
+            &Appended {
+                file: Some(file),
+                from: 0,
+            },
+            false,
+        );
     }
 }
