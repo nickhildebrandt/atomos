@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/overviewControls.js`, `js/ui/dash.js`,
+//! `js/ui/workspaceThumbnail.js`; ported to Rust without a screen, every
+//! distance a share of the height below the top bar.
+//!
 //! The activities overview's layout: where gnome-shell's
 //! `ControlsManagerLayout` lays the search entry, the workspaces' strip,
 //! the workspace shown and the dash, and how large its `Dash` draws its

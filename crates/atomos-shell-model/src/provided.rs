@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/search.js`, `js/ui/remoteSearch.js`; ported to Rust without a
+//! screen, every answer read within its bounds or refused whole, live items and date-menu
+//! entries added.
+//!
 //! What apps provide the shell (decision 0262): the kinds a desktop entry
 //! declares by `Implements=`, each provider by its app's name and its
 //! object's path ([`Provider`]), the items of the two interfaces of

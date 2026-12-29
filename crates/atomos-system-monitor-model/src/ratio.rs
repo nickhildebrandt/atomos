@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Counts made shares and rates: the one place a count of bytes or ticks
 //! becomes a floating-point number.
 

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The lock's record: whether the session is locked, kept by systemd for the
 //! compositor across a restart, so that a crash -- or a restart asked for --
 //! is never a way past the lock (the external devices' security review,

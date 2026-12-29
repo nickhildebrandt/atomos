@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-properties-panel.c`; ported to Rust, the location
+//! row through GTK's file launcher and a failure said in an alert.
+//!
 //! The properties panel: the visible page's file, language, encoding, line
 //! ends and indentation, and its document's counts, beside the text or
-//! below it (GNOME Text Editor 51.0's `EditorPropertiesPanel`,
+//! below it (GNOME Text Editor's `EditorPropertiesPanel`,
 //! `src/editor-properties-panel.c` and `.ui`).
 //!
 //! The location row opens the file's folder in the file manager through

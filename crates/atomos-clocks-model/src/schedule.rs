@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The alarm service's schedule (decision 0138): every alarm and timer of a
 //! person, what follows a reading of the clocks, and when to look again.
 //!

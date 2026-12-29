@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/meminfo` (`proc_meminfo(5)`): the machine's memory and swap, the
 //! lines this needs taken from the one parser of the file
 //! (`atomos_syscall_process::meminfo`).

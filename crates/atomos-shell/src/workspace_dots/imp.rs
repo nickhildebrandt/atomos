@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/panel.js`, `data/theme/gnome-shell-sass/widgets/_panel.scss`;
+//! ported to Rust, the dots measured and drawn by GTK, the position eased by the kit's move.
+//!
 //! The workspace indicator's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

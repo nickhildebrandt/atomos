@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/fr-archive.c`,
+//! `src/fr-archive-libarchive.c`; ported to Rust, every folder's size counted once and a name
+//! met twice listed as its latest, cancellable at every entry.
+//!
 //! What an archive holds, as a window shows it: its entries, and the folders
 //! they make (upstream's `fr-window.c`: `fr_window_populate_file_list`, the
 //! folder view's `get_dir_list_from_path` and the flat view).

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/math-window.blp. The
+<!-- Converted from GNOME Calculator's src/ui/math-window.blp. The
      window holds tabs (roadmap M12.54; the owner, 2026-12-20, and the
      rulebook, R23.3), each a workspace whose display and keys are a sheet
      (data/ui/sheet.ui); the header's title is the picker of the selected

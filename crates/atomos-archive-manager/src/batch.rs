@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-application.c`, `src/fr-window.c`,
+//! `src/dlg-batch-add.c`, `README_COMMANDLINE`; ported to Rust, the batch run
+//! in a process apart and a failure said in its window, which stays open.
+//!
 //! The command line's batch operations: add files to an archive, or
 //! extract archives, in a window that shows the progress and closes when
-//! the work is done (File Roller 44.8's `fr_application_command_line`,
+//! the work is done (File Roller's `fr_application_command_line`,
 //! `src/fr-application.c`, and the `fr_window_batch__*` functions of
 //! `src/fr-window.c`; `README_COMMANDLINE`).
 //!

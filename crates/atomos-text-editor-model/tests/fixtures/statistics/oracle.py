@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""What Pango counts of a text, as GNOME Text Editor 51.0's statistics ask it.
+"""What Pango counts of a text, as GNOME Text Editor's statistics ask it.
 
 Run as a program, it reads one JSON string a line on its standard input and
 writes, for each, a JSON object on its standard output: `port`, what the

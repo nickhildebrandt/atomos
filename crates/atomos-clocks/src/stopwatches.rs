@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The stopwatches a person keeps across a restart, read and written
 //! (decision 0138, section 4): the file `$XDG_STATE_HOME/atomos-clocks/
 //! stopwatches` ([`files::STOPWATCHES`]), the `GVariant` normal form of an

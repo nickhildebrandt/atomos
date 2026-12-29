@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/windowManager.js`; `WorkspaceTracker` ported to Rust, kept by the
+//! compositor.
+//!
 //! GNOME's dynamic workspaces: gnome-shell's `WorkspaceTracker`
 //! (`windowManager.js`), with Mutter's `dynamic-workspaces`, which
 //! gnome-shell turns on.

@@ -1,8 +1,9 @@
-# Porting GNOME Weather 50.0
+# Porting GNOME Weather
 
 The specification of the port (the [playbook](../porting.md), step 0.2),
-written before the tests. Upstream is GNOME Weather 50.0 (main at
-`3562504700f3`), a GJS program in TypeScript over libgweather 4.4; its
+written before the tests. Upstream is GNOME Weather at the point the
+manifest follows (`crates/atomos-weather/Cargo.toml`), a GJS program in
+TypeScript over libgweather; its
 issues were read in December 2026 (534 of GNOME Weather's, 352 of
 libgweather's). The design is decision
 [0206](../../decisions/0206-the-weather-app-and-its-forecast-service.md):
@@ -12,7 +13,7 @@ now `atomos-places`.
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (50.0)
+### 1.1 Upstream structure
 
 | Upstream | What it is |
 |---|---|

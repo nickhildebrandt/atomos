@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: CC0-1.0 -->
 <!-- Copyright 2019-2026 Zander Brown -->
-<!-- Ported from GNOME Console 51.0's AppStream metainfo; the releases and
+<!-- Ported from GNOME Console's AppStream metainfo; the releases and
      the screenshot, which are upstream's, are not. -->
 <component type="desktop-application">
   <id>de.ts13.atomos.Console</id>

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A row of the world clocks (GNOME Clocks 51.0's `World.Row`,
+//! Follows `gnome-clocks`: `src/world-row.vala`, `data/ui/world-row.ui`; ported to Rust, a
+//! list row in the one shape in place of an `AdwActionRow`, its delete button named.
+//!
+//! A row of the world clocks (GNOME Clocks' `World.Row`,
 //! `src/world-row.vala`, `data/ui/world-row.ui`), in the one shape of the
 //! four lists (decision 0267, [`crate::overview`]): the place's name, the
 //! time there in a pill coloured by the sun's state, the day and the

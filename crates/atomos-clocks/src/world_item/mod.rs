@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-item.vala`; ported to Rust, read by the model, only what
+//! changed told, the sun computed once per place and day.
+//!
 //! A world clock: a place of the location table and what a row and the
-//! standalone page show of it (GNOME Clocks 51.0's `World.Item`,
+//! standalone page show of it (GNOME Clocks' `World.Item`,
 //! `src/world-item.vala`).
 //!
 //! The engine reads the place's time, day, difference and sun

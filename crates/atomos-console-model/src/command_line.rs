@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-utils.c`; ported to Rust, a single word run through the shell's
+//! `exec` rather than looked up in the app's sandbox.
+//!
 //! The command a terminal is opened with, taken from the command line
 //! before GLib reads its options.
 //!

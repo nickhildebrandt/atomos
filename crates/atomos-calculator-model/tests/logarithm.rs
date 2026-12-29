@@ -3,7 +3,7 @@
 //! The logarithm to a base held to exact arithmetic and to an oracle
 //! independent of MPFR: exact where the logarithm is rational -- every
 //! exact power of a base, which upstream's quotient of two natural
-//! logarithms missed (GNOME Calculator 51.1 answers 26 for
+//! logarithms missed (GNOME Calculator answers 26 for
 //! `floor(log(3^27;3))`) -- and correctly rounded where it is not, the
 //! expected values written by mpmath 1.3.0 at 64 guard bits and rounded
 //! once (the porting specification, 13.1).
@@ -171,7 +171,7 @@ fn the_floor_of_the_binary_logarithm_of_two_to_the_k_is_k() {
 
 /// Verifies: REQ-NUM-7. Technique: boundary. Oracle: specification.
 ///
-/// The expressions where GNOME Calculator 51.1's `--solve` gives a floor
+/// The expressions where GNOME Calculator's `--solve` gives a floor
 /// one below the exponent (26, 38 and 30) and the one where the port's
 /// quotient did (28), through the language: each floor is the exponent.
 #[test]
