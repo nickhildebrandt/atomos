@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The values of the model narrower than a text or an integer: a count, a
-//! level of protection, a language tag and a SHA-512 digest. Each is a
+//! level of protection, a security level, a language tag and a SHA-512
+//! digest. Each is a
 //! type that holds no other value -- the wrong state impossible by
 //! construction -- read by the model's reader as strictly, and its schema
 //! says the same bound, so that the reader and the schema refuse alike.
@@ -126,6 +127,128 @@ impl<'de> Deserialize<'de> for Level {
 }
 
 impl Element for Level {
+    fn schema(_: &mut Definitions) -> Value {
+        object(vec![
+            ("type", Value::from("integer")),
+            ("minimum", Value::from(1)),
+            ("maximum", Value::from(4)),
+        ])
+    }
+}
+
+/// A security level of IEC 62443-3-3, 0 to 4: what a zone is capable of
+/// (SL-C), 0 where no particular requirement is met.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SecurityLevel {
+    /// SL 0.
+    Zero,
+    /// SL 1.
+    One,
+    /// SL 2.
+    Two,
+    /// SL 3.
+    Three,
+    /// SL 4.
+    Four,
+}
+
+impl SecurityLevel {
+    /// Every level, in order.
+    pub const ALL: [Self; 5] = [Self::Zero, Self::One, Self::Two, Self::Three, Self::Four];
+
+    /// Its number, 0 to 4.
+    #[must_use]
+    pub fn number(self) -> u8 {
+        match self {
+            Self::Zero => 0,
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+}
+
+impl Serialize for SecurityLevel {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.number())
+    }
+}
+
+impl<'de> Deserialize<'de> for SecurityLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read = i64::deserialize(deserializer)?;
+        Self::ALL
+            .into_iter()
+            .find(|level| i64::from(level.number()) == read)
+            .ok_or_else(|| {
+                de::Error::invalid_value(Unexpected::Signed(read), &"a security level, 0 to 4")
+            })
+    }
+}
+
+impl Element for SecurityLevel {
+    fn schema(_: &mut Definitions) -> Value {
+        object(vec![
+            ("type", Value::from("integer")),
+            ("minimum", Value::from(0)),
+            ("maximum", Value::from(4)),
+        ])
+    }
+}
+
+/// A security level a zone's asset owner set as its target (IEC
+/// 62443-3-2's SL-T), 1 to 4: level 0 asks nothing and is no target.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum TargetSecurityLevel {
+    /// SL 1.
+    One,
+    /// SL 2.
+    Two,
+    /// SL 3.
+    Three,
+    /// SL 4.
+    Four,
+}
+
+impl TargetSecurityLevel {
+    /// Every target, in order.
+    pub const ALL: [Self; 4] = [Self::One, Self::Two, Self::Three, Self::Four];
+
+    /// Its number, 1 to 4.
+    #[must_use]
+    pub fn number(self) -> u8 {
+        match self {
+            Self::One => 1,
+            Self::Two => 2,
+            Self::Three => 3,
+            Self::Four => 4,
+        }
+    }
+}
+
+impl Serialize for TargetSecurityLevel {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.serialize_u8(self.number())
+    }
+}
+
+impl<'de> Deserialize<'de> for TargetSecurityLevel {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let read = i64::deserialize(deserializer)?;
+        Self::ALL
+            .into_iter()
+            .find(|level| i64::from(level.number()) == read)
+            .ok_or_else(|| {
+                de::Error::invalid_value(
+                    Unexpected::Signed(read),
+                    &"a target security level, 1 to 4",
+                )
+            })
+    }
+}
+
+impl Element for TargetSecurityLevel {
     fn schema(_: &mut Definitions) -> Value {
         object(vec![
             ("type", Value::from("integer")),
@@ -309,11 +432,71 @@ impl Element for Sha512 {
 mod tests {
     use atomos_json::canonical::{self, Integer};
 
-    use super::{Count, Language, Level, Sha512, is_language_tag};
+    use super::{
+        Count, Language, Level, SecurityLevel, Sha512, TargetSecurityLevel, is_language_tag,
+    };
 
     /// `input` read as a `T`, or the refusal said.
     fn read<T: serde::de::DeserializeOwned>(input: &str) -> Result<T, String> {
         atomos_json::from_str(input).map_err(|refused| atomos_error::said(&refused))
+    }
+
+    /// Verifies: REQ-COMPLIANCE-22. Technique: boundary (-1, 0, 4, 5).
+    /// Oracle: specification -- IEC 62443-3-3's security levels, 0 to 4.
+    ///
+    /// Class: P.
+    #[test]
+    fn a_security_level_is_zero_to_four() {
+        assert_eq!(read::<SecurityLevel>("0"), Ok(SecurityLevel::Zero));
+        assert_eq!(read::<SecurityLevel>("4"), Ok(SecurityLevel::Four));
+        for outside in ["5", "-1"] {
+            let why = read::<SecurityLevel>(outside).expect_err(outside);
+            assert!(
+                why.contains("expected a security level, 0 to 4"),
+                "{outside}: {why}"
+            );
+        }
+        assert_eq!(
+            SecurityLevel::ALL.map(SecurityLevel::number),
+            [0, 1, 2, 3, 4]
+        );
+        for level in SecurityLevel::ALL {
+            let written = canonical::to_string(&level).expect("canonical");
+            assert_eq!(read::<SecurityLevel>(&written), Ok(level));
+        }
+    }
+
+    /// Verifies: REQ-COMPLIANCE-22. Technique: boundary (0, 1, 4, 5).
+    /// Oracle: specification -- the levels an asset owner sets a zone's
+    /// target to, IEC 62443-3-3's 1 to 4; level 0 asks nothing and is no
+    /// target.
+    ///
+    /// Class: P.
+    #[test]
+    fn a_target_security_level_is_one_to_four() {
+        assert_eq!(
+            read::<TargetSecurityLevel>("1"),
+            Ok(TargetSecurityLevel::One)
+        );
+        assert_eq!(
+            read::<TargetSecurityLevel>("4"),
+            Ok(TargetSecurityLevel::Four)
+        );
+        for outside in ["0", "5"] {
+            let why = read::<TargetSecurityLevel>(outside).expect_err(outside);
+            assert!(
+                why.contains("expected a target security level, 1 to 4"),
+                "{outside}: {why}"
+            );
+        }
+        assert_eq!(
+            TargetSecurityLevel::ALL.map(TargetSecurityLevel::number),
+            [1, 2, 3, 4]
+        );
+        for level in TargetSecurityLevel::ALL {
+            let written = canonical::to_string(&level).expect("canonical");
+            assert_eq!(read::<TargetSecurityLevel>(&written), Ok(level));
+        }
     }
 
     /// Verifies: REQ-DOCUMENT-22. Technique: boundary. Oracle: specification.
