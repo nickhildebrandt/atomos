@@ -17,9 +17,7 @@ kind = "own"
 [dependencies]
 # The secret memory every secret is kept in, memfd_secret(2)'s, made in the
 # one place beneath atomos-syscall that may say `unsafe` for it (decision
-# 0156, its amendment of 2026-12-27; §3).
-atomos-syscall-process = { workspace = true }
-# A credential opened by `openat(2)` with `READ_UNFOLLOWED` -- no link at
+# 0156, its amendment of 2026-12-27; §3). And a credential opened by `openat(2)` with `READ_UNFOLLOWED` -- no link at
 # its name followed, no wait on a named pipe -- the flags the kernel's
 # interface beneath atomos-syscall names (§3, decision 0125): the one
 # place their numbers are, so that the open needs no look at the name

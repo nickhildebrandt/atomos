@@ -317,7 +317,7 @@ impl Pool {
 /// Which of a pool's work its machine's faster disks take (zfs-tuning
 /// §4.2): each key `true`, required, or `false`, never; absent, as the
 /// installation's plan decides by the disks it finds.
-#[derive(Debug, Deserialize)]
+#[derive(Debug, Clone, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Accelerate {
     /// A special vdev, a mirror on flash with one leg more than the pool

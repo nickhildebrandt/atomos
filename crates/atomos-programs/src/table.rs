@@ -1029,6 +1029,7 @@ pub const TEST_SETUP: Program = Program {
     reach: Reach::Carried,
     profile: "release",
     undumpable: false,
+    opens_beneath: false,
 };
 
 /// `atomos-testd`, built by `crates/atomos-testd`.
