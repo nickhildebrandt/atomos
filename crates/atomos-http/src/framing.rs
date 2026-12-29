@@ -299,6 +299,8 @@ mod tests {
             .expect("fields")
     }
 
+    /// Verifies: REQ-HTTP-8. Technique: decision-table, partition, boundary.
+    /// Oracle: specification.
     #[test]
     fn a_request_is_framed_by_one_length_or_by_chunks_and_never_otherwise() {
         // Partition of RFC 9112 section 6.3's rules for a request, each
@@ -371,6 +373,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-9, REQ-HTTP-8. Technique: decision-table, partition.
+    /// Oracle: specification.
     #[test]
     fn a_response_is_framed_by_its_status_and_its_request_s_method() {
         let framed = |status, method, lines: &[(&str, &str)]| {
@@ -430,6 +434,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-HTTP-10. Technique: partition. Oracle: specification.
     #[test]
     fn a_framing_is_written_as_the_field_that_says_it() {
         let written = |framing: Framing| {
@@ -447,6 +452,7 @@ mod tests {
         assert_eq!(of(&Fields::default(), 0), Ok(None));
     }
 
+    /// Verifies: REQ-HTTP-10. Technique: partition. Oracle: specification.
     #[test]
     fn a_caller_s_head_holds_none_of_the_machine_s_own_fields() {
         assert_eq!(unowned(&fields(&[("Accept", "*/*")])), Ok(()));
@@ -462,6 +468,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-HTTP-8. Technique: boundary. Oracle: specification.
     #[test]
     fn a_length_is_digits_alone_within_sixty_four_bits() {
         assert_eq!(decimal(b"18446744073709551615"), Some(u64::MAX));
@@ -470,6 +477,7 @@ mod tests {
         assert_eq!(decimal(b" 1"), None);
     }
 
+    /// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
     #[test]
     fn every_refusal_names_its_rule() {
         for why in [
