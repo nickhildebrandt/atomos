@@ -24,7 +24,7 @@ use crate::builtins::{
 use crate::error_format;
 use crate::fds::BorrowedFdFile;
 use crate::io::OutputStream;
-use crate::parse_constants::UNKNOWN_BUILTIN_ERR_MSG;
+use crate::parse_constants::UNKNOWN_BUILTIN_ERROR_MESSAGE;
 use crate::parse_util::argument_is_help;
 use crate::parser::{BlockType, LoopStatus};
 use crate::proc::{Pid, ProcStatus};
@@ -483,7 +483,7 @@ pub fn builtin_run(parser: &mut Parser, argv: &mut [&wstr], streams: &mut IoStre
         return ProcStatus::from_exit_code(STATUS_CMD_OK);
     }
     let Some(builtin) = builtin_lookup(name) else {
-        flogf!(error, "%s", sprintf!(UNKNOWN_BUILTIN_ERR_MSG, name));
+        flogf!(error, "%s", sprintf!(UNKNOWN_BUILTIN_ERROR_MESSAGE, name));
         return ProcStatus::from_exit_code(STATUS_CMD_ERROR);
     };
     let ended = (builtin.function)(parser, streams, argv);

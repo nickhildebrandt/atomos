@@ -478,7 +478,7 @@ mod expander {
         wutil::{
             DevInode,
             dir_iter::{DirEntry, DirIter},
-            normalize_path, waccess,
+            normalise_path, waccess,
         },
     };
 
@@ -1026,7 +1026,7 @@ mod expander {
 
             // We must normalize the path to allow 'cd ..' to operate on logical paths.
             if self.flags.is_cd_argument() {
-                abs_path = normalize_path(&abs_path, true);
+                abs_path = normalise_path(&abs_path, true);
             }
 
             let before = self.resolved_completions.len();
@@ -1081,7 +1081,7 @@ mod expander {
             if self.flags.is_cd_argument() {
                 // cd operates on logical paths.
                 // for example, cd ../<tab> should complete "without resolving symlinks".
-                path = normalize_path(&path, true);
+                path = normalise_path(&path, true);
             }
 
             if dotdot {

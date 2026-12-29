@@ -18,7 +18,7 @@ use crate::{
         complete_remove, complete_remove_all, complete_remove_wrapper,
     },
     error_format, error_text,
-    highlight::highlight_and_colorize,
+    highlight::highlight_and_colourise,
     operation_context::OperationContext,
     parse_constants::ParseErrorList,
     parse_util::{detect_errors_in_argument_list, detect_parse_errors, get_token_extent},
@@ -448,7 +448,7 @@ pub fn complete(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]
 fn print_definitions(cmd: &wstr, streams: &mut IoStreams, parser: &mut Parser, colour: Colour) {
     let definitions = complete_print(cmd);
     if colour.enabled(streams) {
-        streams.out.append(&bytes2wcstring(&highlight_and_colorize(
+        streams.out.append(&bytes2wcstring(&highlight_and_colourise(
             &definitions,
             &mut parser.context(),
         )));
@@ -472,7 +472,7 @@ fn complete_line(
         given.clone()
     } else {
         // No argument given, try to use the current commandline.
-        if !parser.interactive_initialized && !is_interactive_session() {
+        if !parser.interactive_initialised && !is_interactive_session() {
             error_text!("Can not get commandline in non-interactive mode")
                 .cmd(cmd)
                 .finish(streams);
@@ -503,7 +503,7 @@ fn complete_line(
         crate::complete::complete(&do_complete_param, complete_options, &mut parser.context());
 
     // Apply the same sort and deduplication treatment as pager completions
-    crate::complete::sort_and_prioritize(&mut completions, complete_options);
+    crate::complete::sort_and_prioritise(&mut completions, complete_options);
 
     for next in completions {
         // Make a fake commandline, and then apply the completion to it.
@@ -660,7 +660,7 @@ mod tests {
                 "complete: Can not get commandline in non-interactive mode\n"
             );
             let mut shell = Shell::new();
-            shell.parser().interactive_initialized = true;
+            shell.parser().interactive_initialised = true;
             let outcome = shell.ran("complete -C >/dev/null; echo $status");
             assert_eq!(
                 (outcome.output.as_str(), outcome.errors.as_str()),

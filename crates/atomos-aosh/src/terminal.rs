@@ -29,7 +29,7 @@ use crate::{flog, should_flog};
 /// The colours the terminal draws, as `fish_term256` and `fish_term24bit`
 /// say (or the terminal's own variables suggest).
 #[derive(Debug, Clone, Copy, Default)]
-pub struct ColorSupport {
+pub struct ColourSupport {
     /// The 256-colour palette (`CSI 38;5;n m`).
     pub term_256color: bool,
     /// 24-bit colours (`CSI 38;2;r;g;b m`).
@@ -37,21 +37,21 @@ pub struct ColorSupport {
 }
 
 /// The colour support in force, set when its variables change.
-static COLOUR_SUPPORT: Mutex<ColorSupport> = Mutex::new(ColorSupport {
+static COLOUR_SUPPORT: Mutex<ColourSupport> = Mutex::new(ColourSupport {
     term_256color: false,
     term_24bit: false,
 });
 
 /// The colour support in force.
 #[must_use]
-pub(crate) fn colour_support() -> ColorSupport {
+pub(crate) fn colour_support() -> ColourSupport {
     *COLOUR_SUPPORT
         .lock()
         .unwrap_or_else(PoisonError::into_inner)
 }
 
 /// Sets the colour support in force.
-pub(crate) fn set_color_support(support: ColorSupport) {
+pub(crate) fn set_colour_support(support: ColourSupport) {
     *COLOUR_SUPPORT
         .lock()
         .unwrap_or_else(PoisonError::into_inner) = support;
@@ -171,7 +171,7 @@ pub(crate) enum TerminalCommand<'a> {
     /// Asks where the cursor is (`CSI 6 n`).
     QueryCursorPosition,
     /// Asks the background colour (`OSC 11 ; ? ST`).
-    QueryBackgroundColor,
+    QueryBackgroundColour,
     /// Scrolls the content, not the viewport, up (`CSI n S`).
     ScrollContentUp {
         /// How many lines.
@@ -188,9 +188,9 @@ pub(crate) enum TerminalCommand<'a> {
     /// Bracketed paste off (`CSI ? 2004 l`).
     DecrstBracketedPaste,
     /// Reports of a changed colour theme on (`CSI ? 2031 h`).
-    DecsetColorThemeReporting,
+    DecsetColourThemeReporting,
     /// Reports of a changed colour theme off (`CSI ? 2031 l`).
-    DecrstColorThemeReporting,
+    DecrstColourThemeReporting,
 }
 
 /// A direction the cursor moves in more than one step.
@@ -350,13 +350,13 @@ impl Outputter {
         use TerminalCommand::{
             ApplicationKeypadModeDisable, ApplicationKeypadModeEnable, ClearScreen,
             ClearToEndOfLine, ClearToEndOfScreen, CursorDown, CursorLeft, CursorMove, CursorRight,
-            CursorUp, DecrstAlternateScreenBuffer, DecrstBracketedPaste, DecrstColorThemeReporting,
-            DecrstFocusReporting, DecsetAlternateScreenBuffer, DecsetBracketedPaste,
-            DecsetColorThemeReporting, DecsetFocusReporting, DecsetShowCursor,
-            KittyKeyboardProgressiveEnhancementsDisable,
+            CursorUp, DecrstAlternateScreenBuffer, DecrstBracketedPaste,
+            DecrstColourThemeReporting, DecrstFocusReporting, DecsetAlternateScreenBuffer,
+            DecsetBracketedPaste, DecsetColourThemeReporting, DecsetFocusReporting,
+            DecsetShowCursor, KittyKeyboardProgressiveEnhancementsDisable,
             KittyKeyboardProgressiveEnhancementsEnable, ModifyOtherKeysDisable,
             ModifyOtherKeysEnable, Osc0WindowTitle, Osc1TabTitle, Osc133CommandFinished,
-            Osc133CommandStart, Osc133PromptEnd, Osc133PromptStart, QueryBackgroundColor,
+            Osc133CommandStart, Osc133PromptEnd, Osc133PromptStart, QueryBackgroundColour,
             QueryCursorPosition, QueryKittyKeyboardProgressiveEnhancements,
             QueryPrimaryDeviceAttribute, QueryXtgettcap, QueryXtversion, ScrollContentUp,
         };
@@ -405,7 +405,7 @@ impl Outputter {
                 return osc_133(self, format_args!("D;{exit_status}"));
             }
             QueryCursorPosition => b"\x1b[6n",
-            QueryBackgroundColor => b"\x1b]11;?\x1b\\",
+            QueryBackgroundColour => b"\x1b]11;?\x1b\\",
             ScrollContentUp { lines } => {
                 write_to_output!(self, "\x1b[{lines}S");
                 return true;
@@ -415,8 +415,8 @@ impl Outputter {
             DecrstFocusReporting => b"\x1b[?1004l",
             DecsetBracketedPaste => b"\x1b[?2004h",
             DecrstBracketedPaste => b"\x1b[?2004l",
-            DecsetColorThemeReporting => b"\x1b[?2031h",
-            DecrstColorThemeReporting => b"\x1b[?2031l",
+            DecsetColourThemeReporting => b"\x1b[?2031h",
+            DecrstColourThemeReporting => b"\x1b[?2031l",
         };
         self.write_bytes(sequence);
         true
@@ -492,7 +492,7 @@ impl Outputter {
                 Color::WHITE
             };
         }
-        style_writer.write_colours(fg, face.bg, face.underline_color);
+        style_writer.write_colours(fg, face.bg, face.underline_colour);
         style_writer.write_styles(face.style);
     }
 
@@ -611,7 +611,7 @@ impl DerefMut for BufferedOutputter<'_> {
 /// it is the first and nothing else fits.
 pub(crate) fn best_colour(
     candidates: impl Iterator<Item = Color>,
-    support: ColorSupport,
+    support: ColourSupport,
 ) -> Option<Color> {
     let mut first = None;
     let mut first_rgb = None;
@@ -723,13 +723,13 @@ impl<'a> OutputterStyleWriter<'a> {
             }
             self.last().bg = bg;
         }
-        if !underline.is_none() && underline != self.last().underline_color {
+        if !underline.is_none() && underline != self.last().underline_colour {
             if underline.is_normal() {
                 self.write_command(SgrTerminalCommand::DefaultUnderlineColour);
             } else {
                 self.write_colour(Paintable::Underline, underline);
             }
-            self.last().underline_color = underline;
+            self.last().underline_colour = underline;
         }
     }
 
@@ -921,9 +921,9 @@ mod tests {
     use crate::prelude::*;
     use crate::screen::ONLY_GRAYSCALE;
     use crate::terminal::{
-        BufferedOutputter, CardinalDirection, ColorSupport, Outputter, Paintable,
+        BufferedOutputter, CardinalDirection, ColourSupport, Outputter, Paintable,
         SgrTerminalCommand, TerminalCommand, best_colour, colour_support, kitty_query_wanted,
-        marks_prompt, query_kitty_for, set_color_support,
+        marks_prompt, query_kitty_for, set_colour_support,
     };
     use crate::tests::prelude::serial;
     use crate::text_face::{ResettableStyle, TextFace, TextStyling, UnderlineStyle};
@@ -987,15 +987,15 @@ mod tests {
                 (T::Osc0WindowTitle(&title), "\x1b]0;ab\x1b\\"),
                 (T::Osc1TabTitle(&title), "\x1b]1;ab\x1b\\"),
                 (T::QueryCursorPosition, "\x1b[6n"),
-                (T::QueryBackgroundColor, "\x1b]11;?\x1b\\"),
+                (T::QueryBackgroundColour, "\x1b]11;?\x1b\\"),
                 (T::ScrollContentUp { lines: 4 }, "\x1b[4S"),
                 (T::DecsetShowCursor, "\x1b[?25h"),
                 (T::DecsetFocusReporting, "\x1b[?1004h"),
                 (T::DecrstFocusReporting, "\x1b[?1004l"),
                 (T::DecsetBracketedPaste, "\x1b[?2004h"),
                 (T::DecrstBracketedPaste, "\x1b[?2004l"),
-                (T::DecsetColorThemeReporting, "\x1b[?2031h"),
-                (T::DecrstColorThemeReporting, "\x1b[?2031l"),
+                (T::DecsetColourThemeReporting, "\x1b[?2031h"),
+                (T::DecrstColourThemeReporting, "\x1b[?2031l"),
             ] {
                 let description = format!("{given:?}");
                 assert_eq!(command(given), (true, expected.to_owned()), "{description}");
@@ -1290,7 +1290,7 @@ mod tests {
         let face = |out: &mut Outputter, fg, bg, underline| {
             out.set_text_face(TextFace::new(fg, bg, underline, TextStyling::unknown()));
         };
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: true,
             term_24bit: true,
         });
@@ -1298,7 +1298,7 @@ mod tests {
             written(|out| face(out, rgb, Color::Named { idx: 9 }, rgb)),
             "\x1b[38;2;0;95;135;101;58:2::0:95:135m"
         );
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: true,
             term_24bit: false,
         });
@@ -1306,7 +1306,7 @@ mod tests {
             written(|out| face(out, rgb, Color::Named { idx: 3 }, Color::Named { idx: 200 })),
             "\x1b[38;5;24;43;58:5:200m"
         );
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: true,
             term_24bit: true,
         });
@@ -1317,7 +1317,7 @@ mod tests {
             }),
             "\x1b[38;2;0;95;135;48;2;0;0;0m\x1b[39m"
         );
-        set_color_support(ColorSupport::default());
+        set_colour_support(ColourSupport::default());
         assert!(!colour_support().term_256color);
         assert_eq!(
             written(|out| face(out, black, Color::Normal, Color::Normal)),
@@ -1329,7 +1329,7 @@ mod tests {
     #[test]
     fn a_greyscale_terminal_is_written_greys_alone() {
         let _serial = serial();
-        set_color_support(ColorSupport {
+        set_colour_support(ColourSupport {
             term_256color: true,
             term_24bit: true,
         });
@@ -1351,7 +1351,7 @@ mod tests {
             written(|out| out.set_text_face(colours(blue, Color::None))),
         ];
         ONLY_GRAYSCALE.store(false);
-        set_color_support(ColorSupport::default());
+        set_colour_support(ColourSupport::default());
         // A colour that is no grey is dropped, from the palette or 24-bit.
         assert_eq!(texts, ["", "\x1b[90m", "\x1b[38;2;128;128;128m", ""]);
     }
@@ -1382,11 +1382,11 @@ mod tests {
     fn the_best_colour_is_the_first_rgb_where_supported_else_the_first_named() {
         let rgb = Color::Rgb(Color24 { r: 1, g: 2, b: 3 });
         let named = Color::Named { idx: 2 };
-        let wide = ColorSupport {
+        let wide = ColourSupport {
             term_256color: true,
             term_24bit: false,
         };
-        let narrow = ColorSupport::default();
+        let narrow = ColourSupport::default();
         assert_eq!(best_colour([].into_iter(), wide), None);
         assert_eq!(best_colour([named, rgb].into_iter(), wide), Some(rgb));
         assert_eq!(best_colour([named, rgb].into_iter(), narrow), Some(named));

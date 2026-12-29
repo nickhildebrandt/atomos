@@ -174,7 +174,7 @@ impl Reader<'_> {
             ReadlineCmd::UpcaseSelection | ReadlineCmd::DowncaseSelection => {
                 self.change_case_of_selection(command);
             }
-            ReadlineCmd::UpcaseWord | ReadlineCmd::DowncaseWord | ReadlineCmd::CapitalizeWord => {
+            ReadlineCmd::UpcaseWord | ReadlineCmd::DowncaseWord | ReadlineCmd::CapitaliseWord => {
                 self.change_case_of_word(command);
             }
             ReadlineCmd::BeginSelection

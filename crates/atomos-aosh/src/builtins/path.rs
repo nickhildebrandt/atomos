@@ -21,7 +21,7 @@ use crate::builtins::Error;
 use crate::env::Environment as _;
 use crate::path::path_apply_working_directory;
 use crate::wutil::{
-    file_id_for_path, lwstat, normalize_path, waccess, wbasename, wdirname, wrealpath, wstat,
+    file_id_for_path, lwstat, normalise_path, waccess, wbasename, wdirname, wrealpath, wstat,
 };
 use crate::{error_format, error_text};
 
@@ -495,7 +495,7 @@ fn path_dirname(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
 /// `path` normalised as `path normalize` writes it: `./` before a path
 /// that would begin with `-`, so that it is read as no option.
 fn normalise_for_output(path: &wstr) -> WString {
-    let mut normalised = normalize_path(path, false);
+    let mut normalised = normalise_path(path, false);
     if normalised.char_at(0) == '-' {
         normalised = "./".chars().chain(normalised.chars()).collect();
     }
@@ -677,7 +677,7 @@ fn resolve_existing_part(path: Cow<'_, wstr>, working_directory: &wstr) -> Optio
         if let Ok(mut real) = wrealpath(next) {
             real.push('/');
             real.push_utfstr(&rest);
-            return Some(normalize_path(&real, false));
+            return Some(normalise_path(&real, false));
         }
         rest = (wbasename(next).to_owned() + L!("/")) + rest.as_utfstr();
     }
@@ -705,7 +705,7 @@ fn path_resolve(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
         // Normalise the path so "../" components are eliminated even after
         // nonexistent or non-directory components.
         // Otherwise `path resolve foo/../` will be `$PWD/foo/../` if foo is a file.
-        let real = normalize_path(&real, false);
+        let real = normalise_path(&real, false);
 
         // Return 0 if we found a realpath.
         if opts.quiet {

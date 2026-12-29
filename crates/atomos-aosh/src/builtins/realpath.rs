@@ -9,7 +9,7 @@ use crate::env::Environment as _;
 use crate::error_format;
 use crate::{
     path::path_apply_working_directory,
-    wutil::{normalize_path, wrealpath},
+    wutil::{normalise_path, wrealpath},
 };
 
 /// What `realpath`'s options ask.
@@ -66,7 +66,7 @@ fn absolute_unresolved(parser: &Parser, arg: &wstr) -> Result<WString, std::io::
     } else {
         path_apply_working_directory(arg, &real_pwd)
     };
-    Ok(normalize_path(&absolute_arg, false))
+    Ok(normalise_path(&absolute_arg, false))
 }
 
 /// An error made text whole: its message, then each cause under it, each
