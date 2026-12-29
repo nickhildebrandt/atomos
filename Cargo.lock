@@ -852,6 +852,7 @@ dependencies = [
  "atomos-provider-simulator",
  "atomos-qemu",
  "atomos-quantity-notation",
+ "atomos-recipe",
  "atomos-recovery",
  "atomos-register",
  "atomos-removal",

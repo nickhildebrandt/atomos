@@ -13,6 +13,10 @@
 //!   module's recipe names it -- unbuilt for a plan, never for a module --,
 //!   and none for a replacement, whose library is awaited, unbuilt and not
 //!   lacking; for every development package its entry's source;
+//! - a module's library is laid by the module its recipe is registered
+//!   with, and lacking on an image exactly where that module is not on
+//!   it; a plan's and a replacement's are laid by no module and lack on no
+//!   image;
 //! - a source the base keeps for its linkers is read only where each of
 //!   them is kept; `asked` stands only beside an entry that takes its
 //!   source away, and an example's ask is unoffered exactly where the
@@ -55,6 +59,8 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
                 for library in libraries {
                     assert_eq!(read.provider(library.as_str()), Some(source));
                     assert_eq!(read.unbuilt([library.as_str()]), [library.as_str()]);
+                    assert_eq!(read.laid_by(library.as_str()), None);
+                    assert!(read.unprovided([library.as_str()], |_| false).is_empty());
                 }
                 for linker in linked_by {
                     assert!(read.entries().get(linker).is_some_and(|linked| matches!(
@@ -70,13 +76,29 @@ fn exercise(data: &[u8], (recipes, modules): &(Vec<atomos_recipe::Recipe>, Vec<M
                     assert_eq!(read.source_of(library.as_str()), Some(source));
                     assert_eq!(read.provider(library.as_str()), None);
                     assert_eq!(read.unbuilt([library.as_str()]), [library.as_str()]);
-                    assert!(read.unprovided([library.as_str()]).is_empty());
+                    assert_eq!(read.laid_by(library.as_str()), None);
+                    assert!(read.unprovided([library.as_str()], |_| false).is_empty());
                 }
             }
-            Disposition::Module { libraries, .. } => {
+            Disposition::Module { recipe, libraries } => {
+                let module = modules
+                    .iter()
+                    .find(|registered| registered.name == *recipe)
+                    .map(|registered| registered.module);
+                assert!(module.is_some(), "a module entry's recipe is registered");
                 for library in libraries {
-                    assert_eq!(read.provider(library.as_str()), Some(source));
-                    assert!(read.unbuilt([library.as_str()]).is_empty());
+                    let library = library.as_str();
+                    assert_eq!(read.provider(library), Some(source));
+                    assert!(read.unbuilt([library]).is_empty());
+                    assert_eq!(read.laid_by(library), module);
+                    assert!(
+                        read.unprovided([library], |laid| Some(laid) == module)
+                            .is_empty()
+                    );
+                    assert_eq!(
+                        read.unprovided([library], |laid| Some(laid) != module),
+                        [library]
+                    );
                 }
             }
             Disposition::Recipe(_)
