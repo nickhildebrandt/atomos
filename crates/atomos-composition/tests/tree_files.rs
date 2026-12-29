@@ -281,6 +281,19 @@ fn an_identifier_the_composition_lacks_is_refused_naming_it() {
     for (declared, refusal) in cases {
         assert_eq!(bytes_of(&declared), Err(refusal.to_owned()), "{declared:?}");
     }
+    // What a program action laid is its layer's, which no realiser has.
+    assert_eq!(
+        bytes_of(&file_of(
+            "/etc/a",
+            Content::Laid([7; 32]),
+            owned_by("root", "root")
+        )),
+        Err(
+            "/etc/a is what a program action laid, known by its digest alone: its action's \
+             layer lays it, and no realiser makes it again"
+                .to_owned()
+        )
+    );
 }
 
 /// Verifies: REQ-RESOURCE-79. Technique: partition over the two formats

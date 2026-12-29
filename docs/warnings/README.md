@@ -275,8 +275,11 @@ Each held entry's own impact:
 | [`processor-vulnerable`](processor-vulnerable.md) | high |
 | [`memory-readable-after-reset`](memory-readable-after-reset.md) | medium |
 | [`graphics-refused-by-memory-encryption`](graphics-refused-by-memory-encryption.md) | medium |
+| [`activation-point-laid`](activation-point-laid.md) | high |
+| [`cron-or-init-script`](cron-or-init-script.md) | low |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
 | [`scanner-results-open`](scanner-results-open.md) | high |
+| [`world-writable-laid`](world-writable-laid.md) | medium |
 
 ## Acknowledging a finding
 
@@ -609,6 +612,14 @@ space of the identifiers here.
 | [`package-unit-disabled`](package-unit-disabled.md) | the run | A package's unit is left disabled: a service runs only through a module | information | -- |
 | [`blocked-module-asked-for`](blocked-module-asked-for.md) | the run | A component asks for a kernel module the machine blocks, which stays blocked | information | -- |
 | [`command-left-a-process`](command-left-a-process.md) | the run | A program the build ran left a process running, which ended with it | operational | -- |
+| [`generated-secret`](generated-secret.md) | security | A program action left a key or a secret's bytes in the tree | refused | -- |
+| [`build-host-leaked`](build-host-leaked.md) | security | A program action laid a path naming the build machine's kernel | refused | -- |
+| [`activation-point-laid`](activation-point-laid.md) | security | A program action laid an activation point or a trust anchor | held until acknowledged | path |
+| [`landed-out-of-place`](landed-out-of-place.md) | security | A program action laid something where it may not land | refused | -- |
+| [`owner-not-allocated`](owner-not-allocated.md) | security | A program action left a file whose owner no account is | refused | -- |
+| [`cron-or-init-script`](cron-or-init-script.md) | configuration sense | A program action laid a cron table or an init script, which never runs | held until acknowledged | path |
+| [`world-writable-laid`](world-writable-laid.md) | security | A program action laid a path every account may write | held until acknowledged | path |
+| [`enablement-taken-back`](enablement-taken-back.md) | the run | A unit a program action enabled is left as its module decides | information | -- |
 | [`directory-made-for-a-link`](directory-made-for-a-link.md) | the run | A directory was made where a package's link names nothing | operational | -- |
 | [`write-finished`](write-finished.md) | the run | A write of several files that a crash cut short was finished | information | -- |
 | [`build-machine-short`](build-machine-short.md) | the run | The machine falls short of what a build needs | operational | -- |

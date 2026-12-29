@@ -361,7 +361,7 @@ pub use needs::{every_hard_need_is_held, unheld_needs};
 /// read whole, because the key in a bundle comes after the certificates; a
 /// binary by its beginning alone, as a library that reads keys carries the
 /// same words as a constant.
-fn holds_a_private_key(contents: &[u8]) -> bool {
+pub(crate) fn holds_a_private_key(contents: &[u8]) -> bool {
     atomos_secret_patterns::private_key_in_file(contents).is_some()
 }
 

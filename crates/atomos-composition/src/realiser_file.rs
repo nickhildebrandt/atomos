@@ -41,7 +41,8 @@ use crate::{formats, tree_places};
 /// [`Refusal::Unmet`] for a file in a place another kind keeps, an owner
 /// or an identifier the composition does not have, a value its format
 /// cannot hold, a template that does not render, a project's file the
-/// project lacks, and a download the build does not have as it is pinned.
+/// project lacks, a download the build does not have as it is pinned, and
+/// bytes a program action laid, which only its layer has.
 pub(crate) fn realise(file: &File, view: &mut dyn View) -> Result<Patch, Refusal> {
     let path = &file.path;
     if let Some(kept) = tree_places::kept(path) {
@@ -64,6 +65,12 @@ pub(crate) fn realise(file: &File, view: &mut dyn View) -> Result<Patch, Refusal
             ))
         })?,
         Content::Download(name) => downloaded(path.text(), name, view)?,
+        Content::Laid(_) => {
+            return Err(Refusal::Unmet(format!(
+                "{path} is what a program action laid, known by its digest alone: its action's \
+                 layer lays it, and no realiser makes it again"
+            )));
+        }
     };
     let (uid, gid) = owned(&file.owner, path, view)?;
     Patch::new().with(

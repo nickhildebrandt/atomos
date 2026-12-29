@@ -1286,6 +1286,10 @@ name = "apply_layer"
 path = "targets/apply_layer.rs"
 
 [[bin]]
+name = "lift_layer"
+path = "targets/lift_layer.rs"
+
+[[bin]]
 name = "read_control_group_files"
 path = "targets/read_control_group_files.rs"
 

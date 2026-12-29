@@ -41,6 +41,7 @@ pub mod jobs;
 pub mod kernel_set;
 pub mod keys;
 pub mod layer;
+pub mod lifting;
 pub mod line;
 pub mod lock;
 pub mod manifest;
