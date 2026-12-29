@@ -2771,12 +2771,14 @@ inherited from the workspace, each by the crate it is:
   scopes, and gives the retained tree the changes of each flush; it draws,
   lays out and connects nothing, so that its rules are tested alone, and
   the retained nodes, the layout, the events and the clock build on it.
-- `atomos-layout` depends on nothing: layout in one pass, constraints
-  down and sizes up, and the desktop's one table of widths (R23.7), which
-  the view runtime lays its nodes out by, the kit's utility pane changes
-  at, and the apps and the harness read their breakpoints and smallest
-  size from (decision 0393). A leaf's
-  measures come through its `Content` trait, which the text's paragraph
+- `atomos-layout` depends on `atomos-motion` alone of this project, whose
+  curve of what moves -- libadwaita's ease-out cubic -- a clamp's child
+  grows along, one curve for the desktop (decision 0257): layout in one
+  pass, constraints down and sizes up, and the desktop's one table of
+  widths (R23.7), which the view runtime lays its nodes out by, the kit's
+  utility pane changes at, and the apps and the harness read their
+  breakpoints and smallest size from (decision 0393). A leaf's measures
+  come through its `Content` trait, which the text's paragraph
   implements, so that layout reaches no text, drawing or runtime.
 - `atomos-namespace` depends on nothing: the one namespace, which every
   crate that coins a name, serves an interface or owns a bus name reaches,
