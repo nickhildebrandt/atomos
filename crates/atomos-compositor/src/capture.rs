@@ -20,9 +20,10 @@
 //! out of its paint alone, never out of what the person sees.
 //!
 //! **What a capture leaves out** (roadmap M22.83, rulebook R22.37, decision
-//! 0297): every surface of a trusted role ([`ShellRole::is_trusted`]) -- the
-//! lock screen, the login screen, the protected dialog's question and its
-//! badge -- with its subsurfaces and popups, a cursor surface or a drag's
+//! 0297): every surface of a role left out of captures
+//! ([`ShellRole::is_left_out_of_captures`]) -- the lock screen, the login
+//! screen, the protected dialog's question and its badge, and the clipboard
+//! history -- with its subsurfaces and popups, a cursor surface or a drag's
 //! icon of such a client, and what is drawn for its window, its dimming
 //! and its close button; each is not drawn, and what lies beneath it shows
 //! in its place: the dimmed desktop beneath the question, the top bar's
@@ -226,15 +227,16 @@ pub fn admitted(desktop: &Desktop) -> Result<(), Error> {
 }
 
 /// Whether every capture leaves `surface` out: a surface of a client of a
-/// trusted role ([`ShellRole::is_trusted`]). The one predicate of what a
-/// capture leaves out, which [`elements`] alone reads.
+/// role left out of captures ([`ShellRole::is_left_out_of_captures`]). The
+/// one predicate of what a capture leaves out, which [`elements`] alone
+/// reads.
 #[must_use]
 pub fn leaves_out(surface: &WlSurface) -> bool {
     // A surface whose client is gone, whose role nobody can tell any more,
     // is left out too: what a capture leaves out fails closed.
-    surface
-        .client()
-        .is_none_or(|client| access::role_of(&client).is_some_and(ShellRole::is_trusted))
+    surface.client().is_none_or(|client| {
+        access::role_of(&client).is_some_and(ShellRole::is_left_out_of_captures)
+    })
 }
 
 /// What a capture taken when the session had locked `taken_at` times
