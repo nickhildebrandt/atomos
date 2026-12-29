@@ -22,7 +22,7 @@ use atomos_bluetooth::agent::{Answer, Question};
 use atomos_bluetooth::client::{Bluetooth, Event};
 use atomos_bluetooth::model::Adapter;
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::login::{a_machine_of_its_project_to_log_in_to, logged_in_as};
@@ -296,24 +296,28 @@ pub(crate) fn asked_with_agents(port: u16, root: &Path) -> String {
     answered
 }
 
-/// A machine of the login's fixture with Bluetooth, booted with `memory`,
+/// The memory the machine with Bluetooth is booted with
+/// ([`a_machine_with_bluetooth`]), in mebibytes: what a test of it declares
+/// its machine at (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
+/// A machine of the login's fixture with Bluetooth, booted with [`MEMORY`],
 /// once every claim it makes held: the machine, its SSH port, root's key
 /// and `ada`'s.
 pub(crate) fn a_machine_with_bluetooth(
     at: &Path,
 ) -> (Machine, u16, std::path::PathBuf, std::path::PathBuf) {
-    let (machine, port, ada) =
-        a_machine_of_its_project_to_log_in_to(at, machine::mebibytes(2048), |at| {
-            let project = at.join(atomos_config::project::FILE);
-            let text = std::fs::read_to_string(&project).expect("the project");
-            std::fs::write(&project, edited(&text, SITE.0, SITE.1))
-                .expect("the project, its site's country written");
-            let file = at.join(MACHINE);
-            let mut text = std::fs::read_to_string(&file).expect("the machine's file");
-            text.push_str(BLUETOOTH);
-            std::fs::write(&file, text).expect("the machine's file, written");
-            acknowledging(at, MACHINE, IN_MEMORY);
-        });
+    let (machine, port, ada) = a_machine_of_its_project_to_log_in_to(at, MEMORY, |at| {
+        let project = at.join(atomos_config::project::FILE);
+        let text = std::fs::read_to_string(&project).expect("the project");
+        std::fs::write(&project, edited(&text, SITE.0, SITE.1))
+            .expect("the project, its site's country written");
+        let file = at.join(MACHINE);
+        let mut text = std::fs::read_to_string(&file).expect("the machine's file");
+        text.push_str(BLUETOOTH);
+        std::fs::write(&file, text).expect("the machine's file, written");
+        acknowledging(at, MACHINE, IN_MEMORY);
+    });
     (machine, port, at.join("keys/ssh-root"), ada)
 }
 
@@ -851,6 +855,7 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     // connectable; the daemon runs under its drop-in at a score under its
     // ceiling, and neither its journal nor the kernel's says it was refused
     // anything its work needs.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let (mut machine, port, root, ada) = a_machine_with_bluetooth(&at);
     let answered = asked_with_controllers(port, &root);

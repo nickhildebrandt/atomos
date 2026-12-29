@@ -28,9 +28,10 @@
 
 use std::path::{Path, PathBuf};
 
-use atomos_qemu::machine::{Credential, Format, Written};
+use atomos_qemu::machine::{Credential, Display, Format, Written};
 use atomos_testkit::qemu::{
-    Firmware, Machine, NETWORK_CARD, card, described, plain, user_network, workspace,
+    self, Firmware, Machine, Machines, NETWORK_CARD, card, described, plain, user_network,
+    workspace,
 };
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -77,6 +78,9 @@ const SSSD: [Pinned; 2] = [
         name: "sssd-proxy.deb",
     },
 ];
+
+/// The memory the Debian machine is given, in mebibytes.
+const MEMORY: std::num::NonZeroU64 = atomos_qemu::machine::mebibytes(2048);
 
 /// The recording, which atomos's reader is held to.
 const RECORDED: &str = concat!(
@@ -126,6 +130,7 @@ const CONFIGURATION: &str = "[sssd]\ndomains = local\n\n[domain/local]\nid_provi
 /// fixture atomos's reader is tested against.
 #[test]
 fn debian_s_sssd_answers_as_recorded() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let payload = recorder_s_payload(&at);
     let firmware =
@@ -135,7 +140,7 @@ fn debian_s_sssd_answers_as_recorded() {
         &at,
         &atomos_qemu::machine::Machine {
             processors: std::num::NonZeroU32::new(2).expect("two"),
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![
                 disk(downloaded(&IMAGE), Format::Qcow2, None, Written::Discarded),
                 disk(

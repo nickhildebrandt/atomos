@@ -24,9 +24,10 @@
 //! any policy.
 
 use atomos_config::expectations::KERNEL_COMMAND_LINE;
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machines, declared, workspace};
 
-use super::{Parts, busybox_guest_said, reported};
+use super::{Parts, SMALL_GUEST_MEMORY, busybox_guest_said, reported};
 
 /// The module the kernel starts before it reads any order, Debian's
 /// kernel building lockdown early (`CONFIG_SECURITY_LOCKDOWN_LSM_EARLY=y`).
@@ -67,6 +68,11 @@ $B poweroff -f
 #[test]
 fn debian_s_kernel_starts_selinux_with_no_policy_by_the_word_and_apparmor_by_an_image_s_own_words()
 {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
 

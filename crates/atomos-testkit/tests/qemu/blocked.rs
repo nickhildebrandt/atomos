@@ -17,9 +17,10 @@
 //! line hardens the kernel with).
 
 use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine;
+use atomos_testkit::qemu::{Machines, declared, workspace};
 
-use super::{Parts, busybox_guest_said, reported};
+use super::{Parts, SMALL_GUEST_MEMORY, busybox_guest_said, reported};
 
 /// What PID 1 does: says the list the kernel was booted with, loads the
 /// blocked module and the control by hand, each with what `insmod` ended
@@ -57,6 +58,11 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
 
 #[test]
 fn a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_line_leaves_it_out() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
 

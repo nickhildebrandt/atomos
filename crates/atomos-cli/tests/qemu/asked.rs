@@ -18,10 +18,10 @@
 
 use std::path::Path;
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::kept::said_times;
-use crate::acceptance::mirrored::{MirrorLaid, mirror_laid, started, typed_once_read};
+use crate::acceptance::mirrored::{MEMORY, MirrorLaid, mirror_laid, started, typed_once_read};
 use crate::{Machine, Timeout, logged_in_as, machine, plain, reported, tail};
 
 /// The agent's unit, as the keyring module writes it.
@@ -159,6 +159,7 @@ fn a_status_line(line: &str) -> bool {
 /// process.
 #[test]
 fn the_serial_line_s_agent_asks_and_answers_on_a_machine_whose_console_is_its_screen() {
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let MirrorLaid {
         disk,

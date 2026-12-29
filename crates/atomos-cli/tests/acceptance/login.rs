@@ -431,12 +431,17 @@ pub(crate) fn written_as(user: &str, port: u16, key: &Path, path: &str, bytes: &
     assert!(written, "{path} not written: {said}");
 }
 
+/// The memory the machine to log in to is booted with
+/// ([`a_machine_to_log_in_to`]), in mebibytes: a gibibyte, what a test of
+/// it declares its machine at (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: NonZeroU64 = machine::mebibytes(1024);
+
 /// The machine of [`BOUNDED_CONFIGURATION`], built with a key of its own and
-/// booted with a gibibyte, once every claim it makes held and `ada` can log
-/// in -- and root, by the key its build made it: the machine, the port its
-/// SSH is reached at, and `ada`'s key.
+/// booted with a gibibyte ([`MEMORY`]), once every claim it makes held and
+/// `ada` can log in -- and root, by the key its build made it: the machine,
+/// the port its SSH is reached at, and `ada`'s key.
 pub(crate) fn a_machine_to_log_in_to(at: &Path) -> (Machine, u16, PathBuf) {
-    a_machine_of_its_project_to_log_in_to(at, machine::mebibytes(1024), |_| ())
+    a_machine_of_its_project_to_log_in_to(at, MEMORY, |_| ())
 }
 
 /// [`a_machine_to_log_in_to`], booted with `memory`, its project in `at`

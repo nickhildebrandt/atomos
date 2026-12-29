@@ -38,12 +38,14 @@
 //! file the host has just let go of from its own page cache, so that the
 //! machine reads its slot from the host's disk.
 
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
-    Machine, described, described_with_a_harness_line, plain, user_network, workspace,
+    self, Machine, Machines, described, described_with_a_harness_line, plain, user_network,
+    workspace,
 };
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -66,6 +68,9 @@ const END: &str = "SLOT-READS\tend";
 
 /// What the compositor says once it serves on the machine's screen.
 const SERVING: &str = "serving wayland-1 on DISPLAY-1";
+
+/// The memory each measured machine boots in, in mebibytes.
+const MEMORY: NonZeroU64 = machine::mebibytes(3072);
 
 /// The seed of the random reads: the same for every packing, so that each
 /// is asked the same pages of the same tree.
@@ -450,7 +455,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
         described_with_a_harness_line(&here)
     };
     let hardware = machine::Machine {
-        memory: machine::mebibytes(3072),
+        memory: MEMORY,
         processors: std::num::NonZeroU32::new(2).expect("two"),
         disks: beside_its_own(&disk, (&members, atomos_qemu::machine::BLOCK)),
         credentials: std::iter::once(machine::Credential::File(left_out(at)))
@@ -514,6 +519,8 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
 #[ignore = "a measurement: run it with --ignored when the image's packing is in question, with ATOMOS_SLOT_READS_INTO and ATOMOS_SLOT_READS_SEED set (measurement 0196)"]
 fn the_system_read_from_its_slot_costs_what_its_packing_makes_it() {
     let told = Told::read();
+    // One boot at a time.
+    let _machines = qemu::declared(Machines::of(1, MEMORY, machine::Display::OF_A_MACHINE));
     std::fs::create_dir_all(&told.into).expect("the results' directory");
     let at = workspace();
     if !told.seed.exists() {

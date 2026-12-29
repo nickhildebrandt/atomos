@@ -17,15 +17,15 @@
 use std::path::Path;
 
 use atomos_image::initramfs::Initramfs;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::{initramfs_modules, measured_line};
 use super::setup::every_image_s_uki;
 use super::setup_try::{ACT, ACT_VARIABLES, root_probing_the_count};
 use super::{
-    LOADER_VARIABLES, Parts, VERSION, add_the_init, add_the_line, add_these_modules, firmware,
-    machine, reported, slot_disk, the_image_s_line, the_shipped_init_starting, utf_16,
+    GUEST_MEMORY, LOADER_VARIABLES, Parts, VERSION, add_the_init, add_the_line, add_these_modules,
+    firmware, machine, reported, slot_disk, the_image_s_line, the_shipped_init_starting, utf_16,
 };
 
 /// The newer version, of [`VERSION`]'s day, whose system is on no disk.
@@ -64,7 +64,7 @@ fn started_by_entries(
         &firmware,
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(disk)],
             ..described(at)
         },
@@ -153,6 +153,11 @@ fn its_setup_started(said: &str, line: &str) {
 /// it) and systemd-boot's Boot Loader Interface.
 #[test]
 fn the_version_before_s_setup_starts_from_the_menu_where_this_version_s_root_is_broken() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (disk, line) = two_versions(&parts, &at);

@@ -10,14 +10,14 @@ use std::path::Path;
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine::{self, Bus};
 use atomos_testkit::qemu::{
-    Machine, beside, booted_from, described, plain, serial_number, workspace,
+    Machine, Machines, beside, booted_from, declared, described, plain, serial_number, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    BEFORE, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_its_libraries, another_system_s_disk,
-    disk_guest, finished_builds, firmware, measured_script, reported, uki_of, vm_disk,
-    with_finished_builds,
+    BEFORE, GUEST_MEMORY, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_its_libraries,
+    another_system_s_disk, disk_guest, finished_builds, firmware, measured_script, reported,
+    uki_of, vm_disk, with_finished_builds,
 };
 
 /// The machine `box` of [`admitted_guest`]: [`LAPTOP`]'s choices, a pool
@@ -216,6 +216,11 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
     // released, both are written (the control). Before admission came
     // first, the first disk was overwritten and only then was the second
     // refused, its message saying nothing had been written.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (uki, built) = admitted_guest_image(&parts, &admitted_guest());
@@ -236,7 +241,7 @@ fn atomos_install_admits_every_disk_before_it_writes_any_and_a_refusal_writes_no
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![
                 booted_from(&disk),
                 beside(&first, Bus::Virtio, 0),
@@ -378,6 +383,11 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
     // and both serials; the first MiB of both disks the same bytes before
     // and after (the oracle). Named as they are, both are written (the
     // control): the rule refuses the wrong disk, not the right one.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (uki, built) = admitted_guest_image(&parts, &serial_guest());
@@ -393,7 +403,7 @@ fn atomos_install_refuses_a_disk_named_for_a_serial_it_does_not_carry_before_wri
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![
                 booted_from(&disk),
                 with_serial(&first, 0, "ADMISSION-1"),

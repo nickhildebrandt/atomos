@@ -16,12 +16,11 @@ use atomos_output::Output;
 
 use super::broker::{Broker, Event};
 use super::ledger::{Beside, Ledger};
+use super::need::Need;
 use super::{
     CONFIGURATION, Error, LIBRARY_PATH, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test,
-    UNMEASURED, UNSTARTED, Unplaced, linked, needs, placed, placed_names, processes, run, test,
-    within,
+    UNSTARTED, Unplaced, linked, placed, placed_names, processes, run, test, within,
 };
-use crate::history::fields;
 
 /// The files of a kernel of `directory`'s own.
 fn kernel_in(directory: &Path) -> crate::machine::Kernel {
@@ -135,28 +134,6 @@ fn emptied(scope: &Path, test: &str, killed: u64) {
         .expect("written");
         std::fs::write(at.join("cgroup.events"), "populated 0\n").expect("written");
     }
-}
-
-/// Verifies: REQ-CI-490, REQ-CI-642. Technique: partition. Oracle:
-/// specification: the most of the last five measured runs in the tier,
-/// ten gibibytes where none.
-#[test]
-fn a_test_needs_the_most_of_its_last_five_measured_runs_in_its_tier() {
-    let history = "1\tfeature\tc\t900\tok\ta\t-\t-\t-\t-\n\
-                   2\tfeature\tc\t100\tok\ta\t-\t-\t-\t-\n\
-                   3\tfeature\tc\t200\tfailed\ta\t-\t-\t-\t-\n\
-                   4\tfeature\tc\t300\tok\ta\t-\t-\t-\t-\n\
-                   5\tfeature\tc\t-\tok\ta\t-\t-\t-\t-\n\
-                   6\tfeature\tc\t1.5\tok\ta\t-\t-\t-\t-\n\
-                   7\tfeature\tc\t250\tok\ta\t-\t-\t-\t-\n\
-                   8\tfeature\tc\t260\tok\ta\t-\t-\t-\t-\n\
-                   9\trelease\tc\t5000\tok\ta\t-\t-\t-\t-\n\
-                   10\tfeature\tc\t700\tok\tb\t-\t-\t-\t-\n";
-    let rows = fields(history.as_bytes());
-    assert_eq!(needs(&rows, "feature", "a"), 300, "900 is six runs back");
-    assert_eq!(needs(&rows, "release", "a"), 5000);
-    assert_eq!(needs(&rows, "feature", "b"), 700);
-    assert_eq!(needs(&rows, "feature", "c"), UNMEASURED);
 }
 
 /// Verifies: REQ-CI-490. Technique: partition. Oracle: specification:
@@ -556,7 +533,13 @@ fn a_laid_test_is_born_through_the_driver_and_measured_in_its_groups() {
     let run_of = asked(here, &binary, Some(&scope), &driver);
     let tests = ["measured", "killed", "survived", "unmade", "spared"];
     let (output, kept) = Output::kept(false);
-    let most = run(&run_of, tests.map(named).to_vec(), |_| 1, &output).expect("ran");
+    let most = run(
+        &run_of,
+        tests.map(named).to_vec(),
+        |_| Need::Measured(1),
+        &output,
+    )
+    .expect("ran");
     assert_eq!(most, 3, "three at a time, as the run allows");
     let done = |name: &str| {
         let done =
@@ -662,7 +645,13 @@ fn a_kill_in_the_run_s_own_group_while_a_test_ran_keeps_none_of_its_peak() {
         ..asked(here, &binary, Some(&scope), &driver)
     };
     let (output, kept) = Output::kept(false);
-    run(&run_of, tests.map(named).to_vec(), |_| 1, &output).expect("ran");
+    run(
+        &run_of,
+        tests.map(named).to_vec(),
+        |_| Need::Measured(1),
+        &output,
+    )
+    .expect("ran");
     let done = |name: &str| {
         let done = std::fs::read_to_string(here.join(format!("{name}.done"))).expect("its end");
         let fields: Vec<String> = done.split_whitespace().map(str::to_owned).collect();
@@ -728,8 +717,13 @@ fn a_kill_that_cannot_be_said_after_what_the_test_said_fails_the_run() {
     let scope = here.join("scope");
     emptied(&scope, "gone", 1);
     let run_of = asked(here, &binary, Some(&scope), &driver);
-    let error =
-        run(&run_of, vec![named("gone")], |_| 1, &Output::kept(false).0).expect_err("unsaid");
+    let error = run(
+        &run_of,
+        vec![named("gone")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect_err("unsaid");
     assert!(
         matches!(&error, Error::Unwritten(test, log, _)
             if test == "gone" && *log == here.join("gone.log")),
@@ -828,7 +822,7 @@ fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
     run(
         &run_of,
         vec![named("fails"), named("passes")],
-        |_| 1,
+        |_| Need::Measured(1),
         &Output::kept(false).0,
     )
     .expect("ran");
@@ -860,7 +854,13 @@ fn a_failed_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
         placed: vec![(crate::run::RECORDS_VARIABLE, file.clone().into_os_string())],
         ..run_of
     };
-    run(&unkept, vec![named("fails")], |_| 1, &Output::kept(false).0).expect("ran all the same");
+    run(
+        &unkept,
+        vec![named("fails")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect("ran all the same");
     assert!(file.is_file());
     assert!(
         super::kept_in(&file.join("x"), here, "fails", "101 0 - 0\n").is_err(),
@@ -884,7 +884,7 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
         run(
             &run_of,
             vec![named("a")],
-            |_| u64::MAX,
+            |_| Need::Measured(u64::MAX),
             &Output::kept(false).0
         )
         .expect("ran"),
@@ -903,8 +903,13 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
         sockets: Some(here.join("gone")),
         ..run_of.clone()
     };
-    let error =
-        run(&unlistened, vec![named("a")], |_| 1, &Output::kept(false).0).expect_err("no socket");
+    let error = run(
+        &unlistened,
+        vec![named("a")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect_err("no socket");
     assert!(
         matches!(error, Error::Broker { .. }),
         "{}",
@@ -915,8 +920,13 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
         results: here.join("gone"),
         ..run_of
     };
-    let error =
-        run(&unwritable, vec![named("a")], |_| 1, &Output::kept(false).0).expect_err("no results");
+    let error = run(
+        &unwritable,
+        vec![named("a")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect_err("no results");
     assert!(
         matches!(error, Error::Unwritten(..)),
         "{}",
@@ -926,56 +936,127 @@ fn a_program_that_cannot_start_a_broker_that_cannot_listen_and_an_unwritable_res
     assert_eq!(Error::Interrupted(200).status(), u8::MAX);
 }
 
-/// Verifies: REQ-CI-641. Technique: state transition (a run stuck, at
-/// one look and the next). Oracle: specification: a machine of a run
-/// stuck at two looks on the same requests is refused, saying why; one
-/// stuck at a single look is not.
-#[test]
-fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let here = directory.path();
-    let run_of = asked(here, here, None, here);
+/// A runner of `run_of` in `here` whose ledger has a room of `room`.
+fn runner_of<'a>(run_of: &'a Run, here: &Path, ledger: Ledger, output: &'a Output) -> Runner<'a> {
     let (sender, events) = std::sync::mpsc::channel();
-    let mut ledger = Ledger::new(100);
-    ledger.admit(0, 10);
-    ledger.admit(1, 10);
-    let mut runner = Runner {
-        run: &run_of,
-        output: &Output::kept(false).0,
+    Runner {
+        run: run_of,
+        output,
         broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
         events,
         sender,
         ledger,
+        pending: VecDeque::new(),
+        again: BTreeSet::new(),
+        unjudged: 0,
         running: std::collections::BTreeMap::new(),
         answers: std::collections::BTreeMap::new(),
         stuck: None,
         others: false,
         looked_at: std::time::Instant::now(),
         most: 0,
+    }
+}
+
+/// `runner`'s next event, a test's end, handled.
+fn its_end_handled(runner: &mut Runner<'_>) {
+    let ended = runner
+        .events
+        .recv_timeout(atomos_testkit::timeout::Timeout::Start.duration())
+        .expect("it ended");
+    runner.handled(ended).expect("handled");
+}
+
+/// Verifies: REQ-CI-641. Technique: state transition (a run stuck, at one
+/// look and the next; the test ended by the run, ended again in its run
+/// once more). Oracle: specification: a run stuck at two looks on the same
+/// requests ends the test admitted last that holds a reservation, answers
+/// its requests nothing, says it as no verdict and starts it once more,
+/// fresh and admitted by what it was measured at; stopped again, it ends
+/// without a verdict, its first stop kept before.
+#[test]
+fn a_run_stuck_at_two_looks_ends_the_last_holder_without_a_verdict_and_starts_it_once_more() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let binary = here.join("program");
+    atomos_testkit::executable::write(
+        &binary,
+        "#!/bin/sh\necho \"$2 ran\"\nexec sleep 60\n",
+        0o755,
+    );
+    let run_of = asked(here, &binary, None, here);
+    let mut ledger = Ledger::new(100);
+    ledger.admit(0, 10);
+    let output = Output::kept(false).0;
+    let mut runner = runner_of(&run_of, here, ledger, &output);
+    runner
+        .started(1, named("stopped"), Need::Measured(10))
+        .expect("started");
+    // Stopped once it said it ran.
+    let log = here.join("stopped.log");
+    assert!(atomos_testkit::watched::until(
+        here,
+        atomos_syscall::fs::inotify::WatchFlags::MODIFY,
+        atomos_testkit::timeout::Timeout::Start.duration(),
+        || std::fs::read_to_string(&log).is_ok_and(|said| said.contains("stopped ran"))
+    ));
+    let plenty = super::ledger::Free {
+        mebibytes: u64::MAX,
+        own: None,
+        resident: BTreeMap::new(),
     };
+    for (account, ticket, mebibytes) in [(0, 1, 50), (1, 2, 40)] {
+        runner
+            .ledger
+            .ask(account, ticket, (mebibytes, Beside::Held))
+            .expect("asked");
+    }
+    assert_eq!(runner.ledger.granted(&plenty), vec![1, 2]);
     let mut theirs = Vec::new();
-    for (ticket, account, mebibytes) in [(1, 0, 50), (2, 1, 40), (3, 0, 30), (4, 1, 30)] {
+    for (account, ticket) in [(0, 3), (1, 4)] {
+        runner
+            .ledger
+            .ask(account, ticket, (30, Beside::Held))
+            .expect("asked");
         let (ours, their) = UnixStream::pair().expect("a pair");
         runner
-            .handled(Event::Asked {
-                ticket,
-                account,
-                mebibytes,
-                beside: Beside::Held,
-                answer: std::sync::Arc::new(ours),
-            })
-            .expect("asked");
-        runner.settled().expect("settled");
+            .answers
+            .insert(ticket, (account, std::sync::Arc::new(ours)));
         theirs.push(their);
     }
+    runner.settled().expect("settled");
     runner.looked(None).expect("a look");
     assert_eq!(runner.stuck, Some(vec![3, 4]), "stuck at one look");
     runner.looked(None).expect("the next");
     assert_eq!(runner.stuck, None);
-    drop(runner);
+    assert_eq!(
+        runner.ledger.waiting(),
+        vec![3],
+        "test 1's request taken away"
+    );
+    its_end_handled(&mut runner);
+    assert_eq!(
+        runner.pending.iter().collect::<Vec<_>>(),
+        [&(named("stopped"), Need::Measured(70))],
+        "once more, by the most it held and asked for at once"
+    );
+    assert_eq!(runner.unjudged, 1);
+    assert!(
+        !here.join("stopped.done").exists(),
+        "no end written for its stop"
+    );
+    let said = || std::fs::read_to_string(here.join("stopped.log")).expect("said");
+    assert!(
+        said().starts_with(&format!("stopped ran\n{}", super::CUT)),
+        "{}",
+        said()
+    );
+    drop(runner.answers.remove(&3));
+    // The run's end of each pair is gone: what each was told is read to
+    // its end.
     let answers: Vec<String> = theirs
-        .iter()
-        .map(|mut their| {
+        .iter_mut()
+        .map(|their| {
             let mut said = String::new();
             their.read_to_string(&mut said).expect("read");
             said
@@ -983,14 +1064,86 @@ fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
         .collect();
     assert_eq!(
         answers,
-        [
-            "granted\n",
-            "granted\n",
-            "",
-            "refused every running test waits for room in 100 MiB, and no machine will end \
-             to free it: this test's machines are refused\n",
-        ]
+        ["", ""],
+        "neither answered: test 1 was ended, not told"
     );
+    stopped_again(&mut runner, here);
+}
+
+/// `runner`'s test `stopped`, pending once more after the run stopped it,
+/// started fresh after what it said the first time and stopped again: it
+/// ends without a verdict, both its runs' words kept in `here`.
+fn stopped_again(runner: &mut Runner<'_>, here: &Path) {
+    let said = || std::fs::read_to_string(here.join("stopped.log")).expect("said");
+    let (test, need) = runner.pending.pop_front().expect("pending");
+    runner.started(2, test, need).expect("started once more");
+    assert_eq!(
+        runner.ledger.counted(2),
+        70,
+        "admitted by what it was measured at"
+    );
+    // Killed once it said it ran again.
+    assert!(
+        atomos_testkit::watched::until(
+            here,
+            atomos_syscall::fs::inotify::WatchFlags::MODIFY,
+            atomos_testkit::timeout::Timeout::Start.duration(),
+            || said().matches("stopped ran").count() == 2
+        ),
+        "{}",
+        said()
+    );
+    let running = runner.running.get_mut(&2).expect("running");
+    running.cut = true;
+    running.started.kill();
+    its_end_handled(runner);
+    assert!(runner.pending.is_empty(), "never a third time");
+    assert_eq!(runner.unjudged, 2);
+    assert_eq!(
+        std::fs::read_to_string(here.join("stopped.done")).expect("written"),
+        "137 0 - 0\n"
+    );
+    assert_eq!(said().matches("stopped ran").count(), 2, "{}", said());
+    assert!(
+        said().contains("stopped so once before, and ends without a verdict"),
+        "{}",
+        said()
+    );
+}
+
+/// Verifies: REQ-CI-641. Technique: partition (marked as stopped by the
+/// run, and ended by a failure of its own first; passed). Oracle:
+/// specification: only a test the run ended by its signal has no verdict;
+/// one that ended by its own status keeps it, and runs once.
+#[test]
+fn a_test_that_ended_by_its_own_status_keeps_its_verdict_though_the_run_stopped_it() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let binary = here.join("program");
+    atomos_testkit::executable::write(
+        &binary,
+        "#!/bin/sh\necho \"$2 ran\"\ncase \"$2\" in passes) exit 0 ;; esac\nexit 101\n",
+        0o755,
+    );
+    let run_of = asked(here, &binary, None, here);
+    for (test, status) in [("failed", "101"), ("passes", "0")] {
+        let output = Output::kept(false).0;
+        let mut runner = runner_of(&run_of, here, Ledger::new(100), &output);
+        runner
+            .started(0, named(test), Need::Declared)
+            .expect("started");
+        runner.running.get_mut(&0).expect("running").cut = true;
+        its_end_handled(&mut runner);
+        assert!(runner.pending.is_empty(), "{test} runs once");
+        assert_eq!(runner.unjudged, 0);
+        let done = std::fs::read_to_string(here.join(format!("{test}.done"))).expect("written");
+        assert!(done.starts_with(&format!("{status} ")), "{done}");
+        assert_eq!(
+            std::fs::read_to_string(here.join(format!("{test}.log"))).expect("said"),
+            format!("{test} ran\n"),
+            "nothing said of {test} but its own"
+        );
+    }
 }
 
 /// Verifies: REQ-CI-641, REQ-TEST-876. Technique: state transition
@@ -1013,6 +1166,9 @@ fn worlds_asking_apart_wait_through_every_look_for_each_other_s_end() {
         events,
         sender,
         ledger,
+        pending: VecDeque::new(),
+        again: BTreeSet::new(),
+        unjudged: 0,
         running: std::collections::BTreeMap::new(),
         answers: std::collections::BTreeMap::new(),
         stuck: None,
@@ -1029,6 +1185,7 @@ fn worlds_asking_apart_wait_through_every_look_for_each_other_s_end() {
                 account: 0,
                 mebibytes: 60,
                 beside: Beside::Apart,
+                declares: false,
                 answer: std::sync::Arc::new(ours),
             })
             .expect("asked");
@@ -1073,6 +1230,9 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
         events,
         sender,
         ledger,
+        pending: VecDeque::new(),
+        again: BTreeSet::new(),
+        unjudged: 0,
         running: std::collections::BTreeMap::new(),
         answers: std::collections::BTreeMap::new(),
         stuck: None,
@@ -1087,6 +1247,7 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
             account: 0,
             mebibytes: 50,
             beside: Beside::Held,
+            declares: false,
             answer: std::sync::Arc::new(ours),
         })
         .expect("asked");
@@ -1116,6 +1277,7 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
             account: 0,
             mebibytes: 1,
             beside: Beside::Held,
+            declares: false,
             answer: std::sync::Arc::new(ours),
         })
         .expect("asked");
@@ -1133,15 +1295,15 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
 /// Verifies: REQ-CI-641. Technique: boundary-value (the largest
 /// estimate equal to the room, and a mebibyte above it; two tests above
 /// it, the larger named; no test) and partition (the host named or
-/// not). Oracle: specification: brief guestroom item 4 and its review
+/// not; a test never measured). Oracle: specification: brief guestroom item 4 and its review
 /// (finding 3) -- a host too small for a test is named once, as the run
 /// starts.
 #[test]
 fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
-    let tests = |estimates: &[(&str, u64)]| -> VecDeque<(Test, u64)> {
+    let tests = |estimates: &[(&str, u64)]| -> VecDeque<(Test, Need)> {
         estimates
             .iter()
-            .map(|(name, needs)| (named(name), *needs))
+            .map(|(name, needs)| (named(name), Need::Measured(*needs)))
             .collect()
     };
     let room = 20 * 1024;
@@ -1159,8 +1321,7 @@ fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
         Some(
             "the run's room on laptop, 20.0 GiB, is too small for 1 of its 3 test(s): the \
              largest, plane, is estimated at 20.1 GiB -- the most it held or reserved at once \
-             in its last runs, ten gibibytes where it never ran; each runs alone, and a \
-             machine larger than the room is refused"
+             in its last runs; each runs alone, and a machine larger than the room is refused"
                 .to_owned()
         )
     );
@@ -1177,11 +1338,16 @@ fn a_host_too_small_for_a_test_is_named_once_as_the_run_starts() {
         Some(
             "the run's room on this host, 20.0 GiB, is too small for 3 of its 3 test(s): the \
              largest, plane, is estimated at 33.0 GiB -- the most it held or reserved at once \
-             in its last runs, ten gibibytes where it never ran; each runs alone, and a \
-             machine larger than the room is refused"
+             in its last runs; each runs alone, and a machine larger than the room is refused"
                 .to_owned()
         )
     );
+    // A test never measured says nothing of the host as the run starts:
+    // its declaration is refused before any machine of it starts, where it
+    // is larger than the room.
+    let mut never = tests(&[("a", 4096)]);
+    never.push_back((named("never"), Need::Declared));
+    assert_eq!(super::outgrown(None, room, &never), None);
 }
 
 /// Verifies: REQ-CI-641. Technique: partition (what says the room: the
@@ -1247,8 +1413,13 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
         host: bounded,
         ..asked(here, here, None, here)
     };
-    let error =
-        run(&run_of, vec![named("never")], |_| 1, &Output::kept(false).0).expect_err("unread");
+    let error = run(
+        &run_of,
+        vec![named("never")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect_err("unread");
     assert!(
         matches!(error, Error::Room(_)),
         "{}",
@@ -1264,8 +1435,13 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
         ..asked(there, there, None, there)
     };
     std::fs::remove_file(there.join("zoneinfo")).expect("removed");
-    let error =
-        run(&unkept, vec![named("never")], |_| 1, &Output::kept(false).0).expect_err("unkept");
+    let error = run(
+        &unkept,
+        vec![named("never")],
+        |_| Need::Measured(1),
+        &Output::kept(false).0,
+    )
+    .expect_err("unkept");
     assert!(
         atomos_error::said(&error).starts_with(&format!(
             "what the run's machines have room for could not be read: {} could not be read: ",
@@ -1284,88 +1460,95 @@ fn the_room_is_said_with_its_source_and_an_unread_room_starts_nothing() {
 fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_ends_the_run() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let here = directory.path();
-    let run_of = asked(here, here, None, here);
-    let (sender, events) = std::sync::mpsc::channel();
-    let mut runner = Runner {
-        run: &run_of,
-        output: &Output::kept(false).0,
-        broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
-        events,
-        sender,
-        ledger: Ledger::new(4096),
-        running: std::collections::BTreeMap::new(),
-        answers: std::collections::BTreeMap::new(),
-        stuck: None,
-        others: false,
-        looked_at: std::time::Instant::now(),
-        most: 0,
-    };
-    let answered = |event: fn(UnixStream) -> Event, runner: &mut Runner<'_>| {
+    let binary = here.join("program");
+    atomos_testkit::executable::write(&binary, "#!/bin/sh\nexec sleep 60\n", 0o755);
+    let run_of = asked(here, &binary, None, here);
+    let output = Output::kept(false).0;
+    let mut runner = runner_of(&run_of, here, Ledger::new(4096), &output);
+    let answered = |event: Event, runner: &mut Runner<'_>| runner.handled(event).expect("handled");
+    let asking = |ticket: u64, account: usize, mebibytes: u64, declares: bool| {
         let (ours, theirs) = UnixStream::pair().expect("a pair");
-        runner.handled(event(ours)).expect("handled");
+        let event = Event::Asked {
+            ticket,
+            account,
+            mebibytes,
+            beside: Beside::Held,
+            declares,
+            answer: std::sync::Arc::new(ours),
+        };
+        (event, theirs)
+    };
+    // The run's end of each pair is gone once it is answered: what it was
+    // told is read to its end.
+    let heard = |mut theirs: UnixStream| {
         let mut said = String::new();
-        drop(runner.answers.remove(&9));
-        (&theirs).read_to_string(&mut said).expect("read");
+        theirs.read_to_string(&mut said).expect("read");
         said
     };
-    let refused = answered(
-        |answer| Event::Asked {
-            ticket: 9,
-            account: 4,
-            mebibytes: 1,
-            beside: Beside::Held,
-            answer: std::sync::Arc::new(answer),
-        },
-        &mut runner,
-    );
-    assert_eq!(refused, "refused no test of account 4 runs\n");
-    // A machine of a running test larger than the room is refused at
-    // once, saying the room.
-    runner.ledger.admit(4, 1);
-    let larger = answered(
-        |answer| Event::Asked {
-            ticket: 9,
-            account: 4,
-            mebibytes: 4097,
-            beside: Beside::Held,
-            answer: std::sync::Arc::new(answer),
-        },
-        &mut runner,
-    );
+    let (event, theirs) = asking(9, 4, 1, false);
+    answered(event, &mut runner);
+    assert_eq!(heard(theirs), "refused no test of account 4 runs\n");
+    // A test that runs: its machine before its declaration, its
+    // declaration larger than the room, then its declaration, a second,
+    // and a machine past it are each refused, saying why.
+    runner
+        .started(4, named("declares"), Need::Declared)
+        .expect("started");
+    let (event, theirs) = asking(10, 4, 1, false);
+    answered(event, &mut runner);
     assert_eq!(
-        larger,
+        heard(theirs),
+        "refused 1 MiB asked before its test declared its machines: a test declares what they \
+         are given before the first starts (atomos_testkit::qemu::declared)\n"
+    );
+    let (event, theirs) = asking(11, 4, 4097, true);
+    answered(event, &mut runner);
+    assert_eq!(
+        heard(theirs),
         "refused 4097 MiB is more than the run's room of 4096 MiB on this host, which the run \
-         said as it started: the machine never fits there, and is not waited for\n"
+         said as it started: it never fits there, and is not waited for\n"
     );
     // The host named where its kernel names it.
     std::fs::write(here.join("hostname"), "atomos-build24\n").expect("written");
-    let named = answered(
-        |answer| Event::Asked {
-            ticket: 10,
-            account: 4,
-            mebibytes: 4097,
-            beside: Beside::Held,
-            answer: std::sync::Arc::new(answer),
-        },
-        &mut runner,
-    );
+    let (event, theirs) = asking(12, 4, 4097, true);
+    answered(event, &mut runner);
     assert_eq!(
-        named,
-        "refused 4097 MiB is more than the run's room of 4096 MiB on atomos-build24, which \
-         the run said as it started: the machine never fits there, and is not waited for\n"
+        heard(theirs),
+        "refused 4097 MiB is more than the run's room of 4096 MiB on atomos-build24, which the \
+         run said as it started: it never fits there, and is not waited for\n"
+    );
+    let (event, declared) = asking(13, 4, 1024, true);
+    runner.handled(event).expect("handled");
+    runner.settled().expect("settled");
+    assert_eq!(runner.ledger.declared(4), Some(1024));
+    let (event, theirs) = asking(14, 4, 64, true);
+    answered(event, &mut runner);
+    assert_eq!(
+        heard(theirs),
+        "refused 64 MiB declared again: a test declares its machines once\n"
+    );
+    let (event, theirs) = asking(15, 4, 1025, false);
+    answered(event, &mut runner);
+    assert_eq!(
+        heard(theirs),
+        "refused 1025 MiB would take its test's machines past the 1024 MiB it declared, 0 MiB of \
+         them held or asked for already\n"
     );
     assert_eq!(runner.ledger.waiting(), Vec::<u64>::new());
-    runner.ledger.end(4);
-    let unread = answered(
-        |answer| Event::Unread {
+    drop(declared);
+    runner.running.get_mut(&4).expect("running").started.kill();
+    its_end_handled(&mut runner);
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    runner
+        .handled(Event::Unread {
             said: "release\n".to_owned(),
-            answer: std::sync::Arc::new(answer),
-        },
-        &mut runner,
-    );
+            answer: std::sync::Arc::new(ours),
+        })
+        .expect("handled");
     assert_eq!(
-        unread,
-        "refused \"release\\n\" is no request: reserve <account> <mebibytes> [apart]\n"
+        heard(theirs),
+        "refused \"release\\n\" is no request: reserve <account> <mebibytes> [apart], or declare \
+         <account> <mebibytes>\n"
     );
     runner
         .handled(Event::Gone(9))

@@ -439,6 +439,11 @@ pub(crate) fn every_pool_claim_holds(round: &impl AsRef<Transcript>) {
     );
 }
 
+/// The memory the machine of [`written_raw_and_booted`] is started with, in
+/// mebibytes, its pool's beside its system's: what a test of it declares its
+/// machine at (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
 /// The example virtual machine built in `at`, and its disk written from the
 /// build by `atomos installer write`, laid out in `sector` sectors, as the
 /// one sparse raw image every hypervisor imports and the flat VMDK
@@ -542,7 +547,7 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
         &enrolled_firmware(&at.join("keys"), &place),
         &place,
         &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![Disk {
                 block: sector.block(),
                 ..booted_from(&started_from)
