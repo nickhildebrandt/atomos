@@ -55,7 +55,24 @@ pub(crate) const RULE: Rule = Rule {
     holds: "nothing of the product lifts clippy's unwrap_used or expect_used, which the clippy \
             stage's pass over the product's code denies: the compiler holds the calls outside \
             the tests",
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "unwrap_used",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "expect_used",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "restriction",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES],

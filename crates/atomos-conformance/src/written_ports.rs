@@ -641,10 +641,20 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: PARAGRAPH,
     holds: "a test binds no port written in its code on the network its binary shares, but in a \
             network of its own",
-    // A construction (decision 0279): the kernel's port, or `isolated` where
-    // a protocol fixes it, are the ways, and no test binds a written port on
-    // the binary's network.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[
+        crate::Spelling {
+            text: "bind",
+            unreached: None,
+        },
+        crate::Spelling {
+            text: "unshare",
+            unreached: None,
+        },
+    ],
     set: Set::Lint,
     // A file is judged by what its target's root holds -- a network of the
     // test's own -- and a file the list names by whether it still runs its

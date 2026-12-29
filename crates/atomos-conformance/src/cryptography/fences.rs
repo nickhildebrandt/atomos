@@ -462,6 +462,20 @@ pub(crate) const OPENSSL: Rule = Rule {
     holds: "the packages that depend on atomos-openssl, OpenSSL's binding, are exactly atomos-cryptography (decision 0261)",
     // A table of one row matched to the tree (decision 0279).
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "dependencies",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "openssl",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     // The packages that link the binding, matched to the tree: a crate's
     // finding rests on every manifest and the lock (decision 0261).
@@ -644,6 +658,24 @@ pub(crate) const AUDIT: Rule = Rule {
     // The absence is the security property itself: a second crate that
     // could speak below the policy (decision 0279, class S).
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "features",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "tls",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     // Who enables the feature and names the handshake, matched to the
     // tree: an absence across every manifest and source.

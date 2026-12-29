@@ -687,6 +687,20 @@ pub(crate) const RULE: Rule = Rule {
             desktop rulebook records its source, status, quality, level and verification beside \
             it in that form, each id given once",
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "section",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "then",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "until",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     // A requirement's page against every other page and the index: one
     // id given once across the tree.

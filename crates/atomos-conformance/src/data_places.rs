@@ -370,6 +370,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): every file's place matched to the places
     // its kind has, and every climbing path to the list's rows, both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "run",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "tests",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Lint,
     // A kept screen is judged by its source beside it, and by a generator
     // there: a finding rests on another file.

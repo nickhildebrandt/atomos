@@ -2128,6 +2128,9 @@ mod tests {
             // So does the check of the absolute budgets' record (`cargo
             // xtask schedule run budgets-judged` on the release VM).
             "crates/atomos-ci/src/budgets",
+            // The reasons a rule's spellings give, which the origin rule's
+            // spellings name (C-RULES-2's module): its rule's part.
+            "crates/atomos-conformance/src/classes",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",

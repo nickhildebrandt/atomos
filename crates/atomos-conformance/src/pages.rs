@@ -61,6 +61,7 @@ pub(crate) const RULE: Rule = Rule {
     // It states what the documentation is: one graph of pages, every
     // page reached from an entry, against the tree's links.
     class: Class::Positive,
+    spellings: &[],
     reach: Reach::Tree,
     places: PLACES,
     set: Set::Docs,

@@ -101,6 +101,20 @@ pub(crate) const RULE: Rule = Rule {
     // and its positive form the queued lane fuzzreads' widening: every
     // public read fed by a target. Ported as it is.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "from_text",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "parse",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "read",
+            unreached: Some(crate::classes::NAMED),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

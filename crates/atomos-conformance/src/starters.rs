@@ -364,6 +364,30 @@ pub(crate) const RULE: Rule = Rule {
     // A security invariant (measurement 0182): no other way to have a
     // program started, the property of §3 itself.
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "clone3",
+            unreached: Some(
+                "a symbol of the C library, declared or called by its name, which the linker resolves by name and no type or lint refuses",
+            ),
+        },
+        crate::Spelling {
+            text: "execve",
+            unreached: Some(
+                "a symbol of the C library, declared or called by its name, which the linker resolves by name and no type or lint refuses",
+            ),
+        },
+        crate::Spelling {
+            text: "link_name",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "syscall",
+            unreached: Some(
+                "a symbol of the C library, declared or called by its name, which the linker resolves by name and no type or lint refuses",
+            ),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

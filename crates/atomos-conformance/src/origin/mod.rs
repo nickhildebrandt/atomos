@@ -700,6 +700,10 @@ pub(crate) const RULE: Rule = Rule {
             listed once; every unit of an upstream, a path beneath its root, is followed or said \
             not taken, and why",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "version",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

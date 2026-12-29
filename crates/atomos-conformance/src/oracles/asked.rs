@@ -109,6 +109,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the groups held to the tests' call graphs,
     // both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "pinned",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "the",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

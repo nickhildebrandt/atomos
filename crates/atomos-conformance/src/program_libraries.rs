@@ -162,6 +162,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): what each linker of a program is, against
     // the members and their files.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     // A crate's edges and whether what it links is a program rest on other
     // files than the manifest a finding is about.
