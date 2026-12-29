@@ -14,7 +14,6 @@ use std::fmt;
 
 use crate::environment::Environment;
 use crate::error::{Error, ErrorKind};
-use crate::macros::ok;
 use crate::value::Value;
 use crate::vm::loop_object::LoopState;
 
@@ -103,7 +102,7 @@ impl<'env> Frame<'env> {
 
     /// Creates a new frame with the given context and validates the value is not invalid
     pub(crate) fn new_checked(root: Value) -> Result<Frame<'env>, Error> {
-        Ok(Frame::new(ok!(root.validate())))
+        Ok(Frame::new(root.validate()?))
     }
 }
 
@@ -267,7 +266,7 @@ impl<'env> Context<'env> {
 
     /// Pushes a new layer.
     pub(crate) fn push_frame(&mut self, layer: Frame<'env>) -> Result<(), Error> {
-        ok!(self.check_depth());
+        self.check_depth()?;
         self.stack.push(layer);
         Ok(())
     }
