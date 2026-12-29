@@ -12,7 +12,9 @@
 //! without a bus ([`peer_to_peer`]), its one follower of a name's owner
 //! ([`owner`]), and its wait for a bus's socket to listen, for a program
 //! that starts before its bus -- sd-bus's "watch bind", by inotify(7)
-//! (`listening`).
+//! (`listening`); and, for a program that runs atomos's event loop, a
+//! connection as the loop's source, which no wait sleeps over while it
+//! holds a message read already (`waiting`, the `event-loop` feature).
 //!
 //! ## Why it is a crate of its own
 //!
@@ -29,8 +31,10 @@
 //! one crate whose calls reach a socket's descriptors, and the one
 //! namespace, whose typed name is what a program asks the bus for
 //! ([decision
-//! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md));
-//! the codec itself
+//! 0319](../../../docs/decisions/0319-every-name-atomos-coins-is-built-from-one-namespace.md)),
+//! and, under the `event-loop` feature alone, the one event loop, a
+//! source of which a connection is (`waiting::Source`): a crate whose
+//! program runs no loop does not turn it on. The codec itself
 //! is pure -- no process, no file, no clock -- and only [`connection`],
 //! the wait it opens a bus with (`listening`) and [`peer_to_peer`] make a
 //! system call.
@@ -61,3 +65,5 @@ pub mod service;
 pub mod signature;
 pub mod specified;
 pub mod value;
+#[cfg(feature = "event-loop")]
+pub mod waiting;

@@ -11,11 +11,15 @@
 //! connection, but the thread then accepts from a queue every thread
 //! shares, and the first to look takes what came -- the measured spread of
 //! connections over threads is the hash's in the group and the waiting
-//! order's with the shared queue (the httpcore study's race, case A).
+//! order's with the shared queue (the httpcore study's race, case A). A
+//! socket the reactor is given ([`given`]) is one such shared queue: it
+//! cannot be made a group without the right to bind its address, which a
+//! server given a privileged port does not hold.
 
 use std::net::SocketAddr;
 use std::os::fd::OwnedFd;
 
+use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting, sockopt};
 
 use crate::Error;
@@ -44,6 +48,41 @@ pub fn listeners(
         controlled.map_err(Error::kernel("setsockopt"))?;
         net::listen(socket, backlog).map_err(Error::kernel("listen"))
     })
+}
+
+/// `socket`, a listening stream socket of TCP or Unix the program was
+/// given, made not to wait and held once for each of `count` threads --
+/// each its own descriptor of the one socket, which its thread's loop
+/// waits on exclusively --; and its TCP address, `None` for a Unix
+/// socket.
+///
+/// # Errors
+///
+/// [`Error::NotListening`] for a socket that does not listen, of another
+/// type or of another family; [`Error::Kernel`] of the calls that look at
+/// it, make it not wait and copy its descriptor.
+pub fn given(socket: OwnedFd, count: usize) -> Result<(Vec<OwnedFd>, Option<SocketAddr>), Error> {
+    let listening = sockopt::socket_is_listening(&socket).map_err(Error::kernel("getsockopt"))?;
+    let kind = sockopt::socket_type(&socket).map_err(Error::kernel("getsockopt"))?;
+    let family = sockopt::socket_domain(&socket).map_err(Error::kernel("getsockopt"))?;
+    if !listening || kind != SocketType::STREAM {
+        return Err(Error::NotListening);
+    }
+    // A socket of another family names no address of TCP's.
+    let address = if family == AddressFamily::UNIX {
+        None
+    } else {
+        let name = net::getsockname(&socket).map_err(Error::kernel("getsockname"))?;
+        Some(SocketAddr::try_from(name).map_err(|_| Error::NotListening)?)
+    };
+    let status = fcntl_getfl(&socket).map_err(Error::kernel("fcntl"))?;
+    fcntl_setfl(&socket, status | OFlags::NONBLOCK).map_err(Error::kernel("fcntl"))?;
+    let mut sockets = Vec::with_capacity(count);
+    for _ in 1..count {
+        sockets.push(atomos_syscall::io::dup(&socket).map_err(Error::kernel("fcntl"))?);
+    }
+    sockets.push(socket);
+    Ok((sockets, address))
 }
 
 /// `count` UDP sockets of one group at `address`, as [`listeners`] binds

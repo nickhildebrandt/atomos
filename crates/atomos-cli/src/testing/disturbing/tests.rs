@@ -370,7 +370,7 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
     // A member beside it whose hypervisor cannot be asked: neither
     // stopped nor brought back, and said so by its name.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
-    let mut member = crate::testing::qemu::tests::unaskable(temporary.path());
+    let member = crate::testing::qemu::tests::unaskable(temporary.path());
     for refused in [
         super::member_stopped(Some(&member)),
         super::member_back(Disturbance::Member, Some(&member), &mut image),
@@ -378,12 +378,10 @@ fn a_member_is_stopped_only_where_one_is_beside_it_and_brought_back_after_its_ow
         let said = atomos_error::said(refused.expect_err("not asked").as_ref());
         assert!(said.starts_with("gw's hypervisor: "), "{said}");
     }
-    // Its wire's checks keep the test's own clock, and a pause of none
-    // goes on at once.
-    let wire: &mut dyn crate::testing::failing_over::Wire = &mut member;
+    // Its wire's time is the machine's own clock, read after the test's.
+    let wire: &dyn crate::testing::failing_over::Wire = &member;
     let before = std::time::Instant::now();
-    wire.pause(std::time::Duration::ZERO);
-    assert!(wire.now() >= before);
+    assert!(wire.clock().now() >= before);
     drop(member);
 }
 

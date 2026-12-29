@@ -1,13 +1,18 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A reactor serving real sockets on the loopback of the test's own
-//! network namespace: lines echoed over TCP and over TLS, on every thread
-//! and with more than one connection at once; a connection's deadline,
-//! its input's bound, its budget of a turn, and its source's bound.
+//! network namespace and on Unix sockets: lines echoed over TCP, over TLS
+//! and over a Unix socket, on every thread and with more than one
+//! connection at once, the listener bound by the reactor or given to it;
+//! a connection's deadline, its input's bound, its budget of a turn, its
+//! source's bound, and a failed step's cause.
 
 use std::cell::RefCell;
 use std::io::{Read as _, Write as _};
-use std::net::{Ipv4Addr, SocketAddr, TcpStream};
+use std::net::{Ipv4Addr, SocketAddr, TcpListener, TcpStream};
+use std::os::fd::OwnedFd;
+use std::os::unix::fs::MetadataExt as _;
+use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, mpsc};
@@ -15,8 +20,11 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::nonblocking::{Acceptor, Session, Step};
 use atomos_cryptography::tls::{Client, Uninterrupted};
+use atomos_reactor::Cause;
 use atomos_reactor::counts::Snapshot;
-use atomos_reactor::{Config, Ending, Error, Handler, Io, Phase, Reactor, Service, Verdict};
+use atomos_reactor::{
+    Config, Ending, Error, Handler, Io, Listening, Peer, Phase, Reactor, Service, Verdict,
+};
 use atomos_testkit::timeout::Timeout;
 
 /// Each line sent back as it came, and a last one without its newline
@@ -60,7 +68,7 @@ impl Drop for Line {
 impl Service for Lines {
     type Handler = Line;
 
-    fn connected(&self, _thread: usize, _peer: SocketAddr) -> Line {
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Line {
         Line {
             endings: Arc::clone(&self.endings),
             heard: self.heard.clone(),
@@ -128,15 +136,20 @@ impl Handler for Line {
 fn config(threads: usize) -> Config {
     let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
     let mine = atomos_syscall::process::sched_getaffinity(thread).expect("the processors");
-    let mut config = Config::new(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
+    let mut config = Config::new(Listening::Bound(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))));
     config.processors = Some((0..threads).map(|at| mine[at % mine.len()]).collect());
     config
+}
+
+/// The TCP address `reactor` listens on.
+fn address(reactor: &Reactor) -> SocketAddr {
+    reactor.address().expect("a TCP address")
 }
 
 /// A connection to `reactor`, read and written within
 /// [`Timeout::Answer`].
 fn connected(reactor: &Reactor) -> Uninterrupted<TcpStream> {
-    let stream = TcpStream::connect(reactor.address()).expect("connected");
+    let stream = TcpStream::connect(address(reactor)).expect("connected");
     Uninterrupted::new(stream, Timeout::Answer.duration())
 }
 
@@ -176,6 +189,8 @@ fn total(reactor: &Reactor) -> Snapshot {
             spent: sum.spent + counts.spent,
             refused_buffer: sum.refused_buffer + counts.refused_buffer,
             refused_accept: sum.refused_accept + counts.refused_accept,
+            listener_shut: sum.listener_shut + counts.listener_shut,
+            severed: std::array::from_fn(|at| sum.severed[at] + counts.severed[at]),
         })
 }
 
@@ -205,7 +220,6 @@ fn lines_are_echoed_on_every_connection_of_every_thread_and_quit_closes_one() {
     }
     let counts = total(&reactor);
     assert_eq!((counts.accepted, counts.requests), (32, 128));
-    assert_eq!(endings.closed.load(Ordering::SeqCst), 32);
     // Each thread is a listener of the group: the connections are shared
     // out among them, though not evenly.
     assert!(
@@ -217,6 +231,9 @@ fn lines_are_echoed_on_every_connection_of_every_thread_and_quit_closes_one() {
             > 1
     );
     reactor.stop().expect("stopped");
+    // Each handler is told its close once the connection's sending is
+    // shut, which its peer may read before: counted once the threads end.
+    assert_eq!(endings.closed.load(Ordering::SeqCst), 32);
 }
 
 #[test]
@@ -317,7 +334,7 @@ fn a_source_holds_at_most_its_bound_of_connections() {
         ..Lines::default()
     };
     let mut config = config(2);
-    config.bounds.per_source = 2;
+    config.bounds.per_source = std::num::NonZeroU32::MIN.saturating_add(1);
     let reactor = Reactor::start(config, service).expect("started");
     let mut held: Vec<_> = (0..2).map(|_| connected(&reactor)).collect();
     for stream in &mut held {
@@ -441,7 +458,7 @@ fn openssl_s_client_agrees_the_protocol_and_the_policy_s_tls_with_the_reactor() 
         ])
         .arg(&root)
         .arg("-connect")
-        .arg(reactor.address().to_string())
+        .arg(address(&reactor).to_string())
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
@@ -475,7 +492,7 @@ struct Who;
 impl Service for Who {
     type Handler = Who;
 
-    fn connected(&self, _thread: usize, _peer: SocketAddr) -> Who {
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Who {
         Who
     }
 }
@@ -494,7 +511,7 @@ impl Handler for Who {
 fn a_reactor_given_no_processors_runs_a_thread_on_each_its_starter_may_run_on() {
     let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
     let mine = atomos_syscall::process::sched_getaffinity(thread).expect("the processors");
-    let config = Config::new(SocketAddr::from((Ipv4Addr::LOCALHOST, 0)));
+    let config = Config::new(Listening::Bound(SocketAddr::from((Ipv4Addr::LOCALHOST, 0))));
     let reactor = Reactor::start(config, Who).expect("started");
     assert_eq!(reactor.threads(), mine.len());
     let mut stream = connected(&reactor);
@@ -607,7 +624,7 @@ const BIG: usize = 32 << 20;
 impl Service for Big {
     type Handler = Big;
 
-    fn connected(&self, _thread: usize, _peer: SocketAddr) -> Big {
+    fn connected(&self, _thread: usize, _peer: &Peer) -> Big {
         Big
     }
 }
@@ -871,13 +888,13 @@ impl std::io::Write for Holding {
 /// A peer of a TLS reactor: its session, shaken, which agreed no
 /// protocol, so that [`Lines`] answers each line as it came; and its
 /// socket, to send what the session's writes held.
-struct Peer {
+struct TlsPeer {
     session: Session<Holding>,
     held: Rc<RefCell<Option<Vec<u8>>>>,
     socket: TcpStream,
 }
 
-impl Peer {
+impl TlsPeer {
     /// A peer of `reactor`, trusting what `client` trusts, its handshake
     /// done.
     fn shaken(reactor: &Reactor, client: &Client) -> Self {
@@ -969,16 +986,16 @@ const ROUND_TRIPS: u64 = 20;
 /// record, and is answered its line.
 fn resting_on_parts_of_records(count: usize) {
     let (reactor, client) = tls_reactor(None);
-    let mut resting: Vec<(Peer, Vec<u8>)> = (0..count)
+    let mut resting: Vec<(TlsPeer, Vec<u8>)> = (0..count)
         .map(|_| {
-            let mut peer = Peer::shaken(&reactor, &client);
+            let mut peer = TlsPeer::shaken(&reactor, &client);
             let record = peer.records(&[b"rested\n"]);
             let (first, rest) = record.split_at(record.len() / 2);
             peer.send(first);
             (peer, rest.to_vec())
         })
         .collect();
-    let mut probe = Peer::shaken(&reactor, &client);
+    let mut probe = TlsPeer::shaken(&reactor, &client);
     // What the resting peers sent came before this line, on the same
     // machine: it is read by the time the line is answered.
     probe.echoed(b"first\n");
@@ -1016,7 +1033,7 @@ fn records_the_reactor_already_has_are_never_left_lying() {
     // and the second, in the socket still, is read without the peer
     // sending more.
     let (reactor, client) = tls_reactor(None);
-    let mut peer = Peer::shaken(&reactor, &client);
+    let mut peer = TlsPeer::shaken(&reactor, &client);
     let records = peer.records(&[b"one\n", b"two\n"]);
     peer.send(&records);
     assert_eq!(peer.answer(8), b"one\ntwo\n");
@@ -1025,7 +1042,7 @@ fn records_the_reactor_already_has_are_never_left_lying() {
     // past a read's room, of which the socket says nothing, is read at the
     // next turn, the peer sending nothing more.
     let (reactor, client) = tls_reactor(Some(16));
-    let mut peer = Peer::shaken(&reactor, &client);
+    let mut peer = TlsPeer::shaken(&reactor, &client);
     let lines: Vec<u8> = (0..10)
         .flat_map(|line| format!("line {line:02}\n").into_bytes())
         .collect();
@@ -1033,5 +1050,167 @@ fn records_the_reactor_already_has_are_never_left_lying() {
     peer.send(&record);
     assert_eq!(peer.answer(lines.len()), lines);
     assert!(total(&reactor).spent > 0);
+    reactor.stop().expect("stopped");
+}
+
+/// A connection to the Unix socket at `path`, read and written within
+/// [`Timeout::Answer`].
+fn connected_at(path: &std::path::Path) -> Uninterrupted<UnixStream> {
+    let stream = UnixStream::connect(path).expect("connected");
+    Uninterrupted::new(stream, Timeout::Answer.duration())
+}
+
+/// The user of the test's own process: the owner of its `/proc`
+/// directory.
+fn own_user() -> u32 {
+    std::fs::metadata("/proc/self").expect("/proc/self").uid()
+}
+
+/// Verifies: REQ-SERVING-11. Technique: partition. Oracle: specification.
+///
+/// A Unix socket the program bound and gave the reactor is served on
+/// every thread by the same handlers as TCP, each connection's peer the
+/// user the kernel names; the reactor has no TCP address then.
+#[test]
+fn a_unix_socket_given_is_served_by_the_handlers_of_tcp_and_its_peer_is_a_user() {
+    let directory = atomos_testkit::shallow::directory("reactor").expect("a directory");
+    let path = directory.path().join("socket");
+    let listener = UnixListener::bind(&path).expect("bound");
+    let mut config = config(2);
+    config.listening = Listening::Given(OwnedFd::from(listener));
+    let reactor = Reactor::start(config, Lines::default()).expect("started");
+    assert_eq!(reactor.address(), None);
+    let mut streams: Vec<_> = (0..8).map(|_| connected_at(&path)).collect();
+    for (at, stream) in streams.iter_mut().enumerate() {
+        stream
+            .write_all(format!("line {at}\n").as_bytes())
+            .expect("written");
+    }
+    for (at, stream) in streams.iter_mut().enumerate() {
+        let expected = format!("line {at}\n");
+        let mut answer = vec![0; expected.len()];
+        stream.read_exact(&mut answer).expect("answered");
+        assert_eq!(answer, expected.as_bytes());
+    }
+    assert_eq!(total(&reactor).accepted, 8);
+    reactor.stop().expect("stopped");
+    // Its peer, as its handler is told it.
+    let listener = UnixListener::bind(directory.path().join("who")).expect("bound");
+    let mut who = self::config(1);
+    who.listening = Listening::Given(OwnedFd::from(listener));
+    let reactor = Reactor::start(who, Who).expect("started");
+    let mut stream = connected_at(&directory.path().join("who"));
+    stream.write_all(b"who\n").expect("written");
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).expect("answered");
+    assert_eq!(answer, format!("user {} 0\n", own_user()));
+    reactor.stop().expect("stopped");
+}
+
+/// Verifies: REQ-SERVING-3. Technique: boundary. Oracle: specification.
+///
+/// Over a Unix socket a source is a user: one at its bound of
+/// connections has the next closed as it comes, counted.
+#[test]
+fn over_a_unix_socket_a_user_holds_at_most_their_bound_of_connections() {
+    let directory = atomos_testkit::shallow::directory("reactor").expect("a directory");
+    let path = directory.path().join("socket");
+    let mut config = config(2);
+    config.listening = Listening::Given(OwnedFd::from(UnixListener::bind(&path).expect("bound")));
+    config.bounds.per_source = std::num::NonZeroU32::MIN;
+    let reactor = Reactor::start(config, Lines::default()).expect("started");
+    let mut held = connected_at(&path);
+    held.write_all(b"in\n").expect("written");
+    let mut answer = [0; 3];
+    held.read_exact(&mut answer).expect("answered");
+    let mut refused = connected_at(&path);
+    let mut rest = Vec::new();
+    refused.read_to_end(&mut rest).expect("closed as it came");
+    assert_eq!(rest, b"");
+    assert_eq!(total(&reactor).refused_source, 1);
+    reactor.stop().expect("stopped");
+}
+
+/// Verifies: REQ-SERVING-11. Technique: partition. Oracle: specification.
+///
+/// A listening TCP socket the program holds -- as systemd hands one -- is
+/// waited on by every thread, its connections served, and its address the
+/// reactor's.
+#[test]
+fn a_tcp_socket_given_is_waited_on_by_every_thread() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+    let bound = listener.local_addr().expect("its address");
+    let mut config = config(2);
+    config.listening = Listening::Given(OwnedFd::from(listener));
+    let reactor = Reactor::start(config, Lines::default()).expect("started");
+    assert_eq!(reactor.address(), Some(bound));
+    let mut streams: Vec<_> = (0..16).map(|_| connected(&reactor)).collect();
+    for stream in &mut streams {
+        stream.write_all(b"in\nquit\n").expect("written");
+    }
+    for stream in streams {
+        assert_eq!(to_the_end(stream), b"in\n");
+    }
+    assert_eq!(total(&reactor).accepted, 16);
+    reactor.stop().expect("stopped");
+}
+
+/// Verifies: REQ-SERVING-11. Technique: partition. Oracle: specification.
+///
+/// A socket given that is no listening stream socket of TCP or Unix is
+/// refused before any thread starts.
+#[test]
+fn a_socket_given_that_does_not_listen_for_streams_is_refused() {
+    let (connected, _other) = UnixStream::pair().expect("a pair");
+    let datagrams = std::net::UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+    for socket in [OwnedFd::from(connected), OwnedFd::from(datagrams)] {
+        let mut config = config(1);
+        config.listening = Listening::Given(socket);
+        assert!(matches!(
+            Reactor::start(config, Lines::default()),
+            Err(Error::NotListening)
+        ));
+    }
+    // A descriptor of no socket cannot be looked at.
+    let (reader, _writer) = std::io::pipe().expect("a pipe");
+    let mut config = config(1);
+    config.listening = Listening::Given(OwnedFd::from(reader));
+    assert!(matches!(
+        Reactor::start(config, Lines::default()),
+        Err(Error::Kernel {
+            call: "getsockopt",
+            ..
+        })
+    ));
+}
+
+/// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:
+/// specification.
+///
+/// A peer that sends no TLS to a reactor that speaks it fails its
+/// handshake: its connection is severed, counted by that cause, and its
+/// handler told it failed.
+#[test]
+fn a_failed_handshake_severs_its_connection_counted_by_its_cause() {
+    let (ended, ends) = mpsc::channel();
+    let service = Lines {
+        ends: Some(ended),
+        ..Lines::default()
+    };
+    let acceptor = Acceptor::self_certified("reactor.test", &[]).expect("an acceptor");
+    let mut config = config(1);
+    config.tls = Some(acceptor);
+    let reactor = Reactor::start(config, service).expect("started");
+    let mut stream = connected(&reactor);
+    stream
+        .write_all(b"GET / HTTP/1.1\r\nHost: reactor.test\r\n\r\n")
+        .expect("written");
+    let ending = ends
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("its end told");
+    assert_eq!(ending, Ending::Failed);
+    let counts = total(&reactor);
+    assert_eq!(counts.severed(Cause::Handshake), 1);
+    assert_eq!(counts.severed.iter().sum::<u64>(), 1);
     reactor.stop().expect("stopped");
 }

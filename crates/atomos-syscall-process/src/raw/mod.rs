@@ -122,11 +122,6 @@ fn owned_long(returned: libc::c_long) -> Result<OwnedFd, Errno> {
     Ok(unsafe { OwnedFd::from_raw_fd(descriptor) })
 }
 
-/// A call's count of bytes: the count, or the error number it set.
-fn counted(returned: isize) -> Result<usize, Errno> {
-    usize::try_from(returned).map_err(|_| Errno::last())
-}
-
 /// A call's descriptor, owned (SC-5).
 fn owned(returned: libc::c_int) -> Result<OwnedFd, Errno> {
     let descriptor = checked(returned)?;

@@ -592,7 +592,7 @@ mod tests {
     use std::collections::{BTreeSet, VecDeque};
     use std::time::Duration;
 
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::{
         Admission, Admitted, Advanced, HELD_FOR, KEY, Looked, Rejoin, Renewal, Renewed, WITHIN,

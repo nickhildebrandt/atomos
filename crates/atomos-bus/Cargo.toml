@@ -49,13 +49,22 @@ atomos-bus-policy = { workspace = true }
 # (decision 0139).
 atomos-confinement = { workspace = true }
 # The wire: every message read and checked, written anew with its sender,
-# names, match rules and SASL's server side (decision 0150).
-atomos-dbus = { workspace = true }
+# names, match rules and SASL's server side (decision 0150); and the
+# launcher's controller and its connection to the system's manager as
+# sources of its loop, dispatched without a wait while they hold a message
+# read already (`event-loop`).
+atomos-dbus = { features = ["event-loop"], workspace = true }
 # A refusal's text, said with every cause under it.
 atomos-error = { workspace = true }
+# The launcher's loop: the broker's end by its pidfd, `SIGHUP`, and the
+# sources of its connections (decision 0149).
+atomos-event-loop = { workspace = true }
 # The broker's program says what it ends and refuses at the journal's
 # priorities (§5d rule 27).
 atomos-journal = { workspace = true }
+# The one reading of now (§5d rule 28): the launcher's starts wait for a
+# manager gone from the bus on it, which a test moves.
+atomos-monotonic = { workspace = true }
 # The errors the bus answers with, each a name the specification's
 # namespace holds (decision 0319).
 atomos-namespace = { workspace = true }
@@ -66,6 +75,9 @@ atomos-peer = { workspace = true }
 # Where an image lays the broker's program, the one table's word
 # (decision 0252's amendment).
 atomos-programs = { workspace = true }
+# The launcher's service loop: ended by `SIGTERM` and `SIGINT`, the service
+# manager told it is ready, alive and stopping (decision 0136 point 2).
+atomos-serving = { workspace = true }
 # The sockets, their peers' credentials and the wait on them (decision
 # 0125).
 atomos-syscall = { workspace = true }

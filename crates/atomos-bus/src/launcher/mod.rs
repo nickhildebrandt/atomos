@@ -41,6 +41,18 @@
 //!    `SIGINT` end the broker and then the launcher, with nought. The
 //!    broker ends with the launcher: the thread that started it ends it
 //!    by `SIGKILL`, and its controller closes.
+//! 8. **One loop, which sleeps over nothing read.** The launcher waits on
+//!    atomos-serving's service loop (decision 0136 point 2, on decision
+//!    0149's loop), which tells the service manager it is ready and alive
+//!    and ends on `SIGTERM` and `SIGINT`: the broker's end by its pidfd,
+//!    `SIGHUP`, and the controller and the system's manager each as the
+//!    loop's source of a D-Bus connection (`atomos_dbus::waiting::Source`),
+//!    which the loop dispatches without a wait while the connection holds a
+//!    message read already -- a report read with the end of the
+//!    authentication, a job's end read with a call's answer -- that its
+//!    socket will never tell (decision 0150, amended 2026-12-29). What a
+//!    wait found is handled in one turn, the broker's end first, then
+//!    `SIGHUP`, the controller and the manager.
 //!
 //! It holds no capability and needs none: it reads the machine's ID, the
 //! bus's policy and the accounts it names, its own `fdinfo`, and `/proc/<pid>/cgroup` of each connection's process --
@@ -57,29 +69,34 @@
 pub mod activation;
 pub mod listening;
 
+use std::cell::RefCell;
+use std::convert::Infallible;
 use std::ffi::{OsStr, OsString};
+use std::ops::ControlFlow;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::process::ExitCode;
-use std::time::{Duration, Instant};
+use std::rc::Rc;
+use std::time::Duration;
 
 use atomos_bus_policy::{self as policy, Accounts, Scope, SetAside, Tree};
 use atomos_confinement::launch::{Helper, Program};
 use atomos_dbus::authentication::Guid;
-use atomos_dbus::connection::Error as ConnectionError;
+use atomos_dbus::connection::{Connection, Error as ConnectionError};
 use atomos_dbus::peer_to_peer::PeerConnection;
+use atomos_dbus::waiting::Source;
+use atomos_event_loop::{Generic, LoopHandle, PostAction, RegistrationToken, Signals};
 use atomos_journal::message::bus::{
-    BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_NAME_NOT_STARTED, BUS_NAME_STARTED,
-    BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED, BUS_POLICY_COMPILED_AGAIN,
-    BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE, BUS_PROCESSES_HIDDEN, BUS_SERVED,
-    BUS_STARTED_WRONGLY, BUS_STOPPED,
+    BUS_BROKER_ENDED, BUS_CONTROLLER_FAILED, BUS_LOOP_FAILED, BUS_NAME_NOT_STARTED,
+    BUS_NAME_STARTED, BUS_NAME_STARTING, BUS_NAMES_LEFT_OUT, BUS_NOT_STARTED,
+    BUS_POLICY_COMPILED_AGAIN, BUS_POLICY_NOT_TAKEN, BUS_POLICY_SET_ASIDE, BUS_PROCESSES_HIDDEN,
+    BUS_SERVED, BUS_STARTED_WRONGLY, BUS_STOPPED,
 };
+use atomos_journal::notify::{Supervisor, Systemd};
 use atomos_journal::{Journal, Priority};
-use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_serving::{Ended, Service};
 use atomos_syscall::fs::{OFlags, fcntl_getfl, fcntl_setfl};
 use atomos_syscall::net::{AddressFamily, SocketType, Waiting, socketpair_waiting};
-use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
-use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
@@ -145,9 +162,9 @@ pub enum Error {
     /// The socket systemd handed could not be made not to block.
     #[error("the socket systemd handed could not be made not to block")]
     Blocking(#[source] Errno),
-    /// Its signals could not be blocked and read.
-    #[error("its signals could not be read")]
-    Signals(#[source] Errno),
+    /// Its loop, or the source of its signals, could not be made.
+    #[error("its loop could not be made")]
+    Loop(#[source] atomos_serving::Error),
     /// The bus's GUID could not be drawn.
     #[error("its GUID could not be drawn")]
     Guid(#[source] Errno),
@@ -361,7 +378,14 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
             .ok_or(Error::Listening(listening::Error::Unhanded))
     });
     match handed {
-        Ok(listener) => ExitCode::from(run(launch, listener, broker, places, journal)),
+        Ok(listener) => ExitCode::from(run(
+            launch,
+            listener,
+            broker,
+            places,
+            journal,
+            &mut Systemd::of_the_process(),
+        )),
         Err(why) => {
             journal.say(
                 Priority::Error,
@@ -376,7 +400,9 @@ pub fn main(broker: &Path, places: Places<'_>) -> ExitCode {
 /// The bus `launch` names, on `listener`, served by the broker at `broker`
 /// until either ends, the machine read and asked at `places` -- its
 /// policy compiled from the files under `places.machine`; what the
-/// launcher does said to `journal`. The status the launcher ends with: at
+/// launcher does said to `journal`, and the service manager told it is
+/// ready, alive and stopping through `supervisor`. The status the launcher
+/// ends with: at
 /// once [`HIDDEN`] where the machine's processes are hidden -- where it
 /// cannot read the group of process 1, the service manager, another user's
 /// on every machine but a test's -- and [`POLICY_REFUSED`] where the bus's
@@ -387,6 +413,7 @@ pub fn run(
     broker: &Path,
     places: Places<'_>,
     journal: &mut dyn Journal,
+    supervisor: &mut dyn Supervisor,
 ) -> u8 {
     if std::fs::File::open(places.processes.join("1").join("cgroup")).is_err() {
         journal.say(
@@ -401,7 +428,7 @@ pub fn run(
         return HIDDEN;
     }
     let activatable = launch.activatable(places.services);
-    let (signals, instance, options, mut helper, connection) = match prepared(
+    let (mut service, instance, options, mut helper, connection) = match prepared(
         launch,
         &activatable,
         listener,
@@ -435,21 +462,24 @@ pub fn run(
     let mut supervised = Supervised {
         launch,
         instance,
-        connection,
+        connection: Rc::new(RefCell::new(connection)),
         places,
         activatable,
         activator: Activator::new(places.system_bus.to_owned()),
+        manager: None,
         journal,
     };
     supervised.say_left_out();
-    let status = supervised.supervise(&mut helper, &signals);
+    let how = supervised.supervise(&mut service, helper.pidfd(), supervisor);
+    let status = supervised.finished(how, |supervised| supervised.ended(&mut helper));
     let _ = helper.end();
     status
 }
 
-/// What a bus is served with, made: the launcher's signals, the bus's
-/// instance and options, and its broker, started and told the bus.
-type Prepared = (OwnedFd, Instance, Options, Helper, PeerConnection);
+/// What a bus is served with, made: the launcher's loop, its signals'
+/// sources in it, the bus's instance and options, and its broker, started
+/// and told the bus.
+type Prepared = (Service<Woken>, Instance, Options, Helper, PeerConnection);
 
 /// The bus `launch` names on `listener` prepared, starting the names
 /// `activatable` holds, its policy compiled from the files of `machine`
@@ -468,9 +498,21 @@ fn prepared(
     // it so before it hands it over.
     let status = fcntl_getfl(&listener).map_err(Error::Blocking)?;
     fcntl_setfl(&listener, status | OFlags::NONBLOCK).map_err(Error::Blocking)?;
-    // Blocked before any thread is made, so that every thread of the
-    // launcher has them blocked and the signalfd alone reads them.
-    let signals = blocked().map_err(Error::Signals)?;
+    // Made before any thread is, so that every thread of the launcher has
+    // its signals blocked and the loop's signalfds alone read them:
+    // `SIGTERM` and `SIGINT` end the service, `SIGHUP` compiles the policy
+    // again.
+    let service = Service::new(&[Signal::TERM, Signal::INT]).map_err(Error::Loop)?;
+    service
+        .handle()
+        .insert_source(
+            Signals::new(&[Signal::HUP])
+                .map_err(atomos_serving::Error::from)
+                .map_err(Error::Loop)?,
+            |_, woken: &mut Woken| woken.insert(Woken::HUNG_UP),
+        )
+        .map_err(atomos_serving::Error::from)
+        .map_err(Error::Loop)?;
     let mut guid = [0; 16];
     atomos_syscall_process::random::fill(&mut guid).map_err(Error::Guid)?;
     let instance = Instance {
@@ -497,7 +539,7 @@ fn prepared(
     // A broker that cannot be told the bus is ended as its helper is
     // dropped.
     told(&mut connection, start)?;
-    Ok((signals, instance, options, helper, connection))
+    Ok((service, instance, options, helper, connection))
 }
 
 /// What the compiler set aside, each said to `journal`.
@@ -509,17 +551,6 @@ fn said_aside(journal: &mut dyn Journal, set_aside: &[SetAside]) {
             format_args!("{aside}"),
         );
     }
-}
-
-/// `SIGHUP`, `SIGTERM` and `SIGINT` blocked, and a signalfd that reads
-/// them.
-fn blocked() -> Result<OwnedFd, Errno> {
-    let set = SignalSet::empty()
-        .with(Signal::HUP)?
-        .with(Signal::TERM)?
-        .with(Signal::INT)?;
-    signal::pthread_sigmask(Masking::Block, set)?;
-    signal::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
 }
 
 /// The broker at `broker` started with its end of a new controller, and
@@ -566,103 +597,239 @@ fn told(connection: &mut PeerConnection, command: Command) -> Result<(), Error> 
         .map_err(Error::Controller)
 }
 
+/// `why` said as one line, with its causes: what a loop's failure is
+/// carried as.
+fn said<E: std::error::Error>(why: E) -> String {
+    atomos_error::said(&why)
+}
+
+/// Why the launcher's loop could not watch its broker.
+#[derive(Debug, thiserror::Error)]
+enum Unwatched {
+    /// The broker's `pidfd` could not be held again for the loop.
+    #[error("the broker's pidfd could not be held for the loop")]
+    Pidfd(#[source] std::io::Error),
+    /// The loop would not watch the broker's end.
+    #[error("the loop would not watch the broker's end")]
+    Ended(#[source] atomos_event_loop::Error),
+    /// The controller could not be made a source of the loop.
+    #[error("the controller could not be made a source of the loop")]
+    Source(#[source] atomos_dbus::waiting::Error),
+    /// The loop would not watch the controller.
+    #[error("the loop would not watch the controller")]
+    Controller(#[source] atomos_event_loop::Error),
+}
+
 /// The launcher supervising its broker.
 struct Supervised<'a> {
     launch: Launch,
     instance: Instance,
-    connection: PeerConnection,
+    /// The controller, shared with the loop's source that waits on it.
+    connection: Rc<RefCell<PeerConnection>>,
     /// Where the machine is read and asked.
     places: Places<'a>,
     /// The names the bus may start, as last compiled.
     activatable: Activatable,
     /// The way to the system's manager.
     activator: Activator,
+    /// The connection to the system's manager the loop waits on, and its
+    /// source's place in the loop: the activator's, while it keeps one.
+    manager: Option<(Rc<RefCell<Connection>>, RegistrationToken)>,
     journal: &'a mut dyn Journal,
 }
 
-/// What a wait of the launcher's found.
-enum Woken {
-    /// The system's manager answered, or a manager gone from the bus is
-    /// waited for no more.
-    Manager,
-    /// The broker said something, or closed the controller.
-    Controller,
-    /// The broker ended.
-    Ended,
-    /// A signal came.
-    Signal,
+/// How the launcher's supervision of its broker ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum Supervision {
+    /// `SIGTERM` or `SIGINT` stopped the bus.
+    Stopped,
+    /// The broker ended, closed its controller or could not be told: the
+    /// unit starts the bus again.
+    BrokerEnded,
+    /// The launcher's loop failed, or could not be made, as said.
+    Failed(String),
+}
+
+bitflags::bitflags! {
+    /// What the launcher's sources found since its last turn.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+    struct Woken: u8 {
+        /// The broker ended: its pidfd is readable.
+        const ENDED = 1;
+        /// `SIGHUP` came.
+        const HUNG_UP = 1 << 1;
+        /// The broker said something, or closed the controller.
+        const CONTROLLER = 1 << 2;
+        /// The system's manager answered, or its connection closed.
+        const MANAGER = 1 << 3;
+    }
 }
 
 impl Supervised<'_> {
-    /// The broker `helper` supervised until it or the launcher ends, the
-    /// signals read from `signals`: the status the launcher ends with.
-    fn supervise(&mut self, helper: &mut Helper, signals: &OwnedFd) -> u8 {
-        loop {
-            match self.wait(helper.pidfd(), signals.as_fd()) {
-                // `SIGHUP` compiles the policy again; `SIGTERM` and
-                // `SIGINT`, the others the signalfd reads, stop the bus --
-                // as would a read that failed, which the wait's readiness
-                // rules out.
-                Ok(Woken::Signal) => {
-                    if signal::signalfd_read(signals) == Ok(Signal::HUP) {
-                        self.compile_again("SIGHUP");
-                    } else {
-                        self.journal.say(
-                            Priority::Info,
-                            &BUS_STOPPED,
-                            "the bus is stopped, and its broker with it",
-                        );
-                        return 0;
-                    }
-                }
-                Ok(Woken::Manager) if self.outcomes() => {}
-                Ok(Woken::Controller) if self.reports() => {}
-                // The broker ended or closed its controller -- or the wait
-                // failed, leaving nothing to supervise by: the unit starts
-                // the bus again.
-                Ok(Woken::Ended | Woken::Controller | Woken::Manager) | Err(_) => {
-                    return self.ended(helper);
-                }
+    /// The broker whose end `pidfd` tells supervised on `service`'s loop
+    /// until it or the launcher ends, the service manager told through
+    /// `supervisor`: how the supervision ended.
+    fn supervise(
+        &mut self,
+        service: &mut Service<Woken>,
+        pidfd: BorrowedFd<'_>,
+        supervisor: &mut dyn Supervisor,
+    ) -> Supervision {
+        let handle = service.handle();
+        if let Err(why) = self.watch(&handle, pidfd) {
+            return Supervision::Failed(said(why));
+        }
+        let stop = service.stop();
+        let mut woken = Woken::default();
+        let mut ended = None;
+        let served = service.serve(&mut woken, supervisor, |woken| {
+            if let ControlFlow::Break(how) = self.turn(woken, &handle) {
+                ended = Some(how);
+                stop.stop();
             }
+            self.longest()
+        });
+        match served {
+            Err(why) => Supervision::Failed(said(why)),
+            // `SIGTERM` or `SIGINT` -- unless the broker ended in the same
+            // wait, whose end is said first.
+            Ok(Ended::Signalled(_)) if ended.is_none() && !woken.contains(Woken::ENDED) => {
+                Supervision::Stopped
+            }
+            Ok(Ended::Signalled(_) | Ended::Stopped) => ended.unwrap_or(Supervision::BrokerEnded),
         }
     }
 
-    /// Waits for the controller, the broker's end, a signal or the
-    /// system's manager -- not at all where the manager's answer is here
-    /// already, and no longer than the starts may wait for a manager gone
-    /// from the bus ([`Activator::timeout`]), which the wait's end hands to
-    /// the activator.
-    fn wait(&self, pidfd: BorrowedFd<'_>, signals: BorrowedFd<'_>) -> Result<Woken, Errno> {
-        if self.activator.pending() {
-            return Ok(Woken::Manager);
+    /// The broker's end, by its `pidfd`, and the controller, as sources of
+    /// the loop of `handle`, each marking what it found for the next turn:
+    /// why where one cannot be.
+    fn watch(&self, handle: &LoopHandle<Woken>, pidfd: BorrowedFd<'_>) -> Result<(), Unwatched> {
+        let ended = pidfd.try_clone_to_owned().map_err(Unwatched::Pidfd)?;
+        handle
+            .insert_source(
+                Generic::<_, Infallible>::new(ended),
+                |_, woken: &mut Woken| {
+                    woken.insert(Woken::ENDED);
+                    Ok(PostAction::Continue)
+                },
+            )
+            .map_err(Unwatched::Ended)?;
+        let controller = Source::new(Rc::clone(&self.connection)).map_err(Unwatched::Source)?;
+        handle
+            .insert_source(controller, |(), woken: &mut Woken| {
+                woken.insert(Woken::CONTROLLER);
+                PostAction::Continue
+            })
+            .map_err(Unwatched::Controller)?;
+        Ok(())
+    }
+
+    /// What the sources found in the last wait, `woken`, handled, in the
+    /// order the broker's end, `SIGHUP`, the controller and the system's
+    /// manager; and the manager's connection watched by the loop of
+    /// `handle` while the activator keeps one. A break, with how, where the
+    /// supervision ends: the broker ended or closed its controller, or
+    /// cannot be told; the loop cannot let go of a manager given up.
+    fn turn(&mut self, woken: &mut Woken, handle: &LoopHandle<Woken>) -> ControlFlow<Supervision> {
+        let found = std::mem::take(woken);
+        if found.contains(Woken::ENDED) {
+            return ControlFlow::Break(Supervision::BrokerEnded);
         }
-        let mut descriptors = vec![
-            PollFd::new(&pidfd, PollFlags::IN),
-            PollFd::new(&signals, PollFlags::IN),
-            PollFd::new(&self.connection, PollFlags::IN),
-        ];
-        let manager = self.activator.descriptor();
-        descriptors.extend(
-            manager
-                .as_ref()
-                .map(|manager| PollFd::new(manager, PollFlags::IN)),
-        );
-        let timeout = self.activator.timeout(Instant::now()).map(Timespec::from);
-        poll(&mut descriptors, timeout.as_ref())?;
-        let woken = |index: usize| {
-            descriptors
-                .get(index)
-                .is_some_and(|descriptor| !descriptor.revents().is_empty())
+        if found.contains(Woken::HUNG_UP) {
+            self.compile_again("SIGHUP");
+        }
+        if found.contains(Woken::CONTROLLER) && !self.reports() {
+            return ControlFlow::Break(Supervision::BrokerEnded);
+        }
+        // A start the reports asked for may have reached the manager, and
+        // read its signals with its answers: watched before they are read.
+        self.watch_manager(handle)?;
+        let expired = self.activator.timeout(self.activator.now()) == Some(Duration::ZERO);
+        if (found.contains(Woken::MANAGER) || expired || self.activator.pending())
+            && !self.outcomes()
+        {
+            return ControlFlow::Break(Supervision::BrokerEnded);
+        }
+        self.watch_manager(handle)
+    }
+
+    /// How long the next wait may last at most: not at all where an
+    /// outcome waits to be told, and no longer than the starts may wait for
+    /// a manager gone from the bus ([`Activator::timeout`]).
+    fn longest(&self) -> Option<Duration> {
+        if self.activator.pending() {
+            return Some(Duration::ZERO);
+        }
+        self.activator.timeout(self.activator.now())
+    }
+
+    /// The connection to the system's manager the activator keeps watched
+    /// by a source of the loop of `handle` -- the source of one given up
+    /// taken out first --; where none can be made, the manager is given up
+    /// with its starts, which the next outcomes tell. A break where the
+    /// source of one given up cannot be taken out: the loop would turn for
+    /// a connection no one reads.
+    fn watch_manager(&mut self, handle: &LoopHandle<Woken>) -> ControlFlow<Supervision> {
+        let kept = self.activator.connection().cloned();
+        if let (Some((watched, _)), Some(kept)) = (&self.manager, &kept)
+            && Rc::ptr_eq(watched, kept)
+        {
+            return ControlFlow::Continue(());
+        }
+        if let Some((_, token)) = self.manager.take()
+            && let Err(why) = handle.remove(token)
+        {
+            return ControlFlow::Break(Supervision::Failed(said(why)));
+        }
+        let Some(kept) = kept else {
+            return ControlFlow::Continue(());
         };
-        Ok(if woken(0) {
-            Woken::Ended
-        } else if woken(1) {
-            Woken::Signal
-        } else if woken(2) {
-            Woken::Controller
-        } else {
-            Woken::Manager
-        })
+        let inserted = Source::new(Rc::clone(&kept))
+            .map_err(said)
+            .and_then(|source| {
+                handle
+                    .insert_source(source, |(), woken: &mut Woken| {
+                        woken.insert(Woken::MANAGER);
+                        PostAction::Continue
+                    })
+                    .map_err(said)
+            });
+        match inserted {
+            Ok(token) => self.manager = Some((kept, token)),
+            Err(why) => self
+                .activator
+                .give_up(&format!("its answers cannot be waited for: {why}")),
+        }
+        ControlFlow::Continue(())
+    }
+
+    /// The status the launcher ends with, its supervision ended `how`:
+    /// said, the broker's end told by `ended` where the broker ended.
+    fn finished(&mut self, how: Supervision, ended: impl FnOnce(&mut Self) -> u8) -> u8 {
+        match how {
+            Supervision::Stopped => {
+                self.journal.say(
+                    Priority::Info,
+                    &BUS_STOPPED,
+                    "the bus is stopped, and its broker with it",
+                );
+                0
+            }
+            Supervision::BrokerEnded => ended(self),
+            Supervision::Failed(why) => self.loop_failed(&why),
+        }
+    }
+
+    /// The launcher's loop failed, for `why`, or could not be made: said,
+    /// and the status the launcher ends with -- its broker ended with it,
+    /// for the unit to start the bus again.
+    fn loop_failed(&mut self, why: &str) -> u8 {
+        self.journal.say(
+            Priority::Error,
+            &BUS_LOOP_FAILED,
+            format_args!("the launcher's loop failed: {why}"),
+        );
+        BROKER_ENDED
     }
 
     /// The broker's end, said: the status the launcher ends with.
@@ -681,7 +848,8 @@ impl Supervised<'_> {
     /// there.
     fn reports(&mut self) -> bool {
         loop {
-            let message = match self.connection.receive(Duration::ZERO) {
+            let received = self.connection.borrow_mut().receive(Duration::ZERO);
+            let message = match received {
                 Ok(Some(message)) => message,
                 Ok(None) => return true,
                 Err(ConnectionError::Closed) => return false,
@@ -842,7 +1010,8 @@ impl Supervised<'_> {
 
     /// `command` sent to the broker: whether it was.
     fn tell(&mut self, command: Command) -> bool {
-        match told(&mut self.connection, command) {
+        let sent = told(&mut self.connection.borrow_mut(), command);
+        match sent {
             Ok(()) => true,
             Err(why) => {
                 self.journal.say(
@@ -858,19 +1027,62 @@ impl Supervised<'_> {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
     use std::ffi::OsString;
     use std::io::Write as _;
+    use std::num::NonZeroU32;
+    use std::ops::ControlFlow;
     use std::os::fd::{AsFd as _, OwnedFd};
     use std::os::unix::net::UnixStream;
     use std::rc::Rc;
+    use std::time::Duration;
 
-    use atomos_dbus::authentication::Guid;
+    use atomos_dbus::authentication::{GREETING, Guid};
     use atomos_dbus::peer_to_peer::PeerConnection;
+    use atomos_event_loop::{
+        EventLoop, Generic, LoopHandle, RegistrationToken, TimeoutAction, Timer,
+    };
+    use atomos_journal::notify::Systemd;
+    use atomos_serving::Service;
+    use atomos_testkit::bus::Scripted;
 
-    use super::{Activator, Bus, Launch, Places, Supervised, Woken, machine_id};
+    use super::activation::tests::reached;
+    use super::{
+        Activator, BROKER_ENDED, Bus, Launch, Outcome, Places, Supervised, Supervision, Woken,
+        machine_id,
+    };
     use crate::broker::{Instance, Monitoring, PeerId};
     use crate::controller::{Command, Configuration, Report};
     use crate::program::PATIENCE;
+
+    /// The GUID the tests' launchers authenticate their brokers as.
+    const GUID: Guid = Guid::new([6; 16]);
+
+    /// A launcher supervising the broker at the other end of `connection`,
+    /// the controller's launcher's end, saying what it does to `journal`.
+    fn supervising(journal: &mut Vec<u8>, connection: PeerConnection) -> Supervised<'_> {
+        Supervised {
+            launch: Launch {
+                bus: Bus::Session { person: 1000 },
+                monitored: false,
+            },
+            instance: Instance {
+                guid: GUID,
+                machine_id: None,
+                own_uid: 1000,
+                own_pid: 1,
+            },
+            connection: Rc::new(RefCell::new(connection)),
+            places: Places {
+                machine: std::path::Path::new("/nonexistent/the-test-s-machine"),
+                ..Places::machine()
+            },
+            activatable: super::Activatable::default(),
+            activator: Activator::new(Places::machine().system_bus.to_owned()),
+            manager: None,
+            journal,
+        }
+    }
 
     /// A launcher supervising the broker at the other end of a controller:
     /// the launcher, and the broker's end, which the test plays.
@@ -881,30 +1093,248 @@ mod tests {
         let broker = std::thread::spawn(move || {
             PeerConnection::client(OwnedFd::from(theirs), PATIENCE).expect("authenticated")
         });
-        let guid = Guid::new([6; 16]);
         let connection =
-            PeerConnection::accept(OwnedFd::from(ours), guid, PATIENCE).expect("accepted");
-        let supervised = Supervised {
-            launch: Launch {
-                bus: Bus::Session { person: 1000 },
-                monitored: false,
-            },
-            instance: Instance {
-                guid,
-                machine_id: None,
-                own_uid: 1000,
-                own_pid: 1,
-            },
-            connection,
-            places: Places {
-                machine: std::path::Path::new("/nonexistent/the-test-s-machine"),
-                ..Places::machine()
-            },
-            activatable: super::Activatable::default(),
-            activator: Activator::new(Places::machine().system_bus.to_owned()),
-            journal,
-        };
-        (supervised, broker.join().expect("the broker's thread"))
+            PeerConnection::accept(OwnedFd::from(ours), GUID, PATIENCE).expect("accepted");
+        (
+            supervising(journal, connection),
+            broker.join().expect("the broker's thread"),
+        )
+    }
+
+    /// The launcher's end of a controller whose broker wrote `report` in
+    /// the same write as the end of its authentication -- read with it, so
+    /// that the socket never says it --, and the broker's raw end.
+    fn holding(report: &Report) -> (PeerConnection, UnixStream) {
+        let (ours, mut theirs) = UnixStream::pair().expect("a pair");
+        let message = report
+            .message()
+            .expect("a report")
+            .encode(NonZeroU32::MIN)
+            .expect("written");
+        let bytes = [GREETING, &message].concat();
+        theirs.write_all(&bytes).expect("written");
+        let connection =
+            PeerConnection::accept(OwnedFd::from(ours), GUID, PATIENCE).expect("accepted");
+        (connection, theirs)
+    }
+
+    /// The test's patience as a timer of the loop of `handle`: still in
+    /// the loop after a dispatch without a bound -- taken out by the test
+    /// -- where the dispatch did not wait it out.
+    fn patience(handle: &LoopHandle<Woken>) -> RegistrationToken {
+        handle
+            .insert_source(Timer::from_duration(PATIENCE), |_, _| TimeoutAction::Drop)
+            .expect("the patience's timer")
+    }
+
+    /// Verifies: REQ-BUS-157. Technique: fault-injection, the forced order:
+    /// the broker's report read with the end of its authentication, and
+    /// nothing more comes. Oracle: specification; the journal's line.
+    ///
+    /// The loop does not wait -- a dispatch without a bound, which a wait
+    /// would end only at the patience's timer --, and the turn handles the
+    /// report.
+    #[test]
+    fn a_report_read_with_the_authentication_is_handled_before_the_launcher_waits() {
+        let mut journal = Vec::new();
+        let (connection, _broker) = holding(&Report::ReloadAsked);
+        let mut launcher = supervising(&mut journal, connection);
+        let mut event_loop = EventLoop::<Woken>::new().expect("a loop");
+        let handle = event_loop.handle();
+        // The broker's process, alive: its end not readable.
+        let (alive, _running) = UnixStream::pair().expect("a pair");
+        launcher.watch(&handle, alive.as_fd()).expect("watched");
+        let patience = patience(&handle);
+        let mut woken = Woken::default();
+        event_loop.dispatch(None, &mut woken).expect("a turn");
+        handle
+            .remove(patience)
+            .expect("the report held was slept over");
+        assert_eq!(woken, Woken::CONTROLLER);
+        assert!(launcher.turn(&mut woken, &handle).is_continue());
+        drop(launcher);
+        let said = String::from_utf8_lossy(&journal);
+        assert!(
+            said.contains("the bus's policy was compiled again, as ReloadConfig asked"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-BUS-158, REQ-BUS-159. Technique: state-transition --
+    /// the broker's end, a stop, a loop that cannot hold the broker's end. Oracle: the
+    /// supervision's end, and the journal's line.
+    ///
+    /// On atomos-serving's loop: the broker's end ends the supervision as
+    /// the broker's; the service told it is ready and stopping; a source
+    /// the loop refuses -- a regular file in place of the broker's pidfd,
+    /// which epoll(7) refuses -- fails it, said.
+    #[test]
+    fn the_supervision_ends_with_the_broker_and_fails_where_its_loop_cannot_wait() {
+        let mut journal = Vec::new();
+        let (mut launcher, _broker) = supervised(&mut journal);
+        // No stop signal: a test runs beside other threads.
+        let mut service = Service::<Woken>::new(&[]).expect("a loop");
+        let (gone, process) = UnixStream::pair().expect("a pair");
+        drop(process);
+        assert_eq!(
+            launcher.supervise(&mut service, gone.as_fd(), &mut Systemd::default()),
+            Supervision::BrokerEnded
+        );
+        let file = tempfile::tempfile().expect("a file");
+        let mut service = Service::<Woken>::new(&[]).expect("a loop");
+        let failed = launcher.supervise(&mut service, file.as_fd(), &mut Systemd::default());
+        assert!(matches!(failed, Supervision::Failed(_)), "{failed:?}");
+        // Each end is told and ends the launcher with its status.
+        let failed = Supervision::Failed("the test's failure".to_owned());
+        assert_eq!(launcher.finished(failed, |_| 0), BROKER_ENDED);
+        assert_eq!(launcher.finished(Supervision::Stopped, |_| 1), 0);
+        assert_eq!(
+            launcher.finished(Supervision::BrokerEnded, |_| BROKER_ENDED),
+            BROKER_ENDED
+        );
+        drop(launcher);
+        let said = String::from_utf8_lossy(&journal);
+        assert!(
+            said.contains("the launcher's loop failed: the test's failure"),
+            "{said}"
+        );
+        assert!(said.contains("the bus is stopped"), "{said}");
+    }
+
+    /// Verifies: REQ-BUS-159. Technique: fault-injection, a source of the
+    /// loop that fails. Oracle: the supervision's end, and the journal's
+    /// line.
+    ///
+    /// A loop whose dispatch fails ends the supervision as failed, with
+    /// why: the launcher ends, and its broker with it.
+    #[test]
+    fn a_loop_whose_dispatch_fails_fails_the_supervision() {
+        let mut journal = Vec::new();
+        let (mut launcher, _broker) = supervised(&mut journal);
+        let mut service = Service::<Woken>::new(&[]).expect("a loop");
+        let (failing, mut writer) = UnixStream::pair().expect("a pair");
+        writer.write_all(b"x").expect("written");
+        service
+            .handle()
+            .insert_source(
+                Generic::<_, std::io::Error>::new(OwnedFd::from(failing)),
+                |_, _: &mut Woken| Err(std::io::Error::other("the test's source fails")),
+            )
+            .expect("inserted");
+        // The broker's process, alive: its end not readable.
+        let (alive, _running) = UnixStream::pair().expect("a pair");
+        let failed = launcher.supervise(&mut service, alive.as_fd(), &mut Systemd::default());
+        assert!(
+            matches!(&failed, Supervision::Failed(why) if why.contains("the test's source fails")),
+            "{failed:?}"
+        );
+    }
+
+    /// Verifies: REQ-BUS-157, REQ-BUS-159. Technique: state-transition -- a manager
+    /// reached, kept, given up under a loop that ended, reached anew under
+    /// it. Oracle: the turn's end; the outcome's text.
+    ///
+    /// The connection to the system's manager is watched by one source
+    /// while the activator keeps it; one given up whose source cannot be
+    /// taken out ends the supervision as failed -- the loop would turn for
+    /// a connection no one reads --; one that cannot be watched is given up
+    /// with its starts.
+    #[test]
+    fn the_manager_s_connection_is_watched_while_it_is_kept_and_given_up_where_it_cannot_be() {
+        let mut journal = Vec::new();
+        let (mut launcher, _broker) = supervised(&mut journal);
+        let mut event_loop = EventLoop::<Woken>::new().expect("a loop");
+        let handle = event_loop.handle();
+        let bus = Scripted::serve(|client| {
+            reached(client);
+        });
+        launcher.activator = Activator::new(bus.address().to_owned());
+        launcher.activator.start("org.example.A", "a@1000.service");
+        assert_eq!(launcher.watch_manager(&handle), ControlFlow::Continue(()));
+        assert_eq!(
+            format!("{handle:?}"),
+            "LoopHandle { sources: 1, .. }",
+            "the manager watched"
+        );
+        assert_eq!(launcher.watch_manager(&handle), ControlFlow::Continue(()));
+        assert_eq!(format!("{handle:?}"), "LoopHandle { sources: 1, .. }");
+        // The bus closed: the manager's source marks it for the next turn.
+        bus.ended();
+        let mut woken = Woken::default();
+        event_loop
+            .dispatch(Some(PATIENCE), &mut woken)
+            .expect("a turn");
+        assert_eq!(woken, Woken::MANAGER);
+        drop(event_loop);
+        launcher.activator.give_up("the test gives it up");
+        assert_eq!(
+            launcher.watch_manager(&handle),
+            ControlFlow::Break(Supervision::Failed("the event loop has ended".to_owned()))
+        );
+        let bus = Scripted::serve(|client| {
+            reached(client);
+        });
+        launcher.activator = Activator::new(bus.address().to_owned());
+        launcher.activator.start("org.example.B", "b@1000.service");
+        assert_eq!(launcher.watch_manager(&handle), ControlFlow::Continue(()));
+        assert!(launcher.manager.is_none());
+        assert!(launcher.activator.connection().is_none(), "given up");
+        assert!(matches!(
+            &launcher.activator.outcomes()[..],
+            [Outcome::Failed { name, failure }]
+                if name == "org.example.B"
+                    && failure.text
+                        == "the system bus failed: its answers cannot be waited for: the event \
+                            loop has ended while b@1000.service was started for org.example.B"
+        ));
+        bus.ended();
+    }
+
+    /// Verifies: REQ-BUS-157, REQ-BUS-158. Technique: state-transition,
+    /// every mark of a wait at once. Oracle: the turn's end, the journal's lines.
+    ///
+    /// The broker's end ends the turn before anything else the wait found
+    /// is handled -- nothing is said --; a start's outcome waiting makes
+    /// the next wait take no time; and an outcome a broker gone cannot be
+    /// told ends the supervision -- its unit starts the bus again (roadmap
+    /// M22.37, one life; decision 0228, amended 2026-12-26).
+    #[test]
+    fn a_broker_gone_ends_the_turn_first_and_a_start_s_outcome_is_told_without_a_wait() {
+        let mut journal = Vec::new();
+        let (mut launcher, _broker) = supervised(&mut journal);
+        let event_loop = EventLoop::<Woken>::new().expect("a loop");
+        let handle = event_loop.handle();
+        assert!(launcher.turn(&mut Woken::all(), &handle).is_break());
+        drop(launcher);
+        assert_eq!(String::from_utf8_lossy(&journal), "");
+        let mut journal = Vec::new();
+        let (mut launcher, broker) = supervised(&mut journal);
+        // A start that fails at once: its outcome waits, and is told a
+        // broker gone.
+        launcher.activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
+        launcher.activator.start("org.example.A", "a@1000.service");
+        assert_eq!(launcher.longest(), Some(Duration::ZERO));
+        drop(broker);
+        assert!(
+            launcher.turn(&mut Woken::default(), &handle).is_break(),
+            "a broker gone is taken for ended"
+        );
+        drop(launcher);
+        let said = String::from_utf8_lossy(&journal);
+        assert!(
+            said.contains("the name org.example.A could not be started"),
+            "{said}"
+        );
+        assert!(said.contains("the broker could not be told"), "{said}");
+        // The broker gone, its controller marked: the turn ends with it.
+        let mut journal = Vec::new();
+        let (mut launcher, broker) = supervised(&mut journal);
+        drop(broker);
+        let mut woken = Woken::CONTROLLER;
+        assert_eq!(
+            launcher.turn(&mut woken, &handle),
+            ControlFlow::Break(Supervision::BrokerEnded)
+        );
     }
 
     /// Requirement: a broker that says what is none of its reports, or
@@ -968,44 +1398,6 @@ mod tests {
             assert!(said.contains("the broker could not be told"), "{said}");
             assert!(!goes_on, "a broker gone is taken for ended");
         }
-    }
-
-    /// Requirement: the broker's end wakes the launcher's wait as its end,
-    /// a start's outcome waiting wakes it at once, and an outcome a broker
-    /// gone cannot be told ends the supervision -- its unit starts the bus
-    /// again (roadmap M22.37, one life; decision 0228, amended 2026-12-26).
-    /// Technique: fault injection, the broker's process ended and its
-    /// controller closed. Oracle: the wait's answer, the journal's lines
-    /// and the launcher's answer.
-    #[test]
-    fn a_broker_gone_is_seen_by_the_wait_and_by_a_start_s_outcome() {
-        let mut journal = Vec::new();
-        let (mut launcher, broker) = supervised(&mut journal);
-        // The broker's process ended: its descriptor readable, no signal.
-        let (ended, gone) = UnixStream::pair().expect("a pair");
-        drop(gone);
-        let (signals, _quiet) = UnixStream::pair().expect("a pair");
-        assert!(matches!(
-            launcher.wait(ended.as_fd(), signals.as_fd()),
-            Ok(Woken::Ended)
-        ));
-        // A start that fails at once: its outcome waits, and is told a
-        // broker gone.
-        launcher.activator = Activator::new(atomos_testkit::bus::CLOSED.to_owned());
-        launcher.activator.start("org.example.A", "a@1000.service");
-        assert!(matches!(
-            launcher.wait(ended.as_fd(), signals.as_fd()),
-            Ok(Woken::Manager)
-        ));
-        drop(broker);
-        assert!(!launcher.outcomes(), "a broker gone is taken for ended");
-        drop(launcher);
-        let said = String::from_utf8_lossy(&journal);
-        assert!(
-            said.contains("the name org.example.A could not be started"),
-            "{said}"
-        );
-        assert!(said.contains("the broker could not be told"), "{said}");
     }
 
     fn words(words: &[&str]) -> Vec<OsString> {

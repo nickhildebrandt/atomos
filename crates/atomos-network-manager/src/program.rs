@@ -90,6 +90,7 @@ use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_json::{Map, Value};
+use atomos_monotonic::{Monotonic, Now as _};
 use atomos_netlink::route::Congestion;
 use atomos_network_plan::{OrderedPlan, Plan};
 use atomos_syscall::event::{PollFd, PollFlags};
@@ -163,7 +164,8 @@ pub trait Waiting {
     /// refusal once.
     fn notes(&mut self) -> Vec<String>;
 
-    /// The monotonic time now.
+    /// The monotonic time now: the service's clock,
+    /// [`atomos_monotonic::Monotonic`], or a test's own.
     fn now(&self) -> Instant;
 
     /// The seconds since 1970 now.
@@ -276,7 +278,7 @@ impl Waiting for Announcements {
     }
 
     fn now(&self) -> Instant {
-        Instant::now()
+        Monotonic.now()
     }
 
     fn wall(&self) -> u64 {

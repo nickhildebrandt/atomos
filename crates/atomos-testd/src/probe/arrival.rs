@@ -110,7 +110,7 @@ mod tests {
     use std::cell::RefCell;
     use std::net::Ipv4Addr;
 
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::super::{ARRIVING, Address, Internet, Network, Stand};
     use super::{LOOKED_FOR, Side, arping, arrived, waited};

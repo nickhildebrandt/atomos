@@ -34,7 +34,7 @@
 //!   in bursts, each short of that, with pauses between, is disconnected
 //!   once its dispatches used more than [`quota::DISPATCH_TIME`] within
 //!   [`quota::DISPATCH_WINDOW`] ([`Dropped::Hogged`]), the window counted on
-//!   a [`clock::Clock`] -- the time that passes, or a test's own. Either is
+//!   a [`Now`] -- the time that passes, or a test's own. Either is
 //!   judged on the client's own processor time, read on a
 //!   [`ProcessorClock`] -- the kernel's clock of the dispatching thread, or
 //!   a test's own: once a dispatch, or a
@@ -104,7 +104,6 @@
 //! [`Clients::room_waker`] readable once it has (`room`).
 
 pub mod account;
-pub mod clock;
 pub mod connections;
 mod deadline;
 pub mod machine;
@@ -122,6 +121,7 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
+use atomos_monotonic::{Monotonic, Now};
 use atomos_syscall_process::Errno;
 use atomos_wayland_server::meter::Part;
 use atomos_wayland_server::{Client, ClientId, DisconnectReason, Display, DisplayHandle};
@@ -129,7 +129,6 @@ use atomos_wayland_server::{Client, ClientId, DisconnectReason, Display, Display
 use crate::access::ClientAccess;
 use crate::quota;
 use account::{Account, Accountant, Accounting, Costs};
-use clock::{Clock, Monotonic};
 use connections::{Admission, Connections, Refused, Unsaid};
 use deadline::{Deadline, Disarmed};
 use machine::{Machine, Observation, Sample};
@@ -202,8 +201,15 @@ pub struct Clients {
     /// The calls that held the compositor past [`quota::ACCOUNTED_TIME`],
     /// with their accounts.
     held: Vec<Held>,
-    /// The clock the spans of each client's window are counted on.
-    clock: Box<dyn Clock>,
+    /// The clock the spans of each client's window are counted on: the
+    /// time that passes, or a test's own, which moves only as the test
+    /// moves it, so that which bursts of a client share a window is what
+    /// the test says however long the machine keeps a dispatch from its
+    /// processor -- on a starved machine the dispatch of one burst lasted
+    /// 1.94 s of the clock, which put the burst written after it a window
+    /// later (M0.404). The deadline of one dispatch counts processor time,
+    /// not this clock.
+    clock: Box<dyn Now + Send + Sync>,
     /// When they began to be served, on that clock: what the spans are
     /// counted from.
     began: Instant,
@@ -611,7 +617,7 @@ impl Clients {
     /// When the thread cannot be started, or no epoll instance made.
     pub fn on(
         machine: Machine,
-        clock: impl Clock + 'static,
+        clock: impl Now + Send + Sync + 'static,
         processor: impl ProcessorClock + 'static,
     ) -> Result<Self, io::Error> {
         let machine = Arc::new(machine);

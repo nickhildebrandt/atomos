@@ -19,6 +19,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 use anyhow::Error;
+use atomos_monotonic::{Clock, Monotonic};
 use atomos_output::{Concluded, Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::{ALONE_STATES, Speaker};
@@ -1561,18 +1562,9 @@ impl failing_over::Wire for Running {
         Running::cable(self, card, plugged)
     }
 
-    fn now(&self) -> std::time::Instant {
-        std::time::Instant::now()
-    }
-
-    fn pause(&mut self, how_long: Duration) {
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the while the failover's scenario lets pass: the cables kept out, the length \
-                      of the disturbance, or the second between two questions to a guest that \
-                      says nothing when its links change"
-        )]
-        std::thread::sleep(how_long);
+    /// The machine's own clock: the guest's time passes as the host's.
+    fn clock(&self) -> &dyn Clock {
+        &Monotonic
     }
 }
 

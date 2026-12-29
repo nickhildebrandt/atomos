@@ -29,13 +29,19 @@
 //! signals asks again where some were let go -- or, where it listens to
 //! only a few senders, keeps only what they send
 //! ([`Connection::keep_only_from`]), and a stranger's flood costs it
-//! nothing that it heeds. A program with an event loop
-//! of its own waits on the connection's descriptor ([`AsFd`]) only while
-//! [`Connection::pending`] is false: before its first wait as well as
-//! after each call, since the bytes a connection reads may hold more than
-//! it was waiting for -- the bus's answer to the name's request with an
-//! app's first call behind it -- and its descriptor never says again what
-//! is read already.
+//! nothing that it heeds.
+//!
+//! **Nothing read is slept over.** The bytes a connection reads may hold
+//! more than it was waiting for -- the bus's answer to the name's request
+//! with an app's first call behind it -- and its descriptor never says
+//! again what is read already. A program on atomos's event loop waits on
+//! a connection as the loop's source (`atomos_dbus::waiting::Source`, the
+//! `event-loop` feature), which the loop asks before each wait and
+//! dispatches at once while [`Connection::pending`] holds. A program that
+//! still waits on the descriptor ([`AsFd`]) by a loop of its own asks
+//! [`Connection::pending`] before each wait, its first among them; each
+//! such program moves onto the source, and the descriptor is handed out
+//! no more once the last has.
 //!
 //! **Descriptors.** The connection asks to pass them (`NEGOTIATE_UNIX_FD`)
 //! and says whether the bus agreed ([`Connection::unix_fds`]). Those that
@@ -395,8 +401,9 @@ impl Connection {
     }
 
     /// Whether a message is here already, read while a call waited or in
-    /// the bytes last read: [`Connection::receive`] answers without
-    /// waiting for the socket.
+    /// the bytes last read -- or what ends the stream, a header read that
+    /// breaks the protocol among it: [`Connection::receive`] answers
+    /// without waiting for the socket.
     #[must_use]
     pub fn pending(&self) -> bool {
         self.wire.pending()
@@ -638,6 +645,13 @@ impl Wire {
         &self.socket
     }
 
+    /// The socket as a wait sees it: held while a message is here already,
+    /// or what ends the stream ([`Wire::pending`]).
+    #[cfg(feature = "event-loop")]
+    pub(crate) fn watch(&self) -> crate::waiting::Watch<'_> {
+        crate::waiting::Watch::of(self.socket.as_fd(), self.pending())
+    }
+
     /// The server's replies to [`GREETING`], sent already, read before
     /// `deadline`: the wire made ready for messages.
     pub(crate) fn authenticate(&mut self, deadline: Deadline) -> Result<(), Error> {
@@ -674,13 +688,17 @@ impl Wire {
         std::mem::take(&mut self.incoming)
     }
 
-    /// Whether a message is here already: [`Connection::pending`].
+    /// Whether a message is here already, or what ends the stream -- its
+    /// framing lost, or a header read whose start breaks the protocol,
+    /// which the next receive reports: [`Connection::pending`].
     pub(crate) fn pending(&self) -> bool {
-        !self.queued.is_empty()
-            || Message::length(&self.incoming)
-                .ok()
-                .flatten()
-                .is_some_and(|length| self.incoming.len() >= length)
+        let whole = match Message::length(&self.incoming) {
+            Ok(length) => length.is_some_and(|length| self.incoming.len() >= length),
+            // An order no byte names, fields or a message past their
+            // bounds: the next receive says so at once.
+            Err(_) => true,
+        };
+        !self.queued.is_empty() || self.broken || whole
     }
 
     /// [`Connection::let_go`].
@@ -948,6 +966,15 @@ impl AsFd for Connection {
     /// The socket: readable when the bus sent something.
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.wire.socket.as_fd()
+    }
+}
+
+#[cfg(feature = "event-loop")]
+impl crate::waiting::Watched for Connection {
+    /// The socket: readable when the bus sent more; held while a message
+    /// is here already ([`Connection::pending`]).
+    fn watch(&self) -> crate::waiting::Watch<'_> {
+        self.wire.watch()
     }
 }
 

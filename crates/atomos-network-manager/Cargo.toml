@@ -54,6 +54,10 @@ atomos-error = { workspace = true }
 atomos-ip-address = { workspace = true }
 atomos-journal = { workspace = true }
 atomos-json = { workspace = true }
+# The one reading of now (§5d rule 28): the service's monotonic time, which
+# its retries and rollbacks count on, the kernel's in the service and a
+# test's own clock in a test.
+atomos-monotonic = { workspace = true }
 # Its interface's name, its socket's and its errors', built from atomos's
 # namespace (decision 0319).
 atomos-namespace = { workspace = true }

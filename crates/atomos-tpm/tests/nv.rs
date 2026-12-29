@@ -16,7 +16,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Trial};
-use atomos_monotonic::{Clock, Moved};
+use atomos_monotonic::{Clock, Moved, Now};
+use atomos_syscall_process::Errno;
 use atomos_testkit::tpm::{
     Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC,
     TPM_CC_NV_WRITE, TPM_CC_PCR_EXTEND, TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY,
@@ -86,11 +87,21 @@ struct Paused {
     pauses: RefCell<Vec<Duration>>,
 }
 
-impl Clock for Paused {
+impl Now for Paused {
     fn now(&self) -> Instant {
         self.moved.now()
     }
 
+    fn monotonic(&self) -> Result<Duration, Errno> {
+        self.moved.monotonic()
+    }
+
+    fn boot(&self) -> Result<Duration, Errno> {
+        self.moved.boot()
+    }
+}
+
+impl Clock for Paused {
     fn pause(&self, pause: Duration) {
         self.pauses.borrow_mut().push(pause);
         self.moved.pause(pause);

@@ -283,7 +283,8 @@ pub(super) mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_ingress_definition::budgets::{Budget, Class, Scope};
-    use atomos_monotonic::Clock;
+    use atomos_monotonic::{Clock, Moved, Now};
+    use atomos_syscall_process::Errno;
 
     use super::{ASKED_EVERY, Borrowing, NEIGHBOUR, judged, limit, measured};
     use crate::ingress::frames::discovery;
@@ -499,31 +500,42 @@ pub(super) mod tests {
 
     /// A clock that moves by its pauses, and once by `stall` at its
     /// `stalled`th reading -- a machine that stopped the daemon a while.
+    #[derive(Debug)]
     struct Stalling {
-        now: Cell<Instant>,
+        moved: Moved,
         read: Cell<u32>,
         stalled: u32,
         stall: Duration,
     }
 
-    impl Clock for Stalling {
+    impl Now for Stalling {
         fn now(&self) -> Instant {
             self.read.set(self.read.get() + 1);
             if self.read.get() == self.stalled {
-                self.now.set(self.now.get() + self.stall);
+                self.moved.advance(self.stall);
             }
-            self.now.get()
+            self.moved.now()
         }
 
+        fn monotonic(&self) -> Result<Duration, Errno> {
+            self.moved.monotonic()
+        }
+
+        fn boot(&self) -> Result<Duration, Errno> {
+            self.moved.boot()
+        }
+    }
+
+    impl Clock for Stalling {
         fn pause(&self, pause: Duration) {
-            self.now.set(self.now.get() + pause);
+            self.moved.pause(pause);
         }
     }
 
     /// A clock at an instant of its own that never stalls.
     fn steady() -> Stalling {
         Stalling {
-            now: Cell::new(Instant::now()),
+            moved: Moved::new(),
             read: Cell::new(0),
             stalled: 0,
             stall: Duration::ZERO,
@@ -630,10 +642,10 @@ pub(super) mod tests {
         );
         // The owner asked ten times a second, the clock paused to each:
         // 45 times, then 25.
-        let started = clock.now.get();
+        let started = clock.moved.now();
         assert!(measured(&mut kernel, &clock).is_ok());
         assert_eq!(
-            clock.now.get().saturating_duration_since(started),
+            clock.moved.now().saturating_duration_since(started),
             ASKED_EVERY * (45 + 25)
         );
         // The kernel's stand-ins answer nothing else.

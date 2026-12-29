@@ -6,6 +6,8 @@
 
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::severing::Cause;
+
 /// The counts of one thread, each written by that thread alone: aligned
 /// to two lines of the cache, so that no other thread's counts, allocated
 /// beside them, share a line its writes would take from this thread.
@@ -25,6 +27,8 @@ pub struct Counts {
     spent: AtomicU64,
     refused_buffer: AtomicU64,
     refused_accept: AtomicU64,
+    listener_shut: AtomicU64,
+    severed: [AtomicU64; Cause::COUNT],
 }
 
 /// The counts of one thread as they were read.
@@ -59,9 +63,21 @@ pub struct Snapshot {
     /// The times its listener could not accept -- the process out of
     /// descriptors, above all -- and rested.
     pub refused_accept: u64,
+    /// The times its listener was found shut for reading and left its
+    /// loop: once, after which the thread accepts nothing more.
+    pub listener_shut: u64,
+    /// The connections it severed for a failure of theirs, by cause: each
+    /// [`Cause`] at its [`Cause::place`].
+    pub severed: [u64; Cause::COUNT],
 }
 
 impl Snapshot {
+    /// The connections it severed for `cause`.
+    #[must_use]
+    pub const fn severed(&self, cause: Cause) -> u64 {
+        self.severed[cause.place()]
+    }
+
     /// The events a turn handed out, on the average: `0` before any turn.
     #[must_use]
     pub fn events_per_turn(&self) -> f64 {
@@ -97,6 +113,8 @@ impl Counts {
             spent: read(&self.spent),
             refused_buffer: read(&self.refused_buffer),
             refused_accept: read(&self.refused_accept),
+            listener_shut: read(&self.listener_shut),
+            severed: self.severed.each_ref().map(read),
         }
     }
 
@@ -154,6 +172,19 @@ impl Counts {
     pub(crate) fn refused_accept(&self) {
         add(&self.refused_accept, 1);
     }
+
+    /// Its listener found shut for reading.
+    pub(crate) fn listener_shut(&self) {
+        add(&self.listener_shut, 1);
+    }
+
+    /// One more connection severed for `cause`: how many it severed for
+    /// it now.
+    pub(crate) fn severed(&self, cause: Cause) -> u64 {
+        let counter = &self.severed[cause.place()];
+        add(counter, 1);
+        counter.load(Ordering::Relaxed)
+    }
 }
 
 /// `count` added to `counter`: the thread's own count, which no other
@@ -168,6 +199,7 @@ fn add(counter: &AtomicU64, count: u64) {
 #[cfg(test)]
 mod tests {
     use super::{Counts, Snapshot};
+    use crate::severing::Cause;
 
     #[test]
     fn a_thread_s_counts_share_no_line_of_the_cache_with_another_s() {
@@ -194,6 +226,10 @@ mod tests {
         counts.spent();
         counts.refused_buffer();
         counts.refused_accept();
+        counts.listener_shut();
+        assert_eq!(counts.severed(Cause::Read), 1);
+        assert_eq!(counts.severed(Cause::Read), 2);
+        assert_eq!(counts.severed(Cause::HungUp), 1);
         assert_eq!(
             counts.read(),
             Snapshot {
@@ -210,8 +246,11 @@ mod tests {
                 spent: 1,
                 refused_buffer: 1,
                 refused_accept: 1,
+                listener_shut: 1,
+                severed: [0, 0, 0, 2, 0, 0, 0, 1],
             }
         );
+        assert_eq!(counts.read().severed(Cause::Read), 2);
         assert_eq!(counts.read().events_per_turn().to_bits(), 2.0_f64.to_bits());
     }
 }

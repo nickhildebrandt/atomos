@@ -2,13 +2,15 @@
 
 //! One thread of a reactor: its listener, its connections and its
 //! wakeup, waited for on its own event loop; its pool of blocks, its
-//! timing wheel of deadlines and its counts.
+//! deadlines, kept in a store of the loop's one kind
+//! ([`atomos_event_loop::Deadlines`]), and its counts.
 //!
 //! A turn of the loop waits until a socket is ready, a deadline is due or
 //! a connection that spent its budget waits to be served again, and hands
 //! out what is ready: a listener's connections accepted, up to a bound a
 //! turn, by atomos-serving's accepting (the one accept step,
-//! D-20261226-2153), its pause after a failure ended early by a close; a
+//! D-20261226-2153), its pause after a failure ended early by a close, and
+//! each held to its source's share by atomos-serving's census; a
 //! connection's bytes read, its handler served and its answer
 //! sent, up to its budget of bytes a turn, so that one connection that
 //! never stops sending cannot keep the thread from the others. A
@@ -16,28 +18,41 @@
 //! to write until it is sent, and reads on only while what it queued is
 //! below its bound. One that finds the pool lent out waits, reading
 //! nothing, until a block is given back.
+//!
+//! What a connection waits for besides its socket is one state of its own
+//! ([`Awaiting`]), its place in at most one of the thread's two lists, the
+//! next turn's and the pool's; a list's entry is served only where its
+//! connection's state confirms it. Whatever step of a connection fails
+//! severs it with that step and its cause ([`Severed`]): counted by cause
+//! and said at the first, second, fourth connection of a cause and on, as
+//! its handler is told it failed.
 
+use std::convert::Infallible;
 use std::io;
 use std::net::SocketAddr;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::mpsc::SyncSender;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::nonblocking::{Step, Want};
 use atomos_event_loop::{
-    Duplex, EventLoop, LoopHandle, Ping, PostAction, RegistrationToken, make_ping,
+    DeadlineKey, Deadlines, EventLoop, Generic, Interest, LoopHandle, Ping, PostAction,
+    RegistrationToken, make_ping,
 };
+use atomos_monotonic::Now;
+use atomos_peer::User;
+use atomos_serving::Place;
 use atomos_serving::accepting::{Accepted, Accepting, Closing, Listener};
 use atomos_syscall::net::{self, Shutdown, SocketAddrAny, Waiting, sockopt};
 use atomos_syscall_process::Errno;
 
 use crate::buffers::Pool;
-use crate::connection::{Came, Input, Io, Output, RECORD, Socket, Transport};
+use crate::connection::{Came, Held, Input, Io, Output, RECORD, Socket, Transport};
 use crate::counts::Counts;
-use crate::sources::Admitted;
-use crate::wheel::{Key, Wheel};
-use crate::{Ending, Error, Handler, Phase, Service, Settings, Verdict};
+use crate::severing::Severed;
+use crate::{Ending, Error, Handler, Peer, Phase, Service, Settings, Sources, Verdict};
 
 /// The most connections one turn accepts from the listener: the rest are
 /// accepted at the next turn, after the connections ready now are served.
@@ -75,8 +90,8 @@ impl AsFd for Taken {
 impl Listener for Listening {
     type Stream = Taken;
 
-    /// The listener does not wait: [`crate::sockets::listeners`] made it
-    /// so; its connection does not either.
+    /// The listener does not wait: [`crate::sockets`] made it so; its
+    /// connection does not either.
     fn accept_stream(&self) -> Result<Option<Taken>, io::Error> {
         match net::accept_from(&self.0, Waiting::Returns) {
             Ok((socket, peer)) => Ok(Some(Taken { socket, peer })),
@@ -102,13 +117,14 @@ struct Worker<S: Service> {
     pool: Pool,
     /// A TLS record's room, which a connection's answer is gathered in.
     record: Vec<u8>,
-    /// The connections' deadlines, in milliseconds from `started`.
-    wheel: Wheel<usize>,
-    started: Instant,
-    /// The connections to serve again at the next turn.
+    /// The connections' deadlines, each with its connection's place.
+    deadlines: Deadlines<usize>,
+    /// The places of the connections to serve at the next turn, each
+    /// confirmed by its connection's [`Awaiting::Turn`]: a place taken out
+    /// of the list since, or by another connection, is passed over.
     again: Vec<usize>,
-    /// The connections that found no block in the pool: served again once
-    /// one is given back.
+    /// The places of the connections that found no block in the pool, each
+    /// confirmed by its connection's [`Awaiting::Block`].
     parked: Vec<usize>,
     /// The listener's place in the loop.
     listening: RegistrationToken,
@@ -126,30 +142,40 @@ struct Worker<S: Service> {
 struct Connection<H> {
     /// The source's count, given back as the connection goes -- first of
     /// all, before its handler is dropped.
-    _admitted: Admitted,
+    _place: Place,
     handler: H,
     transport: Transport,
     token: Option<RegistrationToken>,
     input: Input,
     output: Output,
-    peer: SocketAddr,
-    /// The phase it is in, and since when, in the wheel's ticks.
+    peer: Peer,
+    /// The phase it is in, and since when.
     phase: Phase,
-    since: u64,
-    /// When it was accepted, in the wheel's ticks.
-    born: u64,
-    deadline: Option<Key>,
+    since: Instant,
+    /// When it was accepted.
+    born: Instant,
+    deadline: Option<DeadlineKey>,
     /// Whether it goes on, or is closed once its answer is sent.
     course: Course,
     /// It read nothing more as its answer waited: what it has is to be
     /// served first as it is driven again.
     stalled: bool,
-    /// It is in the list of those to serve again.
-    again: bool,
-    /// It waits for a block of the pool, and reads nothing until then.
-    parked: bool,
-    /// The bytes it read and let go while it lingered.
-    drained: usize,
+    /// What it waits for besides its socket: its one place among the
+    /// thread's lists.
+    waiting: Awaiting,
+}
+
+/// What a connection waits for besides its socket: the one list of its
+/// thread's it is in, where it is in one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Awaiting {
+    /// Its socket alone.
+    Socket,
+    /// The next turn: it spent its budget, or left what it read for room
+    /// its answer took.
+    Turn,
+    /// A block of the pool: it reads nothing until one is given back.
+    Block,
 }
 
 /// Whether a connection goes on.
@@ -167,13 +193,37 @@ enum Course {
     /// leaves nothing unread for the kernel to answer with a reset, which
     /// would cost the peer the answer it has not read (RFC 9112 section
     /// 9.6).
-    Lingering,
+    Lingering {
+        /// The bytes it read and let go so far.
+        drained: usize,
+    },
 }
 
 /// What driving a connection came to.
 enum Driven {
     Kept,
     Closed(Ending),
+}
+
+/// What a connection's last read in a turn came to, which decides how it
+/// is watched once the turn is over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Read {
+    /// Nothing was read: what it left was served first, or it read no more.
+    Nothing,
+    /// Bytes came: `more` where they filled the room -- what it left may
+    /// wait in the TLS session, where the socket says nothing of it --,
+    /// else all the socket and the session held were read, and the socket
+    /// says when more comes.
+    Bytes {
+        /// Whether they filled the room.
+        more: bool,
+    },
+    /// The read must wait for what the transport wants first.
+    Waits(Want),
+    /// Its input filled its block, its handler using none of it: it cannot
+    /// be served.
+    Overflowed,
 }
 
 /// Runs a reactor's thread, `made`, until it is stopped; its wakeup is
@@ -216,14 +266,15 @@ pub(crate) struct Made<S: Service> {
 }
 
 /// Thread `thread`'s loop and state, its `listener` and wakeup in the
-/// loop.
+/// loop; the listener waited on exclusively where `shared`, as every
+/// thread waits on it.
 pub(crate) fn make<S: Service>(
     thread: usize,
-    listener: OwnedFd,
+    (listener, shared): (OwnedFd, bool),
     settings: Arc<Settings<S>>,
     counts: Arc<Counts>,
 ) -> Result<Made<S>, Error> {
-    let event_loop = EventLoop::new().map_err(Error::Loop)?;
+    let event_loop = EventLoop::on(Arc::clone(&settings.clock)).map_err(Error::Loop)?;
     let handle = event_loop.handle();
     let (ping, wakeup) = make_ping().map_err(Error::Loop)?;
     handle
@@ -234,18 +285,26 @@ pub(crate) fn make<S: Service>(
     let accepting = Accepting::new(Listening(listener), &format!("reactor thread {thread}"))
         .at_once(ACCEPTS_A_TURN)
         .pausing(RETRY_ACCEPT, RETRY_ACCEPT);
+    let accepting = if shared {
+        accepting.exclusive()
+    } else {
+        accepting
+    };
     let closing = accepting.closing();
     let listening = handle
         .insert_source(accepting, |accepted, worker: &mut Worker<S>| {
             worker.events += 1;
             match accepted {
-                Accepted::Connection(Taken { socket, peer }) => {
-                    worker.admit(socket, peer);
-                }
+                Accepted::Connection(Taken { socket, peer }) => worker.admit(socket, peer),
                 Accepted::Refused { .. } => worker.counts.refused_accept(),
-                // The reactor says nothing itself: its counts are what its
-                // server reads of it.
-                Accepted::Resumed(_) | Accepted::Shut(_) => {}
+                // A listener shut for reading leaves the thread's loop: the
+                // thread accepts nothing more, which is said once and counted.
+                Accepted::Shut((priority, message, line)) => {
+                    worker.counts.listener_shut();
+                    atomos_journal::say(priority, message, line);
+                }
+                // A rest's end is no failure: the counts say the rest.
+                Accepted::Resumed(_) => {}
             }
         })
         .map_err(Error::Loop)?;
@@ -260,8 +319,7 @@ pub(crate) fn make<S: Service>(
         held: 0,
         pool,
         record: Vec::with_capacity(RECORD),
-        wheel: Wheel::new(),
-        started: Instant::now(),
+        deadlines: Deadlines::new(),
         again: Vec::new(),
         parked: Vec::new(),
         listening,
@@ -279,9 +337,9 @@ pub(crate) fn make<S: Service>(
 }
 
 impl<S: Service> Worker<S> {
-    /// The wheel's time now: milliseconds since the thread started.
-    fn now(&self) -> u64 {
-        u64::try_from(self.started.elapsed().as_millis()).unwrap_or(u64::MAX)
+    /// Now, on the reactor's clock: its loop's.
+    fn now(&self) -> Instant {
+        self.settings.clock.now()
     }
 
     /// How long the next wait may last: not at all where a connection
@@ -294,36 +352,93 @@ impl<S: Service> Worker<S> {
             return Some(Duration::ZERO);
         }
         // The listener's rest is a timer of the loop's own.
-        let next = self.wheel.next();
-        next.map(|at| Duration::from_millis(at.saturating_sub(self.now())))
+        let next = self.deadlines.next_deadline();
+        next.map(|at| at.saturating_duration_since(self.now()))
     }
 
     /// The connection `socket` of `peer` taken in, where its source and
-    /// the thread are below their bounds; dropped where they are not, or
-    /// it cannot be served.
-    fn admit(&mut self, socket: OwnedFd, peer: SocketAddrAny) -> Option<()> {
-        let peer = SocketAddr::try_from(peer).ok()?;
-        let admitted = self.admission(peer)?;
-        sockopt::set_tcp_nodelay(&socket, true).ok()?;
-        let (source, duplex) = Duplex::new(socket);
-        let transport = match &self.settings.tls {
-            Some(acceptor) => Transport::Tls(Box::new(acceptor.session(Socket(duplex)).ok()?)),
-            None => Transport::Plain(duplex),
+    /// the thread are below their bounds and it can be served; dropped
+    /// where it is not -- counted, and where it failed, said.
+    fn admit(&mut self, socket: OwnedFd, peer: SocketAddrAny) {
+        let taken = match self.admission(&socket, peer) {
+            Ok(Some((peer, place))) => self.take_in(socket, peer, place),
+            Ok(None) => Ok(()),
+            Err(severed) => Err(severed),
         };
-        let place = self
+        if let Err(severed) = taken {
+            self.sever(&severed);
+        }
+    }
+
+    /// Who `socket`, of `peer`, is and its place in the census, where the
+    /// thread and its source are below their bounds: none, counted, where
+    /// either is not.
+    ///
+    /// # Errors
+    ///
+    /// [`Severed::Unnamed`], [`Severed::Unaddressed`]: the kernel could
+    /// not say who it is.
+    fn admission(
+        &self,
+        socket: &OwnedFd,
+        peer: SocketAddrAny,
+    ) -> Result<Option<(Peer, Place)>, Severed> {
+        if self.held >= self.settings.bounds.connections {
+            self.counts.refused_full();
+            return Ok(None);
+        }
+        let admitted = match &self.settings.census {
+            Sources::Addresses(census) => {
+                let address = SocketAddr::try_from(peer).map_err(Severed::Unaddressed)?;
+                census
+                    .admit(&address.ip().into(), || false)
+                    .map(|place| (Peer::Address(address), place))
+            }
+            Sources::Users(census) => {
+                let user = User::of(socket).map_err(Severed::Unnamed)?;
+                census
+                    .admit(&user, || false)
+                    .map(|place| (Peer::User(user), place))
+            }
+        };
+        Ok(admitted.inspect_err(|_| self.counts.refused_source()).ok())
+    }
+
+    /// `socket` of `peer`, admitted to `place`, taken into the loop and
+    /// served what came with it.
+    ///
+    /// # Errors
+    ///
+    /// [`Severed`] where its TLS session could not be begun or the loop
+    /// refused it: the connection is dropped.
+    fn take_in(&mut self, socket: OwnedFd, peer: Peer, place: Place) -> Result<(), Severed> {
+        if let Peer::Address(_) = peer {
+            // Its answers sent as they are queued; one that refuses is
+            // served all the same, its answers coalesced.
+            let _ = sockopt::set_tcp_nodelay(&socket, true);
+        }
+        let source = Generic::<_, Infallible>::new(Rc::new(socket));
+        let held = source.watching();
+        let transport = match &self.settings.tls {
+            Some(acceptor) => Transport::Tls(Box::new(
+                acceptor.session(Socket(held)).map_err(Severed::Session)?,
+            )),
+            None => Transport::Plain(held),
+        };
+        let at = self
             .vacant
             .last()
             .copied()
             .unwrap_or(self.connections.len());
-        let inserted = self
+        let token = self
             .handle
-            .insert_source(source, move |(), worker: &mut Self| Ok(worker.ready(place)));
-        let token = inserted.ok()?;
-        let _ = self.vacant.pop_if(|last| *last == place);
-        let held = self.connections.len().max(place + 1);
+            .insert_source(source, move |_, worker: &mut Self| Ok(worker.ready(at)))
+            .map_err(Severed::Watch)?;
+        let _ = self.vacant.pop_if(|last| *last == at);
+        let held = self.connections.len().max(at + 1);
         self.connections.resize_with(held, || None);
         let now = self.now();
-        let handler = self.settings.service.connected(self.thread, peer);
+        let handler = self.settings.service.connected(self.thread, &peer);
         let mut connection = Connection {
             handler,
             transport,
@@ -331,47 +446,31 @@ impl<S: Service> Worker<S> {
             input: Input::default(),
             output: Output::default(),
             peer,
-            _admitted: admitted,
+            _place: place,
             phase: Phase::Head,
             since: now,
             born: now,
             deadline: None,
             course: Course::Open,
             stalled: false,
-            again: false,
-            parked: false,
-            drained: 0,
+            waiting: Awaiting::Socket,
         };
-        self.arm(place, &mut connection);
-        self.connections[place] = Some(connection);
+        self.arm(at, &mut connection);
+        self.connections[at] = Some(connection);
         self.held += 1;
         self.counts.accepted();
         // A connection's first bytes may have come with it.
-        if !self.serve_place(place, false) {
-            self.remove(place);
+        if !self.serve_place(at) {
+            self.remove(at);
         }
-        Some(())
-    }
-
-    /// A connection of `peer` admitted: where the thread and the source
-    /// are below their bounds, counted where either is not.
-    fn admission(&self, peer: SocketAddr) -> Option<Admitted> {
-        if self.held >= self.settings.bounds.connections {
-            self.counts.refused_full();
-            return None;
-        }
-        let admitted = self.settings.sources.admit(peer.ip());
-        if admitted.is_none() {
-            self.counts.refused_source();
-        }
-        admitted
+        Ok(())
     }
 
     /// The connection at `place` is ready: served; taken out of the loop
     /// where it ended.
     fn ready(&mut self, place: usize) -> PostAction {
         self.events += 1;
-        if self.serve_place(place, false) {
+        if self.serve_place(place) {
             return PostAction::Continue;
         }
         // The loop drops its source.
@@ -379,25 +478,13 @@ impl<S: Service> Worker<S> {
         PostAction::Remove
     }
 
-    /// The connection at `place` driven -- taken off the list of those to
-    /// serve again where `again` says it is served from it -- and whether
-    /// it is kept. One that is not is ended, but still in its place, for
-    /// its caller to take out.
-    fn serve_place(&mut self, place: usize, again: bool) -> bool {
+    /// The connection at `place` driven, and whether it is kept. One that
+    /// is not is ended, but still in its place, for its caller to take
+    /// out.
+    fn serve_place(&mut self, place: usize) -> bool {
         let taken = self.connections[place].take();
         taken.is_none_or(|mut connection| {
-            connection.again = connection.again && !again;
-            // A connection that waits for a block is watched for nothing:
-            // its socket ready is its peer's reset or hang-up, which
-            // would wake the loop at every turn until it is ended.
-            let watched = connection.transport.duplex().watches();
-            let hung_up = !again && connection.parked && watched == (false, false);
-            let driven = if hung_up {
-                Driven::Closed(Ending::Failed)
-            } else {
-                self.drive(place, &mut connection)
-            };
-            let kept = match driven {
+            let kept = match self.drive(place, &mut connection) {
                 Driven::Kept => true,
                 Driven::Closed(ending) => {
                     self.end(&mut connection, ending);
@@ -411,112 +498,74 @@ impl<S: Service> Worker<S> {
 
     /// A connection's handshake carried on, what came read and served
     /// up to the turn's budget, and its answer sent; what it is watched
-    /// for set from where it stands. A failure of the socket, the session
-    /// or the loop ends it.
+    /// for set from where it stands. A failure of a step of it ends it,
+    /// counted and said by its cause.
     fn drive(&mut self, place: usize, connection: &mut Connection<S::Handler>) -> Driven {
-        let driven = self.driven(place, connection);
-        driven.unwrap_or(Driven::Closed(Ending::Failed))
+        self.driven(place, connection).unwrap_or_else(|severed| {
+            self.sever(&severed);
+            Driven::Closed(Ending::Failed)
+        })
     }
 
-    /// [`Worker::drive`]: `None` where something failed.
-    fn driven(&mut self, place: usize, connection: &mut Connection<S::Handler>) -> Option<Driven> {
-        if connection.course == Course::Lingering {
-            return self.drain(connection);
+    /// `severed` counted by its cause, and said where its count is one a
+    /// run of them says.
+    fn sever(&self, severed: &Severed) {
+        let count = self.counts.severed(severed.cause());
+        if let Some((priority, message, line)) = severed.said(self.thread, count) {
+            atomos_journal::say(priority, message, line);
+        }
+    }
+
+    /// [`Worker::drive`].
+    ///
+    /// # Errors
+    ///
+    /// [`Severed`]: the step of the connection that failed.
+    fn driven(
+        &mut self,
+        place: usize,
+        connection: &mut Connection<S::Handler>,
+    ) -> Result<Driven, Severed> {
+        if let Course::Lingering { drained } = &mut connection.course {
+            let most = self.settings.bounds.linger_bytes;
+            return drain(connection.transport.held(), drained, most);
+        }
+        if connection.waiting == Awaiting::Block {
+            // A connection that waits for a block is watched for nothing:
+            // its socket ready is its peer's reset or hang-up, which would
+            // wake the loop at every turn until it is ended.
+            if connection.transport.held().interest() == Interest::HANG_UP {
+                return Err(Severed::HungUp);
+            }
+            // Ready to write: its answer is sent on. It still waits for a
+            // block, its place still in the pool's list, which serves it
+            // once one is given back -- in that list once, however often
+            // room comes.
         }
         if let Transport::Tls(session) = &mut connection.transport
             && !session.is_established()
-            && let Step::Wants(want) = session.handshake().ok()?
+            && let Step::Wants(want) = session.handshake().map_err(Severed::Handshake)?
         {
-            return watched(connection, want == Want::Read, want == Want::Write);
+            return watched(
+                connection,
+                interest(want == Want::Read, want == Want::Write),
+            );
         }
         let record = &mut self.record;
         connection
             .output
             .flush(&mut connection.transport, &mut self.pool, record)
-            .ok()?;
-        connection.parked = false;
-        // Read from the settings, not a clone of their `Arc`, whose count
-        // every thread's connections would write at each event.
-        let (mut budget, output) = (self.settings.bounds.turn, self.settings.bounds.output);
-        // What it read and did not serve as its answer waited is served
-        // first, whether the peer sends more or not -- unless its handler
-        // closed it.
-        let mut leftover = connection.stalled
-            && !connection.input.is_empty()
-            && connection.course != Course::Closing;
-        connection.stalled = false;
-        let mut waits_to_write = false;
-        // Whether its last read had all the socket and the session held:
-        // read on only once the socket says it has more, as a bare
-        // level-triggered loop reads -- a read more a request, answered
-        // `EAGAIN`, cost a tenth of the requests a processor second
-        // (measurement 0395).
-        let mut drained = false;
-        // Whether its last read filled its room, with no read after it:
-        // what it left may wait in the session, where the socket says
-        // nothing of it.
-        let mut filled = false;
-        loop {
-            if connection.output.queued() >= output {
-                connection.stalled = true;
-                break;
-            }
-            if !leftover {
-                if connection.course != Course::Open {
-                    break;
-                }
-                let read = connection
-                    .input
-                    .read(&mut connection.transport, &mut self.pool, budget);
-                filled = false;
-                match read.ok()? {
-                    Came::Bytes { count, more } => {
-                        budget = budget.saturating_sub(count);
-                        drained = !more;
-                        filled = more;
-                    }
-                    Came::Ended => connection.course = Course::Ended,
-                    Came::Waits(want) => {
-                        waits_to_write = want == Want::Write;
-                        break;
-                    }
-                    Came::NoBlock => {
-                        self.counts.refused_buffer();
-                        self.park(place, connection);
-                        break;
-                    }
-                    Came::Full => return Some(Driven::Closed(Ending::Overflow)),
-                }
-            }
-            leftover = false;
-            let unused = connection.input.bytes().len();
-            let verdict = self.serve(place, connection);
-            if verdict == Verdict::Close && connection.course != Course::Closing {
-                connection.course = Course::Closing;
-            }
-            // A handler that used nothing of what came while an answer
-            // waits has no room for its next: it is served again once the
-            // answer is sent, and reads no more until then -- else its
-            // input would fill and end it.
-            if connection.input.bytes().len() == unused && !connection.output.is_empty() {
-                connection.stalled = true;
-                break;
-            }
-            if drained {
-                break;
-            }
-            if budget == 0 && connection.course == Course::Open {
-                self.counts.spent();
-                self.queue_again(place, connection);
-                break;
-            }
+            .map_err(Severed::Send)?;
+        let last = self.read_and_serve(place, connection)?;
+        if last == Read::Overflowed {
+            return Ok(Driven::Closed(Ending::Overflow));
         }
         let answering = !connection.output.is_empty();
         let record = &mut self.record;
         let waits = connection
             .output
             .flush(&mut connection.transport, &mut self.pool, record)
-            .ok()?;
+            .map_err(Severed::Send)?;
         let sent = waits.is_none();
         connection.input.release(&mut self.pool);
         let left = !connection.input.is_empty() && connection.course != Course::Closing;
@@ -536,33 +585,117 @@ impl<S: Service> Worker<S> {
             connection.stalled = false;
             match connection.course {
                 Course::Closing => return self.linger(place, connection),
-                Course::Ended => return Some(Driven::Closed(Ending::Peer)),
-                Course::Open | Course::Lingering => {}
+                Course::Ended => return Ok(Driven::Closed(Ending::Peer)),
+                Course::Open | Course::Lingering { .. } => {}
             }
         }
-        self.watch(place, connection, (filled, waits, waits_to_write))
+        self.watch(place, connection, last, waits)
     }
 
-    /// What `connection`, at `place`, is watched for once driven: read
-    /// while it is open and reads on; written to while its answer waits
-    /// for room -- `waits` is what its transport waits for, and
-    /// `waits_to_write` a read that must write first. A connection that
-    /// reads nothing more is not woken by what it would read -- its end,
-    /// or a peer that sends and never reads -- at every turn. Served
-    /// again at the next turn where its last read `filled` its room.
+    /// What came read and served, up to the turn's budget, what the
+    /// connection left as its answer waited first: the last read.
+    ///
+    /// # Errors
+    ///
+    /// [`Severed::Read`].
+    fn read_and_serve(
+        &mut self,
+        place: usize,
+        connection: &mut Connection<S::Handler>,
+    ) -> Result<Read, Severed> {
+        // Read from the settings, not a clone of their `Arc`, whose count
+        // every thread's connections would write at each event.
+        let (mut budget, output) = (self.settings.bounds.turn, self.settings.bounds.output);
+        // What it read and did not serve as its answer waited is served
+        // first, whether the peer sends more or not -- unless its handler
+        // closed it.
+        let mut leftover = connection.stalled
+            && !connection.input.is_empty()
+            && connection.course != Course::Closing;
+        connection.stalled = false;
+        let mut last = Read::Nothing;
+        loop {
+            if connection.output.queued() >= output {
+                connection.stalled = true;
+                return Ok(last);
+            }
+            if !std::mem::take(&mut leftover) {
+                if connection.course != Course::Open {
+                    return Ok(last);
+                }
+                let read = connection
+                    .input
+                    .read(&mut connection.transport, &mut self.pool, budget)
+                    .map_err(Severed::Read)?;
+                match read {
+                    Came::Bytes { count, more } => {
+                        budget = budget.saturating_sub(count);
+                        last = Read::Bytes { more };
+                    }
+                    Came::Ended => {
+                        connection.course = Course::Ended;
+                        last = Read::Nothing;
+                    }
+                    Came::Waits(want) => return Ok(Read::Waits(want)),
+                    Came::NoBlock => {
+                        self.counts.refused_buffer();
+                        self.park(place, connection);
+                        return Ok(Read::Nothing);
+                    }
+                    Came::Full => return Ok(Read::Overflowed),
+                }
+            }
+            let unused = connection.input.bytes().len();
+            if self.serve(place, connection) == Verdict::Close {
+                connection.course = Course::Closing;
+            }
+            // A handler that used nothing of what came while an answer
+            // waits has no room for its next: it is served again once the
+            // answer is sent, and reads no more until then -- else its
+            // input would fill and end it.
+            if connection.input.bytes().len() == unused && !connection.output.is_empty() {
+                connection.stalled = true;
+                return Ok(last);
+            }
+            // All the socket and the session held was read: read on only
+            // once the socket says it has more, as a bare level-triggered
+            // loop reads -- a read more a request, answered `EAGAIN`, cost
+            // a tenth of the requests a processor second (measurement
+            // 0395).
+            if last == (Read::Bytes { more: false }) {
+                return Ok(last);
+            }
+            if budget == 0 && connection.course == Course::Open {
+                self.counts.spent();
+                self.queue_again(place, connection);
+                return Ok(last);
+            }
+        }
+    }
+
+    /// What `connection`, at `place`, is watched for once driven, its `last`
+    /// read made and its answer sent but what its transport `waits` for:
+    /// read while it is open and reads on; written to while its answer
+    /// waits for room, or a read must write first. A connection that reads
+    /// nothing more is not woken by what it would read -- its end, or a
+    /// peer that sends and never reads -- at every turn. Served again at
+    /// the next turn where its last read filled its room.
     fn watch(
         &mut self,
         place: usize,
         connection: &mut Connection<S::Handler>,
-        (filled, waits, waits_to_write): (bool, Option<Want>, bool),
-    ) -> Option<Driven> {
-        let reads = connection.course == Course::Open && !connection.stalled && !connection.parked;
+        last: Read,
+        waits: Option<Want>,
+    ) -> Result<Driven, Severed> {
+        let reads = connection.course == Course::Open
+            && !connection.stalled
+            && connection.waiting != Awaiting::Block;
         // Over TLS, what a read had no room for stays in the session,
         // where the socket says nothing of it: read at the next turn. Only
         // that: a part of a record the session holds is read on once the
         // socket says the rest came, and a connection served again for it
         // would spin.
-        if reads && filled {
+        if reads && last == (Read::Bytes { more: true }) {
             self.queue_again(place, connection);
         }
         // An answer that waits is watched for what its transport waits for:
@@ -570,8 +703,10 @@ impl<S: Service> Worker<S> {
         // never by the room to write the socket has.
         watched(
             connection,
-            reads || waits == Some(Want::Read),
-            waits == Some(Want::Write) || waits_to_write,
+            interest(
+                reads || waits == Some(Want::Read),
+                waits == Some(Want::Write) || last == Read::Waits(Want::Write),
+            ),
         )
     }
 
@@ -579,60 +714,56 @@ impl<S: Service> Worker<S> {
     /// sent, made to linger: its handler told, its sending shut -- a TLS
     /// session's `close_notify` first -- and what the peer still sends let
     /// go until the peer ends, or for [`crate::Bounds::linger`] at most.
-    fn linger(&mut self, place: usize, connection: &mut Connection<S::Handler>) -> Option<Driven> {
-        self.finish(connection, Ending::Closed);
-        connection.course = Course::Lingering;
+    ///
+    /// # Errors
+    ///
+    /// [`Severed::Shut`]: its handler is told it failed. [`Severed::Watch`],
+    /// [`Severed::Read`]: its handler was told it closed, as its sending
+    /// was shut.
+    fn linger(
+        &mut self,
+        place: usize,
+        connection: &mut Connection<S::Handler>,
+    ) -> Result<Driven, Severed> {
+        close_session(connection);
+        net::shutdown(connection.transport.held(), Shutdown::Write).map_err(Severed::Shut)?;
+        self.told(connection, Ending::Closed);
+        connection.course = Course::Lingering { drained: 0 };
         let _ = connection
             .deadline
             .take()
-            .and_then(|key| self.wheel.cancel(key));
-        let at = milliseconds(self.settings.bounds.linger).saturating_add(self.now());
-        connection.deadline = Some(self.wheel.insert(at, place));
-        let shut = net::shutdown(connection.transport.duplex(), Shutdown::Write);
-        shut.ok()?;
-        self.drain(connection)
-    }
-
-    /// What a lingering connection's peer still sent, read and let go: it
-    /// ends where the peer ended its sending or failed, or where it sent
-    /// more than [`crate::Bounds::linger_bytes`]; else it waits for more.
-    fn drain(&mut self, connection: &mut Connection<S::Handler>) -> Option<Driven> {
-        let mut room = [0_u8; DRAIN];
-        loop {
-            let read = atomos_syscall::io::read(connection.transport.duplex(), &mut room);
-            if read == Err(Errno::AGAIN) {
-                return watched(connection, true, false);
-            }
-            // Its end, or its failure: nothing more comes.
-            let count = read.unwrap_or(0);
-            connection.drained = connection.drained.saturating_add(count);
-            if count == 0 || connection.drained > self.settings.bounds.linger_bytes {
-                return Some(Driven::Closed(Ending::Closed));
-            }
-        }
+            .and_then(|key| self.deadlines.cancel(key));
+        let at = later(self.now(), self.settings.bounds.linger);
+        connection.deadline = Some(self.deadlines.insert(at, place));
+        let mut drained = 0;
+        let most = self.settings.bounds.linger_bytes;
+        let driven = drain(connection.transport.held(), &mut drained, most);
+        connection.course = Course::Lingering { drained };
+        driven
     }
 
     /// `connection`, at `place`, served again once the pool has a block.
     fn park(&mut self, place: usize, connection: &mut Connection<S::Handler>) {
-        self.parked.extend((!connection.parked).then_some(place));
-        connection.parked = true;
+        if connection.waiting != Awaiting::Block {
+            connection.waiting = Awaiting::Block;
+            self.parked.push(place);
+        }
     }
 
-    /// The connections that waited for a block served again, where the
-    /// pool has one now.
+    /// The connections that waited for a block served again at this turn,
+    /// where the pool has one now.
     fn unpark(&mut self) {
         if self.pool.available() == 0 {
             return;
         }
         for place in std::mem::take(&mut self.parked) {
-            // A place taken since holds another connection, or none; one
-            // to be served again already is not served twice.
-            let waits = self.connections[place].as_mut().is_some_and(|connection| {
-                let waits = connection.parked && !connection.again;
-                connection.again |= waits;
-                waits
-            });
-            self.again.extend(waits.then_some(place));
+            // A place taken since holds another connection, or none.
+            if let Some(connection) = self.connections[place].as_mut()
+                && connection.waiting == Awaiting::Block
+            {
+                connection.waiting = Awaiting::Turn;
+                self.again.push(place);
+            }
         }
     }
 
@@ -663,7 +794,7 @@ impl<S: Service> Worker<S> {
             served: 0,
             ended: connection.course == Course::Ended,
             protocol,
-            peer: connection.peer,
+            peer: &connection.peer,
             thread: self.thread,
         };
         let verdict = connection.handler.serve(&mut io);
@@ -679,18 +810,28 @@ impl<S: Service> Worker<S> {
         verdict
     }
 
-    /// `connection`, at `place`, served again at the next turn.
+    /// `connection`, at `place`, served again at the next turn -- unless it
+    /// waits for a block, which serves it once one is given back.
     fn queue_again(&mut self, place: usize, connection: &mut Connection<S::Handler>) {
-        if !connection.again {
-            connection.again = true;
+        if connection.waiting == Awaiting::Socket {
+            connection.waiting = Awaiting::Turn;
             self.again.push(place);
         }
     }
 
-    /// The connections that spent their budget served again.
+    /// The connections to serve at this turn served.
     fn serve_again(&mut self) {
         for place in std::mem::take(&mut self.again) {
-            if !self.serve_place(place, true) {
+            // A place taken out of the list since, or by another
+            // connection, is passed over.
+            let Some(connection) = self.connections[place].as_mut() else {
+                continue;
+            };
+            if connection.waiting != Awaiting::Turn {
+                continue;
+            }
+            connection.waiting = Awaiting::Socket;
+            if !self.serve_place(place) {
                 self.remove(place);
             }
         }
@@ -705,10 +846,8 @@ impl<S: Service> Worker<S> {
             Phase::Body => bounds.body,
             Phase::Idle => bounds.idle,
         };
-        let at = milliseconds(phase)
-            .saturating_add(connection.since)
-            .min(milliseconds(bounds.lifetime).saturating_add(connection.born));
-        connection.deadline = Some(self.wheel.insert(at, place));
+        let at = later(connection.since, phase).min(later(connection.born, bounds.lifetime));
+        connection.deadline = Some(self.deadlines.insert(at, place));
     }
 
     /// The deadline of `connection`, at `place`, set anew.
@@ -716,21 +855,19 @@ impl<S: Service> Worker<S> {
         let _ = connection
             .deadline
             .take()
-            .and_then(|key| self.wheel.cancel(key));
+            .and_then(|key| self.deadlines.cancel(key));
         self.arm(place, connection);
     }
 
     /// The connections whose deadline passed, closed.
     fn expire(&mut self) {
-        let mut due = Vec::new();
         let now = self.now();
-        self.wheel.advance(now, |_, place| due.push(place));
-        for place in due {
+        while let Some((_, place)) = self.deadlines.take_due(now) {
             // A lingering connection's time is up: it was closed, not
             // expired.
             let lingering = self.connections[place]
                 .as_ref()
-                .is_some_and(|connection| connection.course == Course::Lingering);
+                .is_some_and(|connection| matches!(connection.course, Course::Lingering { .. }));
             if !lingering {
                 self.counts.expired();
             }
@@ -752,13 +889,13 @@ impl<S: Service> Worker<S> {
     /// was told as it began to -- and its buffers given back, its deadline
     /// cancelled.
     fn end(&mut self, connection: &mut Connection<S::Handler>, ending: Ending) {
-        if connection.course != Course::Lingering {
+        if !matches!(connection.course, Course::Lingering { .. }) {
             self.finish(connection, ending);
         }
         let _ = connection
             .deadline
             .take()
-            .and_then(|key| self.wheel.cancel(key));
+            .and_then(|key| self.deadlines.cancel(key));
     }
 
     /// `connection`'s serving finished: a TLS session's `close_notify`
@@ -766,11 +903,12 @@ impl<S: Service> Worker<S> {
     /// end, as far as it can be -- its handler told why, its buffers given
     /// back.
     fn finish(&mut self, connection: &mut Connection<S::Handler>, ending: Ending) {
-        if let Transport::Tls(session) = &mut connection.transport
-            && session.is_established()
-        {
-            let _ = session.close();
-        }
+        close_session(connection);
+        self.told(connection, ending);
+    }
+
+    /// `connection`'s handler told why it ended, its buffers given back.
+    fn told(&mut self, connection: &mut Connection<S::Handler>, ending: Ending) {
         connection.handler.ended(ending);
         connection.input.consume(usize::MAX);
         connection.input.release(&mut self.pool);
@@ -805,32 +943,89 @@ impl<S: Service> Worker<S> {
     }
 }
 
-/// `connection` watched for something to read where `reads` says, and for
-/// room to write where `writes` says: kept, or `None` where the loop
-/// refused.
-fn watched<H>(connection: &Connection<H>, reads: bool, writes: bool) -> Option<Driven> {
-    let watch = connection.transport.duplex().watch(reads, writes);
-    watch.ok().map(|()| Driven::Kept)
+/// What a connection that reads where `reads` says and writes where
+/// `writes` says is watched for: neither is its hang-up alone.
+const fn interest(reads: bool, writes: bool) -> Interest {
+    Interest {
+        readable: reads,
+        writable: writes,
+    }
 }
 
-/// `duration` in the wheel's ticks, a millisecond each, rounded up.
-fn milliseconds(duration: Duration) -> u64 {
-    u64::try_from(duration.as_micros().div_ceil(1000)).unwrap_or(u64::MAX)
+/// `connection` watched for `interest`: kept.
+///
+/// # Errors
+///
+/// [`Severed::Watch`] where the loop refused.
+fn watched<H>(connection: &Connection<H>, interest: Interest) -> Result<Driven, Severed> {
+    let held = connection.transport.held();
+    held.watch(interest).map_err(Severed::Watch)?;
+    Ok(Driven::Kept)
+}
+
+/// `connection`'s TLS session's `close_notify` sent, where it has one
+/// begun and the kernel has room: its peer told the end is the end, as
+/// far as it can be.
+fn close_session<H>(connection: &mut Connection<H>) {
+    if let Transport::Tls(session) = &mut connection.transport
+        && session.is_established()
+    {
+        let _ = session.close();
+    }
+}
+
+/// What a lingering connection's peer still sent, read from `held` and
+/// let go, `drained` the bytes so far: it ends where the peer ended its
+/// sending, or where it sent more than `most`
+/// ([`crate::Bounds::linger_bytes`]); else it waits for more.
+///
+/// # Errors
+///
+/// [`Severed::Read`]: the read failed -- the peer reset it, as one that
+/// closes with an answer unread does. [`Severed::Watch`].
+fn drain(held: &Held, drained: &mut usize, most: usize) -> Result<Driven, Severed> {
+    let mut room = [0_u8; DRAIN];
+    loop {
+        let read = atomos_syscall::io::read(held, &mut room);
+        if read == Err(Errno::AGAIN) {
+            held.watch(Interest::READ).map_err(Severed::Watch)?;
+            return Ok(Driven::Kept);
+        }
+        // Its failure severs it by that cause; its end ends it, its answer
+        // sent already.
+        let count = read.map_err(|errno| Severed::Read(io::Error::from(errno)))?;
+        *drained = drained.saturating_add(count);
+        if count == 0 || *drained > most {
+            return Ok(Driven::Closed(Ending::Closed));
+        }
+    }
+}
+
+/// `by` after `at`: a bound past a century is a century, as far as the
+/// clock can say.
+fn later(at: Instant, by: Duration) -> Instant {
+    /// A century: further than any connection lives.
+    const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+    at.checked_add(by.min(CENTURY)).unwrap_or(at)
 }
 
 #[cfg(test)]
 mod tests {
+    use std::io::{Read as _, Write as _};
     use std::net::{Ipv4Addr, SocketAddr};
     use std::os::fd::OwnedFd;
+    use std::os::unix::net::{UnixListener, UnixStream};
+    use std::path::Path;
     use std::sync::Arc;
     use std::time::Duration;
 
+    use atomos_monotonic::{Monotonic, Moved, Now};
+    use atomos_serving::{Caps, Census};
     use atomos_syscall::net::{self, AddressFamily, SocketType, Waiting};
 
-    use super::{Made, Worker, make};
+    use super::{Awaiting, Made, Worker, make};
     use crate::counts::Counts;
-    use crate::sources::Sources;
-    use crate::{Bounds, Handler, Io, Service, Settings, Verdict, sockets};
+    use crate::{Bounds, Cause, Handler, Io, Peer, Service, Settings, Sources, Verdict, sockets};
 
     /// A service whose connections are closed at once.
     struct Closing;
@@ -838,13 +1033,31 @@ mod tests {
     impl Service for Closing {
         type Handler = Closing;
 
-        fn connected(&self, _thread: usize, _peer: SocketAddr) -> Closing {
+        fn connected(&self, _thread: usize, _peer: &Peer) -> Closing {
             Closing
         }
     }
 
     impl Handler for Closing {
         fn serve(&mut self, _io: &mut Io<'_>) -> Verdict {
+            Verdict::Close
+        }
+    }
+
+    /// Each connection answered with a byte, then closed.
+    struct Answering;
+
+    impl Service for Answering {
+        type Handler = Answering;
+
+        fn connected(&self, _thread: usize, _peer: &Peer) -> Answering {
+            Answering
+        }
+    }
+
+    impl Handler for Answering {
+        fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+            let _ = io.send(b"a");
             Verdict::Close
         }
     }
@@ -857,17 +1070,47 @@ mod tests {
         made(listeners.remove(0), bounds)
     }
 
+    /// The caps of a test's census: four connections a source.
+    fn caps() -> Caps {
+        Caps::per_source(std::num::NonZeroU32::MIN.saturating_add(3))
+    }
+
     /// A thread's loop and state of [`Closing`] under `bounds`, with
     /// `listener`.
     fn made(listener: OwnedFd, bounds: Bounds) -> Made<Closing> {
+        let census = Sources::Addresses(Census::new(caps()).expect("the kernel's randomness"));
+        made_counting(listener, bounds, census, Arc::new(Monotonic))
+    }
+
+    /// A thread's loop and state of [`Closing`] under `bounds`, with
+    /// `listener`, counting its sources in `census`, on `clock`.
+    fn made_counting(
+        listener: OwnedFd,
+        bounds: Bounds,
+        census: Sources,
+        clock: Arc<dyn Now + Send + Sync>,
+    ) -> Made<Closing> {
+        made_serving(Closing, listener, bounds, census, clock)
+    }
+
+    /// A thread's loop and state of `service` under `bounds`, with
+    /// `listener`, counting its sources in `census`, on `clock`.
+    fn made_serving<S: Service>(
+        service: S,
+        listener: OwnedFd,
+        bounds: Bounds,
+        census: Sources,
+        clock: Arc<dyn Now + Send + Sync>,
+    ) -> Made<S> {
         let settings = Arc::new(Settings {
-            service: Closing,
+            service,
             bounds,
             tls: None,
-            sources: Arc::new(Sources::new(4)),
+            census,
+            clock,
         });
         let counts = Arc::new(Counts::default());
-        make(0, listener, settings, counts).expect("made")
+        make(0, (listener, false), settings, counts).expect("made")
     }
 
     /// Decision 0381's rest, by atomos-serving's accepting: a listener
@@ -898,7 +1141,7 @@ mod tests {
             worker.counts.read().refused_accept
         };
         assert_eq!(turn(&mut worker), 1);
-        // It rests: the wait's bound is its own timer's, the wheel holds
+        // It rests: the wait's bound is its own timer's, the store holds
         // nothing.
         assert_eq!(worker.timeout(), None);
         // A connection of its thread closes before the rest's end: no turn
@@ -927,5 +1170,368 @@ mod tests {
         assert_eq!(worker.timeout(), None);
         worker.pool.give(block);
         assert_eq!(worker.timeout(), Some(std::time::Duration::ZERO));
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// A connection that waits for a block of the lent-out pool is watched
+    /// for nothing but its hang-up: its peer's hang-up severs it by that
+    /// cause, and gives its place back.
+    #[test]
+    fn a_connection_that_hangs_up_while_it_waits_for_a_block_is_severed_by_that_cause() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_counting(
+            OwnedFd::from(listener),
+            Bounds {
+                blocks: 1,
+                ..Bounds::default()
+            },
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        let block = worker.pool.take().expect("the one block");
+        // Three, the third of a cause not said: counted all the same.
+        for hung_up in 1..=3 {
+            let mut client = UnixStream::connect(&path).expect("connected");
+            client.write_all(b"x").expect("written");
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut worker)
+                .expect("dispatched");
+            let counts = worker.counts.read();
+            assert_eq!((counts.held, counts.refused_buffer), (1, hung_up));
+            drop(client);
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut worker)
+                .expect("dispatched");
+            let counts = worker.counts.read();
+            assert_eq!((counts.held, counts.severed(Cause::HungUp)), (0, hung_up));
+        }
+        worker.pool.give(block);
+    }
+
+    /// Verifies: REQ-SERVING-1. Technique: boundary. Oracle: specification.
+    ///
+    /// A connection's deadline is reckoned on the reactor's clock: on a
+    /// test's, the thread waits for what that clock says is left of it, and
+    /// the connection is closed once the clock is moved to its deadline,
+    /// not a nanosecond before, with no time passing.
+    #[test]
+    fn a_connection_s_deadline_falls_on_the_reactor_s_clock() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        let clock = Arc::new(Moved::new());
+        let head = Duration::from_secs(10);
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_counting(
+            OwnedFd::from(listener),
+            Bounds {
+                head,
+                ..Bounds::default()
+            },
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::clone(&clock) as Arc<dyn Now + Send + Sync>,
+        );
+        let _client = UnixStream::connect(&path).expect("connected");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        assert_eq!(worker.counts.read().held, 1);
+        assert_eq!(worker.timeout(), Some(head));
+        clock.advance(head.saturating_sub(Duration::from_nanos(1)));
+        worker.expire();
+        assert_eq!(worker.timeout(), Some(Duration::from_nanos(1)));
+        assert_eq!(worker.counts.read().held, 1);
+        clock.advance(Duration::from_nanos(1));
+        worker.expire();
+        let counts = worker.counts.read();
+        assert_eq!((counts.held, counts.expired), (0, 1));
+        assert_eq!(worker.timeout(), None);
+    }
+
+    /// A Unix socket at `path` for a worker, which does not wait.
+    fn unix_listener(path: &Path) -> OwnedFd {
+        let listener = UnixListener::bind(path).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        OwnedFd::from(listener)
+    }
+
+    /// Each connection answered once, whatever it sends, with four MiB
+    /// held once -- more than its socket takes at once.
+    struct Flooding;
+
+    impl Service for Flooding {
+        type Handler = Flooding;
+
+        fn connected(&self, _thread: usize, _peer: &Peer) -> Flooding {
+            Flooding
+        }
+    }
+
+    impl Handler for Flooding {
+        fn serve(&mut self, io: &mut Io<'_>) -> Verdict {
+            let came = io.input().len();
+            io.consume(came);
+            let answer: Arc<[u8]> = Arc::from(vec![b'a'; 4 << 20]);
+            // Answered at the first bytes alone.
+            let _ = io.send_shared(answer);
+            Verdict::Keep
+        }
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: state-transition. Oracle:
+    /// specification.
+    ///
+    /// A connection that waits for a block of the lent-out pool while its
+    /// answer waits for room is woken by the room: its answer is sent on,
+    /// and it still waits for a block, once in the pool's list, severed by
+    /// nothing, until a block given back serves it; and an entry of a list
+    /// is served only where its connection's state confirms it.
+    #[test]
+    fn a_connection_that_waits_for_a_block_sends_its_answer_as_room_comes() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_serving(
+            Flooding,
+            unix_listener(&path),
+            Bounds {
+                blocks: 1,
+                output: 8 << 20,
+                ..Bounds::default()
+            },
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        let mut client = UnixStream::connect(&path).expect("connected");
+        client.write_all(b"x").expect("written");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        // The pool lent out, what comes next finds no block.
+        let block = worker.pool.take().expect("the one block");
+        client.write_all(b"y").expect("written");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        assert_eq!(worker.counts.read().refused_buffer, 1);
+        let waiting = |worker: &Worker<Flooding>| worker.connections[0].as_ref().map(|c| c.waiting);
+        assert_eq!(waiting(&worker), Some(Awaiting::Block));
+        // An entry of the next turn's list its connection's state does not
+        // confirm is passed over, and a place no connection holds too.
+        worker.again.extend([0, 1]);
+        worker.connections.push(None);
+        worker.serve_again();
+        assert_eq!(waiting(&worker), Some(Awaiting::Block));
+        // Parked again, it takes no second place in the pool's list.
+        let mut connection = worker.connections[0].take().expect("the connection");
+        worker.park(0, &mut connection);
+        worker.connections[0] = Some(connection);
+        assert_eq!(worker.parked, [0]);
+        // Room comes as the peer reads: the answer is sent on.
+        client.set_nonblocking(true).expect("not waiting");
+        let mut read = 0;
+        let mut room = vec![0; 1 << 16];
+        while let Ok(count) = client.read(&mut room) {
+            read += count;
+        }
+        assert!(read > 0);
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        let counts = worker.counts.read();
+        assert_eq!((counts.held, counts.refused_buffer), (1, 2));
+        assert_eq!(counts.severed.iter().sum::<u64>(), 0);
+        assert_eq!(waiting(&worker), Some(Awaiting::Block));
+        assert_eq!(worker.parked, [0]);
+        // The block given back, it is served from the pool's list at the
+        // next turn, and waits for its socket again.
+        worker.pool.give(block);
+        worker.unpark();
+        worker.serve_again();
+        assert_eq!(waiting(&worker), Some(Awaiting::Socket));
+        assert_eq!(worker.parked, Vec::<usize>::new());
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:
+    /// specification (`unix(7)`: `SO_PEERCRED` of a socket alone; `ip(7)`).
+    ///
+    /// A connection whose peer the kernel cannot name -- no user, over a
+    /// Unix socket; no address of IPv4 or IPv6, over TCP -- is severed by
+    /// that cause before it is served, and holds no place.
+    #[test]
+    fn a_connection_whose_peer_cannot_be_named_is_severed_by_that_cause() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = unix_listener(&path);
+        // A Unix socket's address, as no TCP peer's.
+        let unix = net::getsockname(&listener).expect("an address");
+        let Made {
+            event_loop: _users_loop,
+            worker: mut users,
+            ..
+        } = made_counting(
+            listener,
+            Bounds::default(),
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        // A file, of which the kernel names no peer.
+        let file = std::fs::File::open("/dev/null").expect("/dev/null");
+        users.admit(OwnedFd::from(file), unix);
+        let counts = users.counts.read();
+        assert_eq!((counts.held, counts.severed(Cause::Peer)), (0, 1));
+        let Made {
+            event_loop: _addresses_loop,
+            worker: mut addresses,
+            ..
+        } = worker(Bounds::default());
+        let (ours, _theirs) = UnixStream::pair().expect("a pair");
+        addresses.admit(OwnedFd::from(ours), unix);
+        let counts = addresses.counts.read();
+        assert_eq!((counts.held, counts.severed(Cause::Peer)), (0, 1));
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:
+    /// specification (`epoll_ctl(2)`: `EPERM` for a regular file).
+    ///
+    /// A connection the thread's loop refuses to watch is severed by that
+    /// cause before it is served, and holds no place.
+    #[test]
+    fn a_connection_the_loop_cannot_watch_is_severed_by_that_cause() {
+        // The loop held: it ends as it is dropped.
+        let Made {
+            event_loop: _held,
+            mut worker,
+            ..
+        } = worker(Bounds::default());
+        let loopback = SocketAddr::from((Ipv4Addr::LOCALHOST, 0));
+        let (listeners, _) = sockets::listeners(loopback, 1, 16, None).expect("a listener");
+        let peer = net::getsockname(&listeners[0]).expect("an address");
+        // A file epoll watches not, as a connection's descriptor.
+        let file = std::fs::File::open("/dev/null").expect("/dev/null");
+        worker.admit(OwnedFd::from(file), peer);
+        let counts = worker.counts.read();
+        assert_eq!((counts.held, counts.severed(Cause::Watch)), (0, 1));
+    }
+
+    /// Verifies: REQ-SERVING-1. Technique: state-transition. Oracle:
+    /// specification (RFC 9112 section 9.6).
+    ///
+    /// A connection its handler closes lingers, its sending shut, until
+    /// its peer ends: then it is closed, its place given back.
+    #[test]
+    fn a_connection_its_handler_closes_lingers_until_its_peer_ends() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_counting(
+            unix_listener(&path),
+            Bounds::default(),
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        let mut client = UnixStream::connect(&path).expect("connected");
+        client.write_all(b"x").expect("written");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        // Served and closed by its handler: its sending shut, it lingers.
+        let mut rest = Vec::new();
+        client.read_to_end(&mut rest).expect("its end");
+        assert_eq!((rest.len(), worker.counts.read().held), (0, 1));
+        drop(client);
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        assert_eq!(worker.counts.read().held, 0);
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:
+    /// specification (`unix(7)`: a peer closed with data unread resets).
+    ///
+    /// A lingering connection whose peer resets it -- closed with the
+    /// answer unread -- is severed by its failed read, counted by that
+    /// cause, and holds no place.
+    #[test]
+    fn a_lingering_connection_its_peer_resets_is_severed_by_its_read() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_serving(
+            Answering,
+            unix_listener(&path),
+            Bounds::default(),
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        let mut client = UnixStream::connect(&path).expect("connected");
+        client.write_all(b"x").expect("written");
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        assert_eq!(worker.counts.read().held, 1);
+        // Closed with its answer unread: the kernel resets the connection.
+        drop(client);
+        event_loop
+            .dispatch(Some(Duration::ZERO), &mut worker)
+            .expect("dispatched");
+        let counts = worker.counts.read();
+        assert_eq!((counts.held, counts.severed(Cause::Read)), (0, 1));
+    }
+
+    /// Verifies: REQ-SERVING-12. Technique: fault-injection. Oracle:
+    /// specification (`shutdown(2)` of a listening socket).
+    ///
+    /// A listener shut for reading by another holder leaves the thread's
+    /// loop, counted once: the thread accepts nothing more.
+    #[test]
+    fn a_listener_shut_for_reading_is_counted_once_as_it_leaves() {
+        let directory = atomos_testkit::shallow::directory("worker").expect("a directory");
+        let path = directory.path().join("socket");
+        let listener = UnixListener::bind(&path).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        let copy = listener.try_clone().expect("a copy");
+        let Made {
+            mut event_loop,
+            mut worker,
+            ..
+        } = made_counting(
+            OwnedFd::from(listener),
+            Bounds::default(),
+            Sources::Users(Census::new(caps()).expect("the kernel's randomness")),
+            Arc::new(Monotonic),
+        );
+        UnixStream::from(OwnedFd::from(copy))
+            .shutdown(std::net::Shutdown::Read)
+            .expect("shut for reading");
+        for _ in 0..2 {
+            event_loop
+                .dispatch(Some(Duration::ZERO), &mut worker)
+                .expect("dispatched");
+        }
+        let counts = worker.counts.read();
+        assert_eq!((counts.listener_shut, counts.accepted), (1, 0));
     }
 }

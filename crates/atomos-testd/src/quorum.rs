@@ -155,7 +155,7 @@ mod tests {
     use atomos_etcd::client::K3S;
     use atomos_etcd::quorum::{ANSWERED_WITHIN, LOOKED_AGAIN};
     use atomos_etcd::{Error, Etcd};
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Clock as _, Moved, Now as _};
 
     use super::{KEPT_WITHIN, remembered};
 

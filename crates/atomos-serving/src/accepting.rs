@@ -49,6 +49,11 @@
 //! atomos-reactor's threads, 64 a turn and a rest of 500 ms ended by a
 //! close (decision 0381).
 //!
+//! A socket is a [`Listener`]: a Unix one and a TCP one -- one of a
+//! `SO_REUSEPORT` group too -- are accepted from alike, and atomos-reactor's
+//! threads give their own; [`Accepting::exclusive`] makes a socket many
+//! loops wait on wake one of them.
+//!
 //! A program that answers one connection at a time on a thread of its own
 //! accepts by [`serve`] until it is on a loop: the same pauses and lines,
 //! the pause waited by the caller.
@@ -56,6 +61,7 @@
 use std::cell::Cell;
 use std::convert::Infallible;
 use std::io;
+use std::net::{TcpListener, TcpStream};
 use std::os::fd::AsFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::rc::Rc;
@@ -235,6 +241,19 @@ impl Listener for UnixListener {
     }
 }
 
+impl Listener for TcpListener {
+    type Stream = TcpStream;
+
+    /// The listener does not wait: its maker made it so.
+    fn accept_stream(&self) -> Result<Option<TcpStream>, io::Error> {
+        match self.accept() {
+            Ok((stream, _address)) => Ok(Some(stream)),
+            Err(error) if error.kind() == io::ErrorKind::WouldBlock => Ok(None),
+            Err(error) => Err(error),
+        }
+    }
+}
+
 /// What accepting hands its callback.
 #[derive(Debug)]
 pub enum Accepted<S> {
@@ -334,6 +353,16 @@ impl<L: Listener> Accepting<L> {
     #[must_use]
     pub fn pausing(mut self, first: Duration, longest: Duration) -> Self {
         self.failures = Failures::pausing(first, longest);
+        self
+    }
+
+    /// Waited on by this loop alone among the loops that wait on the same
+    /// socket, one of them woken for each connection rather than all
+    /// ([`Generic::exclusive`]): a socket every thread of a server accepts
+    /// from.
+    #[must_use]
+    pub fn exclusive(mut self) -> Self {
+        self.socket = self.socket.exclusive();
         self
     }
 
@@ -821,5 +850,55 @@ mod tests {
         assert!(closing.closed());
         handle.update(token).expect("watched again");
         assert!(!closing.closed());
+    }
+
+    /// Verifies: REQ-SERVING-2. Technique: partition. Oracle: specification.
+    ///
+    /// A TCP listener is accepted from as a Unix one is -- waited on
+    /// exclusively too --: a connection that waits is taken, none waiting
+    /// is no failure, and a socket that does not listen fails.
+    #[test]
+    fn a_tcp_listener_is_accepted_from_as_a_unix_one_is() {
+        let listener =
+            std::net::TcpListener::bind((std::net::Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        listener.set_nonblocking(true).expect("not waiting");
+        assert!(matches!(listener.accept_stream(), Ok(None)));
+        // A socket that does not listen fails as the kernel says.
+        let unlistening = atomos_syscall::net::socket_waiting(
+            atomos_syscall::net::AddressFamily::INET,
+            atomos_syscall::net::SocketType::STREAM,
+            None,
+            atomos_syscall::net::Waiting::Returns,
+        )
+        .expect("a socket");
+        let refused = std::net::TcpListener::from(unlistening).accept_stream();
+        assert_eq!(
+            refused.map(|_| ()).map_err(|error| error.raw_os_error()),
+            Err(Some(22))
+        );
+        let client = std::net::TcpStream::connect(listener.local_addr().expect("its address"))
+            .expect("connected");
+        let mut event_loop =
+            EventLoop::<Vec<Accepted<std::net::TcpStream>>>::new().expect("a loop");
+        event_loop
+            .handle()
+            .insert_source(
+                // Waited on exclusively, as a socket many loops share.
+                Accepting::new(listener, "tcp").exclusive(),
+                |accepted, taken: &mut Vec<Accepted<std::net::TcpStream>>| taken.push(accepted),
+            )
+            .expect("inserted");
+        let mut taken = Vec::new();
+        event_loop
+            .dispatch(Some(Timeout::Answer.duration()), &mut taken)
+            .expect("dispatched");
+        let client = client.local_addr().expect("the client's address");
+        assert!(
+            matches!(
+                taken.as_slice(),
+                [Accepted::Connection(stream)] if stream.peer_addr().ok() == Some(client)
+            ),
+            "{taken:?}"
+        );
     }
 }

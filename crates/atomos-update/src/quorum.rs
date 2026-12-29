@@ -604,7 +604,7 @@ mod tests {
     use atomos_etcd::turn::WITHIN;
     use atomos_etcd::{Etcd, Expected, Keys, Then};
     use atomos_journal::{Priority, Recording};
-    use atomos_monotonic::{Clock as _, Moved};
+    use atomos_monotonic::{Moved, Now as _};
 
     use super::{
         ADMISSION, ETCD_FILES, REJOIN, TRIAL_WHAT_TO_DO, WHAT_TO_DO, admission, admission_standing,

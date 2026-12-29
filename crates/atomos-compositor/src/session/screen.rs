@@ -128,9 +128,9 @@ pub struct Head {
 /// ([`crate::headless::Headless`]) or a DRM device's monitors
 /// ([`crate::kms::Kms`]), each a [`Head`] the session gives a frame clock.
 pub trait Screen: Debug {
-    /// Now on the clock the screen's frames count in: when one was drawn,
-    /// and at which vertical blank it is shown ([`crate::time::Clock`]).
-    /// The session reads the time of a frame from it alone.
+    /// Now on the clock the screen's frames count in, in microseconds
+    /// ([`crate::time`]): when one was drawn, and at which vertical blank
+    /// it is shown. The session reads the time of a frame from it alone.
     ///
     /// # Errors
     ///
