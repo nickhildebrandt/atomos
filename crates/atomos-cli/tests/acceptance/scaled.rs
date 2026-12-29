@@ -288,7 +288,7 @@ pub(crate) fn an_app_is_drawn_at_the_scale_and_its_keys_are_where_they_are_drawn
     );
     point(&mut monitor(machine), parked, SCREEN)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let unit = atomos_peer::unit::app_unit(calculator());
+    let unit = atomos_app_id::app_unit(calculator());
     as_ada(port, key, &activations(&[calculator()]), "no Calculator");
     let _opened = drawn(machine, "the Calculator, opened");
     // Closed by its close button, which writes the window it keeps, its
