@@ -129,6 +129,7 @@ impl Legacy for Keyring {
         let device_vault = config.device_vault_pool().is_some();
         let early = config.early_key_pool().map(|pool| pool.name.value.as_str());
         let failed = systemd::Failed::of(config);
+        let halted = systemd::Halted::of(config);
         let mut units = systemd::Failed::carried(
             Step::new(
                 ID,
@@ -141,9 +142,9 @@ impl Legacy for Keyring {
             config,
         );
         if let Some(pool) = early {
-            units = units.with(EARLY_POOL, pool);
+            units = systemd::Halted::carried(units.with(EARLY_POOL, pool), config);
         }
-        for service in services(way, device_vault, early, failed) {
+        for service in services(way, device_vault, early.map(|pool| (pool, halted)), failed) {
             for place in systemd::written_by(&service) {
                 units = units.writes(place);
             }
@@ -151,28 +152,24 @@ impl Legacy for Keyring {
         // Where the TPM opens it, what seals it to the TPM (decision 0258):
         // a step that runs a program, before the one that only writes files.
         if way == Unlock::Tpm {
-            steps.push(
-                apt::installing(
-                    Step::new(
-                        ID,
-                        "Keep the vault's passphrase sealed to the TPM",
-                        crate::limits::INSTALLS,
-                    ),
-                    systemd::TPM_STACK.iter().copied().chain([TPM_TOOLS]),
-                )
-                .with(SEALED_INPUT, "tpm")
-                // Decision 0065's barrier, one file of one writer: laid by
-                // the SSH step where the host key is sealed too.
-                .with(
-                    BARRIER_INPUT,
-                    if config.seals_its_host_key() {
-                        "laid by ssh"
-                    } else {
-                        "laid here"
-                    },
-                )
-                .declared("vault.unlock", at(&vault.value.unlock)),
-            );
+            let sealed = apt::installing(
+                Step::new(
+                    ID,
+                    "Keep the vault's passphrase sealed to the TPM",
+                    crate::limits::INSTALLS,
+                ),
+                systemd::TPM_STACK.iter().copied().chain([TPM_TOOLS]),
+            )
+            .with(SEALED_INPUT, "tpm")
+            .declared("vault.unlock", at(&vault.value.unlock));
+            // Decision 0065's barrier, one file of one writer: laid by the
+            // SSH step where the host key is sealed too; where laid here,
+            // with where the halt its failure makes says why.
+            steps.push(if config.seals_its_host_key() {
+                sealed.with(BARRIER_INPUT, "laid by ssh")
+            } else {
+                systemd::Halted::carried(sealed.with(BARRIER_INPUT, "laid here"), config)
+            });
         }
         steps.push(units);
         Ok(steps)
@@ -200,7 +197,10 @@ impl Legacy for Keyring {
             }
         };
         let device_vault = step.inputs.get(DEVICE_VAULT).map(String::as_str) == Some(KEPT);
-        let early = step.inputs.get(EARLY_POOL).map(String::as_str);
+        let early = match step.inputs.get(EARLY_POOL) {
+            Some(pool) => Some((pool.as_str(), systemd::Halted::declared(step)?)),
+            None => None,
+        };
         let failed = systemd::Failed::declared(step)?;
         for service in services(way, device_vault, early, failed) {
             systemd::install(build.image, ID, &service)?;
@@ -245,17 +245,18 @@ const WALL_AGENT: &str = "systemd-ask-password-wall.service";
 
 /// The units that run the keyring for a vault that opens `way`: the
 /// keyring's, keeping the device vault where `device_vault`; the early key's,
-/// where the first pool -- `early` -- is encrypted; and the serial line's
+/// where the first pool -- `early`, with where the halt its failure makes
+/// says why -- is encrypted; and the serial line's
 /// password agent, where a person types the passphrase. A vault that does
 /// not open fails as `failed` says a failed check does on this machine.
 fn services(
     way: Unlock,
     device_vault: bool,
-    early: Option<&str>,
+    early: Option<(&str, systemd::Halted)>,
     failed: systemd::Failed,
 ) -> Vec<Service> {
     let mut services = vec![keyring(way, device_vault, failed)];
-    services.extend(early.map(|pool| early_key(way, pool)));
+    services.extend(early.map(|(pool, halted)| early_key(way, pool, halted)));
     if way == Unlock::Passphrase {
         services.push(serial_agent());
     }
@@ -395,8 +396,9 @@ fn manifest(way: Unlock, device_vault: bool, failed: systemd::Failed) -> Program
 /// The sealed key read by `zfs get` through `/dev/zfs`, the one device it
 /// is granted, before the program starts, into its runtime directory. A
 /// passphrase the hypervisor handed over, or the TPM opened, needs no
-/// person: the derivation has a minute.
-fn early_key(way: Unlock, pool: &str) -> Service {
+/// person: the derivation has a minute. Its failure halts the machine,
+/// which says why as `halted` says.
+fn early_key(way: Unlock, pool: &str, halted: systemd::Halted) -> Service {
     let name = EARLY_UNIT.trim_end_matches(".service");
     let mut program = holding_a_key(
         ProgramManifest::new(
@@ -437,6 +439,7 @@ fn early_key(way: Unlock, pool: &str) -> Service {
     service.before = vec![EARLY_KEY_UNIT.to_owned()];
     service.early = true;
     service.requires = vec![imported];
+    service.halted = Some(halted);
     service
 }
 
@@ -860,7 +863,9 @@ mod tests {
 
     /// The units `services(way, device_vault, early, failed)` names, installed
     /// into an empty image: a vault that does not open said, as on a machine
-    /// no administrator signs versions for, unless `falls_back`.
+    /// no administrator signs versions for, unless `falls_back`; the early
+    /// key's halt said on the machine's consoles, as on a machine without a
+    /// desktop.
     fn installed_failing(
         way: Unlock,
         device_vault: bool,
@@ -873,6 +878,7 @@ mod tests {
             crate::systemd::Failed::Said
         };
         let mut image = Rootfs::new();
+        let early = early.map(|pool| (pool, crate::systemd::Halted::OnItsConsoles));
         for service in services(way, device_vault, early, failed) {
             crate::systemd::install(&mut image, super::ID, &service).unwrap_or_else(|error| {
                 panic!(

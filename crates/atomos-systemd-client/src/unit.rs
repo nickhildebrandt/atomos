@@ -377,6 +377,12 @@ pub const SUB_STATE: Property<String> = Property::new(UNIT, "SubState", text);
 /// `freezing`, `frozen` or `thawing`.
 pub const FREEZER_STATE: Property<String> = Property::new(UNIT, "FreezerState", text);
 
+/// What the manager does as the unit fails (`FailureAction`): `none`, or
+/// one of systemd.unit(5)'s actions -- `halt`, `poweroff`, `reboot`, each
+/// also `-force` and `-immediate`, `exit`, `soft-reboot` and `kexec`
+/// among them -- which begins a shutdown or an exit of the manager.
+pub const FAILURE_ACTION: Property<String> = Property::new(UNIT, "FailureAction", text);
+
 /// `value` as text.
 pub(crate) fn text(value: &Value) -> Option<String> {
     value.string().map(str::to_owned)

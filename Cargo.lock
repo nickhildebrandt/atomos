@@ -2217,6 +2217,7 @@ dependencies = [
 name = "atomos-init"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
  "atomos-image",
  "atomos-image-names",
@@ -2224,6 +2225,7 @@ dependencies = [
  "atomos-kernel-modules",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-systemd-client",
  "atomos-testkit",
  "atomos-version",
  "hex",

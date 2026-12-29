@@ -348,6 +348,34 @@ fn the_properties_of_a_timer_and_a_unit_are_read_typed_and_another_type_is_none(
         ),
         Ok("frozen".to_owned())
     );
+    let failing = unit::FAILURE_ACTION.of(&path).expect("a call");
+    assert_eq!(
+        failing.message().body().expect("its body"),
+        &[
+            "org.freedesktop.systemd1.Unit".into(),
+            "FailureAction".into()
+        ][..]
+    );
+    assert_eq!(
+        read_as(failing, variant("halt".into())),
+        Ok("halt".to_owned())
+    );
+    let stopping = manager::system_state().expect("a call");
+    assert_eq!(
+        stopping.message().body().expect("its body"),
+        &[
+            "org.freedesktop.systemd1.Manager".into(),
+            "SystemState".into()
+        ][..]
+    );
+    assert_eq!(
+        stopping.message().path().map(ToString::to_string),
+        Some("/org/freedesktop/systemd1".to_owned())
+    );
+    assert_eq!(
+        read_as(stopping, variant("stopping".into())),
+        Ok("stopping".to_owned())
+    );
     assert_eq!(timer::LAST_TRIGGER.name(), "LastTriggerUSec");
     assert_eq!(
         format!("{:?}", timer::LAST_TRIGGER),
