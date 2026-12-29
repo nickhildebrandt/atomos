@@ -62,7 +62,7 @@ fn every_unit_an_example_s_image_holds_reads_back_through_the_typed_form() {
     for machine in &common::every_example_machine() {
         let (_, image) = common::example(machine);
         for (path, entry) in image.entries() {
-            let in_units = atomos_config::schema::UNIT_DIRECTORIES
+            let in_units = atomos_objects::UNIT_DIRECTORIES
                 .iter()
                 .any(|directory| {
                     path.strip_prefix(directory.trim_start_matches('/'))

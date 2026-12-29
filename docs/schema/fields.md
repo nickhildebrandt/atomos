@@ -81,7 +81,7 @@ it is one of a closed set, `block` where it holds others.
 | `files` | list | list of block | none: no file copied in |
 | `files.from` | fact | text | Refused: what is copied; nothing else says it |
 | `files.to` | fact | text | Refused: where it goes in the image; nothing else says it |
-| `files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for a source private on disk |
 | `files.owner` | fact | text | root |
 | `files.group` | fact | text | root |
 | `files.recursive` | fact | boolean | false, one file |
@@ -184,7 +184,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.files` | list | list of block | none: the test places no file |
 | `tests.files.from` | fact | text | Refused: the file the test places; nothing else says it |
 | `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it |
 | `tests.files.owner` | fact | text | root |
 | `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
 | `tests.steps.restart` | fact | text | none: no unit is restarted |
@@ -241,7 +241,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.files` | list | list of block | none: the test places no file |
 | `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
 | `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it |
 | `tests.steps.files.owner` | fact | text | root |
 | `kiosk` | feature | block | nothing |
 | `kiosk.user` | fact | text | Refused: the account the kiosk runs as; never guessed, and never root |
@@ -472,7 +472,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.files` | list | list of block | none: the test places no file |
 | `tests.files.from` | fact | text | Refused: the file the test places; nothing else says it |
 | `tests.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it |
 | `tests.files.owner` | fact | text | root |
 | `tests.steps` | list | list of block | none: the test is one check, of the kind it writes |
 | `tests.steps.restart` | fact | text | none: no unit is restarted |
@@ -529,7 +529,7 @@ it is one of a closed set, `block` where it holds others.
 | `tests.steps.files` | list | list of block | none: the test places no file |
 | `tests.steps.files.from` | fact | text | Refused: the file the test places; nothing else says it |
 | `tests.steps.files.to` | fact | text | Refused: where the test places it; nothing else says it |
-| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it; refused without for an absolute `from` |
+| `tests.steps.files.mode` | fact | text | derived: Git's, 0644, or 0755 where the source's owner may execute it |
 | `tests.steps.files.owner` | fact | text | root |
 | `links` | list | list of block | none: no tunnel between sites |
 | `links.name` | identity | text | Refused: the link's own name, its interface's |
