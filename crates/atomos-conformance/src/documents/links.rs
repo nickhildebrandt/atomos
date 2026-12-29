@@ -40,6 +40,10 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every internal link, anchor, reference and reference definition of every page resolves",
     // The links matched to the tree they name.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "mailto",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[""],

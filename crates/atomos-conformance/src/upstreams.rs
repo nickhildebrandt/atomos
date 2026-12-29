@@ -333,6 +333,20 @@ pub(crate) const WAYLAND_BACKEND: Rule = Rule {
     holds: "the modules of wayland-backend that atomos's Rust names are exactly client, protocol and smallvec: its server half is atomos-wayland-server's own (roadmap M22.5)",
     // A table of three rows matched to the tree (decision 0279).
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "wayland-backend",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "wayland_backend",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     // A row no Rust names any longer is a finding of the tree as a whole.
     reach: Reach::Tree,

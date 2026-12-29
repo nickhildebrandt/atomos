@@ -53,6 +53,10 @@ pub(crate) const RULE: Rule = Rule {
     // A property over the inventory of the tests (decision 0279): each
     // module has a test that names it.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "new",
+        unreached: Some(crate::classes::OWN_ITEM),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

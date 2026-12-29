@@ -842,6 +842,10 @@ pub(crate) const DECLARED: Rule = Rule {
     holds: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration; and the members' names after the move are one each",
     // A table -- the domains -- matched to the tree (measurement 0182).
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Deps,
     reach: Reach::Tree,
     places: &[ROOT, "crates/"],

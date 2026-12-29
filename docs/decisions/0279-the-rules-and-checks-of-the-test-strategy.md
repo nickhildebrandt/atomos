@@ -594,3 +594,75 @@ change's base -- never one the change writes or accepts -- that records
 each naming the crate, one of them in force, decide it, where the row
 before was decided by none of them, and neither row judges a double to be
 replaced, whose debt only the crate's leaving pays.
+
+## Amended 2026-12-29: how a rule's class is held (the block ruleclasses)
+
+The admission rule of the amendment above is enforced, each part where it
+can be decided (CONTRIBUTING §7a rule 19 and its Enforcement):
+
+- **When the crate compiles.** `Class` carries what it says: a
+  construction its list of what it tests (`Construction::Item`, an item of
+  a crate of the workspace by its path through its modules; `Owner`, a row
+  of `ci/owners.tsv` by its kind and item; `Lint`, a lint the root
+  manifest's `[workspace.lints]` denies or forbids, or the clippy stage
+  denies on its command line; `Ban`, a crate `deny.toml`'s `[bans]
+  deny` names), and the two debts
+  their own variants (`Scan`, R; `Historical`, H). A rule names the
+  literal texts it reads (`Rule::spellings`), each with why no
+  construction reaches it, or none. The registry's constant check refuses
+  a construction that names nothing, a scan that names no text, and a text
+  a construction reaches in a rule of an admitted class: such a list does
+  not compile.
+- **In stage 1.** The rule C-RULES-2 finds each construction a rule names
+  in the tree -- the item through its crate's modules, the row by its kind
+  and item, the lint at its level or after the clippy stage's `-D`, the
+  ban by its crate -- and refuses an item of `atomos-conformance`, the
+  checks' own crate, as a construction: a check is what a construction
+  makes needless, and naming one would make the class the rule's own word
+  again (the coordinator's ruling of 2026-12-29 09:55 on the review). It
+  holds every rule of class R or H
+  to its row of `ci/rule-debts.tsv`, a list of exceptions (section 5: its
+  last day and the roadmap row that converts the rule, M0.155 unless
+  another row carries it), and every row to such a rule.
+- **In the registry's test.** Which texts a rule reads is found, not
+  taken from it: each word of each of its cases is renamed, every place it
+  stands at once -- a renaming that keeps every relation the case's files
+  hold among themselves, under which a rule that holds the tree to its own
+  tables answers the same -- and a word whose renaming turns a breaker
+  into a passer, or a passer into a breaker, is a text the rule reads,
+  which it must name; a text it names that no case shows it reading is
+  refused too. The words a renaming keeps are the language's keywords,
+  the words of the case's paths and of the places the rule reads, the
+  registry's rules' ids (and, for C-RULES-2 alone, the constructions it
+  holds the tree to), a list's declaration lines and a debt's columns
+  (atomos-tsv's grammar), a number's or an escape's. What it cannot see,
+  said: a text the rule reads that no case of it holds, which no breaker
+  proves either; and, where either of two words renamed alone changes the
+  answer, the second, the rule's own spelling kept first. That a
+  construction a rule names is found is held; that the rule's check reads
+  it stays its author's word and review's.
+
+A text no construction reaches is one the rule reads to know a form -- a
+name of the language or its standard library, of a library's macro or of
+the workspace's own item, read in the syntax tree before any type resolves
+(section 3: stage 1 reads the tree without a build), a key of a file's
+format, a word of a page or of another program's file -- or whose subject
+is a name a person chose. A text a construction reaches is one a type, an
+owners row, a lint or a positive oracle (a whole stated, a dictionary)
+would refuse or make needless; a rule that refuses such a text is of class
+R. On 2026-12-29 nineteen rules stood as debts, each with its carrier
+(`ci/rule-debts.tsv`); C-TESTCODE-6 among them, a departure for proptest's
+issue 683 that the upstream watch's item ends (M24.9). Four checks of one
+slip or of what another holds were removed: C-HARDENING-3 and
+C-GENERATED-2, whose former breakers named a fault by its spelling -- a
+switch's name, a directory's -- that is none alone: the fault each named
+is caught where it acts, a test each showing it, and the names alone are
+no fault -- a unit written without the baseline by C-HARDENING-2, itself
+a debt until the typed unit replaces it, generated code outside its row,
+or a row whose directory is gone, by C-GENERATED-1; the hexadecimal half of C-HELPERS-3, which
+review holds against decision 0053's one codec, with no test; and the list
+of host files `ci/legacy.sh`'s mechanism stage kept beside
+`ci/tools.tsv`, which the driver's preflight holds. The `eprint` half of
+C-HELPERS-2 the brief named was gone already (the journal's one catalogue,
+2026-12-25). CONTRIBUTING's table of the rules, "Every rule by its class"
+in §7a, is generated from the registry.

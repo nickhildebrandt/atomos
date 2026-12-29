@@ -626,6 +626,10 @@ pub(crate) const RULE: Rule = Rule {
             alternatives each compared, the rows of the roadmap or the owner's open questions that \
             carry an open gap, a choice nobody made among them, and the day each was looked at",
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "updates",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[REGISTER, ROADMAP, QUESTIONS, DECISIONS, MEASUREMENTS],
@@ -753,6 +757,10 @@ pub(crate) const LOOKED: ChangeRule = ChangeRule {
             at most 60 days before the day of the run, UTC, and at most one after it; a row no \
             change touches lapses into the scheduled job, never a gate",
     class: Class::Budget,
+    spellings: &[crate::Spelling {
+        text: "gap",
+        unreached: Some(crate::classes::PAGE),
+    }],
     places: &[REGISTER],
     compared: Some(Compared {
         subject: REGISTER,
