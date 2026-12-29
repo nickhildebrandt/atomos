@@ -2126,8 +2126,9 @@ pub(crate) fn with_the_tpm_s_owner_elsewhere(at: &Path) -> Updated {
 
 /// What `started` -- [`with_the_tpm_s_owner_elsewhere`] -- said once its
 /// boot was reported and the version pushed: the cause named, by Setup's
-/// act and by the unit that reads the minimum, the publication cut short
-/// with the writer never started, and nothing written.
+/// act and by the unit that reads the minimum; the vault shut, as Setup
+/// laid no device's key; the publication closed unanswered, the receiver
+/// never started; and nothing written.
 pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -> String {
     let machine = &started.machine;
     let cause = "the TPM's owner hierarchy has an authorization nothing on this machine was \
@@ -2135,21 +2136,19 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     until_said(machine, "TESTD summary", Timeout::Scenario.duration());
     let (published, publication) = update.publishing(started.port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
-    // The writer never starts: the unit it needs first, which keeps the
-    // brake's anchor, fails for the same cause -- so the receiver ends the
-    // connection with nothing written, and the administrator is pointed at
-    // the machine's journal.
+    // Setup's stand-in laid no device's key for the same cause, so the
+    // vault stays shut at this start and nothing that needs a secret of it
+    // starts -- the receiver, whose TLS key the vault holds, among them
+    // (D-20261224-0120): the socket systemd listens on takes the
+    // connection and closes it unanswered, and the administrator is told
+    // so, and where the machine's journal says why.
     assert!(
         publication.contains(&format!(
-            "{} ended the connection for",
+            "{} took the connection for update:",
             update.slotted.machine()
-        )) && publication.contains("nothing it said is taken; its journal says why"),
+        )) && publication.contains("closed it before it answered")
+            && publication.contains("`journalctl --boot"),
         "{publication}"
-    );
-    until_said(
-        machine,
-        "ended before the writer said what it did",
-        Timeout::Answer.duration(),
     );
     let said = plain(&machine.waiting_for(
         &format!("{cause:?} twice"),
@@ -2169,6 +2168,16 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
     assert!(
         said.contains("atomos Setup lays none of atomos's NV indices, until the TPM is cleared"),
         "{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("[keyring-vault-not-opened] the vault did not open at this start"),
+        "the vault opened without the device's key:\n{}",
+        tail(&said)
+    );
+    assert!(
+        !said.contains("ended before the writer said what it did"),
+        "a receiver started with the vault shut:\n{}",
         tail(&said)
     );
     assert_eq!(writes_said(&said), 0, "written without the minimum");

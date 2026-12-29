@@ -143,8 +143,9 @@ pub enum Error {
     },
     /// The stream beneath the handshake failed before the handshake was
     /// done -- a bound passed, a reset, a broken or an interrupted read or
-    /// write -- with no certificate refused: never a refusal of the server's
-    /// certificate or its protocol.
+    /// write, or its end without the peer's `close_notify`
+    /// (`ErrorKind::UnexpectedEof`) -- with no certificate refused: never a
+    /// refusal of the server's certificate or its protocol.
     #[error("TLS with {host}: the connection failed inside the handshake")]
     Transport {
         /// The host asked for.
@@ -460,8 +461,10 @@ fn loaded(builder: &mut SslConnectorBuilder, store: &trust::Store) -> Result<(),
 }
 
 /// Why a client's handshake with `host` did not come to a connection:
-/// [`Error::Transport`] where the stream beneath it failed and the
-/// certificate was not refused; else [`Error::Unmet`], as [`unmet`] says it.
+/// [`Error::Transport`] where the stream beneath it failed or ended and the
+/// certificate was not refused -- an end as `ErrorKind::UnexpectedEof`,
+/// what a server that took the connection and closed it before it answered
+/// gives; else [`Error::Unmet`], as [`unmet`] says it.
 fn failed<S>(host: &str, error: atomos_openssl::ssl::Unfinished<S>) -> Error {
     use atomos_openssl::ssl::{Error as Session, Unfinished};
     use atomos_openssl::x509::X509VerifyResult;
@@ -474,6 +477,12 @@ fn failed<S>(host: &str, error: atomos_openssl::ssl::Unfinished<S>) -> Error {
                     return Error::Transport {
                         host: host.to_owned(),
                         source,
+                    };
+                }
+                ended @ Session::Truncated(_) => {
+                    return Error::Transport {
+                        host: host.to_owned(),
+                        source: std::io::Error::new(std::io::ErrorKind::UnexpectedEof, ended),
                     };
                 }
                 session => said(&session),
@@ -1358,10 +1367,12 @@ pub(crate) mod tests {
     }
 
     /// A connection that fails beneath the handshake -- the peer says
-    /// nothing within the stream's bound, or resets the connection with
-    /// the client's hello unread -- is a fault of the way to the server,
-    /// said with what the stream said, never a refusal of a certificate or
-    /// a protocol (equivalence classes: a bound passed; a reset).
+    /// nothing within the stream's bound, resets the connection with the
+    /// client's hello unread, or reads the hello and ends the connection
+    /// without a word -- is a fault of the way to the server, said with what
+    /// the stream said, never a refusal of a certificate or a protocol
+    /// (equivalence classes: a bound passed; a reset; an end, which OpenSSL
+    /// reports as its own error and not the stream's).
     #[test]
     fn a_connection_that_fails_inside_the_handshake_is_the_way_s_fault_not_the_server_s() {
         let silent = handshake_with(
@@ -1382,9 +1393,28 @@ pub(crate) mod tests {
             },
             Timeout::Answer.duration(),
         );
+        let ended = handshake_with(
+            |mut socket| {
+                // The hello's record read whole -- its header, then the
+                // length it gives (RFC 8446 section 5.1) -- so that the
+                // close is an end, not a reset; then whatever the client
+                // says until it closes.
+                let mut header = [0u8; 5];
+                socket.read_exact(&mut header).expect("the record's header");
+                let [_, _, _, high, low] = header;
+                let length = u16::from_be_bytes([high, low]);
+                socket
+                    .read_exact(&mut vec![0u8; usize::from(length)])
+                    .expect("the hello whole");
+                socket.shutdown(std::net::Shutdown::Write).expect("its end");
+                let _ = socket.read_to_end(&mut Vec::new());
+            },
+            Timeout::Answer.duration(),
+        );
         for (failed, kind) in [
             (silent, std::io::ErrorKind::TimedOut),
             (reset, std::io::ErrorKind::ConnectionReset),
+            (ended, std::io::ErrorKind::UnexpectedEof),
         ] {
             match failed {
                 Err(Error::Transport { host, source }) => {

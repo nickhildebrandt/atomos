@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 
 use anyhow::{Context as _, Error};
 use atomos_cryptography::tls::admission::Asked;
-use atomos_cryptography::tls::{Pin, Pinned, Stream, Uninterrupted};
+use atomos_cryptography::tls::{self, Pin, Pinned, Stream, Uninterrupted};
 use atomos_update::push::{self, Conversation, Files, Verdict};
 use atomos_vault::administrator::PrivateKey;
 
@@ -101,11 +101,41 @@ impl Receiver<'_> {
             .with_context(|| format!("reaching {} at {host}, port {port}", self.machine))?;
         let mut stream = Uninterrupted::new(stream, push::WRITER_SILENT);
         stream.set_deadline(Some(Instant::now() + REACHED_WITHIN));
-        let mut tls = client
-            .connect(self.machine, stream)
-            .with_context(|| format!("reaching {} at {host}, port {port}", self.machine))?;
+        let mut tls = client.connect(self.machine, stream).map_err(|error| {
+            let said = self.unanswered(principal, &error);
+            Error::new(error).context(said)
+        })?;
         tls.get_mut().set_deadline(None);
         Ok(tls)
+    }
+
+    /// What is said of `error`, a handshake for `principal` that came to no
+    /// connection: a connection the machine took and ended -- or reset --
+    /// before it answered as one nothing on it took up, its receiver not
+    /// started or its vault shut, which the receiver needs to answer with
+    /// the machine's key; else the place it was reached at. What the stream
+    /// said stays the cause beneath. An end after the handshake is a cut
+    /// read's ([`Receiver::unread`]).
+    fn unanswered(&self, principal: &str, error: &tls::Error) -> String {
+        let (host, port) = self.at;
+        match error {
+            tls::Error::Transport { source, .. }
+                if matches!(
+                    source.kind(),
+                    std::io::ErrorKind::UnexpectedEof | std::io::ErrorKind::ConnectionReset
+                ) =>
+            {
+                format!(
+                    "{machine} took the connection for {principal} at {host}, port {port}, and \
+                     closed it before it answered: its update service may not be running there, \
+                     or its vault may be shut; on {machine}, `journalctl --boot \
+                     --unit=atomos-vault-opened.service --unit='atomos-update-receive@*'` says \
+                     why",
+                    machine = self.machine
+                )
+            }
+            _ => format!("reaching {} at {host}, port {port}", self.machine),
+        }
     }
 
     /// What is said of `error`, a failed read of a connection made for
@@ -376,6 +406,71 @@ mod tests {
                 atomos_error::said(cut.as_ref())
             );
         }
+    }
+
+    /// State transition at the handshake (equivalence classes: an end
+    /// before the TLS session stands; one after it): a machine that takes
+    /// the connection and ends it before it answers -- its socket taken by
+    /// systemd, its receiver never started, as where its vault is shut --
+    /// is said to have closed it unanswered, with where its journal says
+    /// why, and the stream's end beneath; one that ends it after the
+    /// handshake stays a read cut short.
+    #[test]
+    fn a_machine_that_closes_before_it_answers_is_told_from_one_that_cuts_short() {
+        use std::io::Read as _;
+        let key = PrivateKey::generate().expect("a key");
+        // Whatever key it would answer with: it answers with none.
+        let (_, public) = Identity::generated().expect("a key");
+        let pin = Pin::read(&public).expect("a pin");
+        let listener = TcpListener::bind("127.0.0.1:0").expect("bound");
+        let port = listener.local_addr().expect("an address").port();
+        let taking = std::thread::spawn(move || {
+            for _ in 0..2 {
+                let (mut socket, _) = listener.accept().expect("reached");
+                // The hello's record read whole (RFC 8446 section 5.1), so
+                // that the close is an end and not a reset.
+                let mut header = [0u8; 5];
+                socket.read_exact(&mut header).expect("the record's header");
+                let [_, _, _, high, low] = header;
+                socket
+                    .read_exact(&mut vec![0u8; usize::from(u16::from_be_bytes([high, low]))])
+                    .expect("the hello whole");
+                socket.shutdown(std::net::Shutdown::Write).expect("its end");
+                let _ = socket.read_to_end(&mut Vec::new());
+            }
+        });
+        for push in [false, true] {
+            let closed = asking(port, &pin, &key, |receiver| {
+                if push {
+                    receiver.push(&Nothing).map(|_| ())
+                } else {
+                    receiver.report().map(|_| ())
+                }
+            })
+            .expect_err("closed");
+            let principal = if push { "update:gw" } else { "report:gw" };
+            let said = atomos_error::said(closed.as_ref());
+            assert!(
+                said.starts_with(&format!(
+                    "gw took the connection for {principal} at 127.0.0.1, port {port}, and \
+                     closed it before it answered: its update service may not be running \
+                     there, or its vault may be shut; on gw, `journalctl --boot \
+                     --unit=atomos-vault-opened.service --unit='atomos-update-receive@*'` says \
+                     why: TLS with gw: the connection failed inside the handshake: the stream \
+                     of the TLS session ended without the peer's close_notify"
+                )),
+                "{said}"
+            );
+        }
+        taking.join().expect("both taken");
+        let (port, pin) = machine(&key, drop);
+        let cut = asking(port, &pin, &key, |receiver| receiver.report()).expect_err("cut short");
+        assert!(
+            atomos_error::said(cut.as_ref())
+                .starts_with("gw ended the connection for report:gw before it said all it had to"),
+            "{}",
+            atomos_error::said(cut.as_ref())
+        );
     }
 
     #[test]
