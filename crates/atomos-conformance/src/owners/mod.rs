@@ -848,12 +848,13 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
             });
         }
         if lifts_methods {
-            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
+            let covered = lifted::covered(tree, path, bytes, table, Kind::Method, &renames);
             findings.extend(covered.findings);
             reached.insert(path, covered.named);
         }
         if lifts_types {
-            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
+            findings
+                .extend(lifted::covered(tree, path, bytes, table, Kind::Type, &renames).findings);
         }
     }
     findings.extend(unlifted(tree, &granted, &named, &origins));
