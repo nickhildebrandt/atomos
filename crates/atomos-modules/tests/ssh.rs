@@ -9,7 +9,6 @@
 mod common;
 
 use std::collections::BTreeMap;
-use std::path::PathBuf;
 use std::sync::Mutex;
 
 use atomos_engine::plan::{self, Auxiliary};
@@ -965,7 +964,10 @@ fn a_machine_whose_vault_keeps_no_key_seals_it_to_its_tpm() {
          /etc/ssh/ssh_host_ed25519_key.opened\n",
         "\nExecStartPost=/usr/bin/mv -T /etc/ssh/ssh_host_ed25519_key.opened \
          /etc/ssh/ssh_host_ed25519_key\n",
-        "\nExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened\n",
+        // Then said whether the key is in place: where it is not, that this
+        // start offers no SSH and the next step (roadmap M4.281).
+        "\nExecStopPost=/usr/bin/rm -f /etc/ssh/ssh_host_ed25519_key.opened\n\
+         ExecStopPost=/usr/lib/atomos/atomos-init host-key-opened\n",
         "\nReadWritePaths=/etc/ssh\n",
         "\nWantedBy=sysinit.target\n",
     ] {
@@ -1041,57 +1043,61 @@ fn the_key_opened_is_the_copy_pid_1_held_to_how_atomos_seals_it() {
 }
 
 #[test]
-fn a_key_made_at_this_boot_is_sealed_in_its_order_and_the_barrier_holds() {
+fn a_key_made_at_this_boot_is_sealed_by_atomos_init_in_one_process_and_the_barrier_holds() {
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     let seal = text(&image, SEAL);
     // Sealed once Debian's unit has made one -- which leaves its public half
     // beside it, and an opened key does not -- to the image's policy key for
-    // PCR 11 and to PCR 7 and PCR 12, PCR 12 read as noughts first; under a
-    // name of its own on the ESP, what a sealing cut short left taken away
-    // first, synced before it takes the sealed key's name, the key it
-    // replaces set aside, the ESP synced again, and the public half taken
-    // away -- in that order.
+    // PCR 11 and to PCR 7 and PCR 12: `atomos-init` asked first whether PCR
+    // 12 holds noughts, `systemd-creds` sealing into the unit's own runtime
+    // directory, and `atomos-init` putting it on the ESP, in one process,
+    // proving the sealing first (atomos_init::sealing). No shell, and no
+    // step of the ESP's a command of its own: systemd 257 may count a
+    // command done while it still runs, and start the next beside it.
     for line in [
         "\nDescription=Seal this machine's SSH host key to its TPM, which keeps it\n",
         "\nAfter=sshd-keygen.service tpm2.target atomos-ssh-host-key-directory.service\n",
         // Its directory made first, by a unit that writes nothing else.
         "\nRequires=atomos-ssh-host-key-directory.service\n",
         "\nConditionPathExists=/etc/ssh/ssh_host_ed25519_key.pub\n",
-        "\nExecStart=/usr/bin/systemd-creds encrypt --name=ssh_host_ed25519_key \
-         --with-key=tpm2-with-public-key \
-         --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 \
-         --tpm2-pcrs=7+12 /etc/ssh/ssh_host_ed25519_key /efi/EFI/atomos/ssh/host.new\n",
-        "\nExecStartPre=/usr/bin/rm -f /efi/EFI/atomos/ssh/host.new \
-         /efi/EFI/atomos/ssh/aside.new\n",
+        "\nConditionPathExists=!/run/atomos-init/ssh-host-key.tpm\n",
+        "\nType=oneshot\n",
+        "\nRemainAfterExit=yes\n",
+        "\nRuntimeDirectory=atomos-ssh-host-key-seal\n",
         // Its own directory of the ESP alone, never the machine ID beside it.
         "\nReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh\n",
         "\nWantedBy=ssh.service\n",
     ] {
         assert!(seal.contains(line), "{line:?}: {seal}");
     }
-    assert_eq!(
+    let commands = |directive: &str| -> Vec<String> {
         seal.lines()
-            .filter(|line| line.starts_with("ExecStartPost="))
-            .collect::<Vec<_>>(),
+            .filter_map(|line| line.strip_prefix(directive))
+            .map(str::to_owned)
+            .collect()
+    };
+    assert_eq!(
+        commands("ExecStartPre="),
         [
-            "ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.new",
-            "ExecStartPost=/bin/sh -c \"test ! -e /efi/EFI/atomos/ssh/host.tpm || test -e \
-             /efi/EFI/atomos/ssh/host.old || { /usr/bin/cp /efi/EFI/atomos/ssh/host.tpm \
-             /efi/EFI/atomos/ssh/aside.new && /usr/bin/sync -f /efi/EFI/atomos/ssh/aside.new \
-             && /usr/bin/mv -T /efi/EFI/atomos/ssh/aside.new /efi/EFI/atomos/ssh/host.old; }\"",
-            "ExecStartPost=/usr/bin/mv -T /efi/EFI/atomos/ssh/host.new \
-             /efi/EFI/atomos/ssh/host.tpm",
-            "ExecStartPost=/usr/bin/sync -f /efi/EFI/atomos/ssh/host.tpm",
-            "ExecStartPost=/usr/bin/rm /etc/ssh/ssh_host_ed25519_key.pub",
+            "/usr/lib/atomos/atomos-init sealing-allowed".to_owned(),
+            "/usr/bin/systemd-creds encrypt --name=ssh_host_ed25519_key \
+             --with-key=tpm2-with-public-key \
+             --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem --tpm2-public-key-pcrs=11 \
+             --tpm2-pcrs=7+12 /etc/ssh/ssh_host_ed25519_key \
+             /run/atomos-ssh-host-key-seal/host.tpm"
+                .to_owned(),
         ]
     );
-    assert!(seal.contains("\nExecStartPre=/bin/sh -c "), "{seal}");
-    assert!(seal.contains("pcr-sha256/12"), "{seal}");
+    assert_eq!(
+        commands("ExecStart="),
+        ["/usr/lib/atomos/atomos-init keep-the-sealed-host-key".to_owned()]
+    );
+    assert!(commands("ExecStartPost=").is_empty(), "{seal}");
+    assert!(!seal.contains("/bin/sh"), "{seal}");
     assert!(!seal.contains("DefaultDependencies=no"), "{seal}");
     assert!(image.exists(&format!(
         "/etc/systemd/system/ssh.service.wants/{SEAL_UNIT}"
     )));
-
     // Decision 0065's barrier, with the first unit that opens a sealed
     // secret: the measurement that ends the moment holds, or the machine
     // stops, before any network.
@@ -1119,200 +1125,158 @@ fn a_key_made_at_this_boot_is_sealed_in_its_order_and_the_barrier_holds() {
 }
 
 #[test]
-fn a_key_set_aside_is_the_first_one_replaced_and_never_written_over() {
-    // The sealing unit's steps after the new key is sealed, run on an ESP
-    // of the test's own: the sealed key copied aside where nothing is set
-    // aside yet, and left to be written over where something is -- so the
-    // machine's first identity outlives opens that fail again and again.
-    let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
-    let seal = text(&image, SEAL);
-    let steps = sealing_steps(&seal);
-    let sealed = |before: Option<&str>, aside: Option<&str>| {
-        let run = SealingRun::new(before, aside);
-        run.through(&steps, steps.len());
-        (run.read("host.tpm"), run.read("host.old"))
-    };
-    // The first replaced: set aside, and the new key in its place.
+fn the_sealing_unit_s_words_and_places_are_atomos_init_s_and_its_claims_say() {
+    // The words, the runtime directory and the places are atomos-init's
+    // own: what it is asked, where it looks for what was sealed, where it
+    // puts it, and the public half it takes away.
     assert_eq!(
-        sealed(Some("first"), None),
-        (Some(NEW.to_owned()), Some("first".to_owned()))
+        atomos_init::boot::SEALING_ALLOWED,
+        atomos_config::expectations::SSH_HOST_KEY_SEALING_ALLOWED
     );
-    // A later one: the first kept, the later written over by the new key.
     assert_eq!(
-        sealed(Some("second"), Some("first")),
-        (Some(NEW.to_owned()), Some("first".to_owned()))
+        atomos_init::boot::KEEP_THE_SEALED_HOST_KEY,
+        atomos_config::expectations::SSH_HOST_KEY_KEEP
     );
-    // Nothing sealed yet: nothing to set aside.
-    assert_eq!(sealed(None, None), (Some(NEW.to_owned()), None));
+    assert_eq!(
+        atomos_init::boot::HOST_KEY_OPENED,
+        atomos_config::expectations::SSH_HOST_KEY_OPENED_SAID
+    );
+    // The key atomos-init looks for once the opening stopped is the one
+    // the opening puts in place.
+    assert_eq!(
+        atomos_init::sealing::Places::running().key(),
+        std::path::Path::new("/etc/ssh/ssh_host_ed25519_key")
+    );
+    assert_eq!(
+        atomos_init::sealing::SEALED_NOW,
+        atomos_config::expectations::SSH_HOST_KEY_SEALED_NOW
+    );
+    // What the claims ssh:host_key_sealing_proven and
+    // ssh:host_key_handed_kept look for is what atomos-init says where
+    // nothing was sealed, and where PID 1 handed the sealed key on.
+    let handed = atomos_init::sealing::Failure::Handed(
+        atomos_config::expectations::SSH_HOST_KEY_HANDED.into(),
+    )
+    .to_string();
+    assert!(
+        handed.starts_with(&format!(
+            "PID 1 handed the sealed key on at this start ({})",
+            atomos_config::expectations::SSH_HOST_KEY_HANDED
+        )),
+        "{handed}"
+    );
+    let said =
+        atomos_init::sealing::Failure::NothingSealed(atomos_init::sealing::SEALED_NOW.into())
+            .to_string();
+    assert!(
+        said.starts_with(&format!(
+            "the sealing left no credential at {}",
+            atomos_config::expectations::SSH_HOST_KEY_SEALED_NOW
+        )),
+        "{said}"
+    );
+    assert_eq!(
+        atomos_init::boot::IN_THE_ROOT,
+        "/usr/lib/atomos/atomos-init"
+    );
+    assert_eq!(
+        atomos_init::sealing::SEALED_NOW,
+        format!("/run/{}/host.tpm", atomos_init::sealing::RUNTIME_DIRECTORY)
+    );
+    assert_eq!(
+        format!("{}.service", atomos_init::sealing::RUNTIME_DIRECTORY),
+        SEAL_UNIT
+    );
+    let places = atomos_init::sealing::Places::running();
+    assert_eq!(
+        places.sealed.display().to_string(),
+        atomos_config::expectations::SSH_HOST_KEY_SEALED
+    );
+    assert_eq!(
+        places.public.display().to_string(),
+        "/etc/ssh/ssh_host_ed25519_key.pub"
+    );
+    assert_eq!(
+        places
+            .replaced
+            .parent()
+            .map(|directory| directory.display().to_string()),
+        Some("/efi/EFI/atomos/ssh".to_owned())
+    );
+    // The program its units run, where the build lays it
+    // (atomos-engine's `init_written`).
+    assert_eq!(atomos_init::boot::IN_THE_ROOT, atomos_programs::INIT.path);
+}
+
+/// Whether systemd would start the unit whose conditions `unit` says --
+/// each `ConditionPathExists=` of it, `!` for a path that is not there --
+/// on a machine where `present` are the paths there: every condition met,
+/// as systemd ANDs the conditions that are not triggering ones.
+fn starts_where(unit: &str, present: &[&str]) -> bool {
+    unit.lines()
+        .filter_map(|line| line.strip_prefix("ConditionPathExists="))
+        // An empty one resets those before it, as a drop-in begins.
+        .filter(|path| !path.is_empty())
+        .all(|path| match path.strip_prefix('!') {
+            Some(absent) => !present.contains(&absent),
+            None => present.contains(&path),
+        })
+}
+
+/// `unit` without the line `line`: a breaker's unit.
+fn without_the_line(unit: &str, line: &str) -> String {
+    unit.lines()
+        .filter(|kept| *kept != line)
+        .fold(String::new(), |mut without, kept| {
+            without.push_str(kept);
+            without.push('\n');
+            without
+        })
 }
 
 #[test]
-fn a_sealing_cut_after_any_step_leaves_the_old_key_or_the_new_never_none() {
-    // A stop's `SIGKILL` -- each command of the unit runs the first process
-    // of a PID namespace of its own (measurement 0358) -- or a power cut
-    // ends the sealing after any of its steps: the sealed key is then the
-    // one before or the new one, never none, so that switching a machine
-    // off never changes its identity; what is set aside is a whole key or
-    // nothing; and the next sealing's first steps take away what the cut
-    // left half done.
+fn a_machine_whose_sealed_key_pid_1_handed_on_never_makes_or_seals_a_new_one() {
+    // Debian's unit makes no key, and the sealing unit seals none, where
+    // PID 1 handed a sealed key on to be opened (roadmap M4.278; the study
+    // earlydone, row D5). The opening may fail -- another TPM -- or systemd
+    // 257 may count it done while it still opens: either way the machine's
+    // key is the sealed one, and that start offers no SSH rather than
+    // another identity. What PID 1 laid before systemd started decides, and
+    // no unit's state.
     let image = common::build_on(PROJECT, GRANTED, &OpensshPackaging::default());
     let seal = text(&image, SEAL);
-    let steps = sealing_steps(&seal);
-    assert!(
-        cut_anywhere_keeps_a_key(&steps).is_ok(),
-        "{:?}",
-        cut_anywhere_keeps_a_key(&steps)
+    let keygen = text(
+        &image,
+        "/etc/systemd/system/sshd-keygen.service.d/10-atomos.conf",
     );
-    let before: Vec<Vec<String>> = seal
-        .lines()
-        .filter_map(|line| line.strip_prefix("ExecStartPre=/usr/bin/rm -f "))
-        .map(|files| {
-            ["/usr/bin/rm", "-f"]
-                .into_iter()
-                .map(str::to_owned)
-                .chain(files.split(' ').map(str::to_owned))
-                .collect()
-        })
-        .collect();
-    assert_eq!(before.len(), 1, "{seal}");
-    for cut in 0..steps.len() {
-        let run = SealingRun::new(Some(OLD), None);
-        run.through(&steps, cut);
-        run.through(&before, before.len());
-        for left in ["host.new", "aside.new"] {
-            assert_eq!(
-                run.read(left),
-                None,
-                "{left} left after a cut after step {cut}"
-            );
-        }
-    }
-    // The breaker: the sealed key moved aside, as it was until 2026-12-26,
-    // leaves none after the cut that follows the move.
-    let moved: Vec<Vec<String>> = steps
-        .iter()
-        .map(|step| {
-            if step.first().map(String::as_str) == Some("/bin/sh") {
-                vec![
-                    "/bin/sh".to_owned(),
-                    "-c".to_owned(),
-                    "test ! -e /efi/EFI/atomos/ssh/host.tpm || test -e \
-                     /efi/EFI/atomos/ssh/host.old || /usr/bin/mv -T \
-                     /efi/EFI/atomos/ssh/host.tpm /efi/EFI/atomos/ssh/host.old"
-                        .to_owned(),
-                ]
-            } else {
-                step.clone()
-            }
-        })
-        .collect();
     assert_eq!(
-        cut_anywhere_keeps_a_key(&moved),
-        Err("no sealed key after a cut after step 2".to_owned())
+        format!("/{}", atomos_init::sealed_key::HOST_KEY.handed),
+        atomos_config::expectations::SSH_HOST_KEY_HANDED
     );
-}
-
-/// The key a sealing seals, as the test writes it.
-const NEW: &str = "new";
-/// The key sealed before it.
-const OLD: &str = "old";
-
-/// The sealing unit's steps after its key is sealed, each as the words it
-/// runs: `/bin/sh -c` and its script, or a program and its arguments.
-fn sealing_steps(seal: &str) -> Vec<Vec<String>> {
-    seal.lines()
-        .filter_map(|line| line.strip_prefix("ExecStartPost="))
-        .map(|step| match step.strip_prefix("/bin/sh -c \"") {
-            Some(script) => vec![
-                "/bin/sh".to_owned(),
-                "-c".to_owned(),
-                script.trim_end_matches('"').to_owned(),
-            ],
-            None => step.split(' ').map(str::to_owned).collect(),
-        })
-        .collect()
-}
-
-/// Whether a sealing whose key replaces [`OLD`], with nothing set aside,
-/// cut after each of `steps` in turn, leaves a sealed key, [`OLD`] or
-/// [`NEW`], and nothing but [`OLD`] whole set aside: the first cut that
-/// does not, said.
-fn cut_anywhere_keeps_a_key(steps: &[Vec<String>]) -> Result<(), String> {
-    for cut in 0..=steps.len() {
-        let run = SealingRun::new(Some(OLD), None);
-        run.through(steps, cut);
-        match run.read("host.tpm").as_deref() {
-            Some(OLD | NEW) => {}
-            None => return Err(format!("no sealed key after a cut after step {cut}")),
-            Some(other) => return Err(format!("{other:?} sealed after a cut after step {cut}")),
-        }
-        if !matches!(run.read("host.old").as_deref(), None | Some(OLD)) {
-            return Err(format!("a part set aside after a cut after step {cut}"));
-        }
-    }
-    Ok(())
-}
-
-/// An ESP and an `/etc/ssh` of the test's own, as a sealing finds them once
-/// `systemd-creds` sealed [`NEW`]: the key sealed before, and the one set
-/// aside, where there are.
-struct SealingRun {
-    directory: tempfile::TempDir,
-}
-
-impl SealingRun {
-    fn new(sealed: Option<&str>, aside: Option<&str>) -> Self {
-        let directory = tempfile::Builder::new()
-            .prefix("atomos-ssh-sealing-")
-            .tempdir()
-            .expect("a directory of the test's own");
-        let run = Self { directory };
-        std::fs::create_dir_all(run.esp()).expect("an ESP");
-        std::fs::create_dir_all(run.etc()).expect("an /etc/ssh");
-        std::fs::write(run.esp().join("host.new"), NEW).expect("sealed");
-        std::fs::write(run.etc().join("ssh_host_ed25519_key.pub"), "public").expect("made");
-        for (name, content) in [("host.tpm", sealed), ("host.old", aside)] {
-            if let Some(content) = content {
-                std::fs::write(run.esp().join(name), content).expect("written");
-            }
-        }
-        run
-    }
-
-    fn esp(&self) -> PathBuf {
-        self.directory.path().join("esp")
-    }
-
-    fn etc(&self) -> PathBuf {
-        self.directory.path().join("etc")
-    }
-
-    /// The first `count` of `steps` run, each as the unit runs it, on this
-    /// run's ESP and `/etc/ssh`.
-    fn through(&self, steps: &[Vec<String>], count: usize) {
-        let (esp, etc) = (
-            self.esp().display().to_string(),
-            self.etc().display().to_string(),
-        );
-        for step in &steps[..count] {
-            let words: Vec<String> = step
-                .iter()
-                .map(|word| {
-                    word.replace("/efi/EFI/atomos/ssh", &esp)
-                        .replace("/etc/ssh", &etc)
-                })
-                .collect();
-            let status = atomos_testkit::run::command(&words[0])
-                .args(&words[1..])
-                .status()
-                .expect("the step runs");
-            assert!(status.success(), "{words:?}");
-        }
-    }
-
-    fn read(&self, name: &str) -> Option<String> {
-        std::fs::read_to_string(self.esp().join(name)).ok()
-    }
+    let condition = "ConditionPathExists=!/run/atomos-init/ssh-host-key.tpm";
+    assert!(keygen.contains(&format!("\n{condition}\n")), "{keygen}");
+    let made = "/etc/ssh/ssh_host_ed25519_key.pub";
+    let handed = "/run/atomos-init/ssh-host-key.tpm";
+    // A first start -- or a key PID 1 refused: nothing handed on, a key
+    // made, then sealed.
+    assert!(starts_where(&keygen, &[]));
+    assert!(starts_where(&seal, &[made]));
+    // Handed on, whether it opened or not: nothing made, nothing sealed.
+    assert!(!starts_where(&keygen, &[handed]));
+    assert!(!starts_where(&seal, &[handed]));
+    // A key put in /etc/ssh by anything else is still not sealed.
+    assert!(!starts_where(&seal, &[handed, made]));
+    // The breakers: each condition taken away, as they were until
+    // 2026-12-28 -- a key made where the sealed one did not open, and
+    // sealed over it.
+    assert!(starts_where(
+        &without_the_line(&keygen, condition),
+        &[handed]
+    ));
+    assert!(starts_where(
+        &without_the_line(&seal, condition),
+        &[handed, made]
+    ));
 }
 
 /// What systemd and the keyring open to reach a TPM: given to a machine

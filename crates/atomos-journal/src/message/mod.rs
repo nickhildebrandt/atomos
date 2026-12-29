@@ -53,6 +53,7 @@ pub mod gstreamer;
 pub mod hardware_harness;
 pub mod hotplug;
 pub mod ingress;
+pub mod init;
 pub mod instance_listener;
 pub mod intrusion_detection;
 pub mod journal;
@@ -252,6 +253,11 @@ pub static PROGRAMS: &[Program] = &[
     Program {
         name: "atomos-ingress",
         messages: ingress::MESSAGES,
+        said_on: SaidOn::Machine,
+    },
+    Program {
+        name: "atomos-init",
+        messages: init::MESSAGES,
         said_on: SaidOn::Machine,
     },
     Program {

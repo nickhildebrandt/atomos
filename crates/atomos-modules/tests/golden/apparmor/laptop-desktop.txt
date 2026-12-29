@@ -678,6 +678,7 @@ profile "atomos-ssh-host-key-open" {
   /usr/bin/mv mr,
   /usr/bin/rm mr,
   /usr/bin/systemd-creds mr,
+  /usr/lib/atomos/atomos-init mr,
   # ReadWritePaths=/etc/ssh
   /etc/ssh rwkl,
   /etc/ssh/ rwkl,
@@ -717,11 +718,11 @@ profile "atomos-ssh-host-key-seal" {
   /dev/urandom r,
   network unix stream,
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
-  /bin/sh mr,
-  /usr/bin/mv mr,
-  /usr/bin/rm mr,
-  /usr/bin/sync mr,
   /usr/bin/systemd-creds mr,
+  /usr/lib/atomos/atomos-init mr,
+  # RuntimeDirectory=atomos-ssh-host-key-seal
+  /run/atomos-ssh-host-key-seal/ rwkl,
+  /run/atomos-ssh-host-key-seal/** rwkl,
   # ReadWritePaths=/etc/ssh /efi/EFI/atomos/ssh
   /etc/ssh rwkl,
   /etc/ssh/ rwkl,
