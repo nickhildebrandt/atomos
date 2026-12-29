@@ -2217,6 +2217,7 @@ entered by the block that adds it.
 | M15.133 | - | in force | REQ-IMAGE-325 |
 | M15.144 | amended 2027-01-01 | in force | REQ-BUILD-734, REQ-CI-6135, REQ-CI-6223, REQ-CI-6228, REQ-CI-6273 |
 | M15.145 | - | in force | REQ-CI-6207 |
+| M15.147 | - | in force | REQ-CI-6145 |
 | M15.154 | - | in force | REQ-BUILD-61, REQ-BUILD-260, REQ-BUILD-262, REQ-BUILD-383, REQ-ENGINE-11 |
 | M15.156 | - | in force | REQ-ENGINE-12, REQ-ENGINE-13 |
 | M15.157 | - | in force | REQ-BUILD-787, REQ-BUILD-788 |

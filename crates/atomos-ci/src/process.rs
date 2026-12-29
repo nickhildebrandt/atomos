@@ -263,6 +263,17 @@ impl Program {
         self
     }
 
+    /// The file `path` as its standard input, opened as it starts, as a
+    /// shell's `<` opens one ([`supervision::Program::input_file`]): the
+    /// bench's commands each read the same input as their own file, never
+    /// through a pipe the caller fills meanwhile, whose writes would share
+    /// the machine with what is measured.
+    #[must_use]
+    pub fn input_file(mut self, path: impl AsRef<Path>) -> Self {
+        self.runner = self.runner.input_file(path);
+        self
+    }
+
     /// An argument more.
     #[must_use]
     pub fn arg(mut self, argument: impl AsRef<OsStr>) -> Self {
@@ -1080,8 +1091,11 @@ mod tests {
     // definition -- a wait spends nothing of the processor.
     #[test]
     fn a_program_s_processor_time_is_known_once_it_is_reaped() {
-        let (mut working, _directory) =
-            ready("echo ready; i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done; exit 0");
+        // The work is a child's the program waits for: counted as its own
+        // (wait4(2): every descendant it waited for).
+        let (mut working, _directory) = ready(
+            "echo ready; /bin/sh -c 'i=0; while [ $i -lt 400000 ]; do i=$((i + 1)); done'; exit 0",
+        );
         assert_eq!(working.processor(), None, "not before it is reaped");
         assert_eq!(
             working

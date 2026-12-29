@@ -28,6 +28,8 @@ Commands:
   budget                      A bound of ci/budgets.tsv, measured by the
                               bench's instruments
   campaign                    The router's campaigns of fuzzing and mutation
+  command                     A command of any program, measured as the bench
+                              measures atomos
   compliance                  The Grundschutz++ catalogue the compliance data
                               set maps
   component                   Foreign code atomos builds in, and the releases
@@ -1484,11 +1486,12 @@ judged. --into names a directory not there yet.
                               synthetic project is measured by
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
-      --rounds=COUNT          runs a version of each scenario of minutes, or
-                              runs a scale of the synthetic project, an even
-                              count from 6 to 50, so that each goes first as
-                              often; a scenario takes more, up to 50, where its
-                              wall time's noise asks for them (default: 6)
+      --rounds=COUNT          runs a version of each scenario of minutes, runs
+                              a scale of the synthetic project, or runs of each
+                              command measured and its reference, an even count
+                              from 6 to 50, so that each goes first as often; a
+                              scenario takes more, up to 50, where its wall
+                              time's noise asks for them (default: 6)
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -1548,6 +1551,72 @@ Exit status:
 Examples:
   $ cargo xtask campaign prune
       the survivors' table without the rows of code that is gone
+
+==> cargo xtask command <==
+Usage: cargo xtask command [OPTION]... COMMAND [ARGUMENT]...
+A command of any program, measured as the bench measures atomos
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  measure                     Measure how fast a command does its work against
+                              a reference command
+
+==> cargo xtask command measure <==
+Usage: cargo xtask command measure [OPTION]... COMMAND...
+Measure how fast a command does its work against a reference command
+
+COMMAND, the command measured -- the candidate, the change -- and the reference
+--against names word by word -- the base -- each run once unmeasured and then
+in turn, the one going first changing every round, both reading the same
+--input-file on their standard input; a variable one of them needs is set by
+env(1) as its program. The command measured is judged against the reference by
+its processor time: slower where the whole 99 % interval of its shift lies
+above the least change --least names. The runs, their logs and the record go
+into the directory --into names, which is not there yet or is empty; --name
+names the measurement in the record, command where it is not given.
+
+      --into=DIRECTORY        make what it makes in DIRECTORY (each command's
+                              help says where it is not named)
+      --least=PERCENT         the least change that counts, a whole percentage
+                              from 1 to 99 fixed before measuring: 3 for a
+                              speed's, 1 for a hardening's
+      --against=WORD          the next word of the reference the command is
+                              measured against, its program and then its
+                              arguments, as many as it has, in their order,
+                              never a shell's line
+      --input-file=FILE       the file the command measured and its reference
+                              each read on their standard input, opened afresh
+                              for every run; none where it is not named
+      --rounds=COUNT          runs a version of each scenario of minutes, runs
+                              a scale of the synthetic project, or runs of each
+                              command measured and its reference, an even count
+                              from 6 to 50, so that each goes first as often; a
+                              scenario takes more, up to 50, where its wall
+                              time's noise asks for them (default: 6)
+      --name=NAME             what the run was, the name the history keeps it
+                              under: a step's or a test's; of command measure,
+                              the measurement's name in its record, a word of
+                              letters, digits, '.', '_' and '-'
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Operands:
+  COMMAND                     the command measured, its program and then its
+                              arguments: a word of it that begins with a dash
+                              after --
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+Examples:
+  $ cargo xtask command measure --into /srv/work/zstd --least 3 --input-file /srv/work/corpus.tar --against env --against LD_LIBRARY_PATH=/opt/zstd-before --against zstd env LD_LIBRARY_PATH=/opt/zstd-after zstd
+      zstd built again, measured against the build before it
 
 ==> cargo xtask compliance <==
 Usage: cargo xtask compliance [OPTION]... COMMAND [ARGUMENT]...
@@ -1930,7 +1999,9 @@ an older form is left behind, kept aside, and begun anew.
       --result=RESULT         how the run came out, the word the history keeps:
                               ok, failed, hung...
       --name=NAME             what the run was, the name the history keeps it
-                              under: a step's or a test's
+                              under: a step's or a test's; of command measure,
+                              the measurement's name in its record, a word of
+                              letters, digits, '.', '_' and '-'
   -v, --verbose               say everything every step logs, between the steps
       --json                  answer as one JSON document on standard output
       --help                  display this help and exit
@@ -2610,11 +2681,12 @@ validate-instructions-a-machine.
                               trend
       --into=DIRECTORY        make what it makes in DIRECTORY (each command's
                               help says where it is not named)
-      --rounds=COUNT          runs a version of each scenario of minutes, or
-                              runs a scale of the synthetic project, an even
-                              count from 6 to 50, so that each goes first as
-                              often; a scenario takes more, up to 50, where its
-                              wall time's noise asks for them (default: 6)
+      --rounds=COUNT          runs a version of each scenario of minutes, runs
+                              a scale of the synthetic project, or runs of each
+                              command measured and its reference, an even count
+                              from 6 to 50, so that each goes first as often; a
+                              scenario takes more, up to 50, where its wall
+                              time's noise asks for them (default: 6)
       --warm-rounds=COUNT     runs a version of each scenario of seconds, an
                               even count from 6 to 50 (default: 12)
       --scenario=NAME         this scenario alone; named again, these alone;

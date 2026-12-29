@@ -12,8 +12,9 @@
 //! a program the same way:
 //!
 //! - **a process group of its own** ([`Started`]), so that the program and
-//!   everything it starts end as one; its standard input closed, or given
-//!   and closed after it, so that nothing waits for a person;
+//!   everything it starts end as one; its standard input closed, given
+//!   and closed after it, or a file opened for it, so that nothing waits
+//!   for a person;
 //! - **its output drained as it comes**, both streams -- apart, or merged
 //!   into one pipe as a terminal shows them -- each read as soon as the
 //!   kernel says it holds something, so that a program that says much on
@@ -178,6 +179,9 @@ enum Input {
     Given(Vec<u8>),
     /// A pipe its caller writes ([`Started::take_input`]) and closes.
     Kept,
+    /// This file, opened for it as it starts as a shell's `<` opens one:
+    /// what it reads, and how, is the file's, and no thread writes it.
+    File(PathBuf),
 }
 
 /// What of a program's group is left running where the program ended by
@@ -304,6 +308,16 @@ impl Program {
         self
     }
 
+    /// The file `path` as its standard input, opened as it starts, as a
+    /// shell's `<` opens one: a program that reads its input as its own
+    /// file, never through a pipe its caller fills meanwhile. A file that
+    /// cannot be opened is a start that failed.
+    #[must_use]
+    pub fn input_file(mut self, path: impl AsRef<Path>) -> Self {
+        self.input = Input::File(path.as_ref().to_owned());
+        self
+    }
+
     /// Its standard error the same pipe as its standard output: what it
     /// says on either is its output, in the order it said it, as a terminal
     /// shows it.
@@ -409,7 +423,8 @@ impl Program {
     }
 
     /// Started in a process group of its own, its standard input as
-    /// [`Program::input`] or [`Program::input_kept`] says, its output where
+    /// [`Program::input`], [`Program::input_file`] or [`Program::input_kept`]
+    /// says, its output where
     /// `streams` says, `prepared` laying what else its caller lays on the
     /// command -- a jobserver's descriptors -- before it starts.
     ///

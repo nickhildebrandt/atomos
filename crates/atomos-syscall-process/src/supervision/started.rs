@@ -246,8 +246,9 @@ impl Started {
         streams: Streams,
         watch: fn(Pid) -> Result<Watcher, std::io::Error>,
     ) -> Result<Self, std::io::Error> {
-        command.stdin(match program.input {
+        command.stdin(match &program.input {
             Input::Closed => Stdio::null(),
+            Input::File(path) => Stdio::from(File::open(path)?),
             Input::Given(_) | Input::Kept => Stdio::piped(),
         });
         let mut merged = None;

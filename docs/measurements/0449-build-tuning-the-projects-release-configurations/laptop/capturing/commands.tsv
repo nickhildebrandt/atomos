@@ -1,0 +1,11 @@
+command	position	word
+a	0	env
+a	1	LD_LIBRARY_PATH=/srv/work/benchcommand/a
+a	2	/srv/work/benchcommand/bin/pcre2grep
+a	3	-c
+a	4	key[0-9]=([0-9]+) status=(ok|fail) took=[0-9]{3,}ms
+b	0	env
+b	1	LD_LIBRARY_PATH=/srv/work/benchcommand/b
+b	2	/srv/work/benchcommand/bin/pcre2grep
+b	3	-c
+b	4	key[0-9]=([0-9]+) status=(ok|fail) took=[0-9]{3,}ms

@@ -1,0 +1,11 @@
+command	position	word
+a	0	env
+a	1	LD_LIBRARY_PATH=/srv/work/benchcommand/a
+a	2	/srv/work/benchcommand/bin/pcre2grep
+a	3	-c
+a	4	fail
+b	0	env
+b	1	LD_LIBRARY_PATH=/srv/work/benchcommand/b
+b	2	/srv/work/benchcommand/bin/pcre2grep
+b	3	-c
+b	4	fail

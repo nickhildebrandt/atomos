@@ -468,6 +468,49 @@ fn a_program_is_given_its_input_or_answered_as_it_asks() {
     assert_eq!(said.output, b"name?\nhello atomos\n");
 }
 
+/// Verifies: REQ-CI-359. Technique: example, both ways of running, and
+/// error guessing (a file that is not there). Oracle: a shell's `<`, under
+/// which `wc -c` says the file's bytes. A file named as a program's input
+/// is read as its own, whether its output is piped or goes into a file,
+/// and one that cannot be opened is a start that failed. Inputs: example.
+/// Decided by: the count the program said.
+#[test]
+fn a_program_reads_a_file_named_as_its_input() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let input = directory.path().join("input");
+    std::fs::write(&input, "seven\n".repeat(1000)).expect("written");
+    let counting = sh("wc -c").input_file(&input);
+    let said = counting.output(Bound::Within(LONG), None).expect("ran");
+    assert_eq!(String::from_utf8_lossy(&said.output).trim(), "6000");
+    let log_path = directory.path().join("log");
+    let log = std::fs::File::create(&log_path).expect("made");
+    let mut started = counting.start(Streams::Into(log), |_| {}).expect("started");
+    assert_eq!(
+        started
+            .finished(&mut Deadline::within(LONG), None)
+            .expect("ended"),
+        Exit::Code(0)
+    );
+    assert_eq!(
+        std::fs::read_to_string(&log_path).expect("read").trim(),
+        "6000"
+    );
+    let absent = sh("true").input_file(directory.path().join("absent"));
+    let refused = absent.output(Bound::Within(LONG), None);
+    assert!(
+        matches!(
+            refused,
+            Err(Error::Start { ref source, .. }) if source.kind() == std::io::ErrorKind::NotFound
+        ),
+        "{refused:?}"
+    );
+    let refused = absent.start(Streams::Discarded, |_| {}).err();
+    assert_eq!(
+        refused.map(|error| error.kind()),
+        Some(std::io::ErrorKind::NotFound)
+    );
+}
+
 /// Verifies: REQ-CI-359. Technique: partition. Oracle: specification.
 /// A program's streams go where its caller sends them: both into one file
 /// in the order written, each into its own, or one of them nowhere.
