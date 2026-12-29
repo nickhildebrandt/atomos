@@ -3,20 +3,20 @@
 The requirements of atomos's PDF engine ([decision
 0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md))
 -- its syntax (`atomos-pdf-syntax`, roadmap M22.187), its image codecs
-(`atomos-pdf-image` on `atomos-jpeg2000`, `atomos-jbig2`, `atomos-ccitt`
-and atomos's one JPEG decoder `atomos-jpeg`, roadmap M22.188), its fonts
-(`atomos-pdf-font`, roadmap M22.190), the document budget every crate of the engine draws on
-(`atomos-budget`) and the reference lab it is judged by
-(`atomos-pdf-lab`, roadmap M22.193) -- each once,
-with a stable identifier that is never reused (decision 0259: the test
-strategy's specification, a page per area). A test names the requirement
-it verifies in the first line of its doc comment, as `Verifies:
-REQ-PDF-<n>`. Every parser of a document that comes from outside the
-machine is at least of major integrity; the budget, repair's choice of
-an object and the revisions' offsets are critical, because a wrong
-revision boundary makes a signature's check lie and a budget that lets a
-decode past it aborts the reader (decision 0259, section 6). ISO 32000-2
-is cited by its clauses (ISO 32000-2:2020).
+(`atomos-pdf-image` on `atomos-jpeg2000`, `atomos-jbig2`, `atomos-ccitt` and
+atomos's one JPEG decoder `atomos-jpeg`, roadmap M22.188), its fonts
+(`atomos-pdf-font`, roadmap M22.190), the document budget every crate of the
+engine draws on (`atomos-budget`) and the reference lab it is judged by
+(`atomos-pdf-lab`, roadmap M22.193) -- each once, with a stable identifier
+that is never reused (decision 0259: the test strategy's specification, a
+page per area). Each row is written as [the specification's
+README](README.md) says; this page's ids are `REQ-PDF-<n>`. Every parser of
+a document that comes from outside the machine is at least of major
+integrity; the budget, repair's choice of an object and the revisions'
+offsets are critical, because a wrong revision boundary makes a signature's
+check lie and a budget that lets a decode past it aborts the reader
+(decision 0259, section 6). ISO 32000-2 is cited by its clauses (ISO
+32000-2:2020).
 
 The image codecs are held to upstream hayro's test streams and reference
 pictures (REQ-PDF-19 to REQ-PDF-21), and in the oracle stage to the

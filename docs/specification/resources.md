@@ -6,8 +6,7 @@ text a machine's declarations are kept in (decision 0275 points 1, 2, 4, 5,
 7, 8 and 10; roadmap M3.136; crates `atomos-composition` and, for the
 objects and the words they are spelled in, `atomos-objects`) -- each once, with
 a stable identifier that is never reused (decision 0259, proposed: a page
-per area). A test names the requirement it verifies in the first line of
-its doc comment, as `Verifies: REQ-RESOURCE-<n>`. Two spellings of one
+per area). Two spellings of one
 object let two claimants of it pass unseen, and a reader that takes a
 second text lets two digests stand for one declaration, so the vocabulary's
 integrity level is major. The conflict detection over the claims is
@@ -16,6 +15,9 @@ addresses, the readers of each activation surface, the measured catalogue
 of what programs take, and the judgement of claimants by the claim
 algebra -- where displacing the locked core is refused, a critical
 requirement.
+
+Each row is written as [the specification's README](README.md) says; this
+page's ids are `REQ-RESOURCE-<n>`.
 
 | ID | Requirement | Source | Status | Quality | Level | Verified by |
 | --- | --- | --- | --- | --- | --- | --- |

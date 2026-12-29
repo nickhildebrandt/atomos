@@ -9,6 +9,16 @@
 //! What reads is its one text: written again, it is the input byte for
 //! byte, and reads back as itself.
 //!
+//! Read as the project's, nothing is denied: on a machine with persons a
+//! service's grant that is no sensor alone, on one without a person apps
+//! and services as declared. Read as a person's, it grants or denies apps
+//! and units of the person's, never a transient unit, a session or a
+//! terminal's tab, which nothing names again, and never a service. Each
+//! grant is a subject, a resource, an answer the resource takes and, for a
+//! resource per object, the object; the keys are in order and each once.
+//! The person's table is the permission service's own state, which a
+//! person with the machine's disk may change.
+//!
 //! Checksums: none.
 
 use atomos_permissions::table::{Machine, Origin, Table};

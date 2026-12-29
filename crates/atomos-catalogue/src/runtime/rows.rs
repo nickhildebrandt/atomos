@@ -196,10 +196,8 @@ pub static CLOCK_OFFSET_MAGNITUDE: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::decimal(1, 1),
-        remedy: Action::run(
-            "See whether the machine reaches its time servers and whether they \
-                 authenticate: this names each and how it answers.",
-            "atomos status time",
+        remedy: Action::said(
+            "See whether the machine reaches its time servers and whether they authenticate.",
         ),
     }),
     fault: Some(Bound {
@@ -362,10 +360,8 @@ pub static UNIT_RESTARTS: Threshold = Threshold {
     notice: None,
     warning: Some(Bound {
         at: Exact::whole(3),
-        remedy: Action::run(
-            "The unit fails and is started again in a loop: its messages say why it \
-                 ends, and this shows them.",
-            "atomos logs",
+        remedy: Action::said(
+            "The unit fails and is started again in a loop: its messages say why it ends.",
         ),
     }),
     fault: None,

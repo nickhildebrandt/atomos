@@ -4,13 +4,13 @@ One written standard for every program atomos makes that a person or a
 script runs by its name: the `atomos` tool, the commands that do what an
 app's window does (`archive`, `transcode`, `metadata`, `pdf` and the rest
 of [decision 0409](../decisions/0409-what-a-window-can-do-a-command-can-do.md)),
-the status tools (`lsnetwork`, `resmon`, `atomos status`), and the commands
+the status tools (`lsnetwork`, `resmon`, atomos's `status`), and the commands
 compatible with GNU's and other established tools. Where a program's
 name below is one of atomos's own commands outside `atomos`, the later
 ruled tree holds (D-20261229-2331, [CLI-174](#c4-the-tree-as-ruled)):
 the command is `atomos ...`, by the row of its old name in that part's
-synonyms answered (`transcode` is `atomos media convert`, `lsnetwork` is
-`atomos network`); the names of decision 0409, recorded 2026-12-28,
+synonyms answered (`transcode` is `media convert`, `lsnetwork` is
+`network`); the names of decision 0409, recorded 2026-12-28,
 stand as its functions, not as programs' names. It is modelled on the
 command lines of renowned projects (cargo, git, gh, kubectl, systemctl,
 GNU coreutils) and on the written guidelines behind them: the Command
@@ -77,11 +77,11 @@ Part A and the part of its family, and declares its family in its model:
 | A | Every program | -- |
 | B1 | A command suite: `<program> <verb>` or `<program> <noun> <verb>` | `atomos`; `archive`, `metadata`, `pdf`, `qr`, `calculator`, `scanner`, `drive`, `credentials`, the session's and the Settings' commands |
 | B2 | A utility on files and streams: `<program> [OPTION]... [FILE]...` | `transcode`; the file operands of a suite's commands |
-| B3 | A status tool: says how something is, and changes nothing | `lsnetwork`, `resmon`'s views, `atomos status`; `search`, an answer from the person's index of names (its `--content` a flag, CLI-005) |
+| B3 | A status tool: says how something is, and changes nothing | `lsnetwork`, `resmon`'s views, atomos's `status`; `search`, an answer from the person's index of names (its `--content` a flag, CLI-005) |
 | B4 | A compatible program: an established program is its reference | the Core Commands (GNU's coreutils, findutils, grep, sed, tar and the rest of the domain's list); `trash` and its siblings (trash-cli); `xdg-open` (xdg-utils); `lp`, `lpstat`, `cancel` (POSIX) |
 | C | The `atomos` tool alone | -- |
 
-A command of a suite may be a status tool too (`atomos status` is B1 and
+A command of a suite may be a status tool too (atomos's `status` is B1 and
 B3). An **own program** is one of families B1 to B3: a program whose
 form atomos decides, where a compatible program's form is its
 reference's. Where a family's rule and Part A differ, the family's rule names the
@@ -373,7 +373,7 @@ Everything of Part A, and:
 
 ### B3. Status tools
 
-For `lsnetwork`, `resmon`'s views and `atomos status` (decision 0302;
+For `lsnetwork`, `resmon`'s views and atomos's `status` (decision 0302;
 no `lshardware`, D-20261228-0305-7: the hardware is the resource
 monitor's and its terminal form's). Everything of Part A, and:
 
@@ -418,7 +418,7 @@ verbs are the rows of B1's vocabulary that name `atomos`.
 
 The top-level verbs and the nouns fit together as cargo's do: the project
 is the object every top-level verb works on, so it is not repeated
-(`atomos build`, never `atomos project build`); everything else is a noun
+(`atomos build`, never the noun before it, `project build`); everything else is a noun
 first, so that `atomos vault --help` lists everything a vault offers and no
 verb has to mean something for every noun. Noun before verb is also the
 API's order, `/<collection>/<name>:<verb>`, which makes the commands
@@ -489,7 +489,7 @@ a unit.
 | Id | Level | Scope | Rule | Source | Check |
 | --- | --- | --- | --- | --- | --- |
 | CLI-010 | MUST | C | Every verb is one word of the vocabulary's rows that name `atomos` (B1), with its meaning; a new verb is a row added, argued; a compound (`write-image`) is no verb. | az standard verbs | tree (P) |
-| CLI-011 | MUST | C | A command generated from the API takes its verb from the `operationId` by the vocabulary's API method column and nothing else (`get_person` is `atomos person show`, `update_person` is `atomos person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
+| CLI-011 | MUST | C | A command generated from the API takes its verb from the `operationId` by the vocabulary's API method column and nothing else (`get_person` is `person show`, `update_person` is `person set`). | API-014; M6.19 | construction (C): M6.19 generates the commands from the table |
 | CLI-012 | MUST | C | A verb that does not change state never asks, and writes nothing but the cache and the outputs its own flags name (`test --report`). | clig; API-400 | run (P): 26-clicontract, with the tiers |
 | CLI-015 | MUST | C | Two commands that report one thing report it from the same code and catalogue (`validate` and `scan` show one finding with one identifier). | Rulebook "One thing, one spelling"; decision 0042 | review |
 
@@ -555,7 +555,7 @@ is; `--role`, what it serves; `--site`, where it stands.
 understand and unified, its structure and spelling left to him -- as
 D-20261229-2331, after the study clistructure, together with the rulings
 made since on its parts: the fleet's state by command
-(D-20261229-2312-7), `atomos network` (D-20261229-2312-8), `atomos drive`
+(D-20261229-2312-7), `network` (D-20261229-2312-8), `drive`
 the drive service's (D-20261229-2306-2), one noun `disk` for a machine's
 storage (the rulings of 2026-12-29 23:31 and 23:52), the privacy command
 (D-20261229-2353), an update from a file (D-20261229-2358-4), a version
@@ -593,8 +593,8 @@ other seven are these:
 | --- | --- | --- | --- | --- | --- |
 | CLI-174 | MUST | C | **One name** (R1). Every command of atomos's own is `atomos ...`. An image carries another name only for (a) a program whose interface a standard or the platform's reference tool defines -- GNU's core commands, `tar`, `zip`, `unzip`, `gzip`, POSIX `lp`, `lpstat` and `cancel`, freedesktop's `xdg-open`, OpenSSH's, OpenZFS's `zfs` and `zpool` (D-20261223-0422); (b) an app, as its window or, for a full-screen terminal app, by its name (`resmon`, D-20261223-0415); (c) a name a foreign program calls by name or path: a credential helper, an askpass, a desktop entry's `Exec=`. A tool that is neither a standard nor the platform's reference is not shipped under names of its own (trash-cli's five: GNOME's own is `gio trash`). | GNOME's `gio`, which replaced 17 `gvfs-*` tools (GLib 2.50); Fuchsia's command-line guidelines ("a single point of discovery"); git, cargo, kubectl | review; the names an image lays with 02-commandrole's program table |
 | CLI-175 | MUST | C | **A noun names a thing** (R3): a kind the configuration or the management API names (CLI-090), or a thing an app's window shows -- a file, an archive, a document, an alarm, a forecast; where an app's function has no thing of its own, the app's word (`calculator`). A state (`out-of-service`), an activity (`release`, `export`, `debug`), or a service's or a product's name (`identity`, `plane`) is no noun: it is a verb, a flag, a category of `status`, or its thing's noun. The project is no noun either: it is the top-level verbs' object (CLI-002). No noun is a verb of the table but `lock`, argued below; a new function is a verb or a flag of a noun that exists. | API-103; the study clistructure, R3 | review; that no noun but `lock` is a verb of the table, tree (P) with 25-climove (M3.220) |
-| CLI-176 | MUST | C | **Values are preferences** (R4): every value a person or the machine chooses at run time -- a declared preference at its level, a program's own, and the machine's two selections: its keyboard and its time zone -- is a name of `atomos preference`, shown with its level and its source (atomos's default, the project's, locked by it, the person's own). A noun of the area *This machine* exists only for acts on things (`wifi join`, `bluetooth pair`), and a value that belongs to a thing attached and comes and goes with it -- a display's mode, a sound device's level -- is set on its noun (`display set`, `sound set`); no command is made per page of the Settings. | gsettings; macOS `defaults`; nmcli's `setting.property`; Windows' Policy CSP | review |
-| CLI-177 | MUST | C | **One live view** (R5): how a machine stands -- its health, what is wrong and what is to be done -- is `atomos status [CATEGORY]`, of this computer, of a machine with `-m/--machine <NAME>`, of the project's machines or a site's from the source Grafana reads, without an evaluation of its own (D-20261229-2312-7); what happened on it is `atomos logs` at the same targets. A noun's `list` and `show` read its things -- a register's entries, the configuration, or a thing of this machine as it is now (`network`, `wifi`, `disk`) -- and judge nothing. | D-20261223-0322, -0343, -0423 (the owner); talosctl's `-n`, systemd's `-H` | review |
+| CLI-176 | MUST | C | **Values are preferences** (R4): every value a person or the machine chooses at run time -- a declared preference at its level, a program's own, and the machine's two selections: its keyboard and its time zone -- is a name of `preference`, shown with its level and its source (atomos's default, the project's, locked by it, the person's own). A noun of the area *This machine* exists only for acts on things (`wifi join`, `bluetooth pair`), and a value that belongs to a thing attached and comes and goes with it -- a display's mode, a sound device's level -- is set on its noun (`display set`, `sound set`); no command is made per page of the Settings. | gsettings; macOS `defaults`; nmcli's `setting.property`; Windows' Policy CSP | review |
+| CLI-177 | MUST | C | **One live view** (R5): how a machine stands -- its health, what is wrong and what is to be done -- is `status [CATEGORY]`, of this computer, of a machine with `-m/--machine <NAME>`, of the project's machines or a site's from the source Grafana reads, without an evaluation of its own (D-20261229-2312-7); what happened on it is `logs` at the same targets. A noun's `list` and `show` read its things -- a register's entries, the configuration, or a thing of this machine as it is now (`network`, `wifi`, `disk`) -- and judge nothing. | D-20261223-0322, -0343, -0423 (the owner); talosctl's `-n`, systemd's `-H` | review |
 | CLI-178 | MUST | C | **Areas, listed as usable and as carried** (R6): every command people see belongs to one of the eight areas of the table below; `--help` lists in full the areas usable where it runs, and every other area in one line of its words and what it needs; a command whose program the image does not carry does not exist there, and its word answers with that line, naming where it is carried; `atomos --help --json` writes the whole model -- commands, areas, operands, flags, types, choices, examples -- as one document. The model is the one source of `--help`, completion and the manual's command reference. | gh's and cargo's groups in help; Fuchsia's guidelines; D-20261227-1912-7 (`--help` alone) | review, until 01-commandareas builds the areas into `atomos-arguments`' model |
 | CLI-179 | MUST | C | **A wrong word is answered, never aliased** (R7): an unknown command exits 2 naming the nearest commands, by spelling and by the table of synonyms below, which is held with the vocabulary; no synonym is ever taken (CLI-082). | Furnas et al., CACM 1987: people choose the same word for a thing less than 20 % of the time; fish's answers to familiar commands (D-20261223-0338) | review, until 01-commandareas builds the answer |
 | CLI-180 | MUST | C | **One verb for one act** (R8): an act has one verb across every noun -- the verbs below, each forbidding its synonyms -- and a verb one sense: a noun's verb spelt as a top-level verb does that verb's act on its noun (`lock update`, `self install`, `doc diff`), and an act on a noun that is another takes its own verb (`disk verify`, never `disk test`; `scanner read`, never `scanner scan`). | Kubernetes' `drain` and `out-of-service`; OpenStack Nova's `evacuate`; the mobile device managers' `lock` and `wipe` | review; that each is a word of the verb table, tree (P) by CLI-010 |
@@ -658,7 +658,7 @@ Sixteen: `init`, `format`, `validate`, `diff`, `build`, `test`, `run`,
 **`update` has one sense everywhere:** move this installation of atomos to
 the newest version allowed -- on an administrator's computer the tool
 (D-20261225-0919), on a machine the machine's image, which carries the
-tool. On a machine, `atomos update` given a file -- a signed release, from
+tool. On a machine, `update` given a file -- a signed release, from
 a stick for example -- hands it to the machine's one update writer, which
 checks its signature chain as it checks any version it fetches -- no list
 of names on the machine (D-20261229-2358-5) -- applies it at the next
@@ -667,7 +667,7 @@ administrator's act (D-20261229-2358-4), built by 04-updatefetch2. The
 flag that names the file is named for its artefact's kind (CLI-024,
 CLI-025): `--from`, the reading the brief carried, is no noun; the word
 is `--release <FILE>`, confirmed by the coordinator on 2026-12-30. Given
-no file, on a machine, it names `atomos status update`, as the machine
+no file, on a machine, it names `status update`, as the machine
 fetches by itself. `lock update` moves the pins in the same sense, and
 `status update` is a topic.
 
@@ -740,7 +740,7 @@ lists above hold is marked built, and what it names is said there.
 | `journal` leaves | -- | -- | `ledger verify` | D-20261229-2331 | 03-sealer |
 | `dns` leaves | -- | -- | No command explains (D-20261227-2120-2); `dns why` goes | D-20261227-0747 | 03-treemerges |
 
-No noun `folder`: the drive service's command is `atomos drive`
+No noun `folder`: the drive service's command is `drive`
 (D-20261229-2306-2), and every disk is `disk`. No noun `plane` and no
 noun `project`.
 
@@ -871,8 +871,8 @@ not, argued against its synonyms.
 | a preference's previous value | 04-prefsimage | `preference restore <NAME>` | Puts back the value kept before the person's last change: `restore`'s act (CLI-180); `undo` and `revert` forbidden; `reset` keeps its own, the default |
 | a signed export of the bill of materials | 02-fleettransparency | `doc export` | Writes an image's bill of materials and VEX documents with a signed manifest, every read recorded: `export`'s act; `show` writes nothing |
 | the purge of a removed disk | 05-diskacts | `disk wipe` | Destroys what a removed disk holds beyond recovery: `wipe`'s act on a disk as on a device (CLI-180), `full`'s, braked; `clear` erases nothing, and the 23:52 ruling's "`wipe` stays a device's" parts it from `privacy erase`, while a disk is a device's storage. The 23:52 ruling's "removed, then cleared" is read "removed, then wiped", confirmed by the coordinator on 2026-12-30 |
-| `atomos database rebuild` | 48-platformdatabaserows | `repair` of the database cluster's noun, its instance named | A diverged replica is cloned anew from its own cluster in a signed act: `repair`'s act, as a disk is brought back from its pool; the noun is the configuration's `database_clusters` kind, spelt by CLI-003 by the block that builds it |
-| `atomos config` edits | 02-writtenfiles | the assistant's verbs on the YAML's things (below) | `config` is no thing (CLI-175); the project's files are edited through the things they declare |
+| `database rebuild` | 48-platformdatabaserows | `repair` of the database cluster's noun, its instance named | A diverged replica is cloned anew from its own cluster in a signed act: `repair`'s act, as a disk is brought back from its pool; the noun is the configuration's `database_clusters` kind, spelt by CLI-003 by the block that builds it |
+| `config` edits | 02-writtenfiles | the assistant's verbs on the YAML's things (below) | `config` is no thing (CLI-175); the project's files are edited through the things they declare |
 | `device forfeit` | 01-vaultgivenup | `machine forfeit` | Giving up a machine's lost vault for a new, empty one is no verb of the table (`delete`, `create`, `restore` and `wipe` each say another act), so `forfeit` enters; its noun is the one that holds a machine's vault, beside `machine recover` (the study's ruling on `vault`), not `device`, a machine's standing in the register |
 | `project recover` | 06-storeoffsite | `backup restore` of the project's store | The off-site copy is a backup, and putting it in place is `restore` (CLI-180); `project` is no noun; its object's flag is 06-storeoffsite's, by CLI-020 and CLI-024 |
 | the assistant's edits | 47-assistantcommands (M3.61) | `machine create`, `machine set`, `machine delete`, `site create`, `site set`, `site delete`, `module add`, `module remove`; a network's edits as `machine set` or `site set` of the machine or site that holds it | The YAML's own things with the table's verbs (CLI-011's meanings); `network` stays read only (D-20261229-2312-8). `project set`: the project is no noun, so the project's own fields are written by a sixteenth top-level verb, `set`, as cargo's `add` and `remove` edit its implicit package, the function kept (Q-518); confirmed by the coordinator on 2026-12-30 |
@@ -1010,7 +1010,7 @@ name is "a word atomos does not know", never guessed.
 
 | Id | Level | Scope | Rule | Source | Check |
 | --- | --- | --- | --- | --- | --- |
-| CLI-073 | MUST | C | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them -- `docs/cli.md` is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
+| CLI-073 | MUST | C | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. **Amended 2026-12-24** (M3.46): there is no command reference written by hand beside them: the brain's page of the commands is gone. What a command is, does and takes is said once, in its help in the grammar (`atomos_cli::command_line`) and its examples (`atomos_cli::examples`), from which `--help`, its manual page `atomos-<command>(1)` (`atomos __manual`), its page of the manual's command reference (`atomos-manual-build`) and `surface.txt` (CLI-095) are made; a concept or a walk through a task is said once, in the manual's explanation and guide pages. **Amended 2026-12-28** (M14.64; the owner, D-20261227-1912-7): atomos has no manual pages, and `atomos __manual` is gone; `--help` is the help at a terminal, and it, the shell completion, the manual's command reference and `surface.txt` are what is made from the grammar. | decision 0071; D-20261223-0311; D-20261227-1912-7 | run (P): the manual's own tests -- every command people see has a page, every option and operand on it (`atomos-manual-build`'s `commands::missing`) |
 | CLI-074 | MUST | C | British English, ASCII, the glossary's words, in help as in code. Confirmed 2026-12-27 by [decision 0413](../decisions/0413-the-person-s-language-region-and-keyboard-the-machine-s-time-zone-an-english-command-line.md) point 6 (the owner, D-20261227-1936-3): every command speaks English whatever the session's language, its help and its messages untranslated; the means for every program in a terminal: a command-line session sets `LC_MESSAGES=C.UTF-8` and clears `LANGUAGE`, nothing else, its dates, numbers and sorting the person's (built by 04-commandlinelocale). | §1; §5d | review; the contract stage's language check; run (P): 04-commandlinelocale's claims on a running machine (an SSH login, `run0`'s session and the Console's shell: English messages, the person's formats) |
 
 ### C.9 Renames
@@ -1207,7 +1207,7 @@ Each word a person reads of how something came out, its mark and what it means. 
 
 ### Another scale: how a machine stands
 
-The verdicts of `atomos status` ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a machine's live state, never a check asked: no word above is one of them.
+The verdicts of a machine's status ([decision 0302](../decisions/0302-what-a-machine-says-of-itself.md)) judge a machine's live state, never a check asked: no word above is one of them.
 
 | Verdict | What it means |
 | --- | --- |

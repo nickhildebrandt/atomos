@@ -3,7 +3,8 @@
 //! Verifies: REQ-CLI-284, REQ-CLI-286, REQ-CLI-287, REQ-CLI-288. Technique:
 //! property. Oracle: invariant.
 //!
-//! A terminal's input as `atomos-terminal-input` reads it: any bytes, from
+//! A terminal's input as `atomos-terminal-input` reads it (roadmap
+//! M3.364): any bytes, from
 //! the first, read whole by one decoder and in pieces by another, never a
 //! panic -- both give the same events, so that where a read cut the stream
 //! decides nothing; a paste is at most the bound it was read under and one
@@ -18,6 +19,10 @@
 //! (`crates/atomos-terminal-input/tests/golden/recorded/`), every row's
 //! reads one after another behind a header that asks the round's queries,
 //! and the query round's replies, a paste and a lone Escape.
+//!
+//! The input comes from the terminal and every program between it and
+//! atomos: an ssh hop, a multiplexer, a serial line, a program `cat` lets
+//! write to the terminal that answers.
 //!
 //! Checksums: none.
 
