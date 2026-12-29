@@ -675,7 +675,17 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
         "SC-8: usable again after {:?}",
         gone.elapsed()
     );
-    // The cancel said as done, and nothing amiss.
+    // The cancel said as done, and nothing amiss: said on the stopping
+    // thread once the device answered the cancel, which the device's
+    // deleted job can be seen before.
+    assert!(
+        served.says(
+            &format!("the scanner {id} was told to stop its job"),
+            Timeout::Answer
+        ),
+        "{}",
+        served.said()
+    );
     assert_eq!(
         served.said(),
         format!("<6>atomos-scand: the scanner {id} was told to stop its job\n")
