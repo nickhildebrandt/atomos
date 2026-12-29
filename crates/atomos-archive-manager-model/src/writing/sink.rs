@@ -197,6 +197,9 @@ pub(crate) fn zip_cause(error: zip::Error, kind: io::ErrorKind) -> io::Error {
             "the data of an entry of the ZIP archive is not the {size} bytes it was said to be"
         ),
         zip::Error::Unwritable { why, .. } => format!("an entry of the ZIP archive {why}"),
+        zip::Error::Long { what, limit, .. } => format!(
+            "an entry of the ZIP archive has a {what} longer than the {limit} bytes a reader takes"
+        ),
         unnamed @ (zip::Error::Read(_) | zip::Error::Short(_) | zip::Error::Write(_)) => {
             return io::Error::new(kind, unnamed);
         }
@@ -219,6 +222,9 @@ fn tar_cause(error: tar::Error) -> io::Error {
         tar::Error::Unholdable { what, .. } => {
             format!("a member of the tar archive has a {what} ustar cannot hold")
         }
+        tar::Error::Long { what, limit, .. } => format!(
+            "a member of the tar archive has a {what} longer than the {limit} bytes a reader takes"
+        ),
         tar::Error::Unwritable { .. } => {
             "a member of the tar archive is of a kind a writer does not write".to_owned()
         }
