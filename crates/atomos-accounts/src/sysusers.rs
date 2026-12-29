@@ -361,6 +361,26 @@ pub enum Unresolved {
 struct Resolved {
     user: User,
     gid: u32,
+    /// The declaration that makes it, by its place among them.
+    by: usize,
+}
+
+/// A group, resolved: its name, its gid, and the declaration that makes
+/// it, by its place among them.
+type Group = (String, u32, usize);
+
+/// One account or group the declarations make ([`Accounts::users`],
+/// [`Accounts::groups`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Made<'a> {
+    /// Its name.
+    pub name: &'a str,
+    /// Its uid or gid.
+    pub id: u32,
+    /// The declaration that makes it, by its place among those resolved:
+    /// a `g` line, or the `u` line of the user whose own group it is --
+    /// the first, where a second is the same again.
+    pub by: usize,
 }
 
 /// Declarations resolved into one set of accounts: every user with its
@@ -368,7 +388,7 @@ struct Resolved {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Accounts {
     /// The groups, in the order `systemd-sysusers` makes them.
-    groups: Vec<(String, u32)>,
+    groups: Vec<Group>,
     /// The users, in their declarations' order.
     users: Vec<Resolved>,
     /// Each group's members, by the group's name.
@@ -412,34 +432,34 @@ impl Accounts {
     /// or two groups are given, a group or a member no declaration makes.
     pub fn resolve(declarations: &[Declaration]) -> Result<Self, Unresolved> {
         let mut seen: Vec<&Declaration> = Vec::new();
-        let mut groups: Vec<(String, u32)> = Vec::new();
-        let mut users: Vec<&User> = Vec::new();
+        let mut groups: Vec<Group> = Vec::new();
+        let mut users: Vec<(&User, usize)> = Vec::new();
         let mut memberships: Vec<(&str, &str)> = Vec::new();
-        for declaration in declarations {
+        for (by, declaration) in declarations.iter().enumerate() {
             if seen.contains(&declaration) {
                 continue;
             }
             seen.push(declaration);
             match declaration {
                 Declaration::Group { name, gid } => {
-                    if groups.iter().any(|(other, _)| other == name) {
+                    if groups.iter().any(|(other, _, _)| other == name) {
                         return Err(Unresolved::Twice(name.clone()));
                     }
                     claim(&groups, name, *gid)?;
-                    groups.push((name.clone(), *gid));
+                    groups.push((name.clone(), *gid, by));
                 }
                 Declaration::User(user) => {
-                    if users.iter().any(|other| other.name == user.name) {
+                    if users.iter().any(|(other, _)| other.name == user.name) {
                         return Err(Unresolved::Twice(user.name.clone()));
                     }
-                    users.push(user);
+                    users.push((user, by));
                 }
                 Declaration::Member { user, group } => memberships.push((user, group)),
             }
         }
         let declared_groups = groups.clone();
         let mut resolved: Vec<Resolved> = Vec::new();
-        for user in users {
+        for (user, by) in users {
             if let Some(other) = resolved.iter().find(|other| other.user.uid == user.uid) {
                 return Err(Unresolved::Shared(
                     other.user.name.clone(),
@@ -447,33 +467,34 @@ impl Accounts {
                     user.uid,
                 ));
             }
-            let named = |name: &str| groups.iter().find(|(group, _)| group == name);
+            let named = |name: &str| groups.iter().find(|(group, _, _)| group == name);
             let gid = match &user.group {
                 Primary::Own => {
-                    if let Some((_, gid)) = named(&user.name) {
+                    if let Some((_, gid, _)) = named(&user.name) {
                         *gid
                     } else {
                         claim(&groups, &user.name, user.uid)?;
-                        groups.push((user.name.clone(), user.uid));
+                        groups.push((user.name.clone(), user.uid, by));
                         user.uid
                     }
                 }
                 Primary::Id(gid) => groups
                     .iter()
-                    .find(|(_, id)| id == gid)
-                    .map(|(_, id)| *id)
+                    .find(|(_, id, _)| id == gid)
+                    .map(|(_, id, _)| *id)
                     .ok_or_else(|| Unresolved::NoGroup(user.name.clone(), gid.to_string()))?,
                 // As systemd-sysusers, which looks a group's name up among
                 // the `g` lines alone: another user's own group is none.
                 Primary::Named(group) => declared_groups
                     .iter()
-                    .find(|(name, _)| name == group)
-                    .map(|(_, gid)| *gid)
+                    .find(|(name, _, _)| name == group)
+                    .map(|(_, gid, _)| *gid)
                     .ok_or_else(|| Unresolved::NoGroup(user.name.clone(), group.clone()))?,
             };
             resolved.push(Resolved {
                 user: user.clone(),
                 gid,
+                by,
             });
         }
         let mut members: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
@@ -481,7 +502,7 @@ impl Accounts {
             if !resolved.iter().any(|other| other.user.name == user) {
                 return Err(Unresolved::NoUser(user.to_owned(), group.to_owned()));
             }
-            if !groups.iter().any(|(name, _)| name == group) {
+            if !groups.iter().any(|(name, _, _)| name == group) {
                 return Err(Unresolved::NoGroup(user.to_owned(), group.to_owned()));
             }
             members
@@ -514,8 +535,29 @@ impl Accounts {
     pub fn gid(&self, name: &str) -> Option<u32> {
         self.groups
             .iter()
-            .find(|(group, _)| group == name)
-            .map(|(_, gid)| *gid)
+            .find(|(group, _, _)| group == name)
+            .map(|(_, gid, _)| *gid)
+    }
+
+    /// Every user, in its declarations' order: its name, its uid, and the
+    /// declaration that makes it.
+    pub fn users(&self) -> impl Iterator<Item = Made<'_>> {
+        self.users.iter().map(|resolved| Made {
+            name: &resolved.user.name,
+            id: resolved.user.uid,
+            by: resolved.by,
+        })
+    }
+
+    /// Every group, in the order `systemd-sysusers` makes them: its name,
+    /// its gid, and the declaration that makes it -- a user's own group
+    /// the user's.
+    pub fn groups(&self) -> impl Iterator<Item = Made<'_>> {
+        self.groups.iter().map(|(name, id, by)| Made {
+            name,
+            id: *id,
+            by: *by,
+        })
     }
 
     /// The four databases, as `systemd-sysusers --root` writes them into a
@@ -530,7 +572,7 @@ impl Accounts {
             shadow: String::new(),
             gshadow: String::new(),
         };
-        for (name, gid) in &self.groups {
+        for (name, gid, _) in &self.groups {
             let members = self.members.get(name).map_or_else(String::new, |members| {
                 members
                     .iter()
@@ -541,7 +583,7 @@ impl Accounts {
             let _ = writeln!(databases.group, "{name}:x:{gid}:{members}");
             let _ = writeln!(databases.gshadow, "{name}:!*::{members}");
         }
-        for Resolved { user, gid } in &self.users {
+        for Resolved { user, gid, .. } in &self.users {
             let shell =
                 user.shell
                     .as_deref()
@@ -574,9 +616,9 @@ impl Accounts {
 }
 
 /// Whether `gid` is free for the group `name` among `groups`.
-fn claim(groups: &[(String, u32)], name: &str, gid: u32) -> Result<(), Unresolved> {
-    match groups.iter().find(|(_, id)| *id == gid) {
-        Some((other, _)) => Err(Unresolved::Shared(other.clone(), name.to_owned(), gid)),
+fn claim(groups: &[Group], name: &str, gid: u32) -> Result<(), Unresolved> {
+    match groups.iter().find(|(_, id, _)| *id == gid) {
+        Some((other, _, _)) => Err(Unresolved::Shared(other.clone(), name.to_owned(), gid)),
         None => Ok(()),
     }
 }
@@ -825,6 +867,43 @@ mod tests {
         assert_eq!(
             Unresolved::Shared("a".to_owned(), "b".to_owned(), 1).to_string(),
             "a and b are given one id, 1"
+        );
+    }
+
+    /// Requirement: each account and group resolved names the declaration
+    /// that makes it, so that what a base fixes is said by its one
+    /// resolution, not worked out a second time (the review of
+    /// recipeaccounts, finding 2). Technique: a worked example over each
+    /// way a name is made -- a `g` line, a `u` line, a user's own group
+    /// where no `g` line names it, a `g` line that does, a declaration
+    /// given again the same. Oracle: sysusers.d(5), the lines' places.
+    #[test]
+    fn each_name_resolved_names_the_declaration_that_makes_it() {
+        let accounts = accounts(
+            "u ada 1000\n\
+             g wheel 10\n\
+             u bob 1001\n\
+             g ada 1000\n\
+             g wheel 10\n\
+             u carl 1002:wheel\n",
+        )
+        .expect("one set");
+        let made = |made: super::Made<'_>| (made.name.to_owned(), made.id, made.by);
+        assert_eq!(
+            accounts.users().map(made).collect::<Vec<_>>(),
+            [
+                ("ada".to_owned(), 1000, 0),
+                ("bob".to_owned(), 1001, 2),
+                ("carl".to_owned(), 1002, 5),
+            ]
+        );
+        assert_eq!(
+            accounts.groups().map(made).collect::<Vec<_>>(),
+            [
+                ("wheel".to_owned(), 10, 1),
+                ("ada".to_owned(), 1000, 3),
+                ("bob".to_owned(), 1001, 2),
+            ]
         );
     }
 

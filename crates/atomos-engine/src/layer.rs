@@ -29,13 +29,18 @@
 //! units ([`Rootfs::placed_units`]) is held beside the tree too, and comes
 //! back the same way, by a mark on each path the unit builder placed. After
 //! them, for the same reason, the directories laying a package's archive
-//! made below a link that names nothing ([`Implied`]), which the build says.
+//! made below a link that names nothing ([`Implied`]), which the build says;
+//! and how the image's base was laid, where the step laid it ([`Laid`]):
+//! the build's record of it, which the accounts the base fixes are read
+//! from.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{Read, Write};
 
+use atomos_modulekit::base::{Fixed, Laid, RecipeBase};
 use atomos_modulekit::packages::{Built, Implied};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_objects::{RecipeName, RecipeVersion};
 
 /// What the bytes start with, so that something else is refused rather than
 /// decoded into an image: the format's name, and no number of a form, as
@@ -65,6 +70,13 @@ const BY_A_MODULE: u8 = 0x80;
 /// it is read. Read only from what the cache keeps: what the sandbox hands
 /// back notes nothing ([`read_from`]).
 const BY_THE_UNIT_BUILDER: u8 = 0x40;
+
+/// How a layer says the step laid the image's base: not at all, from
+/// Debian's packages, or from the line's recipes, which their names and
+/// what they fix follow.
+const NO_BASE: u8 = 0;
+const DEBIAN_BASE: u8 = 1;
+const RECIPE_BASE: u8 = 2;
 
 /// Why a layer could not be read back.
 ///
@@ -105,6 +117,16 @@ pub enum Error {
         name: String,
         /// What is wrong with the note.
         why: &'static str,
+    },
+
+    /// A layer noting a base laid from the line's recipes by a recipe no
+    /// line could hold.
+    #[error("a layer that notes a base laid from {text:?}, which is no recipe's {what}")]
+    Unbased {
+        /// The text, as the layer spells it.
+        text: String,
+        /// What it was read as: a recipe's name or its version.
+        what: &'static str,
     },
 
     /// A layer that read back whole and could not be put back: the image has
@@ -166,6 +188,11 @@ pub fn encoded_len(image: &Rootfs, changed: &BTreeSet<String>) -> usize {
                     .sum::<usize>()
             })
             .sum::<usize>()
+        + {
+            let mut base = Vec::new();
+            encoded_base(&mut base, image.base());
+            base.len()
+        }
         + changed
             .iter()
             .map(|path| {
@@ -284,6 +311,7 @@ fn encoded(
             field(out, text.as_bytes());
         }
     }
+    encoded_base(out, image.base());
 
     for path in changed {
         field(out, path.as_bytes());
@@ -331,6 +359,33 @@ fn encoded(
     }
 }
 
+/// How the step laid the image's base, where it did: a kind, and for a
+/// base laid from the line's recipes, each recipe with its version and
+/// every account and group it fixes, in the record's order.
+fn encoded_base(out: &mut impl Out, base: Option<&Laid>) {
+    let base = match base {
+        None => return out.put(&[NO_BASE]),
+        Some(Laid::Debian) => return out.put(&[DEBIAN_BASE]),
+        Some(Laid::Recipes(base)) => base,
+    };
+    out.put(&[RECIPE_BASE]);
+    out.put(&(base.recipes.len() as u64).to_le_bytes());
+    for (name, version) in &base.recipes {
+        field(out, name.text().as_bytes());
+        field(out, version.text().as_bytes());
+    }
+    for fixed in [&base.accounts, &base.groups] {
+        out.put(&(fixed.len() as u64).to_le_bytes());
+        for (name, fixed) in fixed {
+            field(out, name.as_bytes());
+            out.put(&fixed.id.to_le_bytes());
+            field(out, fixed.recipe.text().as_bytes());
+            field(out, fixed.version.text().as_bytes());
+            field(out, fixed.file.as_bytes());
+        }
+    }
+}
+
 /// Put a layer back into an image.
 ///
 /// The whole layer is read before the image is touched, so that a layer that
@@ -347,8 +402,9 @@ fn encoded(
 /// layer, which leaves it untouched.
 ///
 /// Answers which of the paths the step's module wrote itself. The packages
-/// atomos built that the step noted, and the directories it made below a
-/// link that names nothing, are noted in the image again.
+/// atomos built that the step noted, the directories it made below a link
+/// that names nothing, and how it laid the image's base, are noted in the
+/// image again.
 pub fn apply(image: &mut Rootfs, bytes: &[u8]) -> Result<BTreeSet<String>, Error> {
     apply_from(image, bytes, bytes.len() as u64)
 }
@@ -371,6 +427,7 @@ pub fn apply_from(
     let Said {
         built,
         implied,
+        base,
         gone,
         kept,
         by_module,
@@ -381,6 +438,9 @@ pub fn apply_from(
     }
     for implied in implied {
         image.note_implied(implied);
+    }
+    if let Some(base) = base {
+        image.note_base(base);
     }
     for path in gone.iter().rev() {
         // What the unit builder placed and the step took back is the
@@ -446,9 +506,9 @@ pub(crate) type Record = (Vec<String>, Vec<(String, Entry)>);
 /// What a layer says was taken away and what it left, read from `from` as it
 /// arrives, without putting it anywhere: for what the sandbox hands back, which
 /// the image [undergoes](atomos_modulekit::rootfs::Rootfs::undergo) rather than has
-/// restored. Notes of built packages and of directories made below a link
-/// are not among it: a program in the sandbox notes none, and nothing it
-/// hands back is taken for one.
+/// restored. Notes of built packages, of directories made below a link and
+/// of how the base was laid are not among it: a program in the sandbox
+/// notes none, and nothing it hands back is taken for one.
 ///
 /// # Errors
 ///
@@ -464,6 +524,8 @@ struct Said {
     built: Vec<Built>,
     /// The directories it made below a link that names nothing.
     implied: Vec<Implied>,
+    /// How it laid the image's base, where it did.
+    base: Option<Laid>,
     /// The paths a step removed.
     gone: Vec<String>,
     /// The entries it left, with their paths.
@@ -495,6 +557,7 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
             directory: reader.string("a made directory's path")?,
         });
     }
+    let base = based(&mut reader)?;
     let (mut gone, mut kept, mut by_module) = (Vec::new(), Vec::new(), BTreeSet::new());
     let mut placed = BTreeSet::new();
 
@@ -567,11 +630,62 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
     Ok(Said {
         built,
         implied,
+        base,
         gone,
         kept,
         by_module,
         placed,
     })
+}
+
+/// How the step laid the image's base, as a layer notes it
+/// ([`encoded_base`]): a kind no layer writes is no layer's, and a recipe's
+/// name or version is held to the line's grammar.
+fn based(reader: &mut Reader<impl Read>) -> Result<Option<Laid>, Error> {
+    match reader.byte("how the base was laid")? {
+        NO_BASE => return Ok(None),
+        DEBIAN_BASE => return Ok(Some(Laid::Debian)),
+        RECIPE_BASE => {}
+        _ => return Err(Error::Foreign),
+    }
+    let mut base = RecipeBase::default();
+    for _ in 0..reader.count("the recipes the base was laid from")? {
+        let (name, version) = recipe(reader)?;
+        base.recipes.insert(name, version);
+    }
+    for fixed in [&mut base.accounts, &mut base.groups] {
+        for _ in 0..reader.count("the names the base fixes")? {
+            let name = reader.string("a fixed name")?;
+            let id = reader.number("a fixed name's id")?;
+            let (recipe, version) = recipe(reader)?;
+            let file = reader.string("a fixed name's file")?;
+            fixed.insert(
+                name,
+                Fixed {
+                    id,
+                    recipe,
+                    version,
+                    file,
+                },
+            );
+        }
+    }
+    Ok(Some(Laid::Recipes(base)))
+}
+
+/// A recipe a base was laid from, as a layer notes it: its name and its
+/// version, each in the line's grammar.
+fn recipe(reader: &mut Reader<impl Read>) -> Result<(RecipeName, RecipeVersion), Error> {
+    let unbased = |what| {
+        move |invalid: atomos_objects::Invalid| Error::Unbased {
+            text: invalid.text,
+            what,
+        }
+    };
+    let name = RecipeName::read(&reader.string("a recipe's name")?).map_err(unbased("name"))?;
+    let version =
+        RecipeVersion::read(&reader.string("a recipe's version")?).map_err(unbased("version"))?;
+    Ok((name, version))
 }
 
 /// One package atomos built, as a layer notes it: five fields, none empty,

@@ -8,6 +8,7 @@
 
 #![forbid(unsafe_code)]
 
+pub mod base;
 pub mod build;
 pub mod declare;
 pub mod download;

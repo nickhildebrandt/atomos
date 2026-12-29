@@ -636,6 +636,84 @@ pub fn debian_name(text: &str) -> bool {
         })
 }
 
+/// A recipe's name ([`recipe_name`]): what a base laid from the line's
+/// recipes names each recipe it was laid from by.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RecipeName(String);
+
+text_of!(RecipeName);
+
+impl RecipeName {
+    /// The recipe `text` names.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`] for a text outside the grammar of atomos's names.
+    pub fn read(text: &str) -> Result<Self, Invalid> {
+        if !recipe_name(text) {
+            return Err(refusal(text, "recipe name")(
+                "it is not lower-case letters, digits and single hyphens, beginning with a \
+                 letter and ending in none of -, at most 64 characters",
+            ));
+        }
+        Ok(Self(text.to_owned()))
+    }
+}
+
+/// Whether a text is a recipe's name: lower-case letters, digits and
+/// single hyphens, beginning with a letter and not ending in a hyphen, at
+/// most 64 characters -- the grammar of atomos's names
+/// (`docs/schema/rules.md`, N2). The one test of it: the recipe format's
+/// and the composition's alike.
+#[must_use]
+pub fn recipe_name(text: &str) -> bool {
+    text.len() <= 64
+        && text.starts_with(|first: char| first.is_ascii_lowercase())
+        && !text.ends_with('-')
+        && !text.contains("--")
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
+}
+
+/// A recipe's version ([`recipe_version`]): the upstream release a base
+/// laid from the line's recipes holds of each.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct RecipeVersion(String);
+
+text_of!(RecipeVersion);
+
+impl RecipeVersion {
+    /// The version `text` is.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`] for a text outside the grammar of a recipe's version.
+    pub fn read(text: &str) -> Result<Self, Invalid> {
+        if !recipe_version(text) {
+            return Err(refusal(text, "recipe version")(
+                "it is not ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
+                 digit, at most 128 characters",
+            ));
+        }
+        Ok(Self(text.to_owned()))
+    }
+}
+
+/// Whether a text is upstream's version of a release as a recipe reads
+/// it: ASCII letters, digits and `.`, `_`, `+`, `~`, `-`, beginning with a
+/// letter or a digit, 1 to 128 bytes -- the grammar a release index writes
+/// a version in. The one test of it: the recipe format's and the
+/// composition's alike.
+#[must_use]
+pub fn recipe_version(text: &str) -> bool {
+    (1..=128).contains(&text.len())
+        && text.starts_with(|first: char| first.is_ascii_alphanumeric())
+        && text
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+~-".contains(&byte))
+}
+
 /// A network device's name: one to 15 bytes (`IFNAMSIZ` less its zero) of
 /// letters, digits and `_.+@-`, never `.` or `..` -- of what the kernel
 /// takes (`dev_valid_name`), the characters device names are made of, so
@@ -749,7 +827,8 @@ impl HttpsUrl {
 mod tests {
     use super::{
         BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
-        ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,
+        ParameterName, ProjectPath, RecipeName, RecipeVersion, SectionName, SysctlKey, UnitName,
+        UnitType, Variable, Word,
     };
 
     /// Every control character a text could carry: C0, DEL and C1, and
@@ -1185,6 +1264,58 @@ mod tests {
         }
         for text in ["", "x", "Libc", "-x", ".x", "a_b"] {
             assert!(PackageName::read(text).is_err(), "{text:?}");
+        }
+    }
+
+    /// Requirement: a recipe's name and version are read by one test each,
+    /// the recipe format's and the composition's alike, so that the
+    /// composition spells every recipe the line can hold (the coordinator's
+    /// ruling of 2026-12-29 on the review of recipeaccounts, 1 (a)).
+    /// Technique: boundary value analysis (one character, 64 and 65; 128
+    /// and 129) and partition over the characters and where they stand.
+    /// Oracle: specification (`docs/schema/rules.md`, N2; the release
+    /// index's word).
+    #[test]
+    fn a_recipe_s_name_and_version_are_in_the_line_s_grammar() {
+        let longest = format!("a{}", "b".repeat(63));
+        for text in ["a", "systemd", "libx11-6", longest.as_str()] {
+            assert_eq!(
+                RecipeName::read(text).map(|name| name.to_string()),
+                Ok(text.to_owned())
+            );
+        }
+        let over = format!("{longest}c");
+        for text in [
+            "",
+            "1a",
+            "-a",
+            "a-",
+            "a--b",
+            "A",
+            "a_b",
+            "a.b",
+            over.as_str(),
+        ] {
+            assert_eq!(
+                RecipeName::read(text).map_err(|error| error.what),
+                Err("recipe name"),
+                "{text:?}"
+            );
+        }
+        let longest = "1".repeat(128);
+        for text in ["1", "v263", "1_2", "2.41+dfsg~rc1-3", longest.as_str()] {
+            assert_eq!(
+                RecipeVersion::read(text).map(|version| version.text().to_owned()),
+                Ok(text.to_owned())
+            );
+        }
+        let over = "1".repeat(129);
+        for text in ["", ".1", "_1", "1:2", "1@2", "1 2", "1/2", over.as_str()] {
+            assert_eq!(
+                RecipeVersion::read(text).map_err(|error| error.what),
+                Err("recipe version"),
+                "{text:?}"
+            );
         }
     }
 

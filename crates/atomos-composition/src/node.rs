@@ -6,15 +6,16 @@
 //!
 //! A node's text says its kind first and its identity after it, each
 //! field in the spelling its own ecosystem uses -- Debian's
-//! `name_version_architecture`, Cargo's `name@version`, a key as its
-//! namespace's word and its value:
+//! `name_version_architecture`, Cargo's `name@version`, a recipe's
+//! `name@version` in the line's grammar, a key as its namespace's word and
+//! its value:
 //!
 //! | Node | Text |
 //! |---|---|
 //! | artefact | `artefact:system`, `artefact:container:<name>` |
 //! | root of intent | `intent:base`, `intent:module:<instance>`, `intent:firmware:<category>` |
 //! | Debian package | `component:debian:libssl3t64_3.5.1-1_amd64` |
-//! | atomos's own package | `component:local:atomos-keyring_0.1.0_amd64` |
+//! | atomos's own package | `component:local:systemd@263` |
 //! | a module's resource | `component:resource:file:path:/etc/hosts` |
 //! | build product | `component:product:<step>` |
 //! | crate | `component:crate:serde@1.0.228` |
@@ -29,7 +30,7 @@ use std::fmt;
 
 use atomos_objects::{
     Aggregate, DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName,
-    TreePath, UnitName, debian_name,
+    RecipeName, RecipeVersion, TreePath, UnitName, debian_name,
 };
 
 /// A node of the composition.
@@ -99,8 +100,9 @@ pub enum Intent {
 pub enum Component {
     /// A package of Debian's archive.
     Debian(Package),
-    /// A package atomos builds: its own programs and a recipe's output.
-    Local(Package),
+    /// A package atomos builds: its own programs and a recipe's output, by
+    /// what it is built from ([`Recipe`]).
+    Local(Recipe),
     /// What a module declared, identified by the object it claims: the
     /// "module output" of decision 0264, as decision 0275 point 5 (c)
     /// makes it a resource.
@@ -121,6 +123,20 @@ pub struct Package {
     pub version: String,
     /// Its architecture: `amd64`, or `all`.
     pub architecture: String,
+}
+
+/// What atomos builds a package from: a recipe of the line, by its name and
+/// its version, each read by the one test the recipe format reads it by
+/// ([`atomos_objects::recipe_name`], [`atomos_objects::recipe_version`]),
+/// so that every recipe the line holds is spelled, and none of either
+/// holds a `@`, a `:` or anything a record's line is cut at. One
+/// architecture, the line's, which the text leaves unsaid.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Recipe {
+    /// Its name.
+    pub name: RecipeName,
+    /// Its version.
+    pub version: RecipeVersion,
 }
 
 /// A crate's identity, as Cargo's lock names it.
@@ -496,10 +512,10 @@ impl fmt::Display for Node {
                     "component:debian:{}_{}_{}",
                     package.name, package.version, package.architecture
                 ),
-                Component::Local(package) => write!(
+                Component::Local(recipe) => write!(
                     formatter,
-                    "component:local:{}_{}_{}",
-                    package.name, package.version, package.architecture
+                    "component:local:{}@{}",
+                    recipe.name, recipe.version
                 ),
                 Component::Resource(resource) => write!(
                     formatter,
@@ -629,6 +645,18 @@ impl<'t> Reader<'t> {
         })
     }
 
+    /// `name@version`, in the line's grammar: as neither holds a `@`, the
+    /// first is the one.
+    fn recipe(&self, text: &str) -> Result<Recipe, NoNode> {
+        let Some((name, version)) = text.split_once('@') else {
+            return Err(self.refused("a recipe is not name@version"));
+        };
+        Ok(Recipe {
+            name: self.valid(RecipeName::read(name))?,
+            version: self.valid(RecipeVersion::read(version))?,
+        })
+    }
+
     /// `name@version`, in Cargo's characters.
     fn crate_identity(&self, text: &str) -> Result<Crate, NoNode> {
         let Some((name, version)) = text.split_once('@') else {
@@ -693,7 +721,7 @@ impl<'t> Reader<'t> {
         let (kind, identity) = self.split(rest, "no such component")?;
         Ok(match kind {
             "debian" => Component::Debian(self.package(identity)?),
-            "local" => Component::Local(self.package(identity)?),
+            "local" => Component::Local(self.recipe(identity)?),
             "resource" => {
                 let (word, object) = self.split(identity, "a resource names no object")?;
                 let kind = ResourceKind::EVERY
@@ -817,14 +845,19 @@ impl atomos_graph::Canonical for Node {
 #[cfg(test)]
 mod tests {
     use atomos_objects::{
-        DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName, Role,
-        TreePath, UnitName,
+        DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName,
+        RecipeName, RecipeVersion, Role, TreePath, UnitName, recipe_name, recipe_version,
     };
+    use proptest::prelude::{any, prop, prop_assert, prop_assert_eq, proptest};
 
     use super::{
         Artefact, Component, Crate, Family, Feature, File, Intent, Interface, NoNode, Node,
-        Package, ResourceIdentity, ResourceKind, Slot, Tree,
+        Package, Recipe, ResourceIdentity, ResourceKind, Slot, Tree,
     };
+
+    /// What the composition's text form is cut at: a node's fields' `:`, a
+    /// recipe's `@`, and the record's tab, line feed and escape.
+    const SEPARATORS: [char; 5] = [':', '@', '\t', '\n', '\\'];
 
     fn path(text: &str) -> TreePath {
         TreePath::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
@@ -892,12 +925,11 @@ mod tests {
                 "component:debian:libssl3t64_3.5.1-1_amd64",
             ),
             (
-                Node::Component(Component::Local(package(
-                    "atomos-keyring",
-                    "1:0.1.0+g1a2b~1",
-                    "amd64",
-                ))),
-                "component:local:atomos-keyring_1:0.1.0+g1a2b~1_amd64",
+                Node::Component(Component::Local(Recipe {
+                    name: valid(RecipeName::read("libx11-6")),
+                    version: valid(RecipeVersion::read("2.41+dfsg_1~rc1-3")),
+                })),
+                "component:local:libx11-6@2.41+dfsg_1~rc1-3",
             ),
             (
                 Node::Component(Component::Resource(ResourceIdentity {
@@ -1239,6 +1271,26 @@ mod tests {
                 "component:debian:libc6_2.41_AMD64",
                 "an architecture is not in Debian's characters",
             ),
+            ("component:local:systemd", "a recipe is not name@version"),
+            (
+                "component:local:systemd_263_amd64",
+                "a recipe is not name@version",
+            ),
+            (
+                "component:local:Systemd@263",
+                "it is not lower-case letters, digits and single hyphens, beginning with a \
+                 letter and ending in none of -, at most 64 characters",
+            ),
+            (
+                "component:local:systemd@263@1",
+                "it is not ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
+                 digit, at most 128 characters",
+            ),
+            (
+                "component:local:systemd@1:263",
+                "it is not ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
+                 digit, at most 128 characters",
+            ),
             ("component:resource:file", "a resource names no object"),
             (
                 "component:resource:script:path:/x",
@@ -1347,5 +1399,68 @@ mod tests {
             Node::read("thing:x").map_err(|error| error.to_string()),
             Err("\"thing:x\" is no node of the composition: no such kind of node".to_owned())
         );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: the composition spells a recipe in the line's own
+        /// grammar, and that wider spelling opens no ambiguity -- no name
+        /// or version the grammar takes holds a separator of the
+        /// composition's text form (the coordinator's ruling of
+        /// 2026-12-29 on the review of recipeaccounts, 1 (a)). Technique:
+        /// property-based, over short texts of the grammar's characters
+        /// and the separators, which the grammar often takes. Oracle: the
+        /// separators themselves.
+        #[test]
+        fn no_name_or_version_the_line_takes_holds_a_separator(
+            text in "[a-zA-Z0-9._+~:@\t\n\\\\-]{1,6}",
+        ) {
+            if recipe_name(&text) || recipe_version(&text) {
+                prop_assert!(!text.contains(SEPARATORS), "{text:?}");
+            }
+        }
+
+        /// The same, from the other side: a name or a version the grammar
+        /// takes, with a separator put anywhere in it, is none. Technique:
+        /// property-based, over every separator at every place. Oracle:
+        /// the grammar's refusal.
+        #[test]
+        fn a_separator_anywhere_makes_no_name_or_version(
+            name in "[a-z]([a-z0-9]|-[a-z0-9]){0,30}",
+            version in "[a-zA-Z0-9][a-zA-Z0-9._+~-]{0,60}",
+            separator in prop::sample::select(SEPARATORS.to_vec()),
+            at in any::<prop::sample::Index>(),
+        ) {
+            prop_assert!(recipe_name(&name) && recipe_version(&version));
+            for text in [name, version] {
+                let mut cut = text.clone();
+                cut.insert(at.index(text.len() + 1), separator);
+                prop_assert!(!recipe_name(&cut) && !recipe_version(&cut), "{cut:?}");
+            }
+        }
+
+        /// A recipe of any name and version the line takes is one node,
+        /// whose text holds its one `@` between the two and reads back as
+        /// itself. Technique: property-based, over the grammar. Oracle:
+        /// the text cut at its separators, and the node's own reader.
+        #[test]
+        fn every_recipe_the_line_takes_reads_back_as_itself(
+            name in "[a-z]([a-z0-9]|-[a-z0-9]){0,30}",
+            version in "[a-zA-Z0-9][a-zA-Z0-9._+~-]{0,60}",
+        ) {
+            let node = Node::Component(Component::Local(Recipe {
+                name: valid(RecipeName::read(&name)),
+                version: valid(RecipeVersion::read(&version)),
+            }));
+            let text = node.to_string();
+            let identity = format!("{name}@{version}");
+            prop_assert_eq!(
+                text.split(':').collect::<Vec<_>>(),
+                ["component", "local", identity.as_str()]
+            );
+            prop_assert_eq!(text.matches('@').count(), 1);
+            prop_assert_eq!(Node::read(&text), Ok(node));
+        }
     }
 }
