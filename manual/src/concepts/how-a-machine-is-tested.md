@@ -562,6 +562,14 @@ before it left units that outlived their stop -- adds a **Not judged** row,
 and the summary lists each with why. It is never a pass: the test fails
 with it as with a claim that failed.
 
+After the prober's round, each claim that asks more of both machines is a
+step of its own, last on the route: the connection table counted around
+each flood the SYN proxy answers, and, where a network names its leases
+under the instance's domain, each name the prober's client keeps asked of
+the machine again once it reloaded its resolver. A claim that fails there
+is told under that step as it fails, though the prober's round told it
+held, and counted once.
+
 With `--report`, the whole of the run is written for a continuous
 integration service or an agent to read, whether the test passed or not:
 see [the test record and its reports](the-test-record.md). With
