@@ -40,6 +40,13 @@ impl NtpInstant {
         };
         NtpDuration::from_system_duration(duration)
     }
+
+    /// How long from this moment until `later`: nought where it is not
+    /// later.
+    #[must_use]
+    pub fn until(self, later: Self) -> Duration {
+        later.instant.saturating_duration_since(self.instant)
+    }
 }
 
 impl Add<Duration> for NtpInstant {
@@ -569,6 +576,16 @@ pub(crate) mod tests {
         let later = earlier + Duration::from_secs(3);
         assert_eq!(later.abs_diff(earlier), earlier.abs_diff(later));
         assert!((later.abs_diff(earlier).to_seconds() - 3.0).abs() < 1e-9);
+    }
+
+    /// Verifies: REQ-TIME-256. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_time_until_a_moment_is_nought_once_it_is_not_later() {
+        let earlier = NtpInstant::now();
+        let later = earlier + Duration::from_secs(3);
+        assert_eq!(earlier.until(later), Duration::from_secs(3));
+        assert_eq!(later.until(later), Duration::ZERO);
+        assert_eq!(later.until(earlier), Duration::ZERO);
     }
 
     /// Verifies: REQ-TIME-223. Technique: boundary. Oracle: specification.

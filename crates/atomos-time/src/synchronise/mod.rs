@@ -66,7 +66,7 @@ use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettim
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
-use crate::configuration::{Configuration, operator};
+use crate::configuration::{Configuration, NO_BURST, bursts, operator};
 use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
@@ -238,6 +238,15 @@ struct Server {
     begun: Option<Instant>,
     /// What went wrong last, for the status record.
     reason: Option<String>,
+    /// Whether its next source is granted an initial burst: its first of
+    /// the boot alone, where its operator allows one
+    /// ([`crate::configuration::bursts`]) and the clock is not set. A
+    /// source started again -- after a server that did not answer, or keys
+    /// agreed again once the clock is set -- never bursts, nor does any of
+    /// a process started again in the boot after one did ([`clock::BURST`]):
+    /// what a burst is for, the first step, is done or not the burst's to
+    /// do.
+    burst: bool,
 }
 
 /// The hypervisor's clock.
@@ -382,6 +391,9 @@ impl Synchroniser {
         context: &Context,
         frequency: f64,
     ) -> Self {
+        // A burst is a boot's once: none where an earlier process of this
+        // boot granted one, its marker there ([`clock::BURST`]).
+        let spent = context.status.with_file_name(clock::BURST).exists();
         let mut counted: HashMap<String, Operator> = HashMap::new();
         let started = Instant::now();
         let servers = configuration
@@ -396,6 +408,7 @@ impl Synchroniser {
                 Server {
                     name: server.name.clone(),
                     nearby: server.nearby,
+                    burst: !spent && bursts(zone.as_deref(), NO_BURST),
                     operator: zone,
                     counted,
                     standing: Standing::Waiting(started),
@@ -672,15 +685,25 @@ impl Synchroniser {
             }
         };
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
+        let initial_burst = self.servers[index].burst && !self.set;
+        self.servers[index].burst = false;
+        if initial_burst {
+            self.marker(clock::BURST, true, journal);
+        }
         let server = &mut self.servers[index];
         said_of_server(
             journal,
             (Priority::Info, &NTS_KEYS_AGREED),
             &server.name,
             format_args!(
-                "keys agreed with {}, {} cookie(s); asking the time at {address}",
+                "keys agreed with {}, {} cookie(s); asking the time at {address}{}",
                 server.name,
-                agreed.cookies.len()
+                agreed.cookies.len(),
+                if initial_burst {
+                    ", in a burst of up to three requests until it answers"
+                } else {
+                    ""
+                }
             ),
         );
         match agreed.validity {
@@ -717,7 +740,10 @@ impl Synchroniser {
         let (source, actions) = self.system.create_ntp_source(
             id,
             (server.counted, agreed.validity),
-            SourceConfiguration::default(),
+            SourceConfiguration {
+                initial_burst,
+                ..SourceConfiguration::default()
+            },
             (local, address),
             session,
         );

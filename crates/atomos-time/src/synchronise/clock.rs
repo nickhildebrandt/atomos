@@ -49,6 +49,14 @@ pub(super) const VOUCH_ASKED_EVERY: Duration =
 /// step, which the steerer refuses all the same.
 pub(super) const SET: &str = "set";
 
+/// The marker the synchronising process leaves beside its status record as
+/// it grants its first initial burst ([`atomos_ntp::source::BURST_INTERVAL`]),
+/// in `/run`, which the boot ends and a restart of the service keeps
+/// (`RuntimeDirectoryPreserve=yes`): a burst is a boot's once, so a process
+/// started again in the same boot -- however often, before the clock is set
+/// or after -- finds it and grants none (REQ-TIME-256).
+pub(super) const BURST: &str = "burst";
+
 impl Synchroniser {
     /// The clock set since the machine booted: from now on the controller
     /// slews alone, and every server whose keys were agreed while the clock

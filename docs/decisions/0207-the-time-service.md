@@ -74,6 +74,9 @@ the certificates judged before the clock is set alike. Kept by the steerer,
 the one process of the service given the TPM; never on a pool, as the clock
 never waits for one ([decision 0094](0094-one-state-model.md)). Written in
 *The floor the machine vouches for*. ·
+**Amended 2026-12-29** (the coordinator's ruling on block timeburst): a
+hypervisor's clock registered after the first look is read at the next
+start, a gap written in *Consequences*. ·
 **Amended 2026-12-30** (roadmap M5.179, the block clockfloor's third fix
 round; the coordinator's ruling of 2026-12-30 after foldtrainmends35's
 security review, which rated the hour held on the synchronising process's
@@ -1298,6 +1301,15 @@ ahead -- keeps what *What is left* says.
   every test. Both land in one line: a router serves time to its networks,
   and the test world needs an NTS server of its own before chrony can
   leave it.
+- **A hypervisor's clock registered late is read at the next start**
+  (the coordinator's ruling of 2026-12-29 on block timeburst): the first
+  look at the kernel's PTP clocks is final, so `ptp_kvm` loaded by hand
+  after the synchroniser started is not read until the service starts
+  again -- the machine kept by its servers alone meanwhile, as one whose
+  clock is withheld. What is tested on a machine is the late name, not
+  the late driver: udev's name withheld and given back while the service
+  runs (`clocked::hypervisor`). Watching `/sys/class/ptp` for a clock
+  registered later would close the gap; it was not chosen.
 - Measurement 0141 measures the alternatives the owner's standard asks
   for (time to the first synchronisation, traffic, processor and memory,
   a day's offset against the hypervisor's clock, kernel against user-space
