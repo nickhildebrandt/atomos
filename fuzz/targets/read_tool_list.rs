@@ -2,8 +2,9 @@
 
 //! The list of the host's tools, `ci/tools.tsv`, as the CI's driver reads
 //! it before every run and `cargo xtask setup` before it installs anything
-//! (decision 0200): a row a line, each of five fields -- its kind, its
-//! name, its version or `-`, the stages that need it, why. Whoever changes
+//! (decision 0200): a row a line, each of six fields -- its kind, its
+//! name, its version or `-`, the stages that need it, the file that uses
+//! it, why. Whoever changes
 //! the checkout writes it. Whatever it is, it is refused by its line, or
 //! every row says how it is installed and which stages need it, and the
 //! page written from it is written.

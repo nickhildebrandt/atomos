@@ -13,6 +13,7 @@
 # the cryptography check needs.
 # kind: data
 # columns:	crate	kind	why
+# subjects:	crate: crate
 atomos-openssl	policy	OpenSSL 3.5 through rust-openssl adopted, the one implementation of atomos's cryptography (Q-204, decisions 0040 and 0261): atomos-cryptography alone depends on it
 zeroize	memory	memory wiped when a secret goes: what atomos-secret's SecretBox is built on (decision 0156)
 zeroize_derive	memory	zeroize's derive, by which tss-esapi wipes its own buffers of a TPM's sensitive areas

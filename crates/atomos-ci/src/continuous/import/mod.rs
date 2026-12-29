@@ -41,7 +41,8 @@
 //!   task. A row no part tested stays -- it may sit in a part not yet run
 //!   again -- until every part has run since the revision it was found at.
 //!   A survivor whose file the checkout no longer has, or whose file no
-//!   longer names the function it was made in ([`mutants::function`]), is
+//!   longer names the function it was made in
+//!   ([`atomos_conformance::lists::subjects::mutated`]), is
 //!   of code that is gone, and no row: a run at an older revision found
 //!   it. A run of the changed code alone is no part: what it tested, its
 //!   part's next run tests again.
@@ -63,12 +64,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_conformance::lists::subjects::{mutated, names};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use jiff::Timestamp;
 use jiff::civil::Date;
 
 use super::campaigns::{Campaign, Ended};
-use super::mutants::{self, Mutant};
+use super::mutants::Mutant;
 use super::results::{self, Input, Outcome, Run, SanitizerRun, Snapshot};
 use super::runs::Tried;
 use super::tables::crashes::{self, Crash, SAYS};
@@ -1016,6 +1018,21 @@ fn survivors(snapshot: &Snapshot, repository: &Repository, plan: &mut Plan) {
     plan.survivors = rows;
 }
 
+/// The survivors' table with its rows of code that is gone struck, by the
+/// import's own rule run without the router's results
+/// (`cargo xtask continuous strike`): what the import's `survivors` does of a row no
+/// part tested, where no part ran -- a row whose file the checkout no longer
+/// has, or whose file no longer names the function it was made in, goes,
+/// said once a file; every other row stays as it was. What the commit that
+/// takes code away runs, so that the lists' rule C-LISTS-3 finds no row of
+/// it (CONTRIBUTING §10).
+#[must_use]
+pub fn strike(repository: &Repository) -> (Vec<Survivor>, Vec<String>) {
+    let mut plan = Plan::default();
+    survivors(&Snapshot::default(), repository, &mut plan);
+    (plan.survivors, plan.said)
+}
+
 /// Why the code a survivor names is no longer the checkout's -- its file
 /// gone, or the function it was made in no longer named in it -- or none
 /// where it still is.
@@ -1023,24 +1040,12 @@ fn gone(repository: &Repository, path: &str, mutation: &str) -> Option<&'static 
     let Some(Some(text)) = repository.sources.get(path) else {
         return Some("the checkout no longer has the file");
     };
-    match mutants::function(mutation) {
+    match mutated(mutation) {
         Some(name) if !names(text, name) => {
             Some("the file no longer names the function it was made in")
         }
         Some(_) | None => None,
     }
-}
-
-/// Whether `text` holds `word` as a word of Rust: no letter, digit or `_`
-/// on either side of it.
-fn names(text: &str, word: &str) -> bool {
-    let part =
-        |byte: Option<&u8>| byte.is_some_and(|byte| byte.is_ascii_alphanumeric() || *byte == b'_');
-    text.match_indices(word).any(|(start, _)| {
-        let bytes = text.as_bytes();
-        !part(start.checked_sub(1).and_then(|before| bytes.get(before)))
-            && !part(bytes.get(start + word.len()))
-    })
 }
 
 /// The most characters of a survivor's path or mutation a row keeps.
@@ -1576,18 +1581,6 @@ impl Repository {
 ///
 /// A file that could not be written.
 pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
-    let written = |file: &Path, bytes: &[u8]| {
-        replace(
-            file,
-            Attributes::masked(0o666),
-            Existing::Replaced,
-            |mut written| written.write_all(bytes),
-        )
-        .map_err(|source| Error::File {
-            path: file.to_owned(),
-            source,
-        })
-    };
     for (path, bytes) in &plan.added {
         let file = root.join(path);
         let parent = file.parent().unwrap_or(root);
@@ -1606,10 +1599,53 @@ pub fn apply(root: &Path, plan: &Plan) -> Result<(), Error> {
             sanitizer_finds::write(&plan.sanitizer_finds),
         ),
     ] {
-        let text = text.map_err(|source| Error::Unwritable { path, source })?;
-        written(&root.join(path), text.as_bytes())?;
+        write_table(root, path, text)?;
     }
     Ok(())
+}
+
+/// The table at `path` of the checkout at `root` written as `text`, which
+/// its writer made.
+///
+/// # Errors
+///
+/// A row no line may hold, or the file could not be written.
+fn write_table(
+    root: &Path,
+    path: &'static str,
+    text: Result<String, atomos_tsv::Unwritable>,
+) -> Result<(), Error> {
+    let text = text.map_err(|source| Error::Unwritable { path, source })?;
+    written(&root.join(path), text.as_bytes())
+}
+
+/// `file` written as `bytes`, whole by the one replacement (CONTRIBUTING.md
+/// §5d rule 52): a run cut short leaves the file as it was.
+///
+/// # Errors
+///
+/// The file could not be written.
+fn written(file: &Path, bytes: &[u8]) -> Result<(), Error> {
+    replace(
+        file,
+        Attributes::masked(0o666),
+        Existing::Replaced,
+        |mut written| written.write_all(bytes),
+    )
+    .map_err(|source| Error::File {
+        path: file.to_owned(),
+        source,
+    })
+}
+
+/// The survivors' table of the checkout at `root` written as `rows` make
+/// it.
+///
+/// # Errors
+///
+/// A row no line may hold, or the file could not be written.
+pub fn write_survivors(root: &Path, rows: &[Survivor]) -> Result<(), Error> {
+    write_table(root, survivors::PATH, survivors::write(rows))
 }
 
 /// The day `now` is, UTC.

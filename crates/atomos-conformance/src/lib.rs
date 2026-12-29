@@ -127,7 +127,6 @@ pub mod surfaces;
 pub mod syntax;
 pub mod target_gates;
 pub mod technology_register;
-mod temporary_code;
 mod test_code;
 mod testing;
 mod transient;
@@ -639,7 +638,7 @@ pub const RULES: &[Rule] = &[
     budgets::ROWS,
     surfaces::RULE,
     lengths::RULE,
-    temporary_code::RULE,
+    lists::subjects::RULE,
     binaries::RULE,
     macros::RULE,
     generated_code::RULE,
@@ -1187,7 +1186,7 @@ mod tests {
         "C-BUDGETS-1",
         "C-SURFACE-1",
         "C-LENGTH-1",
-        "C-TEMPORARY-1",
+        "C-LISTS-3",
         "C-BINARIES-1",
         "C-MACROS-1",
         "C-GENERATED-2",

@@ -506,7 +506,7 @@ mod tests {
 
     /// A row of the list.
     fn row(name: &str, until: &str) -> String {
-        format!("test\t{name}\tD-20261224-0210\tuntil: {until}\trow: M0.1\tgranted: Q-1\twhy\n")
+        format!("test\t{name}\tD-20261224-0210\tuntil: {until}\trow: M0.1\twhy\n")
     }
 
     /// The day `text` writes.
@@ -536,7 +536,7 @@ mod tests {
         staged(
             root,
             "docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md",
-            "| D-20261224-0210 | the owner's rule |\n",
+            "| D-20261224-0210 | the owner's rule: what M0.1 removes |\n",
         );
         staged(
             root,
@@ -734,14 +734,15 @@ mod tests {
         staged(
             root,
             "docs/decisions/0279-the-rules-and-checks-of-the-test-strategy.md",
-            "| D-20261224-0210 | the owner's rule |\n| D-20261224-0300 | the change's own |\n",
+            "| D-20261224-0210 | the owner's rule: what M0.1 removes |\n\
+             | D-20261224-0300 | the change's own: what M0.1 removes |\n",
         );
         staged(
             root,
             LIST,
             &format!(
                 "{HEADER}test\ta/lib/a/tests::old_case\tD-20261224-0300\tuntil: 2027-01-07\t\
-                 row: M0.1\tgranted: Q-1\twhy\n"
+                 row: M0.1\twhy\n"
             ),
         );
         let (lines, outcome) = said(root, Some("HEAD"), today);

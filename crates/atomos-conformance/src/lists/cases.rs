@@ -117,20 +117,27 @@ const QUARANTINE_LATER: (&str, &str) = (
      a\tuntil: 2026-12-30\trow: M0.8\tgranted: Q-643\twhy\n",
 );
 
-/// The owner's questions, one granting a row of the list of the tests of
-/// what is on its way out.
-const OBSOLETE_GRANTED: (&str, &str) = (
+/// The owner's questions as the base holds them: one settled, the
+/// decision that takes away what a row of the list of the tests of what
+/// is on its way out leaves out, and one still open.
+const OBSOLETE_DECIDED: (&str, &str) = (
     "docs/QUESTIONS.md",
-    "| ID | Answer |\n|---|---|\n| Q-1 | granted for `ci/a.tsv` |\n\
-     | Q-7 | granted: the old path's test x of `ci/obsolete.tsv` |\n",
+    "| ID | Answer |\n|---|---|\n| Q-1 | the old path goes |\n\
+     | Q-8 | **Open -- does the old path go?** |\n",
 );
 
-/// The list of the tests of what is on its way out, one row by its own
-/// grant.
+/// The list of the tests of what is on its way out, one row under the
+/// owner's settled decision, which stands for his grant (Q-657).
 const OBSOLETE: (&str, &str) = (
     "ci/obsolete.tsv",
     "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
-     test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n",
+     test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\twhy\n",
+);
+
+/// The list of the tests of what is on its way out, as it starts: empty.
+const OBSOLETE_EMPTY: (&str, &str) = (
+    "ci/obsolete.tsv",
+    "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
 );
 
 /// A record in force that decides `x`.
@@ -1257,17 +1264,30 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a second row of the obsolete list under the grant its first row cites",
-        says: "test a/lib/a/y Q-1 is a breach the list before had not",
-        base: &[OBSOLETE, OBSOLETE_GRANTED],
+        name: "a row of the obsolete list whose last day moves later under its decision",
+        says: "moves the last day of test a/lib/a/x Q-1 from 2027-01-03 to 2027-01-05",
+        base: &[OBSOLETE, OBSOLETE_DECIDED],
         tree: &[
             (
                 "ci/obsolete.tsv",
                 "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
-                 test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n\
-                 test\ta/lib/a/y\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n",
+                 test\ta/lib/a/x\tQ-1\tuntil: 2027-01-05\trow: M0.8\twhy\n",
             ),
-            OBSOLETE_GRANTED,
+            OBSOLETE_DECIDED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of the obsolete list under no decision of the owner's",
+        says: "test a/lib/a/y soon is a breach the list before had not, under no decision",
+        base: &[OBSOLETE_EMPTY, OBSOLETE_DECIDED],
+        tree: &[
+            (
+                "ci/obsolete.tsv",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+                 test\ta/lib/a/y\tsoon\tuntil: 2027-01-03\trow: M0.8\twhy\n",
+            ),
+            OBSOLETE_DECIDED,
         ],
         today: TODAY,
     },
@@ -1279,23 +1299,43 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a row of the obsolete list under a grant still open on the base",
-        says: "test a/lib/a/y Q-1 is a breach the list before had not",
-        base: &[
+        name: "a list's subject dropped from its header",
+        says: "declares no longer the subject `path: path`, which the list before declares",
+        base: &[(
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n# subjects:\tpath: path\na.rs\twhy\n",
+        )],
+        tree: &[(
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\twhy\na.rs\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a list's subject changed to another kind",
+        says: "declares no longer the subject `path: path`, which the list before declares",
+        base: &[(
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n# subjects:\tpath: path\na.rs\twhy\n",
+        )],
+        tree: &[(
+            "ci/a.tsv",
+            "# kind: data\n# columns:\tpath\twhy\n# subjects:\tpath: crate\na.rs\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of the obsolete list under a decision still open on the base",
+        says: "test a/lib/a/y Q-8 is a breach the list before had not, under no decision",
+        base: &[OBSOLETE_EMPTY, OBSOLETE_DECIDED],
+        tree: &[
             (
                 "ci/obsolete.tsv",
-                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+                 test\ta/lib/a/y\tQ-8\tuntil: 2027-01-03\trow: M0.8\twhy\n",
             ),
-            (
-                "docs/QUESTIONS.md",
-                "| ID | Answer |\n|---|---|\n| Q-8 | **Open -- a grant for `ci/obsolete.tsv`** |\n",
-            ),
+            OBSOLETE_DECIDED,
         ],
-        tree: &[(
-            "ci/obsolete.tsv",
-            "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
-             test\ta/lib/a/y\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-8\twhy\n",
-        )],
         today: TODAY,
     },
     Pair {
@@ -1766,16 +1806,19 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "the obsolete list grown by a row of the owner's own grant",
+        name: "the obsolete list grown by rows under the owner's decisions, no grant cited",
         says: "",
-        base: &[
+        base: &[OBSOLETE, OBSOLETE_DECIDED],
+        tree: &[
             (
                 "ci/obsolete.tsv",
-                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+                 test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\twhy\n\
+                 test\ta/lib/a/y\tQ-1\tuntil: 2027-01-03\trow: M0.8\twhy\n\
+                 program\tb/test/old\tD-20261224-0210\tuntil: 2027-01-03\trow: M0.8\twhy\n",
             ),
-            OBSOLETE_GRANTED,
+            OBSOLETE_DECIDED,
         ],
-        tree: &[OBSOLETE, OBSOLETE_GRANTED],
         today: TODAY,
     },
     Pair {
