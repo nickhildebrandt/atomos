@@ -843,6 +843,14 @@ mod tests {
         );
     }
 
+    /// The greeter service's one answer: the tracefile `recorded`.
+    fn greeter(recorded: &str) -> [Answer; 1] {
+        [Answer {
+            service: "greeter".to_owned(),
+            answered: Ok(Answered::Recorded(recorded.to_owned())),
+        }]
+    }
+
     #[test]
     fn the_record_and_the_reports_take_each_machine_s_services_in_and_a_class_s_device_is_said() {
         // Technique: a run's recording asked for the coverage record, LCOV
@@ -873,14 +881,9 @@ mod tests {
                 directory.path(),
             )
         };
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let measured = measured("  - from: greeter/server.js\n    to: /srv/greeter/server.js\n");
-        let answers = [Answer {
-            service: "greeter".to_owned(),
-            answered: Ok(Answered::Recorded(
-                "SF:/srv/greeter/server.js\nDA:1,1\nDA:2,0\nend_of_record\n".to_owned(),
-            )),
-        }];
+        let answers = greeter("SF:/srv/greeter/server.js\nDA:1,1\nDA:2,0\nend_of_record\n");
         let web = Recorder::new(Some(&recording), subject("web"), "");
         recorded(
             (Some(&measured), &answers, &[]),
@@ -890,12 +893,7 @@ mod tests {
         )
         .expect("taken in");
         let device = Recorder::new(Some(&recording), subject("sensor"), "");
-        let later = [Answer {
-            service: "greeter".to_owned(),
-            answered: Ok(Answered::Recorded(
-                "SF:/srv/greeter/server.js\nDA:2,3\nend_of_record\n".to_owned(),
-            )),
-        }];
+        let later = greeter("SF:/srv/greeter/server.js\nDA:2,3\nend_of_record\n");
         recorded(
             (Some(&measured), &later, &[]),
             ("sensor.atomos.yaml", None),
@@ -943,6 +941,23 @@ mod tests {
             &output,
         )
         .expect("said");
+        let device = unnamed("sensor.atomos.yaml", None, true).expect("a device");
+        assert_eq!(
+            kept.status(),
+            format!("note: {device}\n"),
+            "said where recorded"
+        );
+        let answered = kept.answered();
+        let counted = ["web", "sensor"].map(|machine| {
+            answered
+                .matches(&format!("The code of {machine}.atomos.yaml"))
+                .count()
+        });
+        assert_eq!(
+            counted,
+            [2, 1],
+            "each run's summary, recorded or not: {answered}"
+        );
     }
 
     #[test]
@@ -996,7 +1011,7 @@ mod tests {
         let measured = measured("  - from: greeter/server.js\n    to: /srv/greeter/server.js\n");
         assert_eq!(services(None), Vec::<String>::new());
         assert_eq!(services(Some(&measured)), ["greeter"]);
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Test web.atomos.yaml");
         assert_eq!(step(&route, None), None);
         let mut times = 0;
@@ -1062,23 +1077,34 @@ mod tests {
             directory.path(),
         );
         let recorder = Recorder::new(Some(&recording), subject, "");
+        let (output, kept) = atomos_output::Output::kept(false);
         recorded(
             (None, &[], &[]),
             ("web.atomos.yaml", Some("web")),
             &recorder,
-            &atomos_output::Output::new(false),
+            &output,
         )
         .expect("nothing");
         assert!(!file.exists(), "nothing taken in, nothing written");
+        assert_eq!(kept.status(), "", "{}", kept.status());
+        assert_eq!(kept.answered(), "", "{}", kept.answered());
         // A machine that runs no service of its own is said so, and its
         // record holds none.
+        let (output, kept) = atomos_output::Output::kept(false);
         recorded(
             (Some(&Measured::default()), &[], &[]),
             ("web.atomos.yaml", Some("web")),
             &recorder,
-            &atomos_output::Output::new(false),
+            &output,
         )
         .expect("said");
+        assert_eq!(
+            kept.status(),
+            "note: web.atomos.yaml runs no service of its own, as its configuration declares \
+             none: a coverage run measures nothing of it\n",
+            "{}",
+            kept.status()
+        );
         let record = atomos_config::coverage::record::read(&std::fs::read(&file).expect("written"))
             .expect("a record");
         assert_eq!(record.services, Vec::new());

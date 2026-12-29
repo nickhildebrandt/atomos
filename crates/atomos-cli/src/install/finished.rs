@@ -371,7 +371,7 @@ pub(crate) mod tests {
         let signed = super::signed_by(
             (&held.0, &held.1),
             &at.join("keys/secure-boot-db.crt"),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("no certificate to hold it to");
         assert_eq!(signed.uki, uki);
@@ -385,7 +385,7 @@ pub(crate) mod tests {
             super::signed_by(
                 (&held, &super::Held::opened(&loader).expect("opened")),
                 &at.join("keys/secure-boot-db.crt"),
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .expect_err("changed")
         );
@@ -403,7 +403,7 @@ pub(crate) mod tests {
         std::fs::write(&uki, b"MZ, another UKI").expect("written over");
         let said = format!(
             "{:#}",
-            verified(&laptop(at), &uki, None, &Output::new(false)).expect_err("another")
+            verified(&laptop(at), &uki, None, &Output::kept(false).0).expect_err("another")
         );
         assert!(said.contains("laptop.efi is not the file"), "{said}");
     }
@@ -412,7 +412,7 @@ pub(crate) mod tests {
     fn what_is_no_uki_is_never_held_to_the_db_key() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let keys = at.join("keys");
         std::fs::create_dir_all(&keys).expect("made");
         a_db_key(&keys);
@@ -444,7 +444,7 @@ pub(crate) mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         let place = laptop(at);
-        let output = Output::new(false);
+        let (output, kept) = Output::kept(false);
         let keys = at.join("keys");
         std::fs::create_dir_all(&keys).expect("made");
         // Without a db certificate: held to its record, and its signature
@@ -454,11 +454,24 @@ pub(crate) mod tests {
             verified(&place, &uki, Some(&keys), &output).expect("as recorded"),
             uki
         );
+        assert!(
+            kept.status().contains(&format!(
+                "note: {} is not there: the signatures of the UKI and the boot loader are not \
+                 checked -- name the project's keys with --keys, where the build signed them\n",
+                keys.join("secure-boot-db.crt").display()
+            )),
+            "{}",
+            kept.status()
+        );
         // The project's own keys, where none are named: no certificate there.
         verified(&place, &uki, None, &output).expect("the project's keys");
         // A machine named by its file alone.
         let file = reading::Place::File(at.join("laptop.yaml"));
         verified(&file, &uki, Some(&keys), &output).expect("a machine of its own");
+        let said = kept.status();
+        let unchecked =
+            " is not there: the signatures of the UKI and the boot loader are not checked";
+        assert_eq!(said.matches(unchecked).count(), 3, "{said}");
         // Signed by the db key, and believed.
         a_db_key(&keys);
         let db = atomos_engine::secure_boot::Signer::new(

@@ -56,10 +56,6 @@ atomos-error = { workspace = true }
 # The workspace's one fetch scheduler, which the lab's store is filled
 # through.
 atomos-oci = { workspace = true }
-# The interpretation gate's one line that must outlive an abort -- where the
-# file being interpreted is named -- said as the workspace's tools say what
-# they do (CONTRIBUTING section 6b).
-atomos-output = { workspace = true }
 # The hostile files of the engine's bounds, from the lab's one generator
 # (the printdrawing addendum to roadmap M22.192), and the corpus files the
 # interpretation gate reads, pinned by their digests (decision 0254 section
