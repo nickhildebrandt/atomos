@@ -1,0 +1,6 @@
+Compare studio with office · 6 steps
+┌─ The baseline is another project ────────────────────────────────────────────────────────────────┐
+│ Project   studio                                                                                 │
+│ Baseline  office                                                                                 │
+│ Compared  all the same, each machine by its name in both: a machine of one is new or gone in the │
+│           other, and one of a name both have is compared as one machine                          │

@@ -1,0 +1,80 @@
+Compare project with baseline · 4 steps
+ ✓ [1/4] Plan the baseline's gw01 [..] s
+ ✓ [2/4] Plan the project's gw01 [..] s
+ ✓ [3/4] Plan the baseline's files [..] s
+ ✓ [4/4] Plan the project's files [..] s
+┌─ Changes to gw01 ────────────────────────────────────────────────────────────────────────────────┐
+│ Baseline     baseline/gw01.atomos.yaml                                                           │
+│ Project      project/gw01.atomos.yaml                                                            │
+│ Build steps  1 change; 24 steps built on it run again; 13 keep their keys, and a build takes     │
+│              their results from the cache where it holds them                                    │
+├─ Steps changed ──────────────────────────────────────────────────────────────────────────────────┤
+│ Change  Does                     What                            From                            │
+│ 1       Set keyboard layout: us  changed at step 14, was "Set    project/gw01.atomos.yaml:18:11: │
+│                                  keyboard layout: de"; 24 steps  keyboard                        │
+│                                  built on it run again                                           │
+├─ Built again ────────────────────────────────────────────────────────────────────────────────────┤
+│ Step  Does                             Why                                                       │
+│ 15.   Install the libraries            built on change 1                                         │
+│       atomos-keyring links                                                                       │
+│ 16.   Set system locale: de_DE.UTF-8   built on change 1                                         │
+│ 17.   Install NetworkManager to        built on change 1                                         │
+│       manage the interfaces, and pppd                                                            │
+│       to dial                                                                                    │
+│ 18.   Configure DNS forwarding         built on change 1                                         │
+│       (Unbound) over TLS: 9.9.9.9,                                                               │
+│       149.112.112.112                                                                            │
+│ 19.   Configure DHCP (Kea) on:         built on change 1                                         │
+│       private                                                                                    │
+│ 20.   Install OpenSSH server           built on change 1                                         │
+│ 21.   Threat feeds: refuse what feodo  built on change 1                                         │
+│       list; drop what feodo, drop                                                                │
+│       list                                                                                       │
+│ 22.   Set hostname: gw01               built on change 1                                         │
+│ 23.                                                                                              │
+│ Compile the XDP ingress program and attach it: 1:private/10=early,dhcp,storm@192.168.10.0        │
+│ 2:admin/11=early,storm                                                                           │
+│                                        built on change 1                                         │
+│ 24.   Configure the journal: on the    built on change 1                                         │
+│       pool system, 90 days                                                                       │
+│ 25.   Write atomos Setup's target,     built on change 1                                         │
+│       its install program's service                                                              │
+│       and what the image declares its                                                            │
+│       installation lays out                                                                      │
+│ 26.   Write OS identification: gw01    built on change 1                                         │
+│ 27.   Configure DHCP and DNS for       built on change 1                                         │
+│       network private                                                                            │
+│ 28.   Configure DNS for network admin  built on change 1                                         │
+│ 29.   Allow SSH login: nick            built on change 1                                         │
+│ 30.   Create and import the pools      built on change 1                                         │
+│       system and mount /srv,                                                                     │
+│       /var/log/journal, /var/lib/kea,                                                            │
+│       /var/lib/atomos-feeds,                                                                     │
+│       /var/lib/systemd/timesync,                                                                 │
+│       /var/lib/systemd/timers                                                                    │
+│ 31.   Set timezone: Europe/Berlin      built on change 1                                         │
+│ 32.   Create user account: nick        built on change 1                                         │
+│ 33.   Copy file: ./motd to /etc/motd   built on change 1                                         │
+│ 34.   Authorize SSH keys for nick: 2   built on change 1                                         │
+│       keys                                                                                       │
+│ 35.   Place the base and the workload  built on change 1                                         │
+│       in slices, PID 1 beside the                                                                │
+│       base                                                                                       │
+│ 36.   Install the power service: the   built on change 1                                         │
+│       power profiles and the empty                                                               │
+│       battery's power-off                                                                        │
+│ 37.   Never sleep: lid, keys and       built on change 1                                         │
+│       idling ignored                                                                             │
+│ 38.   Write the units that run         built on change 1                                         │
+│       atomos-keyring                                                                             │
+├─ Claims ─────────────────────────────────────────────────────────────────────────────────────────┤
+│ Change   Claim                    From                                                           │
+│ changed  system:keyboard/console  project/gw01.atomos.yaml:18: keyboard                          │
+│ changed  system:keyboard/file     project/gw01.atomos.yaml:18: keyboard                          │
+│ changed  system:keyboard/live     project/gw01.atomos.yaml:18: keyboard                          │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
+┌─ Changes to files ───────────────────────────────────────────────────────────────────────────────┐
+│ Baseline  baseline/files.atomos.yaml                                                             │
+│ Project   project/files.atomos.yaml                                                              │
+│ Changes   none: the project makes the image its baseline makes                                   │
+└──────────────────────────────────────────────────────────────────────────────────────────────────┘
