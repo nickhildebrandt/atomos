@@ -418,7 +418,7 @@ fn a_client_kept_apart_observes_its_network_and_claims_a_leak_said_with_the_prov
             provider: "192.168.10.1".to_owned(),
         }
     );
-    assert_eq!(claim.origin.field, "networks.network");
+    assert_eq!(claim.origin.field(), "networks.network");
     let expectations::Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {claim:?}");
     };
