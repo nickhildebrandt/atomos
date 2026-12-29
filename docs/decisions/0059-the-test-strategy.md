@@ -49,7 +49,9 @@ tiers by what a change can affect; stage 2 run by the lane and by the
 landing queue); the
 coordinator's ruling of 2026-12-28 (mutation leaves the router);
 [0414](0414-one-system-for-testing-measuring-and-debugging.md) (2026-12-28:
-stage 3's lab job, the update from the newest published version)
+stage 3's lab job, the update from the newest published version);
+[0438](0438-landing-until-1-0.md) (until 1.0, `develop` receives what
+passed the landing's part before it, the rest proven on `develop` after)
 
 > **Amended 2026-12-28** by [decision
 > 0414](0414-one-system-for-testing-measuring-and-debugging.md) (the
@@ -169,7 +171,9 @@ after *Roles*); the development machine still boots no virtual machine.
   regression test -- a fixed test, not fuzzing.
 
 No virtual machines, no fuzzing, no mutation. Commits on a feature branch
-may be unfinished; `develop` receives only what passed stage 2.
+may be unfinished; `develop` receives only what passed stage 2 (until
+1.0, what passed the part [decision 0438](0438-landing-until-1-0.md)
+proves before a landing; the rest on `develop` after it).
 
 **Amended 2026-12-28** ([decision 0424](0424-how-a-change-lands.md)
 point 2): stage 2 is the feature tier, run twice on the same definition

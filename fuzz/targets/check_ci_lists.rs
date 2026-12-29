@@ -58,6 +58,7 @@ fn exercise(data: &[u8]) {
             tree: tree(now),
         }],
         today,
+        based: std::collections::BTreeSet::new(),
     };
     for finding in check_history(CHANGE_RULES, &history).findings {
         assert!(finding.path == PATH || finding.path == "ci/", "{finding}");

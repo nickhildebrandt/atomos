@@ -64,7 +64,8 @@ use atomos_tsv::list::{Row, WHOLE, rows};
 
 use self::questions::{Question, is_question, questions};
 use crate::{
-    Change, ChangeRule, Class, Compared, Day, Finding, Tree, dependencies, generated, quarantine,
+    Change, ChangeRule, Class, Compared, Day, Finding, LastTree, Tree, dependencies, generated,
+    quarantine,
 };
 
 /// The id of the rule over the lists' rows.
@@ -200,6 +201,16 @@ const STANDING: &[Standing] = &[
     Standing {
         list: quarantine::LIST,
         grant: quarantine::GRANT,
+        widens: false,
+        dated: true,
+        last: None,
+    },
+    // The reds landed until 1.0 (decision 0438): a row added, whose
+    // conditions C-QUARANTINE-1 proves on the same row, its kind's grant
+    // alone.
+    Standing {
+        list: quarantine::LIST,
+        grant: quarantine::LANDED_GRANT,
         widens: false,
         dated: true,
         last: None,
@@ -586,9 +597,10 @@ fn unscoped(path: &str, unit: &str, declaration: &Declaration, rows: &[Row]) -> 
         .collect()
 }
 
-/// Every place of the change's last tree, `tree`, that breaks [`ROWS`] on
-/// `today`.
-fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
+/// Every place of the change's last tree that breaks [`ROWS`] on the day
+/// of the run.
+fn held_rows(last: &LastTree<'_>) -> Vec<Finding> {
+    let (tree, today) = (last.tree, last.today);
     let listed = lists(tree);
     if listed.is_empty() {
         return vec![finding(
@@ -1096,11 +1108,13 @@ impl<'a> Grants<'a> {
         })
     }
 
-    /// Whether `row`, a row added, cites a grant given for it. The
-    /// quarantine's standing grant, [`quarantine::GRANT`], is held by
-    /// C-QUARANTINE-1 over the same rows in the same run: each row's proof,
-    /// owner, debt of at most seven days, and its entry in the ledger,
-    /// never a second for the same cause.
+    /// Whether `row`, a row added, cites a grant given for it. The list of
+    /// known reds' standing grants -- [`quarantine::GRANT`] the flaky
+    /// tests', [`quarantine::LANDED_GRANT`] the reds landed until 1.0
+    /// (decision 0438) -- are held by C-QUARANTINE-1 over the same rows in
+    /// the same run: each row's proof, owner, debt of at most seven days,
+    /// its kind's grant alone, and its entry in the ledger, never a second
+    /// for the same cause.
     fn given(&self, row: &Row) -> bool {
         self.fresh(row) || self.stands(row, false)
     }
@@ -1612,6 +1626,7 @@ mod tests {
                 base,
                 steps: vec![step("the change", &now)],
                 today: Day::from_unix_days(20_809),
+                based: BTreeSet::new(),
             };
             for finding in crate::check_history(crate::CHANGE_RULES, &history).findings {
                 prop_assert!(
@@ -1657,6 +1672,7 @@ mod tests {
                 base,
                 steps,
                 today: Day::written("2026-12-22").expect("a day"),
+                based: BTreeSet::new(),
             };
             crate::check_history(&[BASE], &history)
                 .findings
@@ -1735,6 +1751,7 @@ mod tests {
                 ),
             ],
             today: Day::written("2026-12-22").expect("a day"),
+            based: BTreeSet::new(),
         };
         let found: Vec<String> = crate::check_history(&[BASE], &history)
             .findings
@@ -1775,6 +1792,7 @@ mod tests {
                 .map(|(name, lists)| step(name, lists))
                 .collect(),
             today: Day::written("2026-12-22").expect("a day"),
+            based: BTreeSet::new(),
         };
         crate::check_history(&[BASE], &history)
             .findings
@@ -2208,7 +2226,14 @@ mod tests {
             let held = rules
                 .iter()
                 .filter_map(|rule| rule.held)
-                .flat_map(|held| held(&last, today));
+                .flat_map(|held| {
+                    held(&crate::LastTree {
+                        tree: &last,
+                        base: &before,
+                        based: &BTreeSet::new(),
+                        today,
+                    })
+                });
             let found: BTreeSet<usize> = grown
                 .chain(held)
                 .map(|finding| {
