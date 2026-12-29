@@ -1174,6 +1174,24 @@ mod tests {
         );
     }
 
+    /// Requirement decision 0277 §5: a check its daemon skipped is not
+    /// asked, for the reason its line gives -- the suite's skip, where the
+    /// claim is a case of one of the operator's tests; its own reason,
+    /// where it is another. Technique: equivalence partitioning over the
+    /// claim skipped. Oracle: the daemons' line format
+    /// (`atomos_test_world::answer`) and `report::unasked`.
+    #[test]
+    fn a_skipped_check_is_not_asked_for_the_reason_its_line_gives() {
+        assert_eq!(
+            super::answer_of(&Machine::line("tests:t/2", "skipped", Speaker::Machine)),
+            Answer::Unasked("the suite skipped it: why skipped".to_owned())
+        );
+        assert_eq!(
+            super::answer_of(&Machine::line("dns:answers", "skipped", Speaker::Machine)),
+            Answer::Unasked("why skipped".to_owned())
+        );
+    }
+
     /// Requirement decision 0277 §3: error guessing, a check its machine did not answer in
     /// time. Oracle: the record's outcomes (M3.149).
     #[test]

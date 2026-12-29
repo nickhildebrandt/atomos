@@ -2142,3 +2142,45 @@ fn a_passphrase_asked_for_is_typed_when_it_is_due_though_nothing_else_is_said() 
     assert_eq!(&console.join().expect("the console"), b"abc123\r");
     drop(running);
 }
+
+/// Requirement: a machine whose QEMU stopped before what was waited for
+/// is said by how it ended -- the code it exited with, or the signal that
+/// ended it and whether its memory was dumped. Technique: equivalence
+/// partitioning over a child's ends. Oracle: waitid(2)'s `CLD_EXITED`,
+/// `CLD_KILLED` and `CLD_DUMPED`; signal(7)'s names.
+#[test]
+fn a_qemu_that_stopped_is_said_by_how_it_ended() {
+    use atomos_syscall::process::ChildStatus;
+    use atomos_syscall_process::process::Signal;
+    assert_eq!(super::ended_as(ChildStatus::Exited(1)), "exit status: 1");
+    assert_eq!(
+        super::ended_as(ChildStatus::Killed(Signal::KILL)),
+        "signal: SIGKILL"
+    );
+    assert_eq!(
+        super::ended_as(ChildStatus::Dumped(Signal::SYS)),
+        "signal: SIGSYS, its memory dumped"
+    );
+}
+
+/// Requirement: each reboot or stop the test orders is known by where in
+/// the machine's console it began and ended, so that its daemon's end
+/// within one is that order's, never the daemon's death. Technique: state
+/// transition -- no order standing, or one -- told in place, or no more.
+/// Oracle: `Running::ordered`'s documentation.
+#[test]
+fn an_ordered_reboot_begins_where_none_stands_and_ends_once_told_no_more() {
+    let mut ordered = Vec::new();
+    super::ordering(&mut ordered, false, 5);
+    assert!(ordered.is_empty(), "nothing standing to end: {ordered:?}");
+    super::ordering(&mut ordered, true, 10);
+    assert_eq!(ordered, [(10, None)]);
+    super::ordering(&mut ordered, true, 20);
+    assert_eq!(ordered, [(10, None)], "told again, the same order");
+    super::ordering(&mut ordered, false, 30);
+    assert_eq!(ordered, [(10, Some(30))]);
+    super::ordering(&mut ordered, false, 40);
+    assert_eq!(ordered, [(10, Some(30))], "ended once");
+    super::ordering(&mut ordered, true, 50);
+    assert_eq!(ordered, [(10, Some(30)), (50, None)]);
+}

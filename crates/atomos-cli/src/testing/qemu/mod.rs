@@ -746,13 +746,7 @@ impl Running {
         // as it has said, read as [`Self::console`] reads it.
         let at =
             String::from_utf8_lossy(&std::fs::read(self.serial.path()).unwrap_or_default()).len();
-        let mut ordered = self.ordered.borrow_mut();
-        match (in_place, ordered.last_mut()) {
-            (true, Some((_, None))) => {}
-            (true, _) => ordered.push((at, None)),
-            (false, Some((_, to @ None))) => *to = Some(at),
-            (false, _) => {}
-        }
+        ordering(&mut self.ordered.borrow_mut(), in_place, at);
         Ok(())
     }
 
@@ -1150,6 +1144,21 @@ impl Running {
                     .with_context(unread)?,
             );
         }
+    }
+}
+
+/// [`Running::ordered`] once its hypervisor was told whether a reboot
+/// starts the machine again in place, `in_place`, its console having said
+/// `at` bytes: an order begins there where none stands, and the one that
+/// stands ends there once the hypervisor is told no more -- told again
+/// while one stands, it is the same order; told no more where none
+/// stands, nothing ends.
+fn ordering(ordered: &mut Vec<(usize, Option<usize>)>, in_place: bool, at: usize) {
+    match (in_place, ordered.last_mut()) {
+        (true, Some((_, None))) => {}
+        (true, _) => ordered.push((at, None)),
+        (false, Some((_, to @ None))) => *to = Some(at),
+        (false, _) => {}
     }
 }
 
