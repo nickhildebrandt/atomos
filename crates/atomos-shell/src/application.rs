@@ -23,10 +23,7 @@ use adw::prelude::*;
 use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
-use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
-use atomos_journal::message::shell::{
-    SHELL_BUS_NOT_REACHED, SHELL_COMPONENT_NOT_STARTED, SHELL_COMPOSITOR_CONNECTION_LOST,
-};
+use atomos_journal::message::shell::SHELL_COMPOSITOR_CONNECTION_LOST;
 use atomos_journal::{Journal, Priority};
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_shell_interface::declaration;
@@ -107,9 +104,9 @@ fn invoked(invocation: &Invocation) -> glib::ExitCode {
     // runs in.
     match connection::connected() {
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::component_not_started(
+                &mut atomos_journal::Process,
                 Priority::Error,
-                &SHELL_COMPONENT_NOT_STARTED,
                 atomos_desktop_kit::journal::said(&error),
             );
             glib::ExitCode::FAILURE
@@ -175,9 +172,9 @@ pub fn application() -> adw::Application {
 pub fn own_icons(registered: Result<(), glib::Error>) {
     match registered {
         Ok(()) => crate::resources::icons(),
-        Err(error) => atomos_journal::say(
+        Err(error) => atomos_journal::desktop::resources_not_registered(
+            &mut atomos_journal::Process,
             Priority::Warning,
-            &APP_RESOURCES_NOT_REGISTERED,
             format_args!(
                 "the shell's own icons could not be loaded: {}",
                 atomos_desktop_kit::journal::said(&error)
@@ -317,9 +314,9 @@ pub fn panel(
             Panel::new(application, state, &clock, &calendar).present();
         }
         Err(error) => {
-            journal.say(
+            crate::journal::component_not_started(
+                journal,
                 Priority::Error,
-                &SHELL_COMPONENT_NOT_STARTED,
                 format_args!(
                     "the clock could not be started: {}",
                     atomos_desktop_kit::journal::said(&error)
@@ -360,9 +357,9 @@ fn connect(application: &adw::Application, state: &State, socket: std::os::unix:
             state.set_sink(Box::new(move |request| shell.request(request)));
         }
         Err(error) => {
-            atomos_journal::say(
+            crate::journal::component_not_started(
+                &mut atomos_journal::Process,
                 Priority::Error,
-                &SHELL_COMPONENT_NOT_STARTED,
                 format_args!(
                     "the compositor's connection could not be made: {}",
                     atomos_desktop_kit::journal::said(&error)
@@ -471,9 +468,9 @@ pub fn providers_on(
                 }
             }
         }
-        Err(error) => journal.say(
+        Err(error) => crate::journal::bus_not_reached(
+            journal,
             Priority::Warning,
-            &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the providers: {}",
                 atomos_desktop_kit::journal::said(&error)
@@ -514,9 +511,9 @@ pub fn quick_settings_on(
             quick_settings::own_shell_name(&session);
             state.quick_settings().follow(&session);
         }
-        Err(error) => journal.say(
+        Err(error) => crate::journal::bus_not_reached(
+            journal,
             Priority::Warning,
-            &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the quick settings: {}",
                 atomos_desktop_kit::journal::said(&error)
@@ -555,9 +552,9 @@ pub fn listen_on(
             state.set_bus(&bus);
             state.set_listening(launcher_entry::listen(&bus, state));
         }
-        Err(error) => journal.say(
+        Err(error) => crate::journal::bus_not_reached(
+            journal,
             Priority::Warning,
-            &SHELL_BUS_NOT_REACHED,
             format_args!(
                 "the session bus could not be reached for the dock's progress: {}",
                 atomos_desktop_kit::journal::said(&error)

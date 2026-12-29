@@ -36,7 +36,6 @@ use atomos_instance_listener::program::{
     EXCHANGE, Listening, STOP_ON, Unattributed, attributed, caps, run, serve,
 };
 use atomos_instance_listener::relay::{Ended, Fault};
-use atomos_journal::message::Message;
 use atomos_journal::message::instance_listener::{
     INSTANCE_CONNECTION_LIMITED, INSTANCE_CONNECTION_REFUSED, INSTANCE_EXCHANGE_ENDED,
     INSTANCE_EXCHANGE_ENDED_EARLY, INSTANCE_ISSUER_NOT_REACHED, INSTANCE_LISTENER_FAILED,
@@ -131,12 +130,12 @@ impl Program {
         self.heard.extend(self.said.try_iter());
         self.heard
             .iter()
-            .map(|entry| entry.message.map_or("-", |message| message.name))
+            .map(|entry| entry.message.map_or("-", |message| message.id))
             .collect()
     }
 
     /// The texts said as `message`.
-    fn of(&mut self, message: &Message) -> Vec<String> {
+    fn of(&mut self, message: &atomos_catalogue::Entry) -> Vec<String> {
         self.names();
         self.heard
             .iter()
@@ -147,7 +146,7 @@ impl Program {
 
     /// Turns until `message` has been said `count` times, within an
     /// answer's bound.
-    fn until(&mut self, message: &Message, count: usize) {
+    fn until(&mut self, message: &atomos_catalogue::Entry, count: usize) {
         let bound = Instant::now() + Timeout::Answer.duration();
         while self.of(message).len() < count {
             assert!(
@@ -650,7 +649,7 @@ fn served_until_shut(
 fn named(entries: &[Recorded]) -> Vec<&'static str> {
     entries
         .iter()
-        .map(|entry| entry.message.map_or("-", |message| message.name))
+        .map(|entry| entry.message.map_or("-", |message| message.id))
         .collect()
 }
 
@@ -689,11 +688,11 @@ fn a_listener_out_of_descriptors_pauses_and_goes_on() {
     assert_eq!(
         named(&entries),
         [
-            CONNECTION_NOT_ACCEPTED.name,
-            CONNECTION_NOT_ACCEPTED.name,
-            ACCEPTING_AGAIN.name,
-            INSTANCE_EXCHANGE_ENDED.name,
-            INSTANCE_SOCKET_FAILED.name,
+            CONNECTION_NOT_ACCEPTED.id,
+            CONNECTION_NOT_ACCEPTED.id,
+            ACCEPTING_AGAIN.id,
+            INSTANCE_EXCHANGE_ENDED.id,
+            INSTANCE_SOCKET_FAILED.id,
         ]
     );
     assert!(
@@ -1090,18 +1089,13 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
         let status = listen(Box::new(Sending(sending)));
         let said: Vec<(&str, String)> = said
             .try_iter()
-            .map(|entry| {
-                (
-                    entry.message.map_or("-", |message| message.name),
-                    entry.text,
-                )
-            })
+            .map(|entry| (entry.message.map_or("-", |message| message.id), entry.text))
             .collect();
         (status, said)
     };
     let (status, said) = ended(&|journal| run(None, &issuer, &[], journal, &mut Told::default()));
     assert_eq!(status, 1);
-    assert_eq!(said[0].0, INSTANCE_LISTENER_NOT_HANDED.name);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_NOT_HANDED.id);
     // Another thread runs beside the test's: no stop signal's source can
     // be made.
     let (beside, ending) = mpsc::channel::<()>();
@@ -1115,7 +1109,7 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
     drop(beside);
     assert!(other.join().expect("the other thread"));
     assert_eq!(status, 1);
-    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.name);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.id);
     assert!(
         said[0].1.starts_with("its loop could not be made"),
         "{said:?}"
@@ -1129,7 +1123,7 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
         serve(listener, &issuer, &[], journal, &mut Told::default())
     });
     assert_eq!(status, 1);
-    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.name);
+    assert_eq!(said[0].0, INSTANCE_LISTENER_FAILED.id);
     assert!(
         said[0]
             .1
@@ -1149,7 +1143,7 @@ fn the_program_ends_where_it_cannot_listen_and_says_why() {
     assert_eq!(status, 1);
     assert_eq!(
         said.iter().map(|(name, _)| *name).collect::<Vec<_>>(),
-        [CONNECTION_NOT_ACCEPTED.name, INSTANCE_LISTENER_FAILED.name]
+        [CONNECTION_NOT_ACCEPTED.id, INSTANCE_LISTENER_FAILED.id]
     );
     assert!(said[1].1.starts_with("its loop failed: "), "{said:?}");
     // A loop that has ended takes no exchange: its connection is closed,

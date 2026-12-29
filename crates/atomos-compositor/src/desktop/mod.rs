@@ -105,10 +105,7 @@ use std::sync::Arc;
 
 use atomos_display_scale::Scale;
 use atomos_graphics::{Colour, Format, Importer, Rect, Renderer, Texture};
-use atomos_journal::message::compositor::{
-    COMPOSITOR_BUFFER_REFUSED, COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED,
-    COMPOSITOR_IMAGE_NOT_DRAWN,
-};
+use atomos_journal::message::compositor::{COMPOSITOR_DMABUF_NOT_SERVED, COMPOSITOR_DMABUF_SERVED};
 use atomos_journal::{Priority, Said};
 use atomos_wayland::access::{self, ClientAccess, SaidOnce};
 use atomos_wayland::activation::ActivationState;
@@ -651,14 +648,10 @@ fn theme_or_said(
         Ok(theme) => (Some(theme), Vec::new()),
         Err(error) => (
             None,
-            vec![(
-                Priority::Warning,
-                &COMPOSITOR_IMAGE_NOT_DRAWN,
-                format!(
-                    "the pointer has no image of its own: {}",
-                    atomos_error::said(&error)
-                ),
-            )],
+            vec![crate::journal::image_not_drawn(format!(
+                "the pointer has no image of its own: {}",
+                atomos_error::said(&error)
+            ))],
         ),
     }
 }
@@ -2724,14 +2717,10 @@ impl DmabufHandler for Desktop {
                     .get_data::<ClientAccess>()
                     .is_some_and(|access| access.first_said(SaidOnce::Dmabuf))
                 {
-                    self.said.push((
-                        Priority::Warning,
-                        &COMPOSITOR_BUFFER_REFUSED,
-                        format!(
-                            "a client's DMA-BUF buffer was refused: {}",
-                            atomos_error::said(&error)
-                        ),
-                    ));
+                    self.said.push(crate::journal::buffer_refused(format!(
+                        "a client's DMA-BUF buffer was refused: {}",
+                        atomos_error::said(&error)
+                    )));
                 }
                 Err(error)
             }

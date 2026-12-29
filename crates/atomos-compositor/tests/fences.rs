@@ -411,7 +411,7 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     assert_eq!(
         warnings(&mut session),
         [(
-            COMPOSITOR_FRAME_FAULT.name,
+            COMPOSITOR_FRAME_FAULT.id,
             String::from(
                 "a frame of HEADLESS-1 was shown though the GPU failed to draw it \
                  (Input/output error (os error 5)): its driver reset the GPU or cancelled \
@@ -433,7 +433,7 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     assert_eq!(
         warnings(&mut session),
         [(
-            COMPOSITOR_FRAME_FAULT.name,
+            COMPOSITOR_FRAME_FAULT.id,
             String::from(
                 "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
                  display did not wait for its buffer's fences"
@@ -458,7 +458,7 @@ fn a_frame_the_gpu_failed_or_left_unfinished_is_said_once_until_one_is_drawn_who
     assert_eq!(
         warnings(&mut session),
         [(
-            COMPOSITOR_FRAME_FAULT.name,
+            COMPOSITOR_FRAME_FAULT.id,
             String::from(
                 "a frame of HEADLESS-1 was shown before the GPU finished drawing it: the \
                  display did not wait for its buffer's fences"
@@ -488,7 +488,7 @@ fn a_frame_whose_drawing_never_ends_is_said_once_after_its_bound_and_nothing_mor
     assert_eq!(
         warnings(&mut session),
         [(
-            COMPOSITOR_FLIP_OVERDUE.name,
+            COMPOSITOR_FLIP_OVERDUE.id,
             String::from(
                 "a frame of HEADLESS-1 has waited 1000 ms for its page flip: the GPU has \
                  not finished drawing it, or the display has not shown it; nothing more is \
@@ -540,7 +540,7 @@ fn said_at(session: &mut Session<SlowGpu>, priority: Priority) -> Vec<(&'static 
         .take_said()
         .into_iter()
         .filter(|(said, _, _)| *said == priority)
-        .map(|(_, message, line)| (message.name, line))
+        .map(|(_, message, line)| (message.id, line))
         .collect()
 }
 
@@ -558,7 +558,7 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
     assert_eq!(
         said_at(&mut session, Priority::Notice),
         [(
-            COMPOSITOR_FRAMES_TIMED_BY_FENCES.name,
+            COMPOSITOR_FRAMES_TIMED_BY_FENCES.id,
             String::from("the frames of HEADLESS-1 are timed by the fences of their buffers")
         )]
     );
@@ -578,7 +578,7 @@ fn a_head_s_first_frame_says_once_what_its_frames_are_timed_by() {
     assert_eq!(
         warnings(&mut session),
         [(
-            COMPOSITOR_FRAMES_TIMED_BY_COMMITS.name,
+            COMPOSITOR_FRAMES_TIMED_BY_COMMITS.id,
             String::from(
                 "the frames of HEADLESS-1 are timed by their commits alone: their buffers' \
                  fences cannot be read, so the time a GPU takes to draw them is not counted"

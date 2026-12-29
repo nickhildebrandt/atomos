@@ -37,7 +37,7 @@ const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-console-host");
 /// naming `data`.
 fn ended_saying(said: &str, data: &str) -> bool {
     said.lines().count() == 1
-        && said.starts_with(&format!("<3>[{}] ", CONSOLE_HOST_ENDED.name))
+        && said.starts_with(&format!("<3>[{}] ", CONSOLE_HOST_ENDED.id))
         && said.contains(data)
 }
 
@@ -197,7 +197,7 @@ fn it_serves_until_the_bus_ends() {
         said,
         [(
             Priority::Notice,
-            Some(CONSOLE_HOST_CALL_REFUSED.name),
+            Some(CONSOLE_HOST_CALL_REFUSED.id),
             "refused Unheard: there is no method \"Unheard\" here"
         )]
     );

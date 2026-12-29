@@ -408,7 +408,7 @@ fn a_making_the_directory_refuses_leaves_nothing_and_the_next_start_makes_it() {
         None,
     )
     .expect("made at the next start");
-    assert_eq!(said_names(&said), [KEYRING_DEVICE_VAULT_MADE.name]);
+    assert_eq!(said_names(&said), [KEYRING_DEVICE_VAULT_MADE.id]);
     next.keep(&[(ENTRY, &Buffer::from(SECRET))]).expect("kept");
     assert_eq!(
         Tree::of(at).names().collect::<Vec<_>>(),
@@ -419,7 +419,7 @@ fn a_making_the_directory_refuses_leaves_nothing_and_the_next_start_makes_it() {
 
 /// The catalogue's names of what was said, in order.
 fn said_names(said: &[Said]) -> Vec<&'static str> {
-    said.iter().map(|(_, message, _)| message.name).collect()
+    said.iter().map(|(_, message, _)| message.id).collect()
 }
 
 /// Verifies: REQ-VAULT-249, REQ-VAULT-62. Technique: fault-injection -- the

@@ -468,13 +468,7 @@ impl Fetching<'_> {
                     Ok(Some(mut reader)) => entry_of(&mut reader, pin, entry),
                     unkept => {
                         if let Err(refusal) = unkept {
-                            atomos_journal::event!(
-                                Info,
-                                &atomos_journal::message::build::FETCHED_NOT_KEPT,
-                                "{}: not kept, so fetched again next time: {}",
-                                pin.url,
-                                refusal.0
-                            );
+                            crate::store::fetched_not_kept(&pin.url, refusal.0);
                         }
                         entry_of(&mut file, pin, entry)
                     }

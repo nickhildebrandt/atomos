@@ -19,9 +19,7 @@ use atomos_cryptography::tls::revocation::Checked;
 use atomos_exchange_rates::fetch::Fetcher;
 use atomos_exchange_rates::program;
 use atomos_journal::Priority;
-use atomos_journal::message::exchange_rates::{
-    EXCHANGE_RATES_NOT_FETCHED, EXCHANGE_RATES_STARTED_WRONGLY,
-};
+use atomos_journal::message::exchange_rates::EXCHANGE_RATES_STARTED_WRONGLY;
 use atomos_journal::notify::{Systemd, last_words};
 use atomos_revocation::machine::Machine;
 
@@ -50,9 +48,9 @@ fn main() -> ExitCode {
                 &mut journal,
             ),
             Err(unopened) => {
-                atomos_journal::say(
+                atomos_exchange_rates::journal::not_fetched(
+                    &mut journal,
                     Priority::Error,
-                    &EXCHANGE_RATES_NOT_FETCHED,
                     format!("{}; the rates held stay", atomos_error::said(&unopened)),
                 );
                 1

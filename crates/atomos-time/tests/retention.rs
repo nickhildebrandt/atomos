@@ -21,7 +21,6 @@ use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
-use atomos_journal::message::Message;
 use atomos_journal::message::time::{
     CLOCK_STATE_UNREADABLE, JOURNAL_FILE_NOT_REMOVED, JOURNAL_FILE_REMOVED, JOURNAL_FILES_HELD,
     JOURNAL_KEPT, JOURNAL_RETENTION_DEFERRED, JOURNAL_UNREAD, MACHINE_ID_UNREADABLE,
@@ -265,7 +264,7 @@ fn told(said: &Recording) -> Vec<(Priority, &'static str)> {
         .map(|entry| {
             (
                 entry.priority,
-                entry.message.map_or("-", |message| message.name),
+                entry.message.map_or("-", |message| message.id),
             )
         })
         .collect()
@@ -304,7 +303,7 @@ fn numbers_after(text: &str, path: &Path) -> Option<Vec<i128>> {
 
 /// The numbers the entry of `message` in `said` that names `path` holds
 /// after it; none where no entry of it names it.
-fn of_file(said: &Recording, message: &Message, path: &Path) -> Option<Vec<i128>> {
+fn of_file(said: &Recording, message: &atomos_catalogue::Entry, path: &Path) -> Option<Vec<i128>> {
     said.of(message)
         .iter()
         .find_map(|entry| numbers_after(&entry.text, path))
@@ -419,9 +418,9 @@ fn the_boot_a_year_behind_is_kept_and_what_is_older_than_the_days_kept_goes() {
     assert_eq!(
         told(&said),
         [
-            (Priority::Info, RUNNING_BOOT_CLOCK_SET.name),
-            (Priority::Info, JOURNAL_FILE_REMOVED.name),
-            (Priority::Warning, JOURNAL_FILES_HELD.name)
+            (Priority::Info, RUNNING_BOOT_CLOCK_SET.id),
+            (Priority::Info, JOURNAL_FILE_REMOVED.id),
+            (Priority::Warning, JOURNAL_FILES_HELD.id)
         ],
         "{said:?}"
     );
@@ -606,8 +605,8 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     assert_eq!(
         told(&said),
         [
-            (Priority::Notice, RUNNING_BOOT_UNDATED.name),
-            (Priority::Warning, JOURNAL_FILES_HELD.name)
+            (Priority::Notice, RUNNING_BOOT_UNDATED.id),
+            (Priority::Warning, JOURNAL_FILES_HELD.id)
         ],
         "{said:?}"
     );
@@ -635,7 +634,7 @@ fn a_clock_not_yet_set_holds_the_journal_and_names_what_its_stamps_would_remove(
     assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
     assert_eq!(
         told(&said).last(),
-        Some(&(Priority::Notice, JOURNAL_RETENTION_DEFERRED.name)),
+        Some(&(Priority::Notice, JOURNAL_RETENTION_DEFERRED.id)),
         "{said:?}"
     );
     // A kernel that will not say: nothing judged, a failure.
@@ -669,10 +668,10 @@ fn a_machine_nothing_can_set_the_clock_of_is_judged_by_the_clock_as_it_runs() {
     assert_eq!(
         said.said(),
         [
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_KEPT.name
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_KEPT.id
         ],
         "{said:?}"
     );
@@ -704,12 +703,12 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     assert_eq!(
         told(&said),
         [
-            (Priority::Warning, JOURNAL_UNREAD.name),
-            (Priority::Info, RUNNING_BOOT_CLOCK_SET.name),
-            (Priority::Error, JOURNAL_FILE_NOT_REMOVED.name),
-            (Priority::Error, JOURNAL_FILE_NOT_REMOVED.name),
+            (Priority::Warning, JOURNAL_UNREAD.id),
+            (Priority::Info, RUNNING_BOOT_CLOCK_SET.id),
+            (Priority::Error, JOURNAL_FILE_NOT_REMOVED.id),
+            (Priority::Error, JOURNAL_FILE_NOT_REMOVED.id),
             // What is held is said all the same.
-            (Priority::Warning, JOURNAL_FILES_HELD.name)
+            (Priority::Warning, JOURNAL_FILES_HELD.id)
         ],
         "{said:?}"
     );
@@ -742,7 +741,7 @@ fn a_machine_without_its_id_judges_nothing() {
     assert_eq!(exit, ExitCode::FAILURE);
     assert_eq!(
         told(&said),
-        [(Priority::Error, MACHINE_ID_UNREADABLE.name)],
+        [(Priority::Error, MACHINE_ID_UNREADABLE.id)],
         "{said:?}"
     );
     assert_eq!(left(&journal).len(), 4);
@@ -882,7 +881,7 @@ fn the_records_of_one_directory_date_the_files_of_the_other() {
     assert_eq!(left(&volatile), ["system@early.journal"], "{said:?}");
     assert_eq!(
         told(&said).first(),
-        Some(&(Priority::Warning, RUNNING_BOOT_UNDATED.name)),
+        Some(&(Priority::Warning, RUNNING_BOOT_UNDATED.id)),
         "{said:?}"
     );
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
@@ -921,10 +920,10 @@ fn a_directory_named_twice_has_each_file_removed_once() {
     assert_eq!(
         said.said(),
         [
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_KEPT.name
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_KEPT.id
         ],
         "{said:?}"
     );
@@ -965,10 +964,10 @@ fn an_archive_without_an_entry_is_left_to_journald_and_said_nowhere() {
     assert_eq!(
         said.said(),
         [
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_FILE_REMOVED.name,
-            JOURNAL_KEPT.name
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_FILE_REMOVED.id,
+            JOURNAL_KEPT.id
         ],
         "{said:?}"
     );
@@ -988,7 +987,7 @@ fn a_directory_the_journal_must_be_in_and_is_not_is_warned_of() {
     assert_eq!(exit, ExitCode::SUCCESS, "{said:?}");
     assert_eq!(
         told(&said),
-        [(Priority::Warning, JOURNAL_UNREAD.name)],
+        [(Priority::Warning, JOURNAL_UNREAD.id)],
         "{said:?}"
     );
     assert!(
@@ -1175,7 +1174,7 @@ fn the_moment_judged_by_is_read_only_after_the_clock_is_known_set() {
         assert_eq!(exit, ExitCode::FAILURE, "{said:?}");
         assert_eq!(
             told(&said).last(),
-            Some(&(Priority::Error, CLOCK_STATE_UNREADABLE.name)),
+            Some(&(Priority::Error, CLOCK_STATE_UNREADABLE.id)),
             "{readable}: {said:?}"
         );
         assert_eq!(left(&journal).len(), 4, "{said:?}");
@@ -1394,7 +1393,7 @@ fn a_running_boot_found_right_is_said_synchronised_and_never_stepped() {
         Some(vec![i128::from((SET_AT + 19_500_000) / SECOND), 1970]),
         "{said:?}"
     );
-    assert_eq!(told(&said)[0].1, RUNNING_BOOT_CLOCK_SET.name);
+    assert_eq!(told(&said)[0].1, RUNNING_BOOT_CLOCK_SET.id);
 }
 
 /// Verifies: REQ-TIME-79. Technique: scenario. Oracle: specification.
@@ -1588,7 +1587,7 @@ fn only_a_line_journald_gives_the_steerer_s_unit_is_a_record() {
                 && transport.as_deref() == Some(b"journal".as_slice())
                 && user.as_deref() == Some(retention::STEERER_NUMBER.to_string().as_bytes());
             let record = record::KINDS.iter().find_map(|(message, field)| {
-                if id.as_deref() != Some(message.id().as_bytes()) {
+                if id.as_deref() != Some(atomos_journal::message::id(message).as_bytes()) {
                     return None;
                 }
                 let value = reader.field(entry, field.word()).expect("its datum")?;

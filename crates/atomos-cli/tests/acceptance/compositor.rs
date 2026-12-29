@@ -19,7 +19,6 @@ use std::time::Duration;
 
 use atomos_journal::entry::FieldName;
 use atomos_journal::identity::{self, Read};
-use atomos_journal::message::Message;
 use atomos_journal::message::compositor::FIELDS;
 use atomos_json::Value;
 use atomos_testkit::qemu::{Machine, Unheard, plain};
@@ -54,7 +53,7 @@ pub(crate) struct CompositorEntry {
     /// The catalogue's message it is an instance of, as
     /// `atomos_journal::identity` finds it.
     #[serde(skip)]
-    message: Option<&'static Message>,
+    message: Option<&'static atomos_catalogue::Entry>,
     /// Its text, without the name a stream's entry says at its head.
     #[serde(rename = "MESSAGE")]
     pub(crate) text: String,
@@ -76,9 +75,9 @@ impl CompositorEntry {
     /// An entry of `message` saying `text`, with no process and no time: a
     /// case of a test of what reads entries.
     #[must_use]
-    pub(crate) fn said(message: &Message, text: &str) -> Self {
+    pub(crate) fn said(message: &atomos_catalogue::Entry, text: &str) -> Self {
         Self {
-            id: Some(message.id()),
+            id: Some(atomos_journal::message::id(message)),
             identifier: Some(IDENTIFIER.to_owned()),
             message: atomos_journal::message::all()
                 .find(|(_, found)| found.id == message.id)
@@ -103,7 +102,7 @@ impl CompositorEntry {
 
     /// Whether it is an instance of `message`.
     #[must_use]
-    pub(crate) fn is(&self, message: &Message) -> bool {
+    pub(crate) fn is(&self, message: &atomos_catalogue::Entry) -> bool {
         self.message.is_some_and(|found| found.id == message.id)
     }
 
@@ -112,7 +111,7 @@ impl CompositorEntry {
     /// is shown beside its text.
     #[must_use]
     pub(crate) fn name(&self) -> &'static str {
-        self.message.map_or("-", |message| message.name)
+        self.message.map_or("-", |message| message.id)
     }
 
     /// Its message found through `atomos_journal::identity`, and its text
@@ -166,7 +165,7 @@ impl std::fmt::Display for Listing<'_> {
 #[must_use]
 pub(crate) fn first<'a>(
     entries: &'a [CompositorEntry],
-    message: &Message,
+    message: &atomos_catalogue::Entry,
 ) -> Option<&'a CompositorEntry> {
     entries.iter().find(|entry| entry.is(message))
 }
@@ -175,7 +174,7 @@ pub(crate) fn first<'a>(
 #[must_use]
 pub(crate) fn of<'a>(
     entries: &'a [CompositorEntry],
-    message: &Message,
+    message: &atomos_catalogue::Entry,
 ) -> Vec<&'a CompositorEntry> {
     entries.iter().filter(|entry| entry.is(message)).collect()
 }
@@ -222,7 +221,10 @@ pub(crate) fn written_entries(written: &str) -> Vec<CompositorEntry> {
 /// The entries of `written` ([`written_entries`]) that are instances of any
 /// of `messages`; every one where `messages` is empty.
 #[must_use]
-pub(crate) fn entries_of(written: &str, messages: &[&Message]) -> Vec<CompositorEntry> {
+pub(crate) fn entries_of(
+    written: &str,
+    messages: &[&atomos_catalogue::Entry],
+) -> Vec<CompositorEntry> {
     let mut entries = written_entries(written);
     if !messages.is_empty() {
         entries.retain(|entry| messages.iter().any(|message| entry.is(message)));
@@ -237,7 +239,7 @@ pub(crate) fn entries_of(written: &str, messages: &[&Message]) -> Vec<Compositor
 pub(crate) fn read_by_root(
     port: u16,
     root: &Path,
-    messages: &[&Message],
+    messages: &[&atomos_catalogue::Entry],
 ) -> Option<Vec<CompositorEntry>> {
     let (ran, said) = logged_in_as("root", port, root, &query());
     ran.then(|| entries_of(&said, messages))
@@ -248,7 +250,7 @@ pub(crate) fn read_by_root(
 #[must_use]
 pub(crate) fn read_through(
     as_root: &dyn Fn(&str) -> String,
-    messages: &[&Message],
+    messages: &[&atomos_catalogue::Entry],
 ) -> Vec<CompositorEntry> {
     entries_of(&as_root(&query()), messages)
 }
@@ -271,7 +273,7 @@ pub(crate) fn read_through(
 pub(crate) fn awaited(
     machine: &Machine,
     (port, root): (u16, &Path),
-    messages: &[&Message],
+    messages: &[&atomos_catalogue::Entry],
     patience: Duration,
     enough: impl Fn(&[CompositorEntry]) -> bool,
 ) -> Vec<CompositorEntry> {
@@ -289,11 +291,11 @@ pub(crate) fn awaited(
 pub(crate) fn awaited_watching(
     machine: &Machine,
     (port, root): (u16, &Path),
-    (messages, patience): (&[&Message], Duration),
+    (messages, patience): (&[&atomos_catalogue::Entry], Duration),
     enough: impl Fn(&[CompositorEntry]) -> bool,
     watching: impl Fn(&str),
 ) -> Vec<CompositorEntry> {
-    let names: Vec<&str> = messages.iter().map(|message| message.name).collect();
+    let names: Vec<&str> = messages.iter().map(|message| message.id).collect();
     match tried(
         machine,
         (port, root),
@@ -320,7 +322,7 @@ pub(crate) fn awaited_watching(
 pub(crate) fn try_awaited(
     machine: &Machine,
     (port, root): (u16, &Path),
-    (messages, patience): (&[&Message], Duration),
+    (messages, patience): (&[&atomos_catalogue::Entry], Duration),
     enough: impl Fn(&[CompositorEntry]) -> bool,
 ) -> Result<Vec<CompositorEntry>, (Unheard, Vec<CompositorEntry>)> {
     tried(machine, (port, root), (messages, patience), enough, |_| {})
@@ -330,7 +332,7 @@ pub(crate) fn try_awaited(
 fn tried(
     machine: &Machine,
     (port, root): (u16, &Path),
-    (messages, patience): (&[&Message], Duration),
+    (messages, patience): (&[&atomos_catalogue::Entry], Duration),
     enough: impl Fn(&[CompositorEntry]) -> bool,
     watching: impl Fn(&str),
 ) -> Result<Vec<CompositorEntry>, (Unheard, Vec<CompositorEntry>)> {
@@ -374,7 +376,7 @@ mod tests {
     /// JSON form, each field a string, the monotonic time in microseconds.
     #[test]
     fn an_entry_is_read_by_its_identity_with_its_text_and_time() {
-        let id = COMPOSITOR_SERVING.id();
+        let id = atomos_journal::message::id(&COMPOSITOR_SERVING);
         let written = format!(
             "Warning: Permanently added '[127.0.0.1]:2222' (ED25519)\n\
              {{\"__CURSOR\":\"s=1\",\"__MONOTONIC_TIMESTAMP\":\"12345678\",\"_BOOT_ID\":\"b\",\

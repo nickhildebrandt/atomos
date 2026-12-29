@@ -1301,8 +1301,9 @@ pub(crate) struct TakenWhole {
     /// The function, as the golden copy names it: its path as written in
     /// [`taken_whole!`], so that the name and the function asserted are one.
     source: &'static str,
-    /// The function.
-    body: fn() -> String,
+    /// The function: the file's text, or the entry whose text it cannot
+    /// say.
+    body: fn() -> Result<String, atomos_catalogue::journal::Unsayable>,
 }
 
 /// A [`TakenWhole`] of the file at `$path`, laid by `$module`, from the
@@ -1342,7 +1343,9 @@ fn taken_whole(path: &str, laid: &[u8], taken: &TakenWhole) -> String {
         .and_then(|reason| std::str::from_utf8(reason).ok())
         .unwrap_or_else(|| panic!("/{path} does not begin with atomos's header"));
     let header = atomos_composition::header(reason);
-    let whole = format!("{header}{}", (taken.body)());
+    let body = (taken.body)()
+        .unwrap_or_else(|unsayable| panic!("{} cannot say {unsayable:?}", taken.source));
+    let whole = format!("{header}{body}");
     assert!(
         laid == whole.as_bytes(),
         "/{path} is not atomos's header and then {} whole:\n{}",
