@@ -1,3 +1,95 @@
+== /etc/apparmor.d/atomos-reflect@mdns  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-reflect@mdns service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-reflect@mdns service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-reflect@mdns" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-reflect mr,
+  # ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+  /usr/lib/atomos/reflect/table.json r,
+  /usr/lib/atomos/reflect/table.json/ r,
+  /usr/lib/atomos/reflect/table.json/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-reflect@mdns",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-reflect@ssdp  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-reflect@ssdp service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-reflect@ssdp service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-reflect@ssdp" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-reflect mr,
+  # ReadOnlyPaths=/usr/lib/atomos/reflect/table.json
+  /usr/lib/atomos/reflect/table.json r,
+  /usr/lib/atomos/reflect/table.json/ r,
+  /usr/lib/atomos/reflect/table.json/** r,
+  # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
+  /run/systemd/notify w,
+  network unix dgram,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX AF_INET
+  network unix seqpacket,
+  network inet stream,
+  network inet dgram,
+  unix,
+  dbus,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-reflect@ssdp",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/systemd/system/atomos-reflect@mdns.service  file, 0644, 0:0
 # Written by atomos: the atomos-reflect@mdns service.
 # Changes here are replaced on the next build; change the configuration instead.

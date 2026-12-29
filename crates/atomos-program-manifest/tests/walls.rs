@@ -7,6 +7,8 @@
 //! it; and the claims are the unit's wall lines, in their order, without
 //! the comments.
 
+mod common;
+
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_ip_address::Prefix;
@@ -16,10 +18,7 @@ use atomos_program_manifest::{
     Restart, Root, Screen, Session, SystemCalls, User, facts,
 };
 
-/// A program that asks for nothing.
-fn plain() -> ProgramManifest {
-    ProgramManifest::new("thing", "A thing that runs")
-}
+use common::plain;
 
 /// The baseline as a program's unit says it, each directive's lines as
 /// `said` gives them: what a case lifts, narrows or adds, written out in
@@ -945,7 +944,7 @@ fn the_clock_is_closed_but_to_a_program_granted_it_and_each_says_why() {
 #[test]
 fn a_program_that_mounts_is_given_its_calls_and_a_namespace_of_its_own() {
     let mounting = ProgramManifest {
-        mounting: Mounting::OwnNamespace,
+        mounting: Mounting::OwnNamespace { beneath: "/tmp" },
         ..plain()
     };
     let decided = mounting.walls().decided();

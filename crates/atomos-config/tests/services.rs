@@ -91,6 +91,15 @@ fn a_name_is_a_name_and_none_of_atomos_s_own() {
         ("Releases", "not a name"),
         ("releases_page", "not a name"),
         ("atomos-web", "a name atomos's own units have"),
+        // AppArmor's own, under /etc/apparmor.d and in the kernel.
+        ("abi", "a name AppArmor keeps for itself"),
+        ("abstractions", "a name AppArmor keeps for itself"),
+        ("cache", "a name AppArmor keeps for itself"),
+        ("disable", "a name AppArmor keeps for itself"),
+        ("force-complain", "a name AppArmor keeps for itself"),
+        ("local", "a name AppArmor keeps for itself"),
+        ("tunables", "a name AppArmor keeps for itself"),
+        ("unconfined", "a name AppArmor keeps for itself"),
     ] {
         let refused = refused_at_home(&at_home(&format!("services:\n  - name: {name}\n{COMMAND}")));
         assert_eq!(refused.field, "services.name", "{name}");
@@ -101,6 +110,16 @@ fn a_name_is_a_name_and_none_of_atomos_s_own() {
     )));
     assert_eq!(refused.problem, "the same service twice");
     assert_eq!(refused.location.line, 8);
+    // A name that only begins as one of AppArmor's is the service's own.
+    for name in ["local-web", "cachet", "abides"] {
+        assert_eq!(
+            accepted_at_home(&at_home(&format!("services:\n  - name: {name}\n{COMMAND}"))).services
+                [0]
+            .name
+            .value,
+            name
+        );
+    }
 }
 
 #[test]
@@ -1059,14 +1078,14 @@ fn a_service_is_one_finding_whatever_number_of_misplaced_protocols_it_speaks() {
     }
     assert!(!more[0].text.contains("https"), "{}", more[0].text);
     let two = reached_from_the_internet(
-        &[("db", "postgresql"), ("cache", "memcache")],
+        &[("db", "postgresql"), ("sessions", "memcache")],
         Reached::FromTheInternet,
     );
     let subjects: Vec<_> = two
         .iter()
         .map(|warning| warning.subject.as_deref())
         .collect();
-    assert_eq!(subjects, [Some("service db"), Some("service cache")]);
+    assert_eq!(subjects, [Some("service db"), Some("service sessions")]);
 }
 
 /// The machine on [`EXPOSED`] whose service `game` speaks `speaks` to the

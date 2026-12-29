@@ -328,6 +328,14 @@ path-exclude /usr/share/omf/*/*-*.emf
 path-exclude /etc/init.d/*
 path-exclude /usr/lib/init/init-d-script
 
+# The AppArmor profiles Debian's packages ship (unbound's, chrony's,
+# tcpdump's, man-db's and the others), and their local additions: a system
+# service's profile is compiled from its manifest and laid by atomos, under
+# its unit's name (roadmap M4.9, Q-576), and a package's own would confine
+# its program by path beside it, or name it and confine nothing. The
+# directory stays, for atomos's own.
+path-exclude /etc/apparmor.d/*
+
 # base-files' scripts of the message of the day: Debian's pam_motd runs
 # them through a shell, as root, at every console and SSH login, wherever
 # the directory is. All they print is the kernel, which the image fixes
@@ -1853,6 +1861,14 @@ mod tests {
             ("/etc/initramfs-tools/modules", false),
             ("/usr/lib/init/vars.sh", false),
             ("/usr/lib/systemd/system/ssh.service", false),
+            // Every package's AppArmor profile, its local additions and its
+            // abstractions; the directory atomos lays its own in kept.
+            ("/etc/apparmor.d/usr.sbin.unbound", true),
+            ("/etc/apparmor.d/local/usr.sbin.unbound", true),
+            ("/etc/apparmor.d/abstractions/base", true),
+            ("/etc/apparmor.d", false),
+            ("/etc/apparmor.d.dpkg-old/usr.sbin.unbound", false),
+            ("/etc/apparmor/parser.conf", false),
             // The message of the day's scripts, and their directory.
             ("/etc/update-motd.d", true),
             ("/etc/update-motd.d/10-uname", true),

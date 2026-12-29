@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine"
+description = "One manifest per program (decision 0323): identity -- one of atomos's own programs by its entry in their one table --, start and end, paths, devices, network and its address families, capabilities, system calls and the helpers that confine themselves, resources and credentials, the baseline, the facts a unit and its claims share, and the compiler that writes from it at build the unit's walls and a system service's AppArmor profile -- a leaf but for that table and the one vocabulary of an address's prefix (decision 0364), nothing of it on the machine"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -25,6 +25,8 @@ atomos-programs = { workspace = true }
 # unit module typed as its typed form types it (`written::Line`), with the
 # one rendering of a line a claim compares -- a leaf (roadmap M3.340).
 atomos-unit-file = { workspace = true }
+# The typed error of a path a profile cannot say (decision 0007).
+thiserror = { workspace = true }
 
 [dev-dependencies]
 # The configuration every property test runs by, its failing cases kept

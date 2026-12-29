@@ -1,3 +1,727 @@
+== /etc/apparmor.d/atomos-update-brake-clock  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-brake-clock service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-brake-clock service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-brake-clock" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /bin/sh mr,
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-brake
+  /run/atomos-brake/ rwk,
+  /run/atomos-brake/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-brake-clock",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/atomos/administrators r,
+  /etc/atomos/brake r,
+  /etc/atomos/entries r,
+  /etc/ssl/openssl.cnf r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-brake-clock.service/memory.peak r,
+  /usr/bin/grep mrix,
+  /usr/bin/mkdir mrix,
+  /usr/bin/mv mrix,
+  /usr/bin/rm mrix,
+  /usr/bin/tpm2 mrix,
+  /usr/bin/tpm2_nvreadpublic mrix,
+  /usr/bin/tpm2_readclock mrix,
+  /usr/lib/atomos/atomos-update mrix,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+}
+== /etc/apparmor.d/atomos-update-brake-keep  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-brake-keep service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-brake-keep service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-brake-keep" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # ReadWritePaths=/efi
+  /efi rwk,
+  /efi/ rwk,
+  /efi/** rwk,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-brake
+  /run/atomos-brake r,
+  /run/atomos-brake/ r,
+  /run/atomos-brake/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-brake-keep",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-fallback  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-fallback service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-fallback service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-fallback" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-restart
+  /run/atomos-update-restart/ rwk,
+  /run/atomos-update-restart/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-fallback",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-floor  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-floor service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-floor service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-floor" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-floor
+  /run/atomos-update-floor/ rwk,
+  /run/atomos-update-floor/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-floor",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/ssl/openssl.cnf r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-floor.service/memory.peak r,
+  /usr/bin/grep mrix,
+  /usr/bin/rm mrix,
+  /usr/bin/tpm2 mrix,
+  /usr/bin/tpm2_createpolicy mrix,
+  /usr/bin/tpm2_flushcontext mrix,
+  /usr/bin/tpm2_nvdefine mrix,
+  /usr/bin/tpm2_nvincrement mrix,
+  /usr/bin/tpm2_nvread mrix,
+  /usr/bin/tpm2_nvreadpublic mrix,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/lib/os-release r,
+}
+== /etc/apparmor.d/atomos-update-hardware  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-hardware service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-hardware service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-hardware" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-hardware
+  /run/atomos-update-hardware/ rwk,
+  /run/atomos-update-hardware/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-hardware",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /dev/disk/by-path/ r,
+  /etc/atomos/hardware-floor r,
+  /sys/block/ r,
+  /sys/class/net/ r,
+  /sys/class/tpm/ r,
+  /sys/devices/LNXSYSTM:00/LNXSYBUS:00/MSFT0101:00/tpm/tpm0/tpm_version_major r,
+  /sys/devices/pci0000:00/0000:00:02.0/class r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/ r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/queue/zoned r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/removable r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/serial r,
+  /sys/devices/pci0000:00/0000:00:02.0/virtio0/block/vda/size r,
+  /sys/devices/pci0000:00/0000:00:03.0/class r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/ r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/model r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/nsid r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/queue/logical_block_size r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/queue/physical_block_size r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/queue/write_cache r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/queue/zoned r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/removable r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/size r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/nvme0n1/wwid r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/serial r,
+  /sys/devices/pci0000:00/0000:00:03.0/nvme/nvme0/transport r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/type r,
+  /sys/devices/pci0000:00/0000:00:10.0/virtio1/net/lan/uevent r,
+  /sys/devices/system/cpu/online r,
+  /sys/devices/system/memory/ r,
+  /sys/devices/system/memory/block_size_bytes r,
+  /sys/devices/system/memory/memory0/online r,
+  /sys/devices/system/memory/memory1/online r,
+  /sys/devices/system/memory/memory10/online r,
+  /sys/devices/system/memory/memory100/online r,
+  /sys/devices/system/memory/memory101/online r,
+  /sys/devices/system/memory/memory102/online r,
+  /sys/devices/system/memory/memory103/online r,
+  /sys/devices/system/memory/memory104/online r,
+  /sys/devices/system/memory/memory105/online r,
+  /sys/devices/system/memory/memory106/online r,
+  /sys/devices/system/memory/memory107/online r,
+  /sys/devices/system/memory/memory108/online r,
+  /sys/devices/system/memory/memory109/online r,
+  /sys/devices/system/memory/memory11/online r,
+  /sys/devices/system/memory/memory110/online r,
+  /sys/devices/system/memory/memory111/online r,
+  /sys/devices/system/memory/memory112/online r,
+  /sys/devices/system/memory/memory113/online r,
+  /sys/devices/system/memory/memory114/online r,
+  /sys/devices/system/memory/memory115/online r,
+  /sys/devices/system/memory/memory116/online r,
+  /sys/devices/system/memory/memory117/online r,
+  /sys/devices/system/memory/memory118/online r,
+  /sys/devices/system/memory/memory119/online r,
+  /sys/devices/system/memory/memory12/online r,
+  /sys/devices/system/memory/memory120/online r,
+  /sys/devices/system/memory/memory121/online r,
+  /sys/devices/system/memory/memory122/online r,
+  /sys/devices/system/memory/memory123/online r,
+  /sys/devices/system/memory/memory124/online r,
+  /sys/devices/system/memory/memory125/online r,
+  /sys/devices/system/memory/memory126/online r,
+  /sys/devices/system/memory/memory127/online r,
+  /sys/devices/system/memory/memory128/online r,
+  /sys/devices/system/memory/memory129/online r,
+  /sys/devices/system/memory/memory13/online r,
+  /sys/devices/system/memory/memory130/online r,
+  /sys/devices/system/memory/memory131/online r,
+  /sys/devices/system/memory/memory132/online r,
+  /sys/devices/system/memory/memory133/online r,
+  /sys/devices/system/memory/memory134/online r,
+  /sys/devices/system/memory/memory135/online r,
+  /sys/devices/system/memory/memory136/online r,
+  /sys/devices/system/memory/memory137/online r,
+  /sys/devices/system/memory/memory138/online r,
+  /sys/devices/system/memory/memory139/online r,
+  /sys/devices/system/memory/memory14/online r,
+  /sys/devices/system/memory/memory140/online r,
+  /sys/devices/system/memory/memory141/online r,
+  /sys/devices/system/memory/memory142/online r,
+  /sys/devices/system/memory/memory143/online r,
+  /sys/devices/system/memory/memory15/online r,
+  /sys/devices/system/memory/memory2/online r,
+  /sys/devices/system/memory/memory3/online r,
+  /sys/devices/system/memory/memory32/online r,
+  /sys/devices/system/memory/memory33/online r,
+  /sys/devices/system/memory/memory34/online r,
+  /sys/devices/system/memory/memory35/online r,
+  /sys/devices/system/memory/memory36/online r,
+  /sys/devices/system/memory/memory37/online r,
+  /sys/devices/system/memory/memory38/online r,
+  /sys/devices/system/memory/memory39/online r,
+  /sys/devices/system/memory/memory4/online r,
+  /sys/devices/system/memory/memory40/online r,
+  /sys/devices/system/memory/memory41/online r,
+  /sys/devices/system/memory/memory42/online r,
+  /sys/devices/system/memory/memory43/online r,
+  /sys/devices/system/memory/memory44/online r,
+  /sys/devices/system/memory/memory45/online r,
+  /sys/devices/system/memory/memory46/online r,
+  /sys/devices/system/memory/memory47/online r,
+  /sys/devices/system/memory/memory48/online r,
+  /sys/devices/system/memory/memory49/online r,
+  /sys/devices/system/memory/memory5/online r,
+  /sys/devices/system/memory/memory50/online r,
+  /sys/devices/system/memory/memory51/online r,
+  /sys/devices/system/memory/memory52/online r,
+  /sys/devices/system/memory/memory53/online r,
+  /sys/devices/system/memory/memory54/online r,
+  /sys/devices/system/memory/memory55/online r,
+  /sys/devices/system/memory/memory56/online r,
+  /sys/devices/system/memory/memory57/online r,
+  /sys/devices/system/memory/memory58/online r,
+  /sys/devices/system/memory/memory59/online r,
+  /sys/devices/system/memory/memory6/online r,
+  /sys/devices/system/memory/memory60/online r,
+  /sys/devices/system/memory/memory61/online r,
+  /sys/devices/system/memory/memory62/online r,
+  /sys/devices/system/memory/memory63/online r,
+  /sys/devices/system/memory/memory64/online r,
+  /sys/devices/system/memory/memory65/online r,
+  /sys/devices/system/memory/memory66/online r,
+  /sys/devices/system/memory/memory67/online r,
+  /sys/devices/system/memory/memory68/online r,
+  /sys/devices/system/memory/memory69/online r,
+  /sys/devices/system/memory/memory7/online r,
+  /sys/devices/system/memory/memory70/online r,
+  /sys/devices/system/memory/memory71/online r,
+  /sys/devices/system/memory/memory72/online r,
+  /sys/devices/system/memory/memory73/online r,
+  /sys/devices/system/memory/memory74/online r,
+  /sys/devices/system/memory/memory75/online r,
+  /sys/devices/system/memory/memory76/online r,
+  /sys/devices/system/memory/memory77/online r,
+  /sys/devices/system/memory/memory78/online r,
+  /sys/devices/system/memory/memory79/online r,
+  /sys/devices/system/memory/memory8/online r,
+  /sys/devices/system/memory/memory80/online r,
+  /sys/devices/system/memory/memory81/online r,
+  /sys/devices/system/memory/memory82/online r,
+  /sys/devices/system/memory/memory83/online r,
+  /sys/devices/system/memory/memory84/online r,
+  /sys/devices/system/memory/memory85/online r,
+  /sys/devices/system/memory/memory86/online r,
+  /sys/devices/system/memory/memory87/online r,
+  /sys/devices/system/memory/memory88/online r,
+  /sys/devices/system/memory/memory89/online r,
+  /sys/devices/system/memory/memory9/online r,
+  /sys/devices/system/memory/memory90/online r,
+  /sys/devices/system/memory/memory91/online r,
+  /sys/devices/system/memory/memory92/online r,
+  /sys/devices/system/memory/memory93/online r,
+  /sys/devices/system/memory/memory94/online r,
+  /sys/devices/system/memory/memory95/online r,
+  /sys/devices/system/memory/memory96/online r,
+  /sys/devices/system/memory/memory97/online r,
+  /sys/devices/system/memory/memory98/online r,
+  /sys/devices/system/memory/memory99/online r,
+  /sys/devices/virtual/dmi/id/bios_vendor r,
+  /sys/devices/virtual/dmi/id/product_name r,
+  /sys/devices/virtual/dmi/id/sys_vendor r,
+  /sys/firmware/efi/efivars/SecureBoot-8be4df61-93ca-11d2-aa0d-00e098032b8c r,
+  /sys/firmware/efi/efivars/SetupMode-8be4df61-93ca-11d2-aa0d-00e098032b8c r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-hardware.service/memory.peak r,
+  /sys/kernel/iommu_groups/ r,
+}
+== /etc/apparmor.d/atomos-update-push-a  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-push-a service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-push-a service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-push-a" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-restart
+  /run/atomos-update-restart/ rwk,
+  /run/atomos-update-restart/** rwk,
+  # ReadWritePaths=/efi
+  /efi rwk,
+  /efi/ rwk,
+  /efi/** rwk,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
+  /run/atomos-update-floor r,
+  /run/atomos-update-floor/ r,
+  /run/atomos-update-floor/** r,
+  /run/atomos-update-hardware r,
+  /run/atomos-update-hardware/ r,
+  /run/atomos-update-hardware/** r,
+  /run/atomos-brake r,
+  /run/atomos-brake/ r,
+  /run/atomos-brake/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=a slot's partitions
+  /dev/sd[a-z]*[0-9]* rw,
+  /dev/vd[a-z]*[0-9]* rw,
+  /dev/nvme[0-9]*n[0-9]*p[0-9]* rw,
+  /dev/mmcblk[0-9]*p[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-push-a",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-push-b  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-push-b service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-push-b service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-push-b" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-restart
+  /run/atomos-update-restart/ rwk,
+  /run/atomos-update-restart/** rwk,
+  # ReadWritePaths=/efi
+  /efi rwk,
+  /efi/ rwk,
+  /efi/** rwk,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor /run/atomos-update-hardware /run/atomos-brake
+  /run/atomos-update-floor r,
+  /run/atomos-update-floor/ r,
+  /run/atomos-update-floor/** r,
+  /run/atomos-update-hardware r,
+  /run/atomos-update-hardware/ r,
+  /run/atomos-update-hardware/** r,
+  /run/atomos-brake r,
+  /run/atomos-brake/ r,
+  /run/atomos-brake/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=a slot's partitions
+  /dev/sd[a-z]*[0-9]* rw,
+  /dev/vd[a-z]*[0-9]* rw,
+  /dev/nvme[0-9]*n[0-9]*p[0-9]* rw,
+  /dev/mmcblk[0-9]*p[0-9]* rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-push-b",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-raise  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-raise service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-raise service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-raise" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-time mr,
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-floor
+  /run/atomos-update-floor/ rwk,
+  /run/atomos-update-floor/** rwk,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # DeviceAllow=/dev/tpmrm0 rw
+  /dev/tpmrm0 rw,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-raise",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+  # What its trace recorded it reading, executing and connecting to.
+  /etc/ssl/openssl.cnf r,
+  /sys/firmware/efi/efivars/ r,
+  /sys/fs/cgroup/base.slice/base-agent.slice/atomos-update-raise.service/memory.peak r,
+  /usr/bin/grep mrix,
+  /usr/bin/od mrix,
+  /usr/bin/rm mrix,
+  /usr/bin/tpm2 mrix,
+  /usr/bin/tpm2_createpolicy mrix,
+  /usr/bin/tpm2_flushcontext mrix,
+  /usr/bin/tpm2_nvdefine mrix,
+  /usr/bin/tpm2_nvincrement mrix,
+  /usr/bin/tpm2_nvread mrix,
+  /usr/bin/tpm2_nvreadpublic mrix,
+  /usr/bin/tpm2_nvwrite mrix,
+  /usr/bin/tr mrix,
+  /usr/lib/atomos/atomos-update mrix,
+  /usr/lib/locale/C.utf8/LC_ADDRESS r,
+  /usr/lib/locale/C.utf8/LC_COLLATE r,
+  /usr/lib/locale/C.utf8/LC_CTYPE r,
+  /usr/lib/locale/C.utf8/LC_IDENTIFICATION r,
+  /usr/lib/locale/C.utf8/LC_MEASUREMENT r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/ r,
+  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES r,
+  /usr/lib/locale/C.utf8/LC_MONETARY r,
+  /usr/lib/locale/C.utf8/LC_NAME r,
+  /usr/lib/locale/C.utf8/LC_NUMERIC r,
+  /usr/lib/locale/C.utf8/LC_PAPER r,
+  /usr/lib/locale/C.utf8/LC_TELEPHONE r,
+  /usr/lib/locale/C.utf8/LC_TIME r,
+  /usr/lib/os-release r,
+}
+== /etc/apparmor.d/atomos-update-reboot  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-reboot service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-reboot service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-reboot" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-reboot",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-receive  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-receive service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-receive service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-receive" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # RuntimeDirectory=atomos-update-receiving
+  /run/atomos-update-receiving/ rwk,
+  /run/atomos-update-receiving/** rwk,
+  # Its credentials, which its manager hands it in a directory of its own (LoadCredential= and the others).
+  /run/credentials/atomos-update-receive.service/ r,
+  /run/credentials/atomos-update-receive.service/* r,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update
+  /run/atomos-update r,
+  /run/atomos-update/ r,
+  /run/atomos-update/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=AF_UNIX
+  network unix dgram,
+  network unix seqpacket,
+  unix,
+  dbus,
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  network inet6 stream,
+  network inet stream,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-receive",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
+== /etc/apparmor.d/atomos-update-report  file, 0644, 0:0
+# Written by atomos: the AppArmor profile of the atomos-update-report service, compiled from its manifest as its unit is (decision 0323).
+# Changes here are replaced on the next build; change the configuration instead.
+# The profile of the atomos-update-report service, named as its unit is.
+abi <abi/4.0>,
+
+profile "atomos-update-report" {
+  # Every program: the loader's cache, the libraries, the pseudo devices (DevicePolicy=closed), and the journal's stream as its standard output and error.
+  /etc/ld.so.cache r,
+  /usr/lib/x86_64-linux-gnu/** mr,
+  /dev/null rw,
+  /dev/zero r,
+  /dev/full rw,
+  /dev/random r,
+  /dev/urandom r,
+  network unix stream,
+  # Its program and every command its manager runs under the profile (ExecStart= and the others).
+  /usr/lib/atomos/atomos-update mr,
+  # BindReadOnlyPaths (its own /run)=/run/atomos-update-floor
+  /run/atomos-update-floor r,
+  /run/atomos-update-floor/ r,
+  /run/atomos-update-floor/** r,
+  # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
+  /tmp/ r,
+  owner /tmp/** rwk,
+  /var/tmp/ r,
+  owner /var/tmp/** rwk,
+  /dev/shm/ r,
+  owner /dev/shm/** rwk,
+  # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
+  owner /proc/[0-9]*/** r,
+  # RestrictAddressFamilies=none
+  # The sockets its manager binds and hands it (ListenStream= and the others).
+  unix,
+  # The signals its manager stops it with, and those among its own processes.
+  signal (receive) peer=unconfined,
+  signal (send, receive) peer="atomos-update-report",
+  # Read under /proc by a service its own profile lets read others (ptrace (read)), which decides that once.
+  ptrace (readby),
+}
 == /etc/atomos/administrators  file, 0644, 0:0
 # Written by atomos: updates: whose signature the machine takes an update under.
 # Changes here are replaced on the next build; change the configuration instead.
