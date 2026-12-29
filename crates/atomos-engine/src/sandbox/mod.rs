@@ -1200,7 +1200,9 @@ impl Sandbox {
             let _ = std::fs::remove_dir_all(&staged);
             let (manifest, record) = stage(image, changed, &staged).map_err(at)?;
             std::fs::write(self.work.join(SYNC), record.encode()).map_err(at)?;
-            tracing::trace!(
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::TREE_BROUGHT_UP_TO_DATE,
                 "the tree on disk is brought up to date: {} paths",
                 changed.len()
             );
@@ -1366,7 +1368,9 @@ impl Sandbox {
         let pipe = named_pipe(&path).map_err(at)?;
         let ended = std::sync::atomic::AtomicBool::new(false);
         let (entered, read) = std::thread::scope(|scope| {
-            let reading = scope.spawn(crate::threads::inherited(|| read_back(&pipe, &ended)));
+            let reading = scope.spawn(atomos_journal::event::inherited(|| {
+                read_back(&pipe, &ended)
+            }));
             let entered = self.enter(shape, order, commands, environment);
             ended.store(true, std::sync::atomic::Ordering::Release);
             (
@@ -1383,7 +1387,9 @@ impl Sandbox {
                 .as_deref()
                 .and_then(self::room::Held::decode);
             if let Some(held) = held {
-                tracing::debug!(
+                atomos_journal::event!(
+                    Debug,
+                    &atomos_journal::message::build::UPPER_LAYER_HELD,
                     "the programs' upper layer held {held} of their room, {bound}{}",
                     if held.filled() { ": all of it" } else { "" }
                 );
@@ -1511,7 +1517,9 @@ impl Drop for Sandbox {
             None => self.take_away(&self.work),
         };
         if let Err(error) = taken {
-            tracing::debug!(
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::SANDBOX_DIRECTORY_LEFT,
                 "the sandbox's directory was not taken away, and the next build clears it: {}",
                 said(&error)
             );
@@ -1566,7 +1574,7 @@ fn claim(beside: &Path) -> Result<(PathBuf, Locked), Error> {
 /// escaped once, as it shows every text.
 #[expect(
     clippy::disallowed_methods,
-    reason = "the one line the inside of the build sandbox gives the build that started it, which that build says as a warning (CONTRIBUTING.md §6b)"
+    reason = "the one line the inside of the build sandbox gives the build that started it, which that build says under the step (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn notice(text: &str) {
     use std::io::Write as _;
@@ -2668,7 +2676,8 @@ fn give_back(directory: &Path) {
 const LAST: usize = 30;
 
 /// How the sandbox starts a notice of its own: something whoever watches the
-/// build should know, which the build logs as a warning.
+/// build should know, which the build says under the step as the catalogue's
+/// `file-attribute-left-out`.
 const NOTICE: &str = "atomos: ";
 
 /// What a sandbox says, read as it says it: what its programs say, each line
@@ -2698,8 +2707,10 @@ impl Said {
         let programs = child.stdout.take();
         let own = child.stderr.take();
         Self {
-            programs: std::thread::spawn(crate::threads::inherited(move || said::logged(programs))),
-            own: std::thread::spawn(crate::threads::inherited(move || {
+            programs: std::thread::spawn(atomos_journal::event::inherited(move || {
+                said::logged(programs)
+            })),
+            own: std::thread::spawn(atomos_journal::event::inherited(move || {
                 let mut said = Vec::new();
                 let mut failed = None;
                 for line in said::lines(own) {
@@ -2707,9 +2718,14 @@ impl Said {
                     if let Some(step) = probe::recorded(&line) {
                         failed = failed.or(Some(step));
                     } else if let Some(notice) = notice_of(&line) {
-                        // What the step is doing: waiting, which a person
-                        // watching sees under the step rather than nothing.
-                        tracing::info!(message = notice.as_slice());
+                        // What the inside left out of the tree, which a
+                        // person watching sees under the step.
+                        atomos_journal::event!(
+                            Info,
+                            &atomos_journal::message::build::FILE_ATTRIBUTE_LEFT_OUT,
+                            "{}",
+                            String::from_utf8_lossy(&notice)
+                        );
                     } else if said.len() < LAST {
                         // How the command line says an error, which is said
                         // again here as part of the build's.
@@ -2805,13 +2821,22 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let commands = grant.commands();
         let environment = grant.variables();
         let started = std::time::Instant::now();
-        for command in commands {
-            tracing::debug!("in the sandbox, under {grant}: {}", command.join(" "));
-        }
-        tracing::trace!(
+        // The environment first, so that the newest line, which the running
+        // step shows, is the command.
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::SANDBOX_ENVIRONMENT,
             "with the environment {environment:?}, on {} paths",
             image.len()
         );
+        for command in commands {
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::SANDBOX_COMMAND,
+                "in the sandbox, under {grant}: {}",
+                command.join(" ")
+            );
+        }
         let room = roomed(grant)?;
         let times = if grant.at_shipped_times() {
             Times::Shipped
@@ -2821,7 +2846,9 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let ran = self
             .ran(Shape::Packages, image, commands, (environment, room), times)
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)));
-        tracing::debug!(
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::SANDBOX_ENDED,
             "the sandbox {} in {:.1?}",
             if ran.is_ok() {
                 "handed back what changed"
@@ -2842,7 +2869,11 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
         let started = std::time::Instant::now();
         let built = Self::build(self, recipe, grant.commands(), (grant.variables(), room));
         for line in recipe_said(grant, grant.commands(), &built, started.elapsed()) {
-            tracing::debug!("{line}");
+            atomos_journal::event!(
+                Debug,
+                &atomos_journal::message::build::RECIPE_SAID,
+                "{line}"
+            );
         }
         built.map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }
@@ -2874,7 +2905,12 @@ impl atomos_modulekit::sandbox::Sandbox for Sandbox {
     ) -> Result<Vec<u8>, atomos_modulekit::sandbox::Refusal> {
         let command = grant.asked();
         let environment = grant.variables();
-        tracing::debug!("asked in the sandbox, under {grant}: {}", command.join(" "));
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::SANDBOX_ASKED,
+            "asked in the sandbox, under {grant}: {}",
+            command.join(" ")
+        );
         Self::ask(self, image, command, (environment, roomed(grant)?))
             .map_err(|error| atomos_modulekit::sandbox::Refusal(said(&error)))
     }

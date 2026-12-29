@@ -456,7 +456,11 @@ pub fn resolve(
             }));
         }
         let (said, took) = (filled.said(), started.elapsed());
-        tracing::info!("the variable {name}: {said}, in {took:.0?}");
+        atomos_journal::event!(
+            Info,
+            &atomos_journal::message::build::VARIABLE_RESOLVED,
+            "the variable {name}: {said}, in {took:.0?}"
+        );
         resolved.values.insert(name.clone(), filled.value.clone());
         resolved.how.push(filled);
     }
@@ -729,7 +733,7 @@ fn read_both(
     ] {
         let said = said.clone();
         let too_much = std::sync::Arc::clone(too_much);
-        std::thread::spawn(crate::threads::inherited(move || {
+        std::thread::spawn(atomos_journal::event::inherited(move || {
             let mut bytes = Vec::new();
             if let Some(pipe) = pipe {
                 let _ = std::io::Read::take(pipe, LARGEST + 1).read_to_end(&mut bytes);
@@ -814,7 +818,11 @@ fn ran_within(
         });
     }
     let (command, place) = (argv.join(" "), directory.display());
-    tracing::debug!("the variable {name}: running {command} in {place}");
+    atomos_journal::event!(
+        Debug,
+        &atomos_journal::message::build::VARIABLE_COMMAND_RUN,
+        "the variable {name}: running {command} in {place}"
+    );
 
     let mut command = command_in(program, arguments, directory);
     let unstartable = |error: std::io::Error| Error::Unstartable {

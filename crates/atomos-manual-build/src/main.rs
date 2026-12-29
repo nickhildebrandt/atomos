@@ -465,7 +465,7 @@ enum ManualTask {
 fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
-    output.listen();
+    atomos_cli::events::listen(&output);
     let task = match &tasks.task {
         Task::Workspace(task) => task,
         Task::Rust {

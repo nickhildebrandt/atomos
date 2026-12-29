@@ -1206,7 +1206,7 @@ const LAUNCHER_STARTS: &str = "use std::sync::Arc;\n\nuse atomos_syscall::spawn;
 
 /// The supervisor calling the primitive under another name, and naming a
 /// row in a macro's tokens outside its lift.
-const SUPERVISOR_STARTS: &str = "use atomos_syscall::spawn::pidfd_spawn as start;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = start();\n    }\n\n    fn said(&self) {\n        tracing::info!(\"{:?}\", libc::system as usize);\n    }\n}\n";
+const SUPERVISOR_STARTS: &str = "use atomos_syscall::spawn::pidfd_spawn as start;\n\nimpl Supervisor {\n    #[expect(clippy::disallowed_methods, reason = \"a component\")]\n    fn spawn(&self) {\n        let _ = start();\n    }\n\n    fn said(&self) {\n        atomos_journal::event!(Info, &SAID, \"{:?}\", libc::system as usize);\n    }\n}\n";
 
 /// The launcher starting a shell, by `Command::new` and by `libc::system`,
 /// inside the lift that grants it `pidfd_spawn`.

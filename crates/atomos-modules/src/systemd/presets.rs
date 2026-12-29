@@ -308,7 +308,11 @@ pub fn apply(image: &mut Rootfs, units: &BTreeSet<String>) -> Result<Vec<String>
     let applied = preset::apply(image, &presets, units, super::Builder::issued().grant())
         .map_err(unsupported)?;
     for link in &applied.taken {
-        tracing::debug!("{link}: taken, as the preset disables what it starts (Q-398)");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::PRESET_LINK_TAKEN,
+            "{link}: taken, as the preset disables what it starts (Q-398)"
+        );
     }
     Ok(applied.taken)
 }
@@ -340,7 +344,11 @@ pub fn take_back_for_people(
         .map(|path| format!("/{path}"))
         .collect();
     for link in &made {
-        tracing::debug!("{link}: taken, as a package's script enabled it for everybody (Q-398)");
+        atomos_journal::event!(
+            Debug,
+            &atomos_journal::message::build::SCRIPT_LINK_TAKEN,
+            "{link}: taken, as a package's script enabled it for everybody (Q-398)"
+        );
         image
             .remove_unit(link, super::Builder::issued().grant())
             .map_err(|source| Error::tree(ID, format!("taking back {link}"), source))?;
