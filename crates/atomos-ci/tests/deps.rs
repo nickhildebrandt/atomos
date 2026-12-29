@@ -1688,6 +1688,68 @@ fn a_job_asked_to_end_is_cancelled_with_no_finding_and_a_tool_s_own_signal_fails
     );
 }
 
+/// Verifies: REQ-DEP-19. Technique: equivalence partitions of the page of
+/// the dependency tables the index holds -- none, stale, as its sources
+/// write it, then staged and changed in the working tree alone. Oracle:
+/// specification -- a stale page is a finding of stage 1, with the change
+/// and the command that writes it, never a pass until stage 2 (the
+/// coordinator, 2026-12-29); the index judged, never the working tree.
+#[test]
+fn a_dependency_page_its_sources_no_longer_write_fails_in_stage_one() {
+    const PAGE: &str = "docs/dependencies.md";
+    let repository = derived_workspace();
+    let derived = atomos_ci::features::generated(&repository.root(), &Program::new(CARGO))
+        .expect("derived")
+        .resolved;
+    repository.write(DERIVED_FILE, &derived);
+    repository.git(&["add", DERIVED_FILE]);
+    // No page in the index: nothing of it to hold here.
+    let without = derived_job(&repository);
+    assert!(
+        matches!(without.outcome, Outcome::Passed),
+        "{:?}",
+        without.outcome
+    );
+    repository.write(PAGE, "# Dependencies\n\nA table written by hand.\n");
+    repository.git(&["add", PAGE]);
+    let stale = derived_job(&repository);
+    assert_eq!(stale.failed.len(), 1, "{:#?}", stale.failed);
+    assert!(
+        stale.failed[0].starts_with(&format!(
+            "{PAGE} is not what its sources write: `cargo xtask generate dependencies` writes it"
+        )),
+        "{:#?}",
+        stale.failed
+    );
+    assert!(
+        stale.log.contains("\n- A table written by hand.\n"),
+        "{}",
+        stale.log
+    );
+    // As its generator writes it: held.
+    let cargo = Program::new(CARGO);
+    let licences = atomos_ci::generate::licences(&repository.root(), &cargo).expect("licences");
+    atomos_ci::generate::dependencies(&repository.root(), &licences, true).expect("written");
+    repository.git(&["add", PAGE]);
+    let held = derived_job(&repository);
+    assert!(
+        matches!(held.outcome, Outcome::Passed),
+        "{:?}: {}",
+        held.outcome,
+        held.log
+    );
+    assert!(
+        held.log.contains(&format!(
+            "        {PAGE} is what its sources write, byte for byte\n"
+        )),
+        "{}",
+        held.log
+    );
+    // Changed in the working tree and not staged: the index is judged.
+    repository.write(PAGE, "changed, not staged\n");
+    assert!(matches!(derived_job(&repository).outcome, Outcome::Passed));
+}
+
 /// Verifies: REQ-DEP-8. Technique: fault injection -- a cargo that cannot
 /// be started, no repository. Oracle: specification -- each job's one
 /// finding, never a pass of a check that did not run (§10).
