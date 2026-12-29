@@ -19,14 +19,14 @@
 //! lay its drop-in over.
 
 use atomos_feeds::sets::TABLE;
+use atomos_layer_memory::{
+    FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PROCESS_COST, SWAP_PARTS,
+    TASKS_OF_THE_THROTTLE, THROTTLE_PARTS,
+};
 
 use super::delivery::the_command_line_saying;
 use super::{Check, Expectation, Level, Origin, Section, Takes, dropped_in};
-use crate::layers::{
-    BASE, BASE_CPU, FLOOR_LEAST, FLOOR_MOST, FLOOR_PARTS, HEADROOM_LEAST, HEADROOM_PARTS, PID_MAX,
-    PID_MAX_CONF, PROCESS_COST, SWAP_PARTS, TASKS_OF_THE_THROTTLE, THROTTLE_PARTS, UNITS, WORKLOAD,
-    WORKLOAD_CPU,
-};
+use crate::layers::{BASE, BASE_CPU, PID_MAX, PID_MAX_CONF, UNITS, WORKLOAD, WORKLOAD_CPU};
 
 /// The unit the claims start in the base to stand for its services.
 pub(super) const SENTINEL: &str = "atomos-layers-sentinel.service";
@@ -516,8 +516,11 @@ pub(super) fn bash(seconds: u32, script: &str) -> Vec<String> {
 /// image's slices beside the base and the workload keeping `kept` percent
 /// of it as their drop-ins under `units` say, and `page` rounding a number
 /// of bytes down to a page as the kernel keeps it: what `atomos_init::layers`
-/// laid over the slices. A floor or a protection said other than as a share
-/// of the memory fails: `atomos-init` laid nothing then.
+/// laid over the slices by `atomos_layer_memory::of`, from the same
+/// constants: the claim's own arithmetic in the shell, which a test holds
+/// to the rule's on machines of every size, as the machine's total is only
+/// known there. A floor or a protection said other than as a share of the
+/// memory fails: `atomos-init` laid nothing then.
 fn worked_out() -> String {
     format!(
         "total=$(awk '/^MemTotal:/ {{ print $2 * 1024 }}' /proc/meminfo) units={UNITS}; \

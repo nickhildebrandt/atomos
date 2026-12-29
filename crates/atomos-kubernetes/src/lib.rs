@@ -43,7 +43,7 @@ pub mod status;
 
 use atomos_cryptography::tls;
 use atomos_http_agent::policy::{Policy, Scheme};
-use atomos_http_agent::{Answer, Bound, Failure, Unread};
+use atomos_http_agent::{Answer, Bound, Failure, Unread, Unsucceeded, succeeded};
 
 use crate::status::Refusal;
 
@@ -173,18 +173,17 @@ impl Client {
     }
 }
 
-/// What `made` came to: the body of a success, else the refusal its body
-/// says -- by the status alone where the body is no `Status`.
+/// What `made` came to, judged by the one client's [`succeeded`]: the body
+/// of a success, else the refusal its body says -- by the status alone
+/// where the body is no `Status`.
 fn answered(made: Result<Answer, Failure>) -> Result<Vec<u8>, Error> {
-    let answer = made.map_err(Error::Unanswered)?;
-    let code = answer.status();
-    let body = answer.read().map_err(Error::Unread)?;
-    if (200..300).contains(&code) {
-        return Ok(body);
-    }
-    Err(Error::Refused(
-        status::read(&body).unwrap_or_else(|_| Refusal::of_code(code)),
-    ))
+    succeeded(made).map_err(|unsucceeded| match unsucceeded {
+        Unsucceeded::Unanswered(failure) => Error::Unanswered(failure),
+        Unsucceeded::Unread(unread) => Error::Unread(unread),
+        Unsucceeded::Unsuccessful { status: code, body } => {
+            Error::Refused(status::read(&body).unwrap_or_else(|_| Refusal::of_code(code)))
+        }
+    })
 }
 
 #[cfg(test)]

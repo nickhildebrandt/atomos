@@ -19,8 +19,10 @@
 //! earlier pass into the same destination, carried with it -- is left as
 //! it is.
 //!
-//! A file is an ELF file by its first four bytes (`\x7fELF`), an archive
-//! by its eight (`!<arch>\n`); nothing else is touched, whatever its name.
+//! A file is an ELF file by its first four bytes, as the one reader of
+//! ELF tells one ([`atomos_elf::is_elf`]), an archive by its eight, as the
+//! one reader of `ar` does ([`atomos_archive_read::ar::MAGIC`]); nothing
+//! else is touched, whatever its name.
 
 use std::path::{Path, PathBuf};
 
@@ -33,12 +35,6 @@ use super::{DEBUG, Ended, Output, Program, Start};
 fn objcopy() -> String {
     format!("{LLVM}/bin/llvm-objcopy")
 }
-
-/// What an ELF file starts with.
-const ELF: &[u8; 4] = b"\x7fELF";
-
-/// What an `ar` archive starts with.
-const ARCHIVE: &[u8; 8] = b"!<arch>\n";
 
 /// Why the debug information was not separated.
 #[derive(Debug, thiserror::Error)]
@@ -204,9 +200,9 @@ fn object(path: &Path) -> Result<Option<Object>, std::io::Error> {
         }
     }
     let start = &start[..read];
-    Ok(if start.starts_with(ELF) {
+    Ok(if atomos_elf::is_elf(start) {
         Some(Object::Elf)
-    } else if start.starts_with(ARCHIVE) {
+    } else if start.starts_with(atomos_archive_read::ar::MAGIC) {
         Some(Object::Archive)
     } else {
         None

@@ -55,16 +55,17 @@ impl Stated {
 }
 
 /// The root hash the signed command line of the UKI `uki` names
-/// (`roothash=`): what the system it starts is verified against. Nothing
-/// for bytes that are no UKI with one.
+/// (`roothash=`), as PID 1 reads it ([`atomos_image_names::parameter`]):
+/// what the system it starts is verified against. Nothing for bytes that are
+/// no UKI with one.
 #[must_use]
 pub fn root_hash(uki: &[u8]) -> Option<[u8; 32]> {
     let line = atomos_image::uki::carried(uki, atomos_image::uki::Section::Cmdline).ok()?;
-    std::str::from_utf8(line)
-        .ok()?
-        .split_ascii_whitespace()
-        .find_map(|word| word.strip_prefix("roothash="))
-        .and_then(|value| hex::decode(value).ok()?.try_into().ok())
+    let named = atomos_image_names::parameter(
+        std::str::from_utf8(line).ok()?,
+        atomos_image_names::ROOT_HASH,
+    )?;
+    hex::decode(named).ok()?.try_into().ok()
 }
 
 #[cfg(test)]

@@ -51,10 +51,12 @@ pub const RUNNING_AT: &str = atomos_image_names::ESP;
 pub const RUNNING_OPTIONS: &str = "umask=0077";
 
 /// Where on the ESP the ID is kept: beside the boot loader's directory, under
-/// one of atomos's own, which the installer writes the same file to -- an
-/// eight-and-three name, as atomos's own FAT writer writes only those
-/// (Q-130, V4).
-pub const ID_FILE: &str = "EFI/atomos/machine.id";
+/// one of atomos's own (`EFI/atomos/machine.id`), the one name the installer
+/// writes it by and this reads it by. Spelt in capitals, an eight-and-three
+/// name, so that atomos's own FAT writer gives it that name alone (Q-130,
+/// V4); FAT finds a name in whichever case, and so does every reader of the
+/// ESP.
+pub const ID_FILE: &str = "EFI/ATOMOS/MACHINE.ID";
 
 /// The most of [`ID_FILE`] that is read: a machine ID's 32 characters and
 /// its newline, as [`machine_id`] takes one. A larger file is no machine ID,

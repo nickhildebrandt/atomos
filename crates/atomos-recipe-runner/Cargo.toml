@@ -31,6 +31,10 @@ atomos-cargo = { workspace = true }
 # The protocol's digest, framed by its domain (the cryptography standard of
 # 2026-12-13).
 atomos-cryptography = { workspace = true }
+# An ELF file of the destination told by its first bytes, as the one
+# reader of ELF tells one (CONTRIBUTING §5), before its debug information
+# is separated.
+atomos-elf = { workspace = true }
 # A plan's steps, and the one reader of each record a step holds: the
 # effective switches, the configuration's log of its checks, a configuring
 # script's options (roadmap M24.66). The recipes' format alone: the line's

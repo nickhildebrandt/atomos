@@ -67,6 +67,7 @@ fn the_service_says_what_it_is_and_refuses_what_it_does_not_answer() {
     assert_eq!(info["vendor"], "atomos");
     assert_eq!(info["product"], "atomos-search-feed");
     assert_eq!(info["version"], atomos_version::STATED);
+    assert_eq!(info["url"], "https://atomos.ts13.de");
     assert_eq!(
         info["interfaces"],
         json!(["org.varlink.service", "de.ts13.atomos.SearchFeed"])

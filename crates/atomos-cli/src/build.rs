@@ -917,7 +917,7 @@ fn placed_with_record(
     (named, manifest, system): (
         &placing::Named,
         &mut atomos_engine::manifest::Manifest,
-        &atomos_engine::build::System,
+        &atomos_image::disk::OwnedSystem,
     ),
 ) -> Result<Option<atomos_engine::recorded::Recorded>, Error> {
     manifest.durations = durations(route, keys);
@@ -965,7 +965,7 @@ fn durations(
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
-    system: &'a atomos_engine::build::System,
+    system: &'a atomos_image::disk::OwnedSystem,
 ) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
     vec![
@@ -2160,7 +2160,7 @@ mod tests {
             release: "trixie".to_owned(),
             entries: 2,
             root: 2,
-            system: atomos_engine::build::System {
+            system: atomos_image::disk::OwnedSystem {
                 image: vec![0; atomos_image::verity::BLOCK],
                 verity: atomos_image::verity::write(&[0; atomos_image::verity::BLOCK], [0; 32])
                     .expect("one block"),

@@ -784,7 +784,12 @@ pub(crate) mod tests {
             scsi_address("12:2:31:281474976710655"),
             Some((12, 2, 31, 281_474_976_710_655))
         );
+        // The installer's: a logical unit past sixteen bits is read, for
+        // the caller to refuse by what it can name.
+        assert_eq!(scsi_address("6:0:0:65536"), Some((6, 0, 0, 65_536)));
         for refused in [
+            "6:0:x:0",
+            "6:0:0:+3",
             "0:0:0",
             "0:0:0:0:0",
             "00:0:0:0",

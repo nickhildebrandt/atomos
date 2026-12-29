@@ -39,7 +39,7 @@ use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
 use atomos_http_agent::policy::Steps;
-use atomos_http_agent::{Bound, Failure, Step, Unread};
+use atomos_http_agent::{Bound, Unread};
 
 use crate::Unusable;
 use crate::job::{self, Job};
@@ -100,13 +100,11 @@ pub enum Error {
         /// The status.
         status: u16,
     },
-    /// An answer longer than an answer may be.
-    #[error("the printer's answer is longer than 4 MiB")]
-    Oversized,
-    /// An answer whose body ended before the length it said, or whose
-    /// chunks were cut off.
-    #[error("the printer's answer ended early")]
-    Truncated,
+    /// An answer whose body was not read whole: longer than
+    /// [`LONGEST_ANSWER`], cut short, still arriving when its time was
+    /// over, or its connection failed -- as the one bounded read says why.
+    #[error("the printer's answer could not be read whole within its bound")]
+    Unread(#[source] Unread),
     /// An answer to another request than the one made.
     #[error("the printer answered request {answered}, where {asked} was made")]
     Mismatched {
@@ -338,7 +336,7 @@ impl Printer {
             200 => {}
             status => return Err(Error::Answered { status }),
         }
-        let bytes = response.read().map_err(received)?;
+        let bytes = response.read().map_err(Error::Unread)?;
         let answer = message::read(&bytes).map_err(Unusable::Malformed)?;
         if answer.request != request {
             return Err(Error::Mismatched {
@@ -432,30 +430,9 @@ fn address(uri: &str) -> Result<String, Error> {
     Ok(format!("https://{host}:{port}{path}"))
 }
 
-/// What a failure to read an answer's body is: one longer than its bound,
-/// one cut short -- before the end its framing says, or, over TLS, by a
-/// connection that ended without TLS's closure before it was whole -- one
-/// still arriving when its time was over, or late by the request's whole
-/// -- said as the step that took too long, the body's or the whole's -- a
-/// connection that failed, said as the client's failure of it, or a body
-/// whose framing broke, which ends it early too.
-fn received(unread: Unread) -> Error {
-    match unread {
-        Unread::Oversized { .. } => Error::Oversized,
-        Unread::Late { .. } => Error::Unreachable(Failure::Late(Step::Body)),
-        Unread::Broken(Failure::Late(step)) => Error::Unreachable(Failure::Late(step)),
-        Unread::Broken(Failure::Connection(error)) => {
-            Error::Unreachable(Failure::Connection(error))
-        }
-        Unread::CutShort | Unread::Broken(_) => Error::Truncated,
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use atomos_http_agent::{Failure, Step, Unread};
-
-    use super::{Error, address, numbered, received};
+    use super::{Error, address, numbered};
 
     #[test]
     fn an_ipps_address_is_posted_to_over_https_at_port_631_where_it_names_none() {
@@ -517,40 +494,5 @@ mod tests {
         assert_eq!(numbered(0x7FFF_FFFE), 0x7FFF_FFFF);
         assert_eq!(numbered(0x7FFF_FFFF), 1);
         assert_eq!(numbered(u32::MAX), 2);
-    }
-
-    /// Partition: each way a body is not read, as the one bounded read
-    /// says it, is said as the client's error of its kind; the oracle is
-    /// the error's documented meaning.
-    #[test]
-    fn a_body_that_could_not_be_read_is_said_by_why() {
-        assert!(matches!(
-            received(Unread::Oversized { most: 1 }),
-            Error::Oversized
-        ));
-        assert!(matches!(received(Unread::CutShort), Error::Truncated));
-        assert!(matches!(
-            received(Unread::Late {
-                within: std::time::Duration::ZERO
-            }),
-            Error::Unreachable(Failure::Late(Step::Body))
-        ));
-        assert!(matches!(
-            received(Unread::Broken(Failure::Late(Step::Whole))),
-            Error::Unreachable(Failure::Late(Step::Whole))
-        ));
-        let gone = std::io::Error::new(std::io::ErrorKind::NotConnected, "gone");
-        let unreachable = received(Unread::Broken(Failure::Connection(gone)));
-        assert!(
-            matches!(&unreachable, Error::Unreachable(failure) if failure.device_gone()),
-            "{}",
-            atomos_error::said(&unreachable)
-        );
-        assert!(matches!(
-            received(Unread::Broken(Failure::Other(
-                "the server's answer is no HTTP"
-            ))),
-            Error::Truncated
-        ));
     }
 }

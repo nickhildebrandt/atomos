@@ -398,10 +398,12 @@ fn assess(watched: &Watched, before: &Files, release: &Files) -> (Vec<String>, O
     (touched, evidence)
 }
 
-/// `path: line`, the line cut to [`QUOTED`] characters, on one line.
+/// `path: line`, the line cut to [`QUOTED`] characters: kept as it is,
+/// and shown on one line, its controls escaped, where the item it is the
+/// evidence of is written or said.
 fn quoted(path: &str, line: &str) -> String {
     let cut: String = line.trim().chars().take(QUOTED).collect();
-    super::items::one_line(&format!("{path}: {cut}"))
+    format!("{path}: {cut}")
 }
 
 /// The work a release `version` of `watched` that changes `touched` asks.

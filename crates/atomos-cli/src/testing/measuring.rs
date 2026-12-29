@@ -25,12 +25,13 @@
 //! machine into the LCOV and Cobertura reports. A service of which nothing
 //! was recorded says why, and is never shown as 0 %.
 
-use std::path::{Component, Path, PathBuf};
+use std::path::Path;
 use std::time::Duration;
 
 use anyhow::Error;
 use atomos_code_coverage::{Coverage, lcov};
 use atomos_config::coverage::record::{Measured as Recorded, Outcome, Share};
+use atomos_lexical_path::lexically_normal;
 use atomos_output::{Output, Route, Summary};
 use atomos_test_world::coverage::Answered;
 
@@ -77,8 +78,12 @@ impl Measured {
         config: &atomos_config::schema::Config,
         (file, project): (&Path, Option<&Path>),
     ) -> Self {
-        let whole =
-            |path: &Path| normal(&std::path::absolute(path).unwrap_or_else(|_| path.to_owned()));
+        // Lexically normal, as the kernel resolves a path where no link is
+        // among its names: the project's own directories, which the build
+        // has just read.
+        let whole = |path: &Path| {
+            lexically_normal(&std::path::absolute(path).unwrap_or_else(|_| path.to_owned()))
+        };
         let root = whole(project.unwrap_or(file));
         let root = root.parent().unwrap_or(&root);
         let copies = config
@@ -135,23 +140,6 @@ impl Measured {
                 (from, rest) => format!("{from}/{rest}"),
             })
     }
-}
-
-/// The absolute `path` with every `..` taking the component before it, as
-/// the kernel would where no link is among them -- the project's own
-/// directories, which the build has just read. Its components hold no `.`:
-/// they are taken out of every path but a relative one's beginning.
-fn normal(path: &Path) -> PathBuf {
-    let mut out = PathBuf::new();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                out.pop();
-            }
-            other => out.push(other),
-        }
-    }
-    out
 }
 
 /// The services `measured` names: none where the run measures nothing.

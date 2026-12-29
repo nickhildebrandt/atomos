@@ -117,10 +117,8 @@ pub enum Error {
     /// The client's certificate and key make no client.
     #[error("etcd's client certificate: {0}")]
     Certificate(String),
-    /// The cluster's authority is no PEM text.
-    #[error("{0} is no PEM text")]
-    NoPem(String),
-    /// The cluster's authority makes no client.
+    /// The cluster's authority makes no client: it holds no certificate,
+    /// or one TLS does not take.
     #[error("{file}: {why}")]
     Authority {
         /// Its path.
@@ -131,7 +129,8 @@ pub enum Error {
     /// etcd was not reached, or its answer not read whole.
     #[error("{0}")]
     Unreached(String),
-    /// etcd answered with another status than its 200.
+    /// etcd answered with a status that is no success (RFC 9110 section
+    /// 15.3: none of 200 to 299).
     #[error("HTTP {status}: {said}")]
     Status {
         /// The status.

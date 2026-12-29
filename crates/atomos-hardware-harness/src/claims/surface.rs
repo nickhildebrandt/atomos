@@ -211,7 +211,7 @@ fn processes(machine: &Machine, record: &mut Record) {
         let confined = confinement(&status);
         if confined
             .user
-            .is_some_and(|user| accounting::PEOPLE.contains(&user))
+            .is_some_and(|user| atomos_accounts::person::Rule::Systemd.counts(user))
         {
             people += 1;
             if let Ok(name) = machine.text(&format!("/proc/{pid}/comm")) {

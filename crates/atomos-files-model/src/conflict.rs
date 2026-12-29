@@ -350,12 +350,10 @@ fn shortened(name: String, base: &str, limit: usize) -> String {
     let Some(excess) = name.len().checked_sub(limit).filter(|excess| *excess > 0) else {
         return name;
     };
-    let Some(mut kept) = base.len().checked_sub(excess) else {
+    let Some(room) = base.len().checked_sub(excess) else {
         return name;
     };
-    while !base.is_char_boundary(kept) {
-        kept -= 1;
-    }
+    let kept = base.floor_char_boundary(room);
     format!("{}{}", &base[..kept], &name[base.len()..])
 }
 
@@ -416,5 +414,33 @@ mod tests {
         assert_eq!(shortened("ab (2)".to_owned(), "ab", 6), "ab (2)");
         assert_eq!(shortened("ab (2)".to_owned(), "ab", 3), "ab (2)");
         assert_eq!(shortened("ab (2)".to_owned(), "ab", 4), " (2)");
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// A name too long keeps the longest beginning of its base that is
+        /// whole characters and makes it fit, and what follows the base
+        /// whole; a name that fits, or that no cut of its base would make
+        /// fit, is kept as it is. Technique: property. Oracle: invariant.
+        #[test]
+        fn a_base_keeps_the_longest_whole_characters_that_fit(
+            base in "\\PC{0,12}",
+            limit in 0usize..40,
+        ) {
+            let name = format!("{base} (2)");
+            let made = shortened(name.clone(), &base, limit);
+            let Some(room) = name.len().checked_sub(limit).filter(|excess| *excess > 0)
+                .and_then(|excess| base.len().checked_sub(excess))
+            else {
+                proptest::prop_assert_eq!(made, name);
+                return Ok(());
+            };
+            let kept = made.strip_suffix(" (2)").expect("what follows the base");
+            proptest::prop_assert!(base.starts_with(kept));
+            proptest::prop_assert!(kept.len() <= room);
+            let next = base[kept.len()..].chars().next();
+            proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > room));
+        }
     }
 }

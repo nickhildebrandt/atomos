@@ -26,6 +26,9 @@ atomos-cargo-workspace = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.
 atomos-error = { workspace = true }
+# A test target's path, made lexically normal as every crate makes a path
+# (§5d rule 28): a leaf.
+atomos-lexical-path = { workspace = true }
 # The roadmap's rows, read by the workspace's one reader of the roadmap,
 # which every rule that reads the roadmap asks (REQ-CI-6096): a leaf.
 atomos-roadmap = { workspace = true }

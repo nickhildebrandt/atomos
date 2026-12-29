@@ -669,8 +669,11 @@ fn the_full_seal_replaces_the_staged_one_on_every_esp_of_the_boot_set_and_on_no_
     use atomos_init::esp::ID_FILE;
     let id = format!("{OURS}\n");
     // An ESP of the boot set keeping the seal Setup staged: given the full
-    // one, in its place, and read back from the disk.
-    let (_kept, staged) = an_esp_keeping(&[(ID_FILE, id.as_bytes()), (VAULT.sealed, STAGED)]);
+    // one, in its place, and read back from the disk. Laid in capitals, as
+    // the ID's name is, so that atomos's writer lays one directory `ATOMOS`
+    // for both; read in whichever case, as FAT finds a name.
+    let sealed = VAULT.sealed.to_ascii_uppercase();
+    let (_kept, staged) = an_esp_keeping(&[(ID_FILE, id.as_bytes()), (sealed.as_str(), STAGED)]);
     assert_eq!(
         spread_onto(&staged, &VAULT, (OURS, SEALED_SO)).expect("put"),
         Spread::Replaced
@@ -695,7 +698,7 @@ fn the_full_seal_replaces_the_staged_one_on_every_esp_of_the_boot_set_and_on_no_
     for theirs in [
         &[
             (ID_FILE, &b"fedcba9876543210fedcba9876543210\n"[..]),
-            (VAULT.sealed, STAGED),
+            (sealed.as_str(), STAGED),
         ][..],
         &[(ID_FILE, &b"not an id\n"[..])][..],
         &[("EFI/BOOT/BOOTX64.EFI", &b"another system's loader"[..])][..],
@@ -798,16 +801,15 @@ fn another_esp_s_id_and_seal_are_read_no_further_than_their_bounds() {
     use atomos_init::esp::{ID_FILE, ID_LONGEST};
     // Written in capitals, so that atomos's writer gives each its
     // eight-and-three name alone, the entry found by; read in whichever
-    // case, as FAT finds a name.
-    const ID_PATH: &str = "EFI/ATOMOS/MACHINE.ID";
+    // case, as FAT finds a name. The ID's name is so already.
     const SEAL_PATH: &str = "EFI/ATOMOS/VAULT/VAULT.TPM";
     const ID_ENTRY: &[u8; 11] = b"MACHINE ID ";
     const SEAL_ENTRY: &[u8; 11] = b"VAULT   TPM";
-    assert!(ID_PATH.eq_ignore_ascii_case(ID_FILE) && SEAL_PATH.eq_ignore_ascii_case(VAULT.sealed));
+    assert!(SEAL_PATH.eq_ignore_ascii_case(VAULT.sealed));
     let id = format!("{OURS}\n");
     assert_eq!(id.len(), ID_LONGEST as usize, "the bound is the format's");
     let spread = |seal: &[u8], changed: &dyn Fn(&Path), full: &[u8]| {
-        let (kept, esp) = an_esp_keeping(&[(ID_PATH, id.as_bytes()), (SEAL_PATH, seal)]);
+        let (kept, esp) = an_esp_keeping(&[(ID_FILE, id.as_bytes()), (SEAL_PATH, seal)]);
         changed(&esp);
         let before = front(&esp);
         let spread = spread_onto(&esp, &VAULT, (OURS, full));

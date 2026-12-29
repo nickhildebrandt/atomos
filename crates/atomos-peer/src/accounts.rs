@@ -9,7 +9,8 @@
 //!
 //! The one reader of the machine's accounts in atomos's services: the
 //! print service and the weather forecasts' (decision 0206) name their
-//! callers by it, by one rule of what an account's name is ([`is_name`]).
+//! callers by it, by Debian's rule of a system account's name, which every
+//! account an image holds meets (`atomos_accounts::name::Rule::System`).
 //!
 //! Every account of an image is in `/etc/passwd`, which the build alone
 //! writes and a new version alone changes; a caller whose number no line
@@ -18,14 +19,11 @@
 
 use std::collections::BTreeMap;
 
+use atomos_accounts::name::Rule;
 use atomos_accounts::{Database, Identity};
 
 /// Where the machine's accounts are.
 pub const PASSWD: &str = "/etc/passwd";
-
-/// The longest name of an account read, in bytes: as long as atomos lets
-/// a name be.
-const LONGEST_NAME: usize = 32;
 
 /// The machine's accounts: each number's name.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -34,15 +32,16 @@ pub struct Accounts(BTreeMap<u32, String>);
 impl Accounts {
     /// The accounts `passwd` names, read by the one reader of the account
     /// databases (`atomos-accounts`, decision 0290): a line that is no
-    /// entry of passwd(5), or whose name is none atomos makes -- empty,
-    /// longer than 32 bytes, of more than lower-case ASCII letters, digits,
-    /// `_` and `-`, or beginning with a digit or `-` -- is passed over, and
+    /// entry of passwd(5), or whose name is none by Debian's rule of a
+    /// system account's ([`Rule::System`]) -- empty, longer than 32 bytes,
+    /// of more than lower-case ASCII letters, digits, `_` and `-`, or
+    /// beginning with a digit or `-` -- is passed over, and
     /// so is NIS's `compat` line (`+`, `-`), which names no account.
     #[must_use]
     pub fn read(passwd: &str) -> Self {
         let mut accounts = BTreeMap::new();
         for Identity { name, id } in Database::Passwd.identities(passwd) {
-            if is_name(name) {
+            if Rule::System.admits(name) {
                 accounts.entry(id).or_insert_with(|| name.to_owned());
             }
         }
@@ -62,25 +61,11 @@ impl Accounts {
     }
 }
 
-/// Whether `name` is an account's name as atomos makes one: a lower-case
-/// ASCII letter or `_`, then lower-case ASCII letters, digits, `_` and
-/// `-`, 32 bytes at most.
-#[must_use]
-pub fn is_name(name: &str) -> bool {
-    let mut bytes = name.bytes();
-    bytes
-        .next()
-        .is_some_and(|first| first.is_ascii_lowercase() || first == b'_')
-        && name.len() <= LONGEST_NAME
-        && bytes.all(|byte| {
-            byte.is_ascii_lowercase() || byte.is_ascii_digit() || matches!(byte, b'_' | b'-')
-        })
-}
-
 #[cfg(test)]
 mod tests {
     use std::os::unix::net::UnixStream;
 
+    use atomos_accounts::name::Rule;
     use proptest::prelude::*;
 
     use super::Accounts;
@@ -124,6 +109,16 @@ mod tests {
             Accounts::read(&format!("_svc-1:x:{uid}:{uid}::/:/bin/sh\n")).name(ours().uid()),
             Some("_svc-1")
         );
+        // Debian's rule of a system account's name, asked of the one rule:
+        // `_apt`, `nobody` and 32 bytes are names.
+        let longest = "a".repeat(32);
+        for name in ["_apt", "nobody", longest.as_str()] {
+            assert_eq!(
+                Accounts::read(&format!("{name}:x:{uid}:{uid}::/:/bin/sh\n")).name(uid),
+                Some(name),
+                "{name}"
+            );
+        }
     }
 
     proptest! {
@@ -135,7 +130,7 @@ mod tests {
         fn any_text_names_users_only_by_names_atomos_makes(text in "\\PC{0,200}") {
             let accounts = Accounts::read(&text);
             for (uid, name) in accounts.iter() {
-                prop_assert!(super::is_name(name));
+                prop_assert!(Rule::System.admits(name));
                 prop_assert_eq!(accounts.name(uid), Some(name));
             }
         }

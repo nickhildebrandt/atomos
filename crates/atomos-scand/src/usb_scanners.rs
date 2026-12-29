@@ -30,6 +30,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 
 use atomos_escl::client::{self, Patience};
+use atomos_http_agent::{Failure, Unread};
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
 
@@ -221,10 +222,7 @@ impl UsbScanners {
                         atomos_error::said(&error)
                     ),
                 );
-                if matches!(
-                    error,
-                    client::Error::Unreachable(atomos_http_agent::Failure::Late(_))
-                ) {
+                if out_of_time(&error) {
                     Asked::Kept(None)
                 } else {
                     Asked::Again
@@ -335,5 +333,51 @@ impl UsbScanners {
         live.retain(|_, links| links.strong_count() > 0);
         live.insert(attached.plug(), Arc::downgrade(&links));
         Ok(links)
+    }
+}
+
+/// Whether a probe's `error` is its time run out -- the head's or the
+/// body's, the answer stalled at either -- which a device would do at every
+/// probe again, so that it is kept as no scanner.
+fn out_of_time(error: &client::Error) -> bool {
+    matches!(
+        error,
+        client::Error::Unreachable(Failure::Late(_))
+            | client::Error::Unread(Unread::Late { .. } | Unread::Broken(Failure::Late(_)))
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_escl::client::Error;
+    use atomos_http_agent::{Failure, Step, Unread};
+
+    use super::{PROBED_WITHIN, out_of_time};
+
+    /// Technique: equivalence partitioning -- a time run out before the
+    /// head, while the body was read, and on the body's connection, against
+    /// a connection that failed, a body cut short and one too long.
+    /// Oracle: the probe's rule, a device that answers no faster at the
+    /// next probe is kept as no scanner, one that failed otherwise asked
+    /// again.
+    #[test]
+    fn a_probe_out_of_time_in_its_head_or_its_body_is_kept_and_no_other() {
+        for late in [
+            Error::Unreachable(Failure::Late(Step::Answer)),
+            Error::Unread(Unread::Late {
+                within: PROBED_WITHIN,
+            }),
+            Error::Unread(Unread::Broken(Failure::Late(Step::Body))),
+        ] {
+            assert!(out_of_time(&late), "{late:?}");
+        }
+        for other in [
+            Error::Unreachable(Failure::Unconnected),
+            Error::Unread(Unread::CutShort),
+            Error::Unread(Unread::Oversized { most: 1 }),
+            Error::Unread(Unread::Broken(Failure::Unconnected)),
+        ] {
+            assert!(!out_of_time(&other), "{other:?}");
+        }
     }
 }

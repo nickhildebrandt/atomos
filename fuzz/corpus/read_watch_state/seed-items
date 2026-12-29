@@ -1,3 +1,3 @@
 # items
-2099-01-01	2099-01-08	2099-01-22	routine	opened	crates/atomos-a	lib	1.1.0	lib 1.1.0 changes no file
-2099-01-01	2099-01-01	2099-01-03	urgent	overdue	Cargo.lock	dep	0.2.0	dep
+2099-01-01	2099-01-08	2099-01-22	routine	opened	crates/atomos-a	lib	1.1.0	"lib 1.1.0 changes no file"
+2099-01-01	2099-01-01	2099-01-03	urgent	overdue	Cargo.lock	dep	0.2.0	"dep"

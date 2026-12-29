@@ -1,0 +1,26 @@
+[package]
+name = "atomos-lexical-path"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A path made lexically normal, its `.` and `..` resolved by its words alone and never through the file system, one answer for each case, for the CI's driver, its rules and the command line tool alike"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
+# Any path of names, dots and two dots, made normal and held to the normal
+# form (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

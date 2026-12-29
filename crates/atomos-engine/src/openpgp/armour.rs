@@ -67,50 +67,13 @@ pub(super) fn decoded(lines: &[&str], kind: &str) -> Result<(Vec<u8>, usize), Er
     Ok((base64(&body)?, at))
 }
 
-/// Standard base64, padded, with no character outside the alphabet and the
-/// bits the padding leaves over all zero.
+/// Standard base64 read exactly ([`atomos_cryptography::base64::decode_exact`]):
+/// padded, no character outside the alphabet, and the bits the padding
+/// leaves over all zero -- the one text an encoder writes.
 pub(super) fn base64(text: &str) -> Result<Vec<u8>, Error> {
-    let bytes = text.as_bytes();
-    if !bytes.len().is_multiple_of(4) {
-        return Err(Error::armour(
-            "base64 whose length is not a multiple of four".to_owned(),
-        ));
-    }
-    let padding = bytes.iter().rev().take_while(|&&b| b == b'=').count();
-    if padding > 2 {
-        return Err(Error::armour("base64 with more than two `=`".to_owned()));
-    }
-    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
-    let mut acc: u32 = 0;
-    let mut held = 0;
-    for &byte in &bytes[..bytes.len() - padding] {
-        let value = match byte {
-            b'A'..=b'Z' => byte - b'A',
-            b'a'..=b'z' => byte - b'a' + 26,
-            b'0'..=b'9' => byte - b'0' + 52,
-            b'+' => 62,
-            b'/' => 63,
-            _ => {
-                return Err(Error::armour(format!(
-                    "base64 with the character {:?} in it",
-                    char::from(byte)
-                )));
-            }
-        };
-        acc = (acc << 6) | u32::from(value);
-        held += 6;
-        if held >= 8 {
-            held -= 8;
-            out.push(u8::try_from((acc >> held) & 0xFF).unwrap_or(0));
-            acc &= (1 << held) - 1;
-        }
-    }
-    if acc != 0 {
-        return Err(Error::armour(
-            "base64 whose padding hides bits that are not zero".to_owned(),
-        ));
-    }
-    Ok(out)
+    atomos_cryptography::base64::decode_exact(text).map_err(|_| {
+        Error::armour("base64 that is not the one text an encoder writes of its bytes".to_owned())
+    })
 }
 
 #[cfg(test)]
@@ -127,6 +90,11 @@ mod tests {
         for refused in ["Zg=", "Zg===", "Z===", "Zh==", "Zm9v!A==", "Zm9-", "Zm 9"] {
             assert!(base64(refused).is_err(), "{refused}");
         }
+        // A body as a key's armour begins, read by the workspace's one reader
+        // of base64, exactly: a public key packet's header in the new format
+        // (tag 6, 51 bytes long), then its version, 4 (RFC 9580 4.2, 5.5.2).
+        let body = base64("xjMEY2ZxwRYJKwYBBAHaRw8BAQdA").expect("a body");
+        assert_eq!((body.len(), &body[..3]), (21, &[0xc6_u8, 0x33, 0x04][..]));
     }
 
     #[test]

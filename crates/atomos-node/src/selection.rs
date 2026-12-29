@@ -19,7 +19,8 @@
 //! unit of a user's manager (`_SYSTEMD_USER_UNIT`) whose account does not
 //! read -- a manager runs as its account, and the manager systemd starts
 //! for a system's account (`nobody`'s, a greeter's) is the system's. An account is a
-//! person's by systemd's own ranges (`docs/UIDS-GIDS.md`): the regular
+//! person's by systemd's own ranges (`docs/UIDS-GIDS.md`), as decision 0122
+//! counts one (`atomos_accounts::person::Rule::Systemd`): the regular
 //! users, 1000 to 60000, and those systemd-homed makes, 60001 to 60513 --
 //! not the dynamic users services run as (61184 to 65519), and not
 //! `nobody`.
@@ -29,13 +30,9 @@
 //! only where it says a warning or worse. Where the line cannot be drawn,
 //! it is drawn on the side of the person.
 
+use atomos_accounts::person;
+
 use crate::journal::file::Entry;
-
-/// The first account of a person's, as systemd counts them.
-const PEOPLE_FROM: u32 = 1000;
-
-/// The last: systemd-homed's last.
-const PEOPLE_TO: u32 = 60_513;
 
 /// The priority from which a person's line leaves the machine: a warning,
 /// and everything worse (syslog's `LOG_WARNING`).
@@ -60,12 +57,12 @@ pub fn personal(entry: &Entry) -> bool {
             .and_then(|value| std::str::from_utf8(value).ok())
             .and_then(|value| value.parse::<u32>().ok())
     };
-    let person = |field: &str| {
-        account(field).is_some_and(|account| (PEOPLE_FROM..=PEOPLE_TO).contains(&account))
-    };
+    // systemd's rule of a person's account, as decision 0122 counts one.
+    let a_person_s =
+        |field: &str| account(field).is_some_and(|account| person::Rule::Systemd.counts(account));
     !entry.unread.is_empty()
-        || person("_UID")
-        || person("_SYSTEMD_OWNER_UID")
+        || a_person_s("_UID")
+        || a_person_s("_SYSTEMD_OWNER_UID")
         || (entry.field("_SYSTEMD_USER_UNIT").is_some() && account("_UID").is_none())
 }
 

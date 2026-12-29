@@ -178,10 +178,7 @@ impl<'a> Lines<'a> {
     /// moved back to the start of a character it falls inside.
     #[must_use]
     pub fn location(&self, offset: usize) -> Location {
-        let mut offset = offset.min(self.text.len());
-        while !self.text.is_char_boundary(offset) {
-            offset -= 1;
-        }
+        let offset = self.text.floor_char_boundary(offset);
         let index = self.starts.partition_point(|&start| start <= offset) - 1;
         let start = if index == 0 {
             self.first.min(offset)
@@ -269,6 +266,26 @@ mod tests {
         // Asked out of order, the same.
         assert_eq!(lines.location(4), Location::new(1, 2, 4));
         assert_eq!(lines.location(3), Location::new(1, 1, 3));
+    }
+
+    #[test]
+    fn a_place_inside_a_character_is_the_character_s_start() {
+        // Technique: exhaustive, every offset of a text of characters of
+        // one to four bytes and three past its end. Oracle: the starts of
+        // its characters, as `char_indices` gives them.
+        let text = "a\u{e9}\u{20ac}\u{1f600}\nb";
+        let lines = Lines::of(text);
+        let starts: Vec<usize> = text.char_indices().map(|(at, _)| at).collect();
+        for offset in 0..text.len() + 3 {
+            let start = starts
+                .iter()
+                .copied()
+                .chain([text.len()])
+                .filter(|start| *start <= offset)
+                .max()
+                .unwrap_or(0);
+            assert_eq!(lines.location(offset).offset(), start, "{offset}");
+        }
     }
 
     #[test]

@@ -34,7 +34,7 @@
 //!
 //! Each of those reads the file as the loader does, through its segments,
 //! and never through a section header: the loader uses none, and a library
-//! out of a package is read as the loader reads it. Three questions only a
+//! out of a package is read as the loader reads it. Four questions only a
 //! section answers, through the section headers:
 //!
 //! - [`section()`]: the bytes of a section by its name, of a relocatable
@@ -47,7 +47,13 @@
 //! - [`comments`]: what the compilers and linkers that made it say of
 //!   themselves in its `.comment` sections, by which a build in an
 //!   environment of its own is told from one that took the environment's
-//!   compiler (roadmap M24.5).
+//!   compiler (roadmap M24.5);
+//! - [`relocatable`]: every section of a relocatable object for the machine
+//!   asked for, with its fields and bytes, which a loader of its own reads
+//!   whole -- the XDP ingress program's BPF object (decision 0086).
+//!
+//! And [`is_elf`]: whether bytes begin as an ELF file, by [`MAGIC`] --
+//! what a reader that sorts files by their first bytes asks.
 //!
 //! No other reader of ELF is written, and no `readelf` is asked
 //! (CONTRIBUTING §3): a question about a binary is a function here.
@@ -103,6 +109,7 @@ use dynamic::{
 
 pub use interface::{Copied, Exported, Imported, Interface, interface};
 pub use search::{Closure, Loaded, Loader, Unmet, closure};
+pub use section::Section;
 pub use symbols::{Binding, Definition, Kind, Requirement, Symbol, Symbols, Version, Visibility};
 
 /// What a program or a library asks of the loader.
@@ -159,6 +166,16 @@ pub enum Error {
     /// A binary for another machine.
     #[error("it is not a binary for x86-64")]
     NotX86_64,
+    /// Of another type than a relocatable object file ([`relocatable`]).
+    #[error("it is not a relocatable object file")]
+    NotRelocatable,
+    /// Of another version of ELF than its one, `EV_CURRENT` (1), in its
+    /// identification or its header ([`relocatable`]).
+    #[error("it is not of ELF's version 1")]
+    NotCurrentVersion,
+    /// For another machine than the one asked for ([`relocatable`]).
+    #[error("it is not for the machine asked for")]
+    OtherMachine,
     /// The program headers point past the file.
     #[error("its program headers are outside the file")]
     HeadersOutside,
@@ -210,9 +227,9 @@ pub enum Error {
          its program headers do"
     )]
     ViewsApart,
-    /// The section asked for says its bytes lie past the file
-    /// ([`section()`]).
-    #[error("the section asked for is outside the file")]
+    /// The section asked for, or of an object read whole a section,
+    /// says its bytes lie past the file ([`section()`], [`relocatable`]).
+    #[error("the bytes of a section of it are outside the file")]
     SectionOutside,
     /// The property note points past the file ([`hardening`]).
     #[error("its property note is outside the file")]
@@ -333,6 +350,26 @@ const ET_DYN: u16 = 3;
 /// The size of ELF64's file header (`sizeof (Elf64_Ehdr)`).
 const HEADER: usize = 64;
 
+/// The machine x86-64 (`EM_X86_64`), which every program and library of
+/// an image is for.
+const EM_X86_64: u16 = 62;
+
+/// ELF's one version (`EV_CURRENT`), in the identification's
+/// `EI_VERSION` and the header's `e_version`.
+const EV_CURRENT: u8 = 1;
+
+/// The four bytes every ELF file begins with (`ELFMAG`, the System V
+/// gABI's `e_ident[EI_MAG0..EI_MAG3]`): `0x7f`, then `ELF`.
+pub const MAGIC: [u8; 4] = *b"\x7fELF";
+
+/// Whether `bytes` begin as an ELF file does, with [`MAGIC`]: what a
+/// reader that sorts files by their first bytes asks before it hands an
+/// ELF file to the functions here, which say then what it is.
+#[must_use]
+pub fn is_elf(bytes: &[u8]) -> bool {
+    bytes.starts_with(&MAGIC)
+}
+
 /// Whether `binary` is ELF64, little-endian, for x86-64, and of one of
 /// the file types `kinds`.
 ///
@@ -340,8 +377,27 @@ const HEADER: usize = 64;
 ///
 /// [`Error`]: what it is instead; `other` where it is of another type.
 fn identified(binary: &[u8], kinds: &[u16], other: Error) -> Result<(), Error> {
+    let header = classified(binary, kinds, other)?;
+    if u16_at(header, 0x12) == Some(EM_X86_64) {
+        Ok(())
+    } else {
+        Err(Error::NotX86_64)
+    }
+}
+
+/// The file header of `binary` where it is ELF64, little-endian and of
+/// one of the file types `kinds`, whatever its machine.
+///
+/// # Errors
+///
+/// [`Error`]: what it is instead; `other` where it is of another type.
+fn classified<'binary>(
+    binary: &'binary [u8],
+    kinds: &[u16],
+    other: Error,
+) -> Result<&'binary [u8], Error> {
     let magic = binary.get(..4).ok_or(Error::Short)?;
-    if magic != b"\x7fELF" {
+    if !is_elf(magic) {
         return Err(Error::NotElf);
     }
     // A file shorter than the header is a header cut short, whatever its
@@ -358,11 +414,7 @@ fn identified(binary: &[u8], kinds: &[u16], other: Error) -> Result<(), Error> {
     if !u16_at(header, 0x10).is_some_and(|kind| kinds.contains(&kind)) {
         return Err(other);
     }
-    if u16_at(header, 0x12) == Some(62) {
-        Ok(())
-    } else {
-        Err(Error::NotX86_64)
-    }
+    Ok(header)
 }
 
 /// Whether a name is a file's: not empty, and no `/` in it.
@@ -525,7 +577,7 @@ pub fn comments(binary: &[u8]) -> Result<Vec<String>, Error> {
         .iter()
         .filter(|each| each.name == COMMENT)
     {
-        let bytes = slice(binary, each.offset, each.size).ok_or(Error::CommentOutside)?;
+        let bytes = each.bytes.ok_or(Error::CommentOutside)?;
         for string in bytes
             .split(|byte| *byte == 0)
             .filter(|string| !string.is_empty())
@@ -619,10 +671,40 @@ fn library_read_alike(binary: &[u8]) -> Result<Option<bool>, Error> {
 pub fn section<'a>(binary: &'a [u8], name: &[u8]) -> Result<Option<&'a [u8]>, Error> {
     identified(binary, &[ET_REL, ET_EXEC, ET_DYN], Error::NotObject)?;
     section::sections(binary)?
-        .iter()
+        .into_iter()
         .find(|each| each.name == name && each.kind != section::SHT_NOBITS)
-        .map(|found| slice(binary, found.offset, found.size).ok_or(Error::SectionOutside))
+        .map(|found| found.bytes.ok_or(Error::SectionOutside))
         .transpose()
+}
+
+/// Every section of `binary`, a relocatable object file (`ET_REL`) for
+/// the machine `machine` (`e_machine`, as the gABI numbers it: `EM_BPF`
+/// is 247) -- ELF64, little-endian, of ELF's one version --, in the order
+/// of their headers, each with its bytes: what a loader of such objects
+/// reads whole, the XDP ingress program's of its BPF object (decision
+/// 0086). Empty for an object without section headers or without a table
+/// of their names.
+///
+/// # Errors
+///
+/// As [`section()`] for what is no ELF64 file and for section headers that
+/// cannot be read; [`Error::NotRelocatable`] for another file type,
+/// [`Error::NotCurrentVersion`] for another version,
+/// [`Error::OtherMachine`] for another machine, and
+/// [`Error::SectionOutside`] for a section whose bytes lie past the file.
+pub fn relocatable(binary: &[u8], machine: u16) -> Result<Vec<Section<'_>>, Error> {
+    let header = classified(binary, &[ET_REL], Error::NotRelocatable)?;
+    if header.get(6) != Some(&EV_CURRENT) || u32_at(header, 0x14) != Some(u32::from(EV_CURRENT)) {
+        return Err(Error::NotCurrentVersion);
+    }
+    if u16_at(header, 0x12) != Some(machine) {
+        return Err(Error::OtherMachine);
+    }
+    let sections = section::sections(binary)?;
+    if sections.iter().any(|each| each.bytes.is_none()) {
+        return Err(Error::SectionOutside);
+    }
+    Ok(sections)
 }
 
 /// How `binary`, a program or a library [`read`] reads, was linked to be

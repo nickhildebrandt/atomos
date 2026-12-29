@@ -26,6 +26,9 @@ atomos-hardware = { workspace = true }
 # The UKI's command line, and the verity partition made again from the
 # system the kernel verified, by the build's own writer.
 atomos-image = { workspace = true }
+# Which root the started UKI's command line names, as PID 1 reads it: the
+# one reading of the build's words for it (§5d rule 28).
+atomos-image-names = { workspace = true }
 # Where atomos-init recorded the root hash and mounted the ESP, and the
 # readers of systemd-boot's variables: one definition with PID 1's.
 atomos-init = { workspace = true }

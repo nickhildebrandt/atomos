@@ -261,11 +261,7 @@ pub fn replies(parameters: Vec<Map<String, Value>>) -> Vec<Reply> {
 /// `text` cut to [`TEXT`] bytes at a character's boundary, for a problem's
 /// words.
 fn cut(text: &str) -> String {
-    let mut end = text.len().min(TEXT);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    text.get(..end).unwrap_or_default().to_owned()
+    text[..text.floor_char_boundary(TEXT)].to_owned()
 }
 
 /// The string `field` of `parameters`, bounded.
@@ -1064,6 +1060,27 @@ mod tests {
                     prop_assert_eq!(again.map(|read| read.families), Ok(first.families));
                 }
             }
+        }
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// A problem's words longer than [`TEXT`] keep the longest
+        /// beginning of them that is whole characters within the bound.
+        /// Technique: property, texts about as long as the bound ending in
+        /// any characters. Oracle: invariant.
+        #[test]
+        fn a_problem_s_words_keep_the_longest_whole_characters_within_the_bound(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let text = format!("{}{tail}", "w".repeat(TEXT - short));
+            let kept = super::cut(&text);
+            proptest::prop_assert!(text.starts_with(&kept));
+            proptest::prop_assert!(kept.len() <= TEXT);
+            let next = text[kept.len()..].chars().next();
+            proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > TEXT));
         }
     }
 }

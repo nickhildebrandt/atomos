@@ -482,11 +482,7 @@ pub fn refused(record: &str) -> Error {
         "nothing said".clone_into(&mut said);
     }
     if said.len() > SAID {
-        let mut end = SAID;
-        while !said.is_char_boundary(end) {
-            end -= 1;
-        }
-        said.truncate(end);
+        said.truncate(said.floor_char_boundary(SAID));
         said.push_str(" ...");
     }
     Error::Refused {
@@ -1137,6 +1133,38 @@ mod tests {
         assert_eq!(refused("written\n"), Error::Unrecorded);
         assert_eq!(refused(""), Error::Unrecorded);
         assert!(Error::Unrecorded.to_string().contains("names no step"));
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// What `tpm2-tools` said, longer than a refusal repeats, keeps the
+        /// longest beginning of it that is whole characters within
+        /// [`super::SAID`] bytes, then ` ...`; shorter, it is kept whole.
+        /// Technique: property, lines about as long as the bound ending in
+        /// any characters. Oracle: invariant.
+        #[test]
+        fn what_was_said_keeps_the_longest_whole_characters_within_its_bound(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            use super::{SAID, refused};
+            // "ERROR: " is seven bytes of the line.
+            let line = format!("ERROR: {}{tail}", "e".repeat(SAID - 7 - short));
+            let Error::Refused { said, .. } = refused(&format!("read\n{line}\n")) else {
+                panic!("a refusal");
+            };
+            let line = line.trim();
+            if line.len() <= SAID {
+                proptest::prop_assert_eq!(said, line);
+            } else {
+                let kept = said.strip_suffix(" ...").expect("the cut's mark");
+                proptest::prop_assert!(line.starts_with(kept));
+                proptest::prop_assert!(kept.len() <= SAID);
+                let next = line[kept.len()..].chars().next();
+                proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > SAID));
+            }
+        }
     }
 
     #[test]

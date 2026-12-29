@@ -499,9 +499,9 @@ fn identity(file: &Path, subject: Subject) -> Result<Vec<u8>, Error> {
         let written =
             std::fs::read_to_string(file).with_context(|| format!("reading {}", file.display()))?;
         let written = written.trim();
-        return atomos_cryptography::base64::decode(written)
+        return atomos_cryptography::base64::decode_exact(written)
             .ok()
-            .filter(|key| key.len() == 32 && atomos_cryptography::base64::encode(key) == written)
+            .filter(|key| key.len() == 32)
             .with_context(|| {
                 format!(
                     "{} holds no WireGuard key: 32 bytes in base64, as `wg pubkey` writes it",

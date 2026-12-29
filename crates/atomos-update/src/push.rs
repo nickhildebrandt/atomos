@@ -29,13 +29,15 @@
 //! ([`Verdict`]): `written <version>`, after which the machine starts again
 //! into it; `refused <why>`, nothing written and nothing wrong with the
 //! machine; or `failed <why>`, nothing written for a fault of the machine's
-//! or of the connection.
+//! or of the connection -- the version and the why each one quoted value
+//! (`Foreign::quoted`), which reads back whole.
 
 use std::io::{BufRead, Read, Write};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_terminal_text::{Foreign, unquoted};
 
 use crate::manifest::Part;
 use crate::source::{Handed, Handing, Request, Source};
@@ -87,7 +89,10 @@ pub enum Verdict {
 }
 
 impl Verdict {
-    /// Its line: its word, a space, and what it says on one line.
+    /// Its line: its word, a space, and what it says as one quoted value
+    /// (`Foreign::quoted`): every control escaped, so that the line is one
+    /// and nothing on it acts on a terminal, and the writer's words read
+    /// back whole.
     #[must_use]
     pub fn line(&self) -> String {
         let (word, said) = match self {
@@ -95,19 +100,19 @@ impl Verdict {
             Self::Refused { said } => ("refused", said.as_str()),
             Self::Failed { said } => ("failed", said.as_str()),
         };
-        format!("{word} {}\n", one_line(said))
+        format!("{word} {}\n", Foreign::new(said.as_bytes()).quoted())
     }
 
     /// The verdict `line` says, where it says one: only as [`Verdict::line`]
-    /// writes it, so that what it says holds no control character -- no
-    /// second line, and nothing an administrator's terminal would act on.
+    /// writes it -- one quoted value after the word, which holds no control
+    /// character as it is written -- and what it says as the writer said it.
     #[must_use]
     pub fn read(line: &str) -> Option<Self> {
         let (word, said) = line.strip_suffix('\n')?.split_once(' ')?;
         if said.chars().any(char::is_control) {
             return None;
         }
-        let said = said.to_owned();
+        let said = String::from_utf8(unquoted(said)?).ok()?;
         match word {
             "written" if atomos_update_interface::is_version(&said) => {
                 Some(Self::Written { version: said })
@@ -117,20 +122,6 @@ impl Verdict {
             _ => None,
         }
     }
-}
-
-/// `text` on one line: each line break a space, and no control character
-/// left -- what a verdict carries of the writer's words.
-fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|character| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect()
 }
 
 /// The administrator's word on the cluster's quorum, as a server of a
@@ -526,12 +517,14 @@ mod tests {
         let broken = Verdict::Refused {
             said: "one\ntwo\u{7}".to_owned(),
         };
-        assert_eq!(broken.line(), "refused one two \n");
+        assert_eq!(broken.line(), "refused \"one\\ntwo\\x07\"\n");
         // A question, a written verdict without a version, and no line.
         assert_eq!(Verdict::read("manifest\n"), None);
         assert_eq!(Verdict::read("written yesterday\n"), None);
         assert_eq!(Verdict::read("refused cut"), None);
         assert_eq!(Verdict::read("noted it\n"), None);
+        assert_eq!(Verdict::read("refused on trial\n"), None);
+        assert_eq!(Verdict::read("refused \"\\xff\"\n"), None);
         // What `line` never writes: a control character in what it says,
         // C0, DEL or C1, a second line among them -- each a campaign of the
         // fuzz target `read_machine_report` found read and written otherwise.
@@ -548,12 +541,7 @@ mod tests {
                 "{written_otherwise:?}"
             );
         }
-        assert_eq!(
-            Verdict::read(&broken.line()),
-            Some(Verdict::Refused {
-                said: "one two ".to_owned()
-            })
-        );
+        assert_eq!(Verdict::read(&broken.line()), Some(broken));
     }
 
     /// Regression (the router's campaigns of `read_machine_report`, 2026-12;

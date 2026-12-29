@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	e651772e0a0c28f7
+inputs	01ceb88542eda35e
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -149,7 +149,9 @@ workspace	atomos-keyring 0.1.0	-
 workspace	atomos-kiosk-options 0.1.0	-
 workspace	atomos-kms 0.1.0	-
 workspace	atomos-kubernetes 0.1.0	-
+workspace	atomos-layer-memory 0.1.0	-
 workspace	atomos-ledger 0.1.0	-
+workspace	atomos-lexical-path 0.1.0	-
 workspace	atomos-location 0.1.0	-
 workspace	atomos-login 0.1.0	-
 workspace	atomos-login-client 0.1.0	-
@@ -744,7 +746,9 @@ workspace-tests	atomos-keyring 0.1.0	-
 workspace-tests	atomos-kiosk-options 0.1.0	-
 workspace-tests	atomos-kms 0.1.0	-
 workspace-tests	atomos-kubernetes 0.1.0	-
+workspace-tests	atomos-layer-memory 0.1.0	-
 workspace-tests	atomos-ledger 0.1.0	-
+workspace-tests	atomos-lexical-path 0.1.0	-
 workspace-tests	atomos-location 0.1.0	-
 workspace-tests	atomos-login 0.1.0	-
 workspace-tests	atomos-login-client 0.1.0	-
@@ -1260,6 +1264,7 @@ release	atomos-desktop-entry 0.1.0	-
 release	atomos-desktop-kit 0.1.0	-
 release	atomos-device-simulator 0.1.0	-
 release	atomos-dhcp 0.1.0	-
+release	atomos-diff 0.1.0	-
 release	atomos-directories 0.1.0	-
 release	atomos-display-scale 0.1.0	-
 release	atomos-dns 0.1.0	-
@@ -1304,7 +1309,9 @@ release	atomos-jsonpath 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
 release	atomos-keyring 0.1.0	-
 release	atomos-kiosk-options 0.1.0	-
+release	atomos-layer-memory 0.1.0	-
 release	atomos-ledger 0.1.0	-
+release	atomos-lexical-path 0.1.0	-
 release	atomos-login 0.1.0	-
 release	atomos-login-client 0.1.0	-
 release	atomos-manual-build 0.1.0	-
@@ -1733,7 +1740,9 @@ atomos-cli	atomos-jsonpath 0.1.0	-
 atomos-cli	atomos-kernel-modules 0.1.0	-
 atomos-cli	atomos-keyring 0.1.0	-
 atomos-cli	atomos-kiosk-options 0.1.0	-
+atomos-cli	atomos-layer-memory 0.1.0	-
 atomos-cli	atomos-ledger 0.1.0	-
+atomos-cli	atomos-lexical-path 0.1.0	-
 atomos-cli	atomos-matching 0.1.0	-
 atomos-cli	atomos-mdns 0.1.0	-
 atomos-cli	atomos-metrics 0.1.0	-
@@ -1915,6 +1924,7 @@ atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
 atomos-manual-build	atomos-desktop-entry 0.1.0	-
+atomos-manual-build	atomos-diff 0.1.0	-
 atomos-manual-build	atomos-directories 0.1.0	-
 atomos-manual-build	atomos-display-scale 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
@@ -1949,7 +1959,9 @@ atomos-manual-build	atomos-jsonpath 0.1.0	-
 atomos-manual-build	atomos-kernel-modules 0.1.0	-
 atomos-manual-build	atomos-keyring 0.1.0	-
 atomos-manual-build	atomos-kiosk-options 0.1.0	-
+atomos-manual-build	atomos-layer-memory 0.1.0	-
 atomos-manual-build	atomos-ledger 0.1.0	-
+atomos-manual-build	atomos-lexical-path 0.1.0	-
 atomos-manual-build	atomos-manual-build 0.1.0	-
 atomos-manual-build	atomos-matching 0.1.0	-
 atomos-manual-build	atomos-mdns 0.1.0	-

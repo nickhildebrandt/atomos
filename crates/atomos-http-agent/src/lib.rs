@@ -93,7 +93,7 @@ mod retry;
 pub use agent::{
     Bounded, Connect, Connection, Forward, Servers, StoodStill, Stream, Times, passed, tunnelled,
 };
-pub use body::{Answer, Bound, Incoming, Reading, Unread};
+pub use body::{Answer, Bound, Incoming, Reading, Unread, Unsucceeded, succeeded};
 pub use client::{Address, Bodied, Bodiless, Client, Request};
 pub use failure::{Failure, Incomplete, Step};
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN};

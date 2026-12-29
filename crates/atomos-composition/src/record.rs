@@ -959,11 +959,12 @@ fn digest(text: &str) -> Option<[u8; 32]> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_elf::dlopen::Priority;
     use atomos_graph::{Relation, Strength};
 
     use super::{Attributes, Builder, Composition, Error, FileKind, Malformed};
     use crate::node::Node;
-    use crate::reason::{Derivation, Field, Priority, Reason};
+    use crate::reason::{Derivation, Field, Reason};
 
     fn node(text: &str) -> Node {
         Node::read(text).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
