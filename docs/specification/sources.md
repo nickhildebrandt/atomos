@@ -273,7 +273,7 @@ entered by the block that adds it.
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
-| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109; owed: CI, RELEASE, SIGN, UPDATE, DOCS |
+| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
 
 ## Settled questions
 
@@ -2502,7 +2502,7 @@ entered by the block that adds it.
 | CONTRIBUTING §7a "Every quality characteristic" | - | in force | REQ-CI-69, REQ-CI-392, REQ-CI-446 |
 | CONTRIBUTING §7a "Escapes, flaky tests and reviews" | - | in force | REQ-CI-445, REQ-CI-452, REQ-CI-454, REQ-CI-455, REQ-CI-456, REQ-CI-457, REQ-CI-458, REQ-SYSCALL-103 |
 | CONTRIBUTING §7a "Construction before absence checks" | - | in force | REQ-CI-468 |
-| CONTRIBUTING §7a "What a check is admitted for" | - | in force | owed: CI |
+| CONTRIBUTING §7a "What a check is admitted for" | - | in force | none: process alone, what admits a check to a class; the registry's check of it is the block ruleclasses' |
 | CONTRIBUTING §8 | amended 2026-12-27 | in force | REQ-CI-14, REQ-CI-58, REQ-CI-506, REQ-CI-768, REQ-CI-6096, REQ-CI-6109, REQ-DOCS-60, REQ-DOCS-61, REQ-DOCS-62, REQ-DOCS-63, REQ-DOCS-64, REQ-DOCS-82, REQ-DOCS-98, REQ-DOCS-99, REQ-DOCS-129, REQ-DOCS-131, REQ-DOCS-170, REQ-DOCS-171, REQ-DOCS-172, REQ-DOCS-173, REQ-DOCS-174, REQ-DOCS-175, REQ-DOCS-176, REQ-DOCS-177, REQ-DOCS-178, REQ-DOCS-179, REQ-DOCS-180, REQ-DOCS-181, REQ-DOCS-182, R1.4, R1.6 |
 | CONTRIBUTING §8a | - | in force | REQ-CI-27, REQ-CI-349, REQ-CI-530, REQ-CI-534, REQ-DOCS-6, REQ-DOCS-9, REQ-DOCS-10, REQ-DOCS-20, REQ-DOCS-22, REQ-DOCS-23, REQ-DOCS-24, REQ-DOCS-25, REQ-DOCS-27, REQ-DOCS-29, REQ-DOCS-50, REQ-DOCS-88, REQ-DOCS-117, REQ-DOCS-118, REQ-DOCS-122, REQ-DOCS-124, REQ-DOCS-128, REQ-DOCS-183, REQ-DOCS-184, REQ-DOCS-185, REQ-DOCS-186, REQ-DOCS-187, REQ-DOCS-188, REQ-DOCS-189, REQ-DOCS-190, REQ-DOCS-191, REQ-DOCS-192, REQ-DOCS-193, REQ-DOCS-194, REQ-DOCS-195, REQ-DOCS-267, REQ-DOCS-269 |
 | CONTRIBUTING §8b | - | in force | REQ-CI-6096, REQ-DOCS-48, REQ-DOCS-141, REQ-DOCS-142, REQ-DOCS-143, REQ-DOCS-148, REQ-DOCS-149, REQ-DOCS-150, REQ-DOCS-151, REQ-DOCS-196, REQ-DOCS-197, REQ-DOCS-198, REQ-DOCS-199, REQ-DOCS-200, REQ-DOCS-201, REQ-DOCS-202, REQ-DOCS-203, REQ-DOCS-204, REQ-DOCS-205, REQ-DOCS-206, REQ-DOCS-207, REQ-DOCS-208, REQ-DOCS-209, REQ-DOCS-210, REQ-DOCS-211, REQ-DOCS-212, REQ-DOCS-213, REQ-DOCS-214, REQ-DOCS-215, REQ-DOCS-216, REQ-DOCS-217, REQ-DOCS-218, REQ-DOCS-219, REQ-DOCS-220, REQ-DOCS-221, REQ-DOCS-256, REQ-SIGN-135 |
@@ -2514,7 +2514,7 @@ entered by the block that adds it.
 | CONTRIBUTING §10 "Three stages" | amended 2026-12-20 | in force | REQ-CI-330, REQ-CI-331, REQ-CI-332, REQ-CI-333, REQ-CI-334, REQ-CI-335, REQ-CI-336, REQ-CI-337, REQ-CI-338, REQ-CI-339, REQ-CI-340, REQ-CI-341, REQ-CI-343, REQ-CI-346, REQ-CI-386, REQ-CI-415, REQ-CI-429, REQ-CI-430, REQ-CI-431, REQ-CI-435, REQ-CI-439, REQ-CI-440, REQ-CI-442, REQ-CI-443, REQ-CI-484, REQ-CI-485, REQ-CI-486, REQ-CI-487, REQ-CI-495, REQ-CI-500, REQ-CI-502, REQ-CI-558, REQ-CI-671, REQ-RELEASE-37, REQ-RELEASE-48, REQ-RELEASE-63, REQ-RELEASE-67, REQ-SIGN-127, REQ-SIGN-128 |
 | CONTRIBUTING §10 "A test that passes now and then is found before it costs a gate" | - | in force | REQ-CI-746, REQ-SYSCALL-103, REQ-TEST-503, REQ-TEST-504 |
 | CONTRIBUTING §10 "Nothing disables itself silently" | amended 2026-12-20 | in force | REQ-CI-359, REQ-CI-360, REQ-CI-361, REQ-CI-364, REQ-CI-370, REQ-CI-371, REQ-CI-372, REQ-CI-373, REQ-CI-374, REQ-CI-375, REQ-CI-411, REQ-CI-412, REQ-CI-413, REQ-CI-563 |
-| CONTRIBUTING §10 "Every part has its upkeep written" | - | in force | owed: CI, DOCS |
+| CONTRIBUTING §10 "Every part has its upkeep written" | - | in force | none: process alone, what a block writes of a part's upkeep; its checks are the blocks upkeepregister's and watchall's |
 | CONTRIBUTING §11 | amended 2026-12-24 | in force | REQ-CI-41, REQ-CI-529, REQ-CI-530, REQ-CI-531, REQ-COMPLIANCE-9, REQ-COMPLIANCE-12, REQ-DEP-3, REQ-DEP-24, REQ-DEP-85, REQ-DEP-86, REQ-DEP-87, REQ-DEP-167, REQ-DEP-235 |
 | CONTRIBUTING §11 "The atomos Desktop's licence boundary" | - | in force | REQ-DEP-86, REQ-DEP-87, REQ-DEP-89, REQ-DEP-90, REQ-DEP-236, REQ-DEP-237, REQ-DEP-238, REQ-DEP-239, R1.1, R1.2, R19.1, R23.12 |
 | CONTRIBUTING §11a | - | in force | none: a ranking that guides trade-offs in design, with no verifiable property of its own |

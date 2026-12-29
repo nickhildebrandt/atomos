@@ -68,7 +68,8 @@ removed was warned of for a release first.
    writes [its surface](../cli/surface.txt), read in review as the
    change of a promise.
 4. Every page that shows the promise changes with it: [the command
-   line](../cli.md) and the manual's pages, whose `atomos` command lines
+   reference](../../manual/src/reference/commands.md), made from the
+   grammar, and the manual's pages, whose `atomos` command lines
    are parsed by the grammar (`cargo test --locked -p atomos-cli --test
    documented`), and [the schema's fields](../schema/fields.md), held by
    their test.
@@ -135,8 +136,8 @@ still working beside the new one (Q-583).
 - the schema's type and, for a removed key, its entry in
   `crates/atomos-config/src/schema/removed.rs`;
 - [the command line's surface](../cli/surface.txt), [the command
-  line](../cli.md), the manual's pages, [the schema's
-  fields](../schema/fields.md);
+  reference](../../manual/src/reference/commands.md), the manual's pages,
+  [the schema's fields](../schema/fields.md);
 - a format's row of `ci/formats.tsv`;
 - a module's migration declaration;
 - the decision that took a form away, which the refusal names;

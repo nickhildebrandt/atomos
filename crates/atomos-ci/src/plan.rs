@@ -669,27 +669,28 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
             alone: true,
             ..whole
         },
-        Stage::Fuzz => Need {
-            build: Some("fuzz/target-afl"),
+        // The machine's, each into a directory of its own ([`whole_build`]).
+        Stage::Fuzz | Stage::Mutation | Stage::Candidate | Stage::Sanitizers => Need {
+            build: whole_build(stage),
             ..whole
         },
-        Stage::Mutation => Need {
-            build: Some("target/mutants-tmp"),
-            ..whole
-        },
-        // The feature tier whole, under another compiler, into a target
-        // directory of its own (crate::candidate): the machine's, as a
-        // whole run of the tier takes it.
-        Stage::Candidate => Need {
-            build: Some(crate::candidate::HOME),
-            ..whole
-        },
-        // Both sanitizers' builds in one directory, so that what the host
-        // runs is built once (crate::sanitizers): one job at a time.
-        Stage::Sanitizers => Need {
-            build: Some(crate::sanitizers::BUILD),
-            ..whole
-        },
+    }
+}
+
+/// Where a stage that takes the whole machine builds into a directory of
+/// its own ([`need_of`]): fuzzing, instrumented by AFL (stage_fuzz); the
+/// mutants (stage_mutation); the feature tier whole under another
+/// compiler (crate::candidate), the machine's, as a whole run of the tier
+/// takes it; both sanitizers' builds in one directory, so that what the
+/// host runs is built once (crate::sanitizers), one job at a time. None
+/// for any other stage.
+const fn whole_build(stage: Stage) -> Option<&'static str> {
+    match stage {
+        Stage::Fuzz => Some("fuzz/target-afl"),
+        Stage::Mutation => Some("target/mutants-tmp"),
+        Stage::Candidate => Some(crate::candidate::HOME),
+        Stage::Sanitizers => Some(crate::sanitizers::BUILD),
+        _ => None,
     }
 }
 
@@ -898,13 +899,7 @@ fn jobs_of(
         // in the one build directory (crate::sanitizers).
         Stage::Sanitizers => crate::sanitizers::selection::Sanitizer::ALL
             .into_iter()
-            .map(|sanitizer| {
-                job(
-                    sanitizer.word(),
-                    Work::Sanitizer(sanitizer),
-                    needed,
-                )
-            })
+            .map(|sanitizer| job(sanitizer.word(), Work::Sanitizer(sanitizer), needed))
             .collect(),
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and

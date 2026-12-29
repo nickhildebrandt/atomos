@@ -14,7 +14,8 @@ step a decision forbids.
 
 This part is written for the people and agents who keep atomos itself up.
 What a project's administrators keep up on their own machines is in [the
-command line](../cli.md) and [the modules' pages](../modules/README.md);
+command reference](../../manual/src/reference/commands.md) and [the
+modules' pages](../modules/README.md);
 the same kinds hold there (decision 0412 point 11), and the finding that
 tells a project what is due is built by the block projectdues.
 

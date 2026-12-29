@@ -1138,13 +1138,17 @@ fn a_candidate_counting_more_instructions_than_its_row_allows_fails_the_bench() 
     // validate`'s instructions at its row's bound and one past it, every
     // scenario asked. Oracle: the row's `<= <n>` -- one past it fails the
     // bench as a scenario slower does, status 1; at it, the status the
-    // scenarios give, 2, as the examples but the lobby are missing -- and
-    // callgrind's file kept in the run's directory.
+    // scenarios give, 4 (decision 0424 point 4), as the examples but the
+    // lobby are missing -- and callgrind's file kept in the run's
+    // directory.
     let root = tempfile::tempdir().expect("a directory");
     let planted = machine(root.path(), "one", "1000000000", Kept::Once);
     let bound = super::instructions::bound(&planted.join(atomos_conformance::budgets::LIST))
         .expect("the row's bound");
-    for (name, count, expected) in [("at", bound, 2), ("past", bound + 1, 1)] {
+    for (name, count, expected) in [
+        ("at", bound, crate::task::INCOMPLETE),
+        ("past", bound + 1, 1),
+    ] {
         let into = root.path().join(name);
         let (status, _) = benched_counting(&asked(&into, (&planted, &planted), &[]), count);
         assert_eq!(status, expected, "{name}");
