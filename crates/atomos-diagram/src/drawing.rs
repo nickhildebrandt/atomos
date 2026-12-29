@@ -288,6 +288,9 @@ pub enum Kind {
     Edge,
     /// A bus: a heavy line that other lines end on, a network.
     Bus,
+    /// A tunnel: a bus carried over other networks -- a site link over the
+    /// sites' provider lines --, drawn dashed.
+    Tunnel,
 }
 
 impl Kind {
@@ -297,6 +300,7 @@ impl Kind {
         match self {
             Self::Edge => "edge",
             Self::Bus => "bus",
+            Self::Tunnel => "tunnel",
         }
     }
 }
@@ -723,7 +727,10 @@ mod tests {
                 "store"
             ])
         );
-        assert_eq!((Kind::Edge.word(), Kind::Bus.word()), ("edge", "bus"));
+        assert_eq!(
+            (Kind::Edge.word(), Kind::Bus.word(), Kind::Tunnel.word()),
+            ("edge", "bus", "tunnel")
+        );
     }
 
     /// Verifies: REQ-DIAGRAM-19. Technique: partition. Oracle: specification.
