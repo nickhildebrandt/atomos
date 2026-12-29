@@ -232,11 +232,11 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
         };
         said.push(line(&subject, "runs", copies.0, copies.1));
         said.push(match &platform.cluster {
-            Some(site) => line(
+            Some(cluster) => line(
                 &subject,
                 "cluster",
-                format!("the cluster of the site {}", site.name),
-                Some(site.at),
+                format!("the cluster of the site {}", cluster.site.name),
+                Some(cluster.site.at),
             ),
             None => line(
                 &subject,
@@ -281,6 +281,7 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
             &running.declaration.placement,
             running.declaration.placement.from(),
         ));
+        said.extend(set_said(&subject, running));
         said.push(line(
             &subject,
             "identity",
@@ -303,6 +304,20 @@ fn workloads_said(platform: &Platform<'_>, domain: &str) -> Vec<Said> {
         }
     }
     said
+}
+
+/// What the set of `running`, the workload `subject`, is and how it meets
+/// the loss of a machine and a drain (roadmap M5.12), each with the line it
+/// follows from: nothing where its copies are not written, which the
+/// choices refuse.
+fn set_said(subject: &str, running: &super::Running<'_>) -> Vec<Said> {
+    let Some(set) = super::disruption::derived(running) else {
+        return Vec::new();
+    };
+    set.said()
+        .into_iter()
+        .map(|(aspect, said)| line(subject, aspect, said, Some(set.from)))
+        .collect()
 }
 
 /// An answer as the print says it.
