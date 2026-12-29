@@ -145,13 +145,15 @@ pub(super) fn created(
         .map(|(property, value)| (property.as_str(), value.as_str()))
         .chain([(vdev::ASHIFT, ashift.as_str())])
         .collect();
-    // Created with its record of the datasets it was given, its root alone,
-    // and each thing planned -- the device vault --, in one property: a
-    // pool atomos made never lacks one, nor its plan (decision 0033 as
-    // amended 2026-12-27; atomos_pools_model::datasets::things).
+    // Created with its record of the datasets it was given, its root made,
+    // its headroom planned and each thing planned -- the device vault --,
+    // in one property: a pool atomos made never lacks one, nor its plan
+    // (atomos_pools_model::datasets; decision 0033 as amended 2026-12-27;
+    // atomos_pools_model::datasets::things), and its import makes its
+    // headroom.
     let record = planned
         .iter()
-        .try_fold(Record::begun(name), |record, key| {
+        .try_fold(Record::created(name), |record, key| {
             record.with_planned(name, key)
         })
         .ok_or_else(|| format!("the pool {name} is not created: {planned:?} plans no thing of it"))?

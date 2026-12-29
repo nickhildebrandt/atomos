@@ -806,7 +806,7 @@ const FILLED: u32 = 90;
 /// journald rotates every journal file it keeps, the system's and each
 /// user's: each renamed and another made ([`every_journal_rotated`];
 /// decision 0100). Broken by the journal's room without the room of its
-/// writes ([`crate::schema::journal::room`]), every other left as it is, and
+/// writes ([`atomos_journal::room::room`]), every other left as it is, and
 /// kept again by the unit that keeps them.
 fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
     use crate::schema::storage::{dataset, reserve_unit};
@@ -1071,7 +1071,7 @@ fn written_since(name: &str) -> String {
 /// journald's writes alone taken away: the pool's tenth the journal keeps
 /// beneath it is above journald's own tenth of what it sees, and on a pool
 /// of some gigabytes that difference alone held a rotation of
-/// [`crate::schema::journal::FILE_MOST`]'s files (QEMU, 2026-12-25, the
+/// [`atomos_journal::room::FILE_MOST`]'s files (QEMU, 2026-12-25, the
 /// flagship's gateway: 9.8 MB dirtied, the breaker held).
 fn broken(journal: &str) -> String {
     format!(

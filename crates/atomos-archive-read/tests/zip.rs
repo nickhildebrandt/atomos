@@ -755,6 +755,48 @@ fn a_name_longer_than_its_header_s_is_held_to_the_bound_of_names() {
     assert!(matches!(dos(&[0x82; 7]), Err(Error::Name { limit: 12 })));
 }
 
+/// Verifies: the review of poolhardening, finding 2, and the owner's
+/// D-20261224-0145/-0146 (a person's files are kept with their names in
+/// form D, UTF-8 alone, which a name Windows or macOS writes into a ZIP
+/// archive must survive). Technique: equivalence partitioning of how each
+/// system writes a name that is not ASCII -- Windows's own compressed
+/// folders unflagged in its OEM code page, 437, on MS-DOS's system, and
+/// flagged UTF-8 since; macOS's Archive Utility unflagged, decomposed as
+/// APFS hands it, on UNIX's; a UNIX writer's Latin-1. Oracle: APPNOTE
+/// 6.3.10 (bit 11, appendix D) and Unicode's decomposition of U+00FC. The
+/// archives are made here, by each system's rule, not by the systems: no
+/// archive made on Windows or macOS is at hand to a lane without the web.
+#[test]
+fn a_name_windows_or_macos_writes_reads_as_utf8_which_names_in_form_d_take() {
+    let named = |raw: &[u8], system: u8, flagged: bool| {
+        let bytes = one_entry_with_extras(raw, b"", b"");
+        let record = directory(&bytes);
+        let mut made = patched(&bytes, record + 5, &[system]);
+        if flagged {
+            made = patched(&made, 6, &[0, 8]);
+            made = patched(&made, record + 8, &[0, 8]);
+        }
+        listed(&made).entries[0].name.clone()
+    };
+    // Windows's compressed folders: the OEM code page, 0x81 a u with
+    // diaeresis in code page 437.
+    assert_eq!(named(b"M\x81ller.txt", 0, false), "M\u{fc}ller.txt");
+    // Windows since: flagged UTF-8.
+    assert_eq!(
+        named("M\u{fc}ller.txt".as_bytes(), 0, true),
+        "M\u{fc}ller.txt"
+    );
+    // macOS: decomposed, unflagged, as UNIX writes it.
+    assert_eq!(
+        named("Mu\u{308}ller.txt".as_bytes(), 3, false),
+        "Mu\u{308}ller.txt"
+    );
+    // A UNIX writer's Latin-1, which is no UTF-8: read in code page 437,
+    // so that no name the reader gives is anything but UTF-8.
+    let latin = named(b"M\xfcller.txt", 3, false);
+    assert_eq!(latin, "M\u{207f}ller.txt");
+}
+
 #[test]
 fn a_local_unicode_path_field_says_the_directory_s_name_or_is_refused() {
     let named = |local: &[u8], central: &[u8]| {

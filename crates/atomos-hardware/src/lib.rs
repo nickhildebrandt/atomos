@@ -53,7 +53,8 @@
 //! - [`redundancy`]: how many of its disks a pool survives by the standard,
 //!   for its members' medium and count, and the layout that keeps a number
 //!   -- the one table `validate`, the installation's plan and the pools'
-//!   creation read;
+//!   creation read -- and [`headroom`], the share of a pool kept free of
+//!   every dataset by its members' medium (Q-509);
 //! - [`free`]: the memory a machine has free now, its control group's room
 //!   among it, which `atomos test` sizes how many machines it boots at once
 //!   by.
@@ -82,6 +83,7 @@ pub mod fact;
 pub mod fitness;
 pub mod free;
 pub mod gpu_metrics;
+pub mod headroom;
 pub mod hwmon;
 pub mod hypervisor;
 pub mod inventory;

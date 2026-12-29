@@ -788,7 +788,7 @@ Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools create data 1 0 internal cachefile=none compatibility=openzfs-2.4 data/atomos-keyring#vault
+ExecStart=/usr/lib/atomos/atomos-pools create data 1 0 internal cachefile=none compatibility=openzfs-2.4 failmode=wait data/atomos-keyring#vault
 Restart=no
 X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it once its act may end
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -857,7 +857,7 @@ Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools import data internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off
+ExecStart=/usr/lib/atomos/atomos-pools import data internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -978,7 +978,7 @@ Type=oneshot
 Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools reserve data 4294967296 100 134217728 536870912 133447680 data/atomos-journal journal data/atomos-keyring 67108864 data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-k3s 1073741824
+ExecStart=/usr/lib/atomos/atomos-pools reserve data 3 data/atomos-journal journal data/atomos-keyring 67108864 data/atomos-timesync 67108864 data/atomos-timers 67108864 data/atomos-k3s 1073741824
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing

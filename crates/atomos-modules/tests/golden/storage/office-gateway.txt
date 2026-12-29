@@ -514,7 +514,7 @@ Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none compatibility=openzfs-2.4 system/atomos-keyring#vault
+ExecStart=/usr/lib/atomos/atomos-pools create system 2 1 internal cachefile=none compatibility=openzfs-2.4 failmode=wait system/atomos-keyring#vault
 Restart=no
 X-AtomosStopAnswered=it blocks SIGTERM and reads it from a signal descriptor of its own (signalfd(2)), which the kernel lets reach the first process of a PID namespace, and ends at it once its act may end
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -583,7 +583,7 @@ Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
 RemainAfterExit=yes
-ExecStart=/usr/lib/atomos/atomos-pools import system internal compression=lz4 atime=off xattr=sa acltype=posixacl mountpoint=legacy canmount=off system/srv system/atomos-feeds system/atomos-kea system/atomos-timers system/atomos-timesync system/atomos-journal system/atomos-keyring
+ExecStart=/usr/lib/atomos/atomos-pools import system internal standard compression=lz4 atime=off xattr=sa acltype=posixacl setuid=off devices=off mountpoint=legacy canmount=off +system/srv system/atomos-feeds system/atomos-kea system/atomos-timers system/atomos-timesync system/atomos-journal system/atomos-keyring
 Restart=no
 KillSignal=SIGKILL
 # As root (§12b): this unit makes pools and datasets, whose root directories ZFS gives to the user that makes them: they are root's, never a user's of the moment, whose uid the next service is given.
@@ -704,7 +704,7 @@ Type=oneshot
 Slice=base-storage.slice
 # By its stream (decision 0256): its program ends by itself, perhaps before journald has read its last lines.
 UnsetEnvironment=JOURNAL_STREAM
-ExecStart=/usr/lib/atomos/atomos-pools reserve system 4294967296 100 134217728 536870912 177930240 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
+ExecStart=/usr/lib/atomos/atomos-pools reserve system 4 system/atomos-journal journal system/atomos-keyring 67108864 system/atomos-kea 67108864 system/atomos-feeds 134217728 system/atomos-timesync 67108864 system/atomos-timers 67108864
 Restart=no
 DynamicUser=yes
 X-AtomosLeavesNothing=it sets the room datasets keep, and makes nothing

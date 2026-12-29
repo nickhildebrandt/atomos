@@ -273,14 +273,19 @@ datasets have a stripe's every member, a mirror's one and a RAIDZ's all but
 its parity -- a member's room times those, a model of a RAIDZ's room that
 leaves its padding out -- so each member keeps its share. `Config::least_member` gives the least partition
 each member is, in whole mebibytes, that keeps what the state pool reserves:
-576 MiB, the least a pool is -- the journal's tenth and its room, the
-device vault's 64 MiB and the services' 128 MiB always fit there. `atomos install` refuses a
+640 MiB, the least a pool is -- the journal's tenth and its room, the
+device vault's 64 MiB, the services' 128 MiB and the most headroom a medium
+asks of it, a tenth of its room ([Q-509](../QUESTIONS.md#settled)), always
+fit there. `atomos install` refuses a
 disk whose pool
 would be smaller before it writes anything; and `atomos test` stands in a
 member's disk at least that large ([the world's disks](../boot/testd.md#the-worlds-disks)).
 So the reservation holds on every disk a machine is built or installed on,
-and `storage:reserved` holds the machine to the rule whole: the journal's at
-least a tenth of what `zpool get size` says, at most 4 GiB, and its room.
+and `storage:reserved` holds the machine to the rule whole: `atomos-pools
+reserved` reads each reservation back through ZFS's library and judges the
+journal's by the one function the act that sets it calls,
+`atomos_journal::room::reservation` -- a tenth of the pool's size, at most
+4 GiB, and its room above it, for the machine's journals.
 
 ### Created at the first start, never forced, never degraded
 
@@ -438,9 +443,11 @@ as never written; any other line binds no pool, and fails the units.
 `atomos-pool-create-<pool>` runs before the pool's import, which requires it,
 early, as root with what the import holds (below: what ZFS makes is its
 maker's). It runs one program, **`atomos-pools create <pool> <disks>
-<survives> internal|external cachefile=none`** — the fourth
+<survives> internal|external cachefile=none compatibility=openzfs-2.4
+failmode=wait|continue`** — the fourth
 word the pool's `external`, each word after it one of the pool's own
-properties as `<name>=<value>`, its block shift the act's own: the larger of
+properties as `<name>=<value>`, `failmode` its role's ([each pool by its
+role](#each-pool-by-its-role-in-every-state)), its block shift the act's own: the larger of
 12 and the base-2 logarithm, rounded up, of the largest physical block of its members'
 disks, at most 16, OpenZFS's `ASHIFT_MAX` (decision 0054 as amended 2026-12-24)
 ([atomos-pools](../boot/atomos-pools.md)) — which asks ZFS's own libraries
@@ -643,7 +650,9 @@ first start, while the pool is created, never starts it once the ESP is
 unmounted. It does this:
 
 It runs one program, **`atomos-pools import <pool> internal|external
-<property>=<value>... <dataset>...`**, which asks ZFS's own libraries
+standard|<percent> <property>=<value>... <dataset>...`** — the third word
+the share its headroom keeps, `standard` or as the configuration writes it
+([the headroom](#the-headroom)) — which asks ZFS's own libraries
 (`atomos-zfs`, [decision 0054](../decisions/0054-zfs-the-one-filesystem.md)
 as amended 2026-12-23) and runs no shell, `zpool` or `zfs`:
 
@@ -680,11 +689,89 @@ as amended 2026-12-23) and runs no shell, `zpool` or `zfs`:
    each dataset that has no key is given to the pool as its record says
    ([a dataset made once](#a-dataset-made-once)): made where the record
    never had it -- a new pool, or a dataset a configuration added since --
-   or a start cut short its creation, and said where the pool lost it.
+   or a start cut short its creation, and said where the pool lost it --
+   its headroom among them where its record plans one ([the
+   headroom](#the-headroom)).
 
 `TimeoutStartSec=3min` bounds the whole. A pool that is not imported fails
 every mount from it (`Requires=`), and every service that keeps its state
 there does not start.
+
+### The headroom
+
+Every pool atomos creates keeps a share of itself free of every dataset
+([Q-509](../QUESTIONS.md#settled), the owner's default that costs
+capacity; research zfs-tuning §5.1): **a tenth on rotational disks, a
+twentieth on flash**. OpenZFS asks for more than a tenth free, and its
+allocator turns to its slow best fit once a metaslab is down to about four
+per cent; copy-on-write needs room even to delete. The share is kept by the
+dataset **`<pool>/atomos-headroom`**: empty, mounted nowhere, its
+`refreservation` the share of the room the pool's datasets have as it is
+made -- its root's `used` and `available` -- which the root counts as used
+and no other dataset is given.
+
+- **Made once**, by the pool's first import: the record a pool is created
+  with plans it ([a dataset made once](#a-dataset-made-once)), and the
+  import makes it with its reservation (`lzc_create()`, the property in
+  the list it is made with, so that a reservation the pool has no room for
+  is refused and the dataset made for it destroyed again). OpenZFS sets the
+  reservation in a transaction after the one that makes the dataset, so a
+  start cut between the two leaves it without one: the import that finds
+  it planned and there sets it as its making would have. It is never set
+  again once the record says it was made -- a reservation a person let go
+  stays let go; a pool made before it carries no
+  plan of it and is given none (decision 0082). One taken away is lost as
+  every dataset of the record is: said, and never made again.
+- **Its share** is the members' medium's, read of their disks as it is
+  made (`atomos_hardware::headroom`, the disks' one reading of their class):
+  the most any member asks, and a tenth for a disk whose medium is not
+  known -- one another machine provides, as a virtual machine's -- so that
+  no pool is given less room than its medium may need.
+- **Written lower** in the configuration, `pools[].headroom: 5%`, it is a
+  weakening held until acknowledged
+  ([`pool-headroom-lowered`](../warnings/pool-headroom-lowered.md)); a
+  tenth, or more, is turned away, as a written `survives` is. `validate`
+  plans the state pool's least member with the most a medium asks
+  (`Config::least_member`).
+- **The room watch** judges how full the datasets are of what the
+  headroom leaves them (`atomos_zfs_model::state::Room::beside`): nine
+  tenths of that. Its warning names, where deleting a file frees nothing
+  a snapshot holds, first the oldest snapshots its backup already sent,
+  to destroy, and more disks; and only last, as a weakening a person takes
+  on, the headroom let go -- `zfs set refreservation=none
+  <pool>/atomos-headroom` and the bytes it gives -- with the command that
+  gives it back, `zfs set refreservation=<bytes> <pool>/atomos-headroom`;
+  `storage:properties` fails while it is let go. atomos destroys nothing
+  by itself.
+
+### Each pool by its role, in every state
+
+A pool's role is the first of these that holds of it
+(`atomos_config::schema::storage::role`): `external` where its members may
+be on disks anybody can take out ([Q-370](../QUESTIONS.md#settled)),
+whatever it holds; `state` where it holds the machine's state (its one
+pool, or the one that says `holds: [state]`); `backups` where it holds its
+site's backups; `data` otherwise. The role sets the pool's `failmode` where
+it is created, once, and answers each state it may be in -- one table, from
+which this one is shown, each cell naming the record that decides it:
+
+| Role | A member absent at the start | A member's writes failing | A member taken out under a writer | Full | Its key not loaded | The vault not open |
+| --- | --- | --- | --- | --- | --- | --- |
+| `external`, `failmode=continue` | imported without it once it has been missing for ten seconds, never forced, said at the error level; its health check fails until it is back and resilvered (decision 0054, roadmap M19.46) | not measured on this role: on a pool of data the machine ran out of memory within five minutes (measurement 0529); the bound and its measurement wait (roadmap M19.71) | `continue`: the pool suspended, each write after it answered with an error at once and what the cache holds still read, so that no program hangs on the disk and the machine can still shut down (Q-370, measurement 0529) | the room watch warns from nine tenths of the room the headroom leaves, where deleting frees nothing a snapshot holds naming first the oldest snapshots its backup sent, to destroy, and more disks; last, as a weakening a person takes on, `zfs set refreservation=none <pool>/atomos-headroom` and the bytes it gives, with the command that gives them back (Q-296, Q-509, archreview R28-9) | its datasets stay shut and what keeps its state there does not start; nothing else stops (Q-499, roadmap M7.34) | its key, which the vault derives, is not given: its datasets stay shut (Q-369) |
+| `state`, `failmode=wait` | imported without it once it has been missing for ten seconds, never forced, said at the error level; its health check fails until it is back and resilvered (decision 0054, roadmap M19.46) | measured as on `data`, in both modes: degraded, never suspended, the machine out of memory and started anew within five minutes; the start's import says what it finds (measurement 0529); its bound waits (roadmap M19.71) | `wait`: the pool suspended, each write and each read it cannot answer waits until the device is back and the operator resumes the pool, `zpool clear`, and goes on; atomos clears nothing (decision 0054, measurement 0529) | as for `data`; the journal's, the device vault's and each place's reservation keep writing (Q-287, decision 0094) | as for `data`; the journal's and the device vault's datasets open by the early key, which the vault does not derive (Q-399) | the journal's and the device vault's datasets open by the early key; every other stays shut (Q-399, Q-369) |
+| `backups`, `failmode=wait` | imported without it once it has been missing for ten seconds, never forced, said at the error level; its health check fails until it is back and resilvered (decision 0054, roadmap M19.46) | not measured on this role: on a pool of data the machine ran out of memory within five minutes (measurement 0529); the bound and its measurement wait (roadmap M19.71) | `wait`: the pool suspended, each write and each read it cannot answer waits until the device is back and the operator resumes the pool, `zpool clear`, and goes on; atomos clears nothing (decision 0054, measurement 0529) | as for `data`; each machine it pulls fills its share of nine tenths of the room the headroom leaves, and nobody else's (Q-454, roadmap M10.24, Q-509) | its datasets stay shut and what keeps its state there does not start; nothing else stops (Q-499, roadmap M7.34) | its key, which the vault derives, is not given: its datasets stay shut (Q-369) |
+| `data`, `failmode=wait` | imported without it once it has been missing for ten seconds, never forced, said at the error level; its health check fails until it is back and resilvered (decision 0054, roadmap M19.46) | degraded, never suspended, so `failmode` is never asked: OpenZFS writes each failed block again, without end, and the kernel's small allocations of 64, 96 and 128 bytes -- not the data in flight, which stays bounded -- grow by 5 to 17 MB a second and stay once the fault clears; in four of five runs the machine ran out of memory within four minutes and its services were killed, once it started anew (measurement 0529); its bound waits (roadmap M19.71) | `wait`: the pool suspended, each write and each read it cannot answer waits until the device is back and the operator resumes the pool, `zpool clear`, and goes on; atomos clears nothing (decision 0054, measurement 0529) | the room watch warns from nine tenths of the room the headroom leaves, where deleting frees nothing a snapshot holds naming first the oldest snapshots its backup sent, to destroy, and more disks; last, as a weakening a person takes on, `zfs set refreservation=none <pool>/atomos-headroom` and the bytes it gives, with the command that gives them back (Q-296, Q-509, archreview R28-9) | its datasets stay shut and what keeps its state there does not start; nothing else stops (Q-499, roadmap M7.34) | its key, which the vault derives, is not given: its datasets stay shut (Q-369) |
+
+`failmode` is what a pool does where every copy of a block it is to write
+is gone -- a whole top-level device failed, or taken out (zpoolprops(7)).
+`wait`, OpenZFS's default, holds each write until the device is back and
+the operator resumes the pool: nothing a program was told is written is
+lost to a cable or a controller reset. `continue` answers each write asked
+after with an error and the reads of what is left: a disk taken out under
+a write leaves every program an error to answer, and the machine its
+shutdown, rather than all of them waiting for a disk that may never come
+back. No pool panics the machine ([Q-499](../QUESTIONS.md#settled):
+failure is local).
 
 ### A dataset made once
 
@@ -1193,6 +1280,40 @@ and nothing on it runs with more rights than whoever started it. Not
 `noexec`, but for atomos's own datasets: a service may keep what it runs where
 it keeps its state.
 
+So is a mount a person makes: every pool's root says **`setuid=off` and
+`devices=off`**, which each dataset inherits, so that `zfs mount` of a
+dataset by hand honours neither a set-user-ID program nor a device node on
+it (`a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warning_names`
+runs a set-user-ID `id` there as `nobody` and writes to a device node, and
+sees neither take effect, where a dataset with both on does).
+
+**`/dev/zfs` is open to everybody** (mode 0666, OpenZFS's own udev rule,
+`KERNEL=="zfs", MODE="0666"`): the kernel decides each ioctl by who asks.
+A process without privileges reads every pool's and dataset's name, size
+and properties -- the record of what atomos made (`atomos:made`) and where
+an encrypted dataset's key is said to be among them -- and not a pool's
+history nor its events (measurement 0529). No key is a property; the
+names of a person's datasets are, which is the owner's question
+(roadmap M19.20).
+
+**A person's files keep their names in form D.** A dataset the
+configuration declares holds people's files, and is made with
+`normalization=formD`, which takes `utf8only=on` with it (the owner's
+D-20261224-0145, -0146): a name and its other Unicode form -- `e` with its acute accent as one
+character (U+00E9), as Linux programs write it, or as `e` and its accent, as a Mac
+does -- are one file, as on APFS, at no measurable cost on a folder of
+100,000 names (measurement 0529). Both are set once, by the one function
+that makes a pool's datasets, where the act that makes it is told the
+dataset holds people's files (`atomos_pools_model::datasets::made_with`);
+no dataset is given them afterwards. A dataset that holds programs' data
+-- the journal's, the device vault's, each place's, a service's state, a
+cluster's images, the headroom -- is made as ZFS makes one, so that a
+program writing a name of any bytes still can. A name that is no UTF-8 is
+refused in a person's files: every ZIP archive's names are read as UTF-8
+-- Windows's in its code page, macOS's as they are -- and a tar archive
+written on UNIX with a name in an older encoding unpacks, by GNU tar,
+without that file (measurement 0529).
+
 **Every unit of the module's runs under the baseline**, with `/dev/zfs`
 alone of the devices but where the disks are named. **What makes a pool or
 a dataset runs as root** — the unit module's case `Root::Storage`, said in
@@ -1397,7 +1518,8 @@ over it.
 | `storage:early_encrypted/<pool>` | an encrypted first pool's journal and device vault datasets: `aes-256-gcm`, their key available, `raw`, each its own encryption root | not broken |
 | `storage:early_key_prompted/<pool>` | each early dataset's `keylocation=prompt` -- the key derived at every start and given there -- and neither the key unit's credentials nor `/run/atomos-early` left | a `keylocation` of a file, set and taken back |
 | `storage:early_order/<pool>` | the early unit ready, then the early key loaded, then the journal's and the device vault's mounts, then the keyring ready, then each pool key unit started, by systemd's own timestamps | not broken: the order is the units' |
-| `storage:reserved/<pool>` | the journal's dataset's `reservation` at least a tenth of what `zpool get size` says, at most 4 GiB and at least 64 MiB, the device vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
+| `storage:properties/<pool>` | read back through ZFS's library by `atomos-pools properties`, no shell: the pool's `failmode` its role's (`continue` for `external`, `wait` for every other), every property of its root as `ROOT_PROPERTIES` sets it, as ZFS shows it (`acltype=posixacl` as `posix`), and its headroom's `refreservation` within a hundredth of the room of its share -- the written share, or the share of the medium read of the pool's own members' disks, a tenth for a rotational member, a twentieth for flash alone. Red where it should be: on a pool made before the headroom, which carries none (decision 0082), and once a person let the headroom go as `pool-full` names it, until it is given back | `setuid` on at the root; mended by setting it off |
+| `storage:reserved/<pool>` | read back through ZFS's library by `atomos-pools reserved`, no shell: the journal's dataset's `reservation` at least `atomos_journal::room::reservation` of the pool's size for the machine's journals -- a tenth, at most 4 GiB, and the room of journald's writes above it -- the device vault's at least 64 MiB and the kept state's at least 128 MiB | each reservation set to `none`; mended by running `atomos-pool-reserve-<pool>` again |
 | `storage:scrubbed_monthly`, `trimmed_weekly`, `errors_watched`, `room_watched` | the timer active | stopping it |
 | `storage:scrubs`, `trims`, `device_errors`, `room` | the service run to its end and ended well, where the pool is imported: run once in an asking as systemd runs jobs, every ask after it answered by that run until ZFS posts an event (the count of `zpool events` grown since the run is new evidence, and runs it again), so that a claim asked again while it fails never meets systemd's start limit (`pool-service-runs`, [the test daemon](../boot/testd.md), roadmap M19.47) | a drop-in that fails the scrub and the trim; the others not -- `device_errors` shown failing on the mirror started with a member absent, `room` by the disk disturbance, which runs it on the pool held full |
 
@@ -1505,6 +1627,20 @@ The acceptance tests (QEMU) create real pools:
   clones a file with cloning turned on for the moment, and after a reboot
   with it off reads the clone whole and frees its blocks, the pool healthy
   after a scrub;
+- **`a_pool_full_of_what_snapshots_hold_takes_writes_again_by_the_command_its_warning_names`**
+  holds `storage:properties/data` -- the root's properties, `failmode=wait`
+  and the headroom of a tenth of a virtual disk --; mounts two datasets as a
+  person would, by `zfs mount`: the one that inherits `setuid=off` and
+  `devices=off` runs a set-user-ID copy of `id` as `nobody` and refuses a
+  write to a device node, the control with both on does neither; then
+  fills the pool with what snapshots hold, deletes every file, sees 8 MiB
+  refused, reads the room watch's warning naming the snapshots first and
+  the headroom's release last, runs `zfs set refreservation=none
+  data/atomos-headroom`, sees 8 MiB written, and gives the headroom back by
+  the command the warning names;
+- **`what_each_failmode_normalised_names_and_dev_zfs_do_is_measured_on_a_machine_with_a_pool`**,
+  on demand, is
+  [measurement 0529](../measurements/0529-what-a-pool-does-in-each-state-by-its-role.md);
 - `atomos test` stands a disk in for each member of an installation's pool
   ([the world's disks](../boot/testd.md#the-worlds-disks)), so the pairwise
   variants that are installations — v11 among them — create real pools.

@@ -9,7 +9,7 @@ use std::collections::BTreeSet;
 use atomos_journal::Priority;
 use proptest::prelude::*;
 
-use super::{Given, LONGEST, PROPERTY, Record, Stage, Store, given};
+use super::{Given, LONGEST, Named, PROPERTY, Record, Stage, Store, given, made_with};
 use crate::acts::Told;
 
 /// A pool in memory: its root's record, its datasets, and how many more
@@ -163,9 +163,46 @@ fn said(told: &Told) -> Vec<(Priority, String)> {
 /// The classes of a record -- its root alone, datasets of each stage,
 /// nested ones, a thing made in one -- read as written (the module's
 /// grammar), each key at its stage, and none it does not hold.
+/// Verifies: the owner's D-20261224-0145/-0146 (people's files made with
+/// names in form D, UTF-8 alone; programs' data made as ZFS makes it, by a
+/// rule from what the dataset holds) and the review of poolhardening
+/// (finding 2: set through the one creation function). Technique:
+/// equivalence partitioning of an act's dataset word -- marked, plain, a
+/// mark alone, a mark doubled. Oracle: specification.
+#[test]
+fn a_dataset_that_holds_people_s_files_is_made_with_names_in_form_d_and_no_other() {
+    let people_s = Named::of("+data/srv").expect("a dataset");
+    assert_eq!(
+        people_s,
+        Named {
+            name: "data/srv".to_owned(),
+            people_s: true
+        }
+    );
+    assert_eq!(people_s.word(), "+data/srv");
+    let programs = Named::of("data/atomos-journal").expect("a dataset");
+    assert!(!programs.people_s);
+    assert_eq!(programs.word(), "data/atomos-journal");
+    assert_eq!(Named::of("+"), None);
+    assert_eq!(Named::of("++data/srv"), None);
+    assert_eq!(Named::of(""), None);
+    assert_eq!(
+        made_with(true),
+        [atomos_zfs_model::made::Made::NamesInFormD]
+    );
+    assert_eq!(made_with(false), []);
+}
+
 #[test]
 fn a_record_is_read_as_it_is_written() {
     assert_eq!(Record::begun("data").written(), "data=made");
+    // A pool atomos creates plans its headroom from its creation on (Q-509).
+    let created = Record::created("data");
+    assert_eq!(created.written(), "data=made data/atomos-headroom=planned");
+    assert_eq!(
+        Record::read("data", &created.written()).as_ref(),
+        Ok(&created)
+    );
     let text = "data=made data/a.b:c-d_e=planned data/db=found data/srv=made \
                 data/srv#vault-1=planned data/srv/x=made";
     let record = Record::read("data", text).expect("read");
@@ -362,8 +399,8 @@ fn each_dataset_is_given_as_its_record_and_the_pool_say() {
             (Priority::Notice, super::holding("data/lost").as_str()),
             (
                 Priority::Notice,
-                "making data/cut-before: a start that planned it ended, or was refused it, before \
-                 it was made"
+                "making data/cut-before, which the record plans: the pool's creation planned it, \
+                 or a start that ended, or was refused it, before it was made"
             ),
             (
                 Priority::Notice,

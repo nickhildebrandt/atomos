@@ -271,10 +271,14 @@ messages! {
         id: 0x09c2_b8ce_9158_4b35_b99d_018e_e9c6_70c3,
         name: "pool-full",
         subject: "A pool is nearly full",
-        explanation: "The pool is as full as the share its configuration warns from, or \
-                      fuller: the watch fails. A pool that fills stops taking writes, and ZFS \
-                      slows before it does.",
-        remedy: "Free room on the pool, or give it more.",
+        explanation: "The pool's datasets are as full as the share its configuration warns \
+                      from, or fuller, of the room its headroom leaves them: the watch fails. A \
+                      pool that fills stops taking writes, and ZFS slows before it does; a \
+                      file deleted frees nothing while a snapshot holds it.",
+        remedy: "Destroy the oldest snapshots its backup already sent, or give the pool \
+                 more disks. Only last, as a weakening of your own, let the headroom's \
+                 reservation go as the entry names it, and give it back by the command the \
+                 entry names once there is room.",
         finding: None,
     };
 
@@ -288,6 +292,66 @@ messages! {
                       ZFS said.",
         remedy: "Read the pool's other entries; report it as a fault of atomos where the pool \
                  is well.",
+        finding: None,
+    };
+
+    /// A pool is as atomos gives it: its properties, or the room its
+    /// datasets keep, read back.
+    POOL_AS_GIVEN = Message {
+        id: 0x9051_5a08_f686_4db7_b3ad_b72f_2462_118b,
+        name: "pool-as-given",
+        subject: "A pool is as atomos gives it",
+        explanation: "A check read back through ZFS's libraries what atomos gives the pool -- \
+                      its failure mode, the properties of its root dataset and its headroom, \
+                      or the room each of its datasets keeps -- and found each as given. The \
+                      entry names what it read.",
+        remedy: "Nothing.",
+        finding: None,
+    };
+
+    /// A property atomos gives a pool is not as it gives it.
+    POOL_PROPERTY_DEPARTED = Message {
+        id: 0x6628_7cc1_65e4_4538_a1f5_94c7_4b47_cd64,
+        name: "pool-property-departed",
+        subject: "A pool's property is not as atomos gives it",
+        explanation: "A check read back a property atomos gives the pool -- its failure mode, \
+                      a property of its root dataset, which every dataset of it inherits, or \
+                      its headroom's reservation -- and found it otherwise, and the check \
+                      fails. The entry names the property, what it was found to be and what \
+                      atomos gives it. A property set by hand, a pool's headroom let go, or \
+                      a pool made before the image gave it the property is such a pool.",
+        remedy: "Set the property back as the entry names it, or start the pool's import \
+                 unit again, which gives the root its properties. A headroom let go is given \
+                 back by the command its pool's room watch names.",
+        finding: None,
+    };
+
+    /// A dataset keeps less room of its own than it is given.
+    POOL_ROOM_SHORT = Message {
+        id: 0x9127_3a43_1c16_4620_8f41_d9cb_06b2_4186,
+        name: "pool-room-short",
+        subject: "A dataset of a pool keeps less room than it is given",
+        explanation: "A check read back the reservation of a dataset of the pool that keeps \
+                      room of its own -- the journal's, the device vault's or a service's -- \
+                      and found it below what the dataset is given, or could not read it: the \
+                      dataset shares what the pool has left with the rest, and a pool filled \
+                      from above takes its writes. The check fails; the entry names the \
+                      dataset, its reservation and what it is given.",
+        remedy: "Start the pool's unit that sets the room its datasets keep again.",
+        finding: None,
+    };
+
+    /// A machine a backup hub receives was given its share of the pool.
+    POOL_SHARE_GIVEN = Message {
+        id: 0x25e7_842a_7f65_43bc_8d23_f719_ac74_c37f,
+        name: "pool-share-given",
+        subject: "A machine a backup hub receives was given its share",
+        explanation: "A backup hub bounds what each machine it receives may fill by a quota: \
+                      its even share of nine tenths of the room the pool's datasets have \
+                      beside its headroom, so that a machine that sends without end fills its \
+                      own share and nobody else's. The entry names the machine's dataset and \
+                      its quota in bytes.",
+        remedy: "Nothing.",
         finding: None,
     };
 

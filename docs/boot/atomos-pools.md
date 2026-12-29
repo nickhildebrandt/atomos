@@ -28,30 +28,51 @@ Each act's first word is its verb (`atomos_pools_model::acts`):
 
 - `create <pool> <disks> <survives> <internal|external>
   [<property>=<value>...]` — the pool created on its members with its own
-  properties (the unit gives `cachefile=none` and
-  `compatibility=openzfs-2.4`) and its block shift, `ashift`, the larger
+  properties (the unit gives `cachefile=none`,
+  `compatibility=openzfs-2.4` and its role's `failmode`, [storage](../modules/storage.md#each-pool-by-its-role-in-every-state)),
+  its record of its datasets with its headroom planned, and its block shift, `ashift`, the larger
   of 12 and the base-2 logarithm, rounded up, of the largest physical
   block of its members' disks, at most 16, OpenZFS's `ASHIFT_MAX`
   (`atomos_pools_model::ashift`), set
   on each member as `zpool create -o ashift=` sets it, where its
   GUID is not kept yet, and its GUID then kept; nothing where it is kept
   ([What it does at the creation](#what-it-does-at-the-creation));
-- `import <pool> <internal|external> [<property>=<value>...]
-  [<dataset>...]` — the pool imported by the GUID kept from its members
-  alone, its root dataset given the properties before any dataset is made,
-  and each dataset that has no key of its own made where it is not there;
-- `reserve <pool> <most> <share> <least> <room-most> <rotation>
-  (<dataset> <bytes|journal>)...` — the room each dataset keeps, the
-  journal's worked out of the pool's size by the configuration's rule
-  (`journal_reservation`, decisions 0094 and 0100): a tenth of the pool at
-  most `<most>`, what journald fills, and above it the pool's `<share>`th
-  part between `<least>` and `<room-most>`, never less than `<rotation>`;
+- `import <pool> <internal|external> <standard|percent>
+  [<property>=<value>...] [<dataset>...]` — the pool imported by the GUID
+  kept from its members alone, its root dataset given the properties before
+  any dataset is made, and each dataset that has no key of its own made
+  where it is not there -- its headroom among them where its record plans
+  one, the share the third word says of the room its datasets have then:
+  `standard`, its members' medium's, or a whole number of per cent
+  ([storage](../modules/storage.md#the-headroom)); a dataset marked `+`,
+  `+data/srv`, holds people's files and is made with its names in form D,
+  `normalization=formD` and `utf8only=on`, every other as ZFS makes one;
+- `reserve <pool> <journals> (<dataset> <bytes|journal>)...` — the room
+  each dataset keeps, the journal's worked out of the pool's size for the
+  machine's `<journals>` by the one function the configuration's claim
+  calls too (`atomos_journal::room::reservation`, decisions 0094 and 0100):
+  a tenth of the pool, at most 4 GiB, what journald fills, and above it a
+  hundredth of the pool between 128 MiB and 512 MiB, never less than a
+  rotation of every journal at once charges;
+- `reserved <pool> <journals> (<dataset> <bytes|journal>)...` — the same
+  room read back and judged, each dataset's `reservation` at least what
+  `reserve` sets: the claim `storage:reserved`;
+- `properties <pool> <failmode> <standard|percent> [<property>=<value>...]`
+  — the pool's failure mode, its root's properties and its headroom read
+  back and judged, the headroom within a hundredth of the room of the share
+  the configuration writes or, for `standard`, of the medium read of the
+  pool's own members' disks: the claim `storage:properties`;
+- `shared <pool> <dataset>...` — on a backup hub, each machine's dataset
+  bounded by a quota, its even share of nine tenths of the room the pool's
+  datasets have beside its headroom, as the hub's delegation asks it;
 - `key <pool> <encryption> <dataset>...` — the key handed as a credential
-  loaded into each dataset, or the dataset made with it: a key the vault
+  loaded into each dataset, or the dataset made with it -- one marked `+`
+  with its names in form D, as `import`'s --: a key the vault
   derives, or the early key, derived at every start and kept nowhere
   (decision 0258 as amended 2026-12-23);
 - `scrub <pool>`, `trim <pool>`, `health <pool>` and `room <pool> <full>` —
-  a pool looked after.
+  a pool looked after: the room watch judges its datasets against what its
+  headroom leaves them, and its warning names the headroom's release.
 
 What an act says, it says on its standard error, each line at its journal
 priority and as it is said -- the line that announces a step is in the

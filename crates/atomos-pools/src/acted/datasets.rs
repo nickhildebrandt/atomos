@@ -12,9 +12,10 @@
 use std::path::Path;
 
 use atomos_pools_model::acts::Told;
-use atomos_pools_model::datasets::{Given, PROPERTY, Store, held};
+use atomos_pools_model::datasets::{Given, Named, PROPERTY, Store, held, made_with};
 use atomos_zfs::Zfs;
 use atomos_zfs_model::encryption::Encryption;
+use atomos_zfs_model::made::Made;
 
 /// A pool's record and datasets, through ZFS's libraries.
 pub(super) struct Pooled<'a> {
@@ -25,20 +26,31 @@ pub(super) struct Pooled<'a> {
     /// The encryption and the key a dataset is made with, its own
     /// encryption root, where the act holds one.
     key: Option<(Encryption, &'a [u8])>,
+    /// The one dataset made with a property of its own, and the property:
+    /// the headroom, with its reservation.
+    made: Beside<'a>,
+    /// The datasets that hold people's files.
+    people: Vec<&'a str>,
 }
+
+/// The one dataset made with a property of its own, and the property:
+/// none where every dataset is made alike.
+pub(super) type Beside<'a> = Option<(&'a str, Made)>;
 
 impl<'a> Pooled<'a> {
     /// The pool `pool`'s record and datasets, through `zfs`, making none
-    /// with a key.
+    /// with a key, none with a property of its own, and none that holds
+    /// people's files.
     pub(super) fn of(zfs: &'a Zfs, pool: &'a str) -> Self {
         Self {
             zfs,
             pool,
             key: None,
+            made: None,
+            people: Vec::new(),
         }
     }
 }
-
 impl Store for Pooled<'_> {
     type Error = atomos_zfs::Error;
 
@@ -57,23 +69,44 @@ impl Store for Pooled<'_> {
     }
 
     fn make(&mut self, name: &str) -> Result<(), Self::Error> {
-        self.zfs.make(name, self.key)
+        // What it holds decides how its names are kept; the headroom is
+        // made with its reservation besides.
+        let mut made = made_with(self.people.contains(&name));
+        if let Some((one, beside)) = self.made
+            && one == name
+        {
+            made.push(beside);
+        }
+        self.zfs.make(name, self.key, &made)
     }
 }
 
 /// Each of `named`, datasets of the pool `pool`, given to it as its record
 /// says ([`atomos_pools_model::datasets::given`]), each made with `key`
-/// where one is given, and each held laid in [`held::DIRECTORY`]: what
-/// became of each, in `named`'s order.
+/// where one is given, with its names in form D where it holds people's
+/// files ([`made_with`]) -- and the one `made` names with its property
+/// besides --, and each held laid in [`held::DIRECTORY`]: what became of
+/// each, in `named`'s order.
 pub(super) fn given(
     zfs: &Zfs,
-    (pool, key): (&str, Option<(Encryption, &[u8])>),
-    named: &[String],
+    (pool, key, made): (&str, Option<(Encryption, &[u8])>, Beside<'_>),
+    named: &[Named],
     told: &mut Told,
 ) -> Vec<Given> {
-    let mut pooled = Pooled { zfs, pool, key };
-    let given = atomos_pools_model::datasets::given(&mut pooled, pool, named, told);
-    held::laid(Path::new(held::DIRECTORY), (named, &given), told);
+    let mut pooled = Pooled {
+        zfs,
+        pool,
+        key,
+        made,
+        people: named
+            .iter()
+            .filter(|one| one.people_s)
+            .map(|one| one.name.as_str())
+            .collect(),
+    };
+    let asked: Vec<String> = named.iter().map(|one| one.name.clone()).collect();
+    let given = atomos_pools_model::datasets::given(&mut pooled, pool, &asked, told);
+    held::laid(Path::new(held::DIRECTORY), (&asked, &given), told);
     given
 }
 
