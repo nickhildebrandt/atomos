@@ -455,11 +455,20 @@ mod tests {
         )];
         let read = beside(&world, &sources).expect("read");
         assert_eq!(read[0].content, b"the machine's");
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         assert_eq!(
             noted(&world, Some(&sources), ("gw", &output)).expect("read"),
             read
         );
         assert_eq!(noted(&world, None, ("gw", &output)).expect("read"), []);
+        assert_eq!(
+            kept.status(),
+            "note: gw: tests:own places /srv/a.csv (0644, owned by root), from \
+             tests/readings.csv\nnote: gw: tests:own: /srv/a.csv is not handed to the test, \
+             which reads a test's files from the project that names them: test the project, not \
+             its image\n",
+            "{}",
+            kept.status()
+        );
     }
 }

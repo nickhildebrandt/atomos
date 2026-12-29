@@ -204,7 +204,7 @@ pub(crate) fn recipients(
 /// Beside a key made before: a passphrase a new key would not be made
 /// under, which seals no seed -- the key is made anew (decision 0082).
 /// With no key: a seed file there already, a seed of a key taken away.
-fn own_key(asking: &Asking) -> Result<(PrivateKey, Seed, PathBuf, bool), Error> {
+fn own_key(asking: &Asking, output: &Output) -> Result<(PrivateKey, Seed, PathBuf, bool), Error> {
     let file = vault::key_file()?;
     let seed_file = vault::seed_file()?;
     if file.exists() {
@@ -246,7 +246,7 @@ fn own_key(asking: &Asking) -> Result<(PrivateKey, Seed, PathBuf, bool), Error> 
     );
     let key = PrivateKey::generate().context("making the key")?;
     let written = key.written(&passphrase).context("encrypting the key")?;
-    let kept = keep_key(&file, written.expose_secret(), &key.public()?)?;
+    let kept = keep_key(&file, written.expose_secret(), &key.public()?, output)?;
     let meanwhile = format!("{} was made meanwhile; run this again", file.display());
     anyhow::ensure!(kept, meanwhile);
     asking.holding_key(key.clone());
@@ -296,7 +296,12 @@ fn made_seed(file: &Path, passphrase: &SecretBox<str>) -> Result<Seed, Error> {
 /// public one is put in place whole, and only once the private one is
 /// there: whoever finds `<file>.pub` finds the pair, never half of one, and
 /// never the public half of a key that lost the race to another's.
-fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Error> {
+fn keep_key(
+    file: &Path,
+    written: &str,
+    public: &PublicKey,
+    output: &Output,
+) -> Result<bool, Error> {
     if !keep_private(file, written)? {
         return Ok(false);
     }
@@ -304,7 +309,7 @@ fn keep_key(file: &Path, written: &str, public: &PublicKey) -> Result<bool, Erro
     let writing = || format!("writing {}", public_file.display());
     let replacement = Replacement::of(&public_file, Some(format!("{public}\n")), READABLE)
         .with_context(writing)?;
-    crate::writing::replaced(&[replacement]).with_context(writing)?;
+    crate::writing::replaced(&[replacement], output).with_context(writing)?;
     Ok(true)
 }
 
@@ -420,7 +425,7 @@ pub(crate) fn init(
         );
     }
     asking.ready(&init_asks(&vault::key_file()?))?;
-    let (key, seed, file, made) = own_key(asking)?;
+    let (key, seed, file, made) = own_key(asking, output)?;
     let identity = seed
         .identity()
         .and_then(|identity| identity.public())
@@ -456,7 +461,7 @@ pub(crate) fn init(
         }],
     )?;
     let founder = founding.then_some((&entry.key, &key));
-    listing_written(project, (source, changed), founder, held)?;
+    listing_written(project, (source, changed), founder, held, output)?;
 
     let mut summary = Summary::new(if founding {
         "Administrator"
@@ -608,6 +613,7 @@ fn listing_written(
     (source, changed): (String, String),
     founder: Option<(&PublicKey, &PrivateKey)>,
     held: Option<&mut vault::Guard>,
+    output: &Output,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = Vec::new();
@@ -629,7 +635,7 @@ fn listing_written(
         after: Some(changed),
         mode: READABLE,
     });
-    applied(&files, LISTING)?;
+    applied(&files, LISTING, output)?;
     if let Some((guard, _)) = &mut founding {
         guard.wrote(&files);
     }
@@ -802,7 +808,13 @@ pub(crate) fn add(
     }
     opened.anchored(&anchor)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, changed), (&guard, &opened), ADMITTING)?;
+    together(
+        project,
+        (&original, changed),
+        (&guard, &opened),
+        ADMITTING,
+        output,
+    )?;
     crate::register::listed(project, logging, output)?;
     output.summary(&summary);
     Ok(())
@@ -1247,7 +1259,13 @@ pub(crate) fn remove(
         // that their admission put back differs from it.
         opened.anchored(&vault::anchor_for(project, &source)?)?;
         crate::register::pended(logging.as_ref())?;
-        together(project, (&original, source), (&guard, &opened), REMOVING)?;
+        together(
+            project,
+            (&original, source),
+            (&guard, &opened),
+            REMOVING,
+            output,
+        )?;
         crate::register::listed(project, logging, output)?;
         removal_said(
             (name, leaving),
@@ -1268,7 +1286,13 @@ pub(crate) fn remove(
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     crate::register::pended(logging.as_ref())?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
+    together(
+        project,
+        (&original, source),
+        (&guard, &rekeyed),
+        REMOVING,
+        output,
+    )?;
     crate::register::listed(project, logging, output)?;
     removal_said(
         (name, leaving),
@@ -1390,7 +1414,7 @@ fn removed_by_themselves(
     let source = change::changed(&original, &[Change::Removed { name }])?;
     if !held_the_vault {
         crate::register::pended(logging)?;
-        checked_write(project, &original, &source)?;
+        checked_write(project, &original, &source, output)?;
         removal_said((name, leaving), (None, rotations), (false, false), output);
         return Ok(());
     }
@@ -1407,7 +1431,13 @@ fn removed_by_themselves(
     let mut rekeyed = opened.rekeyed(&staying)?;
     rekeyed.anchored(&vault::anchor_for(project, &source)?)?;
     crate::register::pended(logging)?;
-    together(project, (&original, source), (&guard, &rekeyed), REMOVING)?;
+    together(
+        project,
+        (&original, source),
+        (&guard, &rekeyed),
+        REMOVING,
+        output,
+    )?;
     removal_said(
         (name, leaving),
         (Some((path, &rekeyed, staying.len())), rotations),
@@ -1680,8 +1710,12 @@ const REMOVING: Undoing = Undoing {
 ///
 /// A file changed since it was read, or one that could not be written --
 /// each with every file as it was, or said where one could not be put back.
-pub(crate) fn applied(replacements: &[Replacement], undoing: Undoing) -> Result<(), Error> {
-    crate::writing::replaced(replacements).map_err(|error| undone(error, undoing))
+pub(crate) fn applied(
+    replacements: &[Replacement],
+    undoing: Undoing,
+    output: &Output,
+) -> Result<(), Error> {
+    crate::writing::replaced(replacements, output).map_err(|error| undone(error, undoing))
 }
 
 /// `error`, of files that could not all be written, said as `undoing` says
@@ -1710,6 +1744,7 @@ pub(crate) fn together(
     (original, changed): (&str, String),
     (guard, vault): (&vault::Guard, &project::Vault),
     undoing: Undoing,
+    output: &Output,
 ) -> Result<(), Error> {
     readable(project, &changed)?;
     let mut files = guard.prepared(vault)?.replacements();
@@ -1719,7 +1754,7 @@ pub(crate) fn together(
         after: Some(changed),
         mode: READABLE,
     });
-    applied(&files, undoing)
+    applied(&files, undoing, output)
 }
 
 /// The file at `path` taken away; nothing where it is not there.
@@ -1740,14 +1775,22 @@ pub(crate) fn taken_away(path: &Path) -> Result<(), Error> {
 /// `source` -- only where it reads as a project, so that a change that would
 /// make the file one atomos refuses is never written, and only where the
 /// file says `source` still.
-fn checked_write(project: &Path, source: &str, changed: &str) -> Result<(), Error> {
+fn checked_write(
+    project: &Path,
+    source: &str,
+    changed: &str,
+    output: &Output,
+) -> Result<(), Error> {
     readable(project, changed)?;
-    crate::writing::replaced(&[Replacement {
-        path: project.to_owned(),
-        before: Some(source.to_owned()),
-        after: Some(changed.to_owned()),
-        mode: READABLE,
-    }])?;
+    crate::writing::replaced(
+        &[Replacement {
+            path: project.to_owned(),
+            before: Some(source.to_owned()),
+            after: Some(changed.to_owned()),
+            mode: READABLE,
+        }],
+        output,
+    )?;
     Ok(())
 }
 
@@ -1903,11 +1946,12 @@ mod tests {
             .expect("a directory of the test's own");
         let file = at.path().join("ssh/id_atomos");
         let public = entry("ada").key;
-        assert!(keep_key(&file, "the first", &public).expect("kept"));
+        let output = atomos_output::Output::kept(false).0;
+        assert!(keep_key(&file, "the first", &public, &output).expect("kept"));
         // The second, made meanwhile with a key of its own: neither of its
         // halves replaces the first's.
         let other = entry("bert").key;
-        assert!(!keep_key(&file, "the second", &other).expect("not kept"));
+        assert!(!keep_key(&file, "the second", &other, &output).expect("not kept"));
         assert_eq!(std::fs::read_to_string(&file).expect("read"), "the first");
         assert_eq!(
             std::fs::read_to_string(public_file(&file)).expect("read"),
@@ -1926,13 +1970,18 @@ mod tests {
             .collect();
         left.sort();
         assert_eq!(left, ["id_atomos", "id_atomos.pub"]);
-        let refused = keep_key(&at.path().join("ssh/id_atomos.pub/x"), "x", &public);
+        let refused = keep_key(
+            &at.path().join("ssh/id_atomos.pub/x"),
+            "x",
+            &public,
+            &output,
+        );
         assert!(refused.is_err());
         // A public half that cannot be put in place -- a directory where it
         // goes -- is said, naming it.
         let blocked = at.path().join("blocked/id_atomos");
         std::fs::create_dir_all(public_file(&blocked).join("in")).expect("a directory");
-        let refused = keep_key(&blocked, "x", &public).expect_err("no place for it");
+        let refused = keep_key(&blocked, "x", &public, &output).expect_err("no place for it");
         let said = atomos_error::said(refused.as_ref());
         assert!(said.contains("id_atomos.pub"), "{said}");
         let mut left: Vec<String> = std::fs::read_dir(at.path().join("blocked"))
@@ -1954,7 +2003,7 @@ mod tests {
         std::os::unix::fs::symlink(&elsewhere, public_file(&linked)).expect("linked");
         let said = format!(
             "{:#}",
-            keep_key(&linked, "the key", &public).expect_err("refused")
+            keep_key(&linked, "the key", &public, &output).expect_err("refused")
         );
         assert!(
             said.starts_with(&format!(
@@ -2179,13 +2228,15 @@ mod tests {
             after: Some("name: changed\n".to_owned()),
             mode: 0o644,
         };
-        let refused = applied(&[replacement("name: other\n")], ADMITTING).expect_err("changed");
+        let output = atomos_output::Output::kept(false).0;
+        let refused =
+            applied(&[replacement("name: other\n")], ADMITTING, &output).expect_err("changed");
         let said = atomos_error::said(refused.as_ref());
         assert!(
             said.starts_with("nobody was admitted") && said.contains("changed since it was read"),
             "{said}"
         );
-        applied(&[replacement("name: office\n")], ADMITTING).expect("written");
+        applied(&[replacement("name: office\n")], ADMITTING, &output).expect("written");
         assert_eq!(
             std::fs::read_to_string(&file).expect("read"),
             "name: changed\n"

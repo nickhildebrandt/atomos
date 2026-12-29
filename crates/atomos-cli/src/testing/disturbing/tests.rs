@@ -2329,7 +2329,7 @@ fn each_disturbance_chosen_is_done_in_turn_a_step_of_the_run_each() {
         claims: RELOADED,
     };
     let came = super::disturbed(
-        &atomos_output::Output::new(false),
+        &atomos_output::Output::kept(false).0,
         "gw",
         &mut machines,
         &Held::of(ROUND, "", RELOADED),

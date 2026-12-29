@@ -3219,6 +3219,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/card.rs | minor | CONTRIBUTING §5d | the cards of a test's own network, waited for until they transmit |
 | crates/atomos-testkit/src/case.rs | minor | M0.409 | the case a test picked as it ran, told to the run that times it |
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
+| crates/atomos-testkit/src/child_output.rs | minor | CONTRIBUTING §6b; CONTRIBUTING §7 | what a test's own binary, run again as its child, says on its standard streams, read whole or until a line and no further |
 | crates/atomos-testkit/src/claims.rs | minor | M0.268 | every answer a QEMU test's machines said, kept in its record within its bounds and redacted, passed or failed |
 | crates/atomos-testkit/src/command_line.rs | minor | CONTRIBUTING §7; D-20261223-0659-4 | a program's start lines and its answers held to its tree, for the tests alone |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
