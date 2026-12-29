@@ -805,9 +805,26 @@ pub(crate) const RULE: Rule = Rule {
             constant of a calendar's eras anywhere, and in a product's code no remainder or \
             Euclidean quotient by a day, no rule of leap years, no table of the months' days and \
             no moment summed of its days and hours, but in the one declared place",
-    // A construction (decision 0279): jiff's calendar is the one way, and
-    // no code bypasses it.
-    class: Class::Construction,
+    // Positive (decision 0279; decision 0412 point 10): jiff's calendar is
+    // the one way, and no item of the workspace is it, so no construction
+    // can be named; the rule holds the tree to it by the marks a calendar
+    // written by hand cannot do without, each a name of Rust's standard
+    // library read before any type resolves.
+    class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "div_euclid",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "rem_euclid",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     // Whether a file is test code rests on the module that declares it, and
     // the declaration on the declared file: the tree's reach.

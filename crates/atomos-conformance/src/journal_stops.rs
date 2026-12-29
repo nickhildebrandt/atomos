@@ -156,7 +156,13 @@ pub(crate) const RULE: Rule = Rule {
             its last lines after, by the stream that keeps their unit",
     // A construction (decision 0279): last_words tells the stop before the
     // saying, and this holds every telling to it.
-    class: Class::Construction,
+    class: Class::Construction(&[crate::Construction::Item(
+        "atomos_journal::notify::last_words",
+    )]),
+    spellings: &[crate::Spelling {
+        text: "STOPPING=1",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

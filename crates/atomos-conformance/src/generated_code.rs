@@ -51,6 +51,7 @@ pub(crate) const RULE: Rule = Rule {
     // what it holds is its generator's output is the protocols' crate's
     // own test, a construction over the generator itself.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
