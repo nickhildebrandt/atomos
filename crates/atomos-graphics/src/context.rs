@@ -396,7 +396,7 @@ impl Floor {
         Self {
             native_fences: display.native_fences,
             modifiers: offers_modifiers(
-                display.device.as_ref().map(|device| &device.client_node),
+                display.device.as_ref().and(display.node.as_ref().ok()),
                 display.dmabuf.is_some(),
             ),
         }

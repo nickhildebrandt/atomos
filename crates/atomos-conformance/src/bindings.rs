@@ -160,7 +160,7 @@ pub const GRAPHICS: BindingCrate = BindingCrate {
     path: "crates/atomos-graphics",
     library: "Mesa: EGL, OpenGL ES, GBM",
     prefix: "GR",
-    raw: Raw::File,
+    raw: Raw::Directory,
     declarations: Declarations::ByHand {
         carrier: "02-graphicsbinding",
     },
