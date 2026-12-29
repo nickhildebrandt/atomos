@@ -1,0 +1,15 @@
+# Files of others the committed seeds carry (fuzz/README.md, "The corpus
+# is committed"): today the one `read_uki`'s seed laid out on Debian's stub
+# carries. Each row names the seeds that carry the file,
+# comma-separated, beneath fuzz/corpus/; the file, as its publisher ships
+# it; its SHA-256 and size; the licence it comes under, whose text is in
+# LICENSES/ by that SPDX identifier; where the publisher states that
+# licence; and where its corresponding source is published. The row of
+# read_uki's seeds is held to the seeds by atomos-image's test
+# `the_seeds_that_carry_debian_s_stub_are_the_ones_its_provenance_names`
+# (REQ-IMAGE-379). The PDF seeds' files are the PDF engine's corpus table's,
+# crates/atomos-pdf-lab/data/corpus.tsv, whose terms are terms.tsv beside
+# it.
+# kind: data
+# columns:	seeds	file	sha256	size	licence	stated	source
+read_uki/debian-stub-uki	/usr/lib/systemd/boot/efi/linuxx64.efi.stub of Debian 13's package systemd-boot-efi, version 257.13-1~deb13u1	9c623743834bb904a3cb941092cffc958c31230263ce896d332a75e9ec48aa85	92160	LGPL-2.1-or-later	the package's /usr/share/doc/systemd-boot-efi/copyright, "Files: *" (LGPL-2.1+), which names apart only files of src/basic/, src/udev/ and debian/, none of which systemd builds its EFI programs from	https://snapshot.debian.org/package/systemd/257.13-1%7Edeb13u1/
