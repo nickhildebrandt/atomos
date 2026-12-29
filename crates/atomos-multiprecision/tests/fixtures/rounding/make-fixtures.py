@@ -37,6 +37,15 @@ sources, and each row from exactly one of them:
 The random rows are drawn from one seed, `SEED`, by `random.Random`'s
 `getrandbits` alone, whose sequence every Python 3 keeps.
 
+The inputs of GNU MPC 1.3.1's own tests follow (`mpc-inputs.tsv` beside
+this file, written by `python3 -I make-fixtures.py --mpc-inputs <tests>
+<path>` from the release archive's `tests` directory), MPC's expected
+values never read: an input whose operands' parts are all finite and other
+than zero, of one result precision, is a row answered as the random ones
+are; the others -- nearly all of a part infinite, NaN or zero, whose value
+Annex G and the zero's sign decide, which mpmath does not know -- are left
+out and counted in the header.
+
 The exact rows follow, after a header of their own: every function of
 `Integer` and `Rational` and the value it must return, exactly (REQ-NUM-2),
 the texts it reads and refuses (REQ-NUM-3), and the sized operations' `None`
@@ -925,6 +934,166 @@ H = Fraction(1, 2)
 LEAST = Dyadic(1, EMIN - 1)
 """The least positive float, 2^(EMIN - 1) = 2^-2^30."""
 
+
+def three_quarters_of_pi(precision):
+    """3 pi / 4 rounded to the nearest of `precision` bits, by mpmath and
+    Ziv's rule, and its negation."""
+    (value,) = analytic_value(lambda: 3 * mpmath.pi / 4, [], precision)
+    return value, Dyadic(-value.man, value.exp)
+
+
+# ISO C99 G.6.1.1 cacos(-inf + i inf) = 3 pi/4 - i inf, G.6.2.1
+# cacosh(-inf + i inf) = +inf + i 3 pi/4, each conjugated with the operand:
+# MPC 1.3.1's loop for 3 pi/4 never ends at one bit, as its precision grows
+# by ceil(log2 p), zero at p = 1 (src/acos.c), so the crate answers these.
+CORNERS = []
+for corner_precision in (1, 2, 3, 53):
+    angle, negated = three_quarters_of_pi(corner_precision)
+    CORNERS += [
+        ("Complex::inverse_cosine", corner_precision, 8,
+         [(MINUS_INFINITY, PLUS_INFINITY)], [angle, MINUS_INFINITY]),
+        ("Complex::inverse_cosine", corner_precision, 8,
+         [(MINUS_INFINITY, MINUS_INFINITY)], [angle, PLUS_INFINITY]),
+        ("Complex::inverse_hyperbolic_cosine", corner_precision, 8,
+         [(MINUS_INFINITY, PLUS_INFINITY)], [PLUS_INFINITY, angle]),
+        ("Complex::inverse_hyperbolic_cosine", corner_precision, 8,
+         [(MINUS_INFINITY, MINUS_INFINITY)], [PLUS_INFINITY, negated]),
+    ]
+
+BEYOND = mpmath.mpf(2) ** 59
+"""The |Re(w ln z)| from which the crate answers a power by its own loop
+(src/power.rs)."""
+
+OUTSIDE = (EMAX + 2**12) * mpmath.log(2)
+"""A |Re(w ln z)| that puts the modulus e^Re(w ln z) beyond MPFR's default
+exponent range or below it by 2^12 binades and more."""
+
+
+def exponent_parts(w):
+    """The parts a and b of an exponent w = a + bi: a complex one's two, a
+    real or an integer one with b zero."""
+    return w if isinstance(w, tuple) else (w, 0)
+
+
+def exact_mpf(value):
+    """A dyadic operand or zero as an mpf, exactly."""
+    return mpmath.mpf(0) if value == 0 else to_mpf(value)
+
+
+def range_power(z, w, least=BEYOND):
+    """The parts of z^w where |Re(w ln z)| exceeds `least`, which puts its
+    modulus beyond e^least or below its inverse, by mpmath at 4,000 bits:
+    e^A (cos B + i sin B) of w ln z = A + Bi, each part an infinity of
+    overflow or a zero of underflow of its factor's sign, as MPFR rounds
+    beyond the range's ends; a factor below 2^-3000, a multiple of pi/2 the
+    crate takes as exact, a positive zero (src/power.rs)."""
+    with mpmath.workprec(4000):
+        a, b = (exact_mpf(part) for part in exponent_parts(w))
+        u = (a + b * 1j) * mpmath.log(to_mpc(z))
+        assert abs(u.real) > least, (z, w)
+        parts = []
+        for factor in (mpmath.cos(u.imag), mpmath.sin(u.imag)):
+            if abs(factor) < mpmath.mpf(2) ** -3000:
+                parts.append(PLUS_ZERO)
+            elif u.real > 0:
+                parts.append(PLUS_INFINITY if factor > 0 else MINUS_INFINITY)
+            else:
+                parts.append(PLUS_ZERO if factor > 0 else MINUS_ZERO)
+    return parts
+
+
+def exact_value(value):
+    """A dyadic operand as a Fraction, exactly."""
+    if isinstance(value, Dyadic):
+        return Fraction(value.man) * Fraction(2) ** value.exp
+    return Fraction(value)
+
+
+def within_range_power(z, w, precision):
+    """The parts of z^w whose modulus lies within MPFR's default exponent
+    range, each rounded by Ziv's rule: e^A (cos B + i sin B) of A = aL - bt
+    and B = at + bL, L = log1p(x^2 + y^2 - 1) / 2 of the exact norm and t =
+    atan2(y, x), at the working precision and 256 bits more, which |B| up
+    to 2^66 and L near zero allow."""
+    x, y = z
+    norm_less_one = exact_value(x) ** 2 + exact_value(y) ** 2 - 1
+    real, imaginary = exponent_parts(w)
+
+    def power():
+        with mpmath.extraprec(256):
+            a, b = exact_mpf(real), exact_mpf(imaginary)
+            logarithm = mpmath.log1p(exact_mpf(norm_less_one)) / 2
+            angle = mpmath.atan2(to_mpf(y), to_mpf(x))
+            scale = mpmath.exp(a * logarithm - b * angle)
+            turn = a * angle + b * logarithm
+            assert abs(a * logarithm - b * angle) < OUTSIDE - 2**13 * mpmath.log(2), (z, w)
+            value = mpmath.mpc(scale * mpmath.cos(turn), scale * mpmath.sin(turn))
+        return +value
+
+    return analytic_value(power, [], precision)
+
+
+# Powers whose modulus lies beyond e^(2^59) or below its inverse, which the
+# crate answers by its own loop (src/power.rs), as MPC's never ends at the
+# bottom of its greatest exponent range, about 2^-(2^62) (archreview-r105
+# R105-15, the combine target's ComplexPower hangs of r86): (1 + i)^n at
+# the ends of i64, of the four diagonals, and (-1 - i)^w of the fuzz
+# target's inputs, w = -2^63 + 2^353 i, whose check z^(c + 0i) of
+# c = -2^63 never ended, and w = -2^63 - 1.24 * 2^-146 i.
+EDGE_POWERS = []
+for edge_precision, z, n in [
+    (1, (1, 1), -(2**63)),
+    (53, (1, 1), -(2**63 - 1)),
+    (53, (-1, -1), -(2**63 - 2)),
+    (2, (1, -1), 2**63 - 1),
+    (53, (-1, 1), 2**63 - 2),
+]:
+    EDGE_POWERS.append(("Complex::power_by_integer", edge_precision, 1, [z, n],
+                        range_power(z, n)))
+for edge_precision, z, x in [
+    (53, (1, 1), Dyadic(-1, 63)),
+    (3, (-1, 1), Dyadic(3, 61)),
+    (53, (Fraction(3, 4), Fraction(-1, 2)), Dyadic(-5, 63)),
+]:
+    EDGE_POWERS.append(("Complex::power_by_real", edge_precision, 3, [z, x],
+                        range_power(z, x)))
+for edge_precision, z, w in [
+    (1, (-1, -1), (Dyadic(-1, 63), Dyadic(0x2280000000001, 304))),
+    (488, (-1, -1), (Dyadic(-1, 63), Dyadic(-0x4F30EDFFFFFFC1F6, -208))),
+    (53, (Fraction(1, 2), 3), (Dyadic(1, 62), Dyadic(-1, 62))),
+]:
+    EDGE_POWERS.append(("Complex::power", edge_precision, 64, [z, w],
+                        range_power(z, w)))
+
+# Powers by exponents of up to 63 bits whose |Re(w ln z)| lies below 2^59,
+# of an integer from 2^12 on the crate's own loop's, where MPC misrounds
+# (decision 0131's amendment of 2026-12-29), else MPC's: a finite modulus of
+# a base near the unit circle -- (1 + 2^-40 i)^(2^62), whose angle turns
+# 2^22 radians -- and moduli beyond the default exponent range or below it,
+# an infinity or a zero of each factor's sign.
+LARGE_POWERS = []
+for name, large_precision, operand_precision, z, w in [
+    ("Complex::power_by_integer", 53, 41, (1, Dyadic(1, -40)), 2**62),
+    ("Complex::power_by_integer", 24, 51, (1 + Fraction(1, 2**50), Dyadic(1, -30)), 2**63 - 1),
+    ("Complex::power_by_integer", 64, 41, (1, Dyadic(-1, -40)), -(2**63)),
+    ("Complex::power_by_real", 53, 41, (1, Dyadic(1, -40)), Dyadic(-1, 62)),
+    ("Complex::power_by_real", 24, 46, (1 + Fraction(1, 2**45), Dyadic(1, -25)), Dyadic(3, 60)),
+    ("Complex::power", 53, 41, (1, Dyadic(1, -40)), (Dyadic(1, 62), Dyadic(1, -20))),
+    ("Complex::power", 53, 41, (1, Dyadic(1, -40)), (Dyadic(1, -10), Dyadic(1, 62))),
+]:
+    LARGE_POWERS.append((name, large_precision, operand_precision, [z, w],
+                         within_range_power(z, w, large_precision)))
+for name, large_precision, operand_precision, z, w in [
+    ("Complex::power_by_integer", 53, 32, (1 + Fraction(1, 2**31), Dyadic(1, -31)), 2**61 + 1),
+    ("Complex::power_by_integer", 53, 32, (1 + Fraction(1, 2**31), Dyadic(1, -31)), -(2**61 + 1)),
+    ("Complex::power_by_integer", 2, 2, (2, 1), 2**40),
+    ("Complex::power_by_integer", 53, 2, (Fraction(1, 2), Fraction(1, 4)), 2**40),
+    ("Complex::power_by_real", 53, 49, (Fraction(3, 4), Fraction(1, 2)), Dyadic(2**48 + 1, -3)),
+    ("Complex::power", 24, 2, (3, -2), (Dyadic(1, 40), Dyadic(1, 40))),
+]:
+    LARGE_POWERS.append((name, large_precision, operand_precision, [z, w],
+                         range_power(z, w, OUTSIDE)))
+
 SPECIAL_ROWS = [
     # IEEE 754-2019 5.4.2: a conversion to another format keeps a zero's sign,
     # an infinity and NaN.
@@ -1286,7 +1455,27 @@ SPECIAL_ROWS = [
     ("Complex::quotient_by_natural", 53, 8, [(1, -1), 0], [PLUS_INFINITY, MINUS_INFINITY]),
     ("Complex::quotient_by_natural", 53, 8, [(PLUS_ZERO, 2), 0], [NAN, PLUS_INFINITY]),
     ("Complex::quotient_by_natural", 1, 3, [(6, -6), 2], [4, -4]),
-]
+    # ln|z| at the exponent range's bottom (MPFR's manual, 4.5; the crate's
+    # src/logarithm.rs): ln|1 + s i| = ln(1 + s^2) / 2, just below s^2 / 2
+    # for a tiny s, by less than s^4 / 4, and the argument atan(s) just
+    # below s. With s = 2^-2^29 the value is just below 2^-(2^30 + 1), half
+    # the least float, and rounds to zero; with s = 5/4 2^-2^29 it is
+    # 25/32 2^-2^30, above that half, and rounds to the least float; with
+    # s = 2^(1 - 2^29) it is just below 2^-(2^30 - 1) = 2^EMIN, a float,
+    # and rounds to it. At x = -1, y = -s the argument is -(pi - atan(s)),
+    # which rounds to -pi; at x = s, y = 1 it is pi/2 - atan(s), which
+    # rounds to pi/2.
+    ("Complex::natural_logarithm", 53, 8, [(1, Dyadic(1, -(2**29)))],
+     [PLUS_ZERO, Dyadic(1, -(2**29))]),
+    ("Complex::natural_logarithm", 53, 8, [(1, Dyadic(5, -(2**29) - 2))],
+     [LEAST, Dyadic(5, -(2**29) - 2)]),
+    ("Complex::natural_logarithm", 53, 8, [(1, Dyadic(1, 1 - 2**29))],
+     [Dyadic(1, EMIN), Dyadic(1, 1 - 2**29)]),
+    ("Complex::natural_logarithm", 53, 8, [(-1, Dyadic(-1, -(2**29)))],
+     [PLUS_ZERO, -PI_53]),
+    ("Complex::natural_logarithm", 53, 8, [(Dyadic(1, -(2**29)), 1)],
+     [PLUS_ZERO, PI_53 / 2]),
+] + CORNERS + EDGE_POWERS + LARGE_POWERS
 
 
 def special_rows():
@@ -1299,10 +1488,13 @@ def special_rows():
         values = []
         for kind, value in zip(function.kinds, arguments):
             if kind == COMPLEX:
-                value = tuple(part if part in SPECIALS else Fraction(part) for part in value)
+                value = tuple(
+                    part if part in SPECIALS or isinstance(part, Dyadic) else Fraction(part)
+                    for part in value
+                )
                 assert all(representable(part, operand_precision) for part in value)
             elif kind == REAL:
-                value = value if value in SPECIALS else Fraction(value)
+                value = value if value in SPECIALS or isinstance(value, Dyadic) else Fraction(value)
                 assert representable(value, operand_precision), (name, value)
             values.append(value)
         rows.append(columns_of(function, precision, operand_precision, values, expected))
@@ -1316,11 +1508,18 @@ def hyperbola_point(k, real_sign, imaginary_sign):
     return (real_sign * (half + gap), imaginary_sign * (half - gap))
 
 
+def digits_with_point(digits, radix):
+    """The integer of digits of `radix` with a point, the point left out, and
+    how many digits follow the point: "1.8", 16 is 24 and 1."""
+    whole, _, fraction = digits.partition(".")
+    return int(whole + fraction or "0", radix), len(fraction)
+
+
 def hexadecimal_fraction(digits, exponent):
     """The value of hexadecimal digits with a point, times 2^exponent, as C's
     %a writes a float: "1.8", 4 is 24."""
-    whole, _, fraction = digits.partition(".")
-    return Fraction(int(whole + fraction, 16), 16 ** len(fraction)) * Fraction(2) ** exponent
+    integer, places = digits_with_point(digits, 16)
+    return Fraction(integer, 16 ** places) * Fraction(2) ** exponent
 
 
 # The inputs found to run away, each named, and the points of their class:
@@ -1355,8 +1554,10 @@ FOUND.append(("Complex::inverse_sine", 53, 12, [(Fraction(5, 4) + Fraction(1, 10
 FOUND.append(("Complex::inverse_cosine", 53, 12, [(Fraction(-5, 4), Fraction(3, 4) - Fraction(1, 1024))]))
 # MPC's logarithm, found by the same hunt to misround its real part
 # (mprunaway, 2026-12-27; MPC 1.3.1 and 1.4.1): ln|z| of 1/32 + 2035/2048 i
-# at 2 bits is -0x1.8p-8, MPC says -0x2p-8. A known row: tests/rounding.rs
-# holds that it still disagrees until roadmap M12.113 mends it.
+# at 2 bits is -0x1.8p-8, MPC says -0x2p-8 -- its second way rounds the
+# larger part to its working precision, here 2035/2048 to 127/128 at 7 bits,
+# and counts the step exact. The crate takes ln|z| its own way (roadmap
+# M12.113, src/logarithm.rs).
 FOUND.append(("Complex::natural_logarithm", 2, 11, [(Fraction(1, 32), Fraction(2035, 2048))]))
 # The inputs a hunt found to be misrounded, each named, and the mirror of
 # each through the function's symmetry: the inverse tangent's angle beyond
@@ -1392,6 +1593,212 @@ FOUND.extend([
        -hexadecimal_fraction("a.9f497e7b369c2b7415b6342465f67a99392efc72c5c438e5415217ee0a73"
                              "4", 0))]),
 ])
+# Three of the 5,659 MPC 1.3.1 misrounds in a sweep of two million operands
+# near the unit circle and of more bits than the result (mplogarithm,
+# 2026-12-29), at 3, 5 and 20 bits: the first of the wrong sign, MPC
+# 0x3p-12 where -0xap-32 is the value's rounding; the other two by a unit
+# of the last place -- the second defect of its second way, which counts
+# the error of ln(1 + (y/x)^2) / 2 in units of its own last place where
+# the sum's are smaller. They stand for mprunaway's shrunk cases at 5 and 20
+# bits, whose operands its report did not keep: the same class, found again.
+FOUND.append(("Complex::natural_logarithm", 3, 26,
+              [(Fraction(-38989555, 2**29), Fraction(66931657, 2**26))]))
+FOUND.append(("Complex::natural_logarithm", 5, 11,
+              [(Fraction(961, 2048), Fraction(1809, 2048))]))
+FOUND.append(("Complex::natural_logarithm", 20, 38,
+              [(Fraction(100318458875, 2**40), Fraction(136865697539, 2**37))]))
+# ln|z| far from one at the exponent range's ends, where the norm x^2 + y^2
+# lies beyond the default range, and an operand whose parts lie far apart.
+FOUND.append(("Complex::natural_logarithm", 53, 8,
+              [(Dyadic(-3, 2**30 - 4), Dyadic(1, 2**30 - 3))]))
+FOUND.append(("Complex::natural_logarithm", 53, 8,
+              [(Dyadic(1, EMIN - 1), Dyadic(-5, EMIN - 3))]))
+FOUND.append(("Complex::natural_logarithm", 64, 8,
+              [(Dyadic(3, 2**20), Dyadic(-1, -(2**20)))]))
+
+
+# ---------------------------------------------------------------------------
+# The inputs of MPC's own tests.
+# ---------------------------------------------------------------------------
+
+MPC_INPUTS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "mpc-inputs.tsv")
+"""The inputs of GNU MPC 1.3.1's `tests/*.dat` (LGPL-3.0-or-later), each a
+row of the crate's function of the same meaning, its expected values left
+out: written by `python3 -I make-fixtures.py --mpc-inputs <tests> <path>`
+from the release archive's `tests` directory (mpc-1.3.1.tar.gz, SHA-256
+ab642492f5cf882b74aa0cb730cd410a81edcdbec895183ce930e706c1c759b8)."""
+
+MPC_FUNCTIONS = {
+    "log": "Complex::natural_logarithm", "exp": "Complex::exponential",
+    "sin": "Complex::sine", "cos": "Complex::cosine", "tan": "Complex::tangent",
+    "asin": "Complex::inverse_sine", "acos": "Complex::inverse_cosine",
+    "atan": "Complex::inverse_tangent", "sinh": "Complex::hyperbolic_sine",
+    "cosh": "Complex::hyperbolic_cosine", "tanh": "Complex::hyperbolic_tangent",
+    "asinh": "Complex::inverse_hyperbolic_sine",
+    "acosh": "Complex::inverse_hyperbolic_cosine",
+    "atanh": "Complex::inverse_hyperbolic_tangent",
+    "neg": "Complex::negation", "conj": "Complex::conjugate",
+    "add": "Complex::sum", "sub": "Complex::difference", "mul": "Complex::product",
+    "div": "Complex::quotient", "pow": "Complex::power",
+    "abs": "Complex::absolute", "arg": "Complex::argument",
+    "pow_si": "Complex::power_by_integer", "pow_ui": "Complex::power_by_integer",
+    "pow_z": "Complex::power_by_integer", "pow_fr": "Complex::power_by_real",
+    "mul_fr": "Complex::product_by_real",
+}
+"""Each MPC function whose test file is read, and the crate's function of
+the same meaning; the files of the others -- functions the crate has not
+(sqrt, sqr, norm, proj, log10, fma, agm, rootofunity, cmp_abs, the reading
+of text, and the forms with a real first or second operand but mul_fr's
+and pow_fr's) -- are left alone."""
+
+
+def extract_mpc_inputs(directory, path):
+    """The inputs of the test files in `directory`, a line each: the file and
+    line, the crate's function, the result's precision of each part, and the
+    operands' tokens as the file writes them -- a float as its precision and
+    its text, an integer as its text. A line's expected values (the inexact
+    flags and the results) and its rounding modes are left out, and only
+    lines rounding every part to the nearest are taken."""
+    lines = []
+    for name in sorted(MPC_FUNCTIONS):
+        function = BY_NAME[MPC_FUNCTIONS[name]]
+        complex_result = function.parts == 2
+        flags, results = (2, 4) if complex_result else (1, 2)
+        with open(os.path.join(directory, f"{name}.dat"), encoding="ascii") as source:
+            for number, line in enumerate(source, 1):
+                tokens = line.split("#")[0].split()
+                if not tokens:
+                    continue
+                result = tokens[flags:flags + results]
+                operands = tokens[flags + results:len(tokens) - (2 if complex_result else 1)]
+                modes = tokens[len(tokens) - (2 if complex_result else 1):]
+                if any(mode != "N" for mode in modes):
+                    continue
+                precisions = result[0::2] if complex_result else [result[0], "-"]
+                lines.append("\t".join([f"{name}.dat:{number}", function.name,
+                                        *precisions, *operands]))
+    with open(path, "w", encoding="ascii") as output:
+        output.write("\n".join(lines) + "\n")
+
+
+def mpfr_text(text, precision):
+    """A float of MPFR's text at `precision` bits, as MPFR reads it to the
+    nearest: hexadecimal or binary with a binary exponent `p` or one of the
+    radix `@` (or `e` in binary), or decimal, or an infinity, NaN or a signed zero; read
+    exactly where the text is exact at that precision, a Dyadic, so that an
+    exponent near the range's ends makes no integer of 2^30 bits."""
+    lower = text.lower().strip("@")
+    negative = lower.startswith("-")
+    magnitude = lower.lstrip("+-").strip("@")
+    if magnitude == "nan":
+        return NAN
+    if magnitude == "inf":
+        return MINUS_INFINITY if negative else PLUS_INFINITY
+    if magnitude.startswith(("0x", "0b")):
+        radix, bits = (16, 4) if magnitude.startswith("0x") else (2, 1)
+        markers = ("p", "@") if radix == 16 else ("p", "@", "e")
+        marker = next((mark for mark in markers if mark in magnitude), "@")
+        digits, _, exponent = magnitude[2:].partition(marker)
+        man, places = digits_with_point(digits, radix)
+        exp = int(exponent or "0") * (1 if marker == "p" else bits) - bits * places
+        if man == 0:
+            return MINUS_ZERO if negative else PLUS_ZERO
+        return round_dyadic(-man if negative else man, exp, precision)
+    digits, _, exponent = magnitude.partition("e")
+    if abs(int(exponent or "0")) > 2 * MPC_EXPONENT:
+        # Beyond 10^8192 or below its inverse, far beyond MPC_EXPONENT: a
+        # power of two of about that exponent stands for it, its value never
+        # asked, as mpc_rows leaves the row out.
+        return Dyadic(-1 if negative else 1, int(exponent) * 3)
+    value = Fraction(magnitude)
+    if value == 0:
+        return MINUS_ZERO if negative else PLUS_ZERO
+    return round_exact(-value if negative else value, precision)
+
+
+def mpc_rows(counts):
+    """The rows of MPC's test inputs whose operands' parts are all finite and
+    other than zero, and whose value mpmath decides or exact arithmetic
+    gives -- a value of a part zero, an integer power above `MPC_POWER`, an
+    operand of a binary exponent beyond `MPC_EXPONENT` either way, a value
+    beyond `within_reach`, and a result
+    of two precisions left out and counted -- each block after a line
+    naming its file."""
+    rows, last = [], None
+    with open(MPC_INPUTS, encoding="ascii") as source:
+        for line in source:
+            place, name, precision, other, *tokens = line.rstrip("\n").split("\t")
+            function = BY_NAME[name]
+            values, precisions = [], []
+            for kind in function.kinds:
+                if kind == INTEGER:
+                    values.append(int(tokens.pop(0), 0))
+                    continue
+                parts = []
+                for _ in range(2 if kind == COMPLEX else 1):
+                    part_precision, text = int(tokens.pop(0)), tokens.pop(0)
+                    precisions.append(part_precision)
+                    parts.append(mpfr_text(text, part_precision))
+                values.append(tuple(parts) if kind == COMPLEX else parts[0])
+            parts = [part for value in values if not isinstance(value, int)
+                     for part in (value if isinstance(value, tuple) else (value,))]
+            integers = [value for value in values if isinstance(value, int)]
+            operand_precision = max(precisions)
+            if (other != "-" and other != precision) or any(part in SPECIALS for part in parts) \
+                    or any(abs(n) > MPC_POWER for n in integers) \
+                    or not all(representable(part, operand_precision) for part in parts):
+                counts["mpc_left"] += 1
+                continue
+            if any(abs(part.exp) > MPC_EXPONENT for part in parts):
+                counts["mpc_left"] += 1
+                continue
+            arguments = [tuple(fraction_or_dyadic(part) for part in value)
+                         if isinstance(value, tuple)
+                         else value if isinstance(value, int)
+                         else fraction_or_dyadic(value)
+                         for value in values]
+            if function.analytic and not within_reach(function, arguments):
+                counts["mpc_left"] += 1
+                continue
+            try:
+                expected = value_of(function, arguments, int(precision), counts)
+            except Undecided:
+                counts["mpc_left"] += 1
+                continue
+            file = place.split(":")[0]
+            if file != last:
+                rows.append(f"# MPC 1.3.1 tests/{file}")
+                last = file
+            rows.append(columns_of(function, int(precision), operand_precision, arguments,
+                                   expected))
+    return rows
+
+
+def within_reach(function, arguments):
+    """Whether each part of the function's value, at 53 bits, lies within
+    2^(2^20) and above its inverse or is zero: beyond, the default range's
+    ends are near or passed, which the special rows hold, and an exact
+    Fraction of the value would take megabytes."""
+    mp_arguments = [mp_argument(kind, value) for kind, value in zip(function.kinds, arguments)]
+    with mpmath.workprec(53):
+        value = function.analytic(*mp_arguments)
+    parts = (value.real, value.imag) if isinstance(value, mpmath.mpc) else (value,)
+    return all(part == 0 or abs(mpmath.mag(part)) < 2**20 for part in parts)
+
+
+def fraction_or_dyadic(value):
+    """A Dyadic of an exponent within `MPC_EXPONENT` as a Fraction."""
+    return Fraction(value.man) * Fraction(2) ** value.exp
+
+
+MPC_EXPONENT = 4096
+"""The greatest binary exponent of an operand of MPC's inputs taken: exact
+arithmetic of it stays small, and mpmath's reduction of a sine's argument
+by pi takes as many bits of pi."""
+
+MPC_POWER = 1024
+"""The greatest integer exponent of MPC's inputs computed exactly, by as many
+products."""
 
 
 def found_rows(counts):
@@ -1983,12 +2390,17 @@ def grammar():
 
 
 def main():
+    if sys.argv[1:2] == ["--mpc-inputs"]:
+        extract_mpc_inputs(sys.argv[2], sys.argv[3])
+        return
     counts = {"exact": 0, "mpmath": 0, "undecided": 0}
     drawn = random_rows(counts)
     wide = wide_rows(counts)
     special = special_rows()
     found = found_rows(counts)
-    rows = special + drawn + wide + found
+    counts["mpc_left"] = 0
+    mpc = mpc_rows(counts)
+    rows = special + drawn + wide + found + mpc
     header = [
         "# The values every function of Float and Complex must return, each part",
         "# the exact value rounded once to the precision asked, to the nearest,",
@@ -2022,9 +2434,15 @@ def main():
         f"# {len(drawn)} random ones at {', '.join(map(str, PRECISIONS))} bits from seed",
         f"# {SEED}, {len(wide)} at {WIDE} bits, {len(found)} found by a hunt: those",
         "# that ran away and their class, the unit hyperbola x^2 - y^2 = 1, and",
-        "# beside it, and a logarithm MPC misrounds, a known row; and inputs MPC",
+        "# beside it, and the logarithms MPC misrounds; and inputs MPC",
         "# misrounds, the inverse tangent's angle beyond the unit strip -- the",
         "# property's case and its mirrors, and three of a hunt of MPC alone;",
+        f"# and {len([row for row in mpc if not row.startswith('#')])} of the inputs",
+        "# of MPC 1.3.1's own tests, their expected values left out, each block",
+        f"# after a line naming its file, {counts['mpc_left']} of them left out: of a part",
+        "# infinite, NaN or zero, an integer exponent above 1024, an operand",
+        "# beyond 2^4096 or below its inverse, a value beyond 2^(2^20) or",
+        "# below its inverse, of two result precisions, or undecided;",
         f"# {counts['exact']} of the computed ones",
         f"# exact, {counts['mpmath']} mpmath's. {counts['undecided']} draws were left out and",
         "# drawn again: undecided after the 1024-bit guard, or of a zero result,",

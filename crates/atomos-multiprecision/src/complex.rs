@@ -18,8 +18,10 @@ use std::fmt;
 
 use crate::hyperbola::UnitHyperbola;
 use crate::inverse_tangent;
+use crate::logarithm::logarithm_of_modulus;
+use crate::power::power_of_the_module;
 use crate::raw::{self, ComplexFunction, ComplexMeasure, ComplexOperation, ComplexPart};
-use crate::{Complex, Float};
+use crate::{Complex, Float, GUARD_BITS};
 
 impl Complex {
     /// `real + imaginary i`, each part to the nearest of `precision` bits.
@@ -74,14 +76,21 @@ impl Complex {
     }
 
     /// `ln z`, the principal branch: the imaginary part in `(-\u{3c0}, \u{3c0}]`.
-    /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it; but for the real part on rare operands at low precisions,
-    /// which MPC 1.3.1 and 1.4.1 misround by a unit of the last place --
-    /// `ln|z|` of `1/32 + 2035/2048 i` at 2 bits, a known row of the table --
-    /// until roadmap M12.113 mends it.
+    /// Accuracy: correctly rounded (nearest, ties to even), each part: of two
+    /// finite parts other than zero the real part `ln |z|` by the crate's own
+    /// loop (the module `logarithm`) -- MPC's misrounds some -- and the
+    /// imaginary part the argument, MPFR's `atan2` as MPC takes it; of a part
+    /// zero, an infinity or NaN MPC's, one function of MPFR's a part.
     #[must_use]
     pub fn natural_logarithm(&self, precision: u32) -> Self {
-        self.applied(ComplexFunction::NaturalLogarithm, precision)
+        let (real, imaginary) = (self.real(), self.imaginary());
+        if real.exponent().is_none() || imaginary.exponent().is_none() {
+            return self.applied(ComplexFunction::NaturalLogarithm, precision);
+        }
+        Self::from_parts(
+            logarithm_of_modulus(real, imaginary, precision),
+            self.argument(precision),
+        )
     }
 
     /// `e^z`.
@@ -140,11 +149,18 @@ impl Complex {
 
     /// The principal inverse cosine: MPC's, but on the unit hyperbola
     /// `x^2 - y^2 = 1`, where MPC's loop never ends, the closed form of
-    /// the module `hyperbola`.
+    /// the module `hyperbola`, and of `-inf +- inf i`, where MPC 1.3.1's
+    /// never ends at one bit, ISO C99's `3pi/4 -+ inf i` (G.6.1.1).
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it, or MPFR the closed form's.
+    /// rounds it, or MPFR the closed form's, or the crate's own loop `3pi/4`.
     #[must_use]
     pub fn inverse_cosine(&self, precision: u32) -> Self {
+        if let Some(imaginary_negative) = left_infinite_corner(self) {
+            return Self::from_parts(
+                three_quarters_of_pi(precision),
+                Float::infinite(precision, !imaginary_negative),
+            );
+        }
         match UnitHyperbola::of(self.real(), self.imaginary()) {
             Some(point) => {
                 let (real, imaginary) = point.inverse_cosine(precision);
@@ -216,11 +232,20 @@ impl Complex {
 
     /// The principal inverse hyperbolic cosine: MPC's, `+-i acos z`, but on
     /// the unit hyperbola `x^2 - y^2 = 1`, where MPC's loop never ends, the
-    /// closed form of the module `hyperbola`.
+    /// closed form of the module `hyperbola`, and of `-inf +- inf i`, where
+    /// MPC 1.3.1's never ends at one bit, ISO C99's `inf +- 3pi/4 i`
+    /// (G.6.2.1).
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it, or MPFR the closed form's.
+    /// rounds it, or MPFR the closed form's, or the crate's own loop `3pi/4`.
     #[must_use]
     pub fn inverse_hyperbolic_cosine(&self, precision: u32) -> Self {
+        if let Some(imaginary_negative) = left_infinite_corner(self) {
+            let angle = three_quarters_of_pi(precision);
+            return Self::from_parts(
+                Float::infinite(precision, false),
+                if imaginary_negative { -angle } else { angle },
+            );
+        }
         match UnitHyperbola::of(self.real(), self.imaginary()) {
             Some(point) => {
                 let (real, imaginary) = point.inverse_hyperbolic_cosine(precision);
@@ -337,12 +362,23 @@ impl Complex {
         one.quotient(self, precision)
     }
 
-    /// `z^w`, the principal value.
+    /// `z^w`, the principal value: MPC's, but where `|Re(w ln z)|` is at
+    /// least `2^59` -- a modulus beyond `e^(2^59)` or below its inverse; MPC's
+    /// loop never ends below about `2^-(2^62)` -- an infinity or a zero in
+    /// each part, by the module `power`, which may leave such powers up to
+    /// `|Re(w ln z)|` of `2^60 + 2^58` to MPC; and of `w` an integer `n` of
+    /// `|n|` at least `2^12`, where MPC misrounds, the module's everywhere,
+    /// as [`Complex::power_by_integer`]. Its time and memory grow with the
+    /// binades of `Im(w ln z)`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it -- MPC's misrounds some of a base near the unit circle and
+    /// an exponent of real part `2^18` and more that is no integer by a unit
+    /// or two of the last place (decision 0131's amendment of 2026-12-29)
+    /// --, or the module `power` its parts.
     #[must_use]
     pub fn power(&self, exponent: &Self, precision: u32) -> Self {
-        self.combined(ComplexOperation::Power, exponent, precision)
+        power_of_the_module(self, exponent.real(), exponent.imaginary(), precision)
+            .unwrap_or_else(|| self.combined(ComplexOperation::Power, exponent, precision))
     }
 
     /// `z \u{d7} n` for an integer `n`, each part multiplied.
@@ -376,29 +412,122 @@ impl Complex {
         result
     }
 
-    /// `z^n` for an integer `n`.
+    /// `z^n` for an integer `n`: MPC's of `|n|` below `2^12`; from `2^12` on,
+    /// where MPC misrounds some of a base near the unit circle (decision
+    /// 0131's amendment of 2026-12-29), the module `power`'s, of a base with
+    /// both parts finite and other than zero -- `e^A (cos B + i sin B)` of `n
+    /// ln z = A + Bi` within the range, and beyond it, where `|n ln |z||` is
+    /// at least `2^59` and MPC's loop never ends from `(1 + i)^-(2^63 - 2)`,
+    /// an infinity or a zero in each part.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it, or the module `power` its parts.
     #[must_use]
     pub fn power_by_integer(&self, exponent: i64, precision: u32) -> Self {
-        let mut result = Self::not_a_number(precision);
-        raw::complex_power_of_integer(&mut result, self, exponent);
-        result
+        power_of_the_module(self, &Float::from(exponent), &Float::new(1), precision).unwrap_or_else(
+            || {
+                let mut result = Self::not_a_number(precision);
+                raw::complex_power_of_integer(&mut result, self, exponent);
+                result
+            },
+        )
     }
 
-    /// `z^x` for a real `x`, the principal value.
+    /// `z^x` for a real `x`, the principal value: MPC's, but where `|x ln
+    /// |z||` is at least `2^59` -- a modulus beyond `e^(2^59)` or below its
+    /// inverse; MPC's loop never ends below about `2^-(2^62)` -- an infinity
+    /// or a zero in each part, by the module `power`, which may leave such
+    /// powers up to `|x ln |z||` of `2^60 + 2^58` to MPC; and of an integer
+    /// `x` of `|x|` at least `2^12`, where MPC misrounds, the module's
+    /// everywhere, as [`Complex::power_by_integer`]. Its time and memory grow
+    /// with the binades of `x arg z`.
     /// Accuracy: correctly rounded (nearest, ties to even), each part, as MPC
-    /// rounds it.
+    /// rounds it -- MPC's misrounds some of a base near the unit circle and
+    /// an `x` of `2^18` and more that is no integer by a unit or two of the
+    /// last place (decision 0131's amendment of 2026-12-29) --, or the module
+    /// `power` its parts.
     #[must_use]
     pub fn power_by_real(&self, exponent: &Float, precision: u32) -> Self {
-        let mut result = Self::not_a_number(precision);
-        raw::complex_power_of_real(&mut result, self, exponent);
-        result
+        power_of_the_module(self, exponent, &Float::new(1), precision).unwrap_or_else(|| {
+            let mut result = Self::not_a_number(precision);
+            raw::complex_power_of_real(&mut result, self, exponent);
+            result
+        })
+    }
+}
+
+/// Whether `z` is `-inf +- inf i`, and so where its imaginary part is
+/// negative; none for any other `z`.
+fn left_infinite_corner(z: &Complex) -> Option<bool> {
+    let (real, imaginary) = (z.real(), z.imaginary());
+    let corner = !real.is_finite()
+        && !real.is_nan()
+        && real.is_sign_negative()
+        && !imaginary.is_finite()
+        && !imaginary.is_nan();
+    corner.then(|| imaginary.is_sign_negative())
+}
+
+/// `3pi/4`, to the nearest of `precision` bits.
+/// Accuracy: correctly rounded (nearest, ties to even): by Ziv's loop, as
+/// [`three_quarters_of_pi_from`].
+fn three_quarters_of_pi(precision: u32) -> Float {
+    three_quarters_of_pi_from(precision, GUARD_BITS)
+}
+
+/// [`three_quarters_of_pi`], its loop begun `guard` bits above the
+/// precision and widened by half until the rounding is decided: at `w` bits
+/// `pi` is within `2^(1-w)`, three times it rounded within `7 * 2^(1-w)`,
+/// and its quarter, exact, within `2^(2-w)`, so within `2^(EXP - w)` of
+/// `3pi/4`, whose exponent is two.
+/// Accuracy: correctly rounded (nearest, ties to even): Ziv's test, at one
+/// bit by its definition ([`Float::decides_rounding`]).
+fn three_quarters_of_pi_from(precision: u32, guard: u32) -> Float {
+    let mut working = precision.saturating_add(guard);
+    loop {
+        let approximation = Float::pi(working)
+            .product(&Float::from(3u32), working)
+            .scaled_by_power_of_two(-2, working);
+        if approximation.decides_rounding(i64::from(working), precision) {
+            return approximation.rounded(precision);
+        }
+        working = working.saturating_add(working / 2);
     }
 }
 
 impl fmt::Debug for Complex {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(formatter, "({:?}, {:?})", self.real(), self.imaginary())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::three_quarters_of_pi_from;
+    use crate::{Float, GUARD_BITS};
+
+    /// Verifies: REQ-NUM-1, REQ-NUM-13. Technique: boundary. Oracle: relation.
+    ///
+    /// Ziv's loop for `3pi/4` begun one bit above the precision -- too few
+    /// for any rounding to be decided -- widens and ends with the value it
+    /// ends with begun with its guard bits, at one bit too, where MPC 1.3.1's
+    /// own loop never ends; and that value is `2` at one bit, and at 64
+    /// bits `3pi/4` at 300 bits rounded.
+    #[test]
+    fn three_quarters_of_pi_widened_from_one_guard_bit_is_the_one_begun_with_its_guard() {
+        for precision in [1, 2, 3, 12, 53, 64, 200] {
+            assert_eq!(
+                three_quarters_of_pi_from(precision, 1).to_hexadecimal(),
+                three_quarters_of_pi_from(precision, GUARD_BITS).to_hexadecimal(),
+                "at {precision} bits"
+            );
+        }
+        assert_eq!(three_quarters_of_pi_from(1, GUARD_BITS), Float::from(2u32));
+        let wide = Float::pi(300)
+            .product(&Float::from(3u32), 300)
+            .scaled_by_power_of_two(-2, 300);
+        assert_eq!(
+            three_quarters_of_pi_from(64, GUARD_BITS).to_hexadecimal(),
+            wide.rounded(64).to_hexadecimal()
+        );
     }
 }

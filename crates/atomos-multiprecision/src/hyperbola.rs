@@ -37,8 +37,8 @@
 //! `r` other than zero is transcendental, `4^-k` is not). The hyperbolic
 //! functions are their circular ones turned by `i`.
 
-use crate::Float;
 use crate::raw::{self, PowerOfTwoFunction};
+use crate::{Float, GUARD_BITS};
 
 /// A point `x + yi` of the unit hyperbola, by `k` and the parts' signs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +50,6 @@ pub(crate) struct UnitHyperbola {
     /// Whether `y` is negative.
     imaginary_negative: bool,
 }
-
-/// The bits a loop of Ziv's works with beyond the precision asked, at its
-/// first round.
-const GUARD_BITS: u32 = 32;
 
 impl UnitHyperbola {
     /// The point `x + yi`, where `x^2 - y^2 = 1` exactly: none where it is

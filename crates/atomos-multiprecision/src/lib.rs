@@ -53,8 +53,15 @@ mod float;
 mod hyperbola;
 mod integer;
 mod inverse_tangent;
+mod logarithm;
+mod power;
 mod rational;
 mod raw;
+
+/// The bits each of the crate's own loops of Ziv's works with beyond the
+/// precision asked, at its first round: `hyperbola`'s, `inverse_tangent`'s,
+/// `logarithm`'s and `complex`'s for `3pi/4`.
+const GUARD_BITS: u32 = 32;
 
 pub use error::Error;
 pub use raw::{Complex, Float, Integer, Rational};

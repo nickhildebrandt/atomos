@@ -342,8 +342,8 @@ impl Number {
 
     /// `x^2`, which no number can fail but the budget.
     /// Accuracy: correctly rounded (nearest, ties to even), as [`Number::power_integer`]: each
-    /// part by MPC's power by an integer; the exact rational rounded once and kept where `x` is
-    /// exact and the square within [`EXACT_BITS`].
+    /// part as `Complex::power_by_integer` rounds it; the exact rational rounded once and kept
+    /// where `x` is exact and the square within [`EXACT_BITS`].
     fn square(&self, budget: &mut Budget) -> Result<Self, Error> {
         self.power_integer(2, budget)
     }
