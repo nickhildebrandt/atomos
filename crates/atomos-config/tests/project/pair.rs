@@ -204,7 +204,7 @@ fn a_pair_is_known_by_its_name_and_each_member_by_its_own() {
         .find(|attached| attached.name.value == "lan")
         .expect("on it");
     let named = lan.named_by.as_ref().expect("named by the pair");
-    assert_eq!(named.resolver, "192.168.10.1");
+    assert_eq!(named.resolver.as_deref(), Some("192.168.10.1"));
     assert_eq!(named.clock.as_deref(), Some("gw.lan.office.example.com"));
     // Each member names its partner and the server, and neither is the
     // other's provider.
@@ -247,7 +247,7 @@ fn a_client_of_the_pair_is_told_no_member_s_hardware_address() {
         .find(|attached| attached.name.value == "lan")
         .expect("on it");
     let by = lan.named_by.as_ref().expect("named by the pair");
-    assert_eq!(by.resolver, "192.168.10.1");
+    assert_eq!(by.resolver.as_deref(), Some("192.168.10.1"));
     assert_eq!(by.hardware, None);
 }
 

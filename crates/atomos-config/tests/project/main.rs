@@ -23,6 +23,7 @@ mod placement;
 mod plane;
 mod pushed;
 mod routes;
+mod served;
 mod wireguard;
 
 use atomos_config::error::Error;

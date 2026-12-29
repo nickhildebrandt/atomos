@@ -138,8 +138,9 @@ pub const CLOCK_EPOCH: &str = "/usr/lib/clock-epoch";
 /// ([`crate::state::CLOCK`]) the clock never waits for.
 pub const SAVED_TIME: &str = "/var/lib/systemd/timesync";
 
-/// Whether this machine serves time: it runs a network (`role: provider`),
-/// whose clients the DHCP option points at its clock and which serves NTS
+/// Whether this machine serves time: it runs a network (`role: provider`)
+/// whose `without` leaves NTP in ([`super::networks::Served::Ntp`], roadmap
+/// M3.172), whose clients the DHCP option points at its clock and which serves NTS
 /// where it has names to certify ([`certified_names`]). Every machine keeps
 /// its clock with `atomos-time` alone (decision 0207); one that serves time
 /// serves it with the same service's own server, `atomos-time serve`, a
@@ -150,18 +151,18 @@ pub fn serves(config: &super::Config) -> bool {
     config
         .networks
         .iter()
-        .any(|network| network.role.value == super::networks::Role::Provider)
+        .any(|network| network.serves(super::networks::Served::Ntp))
 }
 
 /// The networks this machine serves time on, as the subnets they are
-/// (`192.168.10.0/24`): every network it runs -- what a time server takes
+/// (`192.168.10.0/24`): every network it runs and serves time on -- what a time server takes
 /// a request from is a range of addresses, not an interface.
 #[must_use]
 pub fn served_networks(config: &super::Config) -> Vec<String> {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == super::networks::Role::Provider)
+        .filter(|network| network.serves(super::networks::Served::Ntp))
         .filter_map(|network| network.address.value.fixed())
         .map(super::networks::Fixed::subnet)
         .collect()
@@ -177,7 +178,7 @@ pub fn served_addresses(config: &super::Config) -> Vec<String> {
     for network in config
         .networks
         .iter()
-        .filter(|network| network.role.value == super::networks::Role::Provider)
+        .filter(|network| network.serves(super::networks::Served::Ntp))
     {
         // A member of a pair: its own address there, and the pair's.
         let shared = config
@@ -213,7 +214,7 @@ pub fn certified_names(config: &super::Config) -> Option<Vec<String>> {
     let mut names = Vec::new();
     for host in hosts {
         for network in &config.networks {
-            if network.role.value != super::networks::Role::Provider {
+            if !network.serves(super::networks::Served::Ntp) {
                 continue;
             }
             let name = match &network.subdomain {
@@ -447,7 +448,8 @@ mod tests {
         )
         .expect("parses");
         let named = |clock: Option<&str>| crate::project::NamedBy {
-            resolver: "10.0.0.1".to_owned(),
+            address: "10.0.0.1".to_owned(),
+            resolver: Some("10.0.0.1".to_owned()),
             entered: crate::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 

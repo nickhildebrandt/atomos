@@ -204,6 +204,11 @@ networks:
     range: 192.168.20.0/24
     vlan: 20
     dhcp: 192.168.20.100-192.168.20.250
+    # What its provider does not serve on it of all atomos serves on a
+    # network: `ntp`, its time; or `dns` and `ntp`, its names and its time,
+    # which is asked for by a name. DHCP is left out by leaving out `dhcp`.
+    # Default: nothing left out.
+    without: [ntp]
     # What its clients send through the routes from it, together. Default:
     # none, not held.
     upload: 10MiB/s

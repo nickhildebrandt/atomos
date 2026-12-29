@@ -119,8 +119,9 @@ taken gw01.lan.office.example.com
     "id": 3232238080,
     "subnet": "192.168.10.0/24",
     "pools": [ { "pool": "192.168.10.100 - 192.168.10.200" } ],
-    # The router, the resolver and the clock: this machine; and the domain
-    # a name here is under, which a lease's name is qualified with.
+    # The router: this machine; the resolver, the clock and the domain a
+    # name here is under, which a lease's name is qualified with, where
+    # they are served here.
     "option-data": [
         { "name": "routers", "data": "192.168.10.1" },
         { "name": "domain-name-servers", "data": "192.168.10.1" },

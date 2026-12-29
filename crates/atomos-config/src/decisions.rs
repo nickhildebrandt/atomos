@@ -19,7 +19,7 @@
 use std::fmt::Write as _;
 
 use crate::schema::dns::Resolution;
-use crate::schema::networks::{Addressing, Role};
+use crate::schema::networks::{Addressing, Role, Served};
 use crate::schema::{Config, Target};
 
 /// One decision the configuration implies.
@@ -714,17 +714,31 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
         .filter(|network| network.role.value == Role::Provider)
         .map(|network| network.name.value.as_str())
         .collect();
+    // The networks whose clients ask its resolver: those it serves DNS on
+    // (roadmap M3.172).
+    let resolving: Vec<&str> = config
+        .networks
+        .iter()
+        .filter(|network| network.serves(Served::Dns))
+        .map(|network| network.name.value.as_str())
+        .collect();
     let joins = if config.networks.is_empty() {
         "it is on no network of its own making".to_owned()
-    } else {
+    } else if provided.is_empty() {
         "it only joins networks: every one of them is `role: consumer`".to_owned()
+    } else {
+        format!(
+            "it serves no names on {}: `without` leaves the DNS out",
+            provided.join(", ")
+        )
     };
     let serves = (!provided.is_empty()).then(|| format!("it serves {}", provided.join(", ")));
     let forwarding = Decision {
         about: "forwarding",
         decided: if serves.is_some() { "on" } else { "off" }.to_owned(),
-        because: serves.clone().unwrap_or_else(|| joins.clone()),
+        because: serves.unwrap_or_else(|| joins.clone()),
     };
+    let serves = (!resolving.is_empty()).then(|| format!("it serves {}", resolving.join(", ")));
     let (decided, because) = match config.resolution() {
         Resolution::Local(_) => {
             let asked = match &serves {
@@ -747,8 +761,8 @@ fn resolver_and_forwarding(config: &Config) -> Vec<Decision> {
         }
         Resolution::Absent => (
             "none: it asks nothing beyond its networks".to_owned(),
-            "its addresses are fixed on networks nobody here runs, none of them its way out, \
-             and no `dns` block names a resolver"
+            "its addresses are fixed, none of them on its way out, no network it is on tells \
+             it a resolver, and no `dns` block names one"
                 .to_owned(),
         ),
     };

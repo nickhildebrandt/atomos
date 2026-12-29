@@ -476,7 +476,8 @@ fn a_machine_asks_its_router_s_clock_first_over_nts_where_it_serves_one() {
         named_by.clock = Some("gw.lan.office.example.com".to_owned());
     } else {
         serving.networks[0].named_by = Some(atomos_config::project::NamedBy {
-            resolver: "10.0.0.1".to_owned(),
+            address: "10.0.0.1".to_owned(),
+            resolver: Some("10.0.0.1".to_owned()),
             entered: atomos_config::error::Location { line: 1, column: 1 },
             also: Vec::new(),
 

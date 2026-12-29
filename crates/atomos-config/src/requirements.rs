@@ -53,7 +53,7 @@ use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
 use atomos_ingress_definition::attachment::Protection;
 
-use crate::schema::networks::Role;
+use crate::schema::networks::Served;
 use crate::schema::update;
 use crate::schema::{Config, Target};
 use crate::warnings::{self, Said, Warning};
@@ -1405,23 +1405,27 @@ fn handed_out(config: &Config) -> usize {
     config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .filter(|network| network.serves(Served::Dhcp))
         .count()
 }
 
 /// The services of the networks the machine serves: Unbound where it
 /// forwards or serves names, Kea for each network it hands addresses out
-/// on, and what names the clients that hold a lease.
+/// on, and what names the clients that hold a lease where its resolver
+/// answers them (roadmap M3.172).
 fn served(config: &Config, _: u64) -> Contribution {
-    let serves = config
+    let handed = handed_out(config);
+    let named = config
         .networks
         .iter()
-        .any(|network| network.role.value == Role::Provider);
-    let handed = handed_out(config);
+        .any(|network| network.serves(Served::Dhcp) && network.serves(Served::Dns));
     measured([
-        (&UNBOUND, usize::from(config.dns.is_some() || serves)),
+        (
+            &UNBOUND,
+            usize::from(config.dns.is_some() || config.resolves_for_a_network()),
+        ),
         (&KEA, handed),
-        (&LEASE_NAMES, usize::from(handed > 0)),
+        (&LEASE_NAMES, usize::from(named)),
     ])
 }
 

@@ -199,7 +199,7 @@ fn a_provider_s_address_that_is_no_address_is_refused_by_name() {
         .find(|network| network.kept_apart_by_its_provider && network.named_by.is_some())
         .expect("a network kept apart, named by its provider");
     if let Some(named_by) = network.named_by.as_mut() {
-        named_by.resolver = "gateway".to_owned();
+        named_by.address = "gateway".to_owned();
     }
     let refused = atomos_modules::networks::observed(&config).expect_err("refused");
     let said = atomos_error::said(&refused);

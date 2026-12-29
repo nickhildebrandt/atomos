@@ -42,7 +42,7 @@ use crate::schema::Config;
 use crate::schema::desktop::SCAND_UNIT;
 use crate::schema::dns::RESOLVER_UNIT;
 use crate::schema::hardware::SUPPLICANT_UNIT;
-use crate::schema::networks::{BACKEND_UNIT, Role};
+use crate::schema::networks::{BACKEND_UNIT, Served};
 use command_line::command_line;
 use consoles::consoles;
 use helpers::{confined_helpers, helper_layers};
@@ -2078,7 +2078,7 @@ fn confinement_of(units: Vec<(String, u32)>) -> Vec<Expectation> {
 /// Class P: the unit systemd reads, its account, what runs around its start
 /// and its reload, and each path of [`RESOLVER_NOT_UNPACKED`] absent.
 fn resolver_s_own_unit(config: &Config) -> Option<Expectation> {
-    if !config.provides_a_network() {
+    if !config.resolves_for_a_network() {
         return None;
     }
     let shown = |property: &str| format!("$(systemctl show -P {property} {RESOLVER_UNIT})");
@@ -2328,13 +2328,19 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     let pooled: Vec<&str> = config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .filter(|network| network.serves(Served::Dhcp))
         .map(|network| network.name.value.as_str())
         .collect();
     for network in &pooled {
         daemons.push((super::kea_unit(network), DHCP_EXPOSURE));
     }
-    if !pooled.is_empty() {
+    // And what names the leases, where the resolver it tells serves one of
+    // those networks (roadmap M3.172).
+    if config
+        .networks
+        .iter()
+        .any(|network| network.serves(Served::Dhcp) && network.serves(Served::Dns))
+    {
         daemons.push((format!("{NAMING}.service"), NAMING_EXPOSURE));
     }
     // And ZFS's event daemon, where there is a pool (decision 0054).

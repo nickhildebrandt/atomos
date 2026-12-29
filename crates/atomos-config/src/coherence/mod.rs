@@ -36,7 +36,7 @@ use std::collections::BTreeMap;
 
 use crate::error::{Anchor, Contradiction, Error, Location};
 use crate::schema::dns::{RESILIENT, Resolution, Told};
-use crate::schema::networks::{Role, parse_octets};
+use crate::schema::networks::parse_octets;
 use crate::schema::storage::{Mounted, hides_the_system};
 use crate::schema::{Config, Target, at as location};
 
@@ -111,13 +111,11 @@ pub(crate) fn validate(path: &str, config: &Config) -> Result<(), Error> {
 /// with nothing behind it is a network whose clients are told to use a
 /// resolver that answers only for the names it already knows. A machine with
 /// no way out has nobody to ask, and needs no block (Q-268): it answers its
-/// own names, and refuses every other at once.
+/// own names, and refuses every other at once. A network whose `without`
+/// leaves its DNS out (roadmap M3.172) has its names answered by nobody
+/// here, and asks nothing of this machine's resolver.
 fn a_machine_that_serves_dns_says_where_it_asks(path: &str, config: &Config) -> Result<(), Error> {
-    let Some(serves) = config
-        .networks
-        .iter()
-        .find(|network| network.role.value == Role::Provider)
-    else {
+    let Some(serves) = config.first_serving(crate::schema::networks::Served::Dns) else {
         return Ok(());
     };
     if config.dns.is_some()
@@ -203,7 +201,8 @@ pub(crate) fn told_a_resolver(path: &str, config: &Config) -> Result<(), Error> 
              `dns.upstream` -- asked by a resolver of its own that checks every answer's \
              signatures, so resolvers that pass them on, as public validating ones do and many \
              a router's forwarder does not -- or let the project's machine that runs the \
-             network provide it, which tells its address"
+             network provide it, which tells its address where it serves the network's names \
+             (its `without` does not leave `dns` out)"
         ),
     }
     .at())
