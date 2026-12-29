@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session's own tests of what it lays out and of what a frame it
 //! draws records.
 

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A stopwatch as the window shows it (GNOME Clocks 51.0's
+//! Follows `gnome-clocks`: `src/stopwatch-face.vala`; ported to Rust, its state machine the
+//! model's on the time since boot.
+//!
+//! A stopwatch as the window shows it (GNOME Clocks'
 //! `Stopwatch.Face` state, `src/stopwatch-face.vala`, whose state machine is
 //! the model's [`Stopwatch`]): its name, its time as hours, minutes, seconds
 //! and the tenth, whether it runs or is paused, and its laps, the newest

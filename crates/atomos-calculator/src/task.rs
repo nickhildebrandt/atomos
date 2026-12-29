@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What a task on another thread came to (the rulebook, R12.2): its value,
 //! or its panic as an error the program says, never a panic of its own.
 

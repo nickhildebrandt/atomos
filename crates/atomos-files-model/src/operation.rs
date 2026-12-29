@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-file-operations.c`; ported to Rust, nothing replaced and a
+//! copy whole or absent.
+//!
 //! What Files does to files: copies and moves them, renames them, makes a
 //! folder and deletes (`src/nautilus-file-operations.c`), never replacing
 //! anything.
@@ -112,16 +115,16 @@ const ANCESTORS: usize = 4096;
 const PERMISSIONS: u32 = 0o777;
 
 /// The heading when a copy failed: upstream's identifier of the latest
-/// stable release, 51.2, whose text fits the place (the rulebook, R9.5).
+/// stable release, whose text fits the place (the rulebook, R9.5).
 pub const ERROR_WHILE_COPYING: Message = Message::new("Error while copying.");
 
-/// The heading when a move failed (51.2's, R9.5).
+/// The heading when a move failed (the latest stable release's, R9.5).
 pub const ERROR_WHILE_MOVING: Message = Message::new("Error while moving.");
 
-/// The heading when a folder would be copied into itself (51.2's, R9.5).
+/// The heading when a folder would be copied into itself (the latest stable release's, R9.5).
 pub const CANNOT_COPY_INTO_ITSELF: Message = Message::new("You cannot copy a folder into itself.");
 
-/// The heading when a folder would be moved into itself (51.2's, R9.5).
+/// The heading when a folder would be moved into itself (the latest stable release's, R9.5).
 pub const CANNOT_MOVE_INTO_ITSELF: Message = Message::new("You cannot move a folder into itself.");
 
 /// Why a folder cannot be copied or moved into itself.
@@ -135,7 +138,7 @@ pub const ERROR_COPYING_INTO: Message =
 /// Why a move failed, `%s` the destination folder.
 pub const ERROR_MOVING_INTO: Message = Message::new("There was an error moving the file into %s.");
 
-/// The heading when a deletion failed (51.2's, R9.5).
+/// The heading when a deletion failed (the latest stable release's, R9.5).
 pub const ERROR_WHILE_DELETING: Message = Message::new("Error while deleting.");
 
 /// What the system said, in its own words, where upstream has no message
@@ -178,7 +181,7 @@ pub const RENAME_BUSY: Message = Message::new(
 pub const COULD_NOT_RENAME: Message =
     Message::new("Sorry, could not rename \u{201c}%s\u{201d} to \u{201c}%s\u{201d}: %s");
 
-/// The heading when a new folder, `%s`, could not be made (51.2's, R9.5).
+/// The heading when a new folder, `%s`, could not be made (the latest stable release's, R9.5).
 pub const ERROR_WHILE_CREATING_DIRECTORY: Message =
     Message::new("Error while creating directory \u{201c}%s\u{201d}.");
 

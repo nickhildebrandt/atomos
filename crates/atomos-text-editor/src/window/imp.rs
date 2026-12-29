@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-window.c`; ported to Rust as a gtk-rs subclass.
+//!
 //! The window's subclass: its template, the parts made in code, its
-//! properties and the handling of its close (GNOME Text Editor 51.0's
+//! properties and the handling of its close (GNOME Text Editor's
 //! `EditorWindow`, `src/editor-window.c`).
 
 #![expect(

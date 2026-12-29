@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `aperture/src/camera.rs`, `aperture/src/device_provider.rs`,
+//! `aperture/src/enums.rs`, `aperture/src/utils.rs`; ported to Rust, a camera known by more
+//! than its `object.serial`.
+//!
 //! A camera as `PipeWire` describes it, which of them are listed and in
 //! what order, the one chosen first and the one after another
 //! (Aperture's `Camera`, `aperture/src/camera.rs:55-163`, and its device

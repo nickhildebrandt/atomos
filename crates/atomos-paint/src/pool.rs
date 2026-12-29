@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The renderer's threads, as decision 0247 has a helper's (decision 0254
 //! §4; one model for every helper): a fixed count of the standard
 //! library's scoped threads, made by the helper after it has confined

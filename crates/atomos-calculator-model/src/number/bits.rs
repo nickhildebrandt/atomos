@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, on GMP's integers rather than
+//! hexadecimal digits.
+//!
 //! The programming mode's operations on the bits of natural numbers and of
 //! integers in a word: lib/number.vala's bitwise operators, shifts, two's
 //! complement and byte swap.

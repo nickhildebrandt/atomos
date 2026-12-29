@@ -1,4 +1,4 @@
-# Porting GNOME Files 52.alpha
+# Porting GNOME Files
 
 The porting specification of `atomos-files`, `atomos-files-model` and
 `atomos-files-thumbnailer` ([the playbook](../porting.md), step 0.2), first
@@ -7,14 +7,15 @@ Rust modules, the locations and file formats the port reads and writes,
 the window, its actions and keys, the settings, the command line, the tests
 and the translations, and the list of upstream's bugs and weaknesses the
 port fixes (**F**) or leaves to a product decision (**D**). It was written
-from GNOME Files (Nautilus) main at commit `a471b1be` (2026-12-19, version
-52.alpha), its issues and its tests, while the slice was built; the crates'
-own documentation says what each module is now, and `ATTRIBUTION.md` beside
+from GNOME Files (Nautilus) main at the point the manifest follows
+(`crates/atomos-files/Cargo.toml`), its issues and its tests, while the
+slice was built; the crates' own documentation says what each module is now, and `ATTRIBUTION.md` beside
 each manifest what it ports. Where the port departs from this plan, the
 crate's documentation is right and this page is the record of what was
 planned.
 
-`src/x.c:N` refers to `a471b1be`. Issues are
+`src/x.c:N` refers to upstream at the point the manifest follows
+(`crates/atomos-files/Cargo.toml`). Issues are
 `https://gitlab.gnome.org/GNOME/nautilus/-/issues/N`, merge requests
 `.../merge_requests/N` (written `!N`), read 2026-12-21 (478 open).
 
@@ -973,7 +974,8 @@ decided.
 ## 10. Interaction review
 
 The window held to the rulebook's §23 and to upstream main's layout at
-`a471b1be`, as built in this slice. The test kit's checks
+the point the manifest follows (`crates/atomos-files/Cargo.toml`), as built
+in this slice. The test kit's checks
 (`menu::violations`, `keys::violations`, `layout::fits`,
 `operations::violations`, `location::violations`, `sidebar::violations`)
 are the window tests' to hold.
@@ -990,7 +992,7 @@ are the window tests' to hold.
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
 | Empty state | a status page per place: folder, trash, Starred, Recent, search, and a place that could not be read | kept (R23.6) |
 | Help | F1 and the menu's Help open `desktop/files` of the manual installed on the machine | kept (R23.11) |
-| About | the kit's dialog: GNOME Files 52.alpha, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
+| About | the kit's dialog: GNOME Files, "© 1999–2026 The Files Authors", The GNOME Project as its developers, as its about dialog lists them (`src/nautilus-window.c:1680-1720`), GPL-3.0-or-later; no library of its own beside the desktop's, its thumbnailer's decoders compiled in (decision 0235) | kept (R23.12) |
 | Preferences | none in this slice | kept (R23.10) |
 | Window state | the window's place and size the compositor's (decision 0361); whether the sidebar shows written as it is changed by hand on a wide window | kept (R23.13, R8.3) |
 | Tabs | a window's places in tabs (§3.11): Ctrl+T, Shift+Ctrl+T, Ctrl+W the tab and the window with its last, Ctrl+Page Up and Down, Alt+1 to Alt+9; below 600sp the tab button, with two tabs or more, and the overview; the tab menu Move to New Window · Close Other Tabs, Close | kept (R23.3, R7.1). Not kept across runs, as upstream's are not (M22.388) |

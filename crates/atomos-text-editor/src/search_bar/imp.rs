@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-search-bar.c`; ported to Rust as a gtk-rs
+//! subclass.
+//!
 //! The search bar's subclass: its template's children, its state, its
 //! actions and its keys.
 

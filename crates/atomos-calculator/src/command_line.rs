@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/gnome-calculator.vala`; ported to Rust, solved as the
+//! window solves it, a failure translated and exit code 1.
+//!
 //! `--solve`: an expression's answer printed, without a window (GNOME
-//! Calculator 51.1's `--solve`, `src/gnome-calculator.vala`). The answer
+//! Calculator's `--solve`, `src/gnome-calculator.vala`). The answer
 //! is solved as the window solves it -- the same editor, the same
 //! preferences, the same precision -- and printed as the display writes
 //! it; a failure is printed translated, and the exit code is 1. An empty

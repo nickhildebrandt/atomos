@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust on a GStreamer pipeline of the
+//! service's own, an alarm's bell fading in.
+//!
 //! The bell: the one sound of a person's session that an alarm or a timer
 //! rings with (decision 0138), rung once or again and again until it is
-//! stopped (GNOME Clocks 51.0's `Utils.Bell`, `src/utils.vala`).
+//! stopped (GNOME Clocks' `Utils.Bell`, `src/utils.vala`).
 //!
 //! The sound's bytes are the Clocks' own, from their GResource (decision
 //! 0109); `GStreamer` plays them, started only when something rings:

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/world-location-dialog.vala`,
+//! `data/ui/world-location-dialog.ui`; ported to Rust as gtk-rs's subclass, laid out anew
+//! without Cancel and Add.
+//!
 //! The location dialog's subclass.
 
 #![expect(

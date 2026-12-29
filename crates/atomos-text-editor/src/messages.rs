@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/shortcuts-dialog.ui`; upstream's messages kept by context
+//! and identifier as the desktop's one message type, the port's own added.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME Text
-//! Editor 51.0 wrote it (`src/*.c`, `src/shortcuts-dialog.ui`) or as the
+//! Editor wrote it (`src/*.c`, `src/shortcuts-dialog.ui`) or as the
 //! port adds it, and the one way a message is translated: looked up in the
 //! program's domain, then filled.
 //!

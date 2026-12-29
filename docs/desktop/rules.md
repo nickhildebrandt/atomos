@@ -2013,13 +2013,15 @@ GTK's `Center` covers every app.
 
 *(extends §8: what is recorded, and where.)*
 
-- **R19.1** `ATTRIBUTION.md` records the upstream version ported. A file
-  taken over names its origin in its `//!` (a ported module) or in
-  `ATTRIBUTION.md` (data).
+- **R19.1** The manifest records the upstream point ported (`follows`),
+  and `ATTRIBUTION.md`'s head says it; no other text names it. A file
+  taken over names its origin in the first paragraph of its `//!` (a
+  ported module), in the one form of CONTRIBUTING §5d rule 47 derived from
+  `ATTRIBUTION.md`'s `## Files`, or in `ATTRIBUTION.md` (data).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §11 "The atomos Desktop's licence boundary"; [0103](../decisions/0103-the-desktop-s-licence-boundary.md); M12.7 | in force | maintainability.analysability | major | analysis: the deps stage's rule §11 (a GPL crate without ATTRIBUTION.md); inspection: the version ported and each file's origin, by the coordinator's review |
+  | CONTRIBUTING §11 "The atomos Desktop's licence boundary"; [0103](../decisions/0103-the-desktop-s-licence-boundary.md); M12.7; CONTRIBUTING §5d rule 47 | in force | maintainability.analysability | major | analysis: the deps stage's rule §11 (a GPL crate without ATTRIBUTION.md); analysis: C-ORIGIN-1 of REQ-CI-6163 (the head equal to the manifest, the file list total, each module's origin line as the list derives it); inspection: what each origin line says atomos changed, by the coordinator's review |
 - **R19.2** Every bug of upstream the port fixes, and every behaviour it
   changes on purpose, is listed in the porting record of the app's commit
   and in its test rows with the reason.
@@ -2028,13 +2030,17 @@ GTK's `Center` covers every app.
   | --- | --- | --- | --- | --- |
   | M12.7 | in force | maintainability.analysability | minor | inspection: the porting record and its test rows, by the coordinator's review |
 - **R19.3** A new upstream release is read for what it fixes and changes,
-  and the port follows where that is an improvement. The version in
-  `ATTRIBUTION.md` moves with it. The porting record's interaction review (R23.14) is
-  renewed with it.
+  and the port follows where that is an improvement. The manifest's
+  `follows` moves with it, and the head of `ATTRIBUTION.md` as it derives.
+  The porting record's interaction review (R23.14) is renewed with it. The upstream watch reads what the upstream changed after
+  the point followed in the files the port's `## Files` names: a security
+  fix, by upstream's own markers, is a work item due two days after it is
+  found, open until the port follows a point past it; the rest is upkeep
+  with no date (M22.34).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | M12.7; M12.14 | in force | maintainability.modifiability | minor | inspection: the porting record and its interaction review at each upstream release, by the coordinator |
+  | M12.7; M12.14; M22.34 as amended 2026-12-29 | in force | maintainability.modifiability | minor | test: partition, state-transition; inspection: the porting record and its interaction review at each upstream release, by the coordinator |
 
 ## 20. Fluidity and rendering
 

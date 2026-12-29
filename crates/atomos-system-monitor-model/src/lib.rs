@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The System Monitor's model, without a screen: what GNOME System Monitor
-//! (`main` at d464bed8) decides without GTK, ported to Rust, and the kernel
-//! read in place of libgtop.
+//! decides without GTK, ported to Rust, and the kernel read in place of
+//! libgtop.
 //!
 //! Upstream decides these inside its widgets and asks libgtop for the
 //! machine; here each is a value or a pure function the program

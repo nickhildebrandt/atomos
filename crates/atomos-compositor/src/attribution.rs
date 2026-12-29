@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Whom a session's frames are for (the diagnostics standard, decision
 //! 0256): every frame a head dispatches -- drawn, or found to change
 //! nothing on its screen -- attributed to what wanted it, and said once an

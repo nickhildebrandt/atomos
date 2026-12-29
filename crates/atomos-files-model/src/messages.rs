@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-filename-validator.c`, `src/nautilus-window-slot.c`; the
+//! messages ported to Rust untranslated, in the desktop's one message type.
+//!
 //! What the model says to a person: every message untranslated, as GNOME
 //! Files wrote it, so that its translations apply unchanged.
 //!

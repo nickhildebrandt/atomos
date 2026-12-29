@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The location table the world clocks are of: `atomos-places`' table,
 //! compiled in and read once, the first time a place is looked up (after
 //! the window's first frame where no clock is kept).

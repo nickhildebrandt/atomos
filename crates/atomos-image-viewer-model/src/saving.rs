@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What Save, Save a Copy and Export write -- the owner's IQ-1 of
 //! 2026-12-21: Save (`Ctrl+S`) replaces the photo and moves the original
 //! to the Trash, where it can be restored; Save a Copy writes a new file

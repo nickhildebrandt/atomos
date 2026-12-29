@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The compositor's half of what it says with the login daemon as its
 //! session's leader (roadmap M22.227; the daemon's half is roadmap
 //! M6.31): the protected dialog's connections, each made by the daemon for

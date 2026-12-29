@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! How long the person has been away, as the compositor counts it
 //! (decision 0215): the standard `ext-idle-notify-v1` protocol, one
 //! notification per phase ([`crate::idle`]), each asked for with the

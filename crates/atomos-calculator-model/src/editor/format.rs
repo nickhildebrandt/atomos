@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, an error's span taken
+//! back through the reading that made the equation.
+//!
 //! The display as numbers are written in it: lib/math-equation.vala's
 //! `equation`, `reformat_separators`, `count_digits`, `reformat_ans`,
 //! `reformat_display`, the error token's corrections and the properties

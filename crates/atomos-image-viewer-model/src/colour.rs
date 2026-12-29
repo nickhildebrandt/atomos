@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The colour arithmetic the adjustments are defined in: the sRGB transfer
 //! function (IEC 61966-2-1), the luminance of linear Rec. 709 primaries,
 //! and `OKLab` (Ottosson, 2020), whose lightness, chroma and hue the

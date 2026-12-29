@@ -1,9 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The top bar: gnome-shell's `Panel` (`js/ui/panel.js`, main at
-//! 9f080c59) -- the Activities button with the workspace indicator, which
-//! opens and leaves the overview (`panel.toggle-overview`); the clock,
-//! which opens the date menu; and the system area at the right: the
+//! Follows `gnome-shell`: `js/ui/panel.js`; ported to Rust and GTK 4, the providers' live items
+//! and keep awake added.
+//!
+//! The top bar: gnome-shell's `Panel` (`js/ui/panel.js`) -- the
+//! Activities button with the workspace indicator, which opens and leaves
+//! the overview (`panel.toggle-overview`); the clock, which opens the date
+//! menu; and the system area at the right: the
 //! providers' live items (decision 0262) -- a running timer, a stopwatch,
 //! a ringing alarm, each its icon and its time, its buttons in a popover
 //! -- and the quick settings' button, its indicators beside it, which opens

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The timers (GNOME Clocks 51.0's `Timer.Face`, `src/timer-face.vala`,
+//! Follows `gnome-clocks`: `src/timer-face.vala`, `data/ui/timer-face.ui`; ported to Rust, the
+//! timers the alarm service's, added by a dialog with the quick starts.
+//!
+//! The timers (GNOME Clocks' `Timer.Face`, `src/timer-face.vala`,
 //! `data/ui/timer-face.ui`), in the one shape of the four lists (decision
 //! 0267, [`crate::overview`]): the kit's empty state while there is no
 //! timer, then the list of timers -- running and paused ones first, by what

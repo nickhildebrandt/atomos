@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, every number read exact, by
+//! GMP at once.
+//!
 //! A number written out: lib/number.vala's `mp_set_from_string`,
 //! `parse_literal_prefix`, `char_val` and `set_from_sexagesimal`.
 //!

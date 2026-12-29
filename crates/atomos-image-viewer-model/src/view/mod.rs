@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The view mode, without a screen: GNOME Image Viewer's (Loupe 48.1)
+//! atomos's own.
+//!
+//! The view mode, without a screen: GNOME Image Viewer's (Loupe)
 //! decisions of what a picture's window shows of it and where, ported as
 //! values the program asks (roadmap M22.27's view mode; the rulebook,
 //! R4.1).

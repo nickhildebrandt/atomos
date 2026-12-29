@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The session's part of the attribution of frames ([`crate::attribution`],
 //! roadmap M22.426): switched on and off with the compositor's debug
 //! detail ([`Session::set_debug_detail`]), its summaries kept until the

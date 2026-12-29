@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/timer-face.vala`, `data/ui/timer-face.ui`; ported to Rust as
+//! gtk-rs's subclass, its empty page the kit's empty state.
+//!
 //! The timer face's subclass.
 
 #![expect(
