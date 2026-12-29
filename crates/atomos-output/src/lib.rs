@@ -705,6 +705,32 @@ pub fn answer_bytes(bytes: &[u8]) {
     }
 }
 
+/// What this process's command line asks of `program`, answered as
+/// `atomos_arguments::invocation` answers it -- the help or the `version`
+/// line on standard output, a refusal on standard error with the usage
+/// status -- or the invocation to run. The one place a program's help, version
+/// and refusal reach its streams, which the person or the unit that started
+/// it reads, as every GNU program answers its own.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "atomos-output is the one crate every tool shows what it does through (CONTRIBUTING.md §6b)"
+)]
+pub fn invoked(
+    program: &atomos_arguments::Program,
+    version: &dyn std::fmt::Display,
+) -> std::ops::ControlFlow<u8, atomos_arguments::Invocation> {
+    let (called, words) = atomos_arguments::called(program);
+    atomos_arguments::invocation(
+        program,
+        &words,
+        &atomos_arguments::Environment::of_process(program),
+        &called,
+        version,
+        &mut std::io::stdout().lock(),
+        &mut std::io::stderr().lock(),
+    )
+}
+
 /// A line of what a command answers, on standard output: [`answer`], with the
 /// line's end.
 #[macro_export]
