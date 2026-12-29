@@ -1204,7 +1204,10 @@ fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
     program.user = User::Root(Root::Storage);
     // `atomos-pools create` holds a stop off where its act may not end
     // (`acted::create::Held`): sent `SIGTERM`, never `SIGKILL` at once,
-    // which would cut a clearing or a creation however the program holds it.
+    // which would cut a clearing or a creation however the program holds it
+    // -- but where Debian's systemd 257 took the program for none of its
+    // children, it sends `SIGKILL` right after (roadmap M24.79): a cut the
+    // next start finishes, the pool whole or made anew.
     program.stopped = Stopped::HeldOff;
     program.capabilities = vec![Capability::Administer];
     program.devices = vec![Device::Zfs, Device::Disks];

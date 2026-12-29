@@ -37,13 +37,14 @@ use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_datas
 use crate::acceptance::pooled::{
     a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
-    copies_measured, imports_its_own_pool_after_its_power_is_cut, journal_at_its_largest_measured,
+    copies_measured, imports_its_own_pool_after_its_power_is_cut,
+    its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
     journal_rooms_measured, keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep,
     keeps_its_journal_on_the_pool_across_a_restart,
     keeps_its_journal_through_a_flood_on_a_full_pool, loads_the_openzfs_its_build_signed,
     openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
     refuses_a_key_that_is_not_the_dataset_s, refuses_a_pool_another_host_left_imported,
-    waits_for_its_pools_creation_when_it_is_stopped, withstands_the_attack_round,
+    withstands_the_attack_round,
 };
 use crate::acceptance::pooled_lost::holds_what_needs_a_dataset_its_pool_lost;
 use crate::acceptance::raidz::a_raidz_short_absent_gone_and_back;
@@ -252,15 +253,16 @@ fn a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted() {
 }
 
 #[test]
-fn a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it() {
+fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start() {
     // Roadmap M19.58 and Q-370: a reboot asked by Ctrl-Alt-Del as the first
-    // start creates the pool -- the creation started among the boot's
-    // units, which Debian's systemd 257 waits for as its own child (roadmap
-    // M24.79) -- never cuts the creation and fails nothing to
-    // start in the shutdown nor after -- the import, still to start, is
+    // start creates the pool leaves the pool whole or made anew, whichever
+    // end the stop took -- waited for, or, where Debian's systemd 257 took
+    // the creation for none of its children, killed right after its SIGTERM
+    // (roadmap M24.79), a cut the next start finishes -- and fails nothing
+    // to start in the shutdown nor after -- the import, still to start, is
     // cancelled rather than started with the ESP gone -- and the start
-    // after imports the pool made, by the GUID its ESP keeps.
-    waits_for_its_pools_creation_when_it_is_stopped(&workspace());
+    // after imports the pool, by the GUID its ESP keeps.
+    its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
 
 #[test]

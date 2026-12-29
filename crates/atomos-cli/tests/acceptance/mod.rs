@@ -85,6 +85,7 @@ pub(crate) mod slotted;
 pub(crate) mod sound_cards;
 pub(crate) mod sound_clock;
 pub(crate) mod starts;
+pub(crate) mod stop_ends;
 pub(crate) mod threats;
 pub(crate) mod transfer;
 pub(crate) mod vaulted;

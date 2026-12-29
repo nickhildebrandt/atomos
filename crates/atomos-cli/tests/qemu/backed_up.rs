@@ -24,6 +24,7 @@ use crate::acceptance::restored::{
     BACKED_UP_WITNESS, CHANGED_WITNESS, Condition, NEVER_TAKEN, POOL, Site, Stop, started_jobs,
 };
 use crate::acceptance::slots::starting;
+use crate::acceptance::stop_ends::{Ended, UnitStop};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::value_of;
 
@@ -632,14 +633,19 @@ impl<'a> Checked<'a> {
     /// snapshot is mounted: what it mounted seen in its own mount namespace
     /// and not in the machine's, root's own unload of that key refused while
     /// it stands, and the check ended by the stop's `SIGKILL`, the key left
-    /// loaded. The dataset it had mounted.
+    /// loaded -- killed as systemd records it, or, where Debian's systemd
+    /// 257 took the check's program for none of its children, as systemd's
+    /// journal names the kill, the process gone
+    /// ([`UnitStop::ended`], roadmap M24.79). The dataset it had
+    /// mounted.
     fn stopped_while_mounted(&self) -> String {
         let (unit, staging) = (&self.unit, &self.staging);
         let limit = Timeout::Scenario.duration().as_secs();
         self.laid(&stopped_while_mounted(&self.own));
         let said = self.site.root(&format!(
             "rm -f {CUT}/mounted {CUT}/held && mkfifo {CUT}/mounted {CUT}/held && \
-             systemctl start --no-block {unit} && {{ timeout {limit} cat {CUT}/mounted || \
+             cursor=$({}) && systemctl start --no-block {unit} && \
+             {{ timeout {limit} cat {CUT}/mounted || \
              {{ journalctl -b -q --no-pager -o cat -u {unit}; exit 1; }}; }} && \
              pid=$(systemctl show -P MainPID {unit}) && \
              echo \"own=$(grep -cF ' - zfs {staging}/' /proc/$pid/mountinfo)\" && \
@@ -647,7 +653,11 @@ impl<'a> Checked<'a> {
              dataset=$(sed -n 's|.* - zfs \\({staging}/[^@]*\\)@.*|\\1|p' /proc/$pid/mountinfo) && \
              echo \"dataset=$dataset\" && {{ refused=$(zfs unload-key \"$dataset\" 2>&1); \
              echo \"unload=$? $refused\"; }} && systemctl stop {unit} && \
-             systemctl show -p KillSignal -p ExecMainCode -p ExecMainStatus {unit}"
+             if test -e /proc/$pid; then echo gone=no; else echo gone=yes; fi && \
+             systemctl show -p KillSignal -p ExecMainCode -p ExecMainStatus {unit} && \
+             journalctl --sync && journalctl --quiet --no-pager --output=cat --unit={unit} \
+             --after-cursor=\"$cursor\"",
+            reading::cursor()
         ));
         self.site.kept("the check stopped while mounted", &said);
         assert_eq!(value_of(&said, "own"), "1", "{said}");
@@ -659,10 +669,20 @@ impl<'a> Checked<'a> {
             !unload.starts_with("0 ") && unload.contains("is busy"),
             "root let the key of {dataset} go while the check had it mounted: {said}"
         );
-        // Stopped by SIGKILL (CLD_KILLED, 9), the key it loaded left so.
+        // Stopped by SIGKILL, the unit's stop, the key it loaded left so:
+        // killed as systemd records it (CLD_KILLED, 9), or as its journal
+        // names the kill of a program it took for none of its children.
         assert_eq!(value_of(&said, "KillSignal"), "9", "{said}");
-        assert_eq!(value_of(&said, "ExecMainCode"), "2", "{said}");
-        assert_eq!(value_of(&said, "ExecMainStatus"), "9", "{said}");
+        let ended = UnitStop {
+            exit: Some((
+                value_of(&said, "ExecMainCode"),
+                value_of(&said, "ExecMainStatus"),
+            )),
+            gone: Some(value_of(&said, "gone") == "yes"),
+            ..UnitStop::of(unit, "sh", &said)
+        }
+        .ended(None);
+        assert_eq!(ended, Ended::Killed, "{said}");
         assert_eq!(self.loaded(), [dataset], "{}", self.site.held());
         dataset.to_owned()
     }
@@ -714,7 +734,9 @@ fn a_check_stopped_while_its_snapshot_is_mounted_leaves_no_key_that_stops_the_ne
     // Requirement: a check of what a restore fetched never stays stopped by
     // one cut short (docs/modules/backup.md, "A key loaded while a check
     // reads"): its unit's stop is SIGKILL (its program is the first
-    // process of a PID namespace of its own), which runs no trap, so the
+    // process of a PID namespace of its own; whether systemd records the
+    // kill or, Debian's 257 taking the program for none of its children,
+    // only names it, roadmap M24.79), which runs no trap, so the
     // key of what it read stays loaded; the next check lets go of every key
     // loaded below the staging before it loads one, and what it mounted
     // ended with its mount namespace. Technique: fault injection on real

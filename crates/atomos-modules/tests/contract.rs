@@ -555,7 +555,7 @@ const ROWS: &[Row] = &[
             "an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after",
             "a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_force",
             "a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted",
-            "a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it",
+            "a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start",
             "a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it",
             "a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_back",
             "a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_and_heals",

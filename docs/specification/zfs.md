@@ -51,7 +51,7 @@ program links the libraries from the project's sysroot (block zfsjoin), in
 (M19.68),
 `an_update_on_trial_whose_pool_lost_a_dataset_is_kept_and_says_it`
 (M19.68) and
-`a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`
+`a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start`
 (M19.58), with their rows of `ci/coverage-machines.tsv`. The program is
 `atomos-pools`; what it decides, which links no ZFS, is
 `atomos-pools-model`'s, and its tests run on every machine.

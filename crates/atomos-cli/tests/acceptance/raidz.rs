@@ -42,6 +42,7 @@ use super::building::{Starting, around, built_answering, output, signing_keys};
 use super::kept::vault_secret;
 use super::mirrored::{ABSENT, CONFIGURATION, POOL, Start, off, started, stopped_once_it_says};
 use super::pooled::refusing;
+use super::stop_ends::UnitStop;
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::changed_in_its_project;
 
@@ -107,9 +108,9 @@ fn waits() -> String {
 /// not our child`), it sends `SIGKILL` right after `SIGTERM` to a program
 /// alone in its unit (roadmap M24.79): the creation is killed where it
 /// waits, as a power lost cuts it, and says nothing -- systemd's console
-/// names the kill. Either way the next start finds nothing written
-/// ([`short_of_a_disk`]) and the start with every disk creates the pool
-/// ([`created_whole`]).
+/// names the kill and then the unit's end ([`UnitStop::ended`]). Either way
+/// the next start finds nothing written ([`short_of_a_disk`]) and the
+/// start with every disk creates the pool ([`created_whole`]).
 fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::path::PathBuf]) {
     let stopped = stopped_once_it_says(
         machine,
@@ -118,21 +119,16 @@ fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::pa
         &format!("[pool-create-waiting] {}", waits()),
     );
     let stopped = stopped.as_str();
-    let said = stopped.contains(&format!(
+    // Said, or killed and gone: either end, each checked whole.
+    UnitStop::of(
+        &format!("atomos-pool-create-{POOL}.service"),
+        "atomos-pools",
+        stopped,
+    )
+    .ended(Some(&format!(
         "[pool-create-stopped] the pool {POOL} is not created yet: the unit was stopped \
          while a member was waited for, nothing is written, and the next start creates it"
-    ));
-    let killed = stopped.lines().any(|line| {
-        line.contains(&format!(
-            "atomos-pool-create-{POOL}.service: Killing process "
-        )) && line.contains(" (atomos-pools) with signal SIGKILL")
-    });
-    assert!(
-        said != killed,
-        "the creation stopped while it waits neither said it wrote nothing nor was killed \
-         by systemd, or both (said: {said}, killed: {killed}):\n{}",
-        tail(stopped)
-    );
+    )));
     assert!(
         !stopped.contains(&format!(
             " of the pool {POOL} is on no disk this machine has"

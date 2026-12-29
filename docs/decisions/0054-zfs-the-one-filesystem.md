@@ -145,7 +145,12 @@ below is reversed for people's project builds, as that row bounds it ·
 >   2026-12-20 the installer creates the pools and no step at the first
 >   start follows; the creating unit, and the coordinator's ruling of
 >   2026-12-23 on a stop during its creation (held off and said at the
->   info level, M19.58), stand until that block builds it.
+>   info level, M19.58), stand until that block builds it. What holds of
+>   that stop (2026-12-29, roadmap M24.79): the pool is whole or made anew
+>   at the next start, whichever end the stop took -- held off where
+>   systemd waits for the creation, or a kill at any instant where
+>   Debian's systemd 257 took the creation for none of its children, which
+>   the next start finishes.
 > - **The creating unit is an act too.** `atomos-pool-create-<pool>` runs
 >   `atomos-pools create <pool> <disks> <survives> <internal|external>
 >   cachefile=none compatibility=openzfs-2.4`, one argument vector, and

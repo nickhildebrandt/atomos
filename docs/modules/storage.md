@@ -553,13 +553,15 @@ program's own, it reaches the first process of a PID namespace, which the unit
 says for the build's audit (`X-AtomosStopAnswered=`, `Stopped::HeldOff`). The unit's stop timeout, systemd's
 default of 90 seconds, bounds the wait: a creation that hangs past it, on a
 dying disk, is killed and the unit failed at the error level
-(`a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`,
+(`a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start`,
 roadmap M19.58, and `a_stop_ends_the_wait_for_a_member_and_never_a_clearing`).
 Debian's systemd 257 does not always wait: where it takes the namespace's
 first process for none of its own children (`src/core/service.c`,
 `service_set_main_pidref()`, which it does of each of 20 starts by hand on
-an idle machine, measured; a creation among the boot's units, as in the
-shutdown's test, it waits for) and the process is alone in its unit, as the
+an idle machine, measured, and of a creation among the boot's units too, a
+race: the shutdown's test and the RAIDZ's accept either end, each checked
+whole by `crates/atomos-cli/tests/acceptance/stop_ends.rs`) and the
+process is alone in its unit, as the
 creation is, it sends `SIGKILL` right after `SIGTERM` (`src/core/unit.c`,
 `unit_kill_context_one()`, `unit_kill_context()`), and the stop is a kill at
 any instant, which the next start finishes as above -- until systemd 263,
@@ -1206,7 +1208,7 @@ it; every dataset made once, at the first start, and recorded),
 stops for it, and the version after, on trial, holds the dataset's mount
 and the service, says the dataset missing, and is marked good: an update
 does not fall back for a fault of the data) and
-`a_shutdown_while_the_pool_is_created_waits_for_it_and_the_next_start_imports_it`
+`a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_next_start`
 (M19.58) ([REQ-ZFS](../specification/zfs.md)). `atomos-pools`' check of the
 members (`crates/atomos-pools-model/src/lib.rs`), against a machine of
 files: each GPT entry read, a member's name, the four label places, a member

@@ -32,6 +32,7 @@ use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
 use super::shares::{every_part_held_within_its_share, its_uki};
 use super::slots::on_the_esp;
+use super::stop_ends::{Ended, UnitStop};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
@@ -1188,18 +1189,20 @@ fn writes_limited(machine: &Machine, bytes_per_second: u64) {
 /// from that line, held ([`HELD`]) until the stop is said to reach the unit,
 /// so that the creation cannot end before the stop arrives, however slowly
 /// the machine says what it does -- stops with nothing said at the error
-/// level and no unit failed: the stop waits for the creation and is said at the
-/// info level, and the pool's import, still to start, is cancelled rather
+/// level and no unit failed, the stop taken either way systemd 257 takes it
+/// ([`UnitStop::ended`], roadmap M24.79): waited for, said at the info level,
+/// or a kill; the pool's import, still to start, is cancelled rather
 /// than started with the ESP its GUID is kept on unmounted (the early
 /// services' shutdown pair). It starts again, hands over, and imports the
-/// pool that start made, never creating it again, every claim holds, and the
+/// pool whole -- made by that start, never created again -- or made anew
+/// where the kill came before `zpool_create()` began; every claim holds, and the
 /// pool is given each property and feature `zpool create` of the same
 /// release gives one under the same options.
 ///
 /// # Panics
 ///
 /// Where any of that is not so, naming what was found.
-pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
+pub(crate) fn its_pool_created_during_a_stop_is_whole_or_made_anew(at: &Path) {
     let own = pooled_built(at);
     let (machine, port) = pooled_started(at, at, &own, ORDINARY, None);
     writes_limited(&machine, SLOWED);
@@ -1241,16 +1244,18 @@ pub(crate) fn waits_for_its_pools_creation_when_it_is_stopped(at: &Path) {
     nothing_failed_to_start(&said);
     // The creating line is in the journal before `zpool_create` is asked
     // (each line said as it is said), so the stop comes while the pool is
-    // made, and the creation waits for it rather than being cut.
-    assert!(
-        first.contains(WAITED),
-        "the stop did not come while the pool was created, or was not waited for:\n{}",
-        tail(&first)
-    );
+    // made: waited for, or, where Debian's systemd 257 took the creation for
+    // none of its children, killed at once (roadmap M24.79) -- a cut the
+    // next start finishes, never both ways: the pool found kept, or kept
+    // late, or created anew where `zpool_create()` never began.
+    let stop = UnitStop::of("atomos-pool-create-data.service", "atomos-pools", &first);
+    let said_it = stop.ended(Some(WAITED)) == Ended::Said;
     let (_, again) = said.split_once(RESTARTING).unwrap_or_default();
+    let late = again.contains("[pool-guid-kept-late] ");
+    let anew = again.contains(creating);
     assert!(
-        !again.contains(creating),
-        "the pool the stopped start made was created again:\n{}",
+        !(late && anew) && !(said_it && (late || anew)),
+        "the creation, its stop said: {said_it}, kept late: {late}, created anew: {anew}:\n{}",
         tail(again)
     );
     it_handed_over(again);
