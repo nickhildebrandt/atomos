@@ -173,12 +173,27 @@ pub fn stalled_on(machine: &Machine) -> Option<u64> {
         .and_then(|text| pressure::read(&text).ok())
 }
 
+/// The time the tasks of `machine`'s group `group` stalled on memory, in
+/// microseconds: its `memory.pressure`, which reads as the machine's file
+/// does (cgroup-v2.rst); none where the group is not there.
+#[must_use]
+pub fn group_stalled_on(machine: &Machine, group: &str) -> Option<u64> {
+    machine
+        .text(&format!(
+            "{CGROUP}{}/memory.pressure",
+            group.trim_end_matches('/')
+        ))
+        .ok()
+        .and_then(|text| pressure::read(&text).ok())
+}
+
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
 
     use super::{
-        CGROUP, Error, group_of, pressure, processes, pss_of, rollup, spent, stalled_on, stat,
+        CGROUP, Error, group_of, group_stalled_on, pressure, processes, pss_of, rollup, spent,
+        stalled_on, stat,
     };
     use crate::machine::Machine;
 
@@ -280,6 +295,16 @@ mod tests {
             stalled_on(&Machine::under(directory.path().join("none"))),
             None
         );
+        lay(
+            &machine,
+            &format!("{unit}/memory.pressure"),
+            "some avg10=0.00 avg60=0.00 avg300=0.00 total=7\nfull total=3\n",
+        );
+        assert_eq!(
+            group_stalled_on(&machine, "/app.slice/app-x.service/"),
+            Some(7)
+        );
+        assert_eq!(group_stalled_on(&machine, "/app.slice/app-y.service"), None);
     }
 
     proptest! {
