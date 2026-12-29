@@ -6,11 +6,15 @@
 //! learnt on the way.
 //!
 //! The walk is the one descriptor walk's ([`atomos_tree_walk::walk()`]),
-//! the home its root. Each directory is opened by its path from the home by
-//! [`Home`] -- beneath it, following no symbolic link, and kept only on the
-//! home's own mount or a granted dataset's -- so that a directory renamed or swapped
-//! for a link while it is walked is never left by: such a path fails, and
-//! the change that made it is told by the feed. A dataset is walked into;
+//! the home its root. Each directory is opened by its path from the home,
+//! by its thread's descent through it ([`Home::opened_by`]) -- name by
+//! name, following no symbolic link, from the directories kept on the way
+//! down, and kept only on the home's own mount or a granted dataset's -- so
+//! that a directory swapped for a link while it is walked is never walked
+//! through: a path through one the descent did not keep fails, and the
+//! change that made it is told by the feed; one it kept goes on in the
+//! directory it holds, wherever that now lies, until the descent leaves its
+//! path ([`atomos_tree_walk::Descent`]). A dataset is walked into;
 //! a directory where any other file system is mounted is held closed: its
 //! changes are no change of a file system the feed is told of. Its entries
 //! are read with getdents64(2), their types as the file system writes them
@@ -29,7 +33,7 @@ use std::os::fd::OwnedFd;
 
 use atomos_syscall::fs::{FileType, Mode, OFlags};
 use atomos_syscall_process::Errno;
-use atomos_tree_walk::{entries, kind_of};
+use atomos_tree_walk::{Descent, entries, kind_of};
 
 use crate::changes::Present;
 use crate::exclusion::{CACHE_TAG, excluded, is_cache_tag};
@@ -128,7 +132,8 @@ pub fn walk(
     let _ = atomos_tree_walk::walk(
         threads,
         first,
-        |task| listed(home, task),
+        || home.descent(),
+        |descent, task| listed(home, descent, task),
         |task, found| {
             // What `from` held is taken away once it is listed anew; one
             // not listed keeps it, for its changes to say what became of
@@ -207,8 +212,8 @@ fn taken_in(names: &mut Names, node: Node, found: Found, walked: &mut Walked) ->
 }
 
 /// The directory of `task` listed.
-fn listed(home: &Home, task: &Task) -> Found {
-    match read(home, &task.path) {
+fn listed(home: &Home, descent: &mut Descent<'_>, task: &Task) -> Found {
+    match read(home, descent, &task.path) {
         Ok(reading)
             if task
                 .expected
@@ -234,10 +239,12 @@ fn listed(home: &Home, task: &Task) -> Found {
     }
 }
 
-/// The directory at `path` beneath `home` read: its names, each with
-/// whether it is a directory, its identity, and its tag.
-fn read(home: &Home, path: &[u8]) -> Result<Reading, Errno> {
-    let (directory, handle) = opened_with_handle(home, path)?;
+/// The directory at `path` beneath `home` read, opened by the thread's
+/// `descent`: its names, each with whether it is a directory, its
+/// identity, and its tag.
+fn read(home: &Home, descent: &mut Descent<'_>, path: &[u8]) -> Result<Reading, Errno> {
+    let directory = home.opened_by(descent, path)?;
+    let handle = identity(&directory)?;
     let names: Listing = entries(&directory)?
         .into_iter()
         .map(|entry| {

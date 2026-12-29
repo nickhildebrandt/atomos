@@ -1451,11 +1451,10 @@ Restart=on-failure
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
+RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 RestrictAddressFamilies=AF_UNIX
-
-# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule answers openat2(2), which it walks the home with beneath a directory and following no link, ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights alone, and NoNewPrivileges=yes.
 
 [Install]
 WantedBy=graphical-session.target

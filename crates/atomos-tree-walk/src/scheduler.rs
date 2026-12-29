@@ -43,13 +43,18 @@ struct Queue<T> {
 /// is: which entries count, which directories are walked, and when the
 /// walk is done. A directory is whatever the caller names it by: a path
 /// beneath a [`Root`](crate::Root), with what else the caller keeps of it.
+/// Each thread that reads holds a state of its own, made by `state` as it
+/// starts and dropped as it ends, which `read` is handed with each
+/// directory: a [`Descent`](crate::Descent), whose descriptors on the way
+/// down are that thread's alone and none of them outlives the walk.
 ///
 /// Its answer: whether the walk ran to its end -- [`ControlFlow::Continue`]
 /// -- or `taken` ended it.
-pub fn walk<T, R>(
+pub fn walk<T, R, S>(
     threads: usize,
     first: T,
-    read: impl Fn(&T) -> R + Sync,
+    state: impl Fn() -> S + Sync,
+    read: impl Fn(&mut S, &T) -> R + Sync,
     mut taken: impl FnMut(T, R) -> ControlFlow<(), Vec<T>>,
 ) -> ControlFlow<()>
 where
@@ -57,7 +62,7 @@ where
     R: Send,
 {
     if threads == 0 {
-        return alone(first, &read, &mut taken);
+        return alone(first, &mut state(), &read, &mut taken);
     }
     let queue = Mutex::new(Queue {
         waiting: VecDeque::from([first]),
@@ -68,11 +73,12 @@ where
     std::thread::scope(|scope| {
         for _ in 0..threads {
             let sender = sender.clone();
-            let (queue, ready, read) = (&queue, &ready, &read);
+            let (queue, ready, state, read) = (&queue, &ready, &state, &read);
             scope.spawn(move || {
                 let _ending = Ending { queue, ready };
+                let mut own = state();
                 while let Some(directory) = next(queue, ready) {
-                    let reading = read(&directory);
+                    let reading = read(&mut own, &directory);
                     // The receiver outlives every directory read: it waits
                     // for each, or the walk ended and it is let go.
                     let _ = sender.send((directory, reading));
@@ -116,14 +122,15 @@ where
 
 /// The walk on the caller's thread alone: each directory read and taken
 /// in before the next, those it names to read next after those waiting.
-fn alone<T, R>(
+fn alone<T, R, S>(
     first: T,
-    read: &impl Fn(&T) -> R,
+    own: &mut S,
+    read: &impl Fn(&mut S, &T) -> R,
     taken: &mut impl FnMut(T, R) -> ControlFlow<(), Vec<T>>,
 ) -> ControlFlow<()> {
     let mut waiting = VecDeque::from([first]);
     while let Some(directory) = waiting.pop_front() {
-        let reading = read(&directory);
+        let reading = read(own, &directory);
         waiting.extend(taken(directory, reading)?);
     }
     ControlFlow::Continue(())
@@ -207,7 +214,8 @@ mod tests {
             let ended = walk(
                 threads,
                 Vec::new(),
-                |path: &Vec<usize>| {
+                || (),
+                |(), path: &Vec<usize>| {
                     reads.fetch_add(1, Ordering::Relaxed);
                     let here = std::thread::current().id() == caller;
                     assert_eq!(here, threads == 0, "read on the caller's thread");
@@ -228,6 +236,45 @@ mod tests {
         }
     }
 
+    /// Verifies: R4.6. Technique: partition. Oracle: specification.
+    ///
+    /// Each thread that reads holds a state of its own, made once as it
+    /// starts and dropped by the walk's end, so that no descriptor a
+    /// [`Descent`](crate::Descent) keeps outlives the walk. Inputs:
+    /// equivalence partitioning over the threads -- none (the caller's,
+    /// one state) and four (one state each). Judged by: the
+    /// states made and dropped, counted, and each reading's state its
+    /// thread's own.
+    #[test]
+    fn each_reading_thread_holds_a_state_of_its_own_until_the_walk_ends() {
+        /// A state that counts its drop.
+        struct Counted<'a>(&'a AtomicUsize, std::thread::ThreadId);
+        impl Drop for Counted<'_> {
+            fn drop(&mut self) {
+                self.0.fetch_add(1, Ordering::Relaxed);
+            }
+        }
+        for (threads, states) in [(0, 1), (4, 4)] {
+            let (made, dropped) = (AtomicUsize::new(0), AtomicUsize::new(0));
+            let ended = walk(
+                threads,
+                Vec::new(),
+                || {
+                    made.fetch_add(1, Ordering::Relaxed);
+                    Counted(&dropped, std::thread::current().id())
+                },
+                |own: &mut Counted<'_>, path: &Vec<usize>| {
+                    assert_eq!(own.1, std::thread::current().id(), "its thread's own");
+                    children(path, 3, 3)
+                },
+                |_, below| ControlFlow::Continue(below),
+            );
+            assert_eq!(ended, ControlFlow::Continue(()));
+            assert_eq!(made.load(Ordering::Relaxed), states, "{threads} threads");
+            assert_eq!(dropped.load(Ordering::Relaxed), states, "{threads} threads");
+        }
+    }
+
     /// Verifies: R4.6. Technique: state-transition. Oracle: specification.
     ///
     /// A walk the caller ends -- at the fourth reading, on four threads
@@ -240,7 +287,8 @@ mod tests {
             let ended = walk(
                 threads,
                 Vec::new(),
-                |path: &Vec<usize>| children(path, 4, 6),
+                || (),
+                |(), path: &Vec<usize>| children(path, 4, 6),
                 |_, below| {
                     taken += 1;
                     if taken == 4 {
@@ -265,7 +313,8 @@ mod tests {
             walk(
                 4,
                 Vec::new(),
-                |path: &Vec<usize>| {
+                || (),
+                |(), path: &Vec<usize>| {
                     assert!(path.len() < 2, "a reading that fails");
                     children(path, 4, 6)
                 },
@@ -289,7 +338,8 @@ mod tests {
                 walk(
                     4,
                     Vec::new(),
-                    |path: &Vec<usize>| children(path, 4, 6),
+                    || (),
+                    |(), path: &Vec<usize>| children(path, 4, 6),
                     |path, below| {
                         assert!(path.is_empty(), "a taking-in that fails");
                         ControlFlow::Continue(below)

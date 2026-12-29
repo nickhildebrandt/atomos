@@ -495,13 +495,11 @@ opens, and **the browser** it opens in, offline.
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
     infrastructure, owning `de.ts13.atomos.Search` on the person's session
     bus, started with the graphical session and by that name, opening local
-    sockets alone (`RestrictAddressFamilies=AF_UNIX`), and a named case of
-    the unprivileged baseline's (`person::Exception::NamesIndex`):
-    `RestrictSUIDSGID=` lifted, which systemd enforces by answering every
-    `openat2(2)` `ENOSYS` -- the call the walk opens each directory beneath
-    the home with -- harmless for a unit of the person's, whose set-user-ID
-    file grants the person's own rights alone, under `NoNewPrivileges=yes`;
-    its hidden entry,
+    sockets alone (`RestrictAddressFamilies=AF_UNIX`), under the whole
+    unprivileged baseline, `RestrictSUIDSGID=` among it: its walk opens
+    each directory beneath the home name by name with `openat(2)`, which
+    that directive's filter lets pass, where it answers `openat2(2)`
+    `ENOSYS` (roadmap M22.741); its hidden entry,
     `de.ts13.atomos.Search.desktop`, declares it the desktop shell's provider of the
     overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
     under Files' name and icon.

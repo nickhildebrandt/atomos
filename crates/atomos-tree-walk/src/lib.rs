@@ -8,12 +8,22 @@
 //! not take it yet.
 //!
 //! - [`Root`]: the tree's root, an open directory, and the mounts the walk
-//!   is held to. A directory beneath it is opened by its path from the root
-//!   with `openat2(2)`, beneath it (`RESOLVE_BENEATH`) and following no
-//!   symbolic link (`RESOLVE_NO_SYMLINKS`), and kept only where it lies on
-//!   a mount the walk may enter, as `statx(2)` names its mount -- so that
-//!   a directory renamed or swapped for a link while the tree is walked is
-//!   never walked through: its path fails instead.
+//!   is held to. A directory beneath it is opened by its path from the
+//!   root, name by name: each name with `openat(2)` from the directory
+//!   before it, following no symbolic link (`O_NOFOLLOW`), a name `..`
+//!   refused -- the one way, as a confined unit's filter answers
+//!   `openat2(2)` `ENOSYS` (`RestrictSUIDSGID=`) -- and kept only where it
+//!   lies on a mount the walk may enter, as `statx(2)` names its mount --
+//!   so that a directory swapped for a link while the tree is walked is
+//!   never walked through: its path fails instead, where no [`Descent`]
+//!   kept it.
+//! - [`Descent`]: one reading thread's way down the tree: the directories
+//!   on the way to the last one it opened kept open ([`KEPT`] at most), so
+//!   that the next -- most often beside the last -- is opened by the names
+//!   that differ alone, one `openat(2)` for a sibling (measurement 0538).
+//!   A directory it kept and that is swapped for a link is never walked
+//!   through either: the descent goes on in the directory it holds,
+//!   wherever that now lies, until it leaves its path.
 //! - [`entries`]: a directory's entries, read from its descriptor with
 //!   getdents64(2), each with its type as the file system writes it beside
 //!   the name, asked of the file system by `fstatat(2)` where it writes
@@ -25,8 +35,8 @@
 //!
 //! A walk never follows a symbolic link: a link is an entry like any other,
 //! of the type [`FileType::Symlink`](atomos_syscall::fs::FileType), and a
-//! path through one is refused by the kernel. What lies outside the root
-//! is never reached, whatever a link beneath it names.
+//! path through one is refused by the kernel (`O_NOFOLLOW`). What lies
+//! outside the root is never reached, whatever a link beneath it names.
 //!
 //! **For the command line's `find`** (roadmap M24.36): its starting point
 //! is a [`Root`] -- [`Root::new`] for `-xdev`, [`Root::crossing`] without
@@ -53,7 +63,8 @@
 //! let ended = walk(
 //!     2,
 //!     Vec::new(),
-//!     |path: &Vec<u8>| root.opened(path).and_then(|directory| entries(&directory)),
+//!     || root.descent(),
+//!     |descent, path: &Vec<u8>| descent.opened(path).and_then(|directory| entries(&directory)),
 //!     |path, read| {
 //!         let mut next = Vec::new();
 //!         for entry in read.unwrap_or_default() {
@@ -84,5 +95,5 @@ mod root;
 mod scheduler;
 
 pub use listing::{Entry, entries, kind_of};
-pub use root::{Mount, Root, mount_of};
+pub use root::{Descent, KEPT, Mount, Root, mount_of};
 pub use scheduler::walk;

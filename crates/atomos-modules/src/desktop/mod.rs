@@ -1319,7 +1319,6 @@ pub fn alarms_unit() -> Unit {
         program: atomos_programs::CLOCKS_ALARMS.path.to_owned(),
         arguments: Vec::new(),
         local_sockets_only: false,
-        excepted: None,
         because: vec![
             "The session's infrastructure, where the broker that wakes the".to_owned(),
             "machine looks for it (decision 0138).".to_owned(),
@@ -1445,7 +1444,6 @@ pub fn secrets_unit() -> Unit {
         program: atomos_programs::SECRET_SERVICE.path.to_owned(),
         arguments: Vec::new(),
         local_sockets_only: false,
-        excepted: None,
         because: vec![
             "The session's infrastructure, beside the Secret portal's front end".to_owned(),
             "it answers (decision 0242).".to_owned(),
@@ -1576,7 +1574,6 @@ pub fn search_unit() -> Unit {
         program: atomos_programs::SEARCH.path.to_owned(),
         arguments: vec!["serve".to_owned()],
         local_sockets_only: true,
-        excepted: Some(person::Exception::NamesIndex),
         because: vec![
             "The session's infrastructure: the person's index of names, and the".to_owned(),
             "desktop shell's provider of file names (decision 0205, roadmap M22.48).".to_owned(),

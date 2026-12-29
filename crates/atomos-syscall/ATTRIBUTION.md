@@ -202,6 +202,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - own -> `src/drm/mod.rs` -- written from the kernel's UAPI headers `drm/drm.h` and `drm/drm_mode.h` in place of the drm crate (decision 0157); nothing of rustix
 - own -> `src/drm/tests.rs` -- the tests of `src/drm/mod.rs`, held to the same UAPI headers; nothing of rustix
 - own -> `src/evdev.rs` -- written from the kernel's UAPI header `linux/input.h`
+- own -> `src/fs/beneath.rs` -- a file opened beneath a directory name by name with `openat(2)`, where a unit's filter refuses `openat2(2)`; nothing of rustix
 - own -> `src/fs/fanotify.rs` -- rustix has no fanotify(7)
 - own -> `src/fs/handed.rs` -- a place a unit was handed, judged by the object mounted there
 - own -> `src/fs/handle.rs` -- rustix has no `name_to_handle_at(2)`

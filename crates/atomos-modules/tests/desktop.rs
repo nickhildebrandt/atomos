@@ -1287,10 +1287,13 @@ fn systemd_analyze_scores_the_scan_service_under_its_ceiling() {
 
 /// Requirement: every image with a desktop session carries the person's
 /// search service, started with the graphical session and by its bus name,
-/// opening local sockets alone, declared the desktop shell's provider of file
-/// results by a hidden entry under Files' name and icon; and the feed of a
-/// home's changes, an instance for each connection to a socket every person
-/// may connect to and none more than twice at once, an account of its own
+/// opening local sockets alone, under the whole unprivileged baseline --
+/// `RestrictSUIDSGID=` among it, as its walk opens each directory name by
+/// name with `openat(2)` (confinedwalk) -- declared the desktop shell's
+/// provider of file results by a hidden entry under Files' name and icon;
+/// and the feed of a home's changes, an instance for each connection to a
+/// socket every person may connect to and none more than twice at once, an
+/// account of its own
 /// with `CAP_SYS_ADMIN` alone, under the baseline with fanotify's calls,
 /// every home there to be opened, none written, and `openat2(2)` there to
 /// open them with (decision 0205 point 6,
@@ -1416,15 +1419,10 @@ Restart=on-failure\n\
 NoNewPrivileges=yes\n\
 LockPersonality=yes\n\
 RestrictRealtime=yes\n\
+RestrictSUIDSGID=yes\n\
 SystemCallArchitectures=native\n\
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT\n\
 RestrictAddressFamilies=AF_UNIX\n\
-\n\
-# Excepted from the unprivileged baseline (§5a): this unit indexes the names of the person's \
-files (decision 0205), and therefore has RestrictSUIDSGID lifted, because its seccomp rule \
-answers openat2(2), which it walks the home with beneath a directory and following no link, \
-ENOSYS as a whole; harmless, as a set-user-ID file of the person's grants their own rights \
-alone, and NoNewPrivileges=yes.\n\
 \n\
 [Install]\n\
 WantedBy=graphical-session.target\n\

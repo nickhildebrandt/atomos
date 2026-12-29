@@ -39,8 +39,8 @@ atomos-search-feed-interface = { workspace = true }
 # name, its object's description, the shell's provider's calls and
 # answers, Files asked to open, and Files' Find (§5d rule 4).
 atomos-search-interface = { workspace = true }
-# openat2, getdents, statx, fstatfs, name_to_handle_at and fanotify's
-# events (decision 0125).
+# getdents, statx, fstatfs, name_to_handle_at and fanotify's events
+# (decision 0125).
 atomos-syscall = { workspace = true }
 # The error number a call fails with (decision 0200).
 atomos-syscall-process = { workspace = true }

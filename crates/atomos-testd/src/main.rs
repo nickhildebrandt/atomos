@@ -85,6 +85,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opened_beneath;
 mod page;
 mod probe;
 mod provider;
@@ -475,6 +476,11 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         // Whether the kernel's switch refuses io_uring to a process, root's
         // or one without privileges (D-20261227-1555-9).
         Some("io-uring") => exited("io-uring", io_uring::asked(rest)),
+        // A directory beneath another opened by `openat2(2)` and name by
+        // name with `openat(2)`, each answer said: the breaker of the
+        // person's search walking under its unit's whole baseline (roadmap
+        // M22.741).
+        Some("opened-beneath") => exited("opened-beneath", opened_beneath::asked(rest)),
         // systemd's manager asked through atomos's one client of it, its
         // answers as `systemctl show` writes them (D-20261223-0653).
         Some("service-manager") => exited(
@@ -1526,6 +1532,7 @@ mod tests {
             "ask-nts",
             "confinement",
             "io-uring",
+            "opened-beneath",
             "audit-tls",
             "audit-ssh",
             "air",

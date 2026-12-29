@@ -54,7 +54,7 @@ use std::time::Instant;
 
 use atomos_matching::Pattern;
 use atomos_syscall_process::Errno;
-use atomos_tree_walk::Root;
+use atomos_tree_walk::{Descent, Root};
 use atomos_uri::file::{self, Host};
 
 use crate::listing::{self, Entry, Error, Named};
@@ -379,7 +379,8 @@ pub fn walked(
 /// thread alone, each
 /// folder read and searched before the next is opened (rulebook R4.6: a
 /// model never spawns a thread), so it holds one folder's descriptor at a
-/// time.
+/// time, beside those its descent keeps on the way down
+/// ([`atomos_tree_walk::KEPT`] at most).
 fn walked_holding(
     folder: &Path,
     on: Option<u64>,
@@ -396,7 +397,7 @@ fn walked_holding(
     let hidden_wanted = reporting.bounds.hidden;
     let mut outcome = Ok(Outcome::Complete);
     let mut pending = 0_usize;
-    let read = |path: &Vec<u8>| -> Reading {
+    let read = |descent: &mut Descent<'_>, path: &Vec<u8>| -> Reading {
         // The folder searched is read through its own descriptor, which it
         // was opened by to be read: one that may be read and not searched
         // (`r--`) is searched by its names, as its listing lists them,
@@ -404,66 +405,72 @@ fn walked_holding(
         let directory = if path.is_empty() {
             atomos_syscall::io::dup(root.directory())?
         } else {
-            root.opened(path)?
+            descent.opened(path)?
         };
         let entries = atomos_tree_walk::entries(&directory)?;
         let hidden = listing::hidden_in(&directory);
         Ok((directory, entries, hidden))
     };
-    let _ = atomos_tree_walk::walk(0, Vec::new(), read, |path, reading| {
-        pending = pending.saturating_sub(1);
-        let (directory, entries, hidden) = match reading {
-            Ok(reading) => reading,
-            // The folder searched itself must be read; one below it that
-            // cannot be is passed over.
-            Err(errno) if path.is_empty() => {
-                outcome = Err(failed(folder, errno));
-                return ControlFlow::Break(());
-            }
-            Err(_) => return ControlFlow::Continue(Vec::new()),
-        };
-        let mut next = Vec::new();
-        for entry in entries {
-            if let Some(ended) = reporting.ended() {
-                outcome = Ok(ended);
-                return ControlFlow::Break(());
-            }
-            let name = OsString::from_vec(entry.name.clone());
-            if !hidden_wanted && listing::is_hidden(&name, &hidden) {
-                continue;
-            }
-            let mut inner = path.clone();
-            if !inner.is_empty() {
-                inner.push(b'/');
-            }
-            inner.extend_from_slice(&entry.name);
-            if entry.is_directory() {
-                if pending < most_pending {
-                    pending += 1;
-                    next.push(inner.clone());
-                } else {
-                    outcome = Ok(Outcome::Truncated);
+    let _ = atomos_tree_walk::walk(
+        0,
+        Vec::new(),
+        || root.descent(),
+        read,
+        |path, reading| {
+            pending = pending.saturating_sub(1);
+            let (directory, entries, hidden) = match reading {
+                Ok(reading) => reading,
+                // The folder searched itself must be read; one below it that
+                // cannot be is passed over.
+                Err(errno) if path.is_empty() => {
+                    outcome = Err(failed(folder, errno));
+                    return ControlFlow::Break(());
+                }
+                Err(_) => return ControlFlow::Continue(Vec::new()),
+            };
+            let mut next = Vec::new();
+            for entry in entries {
+                if let Some(ended) = reporting.ended() {
+                    outcome = Ok(ended);
+                    return ControlFlow::Break(());
+                }
+                let name = OsString::from_vec(entry.name.clone());
+                if !hidden_wanted && listing::is_hidden(&name, &hidden) {
+                    continue;
+                }
+                let mut inner = path.clone();
+                if !inner.is_empty() {
+                    inner.push(b'/');
+                }
+                inner.extend_from_slice(&entry.name);
+                if entry.is_directory() {
+                    if pending < most_pending {
+                        pending += 1;
+                        next.push(inner.clone());
+                    } else {
+                        outcome = Ok(Outcome::Truncated);
+                    }
+                }
+                if !query.matches(&name.to_string_lossy()) {
+                    continue;
+                }
+                let named = Named {
+                    name,
+                    file_type: entry.kind,
+                };
+                // An entry gone since the folder was listed is no hit.
+                let hit = listing::entry_in(&directory, named, &hidden).map(|read| Hit {
+                    path: folder.join(PathBuf::from(OsString::from_vec(inner))),
+                    entry: read,
+                });
+                if let Some(ended) = hit.and_then(|hit| reporting.reported(hit)) {
+                    outcome = Ok(ended);
+                    return ControlFlow::Break(());
                 }
             }
-            if !query.matches(&name.to_string_lossy()) {
-                continue;
-            }
-            let named = Named {
-                name,
-                file_type: entry.kind,
-            };
-            // An entry gone since the folder was listed is no hit.
-            let hit = listing::entry_in(&directory, named, &hidden).map(|read| Hit {
-                path: folder.join(PathBuf::from(OsString::from_vec(inner))),
-                entry: read,
-            });
-            if let Some(ended) = hit.and_then(|hit| reporting.reported(hit)) {
-                outcome = Ok(ended);
-                return ControlFlow::Break(());
-            }
-        }
-        ControlFlow::Continue(next)
-    });
+            ControlFlow::Continue(next)
+        },
+    );
     outcome
 }
 

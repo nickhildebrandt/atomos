@@ -6,7 +6,9 @@
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, asked about, their extended attributes, a directory's entries,
 //! their handles ([`FileHandle`]), inotify(7) and fanotify(7); and a place
-//! a unit was handed, judged by the object mounted there ([`handed`]). A file's
+//! a unit was handed, judged by the object mounted there ([`handed`]); a
+//! file opened beneath a directory name by name, following no link, where a
+//! unit's filter refuses `openat2(2)` ([`open_beneath`]). A file's
 //! content replaced whole, a name moved and a program's temporary
 //! directory are atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
@@ -20,6 +22,7 @@
 //! open descriptor, or [`CWD`], the working directory. `CWD` is no
 //! descriptor and cannot be handed to anything but these calls.
 
+mod beneath;
 mod descriptor;
 mod directory;
 pub mod fanotify;
@@ -42,6 +45,7 @@ use crate::path::Argument;
 use crate::raw;
 use crate::time::Timespec;
 
+pub use beneath::open_beneath;
 pub use descriptor::{
     Extent, copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
     fcntl_setfl, ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange,
@@ -258,8 +262,9 @@ pub fn readlinkat(directory: impl Directory, path: impl Argument) -> Result<Path
     path.with_c_str(|path| link_target(|target| raw::fs::readlinkat(directory, path, target)))
 }
 
-/// `PATH_MAX`, the longest path the kernel takes, with its NUL.
-const PATH_MAX: usize = 4096;
+/// `PATH_MAX`, the longest path the kernel takes, with its NUL: a path of
+/// as many bytes or more is refused with [`Errno::NAMETOOLONG`].
+pub const PATH_MAX: usize = 4096;
 
 /// A link's target as `read` writes it into a buffer of `PATH_MAX` bytes
 /// and one more: refused with [`Errno::NAMETOOLONG`] where it fills the
