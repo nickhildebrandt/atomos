@@ -9,7 +9,9 @@ additions the coordinator's under his delegation (point 9); built of it: the
 behaviour catalogue (M3.165, block conflictcatalogue, on develop as
 55b54f660d; review and stage 3 to come), and the judgement over
 claimants (M3.167, block conflictalgebra, 2026-12-26; review and stage 3
-to come), the rest not yet ·
+to come), and the network-scope judgement over a project's machines
+(M3.172, block conflictnetworks, 2026-12-29; review and stage 3 to come),
+the rest not yet ·
 **Paragraphs:** §6a, §11b, §11c, §11d, §12, §12a, §15.5 · roadmap
 M3.163-M3.174 (M3.165 on the roadmap; the others claimed, each entering
 the roadmap with its block) · one model with decision 0275 (resources) and
@@ -99,6 +101,65 @@ judgement reads no row of the behaviour catalogue: atomos's programs'
 run-time claims come with their modules' declarations (M3.166), whose test
 reads the catalogue, and a person's packages are gone (0300). Measured on a
 full image's claims: [measurement 0439](../measurements/0439-the-judgement-over-a-full-image-s-claims.md).
+
+**Amended 2026-12-29 (roadmap M3.172, block conflictnetworks), as built:**
+point 1's network-scoped controls are objects of the vocabulary,
+`control:<control>@<network>` (`atomos_objects::NetworkControl`:
+`dhcpv4`, `dhcpv6`, `router-advertisements`, `dns`, `ntp`,
+`mdns-reflection`), and CD-F6 (a) is one query over the judgement:
+once every machine of a project is assembled,
+`atomos_config::project::one_holder_each` hands `judge` every machine's
+claims of them -- atomos's, exclusive and running, of what a provider
+serves on each network and of each network a router reflects multicast DNS
+on; the person's, of each service speaking a protocol whose clients find a
+server by a broadcast or multicast every server answers (the protocol
+catalogue's `network_control`: DHCP, RFC 2131 section 4.1; `DHCPv6`,
+RFC 8415 section 18.2.1) on each network it is reachable from -- a router
+pair holding as the pair. A DNS or NTP server of the person's claims no
+control: its clients ask it only where they are told, and a network is
+told of atomos's alone. Two machines providing one network are refused
+before (one provider a network), so today only DHCP's and `DHCPv6`'s
+controls can have two holders -- atomos's and a person's service, or two
+services; atomos's other claims are made so that a claimant the catalogue
+adds (M3.166) meets them. Two holders of one control are a contradiction
+(CD-F1 (a)), refused naming both where each is written and both ways out:
+atomos's part left out, or the person's kept from the network. Atomos's
+part is left out by one service set a network (the owner, 2026-12-22
+20:19 and 20:21; archreview-r18 R18-15): `Network::served`, every service
+by default, DHCP by the network's run of addresses, DNS and NTP by the
+project's `networks.without` (`[ntp]`, or `[dns, ntp]`, since a client asks
+for the clock by the name its certificate is for); what is left out is
+neither opened, nor served, nor told to clients, and its UDP port is
+claimed closed there unless a service of the person's answers on it. Where the DNS is left out, lease names (0076) and the
+project's DNS allowances leave with Unbound, the router asks what its
+networks hand it or its `dns` block, and a client is told as its resolver
+each machine of the project on the network whose service speaks DNS there.
+No claimant of `router-advertisements` exists yet: no machine advertises
+routes (the IPv6 rows); the conflicts of findings and acknowledgements
+(M3.169) read the same contradictions. Atomos's part of a router pair holds
+as the pair; a service of the person's on a member holds as that member,
+and a refusal names it as the service on its machine. Still waiting:
+closed-port claims of a left-out service are UDP only (no TCP 53, no
+NTS-KE); the resolver the project declares is read only off `speaks: [dns]`,
+so a service written `udp/53` is never told as one; and where no machine
+of the project resolves on a network whose DNS is left out, its clients
+are told no resolver, and nothing says so.
+
+**Note of 2026-12-29 (block conflictnetworks, the coordinator's rulings
+of 16:55 on its review; not the owner's confirmation):** (1) The owner's
+answer of 20:19 lets DHCP, DNS and NTP each be left out on its own.
+`without: [dns]` alone stays refused for now: the time service's
+certificate is for a name, which atomos's resolver answers on the network,
+and no field of a network names another resolver its machines ask. Its
+refusal says so in one sentence and gives the two ways out -- leave both
+out, or keep `dns`. Once a network can name the resolver its machines
+ask (roadmap M3.361), `[dns]` alone stands where it is named. (2) What
+follows from a part left out is said by one set, `Network::served`, and not
+by the module closure (M3.60, moduleclosure) as the brief asks: the
+closure holds needs per machine (`same_machine`), and a network's
+services differ per network of one machine, so it cannot carry them.
+Roadmap M3.362 moves the set into the closure once the closure holds needs
+per network instance.
 
 **Open: proposed additions to the locked core (conflictalgebra,
 2026-12-26), the coordinator's to decide under the delegation of point 9;**

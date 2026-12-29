@@ -392,6 +392,7 @@ it is one of a closed set, `block` where it holds others.
 | `networks.connections.concurrent` | standard | count | 8192, a sixteenth of the connection table |
 | `networks.connections.new` | standard | rate | 256/s, four seconds' worth at once |
 | `networks.dhcp` | opening | text | none, and nothing handed out |
+| `networks.without` | narrowing | list of `dns`, `ntp` | none left out: its provider serves DNS and NTP on it |
 | `networks.wifi` | feature | block | none: no machine joins it over the air |
 | `networks.wifi.ssid` | fact | text | Refused: the radio network's name; atomos cannot know it |
 | `networks.wifi.passphrase` | fact | secret | Refused: the radio network's key, in the vault; atomos cannot know it |

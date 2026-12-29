@@ -13,8 +13,11 @@
 //!
 //! IPv4 only. IPv6 is not partially supported; it is off.
 
+use std::collections::BTreeSet;
+
 use atomos_ip_address::{Prefix, Scope};
 use atomos_network_plan::{Authentication, Renewal};
+use atomos_objects::NetworkControl;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -93,6 +96,11 @@ pub struct Network {
 
     /// The range handed out on this network. Only for a network we serve.
     pub dhcp: Option<Dhcp>,
+
+    /// What atomos does not serve on this network of all it would, as the
+    /// project says of the network: DNS, NTP or both (roadmap M3.172). Only
+    /// for a network we serve; read through [`Network::served`].
+    pub without: Vec<Spanned<Served>>,
 
     /// A wireless network to join. Only for a network somebody else runs.
     pub wifi: Option<Wifi>,
@@ -482,7 +490,133 @@ impl Shaped for Isolation {
     };
 }
 
+/// A service atomos serves on a network a machine of the project provides,
+/// chosen one by one (the owner, 2026-12-22 20:19, with the general rule of
+/// 20:21; archreview-r18 R18-15; roadmap M3.172): every one of them by
+/// default, each left out on its own -- DHCP by leaving out the network's
+/// run, `dhcp`, which says what is handed out, and DNS and NTP by naming
+/// them in its `without`. What follows from one left out is the readers'
+/// of [`Network::served`]; a part left out is the person's own business.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Served {
+    /// Addresses handed out (RFC 2131), by atomos's DHCP server.
+    Dhcp,
+    /// The network's names answered and its clients' questions resolved,
+    /// by atomos's resolver.
+    Dns,
+    /// The time its clients set their clocks by, by atomos's time service.
+    Ntp,
+}
+
+impl Served {
+    /// Every service, once, in the order a set of them is said.
+    pub const EVERY: [Self; 3] = [Self::Dhcp, Self::Dns, Self::Ntp];
+
+    /// The word the configuration writes it with.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Dhcp => "dhcp",
+            Self::Dns => "dns",
+            Self::Ntp => "ntp",
+        }
+    }
+
+    /// What it needs served beside it on its network, and why: what one
+    /// needs comes with it, or neither stays (the owner, 2026-12-22 20:21).
+    /// The time service is asked for by the name its certificate is for
+    /// (NTS, Q-263), which atomos's resolver answers there.
+    #[must_use]
+    pub const fn need(self) -> Option<(Self, &'static str)> {
+        match self {
+            Self::Ntp => Some((
+                Self::Dns,
+                "its clients ask for the clock by the name its certificate is for, which the \
+                 resolver answers",
+            )),
+            Self::Dhcp | Self::Dns => None,
+        }
+    }
+
+    /// The control of the network it takes (decision 0276 point 1).
+    #[must_use]
+    pub const fn control(self) -> NetworkControl {
+        match self {
+            Self::Dhcp => NetworkControl::Dhcpv4,
+            Self::Dns => NetworkControl::Dns,
+            Self::Ntp => NetworkControl::Ntp,
+        }
+    }
+}
+
+impl Shaped for Served {
+    const SHAPE: Shape = {
+        let (Some(Self::Dhcp | Self::Dns | Self::Ntp) | None) = None::<Self>;
+        // `dhcp`, left out by leaving out the network's run, is turned away
+        // at its line.
+        Shape::Value(Value::Word(&[
+            Word {
+                word: "dns",
+                help: "The network's names answered and its clients' questions resolved, by \
+                    atomos's resolver; left out only beside ntp, whose clients ask for the \
+                    clock by name.",
+            },
+            Word {
+                word: "ntp",
+                help: "The time its clients set their clocks by, by atomos's time service.",
+            },
+        ]))
+    };
+}
+
+/// A network's own subdomain (decision 0076), as the project's network and
+/// a machine's both say it: the one it writes, else its name where it hands
+/// addresses out (`pooled`) -- none where its DNS is left out (`dns_left_out`,
+/// roadmap M3.172), since its names leave with the resolver that answers
+/// them.
+#[must_use]
+pub fn subdomain_of<'a>(
+    name: &'a Spanned<String>,
+    written: Option<&'a Spanned<String>>,
+    pooled: bool,
+    dns_left_out: bool,
+) -> Option<&'a Spanned<String>> {
+    if dns_left_out {
+        return None;
+    }
+    written.or_else(|| pooled.then_some(name))
+}
+
 impl Network {
+    /// What atomos serves on it (roadmap M3.172), the one answer every
+    /// reader asks -- the resolver, the time service, the DHCP server and
+    /// what it hands out, the firewall's openings and the claims: nothing
+    /// on a network this machine does not provide; on one it provides, DHCP
+    /// where its run is written, and DNS and NTP unless its `without` names
+    /// them.
+    #[must_use]
+    pub fn served(&self) -> BTreeSet<Served> {
+        if self.role.value != Role::Provider {
+            return BTreeSet::new();
+        }
+        Served::EVERY
+            .into_iter()
+            .filter(|service| match service {
+                Served::Dhcp => self.dhcp.is_some(),
+                Served::Dns | Served::Ntp => {
+                    !self.without.iter().any(|without| without.value == *service)
+                }
+            })
+            .collect()
+    }
+
+    /// Whether atomos serves `service` on it ([`Network::served`]).
+    #[must_use]
+    pub fn serves(&self, service: Served) -> bool {
+        self.served().contains(&service)
+    }
+
     /// The machine's own address on it, without its prefix length, where
     /// the file writes it: none where the network's DHCP or a dialled
     /// session hands it out. The one reading of it, for the bill, the
@@ -527,11 +661,18 @@ impl Network {
     /// it declares, or, where it hands addresses out and declares none, its
     /// name (decision 0076). A client names itself, so its name is never
     /// directly under the instance's domain, where it could be a public one.
+    /// None where atomos's resolver does not serve it ([`Served::Dns`]):
+    /// its names leave with the resolver that answers them.
     #[must_use]
     pub fn own_subdomain(&self) -> Option<&Spanned<String>> {
-        self.subdomain
-            .as_ref()
-            .or_else(|| self.dhcp.as_ref().map(|_| &self.name))
+        subdomain_of(
+            &self.name,
+            self.subdomain.as_ref(),
+            self.dhcp.is_some(),
+            self.without
+                .iter()
+                .any(|without| without.value == Served::Dns),
+        )
     }
 
     /// The domain the names on it live under (decision 0076): its own
@@ -570,20 +711,29 @@ impl Network {
     }
 
     /// What it tells this machine of a resolver to ask (Q-053): none where
-    /// the machine provides it, as it asks its own; one with the address
-    /// where a DHCP server or a session hands that; its provider's address,
-    /// where the project's machine that runs it tells it, beside a fixed
-    /// address; and none beside a fixed address on a network nobody here
-    /// runs. A `WireGuard` network of the machine's own is one it provides:
-    /// a tunnel's end is its provider (Q-132).
+    /// the machine provides it and serves its DNS, as it asks its own; one
+    /// with the address where a DHCP server or a session hands that; its
+    /// provider's address, where the project's machine that runs it tells
+    /// it, beside a fixed address, and serves its DNS; and none beside a
+    /// fixed address on a network whose DNS nobody here serves (roadmap
+    /// M3.172) -- nobody here runs it, or its provider leaves its DNS out,
+    /// this machine among them. A `WireGuard` network of the machine's own
+    /// is one it provides: a tunnel's end is its provider (Q-132).
     #[must_use]
     pub fn told(&self) -> Told<'_> {
         if self.role.value == Role::Provider {
-            return Told::Provided;
+            return if self.serves(Served::Dns) {
+                Told::Provided
+            } else {
+                Told::Nothing
+            };
         }
         match (self.address.value, &self.named_by) {
             (Addressing::Dhcp | Addressing::Pppoe, _) => Told::Handed,
-            (Addressing::Fixed(_), Some(runs)) => Told::ByItsProvider(&runs.resolver),
+            (Addressing::Fixed(_), Some(runs)) => runs
+                .resolver
+                .as_deref()
+                .map_or(Told::Nothing, Told::ByItsProvider),
             (Addressing::Fixed(_), None) => Told::Nothing,
         }
     }
@@ -1557,9 +1707,43 @@ pub fn parse_range(value: &str) -> Option<(u32, u32)> {
 mod tests {
     use std::net::Ipv4Addr;
 
+    use atomos_objects::NetworkControl;
     use proptest::prelude::*;
 
-    use super::{Addressing, Fixed};
+    use super::{Addressing, Fixed, Served};
+
+    /// Verifies: REQ-RESOURCE-65. Technique: exhaustive over the three
+    /// services. Oracle: specification (decision 0276 point 1's controls;
+    /// the configuration's words; the owner's 20:21, what one needs comes
+    /// with it -- NTS's name, Q-263) -- each written by its word, the
+    /// catalogue's protocol of the same name, taking its control, and the
+    /// time service alone needing another, the resolver.
+    #[test]
+    fn each_service_is_its_word_its_protocol_and_its_control() {
+        let said: Vec<(&str, NetworkControl, Option<Served>)> = Served::EVERY
+            .into_iter()
+            .map(|service| {
+                assert!(
+                    crate::protocols::named(service.word()).is_some(),
+                    "{}",
+                    service.word()
+                );
+                (
+                    service.word(),
+                    service.control(),
+                    service.need().map(|(need, _)| need),
+                )
+            })
+            .collect();
+        assert_eq!(
+            said,
+            [
+                ("dhcp", NetworkControl::Dhcpv4, None),
+                ("dns", NetworkControl::Dns, None),
+                ("ntp", NetworkControl::Ntp, Some(Served::Dns)),
+            ]
+        );
+    }
 
     /// Requirement: a fixed address's network, its ends and what it holds
     /// are the one vocabulary's (decision 0364), every check of the

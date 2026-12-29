@@ -71,7 +71,9 @@ pub use name::{
 };
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use number::decimal;
-pub use object::{Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, Object};
+pub use object::{
+    Aggregate, Aspect, Bus, Core, DbusName, DropInTarget, Lock, NetworkControl, Object,
+};
 pub use path::{NormalPath, TreePath, Unspelled};
 pub use socket::{
     AbstractName, Endpoint, InetSocket, NetworkNamespace, Port, Sharing, SocketKey, SocketPath,
