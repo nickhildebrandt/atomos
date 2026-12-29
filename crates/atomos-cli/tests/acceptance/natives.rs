@@ -7,7 +7,10 @@
 //! the TPM is no service's, while atomos's own unit opens it; a
 //! service writes nothing but its runtime directory and what it keeps; and
 //! what it keeps, a dataset of its own on the pool, outlives an update the
-//! atomos way (decisions 0094, 0098).
+//! atomos way (decisions 0094, 0098). And a program its project brings
+//! itself, a tunnel, holds what it is granted and nothing more, reads the
+//! key it is handed from the vault, and makes its node key where the image
+//! keeps it (the owner's F2, D-26, D-30; roadmap M3.193).
 
 use std::path::Path;
 
@@ -22,7 +25,7 @@ use super::slots::{
     writes_said,
 };
 use super::slotted::{KEEPING, KEPT};
-use crate::common::fixtures::POOLED_SERVING;
+use crate::common::fixtures::{POOLED_SERVING, POOLED_TUNNELLED, TUNNEL_SECRET};
 
 /// The probes of [`crate::common::fixtures::NATIVE_SERVICES`], which run
 /// once and end: each fails as the machine starts, its device file not yet
@@ -262,8 +265,10 @@ pub(crate) fn opens_its_devices_alone_and_writes_its_own_places_alone(at: &Path)
 /// written into the other slot and started, mounts the same dataset, and
 /// finds what the version before made there. Technique: state transition
 /// (the version before, the update, the version after). Oracle: the
-/// project's own test in the version after, `test -f` of the file the
-/// service made in the version before ([`KEPT`]), and the claims
+/// project's own tests in the version after, `test -f` of the files the
+/// service made in the version before ([`KEPT`]) -- in its state directory,
+/// and at the path below `/etc` the image links there (D-26) -- and the
+/// claims
 /// of the dataset's root, its owner, and the service's running, as the machine's
 /// daemon reports them after each start.
 ///
@@ -313,7 +318,14 @@ pub(crate) fn keeps_what_it_wrote_through_an_update(at: &Path) {
     let booted = of_the_start(&said, &started, from);
     held_with_the_updater(
         &booted,
-        &[kept.as_slice(), &["tests:kept-through-the-update"]].concat(),
+        &[
+            kept.as_slice(),
+            &[
+                "tests:kept-through-the-update",
+                "tests:made-through-the-update",
+            ],
+        ]
+        .concat(),
     );
     assert_eq!(writes_said(&said), 1);
     let (published, publication) = publishing.ended(Timeout::Scenario);
@@ -442,5 +454,65 @@ pub(crate) fn keeps_an_update_on_trial_whose_pool_lost_a_dataset(at: &Path) {
         publication.contains(&format!("flipped runs {}, marked good", update.after)),
         "{publication}"
     );
+    drop(machine);
+}
+
+/// What root reads of the tunnel once the machine is up: the capabilities
+/// its process holds, as the kernel says them; what its program said on the
+/// journal; and its node key, where the image's link leads and what is
+/// there.
+const TUNNELLED: &str = "pid=$(systemctl show -p MainPID --value tunnel.service)
+grep '^Cap' /proc/$pid/status
+journalctl -q -u tunnel.service -o cat | grep '^tunnel: '
+echo \"node $(readlink /etc/tunnel/node.key) $(stat -c '%F' /var/lib/tunnel/etc/tunnel/node.key)\"";
+
+/// The owner's F2 with D-26 and D-30, on a running kernel: the pooled
+/// machine running a tunnel its project brings itself
+/// ([`crate::common::fixtures::POOLED_TUNNELLED`]) -- a program the test
+/// built, placed under `/opt` by `files`, granted `CAP_NET_ADMIN` and the
+/// tunnel's device, its key a credential from the vault, its node key made
+/// at its first start below `/etc` and kept. Every claim it makes about
+/// itself holds -- the grants', the credential's, the kept path's and the
+/// executable paths' among them. Technique: scenario, the program's own
+/// first steps. Oracle: the kernel's own sets of the process's
+/// capabilities (`/proc/<pid>/status`, proc(5)), `CAP_NET_ADMIN`'s bit 12
+/// alone in each, the inheritable set among them as capabilities(7) keeps
+/// an ambient capability; the program's word of what it read, compared by length
+/// with the secret the test stored, and of the device it opened; and the
+/// link the image laid, which leads into its state directory, to the file
+/// the program made.
+///
+/// # Panics
+///
+/// Where any of that is not so, naming what was found.
+pub(crate) fn tunnels_alone_with_its_grants(at: &Path) {
+    let (machine, port, root, said) = started_on_its_pool_as(at, None, Some(&POOLED_TUNNELLED));
+    every_claim_it_makes_about_itself(&said, &[], 20);
+    let tunnelled = as_root(port, &root, TUNNELLED);
+    // CAP_NET_ADMIN, the kernel's capability 12, alone, in every set:
+    // held, ambient as a program that is not root holds one -- and so
+    // inheritable too, as the kernel keeps every ambient capability
+    // permitted and inheritable (capabilities(7)) -- and the bound of all
+    // it may ever hold.
+    for set in [
+        "CapInh:\t0000000000001000",
+        "CapPrm:\t0000000000001000",
+        "CapEff:\t0000000000001000",
+        "CapBnd:\t0000000000001000",
+        "CapAmb:\t0000000000001000",
+    ] {
+        assert!(tunnelled.contains(set), "{set}:\n{tunnelled}");
+    }
+    for line in [
+        format!(
+            "tunnel: credential auth-key of {} bytes",
+            TUNNEL_SECRET.1.len()
+        ),
+        "tunnel: opened /dev/net/tun".to_owned(),
+        "tunnel: made /etc/tunnel/node.key".to_owned(),
+        "node /var/lib/tunnel/etc/tunnel/node.key regular file".to_owned(),
+    ] {
+        assert!(tunnelled.contains(&line), "{line}:\n{tunnelled}");
+    }
     drop(machine);
 }

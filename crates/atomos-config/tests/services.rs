@@ -1331,7 +1331,7 @@ fn the_catalogue_s_page_lists_each_protocol_as_atomos_knows_it() {
 #[test]
 fn a_service_s_devices_are_words_of_the_one_vocabulary() {
     use atomos_config::schema::devices::Device;
-    for word in Device::ALL.into_iter().filter(|word| *word != Device::Tun) {
+    for word in Device::ALL {
         let config = accepted_at_home(&one(&format!("{COMMAND}    devices: [{word}]\n")));
         assert_eq!(
             config.services[0]
@@ -1363,13 +1363,6 @@ fn a_service_s_devices_are_words_of_the_one_vocabulary() {
     assert_eq!(refused.field, "services.devices");
     assert_eq!(refused.problem, "the same device twice");
     assert_eq!(refused.found, "\"gpio\"");
-    // A tunnel, which no service could make: refused at its line, saying
-    // what makes one.
-    let refused = refused_at_home(&one(&format!("{COMMAND}    devices: [serial, tun]\n")));
-    assert_eq!(refused.field, "services.devices");
-    assert_eq!(refused.problem, "a tunnel device for a service");
-    assert_eq!((refused.location.line, refused.location.column), (8, 23));
-    assert!(refused.remedy.contains("wireguard"), "{}", refused.remedy);
 }
 
 /// Requirement Q-193 as amended by the owner's answer of 2026-12-29
@@ -1778,4 +1771,600 @@ fn what_a_service_keeps_is_no_other_dataset_s_name_and_nothing_mounts_over_it() 
         POOL.replace("path: /srv", "path: /var/lib/releases-old"),
         at_home(RELEASES)
     ));
+}
+
+// --- what a project's own service is handed, keeps and is granted -------
+// (M3.193, M3.242: the owner's F2 of 2026-12-22 22:23, Q-128, decision
+// 0033, the foreign-software report's D-26 and D-30)
+
+/// The tunnel of the owner's F2: a program the project brings itself, with
+/// `fields` after its command.
+fn tunnel(fields: &str) -> String {
+    // A vault where a field refers to a secret in it, and none otherwise.
+    let vault = if fields.contains("vault:") {
+        "vault:\n  unlock: passphrase\n"
+    } else {
+        ""
+    };
+    at_home(&format!(
+        "{vault}services:\n  - name: tunnel\n    command: [/usr/local/bin/tunnel, --interface, \
+         tun0]\n{fields}"
+    ))
+}
+
+/// The findings `source` raises of `id`, each by its subject.
+fn subjects_raised(source: &str, id: &str) -> Vec<String> {
+    atomos_config::warnings::of_the_configuration(&accepted_at_home(source))
+        .into_iter()
+        .filter(|warning| warning.id() == id)
+        .map(|warning| warning.subject.unwrap_or_default())
+        .collect()
+}
+
+/// Requirement M3.193 (credentials): a credential is a name its program
+/// reads and a vault reference; each name once and one a file can have, the
+/// secret a reference and never a value, and every one among the
+/// configuration's references, which the vault is held to. Technique:
+/// partition over the name (usable, empty, a slash, a space, a leading dot,
+/// a colon, a specifier, 256 bytes, twice) and the secret (a reference, a value); oracle: Q-128,
+/// decision 0033 and systemd.exec(5)'s credential names.
+#[test]
+fn a_service_is_handed_its_credentials_by_name_from_the_vault() {
+    let config = accepted_at_home(&tunnel(
+        "    credentials:\n      - name: auth-key\n        secret: vault:tunnel-auth\n      - \
+         name: peer.pem\n        secret: vault:tunnel-peer\n",
+    ));
+    let service = &config.services[0];
+    assert_eq!(service.credentials[0].value.name.value, "auth-key");
+    assert_eq!(
+        service.credentials[1].value.secret.value.entry(),
+        "tunnel-peer"
+    );
+    let references: Vec<(&str, String)> = config
+        .references()
+        .into_iter()
+        .filter(|reference| reference.field == "services.credentials.secret")
+        .map(|reference| (reference.field, reference.entry.into_owned()))
+        .collect();
+    assert_eq!(
+        references,
+        [
+            ("services.credentials.secret", "tunnel-auth".to_owned()),
+            ("services.credentials.secret", "tunnel-peer".to_owned())
+        ]
+    );
+    let long = "a".repeat(256);
+    for name in [
+        "\"\"",
+        "a/b",
+        "\"a b\"",
+        ".hidden",
+        "a:b",
+        "\"%n\"",
+        long.as_str(),
+    ] {
+        let refused = refused_at_home(&tunnel(&format!(
+            "    credentials:\n      - name: {name}\n        secret: vault:tunnel-auth\n"
+        )));
+        assert_eq!(refused.field, "services.credentials.name", "{name}");
+        assert_eq!(refused.problem, "not a credential's name", "{name}");
+        assert_eq!(refused.location.line, 11, "{name}");
+    }
+    // 255 bytes, the most a file's name has, is one.
+    accepted_at_home(&tunnel(&format!(
+        "    credentials:\n      - name: {}\n        secret: vault:tunnel-auth\n",
+        "a".repeat(255)
+    )));
+    let refused = refused_at_home(&tunnel(
+        "    credentials:\n      - name: auth-key\n        secret: vault:a\n      - name: \
+         auth-key\n        secret: vault:b\n",
+    ));
+    assert_eq!(refused.problem, "the same credential's name twice");
+    assert_eq!(refused.location.line, 13);
+    // A secret typed where its reference belongs is refused, and never said.
+    let refused = refused_at_home(&tunnel(
+        "    credentials:\n      - name: auth-key\n        secret: hunter2hunter2\n",
+    ));
+    assert_eq!(refused.field, "services.credentials.secret");
+    assert!(!refused.found.contains("hunter2"), "{}", refused.found);
+}
+
+/// Requirement M3.193 (state, D-26): a path the program makes at its first
+/// start is a file or a directory in the directory of the service's name
+/// in a tree the image lays, kept at the same path below the state
+/// directory, the directory it lies in made there. Technique: partition
+/// over the kind (file, directory, both, neither) and the place (each
+/// tree's own directory and that directory itself, a tree itself, a tree's
+/// lookalike, a lookalike of its name, a directory root's programs read,
+/// the rest of `/usr`, /var, /run, a space, a specifier, inside another,
+/// twice); oracle: D-26, decision 0094 and systemd.unit(5)'s specifiers.
+#[test]
+fn what_its_program_makes_at_its_first_start_is_kept_in_its_state_directory() {
+    use atomos_config::schema::services::KeptAt;
+    const OUTSIDE: &str = "a path outside the service's own directories";
+    const UNSAYABLE: &str = "a path with a character a unit's list of directories cannot say";
+    let config = accepted_at_home(&tunnel(
+        "    state:\n      - file: /etc/tunnel/node.key\n      - directory: /opt/tunnel/peers\n      \
+         - file: /usr/lib/tunnel/seed\n",
+    ));
+    let kept: Vec<KeptAt<'_>> = config.services[0].kept().collect();
+    assert_eq!(
+        kept,
+        [
+            KeptAt::File("/etc/tunnel/node.key"),
+            KeptAt::Directory("/opt/tunnel/peers"),
+            KeptAt::File("/usr/lib/tunnel/seed")
+        ]
+    );
+    assert_eq!(
+        kept[0].kept_in("tunnel"),
+        "/var/lib/tunnel/etc/tunnel/node.key"
+    );
+    assert_eq!(kept[0].directory("tunnel"), "tunnel/etc/tunnel");
+    assert_eq!(kept[1].directory("tunnel"), "tunnel/opt/tunnel/peers");
+    // Its own directory itself.
+    accepted_at_home(&tunnel("    state:\n      - directory: /etc/tunnel\n"));
+    for (written, problem) in [
+        ("{file: /etc/a, directory: /etc/b}", "not one kind of path"),
+        ("{}", "not one kind of path"),
+        ("{file: /etc}", OUTSIDE),
+        ("{file: /etcetera/a}", OUTSIDE),
+        ("{file: /etc/tunnels/a}", OUTSIDE),
+        ("{file: /etc/udev/rules.d/99-tunnel.rules}", OUTSIDE),
+        ("{file: /usr/share/tunnel/seed}", OUTSIDE),
+        ("{file: /usr/tunnel/seed}", OUTSIDE),
+        ("{file: /var/lib/tunnel/key}", OUTSIDE),
+        ("{directory: /run/tunnel}", OUTSIDE),
+        ("{file: \"/etc/tunnel/a b\"}", UNSAYABLE),
+        ("{file: /etc/tunnel/%n}", UNSAYABLE),
+        ("{file: etc/a}", "not a usable absolute path"),
+    ] {
+        let refused = refused_at_home(&tunnel(&format!("    state:\n      - {written}\n")));
+        assert_eq!(refused.problem, problem, "{written}");
+        assert_eq!(refused.location.line, 9, "{written}");
+    }
+    for second in [
+        "{file: /etc/tunnel}",
+        "{file: /etc/tunnel/a/b}",
+        "{directory: /etc/tunnel/a}",
+    ] {
+        let refused = refused_at_home(&tunnel(&format!(
+            "    state:\n      - directory: /etc/tunnel/a\n      - {second}\n"
+        )));
+        assert_eq!(refused.problem, "a path kept twice", "{second}");
+        assert_eq!(refused.location.line, 10, "{second}");
+    }
+    // Beside one another, neither inside the other.
+    accepted_at_home(&tunnel(
+        "    state:\n      - directory: /etc/tunnel/a\n      - file: /etc/tunnel/ab\n",
+    ));
+}
+
+/// Requirement M3.242 (D-30): a service's program lies where the image lays
+/// code, and its unit runs code from there alone. Technique: boundary on
+/// the trees (`/usr/`, `/opt/`, `/usr` itself, a lookalike) and partition
+/// over the places a program fetched lies; oracle: D-30.
+#[test]
+fn a_service_s_program_is_one_the_image_lays() {
+    for program in [
+        "/usr/bin/socat",
+        "/opt/tunnel/bin/tunnel",
+        "/usr/local/bin/tunnel",
+    ] {
+        accepted_at_home(&one(&format!("    command: [{program}]\n")));
+    }
+    for program in [
+        "/var/lib/releases/bin/server",
+        "/srv/tunnel",
+        "/home/admin/server",
+        "/tmp/server",
+        "/run/server",
+        "/bin/sh",
+        "/usrlocal/server",
+        "/optional/server",
+    ] {
+        let refused = refused_at_home(&one(&format!("    command: [{program}]\n")));
+        assert_eq!(refused.field, "services.command", "{program}");
+        assert_eq!(
+            refused.problem, "a program outside the trees the image lays code in",
+            "{program}"
+        );
+        assert_eq!(refused.found, format!("{program:?}"));
+        assert!(refused.remedy.contains("D-30"), "{}", refused.remedy);
+        assert!(refused.remedy.contains("native code"), "{}", refused.remedy);
+    }
+}
+
+/// Requirement M3.242 (the owner's F2, "always points out", before Q-193's
+/// devices granted without a finding: the coordinator's ruling of
+/// 2026-12-29 11:15): each capability, family and device word is a held
+/// finding of its own, by the service and the grant, and root the critical
+/// one; a service granted nothing raises none. Technique: partition over
+/// the grants (none, each capability, each family, each device word,
+/// root); oracle: F2 and the baseline.
+#[test]
+fn each_grant_beyond_the_baseline_is_a_held_finding_of_its_own() {
+    use atomos_config::schema::devices::Device;
+    use atomos_config::schema::services::{GrantedCapability, GrantedFamily};
+    // None.
+    let plain = tunnel("");
+    assert_eq!(
+        subjects_raised(&plain, "service-granted"),
+        Vec::<String>::new()
+    );
+    assert_eq!(
+        subjects_raised(&plain, "service-as-root"),
+        Vec::<String>::new()
+    );
+    // Each capability, each family.
+    for capability in GrantedCapability::ALL {
+        let word = capability.word();
+        assert_eq!(
+            subjects_raised(
+                &tunnel(&format!("    capabilities: [{word}]\n")),
+                "service-granted"
+            ),
+            [format!("tunnel {word}")]
+        );
+    }
+    for family in GrantedFamily::ALL {
+        let word = family.word();
+        assert_eq!(
+            subjects_raised(
+                &tunnel(&format!("    families: [{word}]\n")),
+                "service-granted"
+            ),
+            [format!("tunnel {word}")]
+        );
+    }
+    // Each device word.
+    for device in Device::ALL {
+        let word = device.word();
+        assert_eq!(
+            subjects_raised(
+                &tunnel(&format!("    devices: [{word}]\n")),
+                "service-granted"
+            ),
+            [format!("tunnel device {word}")]
+        );
+    }
+    // Several, and root.
+    let all = tunnel(
+        "    capabilities: [CAP_NET_ADMIN]\n    families: [AF_NETLINK]\n    devices: [tun, \
+         serial]\n    root: true\n",
+    );
+    assert_eq!(
+        subjects_raised(&all, "service-granted"),
+        [
+            "tunnel CAP_NET_ADMIN",
+            "tunnel AF_NETLINK",
+            "tunnel device tun",
+            "tunnel device serial"
+        ]
+    );
+    assert_eq!(subjects_raised(&all, "service-as-root"), ["tunnel"]);
+    let config = accepted_at_home(&all);
+    let root = atomos_config::warnings::of_the_configuration(&config)
+        .into_iter()
+        .find(|warning| warning.id() == "service-as-root")
+        .expect("raised");
+    assert_eq!(
+        root.entry.impact,
+        Some(atomos_catalogue::Severity::Critical)
+    );
+    assert!(root.text.contains("full root"), "{}", root.text);
+    assert_eq!(
+        root.at.as_ref().map(|(field, _)| field.as_str()),
+        Some("services.root")
+    );
+}
+
+/// Requirement M3.242 (the owner's F2, "full root only as an acknowledged
+/// finding with its reason"): each grant and root hold the build until
+/// acknowledged, each acknowledgement answers its own grant to its own
+/// program alone, and one without a reason is refused. Technique: state
+/// transition (raised, acknowledged, the grant or the program changed) and
+/// a breaker, root acknowledged with an empty reason; oracle: F2 and
+/// S-ACK-2.
+#[test]
+fn each_grant_is_held_until_acknowledged_with_its_reason() {
+    let all = tunnel(
+        "    capabilities: [CAP_NET_ADMIN]\n    families: [AF_NETLINK]\n    devices: [tun, \
+         serial]\n    root: true\n",
+    );
+    let config = accepted_at_home(&all);
+    // Each holds the build until it is acknowledged, and the
+    // acknowledgement of each, by its digest, answers it alone.
+    assert!(common::projects::held_by(&config, "service-as-root").is_some());
+    let acknowledged = format!(
+        "{all}acknowledge:\n{}{}{}{}{}",
+        common::acknowledging(
+            &config,
+            "service-granted",
+            Some("tunnel CAP_NET_ADMIN"),
+            "it sets its tunnel's routes"
+        ),
+        common::acknowledging(
+            &config,
+            "service-granted",
+            Some("tunnel AF_NETLINK"),
+            "it hears its addresses come"
+        ),
+        common::acknowledging(
+            &config,
+            "service-granted",
+            Some("tunnel device tun"),
+            "its tunnel's device it is"
+        ),
+        common::acknowledging(
+            &config,
+            "service-granted",
+            Some("tunnel device serial"),
+            "its modem answers on a serial line"
+        ),
+        common::acknowledging(
+            &config,
+            "service-as-root",
+            Some("tunnel"),
+            "it starts as nobody else"
+        ),
+    );
+    let answered = accepted_at_home(&acknowledged);
+    assert!(common::projects::held_by(&answered, "service-granted").is_none());
+    assert!(common::projects::held_by(&answered, "service-as-root").is_none());
+    // A grant changed, or the same grants to another program, is a finding
+    // the acknowledgement does not answer.
+    let changed = acknowledged.replace(
+        "capabilities: [CAP_NET_ADMIN]",
+        "capabilities: [CAP_NET_RAW]",
+    );
+    assert!(common::projects::held_by(&accepted_at_home(&changed), "service-granted").is_some());
+    let another = acknowledged.replace("/usr/local/bin/tunnel", "/usr/local/bin/other");
+    let another = accepted_at_home(&another);
+    assert!(common::projects::held_by(&another, "service-granted").is_some());
+    assert!(common::projects::held_by(&another, "service-as-root").is_some());
+    // Root acknowledged without its reason is no acknowledgement: refused.
+    let unreasoned = format!(
+        "{all}acknowledge:\n{}",
+        common::acknowledging(&config, "service-as-root", Some("tunnel"), "unsaid")
+            .replace("unsaid", "\"\"")
+    );
+    let refused = contradicted_at_home(&unreasoned);
+    assert_eq!(refused.primary.field, "acknowledge.because", "{refused:?}");
+    assert!(
+        refused.problem.contains("without a reason"),
+        "{}",
+        refused.problem
+    );
+}
+
+/// Requirement M3.242 (the owner's F2, "atomos points out every one"): a
+/// capability that comes close to root's power -- administering the kernel,
+/// raw I/O, reading or owning every file, loading programs into the kernel
+/// -- weighs high whatever the machine, a device low but `kvm` and `tun`,
+/// which open the kernel's own hypervisor and network stack, high, and
+/// every other grant as the risk analysis weighs the entry's own impact
+/// there. Technique: partition over the capabilities (those six, the rest)
+/// against a family's weight, and over the device words; oracle:
+/// capabilities(7), the coordinator's ruling of 2026-12-29 11:15 and the
+/// risk analysis (Q-617).
+#[test]
+fn a_grant_close_to_root_s_power_or_the_kernel_s_weighs_high() {
+    use atomos_config::schema::services::GrantedCapability;
+    let weighed = |source: &str| {
+        atomos_config::warnings::of_the_configuration(&accepted_at_home(source))
+            .into_iter()
+            .find(|warning| warning.id() == "service-granted")
+            .and_then(|warning| warning.severity)
+    };
+    let judged = weighed(&tunnel("    families: [AF_ALG]\n"));
+    assert_ne!(judged, Some(atomos_catalogue::Severity::High));
+    for capability in GrantedCapability::ALL {
+        let word = capability.word();
+        let near_root = [
+            "CAP_SYS_ADMIN",
+            "CAP_SYS_RAWIO",
+            "CAP_DAC_OVERRIDE",
+            "CAP_DAC_READ_SEARCH",
+            "CAP_CHOWN",
+            "CAP_BPF",
+        ]
+        .contains(&word);
+        let expected = if near_root {
+            Some(atomos_catalogue::Severity::High)
+        } else {
+            judged
+        };
+        assert_eq!(
+            weighed(&tunnel(&format!("    capabilities: [{word}]\n"))),
+            expected,
+            "{word}"
+        );
+    }
+    // A device low, but the two that open a subsystem of the kernel itself.
+    for device in atomos_config::schema::devices::Device::ALL {
+        let word = device.word();
+        let expected = if ["kvm", "tun"].contains(&word) {
+            atomos_catalogue::Severity::High
+        } else {
+            atomos_catalogue::Severity::Low
+        };
+        assert_eq!(
+            weighed(&tunnel(&format!("    devices: [{word}]\n"))),
+            Some(expected),
+            "{word}"
+        );
+    }
+}
+
+/// Requirement M3.242: the grants are closed lists by the kernel's names,
+/// each once, and root is written only as `true`. Technique: partition --
+/// a name outside the list (the port's capability, which `speaks` derives,
+/// the pair that changes users, a lower-case one, a family the network
+/// gives), twice, `root: false`; oracle: the program manifest's closed lists.
+#[test]
+fn the_grants_are_closed_lists_and_root_is_written_true() {
+    for unknown in [
+        "CAP_NET_BIND_SERVICE",
+        "CAP_SETUID",
+        "cap_net_admin",
+        "CAP_ALL",
+    ] {
+        let said = on(
+            NETWORKS,
+            &tunnel(&format!("    capabilities: [{unknown}]\n")),
+        )
+        .expect_err("refused")
+        .to_string();
+        assert!(said.contains("CAP_NET_ADMIN"), "{unknown}: {said}");
+    }
+    for unknown in ["AF_INET", "AF_UNIX", "AF_INET6", "netlink"] {
+        let said = on(NETWORKS, &tunnel(&format!("    families: [{unknown}]\n")))
+            .expect_err("refused")
+            .to_string();
+        assert!(said.contains("AF_NETLINK"), "{unknown}: {said}");
+    }
+    let refused = refused_at_home(&tunnel(
+        "    capabilities: [CAP_NET_ADMIN, CAP_NET_ADMIN]\n",
+    ));
+    assert_eq!(refused.problem, "the same capability twice");
+    let refused = refused_at_home(&tunnel("    families: [AF_PACKET, AF_PACKET]\n"));
+    assert_eq!(refused.problem, "the same family twice");
+    let refused = refused_at_home(&tunnel("    root: false\n"));
+    assert_eq!(refused.field, "services.root");
+    assert_eq!(refused.problem, "root written as false");
+    assert_eq!(refused.location.line, 8);
+}
+
+/// Requirement M3.193 (credentials): what a service is handed is claimed
+/// where its program reads it -- its own credentials directory, not empty,
+/// broken by the unit stopped -- with the keyring's table that gives it and
+/// the order that starts the unit after the keyring. Technique: partition
+/// over the three places a credential's delivery is held; oracle:
+/// systemd.exec(5) (`$CREDENTIALS_DIRECTORY`) and the keyring's table
+/// (decision 0033).
+#[test]
+fn its_credentials_are_claimed_where_its_program_reads_them() {
+    let claims = claims_at_home(&tunnel(
+        "    credentials:\n      - name: auth-key\n        secret: vault:tunnel-auth\n",
+    ));
+    let delivered = claim(&claims, "services:credential/tunnel/auth-key");
+    assert_eq!(delivered.level, Level::Three);
+    assert_eq!(
+        delivered.check,
+        Check::CommandSucceeds {
+            argv: vec![
+                "test".to_owned(),
+                "-s".to_owned(),
+                "/run/credentials/tunnel.service/auth-key".to_owned()
+            ]
+        }
+    );
+    assert_eq!(
+        delivered.breaker,
+        Breaker::Stopped(Stopped::units(["tunnel.service".to_owned()]))
+    );
+    let Check::CommandSucceeds { argv } =
+        &claim(&claims, "services:after_the_keyring/tunnel").check
+    else {
+        panic!("a command")
+    };
+    assert!(
+        argv[2].ends_with("grep -qxF 'atomos-keyring.service'"),
+        "{argv:?}"
+    );
+    assert_eq!(
+        claim(&claims, "services:given/tunnel/auth-key").check,
+        Check::FileContains {
+            path: "/etc/atomos/credentials.d/services".to_owned(),
+            needle: "give\ttunnel.service\tauth-key\ttunnel-auth\n".to_owned()
+        }
+    );
+}
+
+/// Requirement M3.193, M3.242: the claims a project's service's grants,
+/// credentials and state derive, each held where it should be and broken
+/// as it says. Technique: partition over each field written and not;
+/// oracle: the unit the module writes (systemd.exec(5)) and the keyring's
+/// table (decision 0033).
+#[test]
+fn its_grants_credentials_and_state_are_claimed_on_the_running_machine() {
+    let claims = claims_at_home(&tunnel(
+        "    speaks: [https]\n    reachable_from: [home]\n    credentials:\n      - name: \
+         auth-key\n        secret: vault:tunnel-auth\n    state:\n      - file: \
+         /etc/tunnel/node.key\n      - directory: /etc/tunnel/peers\n    capabilities: \
+         [CAP_NET_ADMIN]\n    families: [AF_NETLINK]\n    root: true\n",
+    ));
+    assert_eq!(
+        claim(&claims, "services:kept/tunnel/etc/tunnel/node.key").check,
+        Check::SymlinkTargetEndsWith {
+            path: "/etc/tunnel/node.key".to_owned(),
+            suffix: "/var/lib/tunnel/etc/tunnel/node.key".to_owned()
+        }
+    );
+    for directory in ["tunnel/etc/tunnel", "tunnel/etc/tunnel/peers"] {
+        let made = claim(&claims, &format!("services:kept_in/{directory}"));
+        let Check::CommandSucceeds { argv } = &made.check else {
+            panic!("{:?}", made.check)
+        };
+        assert!(
+            argv[2].ends_with(&format!("grep -qxF '{directory}'")),
+            "{argv:?}"
+        );
+    }
+    // Its capabilities exactly: the one granted and the port's, sorted.
+    let Check::CommandSucceeds { argv } = &claim(&claims, "services:capabilities/tunnel").check
+    else {
+        panic!("a command")
+    };
+    assert!(
+        argv[2].ends_with("= 'cap_net_admin cap_net_bind_service\n.'"),
+        "{argv:?}"
+    );
+    let Check::CommandSucceeds { argv } =
+        &claim(&claims, "services:family/tunnel/AF_NETLINK").check
+    else {
+        panic!("a command")
+    };
+    assert!(argv[2].ends_with("grep -qxF 'AF_NETLINK'"), "{argv:?}");
+    assert_eq!(
+        claim(&claims, "services:root/tunnel").check,
+        Check::CommandOutputContains {
+            argv: vec![
+                "systemctl".to_owned(),
+                "show".to_owned(),
+                "--property=User".to_owned(),
+                "tunnel.service".to_owned()
+            ],
+            needle: "User=root\n".to_owned()
+        }
+    );
+    let Check::CommandSucceeds { argv } = &claim(&claims, "services:executes/tunnel").check else {
+        panic!("a command")
+    };
+    assert!(argv[2].contains("= / && systemctl show"), "{argv:?}");
+    assert!(argv[2].ends_with("grep -qxF /usr"), "{argv:?}");
+    // A service granted nothing, handed nothing and keeping nothing outside
+    // its state directory is claimed none of them, but its code's place.
+    let plain = claims_at_home(&tunnel(""));
+    let ids: Vec<&str> = plain
+        .iter()
+        .map(|claim| claim.id.as_str())
+        .filter(|id| id.starts_with("services:"))
+        .collect();
+    assert!(ids.contains(&"services:executes/tunnel"), "{ids:?}");
+    for prefix in [
+        "services:credential/",
+        "services:given/",
+        "services:after_the_keyring/",
+        "services:kept",
+        "services:capabilities/",
+        "services:family/",
+        "services:root/",
+    ] {
+        assert!(
+            !ids.iter().any(|id| id.starts_with(prefix)),
+            "{prefix} in {ids:?}"
+        );
+    }
 }
