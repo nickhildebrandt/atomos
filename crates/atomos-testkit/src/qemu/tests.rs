@@ -619,6 +619,43 @@ fn a_monitor_plugged_into_a_machine_s_head_is_told_its_gpu_over_its_bus() {
 }
 
 #[test]
+fn a_qemu_that_cannot_be_started_is_said_with_why_and_what_it_said_last() {
+    // Requirement: a machine whose QEMU cannot be started fails its test
+    // saying why, and what QEMU said last ([`Machine::start`]'s panics).
+    // Technique: error guessing -- the file the machine's serial line is
+    // logged to in a directory not there, which atomos-qemu makes before
+    // it runs QEMU. Oracle: the failure names that file, and that QEMU
+    // said nothing.
+    let workspace = crate::shallow::directory("unstarted").expect("a directory of the test's own");
+    let firmware = Firmware {
+        variables: workspace.path().join("firmware.fd"),
+        verdict: Verdict::Enabled,
+    };
+    std::fs::write(&firmware.variables, b"").expect("its variables");
+    let log = workspace.path().join("gone").join("serial.log");
+    let described = atomos_qemu::machine::Machine {
+        tpm: None,
+        serial: Serial::Logged { log: log.clone() },
+        ..described(workspace.path())
+    };
+    let started = std::panic::catch_unwind(|| {
+        drop(Machine::start(&firmware, workspace.path(), &described));
+    });
+    let why = started.expect_err("a machine whose line cannot be logged starts");
+    let why = why.downcast_ref::<String>().expect("a panic's message");
+    assert!(
+        why.starts_with("QEMU starts, the effect stage checking that it is installed: "),
+        "{why}"
+    );
+    assert!(why.contains(&log.display().to_string()), "{why}");
+    let errors = workspace.path().join("qemu.log");
+    assert!(
+        why.ends_with(&format!("QEMU said nothing in {}", errors.display())),
+        "{why}"
+    );
+}
+
+#[test]
 fn a_monitors_bus_that_cannot_be_served_starts_no_tpm() {
     // Requirement: a machine that fails before it is made leaves
     // nothing running: its monitors' bus is served before its TPM
