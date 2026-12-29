@@ -24,6 +24,17 @@ impl Day {
         Self(EPOCH).plus(days)
     }
 
+    /// The day, in UTC, of the moment `seconds` after 1970-01-01 00:00 UTC
+    /// -- before it, where negative: a commit's time as Git says it, or the
+    /// clock's.
+    #[must_use]
+    pub fn from_unix_seconds(seconds: i64) -> Self {
+        jiff::Timestamp::from_second(seconds).map_or(
+            Self(if seconds < 0 { Date::MIN } else { Date::MAX }),
+            |moment| Self(jiff::tz::Offset::UTC.to_datetime(moment).date()),
+        )
+    }
+
     /// The day `days` after this one, held at the calendar's first or last
     /// day beyond them.
     #[must_use]
@@ -45,6 +56,19 @@ impl Day {
             .ok()
             .and_then(|span| self.0.checked_add(span).ok())
             .map_or(Self(Date::MAX), Self)
+    }
+
+    /// The day `months` calendar months after this one: the same day of
+    /// the month, or that month's last where it has fewer days (2026-11-30
+    /// and three months, 2027-02-28), held at the calendar's first or last
+    /// day beyond them.
+    #[must_use]
+    pub fn plus_months(self, months: i64) -> Self {
+        Span::new()
+            .try_months(months)
+            .ok()
+            .and_then(|span| self.0.checked_add(span).ok())
+            .map_or(Self(if months < 0 { Date::MIN } else { Date::MAX }), Self)
     }
 
     /// The day written `YYYY-MM-DD`, a day the calendar has, in the years
@@ -90,6 +114,14 @@ impl From<Date> for Day {
     /// moment falls on in UTC, which the driver asks jiff for.
     fn from(date: Date) -> Self {
         Self(date)
+    }
+}
+
+impl From<Day> for Date {
+    /// The date of jiff's calendar `day` is, for a reader that counts by
+    /// jiff's dates.
+    fn from(day: Day) -> Self {
+        day.0
     }
 }
 
@@ -181,6 +213,65 @@ mod tests {
             Day::from(jiff::civil::date(9999, 12, 31)),
             Day::from_unix_days(2_932_896)
         );
+    }
+
+    /// Boundary: months added to a day the later month has, to the last
+    /// days of months longer than the month they reach -- into a leap
+    /// February and a common one -- across a year, and at the ends of the
+    /// range, where the sum saturates; the oracle is the Gregorian
+    /// calendar's months (ISO 8601), the coordinator's example of
+    /// 2026-12-29 among them: a row written on 27 December may end on 27
+    /// March.
+    /// Verifies: C-LISTS-1
+    #[test]
+    fn months_are_added_by_the_calendar_s_months() {
+        let day = |text: &str| Day::written(text).expect("a day");
+        for (from, months, to) in [
+            ("2026-12-27", 3, "2027-03-27"),
+            ("2026-12-22", 3, "2027-03-22"),
+            ("2026-12-01", 3, "2027-03-01"),
+            ("2026-11-30", 3, "2027-02-28"),
+            ("2027-11-30", 3, "2028-02-29"),
+            ("2026-12-31", 3, "2027-03-31"),
+            ("2027-01-31", 1, "2027-02-28"),
+            ("2027-03-31", -1, "2027-02-28"),
+        ] {
+            assert_eq!(
+                day(from).plus_months(months),
+                day(to),
+                "{from} and {months}"
+            );
+        }
+        assert_eq!(
+            Day::from_unix_days(i64::MAX).plus_months(1),
+            Day::from_unix_days(i64::MAX)
+        );
+        assert_eq!(
+            Day::from_unix_days(0).plus_months(i64::MIN),
+            Day::from_unix_days(i64::MIN)
+        );
+    }
+
+    /// Boundary: a moment's day at the first and the last second of a day,
+    /// before the epoch too; the oracle is UTC's day of 86,400 seconds.
+    /// Verifies: C-LISTS-1
+    #[test]
+    fn a_moment_falls_on_its_day_in_utc() {
+        for (seconds, day) in [
+            (0, "1970-01-01"),
+            (86_399, "1970-01-01"),
+            (86_400, "1970-01-02"),
+            (-1, "1969-12-31"),
+            (-86_400, "1969-12-31"),
+            (-86_401, "1969-12-30"),
+            (1_798_761_599, "2026-12-31"),
+        ] {
+            assert_eq!(
+                Day::from_unix_seconds(seconds).to_string(),
+                day,
+                "{seconds}"
+            );
+        }
     }
 
     /// Boundary: the days between two days across a leap day, both ways,

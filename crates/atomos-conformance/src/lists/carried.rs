@@ -450,6 +450,7 @@ mod tests {
                 grants: &before,
                 earlier: &[&before],
                 today: today(),
+                written: None,
             };
             put_back(&change).len()
         };
