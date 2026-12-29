@@ -230,7 +230,9 @@ itself; the replay stage's one job builds the fuzz targets and replays
 their corpora (below); and beside the contract stage's script,
 `contract/cryptography` holds atomos-cryptography to be the one crate that
 chooses cryptography (CONTRIBUTING §4) on what `cargo metadata` resolved
-for both workspaces, and in the release tier alone `contract/toolchain`
+for both workspaces, and in the release tier alone `contract/expiry`
+holds every debt of the lists of `ci/` to its last day ("The calendar
+where work lands", below) and `contract/toolchain`
 holds the index's `rust-toolchain.toml` to the stable releases the
 toolchain snapshot names (§2), since CI-5c (M0.86) -- once the intake's
 rule makes the oldest release after the pin due, a week after the day it
@@ -1859,9 +1861,14 @@ and why:
   says the base it compared with in full as it starts, and `cargo xtask
   base [<root>]` says it beforehand -- each commit after it
   that changes a place they read, and the index, and judge each step
-  against the tree before it on the day of the run: a breach a commit adds,
+  against the tree before it: a breach a commit adds,
   a debt's day it moves later, a figure it raises fail but by the owner's
-  grant read in the base, though a later commit takes it back; a tree
+  grant read in the base, though a later commit takes it back; a debt's
+  day a commit writes is held to that commit's author's day in UTC and
+  the 92 days after it, which a rebase keeps -- the index's from the run's, and no commit's
+  day later than the run's -- so that a commit's verdict is the same on
+  every day it is judged, but for one whose author's day is ahead of the
+  run's (C-LISTS-1; decision 0412 point 6); a tree
   before a step that holds no list gives no verdict and fails, but for the
   list's named introduction, and so does one without the quarantine's
   ledger. A row of the register of technology choices a step adds or
@@ -1935,6 +1942,27 @@ and why:
   a lock that no longer fits its manifests is a finding, not rewritten
   under the run; `cargo machete` runs without `--with-metadata`, which
   could not be locked.
+- **The calendar where work lands.** Whether a debt of a list of `ci/`
+  is past its last day is judged where work lands and where a release is
+  made, never in a block's stages, whose verdict must not change because
+  a day came -- the toolchain's rule made general (decision 0412 point 6;
+  the coordinator's answer (a) to its PF6, 2026-12-27 20:45, which keeps
+  the owner's rule that a row past its day fails, D-20261224-0210 item 3,
+  there). `cargo xtask fold check` judges each pick's result against the
+  stack, by the coordinator's ruling of 2026-12-29 10:50: it refuses a
+  pick that brings a debt past its day the stack does not hold, whoever
+  wrote it, and -- where the stack holds some -- a pick that ends none of
+  them, so that a block that mends a part of them lands; a pick whose
+  change is the exact inverse of a landed commit, judged on the trees and
+  never on the message, lands whatever the calendar, as a revert goes
+  first (decision 0424 point 7); a row of `ci/quarantine.tsv` counts as every list's until
+  01-redcourse builds decision 0424 point 5. The release tier's job
+  `contract/expiry` (`atomos_ci::expiry`) fails on every debt past its
+  day. Both judge by one function, `atomos_conformance::lists::expired`.
+  The lint stage notes each debt in its last fourteen days and each past
+  them, so that a lane sees before it hands over what the landing will
+  refuse; and on the days many debts end at once no tree turns red: the
+  landings that end none of them wait until they are ended (REQ-CI-6170).
 - **What is on its way out is left out by name, for days, and said.**
   `ci/obsolete.tsv` (CONTRIBUTING §9; the owner, D-20261224-0210) names
   each test or test program a recorded decision has taken away, with the
@@ -1957,7 +1985,9 @@ and why:
   (`ATOMOS_CI_LEFT_OUT`; the flakes stage's rounds hand them to every
   program they start);
   the run's summary and `events.jsonl` (`"event":"left out"`) say each by
-  its number, its name and its row, for each of those jobs. The coverage
+  its number, its name and its row, for each of those jobs. A row past its
+  day is admitted all the same: the day is judged where work lands, as
+  every debt's (below, "The calendar where work lands"). The coverage
   stage runs each row's left-out tests in a pass of their own
   (`ATOMOS_CI_LEFT_OUT_ROWS`), whose verdict it tolerates, joins what the
   pass reached to the measurement and names those lines by their row: no
@@ -2659,8 +2689,10 @@ from every directory above the one it runs in.
 The program is temporary code: `ci/temporary-code.tsv` names its folder
 with its last day, 2027-01-16, fourteen days after the move, by when no
 branch begun before it is left to carry, and row M3.251, whose work removes
-it. The lists' rule C-LISTS-1 fails every gate from the day after, or once
-M3.251 is built while the row stands, as it does every list's debt. The lint stage's rule
+it. From the day after, every landing and every release is refused while
+the row stands, as for every list's debt ("The calendar where work
+lands"), and the lists' rule C-LISTS-1 fails every gate once M3.251 is
+built while the row stands. The lint stage's rule
 C-TEMPORARY-1 refuses a row whose path the tree no longer holds: its
 row goes with the code.
 

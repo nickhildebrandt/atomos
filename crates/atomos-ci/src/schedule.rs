@@ -945,7 +945,7 @@ fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(),
             job: job.name,
             place: job.place.said(),
         }),
-        Work::Looks => looks(Path::new("."), crate::rules::today(), output),
+        Work::Looks => looks(Path::new("."), crate::clock::today(), output),
         Work::Watch => watched(Path::new("."), places.home.as_deref(), output),
         Work::Judged => budgets_judged(
             crate::budgets::record::daily(Path::new("."), std::time::SystemTime::now()),
@@ -2201,6 +2201,7 @@ mod tests {
         // What is not the schedule's own, by the file a path ends in or the
         // directory it lies in.
         let shared = [
+            "crates/atomos-ci/src/clock",
             "crates/atomos-ci/src/process",
             "crates/atomos-ci/src/task",
             "crates/atomos-ci/src/model",

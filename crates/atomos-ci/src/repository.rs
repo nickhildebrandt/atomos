@@ -785,6 +785,158 @@ pub enum Malformed {
     /// A line of `log --format=%H %ct` that is not a commit and its time.
     #[error("a line that is not a commit and its time in seconds since the epoch: {0:?}")]
     Stamp(String),
+    /// An answer of `log --no-walk` that does not name each commit asked
+    /// for once, in the order asked.
+    #[error("an answer that does not name each of the commits asked for once, in order: {0}")]
+    Unanswered(String),
+    /// An entry of `diff-tree -z --raw` that is not two modes, two
+    /// objects, a status and a path.
+    #[error(
+        "an entry of the raw difference that is not modes, objects, a status and a path: {0:?}"
+    )]
+    Raw(String),
+}
+
+/// One file a commit changes, as `git diff-tree --raw` says it: its path,
+/// and its mode and object before and after -- zeros where it is not.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
+pub struct Changed {
+    /// The file's path.
+    pub path: String,
+    /// Its mode and object before the change.
+    pub before: (String, String),
+    /// Its mode and object after it.
+    pub after: (String, String),
+}
+
+impl Changed {
+    /// The change that undoes it: the file put back as it was.
+    #[must_use]
+    pub fn undone(&self) -> Self {
+        Self {
+            path: self.path.clone(),
+            before: self.after.clone(),
+            after: self.before.clone(),
+        }
+    }
+}
+
+/// Every file the commit `to` changes against the commit `from`, each
+/// once -- a rename as one file taken out and one put in -- read as the
+/// commits are written, never as a replacement makes them.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn changed_between(root: &Path, from: &str, to: &str) -> Result<Vec<Changed>, Error> {
+    let arguments = [
+        "--no-replace-objects",
+        "diff-tree",
+        "-z",
+        "-r",
+        "--no-renames",
+        "--raw",
+        "--no-abbrev",
+        from,
+        to,
+    ];
+    let said = asked(root, &arguments, None)?;
+    form(raw(&said), &arguments)
+}
+
+/// Every commit of the history up to `stack` that changes one of `paths`,
+/// the newest first, each with every file it changes -- a merge with
+/// none -- read as the commits are written.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn changes_of(
+    root: &Path,
+    stack: &str,
+    paths: &[&str],
+) -> Result<Vec<(String, Vec<Changed>)>, Error> {
+    let literal: Vec<String> = paths
+        .iter()
+        .map(|path| format!(":(literal){path}"))
+        .collect();
+    let mut arguments = vec![
+        "--no-replace-objects",
+        "log",
+        "-z",
+        "--no-renames",
+        "--raw",
+        "--no-abbrev",
+        "--full-diff",
+        "--format=%x01%H",
+        stack,
+        "--",
+    ];
+    arguments.extend(literal.iter().map(String::as_str));
+    let said = asked(root, &arguments, None)?;
+    form(logged(&said), &arguments)
+}
+
+/// `read`, an answer to `arguments` read, as this module's error says it.
+///
+/// # Errors
+///
+/// The answer was out of its form.
+fn form<T>(read: Result<T, Malformed>, arguments: &[&str]) -> Result<T, Error> {
+    read.map_err(|source| Error::Malformed {
+        asked: format!("git {}", arguments.join(" ")),
+        source,
+    })
+}
+
+/// `said`, `diff-tree -z --raw --no-abbrev`'s answer, read: each file it
+/// names, an entry and a path, each ended by a NUL.
+///
+/// # Errors
+///
+/// An entry out of its form, or one without its path.
+pub fn raw(said: &[u8]) -> Result<Vec<Changed>, Malformed> {
+    let text = String::from_utf8_lossy(said);
+    let mut fields = text.split('\0').filter(|field| !field.trim().is_empty());
+    let mut changed = Vec::new();
+    while let Some(entry) = fields.next() {
+        let entry = entry.trim_start_matches('\n');
+        let parts: Vec<&str> = entry
+            .strip_prefix(':')
+            .unwrap_or_default()
+            .split(' ')
+            .collect();
+        let ([mode_before, mode_after, before, after, _], Some(path)) =
+            (parts.as_slice(), fields.next())
+        else {
+            return Err(Malformed::Raw(entry.to_owned()));
+        };
+        changed.push(Changed {
+            path: path.to_owned(),
+            before: ((*mode_before).to_owned(), (*before).to_owned()),
+            after: ((*mode_after).to_owned(), (*after).to_owned()),
+        });
+    }
+    Ok(changed)
+}
+
+/// `said`, `log -z --raw --no-abbrev --format=%x01%H`'s answer, read: each
+/// commit, the byte 1 before it, and the files it changes.
+///
+/// # Errors
+///
+/// An entry out of its form.
+pub fn logged(said: &[u8]) -> Result<Vec<(String, Vec<Changed>)>, Malformed> {
+    said.split(|byte| *byte == 1)
+        .filter(|commit| !commit.is_empty())
+        .map(|commit| {
+            let (name, rest) = commit
+                .iter()
+                .position(|byte| *byte == 0)
+                .map_or((commit, &[][..]), |at| (&commit[..at], &commit[at + 1..]));
+            Ok((String::from_utf8_lossy(name).trim().to_owned(), raw(rest)?))
+        })
+        .collect()
 }
 
 /// The lines of each file under `crates/` that the working tree at `root`
@@ -1283,6 +1435,54 @@ pub fn commits(root: &Path, after: Option<&str>, places: &[&str]) -> Result<Vec<
 pub fn changes(root: &Path, path: &str) -> Result<Vec<(String, u64)>, Error> {
     let arguments = ["log", "--format=%H %ct", "HEAD", "--", path];
     stamps(&asked(root, &arguments, None)?, &arguments)
+}
+
+/// When each of `commits`, each a commit's full object name and named
+/// once, was written, in their order: its author's time, in seconds since
+/// the epoch, which a rebase or a pick keeps -- the day a commit's rows
+/// were written (decision 0412 point 6).
+///
+/// # Errors
+///
+/// Git could not be asked, refused -- a name that is no commit -- or
+/// answered out of its form.
+pub fn authored(root: &Path, commits: &[&str]) -> Result<Vec<u64>, Error> {
+    if commits.is_empty() {
+        return Ok(Vec::new());
+    }
+    // The commits as written, never as a replacement makes them, each once
+    // in the order asked.
+    let mut arguments = vec![
+        "--no-replace-objects",
+        "log",
+        "--no-walk=unsorted",
+        "--format=%H %at",
+    ];
+    arguments.extend(commits);
+    arguments.push("--");
+    times_of(commits, &asked(root, &arguments, None)?, &arguments)
+}
+
+/// `said`, Git's answer to `arguments` in the form of `log --format=%H
+/// %at` for `commits`, read: the time of each, in their order.
+///
+/// # Errors
+///
+/// A line out of its form, or an answer that does not name each of
+/// `commits` once, in their order.
+fn times_of(commits: &[&str], said: &[u8], arguments: &[&str]) -> Result<Vec<u64>, Error> {
+    let stamps = stamps(said, arguments)?;
+    if !stamps
+        .iter()
+        .map(|(commit, _)| commit.as_str())
+        .eq(commits.iter().copied())
+    {
+        return Err(Error::Malformed {
+            asked: format!("git {}", arguments.join(" ")),
+            source: Malformed::Unanswered(commits.join(" ")),
+        });
+    }
+    Ok(stamps.into_iter().map(|(_, time)| time).collect())
 }
 
 /// `said`, Git's answer to `arguments` in the form of `log --format=%H
@@ -1985,6 +2185,110 @@ mod tests {
         );
         assert!(changed.iter().all(|(commit, _)| commit.len() == 40));
         assert!(changes(&root.join("nowhere"), "bound").is_err());
+    }
+
+    /// Verifies: REQ-CI-6170. Technique: equivalence partitions over Git's
+    /// raw differences -- a file changed, added, taken out, a path with a
+    /// space, a commit with files and one with none, and entries out of
+    /// their form. Oracle: Git's documented `--raw -z` form (git-diff-tree
+    /// (1), "Raw output format"): modes, objects and a status, then the
+    /// path, each ended by a NUL.
+    #[test]
+    fn a_raw_difference_is_read_file_by_file() {
+        let zero = "0".repeat(40);
+        let (a, b) = ("a".repeat(40), "b".repeat(40));
+        let said = format!(
+            ":100644 100644 {a} {b} M\0x.rs\0:000000 100755 {zero} {b} A\0we ird\0\
+             :100644 000000 {a} {zero} D\0gone\0"
+        );
+        let read = super::raw(said.as_bytes()).expect("read");
+        let file = |path: &str, before: (&str, &str), after: (&str, &str)| super::Changed {
+            path: path.to_owned(),
+            before: (before.0.to_owned(), before.1.to_owned()),
+            after: (after.0.to_owned(), after.1.to_owned()),
+        };
+        assert_eq!(
+            read,
+            [
+                file("x.rs", ("100644", &a), ("100644", &b)),
+                file("we ird", ("000000", &zero), ("100755", &b)),
+                file("gone", ("100644", &a), ("000000", &zero)),
+            ]
+        );
+        assert_eq!(
+            read[0].undone(),
+            file("x.rs", ("100644", &b), ("100644", &a))
+        );
+        assert_eq!(super::raw(b"").expect("read"), []);
+        for wrong in [
+            "M\0x.rs\0".to_owned(),
+            format!(":100644 100644 {a} M\0x.rs\0"),
+            format!(":100644 100644 {a} {b} M\0"),
+        ] {
+            assert!(
+                matches!(super::raw(wrong.as_bytes()), Err(Malformed::Raw(_))),
+                "{wrong}"
+            );
+        }
+        let logged = format!("\u{1}{a}\0\n:100644 100644 {a} {b} M\0x.rs\0\u{1}{b}\0\u{1}{zero}\0");
+        assert_eq!(
+            super::logged(logged.as_bytes()).expect("read"),
+            [
+                (
+                    a.clone(),
+                    vec![file("x.rs", ("100644", &a), ("100644", &b))]
+                ),
+                (b.clone(), Vec::new()),
+                (zero.clone(), Vec::new()),
+            ]
+        );
+        assert!(super::logged(format!("\u{1}{a}\0:1 2\0x\0").as_bytes()).is_err());
+        let error = super::form(super::raw(b"M\0x\0"), &["diff-tree"]).expect_err("refused");
+        assert!(
+            atomos_error::said(&error).contains("git diff-tree"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+
+    /// Verifies: REQ-CI-6170. Technique: equivalence partitions over Git's
+    /// answer against the commits asked for -- each named once in order,
+    /// one left out, one in another order, one not asked for, a line out
+    /// of its form. Oracle: specification -- every commit of a change is
+    /// written on a day of its own (decision 0412 point 6), so an answer
+    /// that does not name each, in order, is no answer.
+    #[test]
+    fn each_commit_asked_for_is_answered_with_its_time_in_order() {
+        let asked = ["log", "--no-walk=unsorted"];
+        assert_eq!(
+            super::times_of(&["abc", "def"], b"abc 17\ndef 18\n", &asked).expect("read"),
+            [17, 18]
+        );
+        for wrong in [
+            b"abc 17\n".as_slice(),
+            b"def 18\nabc 17\n",
+            b"abc 17\ndef 18\nghi 19\n",
+        ] {
+            let error = super::times_of(&["abc", "def"], wrong, &asked).expect_err("refused");
+            assert!(
+                matches!(
+                    &error,
+                    super::Error::Malformed {
+                        source: Malformed::Unanswered(commits),
+                        ..
+                    } if commits == "abc def"
+                ),
+                "{}",
+                atomos_error::said(&error)
+            );
+        }
+        assert!(matches!(
+            super::times_of(&["abc"], b"abc soon\n", &asked),
+            Err(super::Error::Malformed {
+                source: Malformed::Stamp(_),
+                ..
+            })
+        ));
     }
 
     // Requirement: a tree's links are read from every entry of it, as the
