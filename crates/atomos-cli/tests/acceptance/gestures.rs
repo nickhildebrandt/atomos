@@ -42,7 +42,7 @@ use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::Machine;
 use atomos_testkit::screen::point;
 
-use super::desktop::{SCREEN, as_ada, every_app_stopped, settled};
+use super::desktop::{CENTRE, SCREEN, as_ada, every_app_stopped, settled};
 use super::desktop_apps::activations;
 use super::kiosk::on_the_screen;
 use super::kiosk_session::OneProgram;
@@ -63,11 +63,6 @@ const KIOSK_PROGRAM: &str = "atomos-kiosk-program.service";
 /// makeshift audit would refuse (`gtk-4-examples` carries a Python example):
 /// zenity's window of a text, resizable as a kiosk's full screen wants it.
 const GTK_WINDOW: &str = "/usr/bin/zenity, --text-info, --filename=/etc/os-release";
-
-/// Where the pointer rests while the gestures are played: the screen's
-/// centre, where the Calculator's window opens, and which a kiosk's
-/// program fills.
-const CENTRE: (u32, u32) = (640, 400);
 
 /// Where the harness's program is put on the machine: a memory file system,
 /// emptied at every boot, as `cargo xtask hardware` puts it on the laptop.
@@ -429,10 +424,10 @@ const UNZOOMED: [u8; 3] = [0x20, 0x60, 0xa0];
 const ZOOMED: [u8; 3] = [0xa0, 0x50, 0x20];
 
 /// The kiosk's file whose page is `page`, on a graphical display, root
-/// reaching it over SSH.
+/// reaching it over SSH: a page pinched, a page whose pointer is locked.
 pub(crate) fn a_kiosk_of_the_page(page: &str) -> String {
     format!(
-        "description: A kiosk of a page that is pinched\n\
+        "description: A kiosk of a page\n\
          keyboard: us\n\
          locale: en_US.UTF-8\n\
          packages:\n  - chromium\n\

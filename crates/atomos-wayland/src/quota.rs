@@ -141,10 +141,10 @@ pub const MIME_TYPES: usize = 64;
 /// `wl_display.invalid_method`, a malformed request.
 pub const MIME_TYPE_BYTES: usize = 255;
 
-/// Seats, keyboards, pointers and their swipe, pinch and hold objects one
-/// client may bind or make, together: each is told of every key, motion
-/// and gesture its client is, so the bound is one of the work a single
-/// event makes. GTK makes one of each.
+/// Seats, keyboards, pointers and their swipe, pinch, hold and relative
+/// pointer objects one client may bind or make, together: each is told of
+/// every key, motion and gesture its client is, so the bound is one of the
+/// work a single event makes. GTK makes one of each.
 pub const SEAT_OBJECTS: usize = 64;
 
 /// Bytes of a keymap the compositor hands its clients, its NUL among them.
@@ -483,10 +483,10 @@ mod tests {
     use atomos_wayland_protocols::{
         alpha_modifier, atomos_clipboard_history, atomos_keys, atomos_motion, commit_timing,
         desktop_shell, ext_data_control, ext_idle_notify, ext_session_lock, fifo, fractional_scale,
-        input_method, linux_dmabuf, pointer_gestures, presentation_time, primary_selection,
-        security_context, single_pixel_buffer, tearing_control, text_input, viewporter,
-        virtual_keyboard, wayland, xdg_activation, xdg_session_management, xdg_shell,
-        xdg_toplevel_tag,
+        input_method, linux_dmabuf, pointer_constraints, pointer_gestures, presentation_time,
+        primary_selection, relative_pointer, security_context, single_pixel_buffer,
+        tearing_control, text_input, viewporter, virtual_keyboard, wayland, xdg_activation,
+        xdg_session_management, xdg_shell, xdg_toplevel_tag,
     };
     use atomos_wayland_server::protocol::{ArgumentType, Interface};
 
@@ -499,7 +499,7 @@ mod tests {
     /// Every interface of every protocol atomos generates, the compositor's
     /// among them: every one their XML declares, which
     /// [`every_interface_of_the_protocols_is_judged`] holds it to.
-    const INTERFACES: [&Interface; 85] = [
+    const INTERFACES: [&Interface; 90] = [
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_V1_INTERFACE,
         &alpha_modifier::interfaces::WP_ALPHA_MODIFIER_SURFACE_V1_INTERFACE,
         &atomos_clipboard_history::interfaces::ATOMOS_CLIPBOARD_HISTORY_V1_INTERFACE,
@@ -530,6 +530,9 @@ mod tests {
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
         &linux_dmabuf::interfaces::ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
+        &pointer_constraints::interfaces::ZWP_POINTER_CONSTRAINTS_V1_INTERFACE,
+        &pointer_constraints::interfaces::ZWP_LOCKED_POINTER_V1_INTERFACE,
+        &pointer_constraints::interfaces::ZWP_CONFINED_POINTER_V1_INTERFACE,
         &pointer_gestures::interfaces::ZWP_POINTER_GESTURES_V1_INTERFACE,
         &pointer_gestures::interfaces::ZWP_POINTER_GESTURE_SWIPE_V1_INTERFACE,
         &pointer_gestures::interfaces::ZWP_POINTER_GESTURE_PINCH_V1_INTERFACE,
@@ -540,6 +543,8 @@ mod tests {
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_DEVICE_V1_INTERFACE,
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_OFFER_V1_INTERFACE,
         &primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE,
+        &relative_pointer::interfaces::ZWP_RELATIVE_POINTER_MANAGER_V1_INTERFACE,
+        &relative_pointer::interfaces::ZWP_RELATIVE_POINTER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_MANAGER_V1_INTERFACE,
         &security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE,
         &single_pixel_buffer::interfaces::WP_SINGLE_PIXEL_BUFFER_MANAGER_V1_INTERFACE,

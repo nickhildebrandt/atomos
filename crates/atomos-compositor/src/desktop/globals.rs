@@ -20,7 +20,9 @@ use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::motion::MotionState;
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
-use atomos_wayland::seat::{PointerGesturesState, SeatState};
+use atomos_wayland::seat::{
+    PointerConstraintsState, PointerGesturesState, RelativePointerState, SeatState,
+};
 use atomos_wayland::serial::SerialCounter;
 use atomos_wayland::session_management::SessionManagementState;
 use atomos_wayland::shm::ShmState;
@@ -49,8 +51,8 @@ impl Desktop {
     }
     /// The globals made after every other one, in this order, each after
     /// those before it, so that every global made before them is announced
-    /// at the place it had; `seat` is the seat whose pointer the gestures
-    /// are of.
+    /// at the place it had; `seat` is the seat whose pointer the gestures,
+    /// the constraints and the relative pointers are of.
     pub(super) fn globals_made_last(display: &DisplayHandle, seat: &SeatState) {
         // The primary selection: public, offered as the clipboard is
         // (`transfer`, D-10). Made after the globals above, so that each of
@@ -81,6 +83,12 @@ impl Desktop {
         // before them, which keep their places.
         let _toplevel_tag = ToplevelTagState::new::<Self>(display).global();
         let _sessions = SessionManagementState::global::<Self>(display);
+        // A pointer locked or confined to a window, and a device's motion
+        // as it came: public, as the pointer is, and held only for the
+        // window with both foci (`atomos_wayland::seat`, M22.373). After
+        // every global before them, which keep their places.
+        let _pointer_constraints = PointerConstraintsState::new::<Self>(display, seat).global();
+        let _relative_pointer = RelativePointerState::new::<Self>(display, seat).global();
     }
     /// The globals of typing beside `seat`, made on `display` in this
     /// order, and the input method's state: keys resolved and composed
