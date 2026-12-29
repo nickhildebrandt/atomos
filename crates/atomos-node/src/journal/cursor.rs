@@ -22,6 +22,8 @@ use std::path::Path;
 
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
+use super::file::FileId;
+
 /// Why a cursor's file is not one.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 #[error("line {line} of the cursor: {why}")]
@@ -36,7 +38,7 @@ pub struct Malformed {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Cursor {
     /// Entries shipped, by file.
-    shipped: BTreeMap<[u8; 16], u64>,
+    shipped: BTreeMap<FileId, u64>,
 }
 
 impl Cursor {
@@ -80,31 +82,36 @@ impl Cursor {
     pub fn written(&self) -> String {
         let mut text = String::new();
         for (id, count) in &self.shipped {
-            let _ = writeln!(text, "{} {count}", hex::encode(id));
+            let _ = writeln!(text, "{} {count}", hex::encode(id.0));
         }
         text
     }
 
     /// How many entries of the file `id` are shipped.
     #[must_use]
-    pub fn shipped(&self, id: &[u8; 16]) -> u64 {
+    pub fn shipped(&self, id: &FileId) -> u64 {
         self.shipped.get(id).copied().unwrap_or(0)
     }
 
     /// `count` entries of the file `id` shipped.
-    pub fn set(&mut self, id: [u8; 16], count: u64) {
+    pub fn set(&mut self, id: FileId, count: u64) {
         self.shipped.insert(id, count);
     }
 
     /// The files it names.
-    pub fn ids(&self) -> impl Iterator<Item = &[u8; 16]> {
+    pub fn ids(&self) -> impl Iterator<Item = &FileId> {
         self.shipped.keys()
     }
 
-    /// The files it names that `present` does not -- those journald
-    /// removed -- forgotten.
-    pub fn forget_all_but(&mut self, present: &dyn Fn(&[u8; 16]) -> bool) {
-        self.shipped.retain(|id, _| present(id));
+    /// Whether it names the file `id`.
+    #[must_use]
+    pub fn names(&self, id: &FileId) -> bool {
+        self.shipped.contains_key(id)
+    }
+
+    /// The file `id` -- one journald removed -- forgotten.
+    pub fn forget(&mut self, id: &FileId) {
+        self.shipped.remove(id);
     }
 
     /// The cursor kept at `path`, its content replaced whole
@@ -125,21 +132,21 @@ impl Cursor {
 }
 
 /// The identity 32 hexadecimal digits say.
-fn identity(text: &str) -> Option<[u8; 16]> {
+fn identity(text: &str) -> Option<FileId> {
     let mut id = [0u8; 16];
     hex::decode_to_slice(text, &mut id).ok()?;
-    Some(id)
+    Some(FileId(id))
 }
 
 #[cfg(test)]
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{Cursor, Malformed};
+    use super::{Cursor, FileId, Malformed};
 
     /// A file's identity, each of its bytes `byte`.
-    fn id(byte: u8) -> [u8; 16] {
-        [byte; 16]
+    fn id(byte: u8) -> FileId {
+        FileId([byte; 16])
     }
 
     #[test]
@@ -249,12 +256,20 @@ mod tests {
         for byte in 1..=4 {
             cursor.set(id(byte), u64::from(byte) * 10);
         }
-        cursor.forget_all_but(&|file| file[0] % 2 == 0);
+        for byte in [1, 3] {
+            cursor.forget(&id(byte));
+        }
         let mut kept = Cursor::default();
         kept.set(id(2), 20);
         kept.set(id(4), 40);
         assert_eq!(cursor, kept);
-        cursor.forget_all_but(&|_| false);
+        assert!(cursor.names(&id(2)) && !cursor.names(&id(1)));
+        // A file it does not name forgotten changes nothing.
+        cursor.forget(&id(1));
+        assert_eq!(cursor, kept);
+        for byte in [2, 4] {
+            cursor.forget(&id(byte));
+        }
         assert_eq!(cursor, Cursor::default());
     }
 
@@ -319,7 +334,7 @@ mod tests {
         ) {
             let mut cursor = Cursor::default();
             for (file, count) in &shipped {
-                cursor.set(*file, *count);
+                cursor.set(FileId(*file), *count);
             }
             let written = cursor.written();
             proptest::prop_assert_eq!(written.lines().count(), shipped.len());

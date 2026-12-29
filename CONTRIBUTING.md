@@ -9363,6 +9363,29 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     the fuzz targets, which are no member of the workspace, to the table's
     three lints alone, and cargo-deny their graph to its crates.
 
+    **A state machine's form.** A state machine decides and does nothing,
+    as §5's table of crates says of DHCP's client: it takes an event and gives its
+    actions, and reading files and sockets stays at its edge. Its phase
+    enum carries every fact valid only in that phase, and nothing beside
+    the enum is meaningful in only some phases: a retry's time and wait
+    are a phase's fields or one `Option` of a type of their own, never a
+    flag with two times beside the enum. A handler consumes the phase by
+    value (`std::mem::take` or `replace`) and returns the next, so that
+    the compiler asks every arm for one; it never clones the phase and
+    writes it back. An outcome with more than one meaning is an enum or a
+    `Result` that keeps its cause, never an `Option` whose `None` has
+    several senses. The model is PPPoE's negotiation,
+    `atomos_pppoe::negotiation::transition(state, event) -> Option<(&'static [Act], State)>`:
+    pure, one arm a cell of RFC 1661's table, `None` its one sense, the
+    table's "-". The form is held by construction -- the variant is the
+    only place its data lives, so a combination the protocol forbids
+    cannot be written -- and by each machine's `state-transition` table
+    (rule 11's depth; REQ-CI-6162), every phase under every event the type
+    admits; review holds a new machine to it. Roadmap M3.348 brought the
+    Wi-Fi station, the replication lease, the node's journal reader, the
+    pooler's engine and the ledger anchor's model to it; the pooler's
+    session phases follow with M3.353.
+
 ### Real peers, recorded
 
 18. **Every protocol implementation that reads another's traffic holds a

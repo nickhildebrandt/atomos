@@ -443,10 +443,10 @@ crates/atomos-replication/src/interval.rs	Duration::from_secs(327)	the worst los
 crates/atomos-replication/src/interval.rs	Duration::from_secs(3_600)	a recovery point asked
 crates/atomos-replication/src/interval.rs	Duration::from_secs(80)	a recovery point asked, too short for its transfer
 crates/atomos-replication/src/interval.rs	Duration::from_secs(90)	the least recovery point expected of a transfer and the floor
-crates/atomos-replication/src/lease.rs	Duration::from_nanos(1)	the span a takeover's wait falls short by, a confirmation's answer comes past its belief by, answers or a takeover's answer come before the watchdog's interval by, or a moment comes before a promise ends by
-crates/atomos-replication/src/lease.rs	Duration::from_secs(3)	the time a drain is given, which the test passes
-crates/atomos-replication/src/lease.rs	Duration::from_secs(3_600)	the time a Lease was seen unchanged
-crates/atomos-replication/src/lease.rs	Duration::from_secs(60)	the time a drain is given
+crates/atomos-replication/src/lease/mod.rs	Duration::from_nanos(1)	the span a takeover's wait falls short by, a confirmation's answer comes past its belief by, answers or a takeover's answer come before the watchdog's interval by, or a moment comes before a promise ends by
+crates/atomos-replication/src/lease/mod.rs	Duration::from_secs(3)	the time a drain is given, which the test passes
+crates/atomos-replication/src/lease/mod.rs	Duration::from_secs(3_600)	the time a Lease was seen unchanged
+crates/atomos-replication/src/lease/mod.rs	Duration::from_secs(60)	the time a drain is given
 crates/atomos-replication/src/retention.rs	Duration::from_hours(14 * 24)	the window a machine keeps its own snapshots for, which the grid is given and reaches back
 crates/atomos-replication/src/timing.rs	Duration::from_micros(1_000_003)	a second hastened by the standard drift, expected
 crates/atomos-replication/src/timing.rs	Duration::from_millis(113_985)	the end of a belief expected of a renewal sent at 100 s
@@ -484,7 +484,7 @@ crates/atomos-replication/src/timing.rs	Duration::from_millis(98_001)	a moment a
 crates/atomos-replication/src/timing.rs	Duration::from_millis(1_999)	a watchdog shorter than twice the stop, refused
 crates/atomos-replication/tests/model.rs	Duration::from_millis(250)	the renewal interval and the stop of the mutant whose successors wait out a shorter Lease
 crates/atomos-replication/tests/model.rs	Duration::from_millis(600)	the watchdog of the mutant whose successors wait out a shorter Lease
-crates/atomos-replication/src/lease.rs	Duration::from_secs(1)	the span after a refused question to the next look, which asks again
+crates/atomos-replication/src/lease/mod.rs	Duration::from_secs(1)	the span after a refused question to the next look, which asks again
 crates/atomos-replication/src/timing.rs	Duration::from_millis(8_984)	a watchdog a millisecond shorter than the standard belief beyond a renewal, accepted
 crates/atomos-replication/src/timing.rs	Duration::from_secs(15)	the standard Lease duration, decision 0127 rule 3
 crates/atomos-replication/src/timing.rs	Duration::from_secs(2)	the standard watchdog, decision 0127 rule 3
@@ -1082,3 +1082,9 @@ crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status'
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(5)	the wait a refusal's Status asks for, said with the refusal where no header asks one
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(5)	the moment a lost network was disconnected, its grace of 15 s ending after the table's early events
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(6)	the moment the table's events but the late tick come at, before every deadline of its phases
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(10)	the moment a search's next scan is due, after the table's early events
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(23)	a search's wait after its next scan, the first scan's delay and one step as a search starts
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(70)	the moment a join is unanswered and a refused passphrase tried again, after the table's early events
+crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(4000)	the moment of the table's late tick, past every deadline and wait of its phases

@@ -22,24 +22,42 @@ use crate::carry::State;
 /// Whom an answer belongs to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Owner {
-    /// The client lent the connection: forwarded.
-    Client,
+    /// The client of this session, lent the connection: forwarded to it.
+    Client(SessionId),
     /// The pooler itself: read and swallowed.
     Pooler(Purpose),
 }
 
-/// What the pooler sent a message of its own for.
+impl Owner {
+    /// The session an answer is for: the client's own, or the pooler's
+    /// made for one; none for the pooler's work for the connection or the
+    /// database.
+    pub(crate) fn session(self) -> Option<SessionId> {
+        match self {
+            Owner::Client(id)
+            | Owner::Pooler(Purpose::Replay(id) | Purpose::Snapshot(id) | Purpose::Prepare(id)) => {
+                Some(id)
+            }
+            Owner::Pooler(Purpose::Catalogue(_) | Purpose::Evict) => None,
+        }
+    }
+}
+
+/// What the pooler sent a message of its own for, and for whom: the
+/// session it works for, or the database's generation it reads. Each of
+/// `Replay`, `Snapshot` and `Catalogue` is a simple query, whose answer
+/// ends at its `ReadyForQuery`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Purpose {
-    /// To make the session's state on the connection it is lent.
-    Replay,
-    /// To read the session's state back.
-    Snapshot,
+    /// To make this session's state on the connection it is lent.
+    Replay(SessionId),
+    /// To read this session's state back.
+    Snapshot(SessionId),
     /// To read the database's catalogue, in this generation of it.
     Catalogue(u64),
-    /// To prepare a statement the session prepared elsewhere, or to clear
-    /// the connection's unnamed statement.
-    Prepare,
+    /// To prepare a statement this session prepared elsewhere, or to clear
+    /// the connection's unnamed statement for it.
+    Prepare(SessionId),
     /// To close statements the connection's cache lets go.
     Evict,
 }
@@ -96,6 +114,33 @@ pub(crate) enum Cycle {
     Open,
     /// It failed, and the server skips everything to the next `Sync`.
     Skipping,
+}
+
+impl Cycle {
+    /// The cycle after a message answered as `expect` says is sent to the
+    /// server (PostgreSQL's protocol, "Extended Query"): a `Sync` ends it,
+    /// whatever it was; any other message of the extended protocol opens
+    /// it, or leaves it skipping; a simple query or a fast-path call leaves
+    /// it as it is; and an answer the pooler gives itself is no message the
+    /// server sees.
+    pub(crate) fn sent(self, expect: &Expect) -> Cycle {
+        match (self, expect) {
+            (_, Expect::Sync) => Cycle::Closed,
+            (Cycle::Skipping, _) | (_, Expect::Query | Expect::Synthetic(_)) => self,
+            (
+                _,
+                Expect::Parse | Expect::Bind | Expect::Describe | Expect::Execute | Expect::Close,
+            ) => Cycle::Open,
+        }
+    }
+
+    /// The cycle after an error in it: the server skips everything to the
+    /// next `Sync`, and so where `synced` -- a `Sync` was sent after the
+    /// message that failed -- that `Sync` ends it as it would have, and
+    /// where none was, it skips what comes until one does.
+    pub(crate) fn failed(self, synced: bool) -> Cycle {
+        if synced { self } else { Cycle::Skipping }
+    }
 }
 
 /// What to undo when a `Parse` or `Close` the server never completed is
@@ -283,6 +328,94 @@ impl Server {
     pub(crate) fn undo(&mut self, undo: &Undo) {
         if let Undo::Statement { key, .. } = undo {
             self.statements.remove(key);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    /// Whom an answer is for (oracle: what each purpose is sent for, as
+    /// [`super::Purpose`] states it).
+    mod owners {
+        use super::super::{Owner, Purpose};
+        use crate::engine::SessionId;
+
+        /// Verifies: REQ-CI-6162. Technique: partition, every owner.
+        /// Oracle: specification.
+        #[test]
+        fn an_answer_names_the_session_it_is_for_where_it_is_for_one() {
+            let id = SessionId(4);
+            let owners = [
+                (Owner::Client(id), Some(id)),
+                (Owner::Pooler(Purpose::Replay(id)), Some(id)),
+                (Owner::Pooler(Purpose::Snapshot(id)), Some(id)),
+                (Owner::Pooler(Purpose::Prepare(id)), Some(id)),
+                (Owner::Pooler(Purpose::Catalogue(2)), None),
+                (Owner::Pooler(Purpose::Evict), None),
+            ];
+            for (owner, session) in owners {
+                assert_eq!(owner.session(), session, "{owner:?}");
+            }
+        }
+    }
+
+    /// A connection's extended-query cycle, every state against every
+    /// message the engine sends and every error (oracle: PostgreSQL's
+    /// protocol, "Extended Query": a `Sync` ends a cycle; every other
+    /// message of the extended protocol belongs to the open one; after an
+    /// error the server skips everything to the next `Sync`; a simple
+    /// query is no part of a cycle; and the pooler's own answer is no
+    /// message the server sees).
+    mod cycles {
+        use super::super::{Cycle, Expect};
+
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-3. Technique:
+        /// state-transition, every state and every message. Oracle:
+        /// specification.
+        #[test]
+        fn a_message_sent_moves_the_cycle_as_the_protocol_says() {
+            use Cycle::{Closed, Open, Skipping};
+            let messages = [
+                Expect::Query,
+                Expect::Parse,
+                Expect::Bind,
+                Expect::Describe,
+                Expect::Execute,
+                Expect::Close,
+                Expect::Sync,
+                Expect::Synthetic(Vec::new()),
+            ];
+            // Each row a state, each column a message in the order above.
+            let table = [
+                (
+                    Closed,
+                    [Closed, Open, Open, Open, Open, Open, Closed, Closed],
+                ),
+                (Open, [Open, Open, Open, Open, Open, Open, Closed, Open]),
+                (
+                    Skipping,
+                    [
+                        Skipping, Skipping, Skipping, Skipping, Skipping, Skipping, Closed,
+                        Skipping,
+                    ],
+                ),
+            ];
+            for (state, row) in table {
+                for (message, next) in messages.iter().zip(row) {
+                    assert_eq!(state.sent(message), next, "{state:?} {message:?}");
+                }
+            }
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-3. Technique:
+        /// state-transition, every state with and without a `Sync` sent
+        /// after the message that failed. Oracle: specification.
+        #[test]
+        fn an_error_skips_to_a_sync_or_waits_for_one() {
+            for state in [Cycle::Closed, Cycle::Open, Cycle::Skipping] {
+                assert_eq!(state.failed(true), state, "{state:?}");
+                assert_eq!(state.failed(false), Cycle::Skipping, "{state:?}");
+            }
         }
     }
 }

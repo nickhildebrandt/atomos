@@ -1491,13 +1491,16 @@ fn arbitrary_change() -> impl Strategy<Value = Event> {
 
 /// What may happen next: a change, twins of `home` appearing -- open (6),
 /// OWE (7) and a pre-shared key alone (8) --, its access points going, a
-/// request for a secret, the supplicant gone and back, and time passing.
+/// request for a secret, the passphrase given anew -- what leaves both the
+/// wait for a passphrase and the wait after a refused one --, the
+/// supplicant gone and back, and time passing.
 #[derive(Debug, Clone)]
 enum Happening {
     Change(Event),
     Appears(u8),
     Goes(u8),
     Request,
+    Given,
     Restart,
     Later(u64),
 }
@@ -1508,6 +1511,7 @@ fn arbitrary_happening() -> impl Strategy<Value = Happening> {
         1 => proptest::sample::select(vec![6_u8, 7, 8]).prop_map(Happening::Appears),
         1 => proptest::sample::select(vec![1_u8, 2]).prop_map(Happening::Goes),
         1 => proptest::strategy::Just(Happening::Request),
+        1 => proptest::strategy::Just(Happening::Given),
         1 => proptest::strategy::Just(Happening::Restart),
         1 => (1_u64..200).prop_map(Happening::Later),
     ]
@@ -1560,6 +1564,13 @@ proptest! {
                     },
                     now,
                 ),
+                Happening::Given => {
+                    // Given anew, it is tried at once -- no wait after a
+                    // refusal -- and a refusal of it is said again.
+                    refused_at = None;
+                    joined_since_refused = true;
+                    station.given(secret("correct horse"), now)
+                }
                 Happening::Restart => {
                     station.heard(&Event::Owner(None), now);
                     sae_in_range = false;

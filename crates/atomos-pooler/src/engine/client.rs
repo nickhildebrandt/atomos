@@ -6,6 +6,7 @@
 //! before it -- and keeps what the server's answers will be matched
 //! against.
 
+use std::ops::ControlFlow::{Break, Continue};
 use std::sync::Arc;
 
 use atomos_pgwire::backend::{self, Status};
@@ -15,8 +16,8 @@ use atomos_pgwire::frontend::{self, Message, Target};
 use atomos_pgwire::lexer::{self, Kind, Token};
 
 use super::server::{Cycle, Expect, Expected, Owner, Purpose, Undo};
-use super::session::{Key, Phase, Prepared};
-use super::{Action, Engine, ServerId, SessionId};
+use super::session::{Key, Phase, Prepared, Session};
+use super::{Action, Engine, ServerId, SessionId, Step, Stop, known};
 
 /// The prefix of a name no statement on a connection has: the pooler's
 /// own are `atomos/<n>`.
@@ -43,24 +44,26 @@ const TOO_MUCH_WAITING: &str = "53400";
 
 impl Engine {
     /// A whole message from a client: handled now where its connection
-    /// takes it, held otherwise and a connection asked for.
-    pub(super) fn client_message(&mut self, id: SessionId, message: Vec<u8>) -> Option<()> {
+    /// takes it, held otherwise and a connection asked for. It stops as
+    /// [`Stop::Ended`] where it ended the session: refused, or a
+    /// `Terminate` with nothing owed before it.
+    pub(super) fn client_message(&mut self, id: SessionId, message: Vec<u8>) -> Step {
         if message.first() == Some(&b'X') {
             // PostgreSQL runs every message it read before a Terminate: the
             // session ends once those it sent are answered.
-            let session = self.sessions.get_mut(&id)?;
+            let session = known(self.sessions.get_mut(&id))?;
             let answering = session
                 .server
                 .and_then(|server| self.servers.get(&server))
                 .is_some_and(|server| !server.flight.is_empty());
             if session.pending.is_empty() && !answering {
                 self.client_closed(id);
-            } else {
-                session.wait(message);
+                return Break(Stop::Ended);
             }
-            return Some(());
+            session.wait(message);
+            return Continue(());
         }
-        let session = self.sessions.get(&id)?;
+        let session = known(self.sessions.get(&id))?;
         let lent = session.server;
         let takes = session.phase == Phase::Ready
             && session.pending.is_empty()
@@ -71,7 +74,7 @@ impl Engine {
             // A message the pooler answers itself, or one that is answered
             // by nothing, may leave the connection at rest.
             Some(server) if takes => {
-                self.handle(id, server, &message);
+                self.handle(id, server, &message)?;
                 self.settle(server)
             }
             _ if !session.pending.is_empty()
@@ -82,10 +85,10 @@ impl Engine {
                     self.limits.pending
                 );
                 self.end(id, TOO_MUCH_WAITING, &message);
-                None
+                Break(Stop::Ended)
             }
             _ => {
-                self.sessions.get_mut(&id)?.wait(message);
+                known(self.sessions.get_mut(&id))?.wait(message);
                 // A session being logged in is lent its connection or
                 // waits in the queue already.
                 self.check_out(id)
@@ -94,12 +97,7 @@ impl Engine {
     }
 
     /// A client's message forwarded on its connection.
-    pub(super) fn handle(
-        &mut self,
-        id: SessionId,
-        server_id: ServerId,
-        bytes: &[u8],
-    ) -> Option<()> {
+    pub(super) fn handle(&mut self, id: SessionId, server_id: ServerId, bytes: &[u8]) -> Step {
         let message = match frontend::read(bytes[0], &bytes[frame::HEADER..]) {
             Ok(message) => message,
             Err(error) => {
@@ -108,10 +106,10 @@ impl Engine {
                     atomos_error::said(&error)
                 );
                 self.end(id, "08P01", &message);
-                return None;
+                return Break(Stop::Ended);
             }
         };
-        let skipping = self.servers.get(&server_id)?.cycle == Cycle::Skipping;
+        let skipping = known(self.servers.get(&server_id))?.cycle == Cycle::Skipping;
         match message {
             // A Terminate is taken before a message is held, and so it is
             // an authentication message that comes here.
@@ -121,21 +119,21 @@ impl Engine {
                     "08P01",
                     "the client sent a message that begins or ends a session, in the middle of one",
                 );
-                return None;
+                return Break(Stop::Ended);
             }
             // The server skips everything to the next Sync after an error,
             // and so nothing of it is kept.
             _ if skipping && message != Message::Sync => {
                 self.actions
                     .push_back(Action::ToServer(server_id, bytes.to_vec()));
-                return Some(());
+                return Continue(());
             }
             _ => {}
         }
-        if let Some(key) = self.relies_on(id, &message)
+        if let Some(key) = relies_on(known(self.sessions.get(&id))?, &message)
             && self.stalls(id, server_id, &key, bytes)?
         {
-            return Some(());
+            return Continue(());
         }
         match message {
             Message::Query { sql } => self.query(id, server_id, sql, bytes),
@@ -158,20 +156,24 @@ impl Engine {
                 name,
             } => self.close_statement(id, server_id, name, bytes),
             Message::Describe { .. } => {
-                self.send(server_id, bytes.to_vec(), client(Expect::Describe))
+                self.send(server_id, bytes.to_vec(), client(id, Expect::Describe))
             }
-            Message::Execute { portal, .. } => self.execute(server_id, portal, bytes),
-            Message::Close { .. } => self.send(server_id, bytes.to_vec(), client(Expect::Close)),
-            Message::Sync => self.send(server_id, bytes.to_vec(), client(Expect::Sync)),
+            Message::Execute { portal, .. } => self.execute(id, server_id, portal, bytes),
+            Message::Close { .. } => {
+                self.send(server_id, bytes.to_vec(), client(id, Expect::Close))
+            }
+            Message::Sync => self.send(server_id, bytes.to_vec(), client(id, Expect::Sync)),
             // A function called by its number may change the client
             // encoding unseen: what the session sends next waits for its
             // answer, whose reported settings are read first.
             Message::FunctionCall { .. } => {
-                self.sessions.get_mut(&id)?.pins.insert(Pin::FunctionCall);
+                known(self.sessions.get_mut(&id))?
+                    .pins
+                    .insert(Pin::FunctionCall);
                 self.hold(server_id, true)?;
                 let expected = Expected {
                     holds: true,
-                    ..client(Expect::Query)
+                    ..client(id, Expect::Query)
                 };
                 self.send(server_id, bytes.to_vec(), expected)
             }
@@ -180,24 +182,19 @@ impl Engine {
             _ => {
                 self.actions
                     .push_back(Action::ToServer(server_id, bytes.to_vec()));
-                Some(())
+                Continue(())
             }
         }
     }
 
     /// A `Describe` of a statement forwarded under the connection's name
     /// for it.
-    fn describe_statement(
-        &mut self,
-        id: SessionId,
-        server_id: ServerId,
-        name: &[u8],
-    ) -> Option<()> {
+    fn describe_statement(&mut self, id: SessionId, server_id: ServerId, name: &[u8]) -> Step {
         let name = self.statement(id, server_id, name, false)?;
         self.send(
             server_id,
             frontend::write_describe(Target::Statement, &name),
-            client(Expect::Describe),
+            client(id, Expect::Describe),
         )
     }
 
@@ -210,15 +207,15 @@ impl Engine {
         server_id: ServerId,
         name: &[u8],
         bytes: &[u8],
-    ) -> Option<()> {
+    ) -> Step {
         if name.is_empty() {
             let expected = Expected {
                 undo: self.unnamed_gone(id, server_id)?,
-                ..client(Expect::Close)
+                ..client(id, Expect::Close)
             };
             return self.send(server_id, bytes.to_vec(), expected);
         }
-        let session = self.sessions.get_mut(&id)?;
+        let session = known(self.sessions.get_mut(&id))?;
         let undo = match session.statements.remove(name) {
             Some(prepared) => Undo::Closed {
                 name: name.to_vec(),
@@ -229,28 +226,22 @@ impl Engine {
             // state read back.
             None if !name.starts_with(RESERVED) => {
                 session.snapshot = true;
-                return self.send(server_id, bytes.to_vec(), client(Expect::Close));
+                return self.send(server_id, bytes.to_vec(), client(id, Expect::Close));
             }
             None => Undo::Nothing,
         };
-        self.synthetic(server_id, backend::write_close_complete(), undo)
+        self.synthetic(id, server_id, backend::write_close_complete(), undo)
     }
 
     /// A simple query forwarded, what it leaves behind taken in.
-    fn query(
-        &mut self,
-        id: SessionId,
-        server_id: ServerId,
-        sql: &[u8],
-        bytes: &[u8],
-    ) -> Option<()> {
+    fn query(&mut self, id: SessionId, server_id: ServerId, sql: &[u8], bytes: &[u8]) -> Step {
         let effects = classifier::effects_of(sql);
         if let Some((code, message)) = refusal(sql, &effects) {
             self.end(id, code, &message);
-            return None;
+            return Break(Stop::Ended);
         }
         let bytes = match self.named_in_sql(id, server_id, sql, bytes)? {
-            Rewrite::Waits => return Some(()),
+            Rewrite::Waits => return Continue(()),
             Rewrite::Unchanged => bytes.to_vec(),
             Rewrite::Query(query) => query,
         };
@@ -261,7 +252,7 @@ impl Engine {
         let expected = Expected {
             holds,
             undo,
-            ..client(Expect::Query)
+            ..client(id, Expect::Query)
         };
         self.send(server_id, bytes, expected)
     }
@@ -282,16 +273,18 @@ impl Engine {
         server_id: ServerId,
         sql: &[u8],
         bytes: &[u8],
-    ) -> Option<Rewrite> {
+    ) -> Step<Rewrite> {
         let Some((what, token)) = names_statement(sql) else {
-            return Some(Rewrite::Unchanged);
+            return Continue(Rewrite::Unchanged);
         };
-        let prepared = lexer::name(sql, &token)
-            .and_then(|name| self.sessions.get(&id)?.statements.get(&name).cloned());
-        let Some(prepared) = prepared else {
-            return Some(Rewrite::Unchanged);
+        let session = known(self.sessions.get(&id))?;
+        let Some((name, prepared)) = lexer::name(sql, &token).and_then(|name| {
+            let prepared = session.statements.get(&name).cloned()?;
+            Some((name, prepared))
+        }) else {
+            return Continue(Rewrite::Unchanged);
         };
-        let server = self.servers.get_mut(&server_id)?;
+        let server = known(self.servers.get_mut(&server_id))?;
         if let Some(last) = server
             .flight
             .iter_mut()
@@ -303,38 +296,37 @@ impl Engine {
             last.holds = true;
             let extended = last.expect.is_extended();
             server.hold += 1;
-            self.sessions.get_mut(&id)?.wait_first(bytes.to_vec());
+            known(self.sessions.get_mut(&id))?.wait_first(bytes.to_vec());
             if extended {
                 self.flush_server(server_id);
             }
-            return Some(Rewrite::Waits);
+            return Continue(Rewrite::Waits);
         }
         if server.status == Status::Failed || server.cycle != Cycle::Closed {
-            return Some(Rewrite::Unchanged);
+            return Continue(Rewrite::Unchanged);
         }
         let target = match what {
             InSql::Deallocate => {
-                let name = lexer::name(sql, &token)?;
-                self.sessions.get_mut(&id)?.statements.remove(&name);
+                known(self.sessions.get_mut(&id))?.statements.remove(&name);
                 self.send(
                     server_id,
                     frontend::write_parse(DEALLOCATED, b"SELECT", &[]),
-                    own(Purpose::Prepare, Expect::Parse),
+                    own(Purpose::Prepare(id), Expect::Parse),
                 )?;
                 DEALLOCATED.to_vec()
             }
             InSql::Execute => {
                 self.absorb(id, &prepared.effects)?;
-                self.ensure(server_id, &prepared.key)?
+                self.ensure(id, server_id, &prepared.key)?
             }
         };
         // The statement made in a cycle of the pooler's own, ended before
         // the query.
-        if !self.servers.get(&server_id)?.flight.is_empty() {
+        if !known(self.servers.get(&server_id))?.flight.is_empty() {
             self.send(
                 server_id,
                 frontend::write_sync(),
-                own(Purpose::Prepare, Expect::Sync),
+                own(Purpose::Prepare(id), Expect::Sync),
             )?;
         }
         let mut rewritten = sql[..token.start].to_vec();
@@ -342,7 +334,7 @@ impl Engine {
         rewritten.extend(target);
         rewritten.push(b'"');
         rewritten.extend_from_slice(&sql[token.end..]);
-        Some(Rewrite::Query(frontend::write_query(&rewritten)))
+        Continue(Rewrite::Query(frontend::write_query(&rewritten)))
     }
 
     /// A `Bind` forwarded under the connection's name for the statement,
@@ -354,12 +346,12 @@ impl Engine {
         portal: &[u8],
         statement: &[u8],
         rest: &[u8],
-    ) -> Option<()> {
+    ) -> Step {
         let name = self.statement(id, server_id, statement, true)?;
-        let holds = self
-            .session_statement(id, statement)
+        let holds = known(self.sessions.get(&id))?
+            .statement(statement)
             .is_some_and(|prepared| self.unsettles(id, &prepared.effects));
-        let server = self.servers.get_mut(&server_id)?;
+        let server = known(self.servers.get_mut(&server_id))?;
         if holds {
             server.holding.insert(portal.to_vec());
         } else {
@@ -368,24 +360,26 @@ impl Engine {
         self.send(
             server_id,
             frontend::write_bind(portal, &name, rest),
-            client(Expect::Bind),
+            client(id, Expect::Bind),
         )
     }
 
     /// An `Execute` forwarded; the client's next messages held until it is
     /// answered where its portal may drop every statement.
-    fn execute(&mut self, server_id: ServerId, portal: &[u8], bytes: &[u8]) -> Option<()> {
-        let holds = self.servers.get(&server_id)?.holding.contains(portal);
+    fn execute(&mut self, id: SessionId, server_id: ServerId, portal: &[u8], bytes: &[u8]) -> Step {
+        let holds = known(self.servers.get(&server_id))?
+            .holding
+            .contains(portal);
         self.hold(server_id, holds)?;
         let expected = Expected {
             holds,
-            ..client(Expect::Execute)
+            ..client(id, Expect::Execute)
         };
         self.send(server_id, bytes.to_vec(), expected)?;
         if holds {
             self.flush_server(server_id);
         }
-        Some(())
+        Continue(())
     }
 
     /// A `Flush` of the pooler's own, after an extended-query message whose
@@ -396,35 +390,6 @@ impl Engine {
     fn flush_server(&mut self, server_id: ServerId) {
         self.actions
             .push_back(Action::ToServer(server_id, frontend::write_flush()));
-    }
-
-    /// The key of the statement on the connection a message's answer turns
-    /// on: the statement a `Parse` names or makes, or the one a `Bind` or
-    /// a `Describe` names. The unnamed statement is forwarded as it is and
-    /// turns on nothing the pooler caches.
-    fn relies_on(&self, id: SessionId, message: &Message<'_>) -> Option<Key> {
-        let (name, made) = match message {
-            Message::Parse {
-                statement,
-                sql,
-                types,
-            } => (*statement, Some((sql.to_vec(), types.clone()))),
-            Message::Bind { statement, .. } => (*statement, None),
-            Message::Describe {
-                target: Target::Statement,
-                name,
-            } => (*name, None),
-            _ => return None,
-        };
-        if name.is_empty() {
-            return None;
-        }
-        self.sessions
-            .get(&id)?
-            .statements
-            .get(name)
-            .map(|prepared| prepared.key.clone())
-            .or(made)
     }
 
     /// Whether a message waits, held back, for the answer to a `Parse` of
@@ -441,14 +406,14 @@ impl Engine {
         server_id: ServerId,
         key: &Key,
         bytes: &[u8],
-    ) -> Option<bool> {
-        let server = self.servers.get_mut(&server_id)?;
+    ) -> Step<bool> {
+        let server = known(self.servers.get_mut(&server_id))?;
         let Some(at) = server
             .flight
             .iter()
             .position(|expected| matches!(&expected.undo, Undo::Statement { key: parsed, .. } if parsed == key))
         else {
-            return Some(false);
+            return Continue(false);
         };
         if !server
             .flight
@@ -456,59 +421,61 @@ impl Engine {
             .skip(at)
             .any(|expected| expected.expect == Expect::Sync)
         {
-            return Some(false);
+            return Continue(false);
         }
         server.flight[at].holds = true;
         server.hold += 1;
-        self.sessions.get_mut(&id)?.wait_first(bytes.to_vec());
-        Some(true)
+        known(self.sessions.get_mut(&id))?.wait_first(bytes.to_vec());
+        Continue(true)
     }
 
     /// A message sent, and what it is answered with expected.
-    pub(super) fn send(
-        &mut self,
-        server_id: ServerId,
-        bytes: Vec<u8>,
-        expected: Expected,
-    ) -> Option<()> {
-        let server = self.servers.get_mut(&server_id)?;
-        if expected.expect == Expect::Sync {
-            server.cycle = Cycle::Closed;
-        } else if expected.expect.is_extended() {
-            server.cycle = Cycle::Open;
-        }
+    pub(super) fn send(&mut self, server_id: ServerId, bytes: Vec<u8>, expected: Expected) -> Step {
+        let server = known(self.servers.get_mut(&server_id))?;
+        server.cycle = server.cycle.sent(&expected.expect);
         server.flight.push_back(expected);
         self.actions.push_back(Action::ToServer(server_id, bytes));
-        Some(())
+        Continue(())
     }
 
     /// An answer the pooler gives the client itself, in its place among
     /// the server's, and what to undo if an error before it drops it.
-    fn synthetic(&mut self, server_id: ServerId, answer: Vec<u8>, undo: Undo) -> Option<()> {
+    fn synthetic(
+        &mut self,
+        id: SessionId,
+        server_id: ServerId,
+        answer: Vec<u8>,
+        undo: Undo,
+    ) -> Step {
         let expected = Expected {
             undo,
-            ..client(Expect::Synthetic(answer))
+            ..client(id, Expect::Synthetic(answer))
         };
-        self.servers.get_mut(&server_id)?.flight.push_back(expected);
+        known(self.servers.get_mut(&server_id))?
+            .flight
+            .push_back(expected);
         self.answer_synthetics(server_id)
     }
 
-    /// The pooler's own answers that are next in order, given.
-    pub(super) fn answer_synthetics(&mut self, server_id: ServerId) -> Option<()> {
-        let server = self.servers.get_mut(&server_id)?;
-        let id = server.lent?;
-        while let Some(answer) = server
-            .flight
-            .front_mut()
-            .and_then(|next| match &mut next.expect {
-                Expect::Synthetic(answer) => Some(std::mem::take(answer)),
-                _ => None,
-            })
+    /// The pooler's own answers that are next in order, given each to the
+    /// session it answers.
+    pub(super) fn answer_synthetics(&mut self, server_id: ServerId) -> Step {
+        let server = known(self.servers.get_mut(&server_id))?;
+        while let Some((id, answer)) =
+            server
+                .flight
+                .front_mut()
+                .and_then(|next| match (next.owner, &mut next.expect) {
+                    (Owner::Client(id), Expect::Synthetic(answer)) => {
+                        Some((id, std::mem::take(answer)))
+                    }
+                    _ => None,
+                })
         {
             server.flight.pop_front();
             self.actions.push_back(Action::ToClient(id, answer));
         }
-        Some(())
+        Continue(())
     }
 
     /// Whether the session's next messages wait for the answer to SQL with
@@ -551,33 +518,23 @@ impl Engine {
             .any(|pin| effects.pins.contains(pin))
     }
 
-    /// The session's statement `name`, where it has one of that name.
-    fn session_statement(&self, id: SessionId, name: &[u8]) -> Option<Arc<Prepared>> {
-        let session = self.sessions.get(&id)?;
-        if name.is_empty() {
-            session.unnamed.clone()
-        } else {
-            session.statements.get(name).cloned()
-        }
-    }
-
     /// The client's messages held until the answer about to be expected,
     /// where it `holds`.
-    fn hold(&mut self, server_id: ServerId, holds: bool) -> Option<()> {
+    fn hold(&mut self, server_id: ServerId, holds: bool) -> Step {
         if holds {
-            self.servers.get_mut(&server_id)?.hold += 1;
+            known(self.servers.get_mut(&server_id))?.hold += 1;
         }
-        Some(())
+        Continue(())
     }
 
     /// What a statement leaves behind, taken into the session; its
     /// database's catalogue read again where it may have changed it -- by
     /// DDL, by an anonymous block or SQL that does not lex, or by a call of
     /// a routine that may.
-    fn absorb(&mut self, id: SessionId, effects: &Effects) -> Option<()> {
-        let session = self.sessions.get_mut(&id)?;
+    fn absorb(&mut self, id: SessionId, effects: &Effects) -> Step {
+        let session = known(self.sessions.get_mut(&id))?;
         session.take(effects);
-        let database = self.databases.get(&session.pool.database)?;
+        let database = known(self.databases.get(&session.pool.database))?;
         session.changed |= effects.catalogue
             || effects.pins.contains(&Pin::AnonymousBlock)
             || effects.pins.contains(&Pin::Unclassified)
@@ -585,16 +542,16 @@ impl Engine {
                 .calls
                 .iter()
                 .any(|call| database.catalogue.changing.contains(call));
-        Some(())
+        Continue(())
     }
 
     /// A simple query or a close of the unnamed statement: PostgreSQL drops
     /// the unnamed statement, for the session as on the connection. What
     /// undoes it, where the server skips the message.
-    fn unnamed_gone(&mut self, id: SessionId, server_id: ServerId) -> Option<Undo> {
-        let undo = self.sessions.get_mut(&id)?.replace_unnamed(None);
-        self.servers.get_mut(&server_id)?.unnamed_parsed = true;
-        Some(undo)
+    fn unnamed_gone(&mut self, id: SessionId, server_id: ServerId) -> Step<Undo> {
+        let undo = known(self.sessions.get_mut(&id))?.replace_unnamed(None);
+        known(self.servers.get_mut(&server_id))?.unnamed_parsed = true;
+        Continue(undo)
     }
 
     /// A `Parse`: the unnamed statement forwarded as it is; a named one
@@ -608,43 +565,43 @@ impl Engine {
         bytes: &[u8],
         statement: &[u8],
         key: &Key,
-    ) -> Option<()> {
+    ) -> Step {
         let prepared = Arc::new(Prepared {
             effects: classifier::effects_of(&key.0),
             key: key.clone(),
         });
         if let Some((code, message)) = refusal(&key.0, &prepared.effects) {
             self.end(id, code, &message);
-            return None;
+            return Break(Stop::Ended);
         }
-        let session = self.sessions.get_mut(&id)?;
+        let session = known(self.sessions.get_mut(&id))?;
         if statement.is_empty() {
             let undo = session.replace_unnamed(Some(prepared));
-            self.servers.get_mut(&server_id)?.unnamed_parsed = true;
+            known(self.servers.get_mut(&server_id))?.unnamed_parsed = true;
             let expected = Expected {
                 undo,
-                ..client(Expect::Parse)
+                ..client(id, Expect::Parse)
             };
             return self.send(server_id, bytes.to_vec(), expected);
         }
         if let Some(existing) = session.statements.get(statement).cloned() {
             // PostgreSQL refuses a second statement of one name: so does
             // the connection, asked to prepare the first one's name again.
-            let name = self.ensure(server_id, &existing.key)?;
+            let name = self.ensure(id, server_id, &existing.key)?;
             return self.send(
                 server_id,
                 frontend::write_parse(&name, &key.0, &key.1),
-                client(Expect::Parse),
+                client(id, Expect::Parse),
             );
         }
         session.statements.insert(statement.to_vec(), prepared);
-        let server = self.servers.get_mut(&server_id)?;
+        let server = known(self.servers.get_mut(&server_id))?;
         if server.cached(key).is_some() {
             let undo = Undo::Named {
                 name: statement.to_vec(),
                 key: key.clone(),
             };
-            return self.synthetic(server_id, backend::write_parse_complete(), undo);
+            return self.synthetic(id, server_id, backend::write_parse_complete(), undo);
         }
         let name = server.cache(key.clone());
         let expected = Expected {
@@ -652,7 +609,7 @@ impl Engine {
                 name: Some(statement.to_vec()),
                 key: key.clone(),
             },
-            ..client(Expect::Parse)
+            ..client(id, Expect::Parse)
         };
         self.send(
             server_id,
@@ -674,11 +631,11 @@ impl Engine {
         server_id: ServerId,
         name: &[u8],
         bound: bool,
-    ) -> Option<Vec<u8>> {
-        let session = self.sessions.get(&id)?;
+    ) -> Step<Vec<u8>> {
+        let session = known(self.sessions.get(&id))?;
         if name.is_empty() {
             let unnamed = session.unnamed.clone();
-            if !self.servers.get(&server_id)?.unnamed_parsed {
+            if !known(self.servers.get(&server_id))?.unnamed_parsed {
                 let (message, expect) = match &unnamed {
                     Some(prepared) => (
                         frontend::write_parse(b"", &prepared.key.0, &prepared.key.1),
@@ -688,40 +645,40 @@ impl Engine {
                 };
                 let expected = Expected {
                     undo: Undo::Connection,
-                    ..own(Purpose::Prepare, expect)
+                    ..own(Purpose::Prepare(id), expect)
                 };
                 self.send(server_id, message, expected)?;
-                self.servers.get_mut(&server_id)?.unnamed_parsed = true;
+                known(self.servers.get_mut(&server_id))?.unnamed_parsed = true;
             }
             if let Some(prepared) = unnamed.filter(|_| bound) {
                 self.absorb(id, &prepared.effects)?;
             }
-            return Some(Vec::new());
+            return Continue(Vec::new());
         }
         let Some(prepared) = session.statements.get(name).cloned() else {
             if !name.starts_with(RESERVED) {
-                return Some(name.to_vec());
+                return Continue(name.to_vec());
             }
             let mut unknown = UNKNOWN.to_vec();
             unknown.extend_from_slice(name);
-            return Some(unknown);
+            return Continue(unknown);
         };
         if bound {
             self.absorb(id, &prepared.effects)?;
         }
-        self.ensure(server_id, &prepared.key)
+        self.ensure(id, server_id, &prepared.key)
     }
 
-    /// The name of a statement on the connection, prepared there first
-    /// where the connection lacks it.
-    fn ensure(&mut self, server_id: ServerId, key: &Key) -> Option<Vec<u8>> {
-        let server = self.servers.get_mut(&server_id)?;
+    /// The name of a statement on the connection, prepared there first --
+    /// for the session `id` -- where the connection lacks it.
+    fn ensure(&mut self, id: SessionId, server_id: ServerId, key: &Key) -> Step<Vec<u8>> {
+        let server = known(self.servers.get_mut(&server_id))?;
         if let Some(name) = server.cached(key) {
-            return Some(name);
+            return Continue(name);
         }
         let name = server.cache(key.clone());
         let expected = Expected {
-            owner: Owner::Pooler(Purpose::Prepare),
+            owner: Owner::Pooler(Purpose::Prepare(id)),
             expect: Expect::Parse,
             holds: false,
             undo: Undo::Statement {
@@ -734,7 +691,7 @@ impl Engine {
             frontend::write_parse(&name, &key.0, &key.1),
             expected,
         )?;
-        Some(name)
+        Continue(name)
     }
 }
 
@@ -825,10 +782,38 @@ fn reserved_name() -> String {
     )
 }
 
-/// An answer the client's message is to have.
-fn client(expect: Expect) -> Expected {
+/// The key of the statement on the connection a message of `session`'s
+/// answer turns on: the statement a `Parse` names or makes, or the one a
+/// `Bind` or a `Describe` names. The unnamed statement is forwarded as it
+/// is and turns on nothing the pooler caches.
+fn relies_on(session: &Session, message: &Message<'_>) -> Option<Key> {
+    let (name, made) = match message {
+        Message::Parse {
+            statement,
+            sql,
+            types,
+        } => (*statement, Some((sql.to_vec(), types.clone()))),
+        Message::Bind { statement, .. } => (*statement, None),
+        Message::Describe {
+            target: Target::Statement,
+            name,
+        } => (*name, None),
+        _ => return None,
+    };
+    if name.is_empty() {
+        return None;
+    }
+    session
+        .statements
+        .get(name)
+        .map(|prepared| prepared.key.clone())
+        .or(made)
+}
+
+/// An answer the message of the client of session `id` is to have.
+fn client(id: SessionId, expect: Expect) -> Expected {
     Expected {
-        owner: Owner::Client,
+        owner: Owner::Client(id),
         expect,
         holds: false,
         undo: Undo::Nothing,

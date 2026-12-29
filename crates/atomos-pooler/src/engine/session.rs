@@ -145,6 +145,16 @@ impl Session {
         self.versions
     }
 
+    /// Its statement `name` -- the unnamed one where `name` is empty --
+    /// where it has one of that name.
+    pub(crate) fn statement(&self, name: &[u8]) -> Option<Arc<Prepared>> {
+        if name.is_empty() {
+            self.unnamed.clone()
+        } else {
+            self.statements.get(name).cloned()
+        }
+    }
+
     /// A message that waits behind those waiting already.
     pub(crate) fn wait(&mut self, message: Vec<u8>) {
         self.waiting += message.len();

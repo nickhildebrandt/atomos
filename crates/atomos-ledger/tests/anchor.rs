@@ -203,18 +203,23 @@ struct Version {
     acts: u8,
 }
 
+/// What a pass judged, under the ledger's lock: what it read and whether
+/// it adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+struct Judged {
+    read: Version,
+    anchor: Option<Reading>,
+    epoch: bool,
+    adds: bool,
+}
+
 /// A writer's pass in flight.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 enum Pass {
     /// Started: to end, or judge.
     Started,
-    /// Judging, under the ledger's lock: what it read and whether it adds.
-    Judging {
-        read: Version,
-        anchor: Option<Reading>,
-        epoch: bool,
-        adds: bool,
-    },
+    /// Judging: to keep what it judged.
+    Judging(Judged),
 }
 
 /// The attacks a bound offers.
@@ -295,21 +300,57 @@ enum Broken {
     ActLost,
 }
 
+/// A step of the unit's run with what it works on: each offered by
+/// [`State::unit_steps`] from where the run is -- the [`Unit`]'s variant
+/// and what it carries --, the one way the explorer and [`State::unit_run`]
+/// take a step, so that none is taken where the run is not.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Step {
+    /// The run begins: what an earlier run left taken away, and the
+    /// ledger's last anchor read.
+    Start,
+    /// The counter read, in `phase`; `anchored` the ledger's last anchor as
+    /// the run read it at its start, while it is still to be asked.
+    ReadCounter {
+        anchored: Option<u64>,
+        phase: Phase,
+        answer: Answer,
+    },
+    /// The record read, beside the count the counter read.
+    ReadRecord {
+        anchored: Option<u64>,
+        phase: Phase,
+        count: u64,
+        answer: Answer,
+    },
+    /// The record written with the count: one read unwritten, or the
+    /// begin's.
+    Fill {
+        anchored: Option<u64>,
+        phase: Phase,
+        count: u64,
+        answer: Answer,
+    },
+    /// The begin's one count.
+    Count(Answer),
+    /// A raise to `target` reads the record written first.
+    Guard { target: u64, answer: Answer },
+    /// A raise to `target` reads the counter before a count.
+    RaiseRead { target: u64, answer: Answer },
+    /// A raise to `target` counts once.
+    Raise { target: u64, answer: Answer },
+}
+
 /// An event, as the schedule names it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Event {
-    UnitStart,
-    UnitReadCounter(Answer),
-    UnitReadRecord(Answer),
-    UnitFill(Answer),
-    UnitCount(Answer),
-    UnitGuard(Answer),
-    UnitRaiseRead(Answer),
-    UnitRaise(Answer),
+    /// A step of the unit's run.
+    Unit(Step),
     PassStart(usize),
     PassEnd(usize),
     PassJudge(usize, bool),
-    PassKeep(usize),
+    /// A pass keeps what it judged.
+    PassKeep(usize, Judged),
     /// A writer's append through the engine, which judges no epoch: an
     /// act added and anchored as [`anchor::kept`] says, or refused.
     EngineAppend,
@@ -332,11 +373,18 @@ enum Forged {
     Never,
 }
 
-/// What the TPM answers to a read.
+/// What the TPM answers to a read: done first, the answer of a run without
+/// a fault ([`State::unit_run`]).
 const ANSWERED: [Answer; 2] = [Answer::Done, Answer::Refused];
 
-/// What the TPM answers to a write or a count, whose answer may be lost.
+/// What the TPM answers to a write or a count, whose answer may be lost:
+/// done first, as to a read.
 const WRITTEN: [Answer; 3] = [Answer::Done, Answer::Lost, Answer::Refused];
+
+/// `step` under each of `answers`, in their order.
+fn each<const N: usize>(answers: [Answer; N], step: impl Fn(Answer) -> Step) -> Vec<Step> {
+    answers.into_iter().map(step).collect()
+}
 
 impl State {
     fn new() -> Self {
@@ -420,22 +468,54 @@ impl State {
         };
     }
 
+    /// The steps the unit's run may take now: the one where the run is,
+    /// under each answer the TPM may give it.
+    fn unit_steps(&self) -> Vec<Step> {
+        match self.unit {
+            Unit::Idle => vec![Step::Start],
+            Unit::ReadingCounter { anchored, phase } => {
+                each(ANSWERED, |answer| Step::ReadCounter {
+                    anchored,
+                    phase,
+                    answer,
+                })
+            }
+            Unit::ReadingRecord {
+                anchored,
+                phase,
+                count,
+            } => each(ANSWERED, |answer| Step::ReadRecord {
+                anchored,
+                phase,
+                count,
+                answer,
+            }),
+            Unit::Filling {
+                anchored,
+                phase,
+                count,
+            } => each(WRITTEN, |answer| Step::Fill {
+                anchored,
+                phase,
+                count,
+                answer,
+            }),
+            Unit::Counting => each(WRITTEN, Step::Count),
+            Unit::Guarding(target) => each(ANSWERED, |answer| Step::Guard { target, answer }),
+            Unit::RaiseReading(target) => {
+                each(ANSWERED, |answer| Step::RaiseRead { target, answer })
+            }
+            Unit::Raising(target) => each(WRITTEN, |answer| Step::Raise { target, answer }),
+        }
+    }
+
     /// The events possible now, under `mutant`, within `bound`.
     fn events(&self, mutant: Mutant, bound: Bound) -> Vec<Event> {
-        let mut events = match self.unit {
-            Unit::Idle => vec![Event::UnitStart],
-            Unit::ReadingCounter { .. } => ANSWERED.map(Event::UnitReadCounter).to_vec(),
-            Unit::ReadingRecord { .. } => ANSWERED.map(Event::UnitReadRecord).to_vec(),
-            Unit::Filling { .. } => WRITTEN.map(Event::UnitFill).to_vec(),
-            Unit::Counting => WRITTEN.map(Event::UnitCount).to_vec(),
-            Unit::Guarding(_) => ANSWERED.map(Event::UnitGuard).to_vec(),
-            Unit::RaiseReading(_) => ANSWERED.map(Event::UnitRaiseRead).to_vec(),
-            Unit::Raising(_) => WRITTEN.map(Event::UnitRaise).to_vec(),
-        };
+        let mut events: Vec<Event> = self.unit_steps().into_iter().map(Event::Unit).collect();
         let judging = self
             .passes
             .iter()
-            .any(|pass| matches!(pass, Some(Pass::Judging { .. })));
+            .any(|pass| matches!(pass, Some(Pass::Judging(_))));
         let locked = judging && mutant != Mutant::NoLock;
         for (index, pass) in self.passes.iter().enumerate() {
             match pass {
@@ -452,7 +532,7 @@ impl State {
                         events.push(Event::PassJudge(index, false));
                     }
                 }
-                Some(Pass::Judging { .. }) => events.push(Event::PassKeep(index)),
+                Some(Pass::Judging(judged)) => events.push(Event::PassKeep(index, *judged)),
             }
         }
         if self.started < bound.passes && !locked {
@@ -483,14 +563,10 @@ impl State {
         events
     }
 
-    /// `event` applied: a property it breaks, where it breaks one.
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one arm an event, read together as the model's rules"
-    )]
-    fn apply(&mut self, event: Event, mutant: Mutant) -> Result<(), Broken> {
-        match event {
-            Event::UnitStart => {
+    /// `step` of the unit's run taken.
+    fn step(&mut self, step: Step, mutant: Mutant) {
+        match step {
+            Step::Start => {
                 // What an earlier run left taken away, and the ledger's
                 // last anchor read, before the TPM is asked.
                 if mutant != Mutant::LeftDuringTheRun {
@@ -501,80 +577,24 @@ impl State {
                     phase: Phase::Asking,
                 };
             }
-            Event::UnitReadCounter(answer) => {
-                let Unit::ReadingCounter { anchored, phase } = self.unit else {
-                    unreachable!("the counter is read only where the run reads it")
-                };
-                match (answer, self.counter) {
-                    // Refused, or taken away: missing, as nothing at run
-                    // time defines it.
-                    (Answer::Refused, _) | (_, Counter::Undefined) => self.failed(),
-                    (_, Counter::Unwritten) => self.reading(anchored, phase, Reading::Undefined),
-                    // The begin's: its count written into the record over
-                    // whatever another wrote there before it.
-                    (_, Counter::Counted(count))
-                        if phase == Phase::Begun && mutant != Mutant::BeginKeepsTheRecord =>
-                    {
-                        self.unit = Unit::Filling {
-                            anchored,
-                            phase,
-                            count,
-                        };
-                    }
-                    (_, Counter::Counted(count)) => {
-                        self.unit = Unit::ReadingRecord {
-                            anchored,
-                            phase,
-                            count,
-                        };
-                    }
-                }
-            }
-            Event::UnitReadRecord(answer) => {
-                let Unit::ReadingRecord {
-                    anchored,
-                    phase,
-                    count,
-                } = self.unit
-                else {
-                    unreachable!("the record is read only after the counter")
-                };
-                match (answer, self.record) {
-                    (Answer::Refused, _) | (_, First::Absent) => self.failed(),
-                    (_, First::Unwritten) if mutant == Mutant::NoFill => {
-                        self.reading(anchored, phase, anchor::counter(count, First::Unwritten));
-                    }
-                    (_, First::Unwritten) => {
-                        self.unit = Unit::Filling {
-                            anchored,
-                            phase,
-                            count,
-                        };
-                    }
-                    (_, record) => self.reading(anchored, phase, anchor::counter(count, record)),
-                }
-            }
-            Event::UnitFill(answer) => {
-                let Unit::Filling {
-                    anchored,
-                    phase,
-                    count,
-                } = self.unit
-                else {
-                    unreachable!("a fill is offered only after the record read unwritten")
-                };
-                // Written with the count read -- over whatever the TPM holds
-                // there now.
-                if answer != Answer::Refused {
-                    self.record = First::Holds(count);
-                }
-                if answer == Answer::Done {
-                    self.reading(anchored, phase, anchor::counter(count, self.record));
-                } else {
-                    self.failed();
-                }
-            }
-            Event::UnitCount(answer) => {
+            Step::ReadCounter {
+                anchored,
+                phase,
+                answer,
+            } => self.read_counter(anchored, phase, answer, mutant),
+            Step::ReadRecord {
+                anchored,
+                phase,
+                count,
+                answer,
+            } => self.read_record(anchored, phase, count, answer, mutant),
+            Step::Fill {
+                anchored,
+                phase,
+                count,
+                answer,
+            } => self.fill(anchored, phase, count, answer),
+            Step::Count(answer) => {
                 if answer != Answer::Refused {
                     self.counted();
                 }
@@ -587,35 +607,22 @@ impl State {
                     self.failed();
                 }
             }
-            Event::UnitGuard(answer) => {
-                let Unit::Guarding(target) = self.unit else {
-                    unreachable!("a raise's guard is read only where the run raises")
-                };
-                // The record not written: `Unbegun`, the run failed.
-                match (answer, self.record) {
-                    (Answer::Done, First::Holds(_)) => self.unit = Unit::RaiseReading(target),
-                    _ => self.failed(),
+            // The record not written: `Unbegun`, the run failed.
+            Step::Guard { target, answer } => match (answer, self.record) {
+                (Answer::Done, First::Holds(_)) => self.unit = Unit::RaiseReading(target),
+                _ => self.failed(),
+            },
+            Step::RaiseRead { target, answer } => match (answer, self.counter) {
+                (Answer::Refused, _) | (_, Counter::Undefined) => self.failed(),
+                (_, Counter::Counted(count)) if count >= target => {
+                    self.unit = Unit::ReadingCounter {
+                        anchored: None,
+                        phase: Phase::Leaving,
+                    };
                 }
-            }
-            Event::UnitRaiseRead(answer) => {
-                let Unit::RaiseReading(target) = self.unit else {
-                    unreachable!("a raise's read is offered only while the run raises")
-                };
-                match (answer, self.counter) {
-                    (Answer::Refused, _) | (_, Counter::Undefined) => self.failed(),
-                    (_, Counter::Counted(count)) if count >= target => {
-                        self.unit = Unit::ReadingCounter {
-                            anchored: None,
-                            phase: Phase::Leaving,
-                        };
-                    }
-                    _ => self.unit = Unit::Raising(target),
-                }
-            }
-            Event::UnitRaise(answer) => {
-                let Unit::Raising(target) = self.unit else {
-                    unreachable!("a count is offered only while the run raises")
-                };
+                _ => self.unit = Unit::Raising(target),
+            },
+            Step::Raise { target, answer } => {
                 if answer != Answer::Refused {
                     self.counted();
                 }
@@ -625,43 +632,161 @@ impl State {
                     self.failed();
                 }
             }
+        }
+    }
+
+    /// The counter read in `phase`, answered `answer`: missing where it
+    /// was refused or taken away, as nothing at run time defines it; read
+    /// as undefined where never counted; the record read next where
+    /// counted -- in the begin, written with the count over whatever
+    /// another wrote there before it.
+    fn read_counter(
+        &mut self,
+        anchored: Option<u64>,
+        phase: Phase,
+        answer: Answer,
+        mutant: Mutant,
+    ) {
+        match (answer, self.counter) {
+            (Answer::Refused, _) | (_, Counter::Undefined) => self.failed(),
+            (_, Counter::Unwritten) => self.reading(anchored, phase, Reading::Undefined),
+            (_, Counter::Counted(count))
+                if phase == Phase::Begun && mutant != Mutant::BeginKeepsTheRecord =>
+            {
+                self.unit = Unit::Filling {
+                    anchored,
+                    phase,
+                    count,
+                };
+            }
+            (_, Counter::Counted(count)) => {
+                self.unit = Unit::ReadingRecord {
+                    anchored,
+                    phase,
+                    count,
+                };
+            }
+        }
+    }
+
+    /// The record read beside `count` in `phase`, answered `answer`:
+    /// missing where refused or taken away; one found unwritten to be
+    /// written with the count next; the reading otherwise.
+    fn read_record(
+        &mut self,
+        anchored: Option<u64>,
+        phase: Phase,
+        count: u64,
+        answer: Answer,
+        mutant: Mutant,
+    ) {
+        match (answer, self.record) {
+            (Answer::Refused, _) | (_, First::Absent) => self.failed(),
+            (_, First::Unwritten) if mutant == Mutant::NoFill => {
+                self.reading(anchored, phase, anchor::counter(count, First::Unwritten));
+            }
+            (_, First::Unwritten) => {
+                self.unit = Unit::Filling {
+                    anchored,
+                    phase,
+                    count,
+                };
+            }
+            (_, record) => self.reading(anchored, phase, anchor::counter(count, record)),
+        }
+    }
+
+    /// The record written with `count` in `phase`, answered `answer`.
+    fn fill(&mut self, anchored: Option<u64>, phase: Phase, count: u64, answer: Answer) {
+        // Written with the count read -- over whatever the TPM holds
+        // there now.
+        if answer != Answer::Refused {
+            self.record = First::Holds(count);
+        }
+        if answer == Answer::Done {
+            self.reading(anchored, phase, anchor::counter(count, self.record));
+        } else {
+            self.failed();
+        }
+    }
+
+    /// Pass `index` judging, adding an act or not: what it judged, and a
+    /// property its judgement breaks, where it breaks one.
+    fn judge(&mut self, index: usize, adds: bool, mutant: Mutant) -> (Judged, Result<(), Broken>) {
+        let read = self.ledger();
+        let anchor = self.read;
+        let epoch = anchor.is_some_and(|anchor| {
+            anchor::behind(read.anchored, anchor)
+                && !(mutant == Mutant::BeginUnheld
+                    && read.anchored == Some(BEGUN)
+                    && matches!(anchor, Reading::Counted(_)))
+        });
+        let judged = Judged {
+            read,
+            anchor,
+            epoch,
+            adds,
+        };
+        self.passes[index] = Some(Pass::Judging(judged));
+        let broken = if self.owed(anchor) && !epoch {
+            Err(self.unseen(read))
+        } else if epoch && self.attacks == 0 {
+            Err(Broken::EpochWithoutCause)
+        } else {
+            Ok(())
+        };
+        (judged, broken)
+    }
+
+    /// A writer's append through the engine, which judges no epoch: an act
+    /// added and anchored as [`anchor::kept`] says, or refused -- a property
+    /// it breaks, where it breaks one.
+    fn engine_append(&mut self, mutant: Mutant) -> Result<(), Broken> {
+        self.started += 1;
+        let read = self.ledger();
+        let anchor = self.read;
+        let kept = if mutant == Mutant::EngineUnguarded {
+            Ok(anchor::recorded(anchor).or(read.anchored))
+        } else {
+            anchor::kept(read.anchored, anchor, false)
+        };
+        // Refused, the log is behind: its writer begins it anew, as
+        // a pass's epoch does.
+        if let Ok(anchored) = kept {
+            if self.owed(anchor) {
+                return Err(self.unseen(read));
+            }
+            self.added += 1;
+            self.keep(Version {
+                anchored,
+                acts: read.acts + 1,
+            });
+            if self.attacks == 0 && self.ledger().acts != self.added {
+                return Err(Broken::ActLost);
+            }
+        }
+        Ok(())
+    }
+
+    /// `event` applied: a property it breaks, where it breaks one.
+    fn apply(&mut self, event: Event, mutant: Mutant) -> Result<(), Broken> {
+        match event {
+            Event::Unit(step) => self.step(step, mutant),
             Event::PassStart(index) => {
                 self.started += 1;
                 self.passes[index] = Some(Pass::Started);
             }
             Event::PassEnd(index) => self.passes[index] = None,
-            Event::PassJudge(index, adds) => {
-                let read = self.ledger();
-                let anchor = self.read;
-                let epoch = anchor.is_some_and(|anchor| {
-                    anchor::behind(read.anchored, anchor)
-                        && !(mutant == Mutant::BeginUnheld
-                            && read.anchored == Some(BEGUN)
-                            && matches!(anchor, Reading::Counted(_)))
-                });
-                self.passes[index] = Some(Pass::Judging {
+            Event::PassJudge(index, adds) => return self.judge(index, adds, mutant).1,
+            Event::PassKeep(
+                index,
+                Judged {
                     read,
                     anchor,
                     epoch,
                     adds,
-                });
-                if self.owed(anchor) && !epoch {
-                    return Err(self.unseen(read));
-                }
-                if epoch && self.attacks == 0 {
-                    return Err(Broken::EpochWithoutCause);
-                }
-            }
-            Event::PassKeep(index) => {
-                let Some(Pass::Judging {
-                    read,
-                    anchor,
-                    epoch,
-                    adds,
-                }) = self.passes[index]
-                else {
-                    unreachable!("a keep is offered only to a pass that judged")
-                };
+                },
+            ) => {
                 // The rule the mutant takes away is [`anchor::behind`]'s,
                 // which the keep asks too: there it keeps over it.
                 let kept = if mutant == Mutant::BeginUnheld {
@@ -689,31 +814,7 @@ impl State {
                     return Err(Broken::ActLost);
                 }
             }
-            Event::EngineAppend => {
-                self.started += 1;
-                let read = self.ledger();
-                let anchor = self.read;
-                let kept = if mutant == Mutant::EngineUnguarded {
-                    Ok(anchor::recorded(anchor).or(read.anchored))
-                } else {
-                    anchor::kept(read.anchored, anchor, false)
-                };
-                // Refused, the log is behind: its writer begins it anew, as
-                // a pass's epoch does.
-                if let Ok(anchored) = kept {
-                    if self.owed(anchor) {
-                        return Err(self.unseen(read));
-                    }
-                    self.added += 1;
-                    self.keep(Version {
-                        anchored,
-                        acts: read.acts + 1,
-                    });
-                    if self.attacks == 0 && self.ledger().acts != self.added {
-                        return Err(Broken::ActLost);
-                    }
-                }
-            }
+            Event::EngineAppend => return self.engine_append(mutant),
             Event::Restart => {
                 self.restarts += 1;
                 self.read = None;
@@ -799,21 +900,14 @@ impl State {
     /// The unit's run, begun where none is under way, to its end, every
     /// TPM command answered.
     fn unit_run(&mut self, mutant: Mutant) {
+        // Each step's first answer is the TPM's done.
         if self.unit == Unit::Idle {
-            let _ = self.apply(Event::UnitStart, mutant);
+            self.step(Step::Start, mutant);
         }
-        while self.unit != Unit::Idle {
-            let next = match self.unit {
-                Unit::Idle => unreachable!("the loop ends where the run is idle"),
-                Unit::ReadingCounter { .. } => Event::UnitReadCounter(Answer::Done),
-                Unit::ReadingRecord { .. } => Event::UnitReadRecord(Answer::Done),
-                Unit::Filling { .. } => Event::UnitFill(Answer::Done),
-                Unit::Counting => Event::UnitCount(Answer::Done),
-                Unit::Guarding(_) => Event::UnitGuard(Answer::Done),
-                Unit::RaiseReading(_) => Event::UnitRaiseRead(Answer::Done),
-                Unit::Raising(_) => Event::UnitRaise(Answer::Done),
-            };
-            let _ = self.apply(next, mutant);
+        while self.unit != Unit::Idle
+            && let Some(&next) = self.unit_steps().first()
+        {
+            self.step(next, mutant);
         }
     }
 
@@ -822,13 +916,9 @@ impl State {
     fn round(&mut self, mutant: Mutant) {
         self.unit_run(mutant);
         self.started = 0;
-        for event in [
-            Event::PassStart(0),
-            Event::PassJudge(0, true),
-            Event::PassKeep(0),
-        ] {
-            let _ = self.apply(event, mutant);
-        }
+        let _ = self.apply(Event::PassStart(0), mutant);
+        let (judged, _) = self.judge(0, true, mutant);
+        let _ = self.apply(Event::PassKeep(0, judged), mutant);
     }
 
     /// Property 2: this state, the passes in flight kept or ended and the
@@ -847,8 +937,8 @@ impl State {
         let mut state = self.clone();
         for index in 0..2 {
             match state.passes[index] {
-                Some(Pass::Judging { .. }) => {
-                    let _ = state.apply(Event::PassKeep(index), mutant);
+                Some(Pass::Judging(judged)) => {
+                    let _ = state.apply(Event::PassKeep(index, judged), mutant);
                 }
                 Some(Pass::Started) => state.passes[index] = None,
                 None => {}
@@ -861,11 +951,11 @@ impl State {
         state.unit_run(mutant);
         state.started = 0;
         let _ = state.apply(Event::PassStart(0), mutant);
-        let _ = state.apply(Event::PassJudge(0, true), mutant);
-        if matches!(state.passes[0], Some(Pass::Judging { epoch: true, .. })) {
+        let (judged, _) = state.judge(0, true, mutant);
+        if judged.epoch {
             return Some(Broken::HeldForEver);
         }
-        let _ = state.apply(Event::PassKeep(0), mutant);
+        let _ = state.apply(Event::PassKeep(0, judged), mutant);
         state.unit_run(mutant);
         match (state.counter, state.ledger().anchored) {
             (Counter::Counted(count), Some(anchored)) if count == anchored => None,
@@ -906,6 +996,834 @@ fn explore(
         }
     }
     Ok(seen.len())
+}
+
+/// Where the unit's run leaves it after a step: its place, what it left in
+/// `/run` for the passes, the counter and the record.
+type Left = (Unit, Option<Reading>, Counter, First);
+
+/// Where the unit's run is -- with the ledger's last anchor, what the TPM
+/// holds and what `/run` holds --, each step it offers there and where each
+/// leaves it.
+struct Cell {
+    unit: Unit,
+    anchored: Option<u64>,
+    counter: Counter,
+    record: First,
+    read: Option<Reading>,
+    steps: Vec<(Step, Left)>,
+}
+
+/// Every place the unit's run can be, under every step it offers there and
+/// each answer the TPM may give it, by the model's account of the clock
+/// unit (the module's documentation, `atomos-update brake anchor`'s steps):
+/// the steps offered -- its start, and the TPM commands the run sends --
+/// and where each leaves the run, what it leaves the passes and what the
+/// TPM holds after it. A command refused, or done with its answer lost,
+/// ends the run failed, a lost one's effect kept; a run ends with a
+/// reading only where the ledger is asked for nothing, or at its last
+/// reading.
+///
+/// Verifies: REQ-CI-6162, REQ-UPDATE-107. Technique: state-transition.
+/// Oracle: specification.
+#[test]
+#[expect(
+    clippy::too_many_lines,
+    reason = "one table, a cell a place of the unit's run, read whole"
+)]
+fn every_step_of_the_unit_s_run_leads_where_the_clock_unit_goes() {
+    use Answer::{Done, Lost, Refused};
+    use Phase::{Asking, Begun, Leaving};
+    let read_counter = |anchored, phase, answer| Step::ReadCounter {
+        anchored,
+        phase,
+        answer,
+    };
+    let read_record = |anchored, phase, count, answer| Step::ReadRecord {
+        anchored,
+        phase,
+        count,
+        answer,
+    };
+    let fill = |anchored, phase, count, answer| Step::Fill {
+        anchored,
+        phase,
+        count,
+        answer,
+    };
+    let reading_counter = |anchored, phase| Unit::ReadingCounter { anchored, phase };
+    let reading_record = |anchored, phase, count| Unit::ReadingRecord {
+        anchored,
+        phase,
+        count,
+    };
+    let filling = |anchored, phase, count| Unit::Filling {
+        anchored,
+        phase,
+        count,
+    };
+    let failed = |counter, record| (Unit::Idle, None, counter, record);
+    let cells = [
+        // Idle: a run begins, what the run before left taken away and the
+        // ledger's last anchor read.
+        Cell {
+            unit: Unit::Idle,
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: Some(Reading::Counted(3)),
+            steps: vec![(
+                Step::Start,
+                (
+                    reading_counter(Some(4), Asking),
+                    None,
+                    Counter::Counted(3),
+                    First::Holds(1),
+                ),
+            )],
+        },
+        // The first reading of the counter: taken away, it is missing and
+        // the run fails; never counted, the ledger is asked with it --
+        // nothing for a ledger never anchored, the begin for one asking
+        // for it --; counted, the record is read next.
+        Cell {
+            unit: reading_counter(Some(4), Asking),
+            anchored: Some(4),
+            counter: Counter::Undefined,
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_counter(Some(4), Asking, Done),
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+                (
+                    read_counter(Some(4), Asking, Refused),
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_counter(None, Asking),
+            anchored: None,
+            counter: Counter::Unwritten,
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    read_counter(None, Asking, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Undefined),
+                        Counter::Unwritten,
+                        First::Unwritten,
+                    ),
+                ),
+                (
+                    read_counter(None, Asking, Refused),
+                    failed(Counter::Unwritten, First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_counter(Some(BEGUN), Asking),
+            anchored: Some(BEGUN),
+            counter: Counter::Unwritten,
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    read_counter(Some(BEGUN), Asking, Done),
+                    (Unit::Counting, None, Counter::Unwritten, First::Unwritten),
+                ),
+                (
+                    read_counter(Some(BEGUN), Asking, Refused),
+                    failed(Counter::Unwritten, First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_counter(Some(4), Asking),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_counter(Some(4), Asking, Done),
+                    (
+                        reading_record(Some(4), Asking, 3),
+                        None,
+                        Counter::Counted(3),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_counter(Some(4), Asking, Refused),
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        // Its record: taken away, missing; found unwritten -- a begin cut
+        // off before it wrote it -- written with the count; written, the
+        // ledger asked -- the raise to the one count above the counter's,
+        // counted or begun, or nothing where the counter reached the
+        // ledger's anchor or the begin is not yet anchored, and that
+        // reading left.
+        Cell {
+            unit: reading_record(Some(4), Asking, 3),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Absent,
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(4), Asking, 3, Done),
+                    failed(Counter::Counted(3), First::Absent),
+                ),
+                (
+                    read_record(Some(4), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Absent),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(Some(BEGUN), Asking, 3),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(BEGUN), Asking, 3, Done),
+                    (
+                        filling(Some(BEGUN), Asking, 3),
+                        None,
+                        Counter::Counted(3),
+                        First::Unwritten,
+                    ),
+                ),
+                (
+                    read_record(Some(BEGUN), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(Some(4), Asking, 3),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(4), Asking, 3, Done),
+                    (
+                        Unit::Guarding(4),
+                        None,
+                        Counter::Counted(3),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_record(Some(4), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(Some(4), Asking, 3),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(3),
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(4), Asking, 3, Done),
+                    (
+                        Unit::Guarding(4),
+                        None,
+                        Counter::Counted(3),
+                        First::Holds(3),
+                    ),
+                ),
+                (
+                    read_record(Some(4), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Holds(3)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(Some(3), Asking, 3),
+            anchored: Some(3),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(3), Asking, 3, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Counted(3)),
+                        Counter::Counted(3),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_record(Some(3), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(Some(BEGUN), Asking, 3),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(3),
+            record: First::Holds(3),
+            read: None,
+            steps: vec![
+                (
+                    read_record(Some(BEGUN), Asking, 3, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Begun(3)),
+                        Counter::Counted(3),
+                        First::Holds(3),
+                    ),
+                ),
+                (
+                    read_record(Some(BEGUN), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Holds(3)),
+                ),
+            ],
+        },
+        // The record written with the count: the counter then reads as
+        // begun, and the ledger is asked; the answer lost, the write kept
+        // and the run failed.
+        Cell {
+            unit: filling(Some(BEGUN), Asking, 3),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    fill(Some(BEGUN), Asking, 3, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Begun(3)),
+                        Counter::Counted(3),
+                        First::Holds(3),
+                    ),
+                ),
+                (
+                    fill(Some(BEGUN), Asking, 3, Lost),
+                    failed(Counter::Counted(3), First::Holds(3)),
+                ),
+                (
+                    fill(Some(BEGUN), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: filling(Some(4), Asking, 3),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    fill(Some(4), Asking, 3, Done),
+                    (
+                        Unit::Guarding(4),
+                        None,
+                        Counter::Counted(3),
+                        First::Holds(3),
+                    ),
+                ),
+                (
+                    fill(Some(4), Asking, 3, Lost),
+                    failed(Counter::Counted(3), First::Holds(3)),
+                ),
+                (
+                    fill(Some(4), Asking, 3, Refused),
+                    failed(Counter::Counted(3), First::Unwritten),
+                ),
+            ],
+        },
+        // The begin's one count: the counter set above every count the
+        // TPM ever had and read again.
+        Cell {
+            unit: Unit::Counting,
+            anchored: Some(BEGUN),
+            counter: Counter::Unwritten,
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    Step::Count(Done),
+                    (
+                        reading_counter(None, Begun),
+                        None,
+                        Counter::Counted(1),
+                        First::Unwritten,
+                    ),
+                ),
+                (
+                    Step::Count(Lost),
+                    failed(Counter::Counted(1), First::Unwritten),
+                ),
+                (
+                    Step::Count(Refused),
+                    failed(Counter::Unwritten, First::Unwritten),
+                ),
+            ],
+        },
+        // The begin's read: its count written into the record, whatever
+        // it holds, without reading it; then the last reading.
+        Cell {
+            unit: reading_counter(None, Begun),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(1),
+            record: First::Holds(9),
+            read: None,
+            steps: vec![
+                (
+                    read_counter(None, Begun, Done),
+                    (
+                        filling(None, Begun, 1),
+                        None,
+                        Counter::Counted(1),
+                        First::Holds(9),
+                    ),
+                ),
+                (
+                    read_counter(None, Begun, Refused),
+                    failed(Counter::Counted(1), First::Holds(9)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_counter(None, Begun),
+            anchored: Some(BEGUN),
+            counter: Counter::Undefined,
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    read_counter(None, Begun, Done),
+                    failed(Counter::Undefined, First::Unwritten),
+                ),
+                (
+                    read_counter(None, Begun, Refused),
+                    failed(Counter::Undefined, First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: filling(None, Begun, 1),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(1),
+            record: First::Holds(9),
+            read: None,
+            steps: vec![
+                (
+                    fill(None, Begun, 1, Done),
+                    (
+                        reading_counter(None, Leaving),
+                        None,
+                        Counter::Counted(1),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    fill(None, Begun, 1, Lost),
+                    failed(Counter::Counted(1), First::Holds(1)),
+                ),
+                (
+                    fill(None, Begun, 1, Refused),
+                    failed(Counter::Counted(1), First::Holds(9)),
+                ),
+            ],
+        },
+        // The last reading: the counter and its record as the run leaves
+        // them for the passes -- begun after a begin, counted after a
+        // raise, begun where a record found unwritten is written first --;
+        // either taken away, missing.
+        Cell {
+            unit: reading_counter(None, Leaving),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(1),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_counter(None, Leaving, Done),
+                    (
+                        reading_record(None, Leaving, 1),
+                        None,
+                        Counter::Counted(1),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_counter(None, Leaving, Refused),
+                    failed(Counter::Counted(1), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_counter(None, Leaving),
+            anchored: Some(4),
+            counter: Counter::Undefined,
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_counter(None, Leaving, Done),
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+                (
+                    read_counter(None, Leaving, Refused),
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(None, Leaving, 1),
+            anchored: Some(BEGUN),
+            counter: Counter::Counted(1),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_record(None, Leaving, 1, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Begun(1)),
+                        Counter::Counted(1),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_record(None, Leaving, 1, Refused),
+                    failed(Counter::Counted(1), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(None, Leaving, 4),
+            anchored: Some(4),
+            counter: Counter::Counted(4),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    read_record(None, Leaving, 4, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Counted(4)),
+                        Counter::Counted(4),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    read_record(None, Leaving, 4, Refused),
+                    failed(Counter::Counted(4), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(None, Leaving, 4),
+            anchored: Some(4),
+            counter: Counter::Counted(4),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    read_record(None, Leaving, 4, Done),
+                    (
+                        filling(None, Leaving, 4),
+                        None,
+                        Counter::Counted(4),
+                        First::Unwritten,
+                    ),
+                ),
+                (
+                    read_record(None, Leaving, 4, Refused),
+                    failed(Counter::Counted(4), First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: reading_record(None, Leaving, 4),
+            anchored: Some(4),
+            counter: Counter::Counted(4),
+            record: First::Absent,
+            read: None,
+            steps: vec![
+                (
+                    read_record(None, Leaving, 4, Done),
+                    failed(Counter::Counted(4), First::Absent),
+                ),
+                (
+                    read_record(None, Leaving, 4, Refused),
+                    failed(Counter::Counted(4), First::Absent),
+                ),
+            ],
+        },
+        Cell {
+            unit: filling(None, Leaving, 4),
+            anchored: Some(4),
+            counter: Counter::Counted(4),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    fill(None, Leaving, 4, Done),
+                    (
+                        Unit::Idle,
+                        Some(Reading::Begun(4)),
+                        Counter::Counted(4),
+                        First::Holds(4),
+                    ),
+                ),
+                (
+                    fill(None, Leaving, 4, Lost),
+                    failed(Counter::Counted(4), First::Holds(4)),
+                ),
+                (
+                    fill(None, Leaving, 4, Refused),
+                    failed(Counter::Counted(4), First::Unwritten),
+                ),
+            ],
+        },
+        // The raise's guard: the record read written, or the begin's error
+        // `Unbegun` and the run failed.
+        Cell {
+            unit: Unit::Guarding(4),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Done,
+                    },
+                    (
+                        Unit::RaiseReading(4),
+                        None,
+                        Counter::Counted(3),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::Guarding(4),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Unwritten,
+            read: None,
+            steps: vec![
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Done,
+                    },
+                    failed(Counter::Counted(3), First::Unwritten),
+                ),
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(3), First::Unwritten),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::Guarding(4),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Absent,
+            read: None,
+            steps: vec![
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Done,
+                    },
+                    failed(Counter::Counted(3), First::Absent),
+                ),
+                (
+                    Step::Guard {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(3), First::Absent),
+                ),
+            ],
+        },
+        // The raise, one count at a time, the counter read before each:
+        // below the target, counted; at it, the last reading; taken away,
+        // missing.
+        Cell {
+            unit: Unit::RaiseReading(4),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Done,
+                    },
+                    (Unit::Raising(4), None, Counter::Counted(3), First::Holds(1)),
+                ),
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::RaiseReading(4),
+            anchored: Some(4),
+            counter: Counter::Counted(4),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Done,
+                    },
+                    (
+                        reading_counter(None, Leaving),
+                        None,
+                        Counter::Counted(4),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(4), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::RaiseReading(4),
+            anchored: Some(4),
+            counter: Counter::Undefined,
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Done,
+                    },
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+                (
+                    Step::RaiseRead {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Undefined, First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::Raising(4),
+            anchored: Some(4),
+            counter: Counter::Counted(3),
+            record: First::Holds(1),
+            read: None,
+            steps: vec![
+                (
+                    Step::Raise {
+                        target: 4,
+                        answer: Done,
+                    },
+                    (
+                        Unit::RaiseReading(4),
+                        None,
+                        Counter::Counted(4),
+                        First::Holds(1),
+                    ),
+                ),
+                (
+                    Step::Raise {
+                        target: 4,
+                        answer: Lost,
+                    },
+                    failed(Counter::Counted(4), First::Holds(1)),
+                ),
+                (
+                    Step::Raise {
+                        target: 4,
+                        answer: Refused,
+                    },
+                    failed(Counter::Counted(3), First::Holds(1)),
+                ),
+            ],
+        },
+        Cell {
+            unit: Unit::Raising(4),
+            anchored: Some(4),
+            counter: Counter::Undefined,
+            record: First::Holds(1),
+            read: None,
+            steps: [Done, Lost, Refused]
+                .map(|answer| {
+                    (
+                        Step::Raise { target: 4, answer },
+                        failed(Counter::Undefined, First::Holds(1)),
+                    )
+                })
+                .to_vec(),
+        },
+    ];
+    for cell in cells {
+        let mut state = State::new();
+        state.unit = cell.unit;
+        state.counter = cell.counter;
+        state.record = cell.record;
+        state.read = cell.read;
+        state.history = vec![Version {
+            anchored: cell.anchored,
+            acts: 0,
+        }];
+        let left: Vec<(Step, Left)> = state
+            .unit_steps()
+            .into_iter()
+            .map(|step| {
+                let mut next = state.clone();
+                next.step(step, Mutant::Shipped);
+                (step, (next.unit, next.read, next.counter, next.record))
+            })
+            .collect();
+        assert_eq!(left, cell.steps, "{:?}", cell.unit);
+    }
 }
 
 #[test]

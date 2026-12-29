@@ -52,7 +52,7 @@ use crate::supplicant::Scan;
 use crate::supplicant::elements;
 use crate::supplicant::event::Event;
 use crate::supplicant::network::{Block, KeyManagement, Passphrase};
-use crate::supplicant::properties::{Bss, State};
+use crate::supplicant::properties::{Bss, Interface, State};
 use crate::wifi::security::{self, Proven, Security, Unjoinable, Wanted, Weakness};
 
 /// The first scan's delay, and each next one's step.
@@ -258,20 +258,16 @@ pub struct Network {
     pub access_points: usize,
 }
 
-/// Where the station is.
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Where the station is. Each phase holds what is true in it alone, and
+/// nothing beside it means something in some phases only: a handler takes
+/// the phase by value and returns the next (CONTRIBUTING §7a rule 17).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 enum Phase {
-    /// No profile.
+    /// No profile, or its network not yet looked for.
+    #[default]
     Idle,
-    /// Looking for the network: the next scan at this time.
-    Searching {
-        /// When to scan next.
-        next: Duration,
-        /// The wait after it.
-        interval: Duration,
-        /// What each later scan asks: every channel.
-        scan: Scan,
-    },
+    /// Looking for the network.
+    Searching(Search),
     /// Told `wpa_supplicant` to join.
     Joining(Attempt),
     /// Joined, this BSS.
@@ -286,14 +282,55 @@ enum Phase {
         /// The BSS it was joined to.
         bss: String,
     },
-    /// Waiting: for a passphrase, or until this time to try a refused
-    /// one again.
-    Waiting {
-        /// When to try again.
-        until: Option<Duration>,
+    /// Waiting for a passphrase: the network asks one `wpa_supplicant` lacks.
+    PassphraseAwaited,
+    /// A refused passphrase held back until this time.
+    BackingOff {
+        /// When it is tried again.
+        until: Duration,
     },
     /// The radio is off.
     Disabled,
+}
+
+impl Phase {
+    /// Whether the network is held -- joined, or disconnected within the
+    /// grace, its address kept --: what leaving it says lost.
+    const fn associated(&self) -> bool {
+        matches!(self, Self::Joined { .. } | Self::Lost { .. })
+    }
+}
+
+/// A search for the network: the next scan's time, and the wait after it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Search {
+    /// When to scan next.
+    next: Duration,
+    /// The wait after it.
+    interval: Duration,
+    /// What each later scan asks: every channel.
+    scan: Scan,
+}
+
+impl Search {
+    /// A search started at `now`, its later scans asking `scan`.
+    fn started(now: Duration, scan: Scan) -> Self {
+        Self {
+            next: now + SCAN_INTERVAL.0,
+            interval: SCAN_INTERVAL.0 + SCAN_INTERVAL.1,
+            scan,
+        }
+    }
+
+    /// The search after a scan made at `now`: the wait grown by a step, to
+    /// its longest.
+    fn scanned(self, now: Duration) -> Self {
+        Self {
+            next: now + self.interval,
+            interval: (self.interval + SCAN_INTERVAL.1).min(LONGEST_SCAN_INTERVAL),
+            scan: self.scan,
+        }
+    }
 }
 
 /// One attempt to join, as far as it got.
@@ -320,22 +357,67 @@ struct Attempt {
     started: bool,
 }
 
-/// One card's station.
+impl Attempt {
+    /// The attempt `wpa_supplicant` makes next by itself, watched afresh by
+    /// the deadline of the join asked.
+    fn renewed(self) -> Self {
+        Self {
+            ssid: self.ssid,
+            managements: self.managements,
+            until: self.until,
+            scan: self.scan,
+            ..Self::default()
+        }
+    }
+}
+
+/// A refused passphrase's standing: tried again not before `at`, after a
+/// wait that doubles from `wait` with each refusal more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Backoff {
+    /// When it may be tried again.
+    at: Duration,
+    /// The wait that ends there.
+    wait: Duration,
+}
+
+/// What `wpa_supplicant` last said of the card's interface, whatever the
+/// station's phase.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Supplicant {
+    /// Its state.
+    state: State,
+    /// The BSS it is on (`CurrentBSS`).
+    bss: Option<String>,
+    /// How the network it is on authenticates (`CurrentAuthMode`).
+    auth_mode: Option<KeyManagement>,
+}
+
+impl Supplicant {
+    /// An interface that has said nothing.
+    const fn new() -> Self {
+        Self {
+            state: State::Disconnected,
+            bss: None,
+            auth_mode: None,
+        }
+    }
+}
+
+/// What the station knows beyond its phase, each item meaningful in every
+/// phase. Its handlers take the phase as a value and return the next, so
+/// that none reads the phase but the one it is given.
 #[derive(Debug, Clone)]
-pub struct Station {
+struct Knowledge {
     profile: Option<Profile>,
     bsss: BTreeMap<String, Seen>,
-    phase: Phase,
-    state: State,
-    current: Option<String>,
+    supplicant: Supplicant,
+    /// The attempts refused in a row.
     refusals: u8,
-    /// Whether the profile's passphrase was refused: tried again at
-    /// `retry_at`, after `backoff`.
-    refused: bool,
-    retry_at: Duration,
-    backoff: Duration,
-    /// How the network joined authenticates, as last said.
-    auth_mode: Option<KeyManagement>,
+    /// Where the profile's passphrase was refused -- until a passphrase is
+    /// given, the profile told anew or the network joined --: when it is
+    /// tried again.
+    backoff: Option<Backoff>,
     /// Why the network was last said unjoinable: said once.
     said: Option<Unjoinable>,
     /// Until when the card's link, taken down and up for an address, may
@@ -343,6 +425,13 @@ pub struct Station {
     readdressing: Option<Duration>,
     now: Duration,
     scanned_targeted: bool,
+}
+
+/// One card's station.
+#[derive(Debug, Clone)]
+pub struct Station {
+    phase: Phase,
+    knowledge: Knowledge,
 }
 
 impl Default for Station {
@@ -356,27 +445,25 @@ impl Station {
     #[must_use]
     pub const fn new() -> Self {
         Self {
-            profile: None,
-            bsss: BTreeMap::new(),
             phase: Phase::Idle,
-            state: State::Disconnected,
-            current: None,
-            refusals: 0,
-            refused: false,
-            retry_at: Duration::ZERO,
-            backoff: Duration::ZERO,
-            auth_mode: None,
-            said: None,
-            readdressing: None,
-            now: Duration::ZERO,
-            scanned_targeted: false,
+            knowledge: Knowledge {
+                profile: None,
+                bsss: BTreeMap::new(),
+                supplicant: Supplicant::new(),
+                refusals: 0,
+                backoff: None,
+                said: None,
+                readdressing: None,
+                now: Duration::ZERO,
+                scanned_targeted: false,
+            },
         }
     }
 
     /// The BSSs it knows, by their paths.
     #[must_use]
     pub const fn bsss(&self) -> &BTreeMap<String, Seen> {
-        &self.bsss
+        &self.knowledge.bsss
     }
 
     /// The profile joined, with what the station learnt of it -- its last
@@ -384,7 +471,7 @@ impl Station {
     /// keep: a profile told anew is taken as it is told.
     #[must_use]
     pub const fn profile(&self) -> Option<&Profile> {
-        self.profile.as_ref()
+        self.knowledge.profile.as_ref()
     }
 
     /// The networks in range, strongest first: what a person chooses from.
@@ -394,6 +481,7 @@ impl Station {
     pub fn networks(&self) -> Vec<Network> {
         let mut networks: BTreeMap<&[u8], Network> = BTreeMap::new();
         for seen in self
+            .knowledge
             .bsss
             .values()
             .filter(|seen| !seen.ssid.iter().all(|byte| *byte == 0))
@@ -422,13 +510,13 @@ impl Station {
     #[must_use]
     pub fn wake(&self) -> Option<Duration> {
         let phase = match &self.phase {
-            Phase::Searching { next, .. } => Some(*next),
+            Phase::Searching(search) => Some(search.next),
             Phase::Lost { since, .. } => Some(*since + LOSS_GRACE),
             Phase::Joining(attempt) => Some(attempt.until),
-            Phase::Waiting { until } => *until,
-            Phase::Idle | Phase::Joined { .. } | Phase::Disabled => None,
+            Phase::BackingOff { until } => Some(*until),
+            Phase::Idle | Phase::Joined { .. } | Phase::PassphraseAwaited | Phase::Disabled => None,
         };
-        phase.into_iter().chain(self.readdressing).min()
+        phase.into_iter().chain(self.knowledge.readdressing).min()
     }
 
     /// Whether the radio is off: the interface disabled (rfkill).
@@ -442,52 +530,17 @@ impl Station {
     /// was said of it said again -- so its keeper tells it again only what
     /// changed, with what the station learnt ([`Station::profile`]).
     pub fn join(&mut self, profile: Option<Profile>, now: Duration) -> (Vec<Command>, Vec<Report>) {
-        self.now = now;
-        self.profile = profile;
-        self.refusals = 0;
-        self.refused = false;
-        self.said = None;
-        self.auth_mode = None;
-        self.scanned_targeted = false;
-        let mut commands = vec![Command::Leave];
-        let mut reports = Vec::new();
-        if matches!(self.phase, Phase::Joined { .. } | Phase::Lost { .. }) {
-            reports.push(Report::Lost);
-        }
-        if self.phase == Phase::Disabled {
-            return (commands, reports);
-        }
-        self.phase = Phase::Idle;
-        self.find(&mut commands, &mut reports);
-        (commands, reports)
+        self.step(now, |knowledge, phase, commands, reports| {
+            knowledge.join(phase, profile, commands, reports)
+        })
     }
 
     /// A new passphrase for the profile: tried at once where the network is
     /// not joined, and at the next join where it is.
     pub fn given(&mut self, passphrase: Passphrase, now: Duration) -> (Vec<Command>, Vec<Report>) {
-        self.now = now;
-        let (mut commands, mut reports) = (Vec::new(), Vec::new());
-        let Some(profile) = &mut self.profile else {
-            return (commands, reports);
-        };
-        profile.passphrase = Some(passphrase);
-        self.refusals = 0;
-        self.refused = false;
-        self.said = None;
-        if matches!(
-            self.phase,
-            Phase::Waiting { .. } | Phase::Searching { .. } | Phase::Joining(_)
-        ) {
-            // A join under way is left first: `wpa_supplicant` would
-            // otherwise go on with its block under whichever address the
-            // card is given next.
-            if matches!(self.phase, Phase::Joining(_)) {
-                commands.push(Command::Leave);
-            }
-            self.phase = Phase::Idle;
-            self.find(&mut commands, &mut reports);
-        }
-        (commands, reports)
+        self.step(now, |knowledge, phase, commands, reports| {
+            knowledge.given(phase, passphrase, commands, reports)
+        })
     }
 
     /// The card given an address at `now` -- a network's, or a random one
@@ -495,94 +548,183 @@ impl Station {
     /// within [`READDRESS_GRACE`] is no radio switched off, whatever is
     /// asked or heard meanwhile; one still disabled when it ends is.
     pub const fn readdressed(&mut self, now: Duration) {
-        self.readdressing = Some(now.saturating_add(READDRESS_GRACE));
+        self.knowledge.readdressing = Some(now.saturating_add(READDRESS_GRACE));
     }
 
     /// `wpa_supplicant`'s interface for the card, made (again): the profile
     /// looked for in it.
     pub fn attached(&mut self, now: Duration) -> (Vec<Command>, Vec<Report>) {
-        self.now = now;
-        let (mut commands, mut reports) = (Vec::new(), Vec::new());
-        if self.phase == Phase::Idle {
-            self.find(&mut commands, &mut reports);
-        }
-        (commands, reports)
+        self.step(now, Knowledge::attached)
     }
 
     /// The time is `now`: a scan due made, a grace past ended, a join
     /// unanswered left, a refused passphrase tried again.
     pub fn tick(&mut self, now: Duration) -> (Vec<Command>, Vec<Report>) {
-        self.now = now;
+        self.step(now, Knowledge::tick)
+    }
+
+    /// What `wpa_supplicant` said, taken in.
+    pub fn heard(&mut self, event: &Event, now: Duration) -> (Vec<Command>, Vec<Report>) {
+        self.step(now, |knowledge, phase, commands, reports| {
+            knowledge.heard(phase, event, commands, reports)
+        })
+    }
+
+    /// One step at `now`: the phase taken out, handed to `handler` by value,
+    /// and the phase it returns put in its place.
+    fn step(
+        &mut self,
+        now: Duration,
+        handler: impl FnOnce(&mut Knowledge, Phase, &mut Vec<Command>, &mut Vec<Report>) -> Phase,
+    ) -> (Vec<Command>, Vec<Report>) {
+        self.knowledge.now = now;
         let (mut commands, mut reports) = (Vec::new(), Vec::new());
+        let phase = std::mem::take(&mut self.phase);
+        self.phase = handler(&mut self.knowledge, phase, &mut commands, &mut reports);
+        (commands, reports)
+    }
+}
+
+impl Knowledge {
+    /// `profile` told: what was joined left, and its network looked for
+    /// afresh unless the radio is off.
+    fn join(
+        &mut self,
+        phase: Phase,
+        profile: Option<Profile>,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        self.profile = profile;
+        self.refusals = 0;
+        self.backoff = None;
+        self.said = None;
+        self.supplicant.auth_mode = None;
+        self.scanned_targeted = false;
+        commands.push(Command::Leave);
+        if phase.associated() {
+            reports.push(Report::Lost);
+        }
+        if phase == Phase::Disabled {
+            return phase;
+        }
+        self.find(None, commands, reports)
+    }
+
+    /// A passphrase given: tried at once where the network is not joined.
+    fn given(
+        &mut self,
+        phase: Phase,
+        passphrase: Passphrase,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        let Some(profile) = &mut self.profile else {
+            return phase;
+        };
+        profile.passphrase = Some(passphrase);
+        self.refusals = 0;
+        self.backoff = None;
+        self.said = None;
+        match phase {
+            Phase::Joining(_) => {
+                // A join under way is left first: `wpa_supplicant` would
+                // otherwise go on with its block under whichever address
+                // the card is given next.
+                commands.push(Command::Leave);
+                self.find(None, commands, reports)
+            }
+            Phase::PassphraseAwaited | Phase::BackingOff { .. } | Phase::Searching(_) => {
+                self.find(None, commands, reports)
+            }
+            Phase::Idle | Phase::Joined { .. } | Phase::Lost { .. } | Phase::Disabled => phase,
+        }
+    }
+
+    /// The interface made (again): the network looked for where the station
+    /// was idle.
+    fn attached(
+        &mut self,
+        phase: Phase,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        match phase {
+            Phase::Idle => self.find(None, commands, reports),
+            Phase::Searching(_)
+            | Phase::Joining(_)
+            | Phase::Joined { .. }
+            | Phase::Lost { .. }
+            | Phase::PassphraseAwaited
+            | Phase::BackingOff { .. }
+            | Phase::Disabled => phase,
+        }
+    }
+
+    /// The time is `self.now`: what is due done.
+    fn tick(
+        &mut self,
+        phase: Phase,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        let now = self.now;
         if self.readdressing.is_some_and(|until| now >= until) {
             self.readdressing = None;
-            if self.state == State::InterfaceDisabled {
+            if self.supplicant.state == State::InterfaceDisabled {
                 // Disabled since the card was given its address, and never
                 // enabled again: the radio is off.
-                self.switched_off(&mut commands, &mut reports);
-                return (commands, reports);
+                return self.switched_off(&phase, commands, reports);
             }
         }
-        match self.phase.clone() {
-            Phase::Searching {
-                next,
-                interval,
-                scan,
-            } if now >= next => {
-                commands.push(Command::Scan(scan.clone()));
-                self.phase = Phase::Searching {
-                    next: now + interval,
-                    interval: (interval + SCAN_INTERVAL.1).min(LONGEST_SCAN_INTERVAL),
-                    scan,
-                };
+        match phase {
+            Phase::Searching(search) if now >= search.next => {
+                commands.push(Command::Scan(search.scan.clone()));
+                Phase::Searching(search.scanned(now))
             }
             Phase::Lost { since, .. } if now >= since + LOSS_GRACE => {
                 // `wpa_supplicant` holds the block still: taken away, so
                 // that it joins nothing the station does not watch.
                 reports.push(Report::Lost);
                 commands.push(Command::Leave);
-                self.phase = Phase::Idle;
-                self.current = None;
-                self.find(&mut commands, &mut reports);
+                self.supplicant.bss = None;
+                self.find(None, commands, reports)
             }
             Phase::Joining(attempt) if now >= attempt.until => {
                 commands.push(Command::Leave);
-                self.say(&attempt.ssid, Unjoinable::Unanswered, &mut reports);
-                self.phase = Phase::Searching {
-                    next: now + SCAN_INTERVAL.0,
-                    interval: SCAN_INTERVAL.0 + SCAN_INTERVAL.1,
-                    scan: attempt.scan,
-                };
+                self.say(&attempt.ssid, Unjoinable::Unanswered, reports);
+                Phase::Searching(Search::started(now, attempt.scan))
             }
-            Phase::Waiting { until: Some(until) } if now >= until => {
-                self.phase = Phase::Idle;
-                self.find(&mut commands, &mut reports);
-            }
-            _ => {}
+            Phase::BackingOff { until } if now >= until => self.find(None, commands, reports),
+            // Nothing due.
+            phase => phase,
         }
-        (commands, reports)
     }
 
     /// What `wpa_supplicant` said, taken in.
-    pub fn heard(&mut self, event: &Event, now: Duration) -> (Vec<Command>, Vec<Report>) {
-        self.now = now;
-        let (mut commands, mut reports) = (Vec::new(), Vec::new());
+    fn heard(
+        &mut self,
+        phase: Phase,
+        event: &Event,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
         match event {
             Event::Owner(_) | Event::InterfaceRemoved { .. } => {
                 // The supplicant, or its interface, went: everything it held
                 // with it. The driver makes the interface again and tells
                 // the station the profile anew.
                 self.bsss.clear();
-                self.current = None;
-                self.auth_mode = None;
+                self.supplicant = Supplicant::new();
                 self.said = None;
                 self.readdressing = None;
-                self.state = State::Disconnected;
-                if matches!(self.phase, Phase::Joined { .. } | Phase::Lost { .. }) {
+                if phase.associated() {
                     reports.push(Report::Lost);
                 }
-                if self.phase != Phase::Disabled {
-                    self.phase = Phase::Idle;
+                if phase == Phase::Disabled {
+                    phase
+                } else {
+                    Phase::Idle
                 }
             }
             Event::BssAdded {
@@ -597,96 +739,120 @@ impl Station {
                 if infrastructure && (self.bsss.len() < MOST_BSSS || self.bsss.contains_key(bss)) {
                     self.bsss.insert(bss.clone(), Seen::new(properties));
                 }
+                phase
             }
             Event::BssChanged { bss, change } => {
                 if let Some(seen) = self.bsss.get_mut(bss) {
                     seen.update(change);
                 }
-                self.roam_check(&mut reports);
+                self.roamed(phase, reports)
             }
             Event::BssRemoved { bss, .. } => {
                 self.bsss.remove(bss);
+                phase
             }
-            Event::ScanDone { .. } => {
-                if matches!(self.phase, Phase::Searching { .. }) {
-                    self.find(&mut commands, &mut reports);
-                }
-            }
+            Event::ScanDone { .. } => match phase {
+                Phase::Searching(search) => self.find(Some(search), commands, reports),
+                Phase::Idle
+                | Phase::Joining(_)
+                | Phase::Joined { .. }
+                | Phase::Lost { .. }
+                | Phase::PassphraseAwaited
+                | Phase::BackingOff { .. }
+                | Phase::Disabled => phase,
+            },
             Event::NetworkRequest { .. } => {
                 // A block always carries what its network asks: a request
                 // means the supplicant lacks the secret it holds.
-                if let Some(profile) = &self.profile {
-                    commands.push(Command::Leave);
-                    if matches!(self.phase, Phase::Joined { .. } | Phase::Lost { .. }) {
-                        reports.push(Report::Lost);
-                    }
-                    reports.push(Report::PassphraseNeeded {
-                        ssid: profile.ssid.clone(),
-                    });
-                    self.phase = Phase::Waiting { until: None };
+                let Some(profile) = &self.profile else {
+                    return phase;
+                };
+                commands.push(Command::Leave);
+                if phase.associated() {
+                    reports.push(Report::Lost);
                 }
+                reports.push(Report::PassphraseNeeded {
+                    ssid: profile.ssid.clone(),
+                });
+                Phase::PassphraseAwaited
             }
             Event::Interface { change, .. } => {
-                if let Some(current) = &change.current_bss {
-                    self.current.clone_from(current);
-                }
-                if let Some(word) = &change.current_auth_mode {
-                    self.auth_mode = KeyManagement::of_auth_mode(word);
-                }
-                if let Phase::Joining(attempt) = &mut self.phase {
-                    if change.auth_status_code.is_some() {
-                        attempt.refused_with = change.auth_status_code;
-                    }
-                    if change.disconnect_reason.is_some() {
-                        attempt.reason = change.disconnect_reason;
-                    }
-                }
-                if let Some(state) = change.state {
-                    self.entered(state, &mut commands, &mut reports);
-                } else {
-                    self.roam_check(&mut reports);
-                }
-                if let (Phase::Joined { .. }, Some(management), Some(profile)) =
-                    (&self.phase, self.auth_mode, &mut self.profile)
-                {
-                    let learnt = if management.is_sae() {
-                        Proven::Sae
-                    } else if management.is_psk() {
-                        Proven::Secret
-                    } else {
-                        Proven::Nothing
-                    };
-                    profile.proven = profile.proven.max(learnt);
-                }
+                self.interface_changed(phase, change, commands, reports)
             }
         }
-        (commands, reports)
+    }
+
+    /// What changed of the interface, taken in: its BSS and authentication
+    /// noted, the attempt's refusal and reason kept, a state entered, and
+    /// what a join proved of the profile learnt.
+    fn interface_changed(
+        &mut self,
+        mut phase: Phase,
+        change: &Interface,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        if let Some(current) = &change.current_bss {
+            self.supplicant.bss.clone_from(current);
+        }
+        if let Some(word) = &change.current_auth_mode {
+            self.supplicant.auth_mode = KeyManagement::of_auth_mode(word);
+        }
+        if let Phase::Joining(attempt) = &mut phase {
+            if change.auth_status_code.is_some() {
+                attempt.refused_with = change.auth_status_code;
+            }
+            if change.disconnect_reason.is_some() {
+                attempt.reason = change.disconnect_reason;
+            }
+        }
+        let phase = match change.state {
+            Some(state) => self.entered(phase, state, commands, reports),
+            None => self.roamed(phase, reports),
+        };
+        if let (Phase::Joined { .. }, Some(management), Some(profile)) =
+            (&phase, self.supplicant.auth_mode, &mut self.profile)
+        {
+            let learnt = if management.is_sae() {
+                Proven::Sae
+            } else if management.is_psk() {
+                Proven::Secret
+            } else {
+                Proven::Nothing
+            };
+            profile.proven = profile.proven.max(learnt);
+        }
+        phase
     }
 
     /// `wpa_supplicant`'s interface entered `state`.
-    fn entered(&mut self, state: State, commands: &mut Vec<Command>, reports: &mut Vec<Report>) {
-        let before = std::mem::replace(&mut self.state, state);
+    fn entered(
+        &mut self,
+        phase: Phase,
+        state: State,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
+        let before = std::mem::replace(&mut self.supplicant.state, state);
         if state == State::InterfaceDisabled
             && self.readdressing.is_some_and(|until| self.now < until)
         {
             // The card's link taken down for an address -- one of several,
             // perhaps, heard late --: what the station does goes on once it
             // is up, and a radio switched off is found when the grace ends.
-            return;
+            return phase;
         }
         if state == State::InterfaceDisabled {
-            self.switched_off(commands, reports);
-            return;
+            return self.switched_off(&phase, commands, reports);
         }
-        if self.phase == Phase::Disabled {
-            self.phase = Phase::Idle;
-            if self.profile.is_some() {
+        match phase {
+            Phase::Disabled => {
+                if self.profile.is_none() {
+                    return Phase::Idle;
+                }
                 commands.push(Command::Leave);
-                self.find(commands, reports);
+                self.find(None, commands, reports)
             }
-            return;
-        }
-        match self.phase.clone() {
             Phase::Joining(mut attempt) => {
                 attempt.started |= state.is_joining();
                 attempt.handshake |= state == State::FourWayHandshake;
@@ -695,42 +861,46 @@ impl Station {
                 if state == State::Completed {
                     // A completion on another network's BSS -- an earlier
                     // block's, said late -- leaves the attempt as it is.
-                    if !self.joined(&attempt, reports) {
-                        self.phase = Phase::Joining(attempt);
-                    }
+                    self.joined(attempt, reports)
                 } else if attempt.started && before.is_joining() && !state.is_joining() {
-                    self.failed(&attempt, commands, reports);
+                    self.failed(attempt, commands, reports)
                 } else {
-                    self.phase = Phase::Joining(attempt);
+                    Phase::Joining(attempt)
                 }
             }
             Phase::Joined { bss } => {
                 if state == State::Completed {
-                    self.roam_check(reports);
-                } else if !state.is_joining() {
-                    // `wpa_supplicant` may say the disconnection and its scan
-                    // in one change: either ends the association.
-                    self.phase = Phase::Lost {
+                    self.roamed(Phase::Joined { bss }, reports)
+                } else if state.is_joining() {
+                    Phase::Joined { bss }
+                } else {
+                    // `wpa_supplicant` may say the disconnection and its
+                    // scan in one change: either ends the association.
+                    Phase::Lost {
                         since: self.now,
                         bss,
-                    };
-                }
-            }
-            Phase::Lost { .. } => {
-                if state == State::Completed {
-                    // Joined again, within the grace: the same network, its
-                    // address kept, whichever of its access points it is.
-                    let bss = self.current.clone().unwrap_or_default();
-                    if let Some(seen) = self.bsss.get(&bss) {
-                        reports.push(Report::Roamed {
-                            bssid: seen.bssid,
-                            frequency: seen.frequency,
-                        });
                     }
-                    self.phase = Phase::Joined { bss };
                 }
             }
-            Phase::Idle | Phase::Searching { .. } | Phase::Waiting { .. } | Phase::Disabled => {}
+            Phase::Lost { since, bss } => {
+                if state != State::Completed {
+                    return Phase::Lost { since, bss };
+                }
+                // Joined again, within the grace: the same network, its
+                // address kept, whichever of its access points it is.
+                let bss = self.supplicant.bss.clone().unwrap_or_default();
+                if let Some(seen) = self.bsss.get(&bss) {
+                    reports.push(Report::Roamed {
+                        bssid: seen.bssid,
+                        frequency: seen.frequency,
+                    });
+                }
+                Phase::Joined { bss }
+            }
+            Phase::Idle
+            | Phase::Searching(_)
+            | Phase::PassphraseAwaited
+            | Phase::BackingOff { .. } => phase,
         }
     }
 
@@ -738,46 +908,49 @@ impl Station {
     /// that `wpa_supplicant` joins nothing by itself -- under the address
     /// of the network it held -- once the radio is on again, before the
     /// station is told.
-    fn switched_off(&mut self, commands: &mut Vec<Command>, reports: &mut Vec<Report>) {
+    fn switched_off(
+        &mut self,
+        phase: &Phase,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
         self.said = None;
-        if matches!(self.phase, Phase::Joined { .. } | Phase::Lost { .. }) {
+        if phase.associated() {
             reports.push(Report::Lost);
         }
-        if matches!(
-            self.phase,
-            Phase::Joined { .. } | Phase::Lost { .. } | Phase::Joining(_)
-        ) {
+        if phase.associated() || matches!(phase, Phase::Joining(_)) {
             commands.push(Command::Leave);
         }
-        if self.phase != Phase::Disabled {
+        if *phase != Phase::Disabled {
             reports.push(Report::Disabled);
         }
-        self.phase = Phase::Disabled;
-        self.current = None;
+        self.supplicant.bss = None;
+        Phase::Disabled
     }
 
     /// The attempt joined, where the BSS joined is one of the profile's
     /// network, joined as the attempt's block asks -- not what an earlier
-    /// block joined, said late: said, with the BSS.
-    fn joined(&mut self, attempt: &Attempt, reports: &mut Vec<Report>) -> bool {
-        let bss = self.current.clone().unwrap_or_default();
+    /// block joined, said late: said, with the BSS. Otherwise the attempt
+    /// goes on.
+    fn joined(&mut self, attempt: Attempt, reports: &mut Vec<Report>) -> Phase {
+        let bss = self.supplicant.bss.clone().unwrap_or_default();
         let (Some(seen), Some(profile)) = (self.bsss.get(&bss), &mut self.profile) else {
-            return false;
+            return Phase::Joining(attempt);
         };
         let asked = &attempt.managements;
-        let fits = self.auth_mode.map_or_else(
+        let fits = self.supplicant.auth_mode.map_or_else(
             || fits(&seen.security, asked),
             |management| asked.contains(&management),
         );
         if seen.ssid != profile.ssid || !fits {
-            return false;
+            return Phase::Joining(attempt);
         }
         reports.push(Report::Joined {
             ssid: profile.ssid.clone(),
             bssid: seen.bssid,
             frequency: seen.frequency,
             security: seen.security.clone(),
-            management: self.auth_mode,
+            management: self.supplicant.auth_mode,
         });
         // Joined by a block that asks a secret -- what the access point
         // announces can be forged, the block is the station's own: never
@@ -794,43 +967,40 @@ impl Station {
         profile.frequencies.insert(0, frequency);
         profile.frequencies.truncate(REMEMBERED_FREQUENCIES);
         self.refusals = 0;
-        self.refused = false;
+        self.backoff = None;
         self.said = None;
-        self.phase = Phase::Joined { bss };
-        true
+        Phase::Joined { bss }
     }
 
     /// Where joined, whether `wpa_supplicant` moved to another BSS of the
     /// network: a roam, said.
-    fn roam_check(&mut self, reports: &mut Vec<Report>) {
-        let Phase::Joined { bss } = &self.phase else {
-            return;
+    fn roamed(&self, phase: Phase, reports: &mut Vec<Report>) -> Phase {
+        let bss = match (phase, &self.supplicant.bss) {
+            (Phase::Joined { bss }, Some(current))
+                if *current != bss && self.supplicant.state == State::Completed =>
+            {
+                if let Some(seen) = self.bsss.get(current) {
+                    reports.push(Report::Roamed {
+                        bssid: seen.bssid,
+                        frequency: seen.frequency,
+                    });
+                }
+                current.clone()
+            }
+            (Phase::Joined { bss }, _) => bss,
+            (phase, _) => return phase,
         };
-        let Some(current) = &self.current else {
-            return;
-        };
-        if current == bss || self.state != State::Completed {
-            return;
-        }
-        if let Some(seen) = self.bsss.get(current) {
-            reports.push(Report::Roamed {
-                bssid: seen.bssid,
-                frequency: seen.frequency,
-            });
-        }
-        self.phase = Phase::Joined {
-            bss: current.clone(),
-        };
+        Phase::Joined { bss }
     }
 
     /// An attempt that ended without joining: a refusal counted, or the
     /// count reset.
     fn failed(
         &mut self,
-        attempt: &Attempt,
+        attempt: Attempt,
         commands: &mut Vec<Command>,
         reports: &mut Vec<Report>,
-    ) {
+    ) -> Phase {
         let handshake_failed = attempt.handshake
             && attempt
                 .reason
@@ -844,52 +1014,46 @@ impl Station {
         } else {
             self.refusals = 0;
         }
-        if self.refusals >= REFUSALS {
-            // Said once, and tried again only after a wait that doubles --
-            // not sooner for the radio switched off and on or the
-            // supplicant restarted -- until a passphrase is given anew:
-            // refusals can be forged, so the passphrase is never dropped.
-            self.refusals = 0;
-            if self.refused {
-                self.backoff = (self.backoff * 2).min(RETRY.1);
-            } else {
-                self.refused = true;
-                self.backoff = RETRY.0;
-                reports.push(Report::PassphraseRefused {
-                    ssid: attempt.ssid.clone(),
-                });
-            }
-            self.retry_at = self.now + self.backoff;
-            commands.push(Command::Leave);
-            self.phase = Phase::Waiting {
-                until: Some(self.retry_at),
-            };
-            return;
+        if self.refusals < REFUSALS {
+            // `wpa_supplicant` tries again by itself: the next attempt is
+            // watched afresh, by the deadline of the join asked -- an
+            // access point that refuses every association would otherwise
+            // hold the station joining for ever.
+            return Phase::Joining(attempt.renewed());
         }
-        // `wpa_supplicant` tries again by itself: the next attempt is
-        // watched afresh, by the deadline of the join asked -- an access
-        // point that refuses every association would otherwise hold the
-        // station joining for ever.
-        self.phase = Phase::Joining(Attempt {
-            ssid: attempt.ssid.clone(),
-            managements: attempt.managements.clone(),
-            until: attempt.until,
-            scan: attempt.scan.clone(),
-            ..Attempt::default()
-        });
+        // Said once, and tried again only after a wait that doubles -- not
+        // sooner for the radio switched off and on or the supplicant
+        // restarted -- until a passphrase is given anew: refusals can be
+        // forged, so the passphrase is never dropped.
+        self.refusals = 0;
+        let wait = if let Some(backoff) = self.backoff {
+            (backoff.wait * 2).min(RETRY.1)
+        } else {
+            reports.push(Report::PassphraseRefused { ssid: attempt.ssid });
+            RETRY.0
+        };
+        let at = self.now + wait;
+        self.backoff = Some(Backoff { at, wait });
+        commands.push(Command::Leave);
+        Phase::BackingOff { until: at }
     }
 
     /// The profile's network looked for among the BSSs known: joined where
-    /// in range, scanned for where not.
-    fn find(&mut self, commands: &mut Vec<Command>, reports: &mut Vec<Report>) {
+    /// in range, scanned for where not -- `search`, the one under way, kept
+    /// where there is one.
+    fn find(
+        &mut self,
+        search: Option<Search>,
+        commands: &mut Vec<Command>,
+        reports: &mut Vec<Report>,
+    ) -> Phase {
         let Some(profile) = &self.profile else {
-            return;
+            return search.map_or(Phase::Idle, Phase::Searching);
         };
-        if self.refused && self.now < self.retry_at {
-            self.phase = Phase::Waiting {
-                until: Some(self.retry_at),
-            };
-            return;
+        if let Some(backoff) = self.backoff
+            && self.now < backoff.at
+        {
+            return Phase::BackingOff { until: backoff.at };
         }
         let mut seen: Vec<&Seen> = self
             .bsss
@@ -912,14 +1076,14 @@ impl Station {
             Ok(block) => {
                 let managements = block.key_management().to_vec();
                 commands.push(Command::Join(block));
-                self.auth_mode = None;
-                self.phase = Phase::Joining(Attempt {
+                self.supplicant.auth_mode = None;
+                Phase::Joining(Attempt {
                     ssid,
                     managements,
                     until: self.now + JOIN_TIMEOUT,
                     scan: later,
                     ..Attempt::default()
-                });
+                })
             }
             Err(why) => {
                 // Absent, or not joinable as the profile asks -- a
@@ -929,15 +1093,12 @@ impl Station {
                 if why != Unjoinable::Absent {
                     self.say(&ssid, why, reports);
                 }
-                if !matches!(self.phase, Phase::Searching { .. }) {
-                    commands.push(Command::Scan(first));
-                    self.scanned_targeted = true;
-                    self.phase = Phase::Searching {
-                        next: self.now + SCAN_INTERVAL.0,
-                        interval: SCAN_INTERVAL.0 + SCAN_INTERVAL.1,
-                        scan: later,
-                    };
+                if let Some(search) = search {
+                    return Phase::Searching(search);
                 }
+                commands.push(Command::Scan(first));
+                self.scanned_targeted = true;
+                Phase::Searching(Search::started(self.now, later))
             }
         }
     }
@@ -990,5 +1151,578 @@ fn scan_for(profile: &Profile, targeted: bool) -> Scan {
         } else {
             Vec::new()
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use super::{
+        Attempt, Backoff, Command, Phase, Profile, Report, Search, Seen, Station, Supplicant,
+    };
+    use crate::supplicant::Scan;
+    use crate::supplicant::event::Event;
+    use crate::supplicant::network::{KeyManagement, Passphrase};
+    use crate::supplicant::properties::{Bss, Interface, State};
+    use crate::wifi::security::{Proven, Security};
+
+    /// The access point of the table's network the station joins, open, by
+    /// its path.
+    const BSS: &str = "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/1";
+
+    /// Another access point of the same network, which a roam moves to.
+    const OTHER: &str = "/fi/w1/wpa_supplicant1/Interfaces/0/BSSs/2";
+
+    /// The time every event but the late tick comes at: before every
+    /// deadline of the phases below.
+    const EARLY: Duration = Duration::from_secs(6);
+
+    /// The time of the late tick: past every deadline and every wait.
+    const LATE: Duration = Duration::from_secs(4000);
+
+    /// The open network "home", its profile holding no passphrase.
+    fn home() -> Profile {
+        Profile {
+            ssid: b"home".to_vec(),
+            hidden: false,
+            declared: false,
+            proven: Proven::Nothing,
+            passphrase: None,
+            frequencies: Vec::new(),
+        }
+    }
+
+    /// The station in `phase`, knowing the profile and its access point in
+    /// range, with what `wpa_supplicant` says in that phase.
+    fn in_phase(phase: Phase) -> Station {
+        let mut station = Station::new();
+        let knowledge = &mut station.knowledge;
+        knowledge.profile = Some(home());
+        for (path, last) in [(BSS, 1), (OTHER, 2)] {
+            knowledge.bsss.insert(
+                path.to_owned(),
+                Seen {
+                    bssid: [2, 0, 0, 0, 0, last],
+                    ssid: b"home".to_vec(),
+                    frequency: 2412,
+                    signal: -40 - i16::from(last),
+                    security: Security::Open,
+                    privacy: false,
+                    elements: Vec::new(),
+                },
+            );
+        }
+        knowledge.supplicant = match &phase {
+            Phase::Joining(_) => Supplicant {
+                state: State::Associating,
+                ..Supplicant::new()
+            },
+            Phase::Joined { .. } => Supplicant {
+                state: State::Completed,
+                bss: Some(BSS.to_owned()),
+                auth_mode: None,
+            },
+            Phase::Disabled => Supplicant {
+                state: State::InterfaceDisabled,
+                ..Supplicant::new()
+            },
+            Phase::Idle
+            | Phase::Searching(_)
+            | Phase::Lost { .. }
+            | Phase::PassphraseAwaited
+            | Phase::BackingOff { .. } => Supplicant::new(),
+        };
+        if let Phase::BackingOff { until } = phase {
+            knowledge.backoff = Some(Backoff {
+                at: until,
+                wait: super::RETRY.0,
+            });
+        }
+        station.phase = phase;
+        station
+    }
+
+    /// Every phase the type admits, one of each.
+    fn phases() -> [(&'static str, Phase); 8] {
+        [
+            ("idle", Phase::Idle),
+            (
+                "searching",
+                Phase::Searching(Search {
+                    next: Duration::from_secs(10),
+                    interval: Duration::from_secs(23),
+                    scan: Scan::default(),
+                }),
+            ),
+            (
+                "joining",
+                Phase::Joining(Attempt {
+                    ssid: b"home".to_vec(),
+                    managements: vec![KeyManagement::None],
+                    until: Duration::from_secs(70),
+                    started: true,
+                    ..Attempt::default()
+                }),
+            ),
+            (
+                "joined",
+                Phase::Joined {
+                    bss: BSS.to_owned(),
+                },
+            ),
+            (
+                "lost",
+                Phase::Lost {
+                    since: Duration::from_secs(5),
+                    bss: BSS.to_owned(),
+                },
+            ),
+            ("awaiting", Phase::PassphraseAwaited),
+            (
+                "backoff",
+                Phase::BackingOff {
+                    until: Duration::from_secs(70),
+                },
+            ),
+            ("disabled", Phase::Disabled),
+        ]
+    }
+
+    /// The phase's name in the table.
+    const fn name(phase: &Phase) -> &'static str {
+        match phase {
+            Phase::Idle => "idle",
+            Phase::Searching(_) => "searching",
+            Phase::Joining(_) => "joining",
+            Phase::Joined { .. } => "joined",
+            Phase::Lost { .. } => "lost",
+            Phase::PassphraseAwaited => "awaiting",
+            Phase::BackingOff { .. } => "backoff",
+            Phase::Disabled => "disabled",
+        }
+    }
+
+    /// A change of the interface into `state`, on the table's access point.
+    fn entered(state: State) -> Event {
+        on(Some(state), BSS)
+    }
+
+    /// A change of the interface into `state`, where one is said, on the
+    /// access point `bss`.
+    fn on(state: Option<State>, bss: &str) -> Event {
+        Event::Interface {
+            path: INTERFACE.to_owned(),
+            change: Interface {
+                state,
+                current_bss: Some(Some(bss.to_owned())),
+                ..Interface::default()
+            },
+        }
+    }
+
+    /// The card given an address at the table's moment, its interface
+    /// disabled as its link goes down for it.
+    fn readdressed(station: &mut Station) -> Told {
+        station.readdressed(EARLY);
+        station.heard(&entered(State::InterfaceDisabled), EARLY)
+    }
+
+    /// What a station asked and said.
+    type Told = (Vec<Command>, Vec<Report>);
+
+    /// An event told to a station.
+    type Tell = fn(&mut Station) -> Told;
+
+    /// The path of the card's interface.
+    const INTERFACE: &str = "/fi/w1/wpa_supplicant1/Interfaces/0";
+
+    /// Every event the table tells, by its name.
+    fn events() -> [(&'static str, Tell); 20] {
+        [
+            ("early", |station| station.tick(EARLY)),
+            ("late", |station| station.tick(LATE)),
+            ("completed", |station| {
+                station.heard(&entered(State::Completed), EARLY)
+            }),
+            ("disconnected", |station| {
+                station.heard(&entered(State::Disconnected), EARLY)
+            }),
+            ("radio off", |station| {
+                station.heard(&entered(State::InterfaceDisabled), EARLY)
+            }),
+            ("asked", |station| {
+                let request = Event::NetworkRequest {
+                    path: INTERFACE.to_owned(),
+                    network: format!("{INTERFACE}/Networks/0"),
+                    field: "PSK_PASSPHRASE".to_owned(),
+                };
+                station.heard(&request, EARLY)
+            }),
+            ("gone", |station| station.heard(&Event::Owner(None), EARLY)),
+            ("scan done", |station| {
+                let done = Event::ScanDone {
+                    path: INTERFACE.to_owned(),
+                    success: true,
+                };
+                station.heard(&done, EARLY)
+            }),
+            ("profile", |station| station.join(Some(home()), EARLY)),
+            ("given", |station| {
+                station.given(Passphrase::new("twelve letters".to_owned()), EARLY)
+            }),
+            ("attached", |station| station.attached(EARLY)),
+            ("roamed", |station| {
+                station.heard(&on(Some(State::Completed), OTHER), EARLY)
+            }),
+            ("moved", |station| station.heard(&on(None, OTHER), EARLY)),
+            ("associating", |station| {
+                station.heard(&entered(State::Associating), EARLY)
+            }),
+            ("bss added", |station| {
+                let added = Event::BssAdded {
+                    path: INTERFACE.to_owned(),
+                    bss: format!("{INTERFACE}/BSSs/3"),
+                    properties: Bss::default(),
+                };
+                station.heard(&added, EARLY)
+            }),
+            ("bss changed", |station| {
+                let changed = Event::BssChanged {
+                    bss: BSS.to_owned(),
+                    change: Bss {
+                        signal: Some(-70),
+                        ..Bss::default()
+                    },
+                };
+                station.heard(&changed, EARLY)
+            }),
+            ("bss removed", |station| {
+                let removed = Event::BssRemoved {
+                    path: INTERFACE.to_owned(),
+                    bss: BSS.to_owned(),
+                };
+                station.heard(&removed, EARLY)
+            }),
+            ("removed", |station| {
+                let removed = Event::InterfaceRemoved {
+                    path: INTERFACE.to_owned(),
+                };
+                station.heard(&removed, EARLY)
+            }),
+            ("readdressed", readdressed),
+            ("readdressed long", |station| {
+                let (mut asked, mut said) = readdressed(station);
+                let (ticked, told) = station.tick(EARLY + super::READDRESS_GRACE);
+                asked.extend(ticked);
+                said.extend(told);
+                (asked, said)
+            }),
+        ]
+    }
+
+    /// What was asked and said, by the table's words: a report the network
+    /// is unjoinable by why, in lower case.
+    fn words(commands: &[Command], reports: &[Report]) -> (Vec<String>, Vec<String>) {
+        let commands = commands
+            .iter()
+            .map(|command| match command {
+                Command::Scan(_) => "scan".to_owned(),
+                Command::Join(_) => "join".to_owned(),
+                Command::Leave => "leave".to_owned(),
+            })
+            .collect();
+        let reports = reports
+            .iter()
+            .map(|report| match report {
+                Report::Joined { .. } => "joined".to_owned(),
+                Report::Roamed { .. } => "roamed".to_owned(),
+                Report::Lost => "lost".to_owned(),
+                Report::Disabled => "disabled".to_owned(),
+                Report::PassphraseNeeded { .. } => "needed".to_owned(),
+                Report::PassphraseRefused { .. } => "refused".to_owned(),
+                Report::Unjoinable { why, .. } => format!("{why:?}").to_lowercase(),
+            })
+            .collect();
+        (commands, reports)
+    }
+
+    /// Every phase under every event the station is told: the phase it is
+    /// in, the event, the phase it goes to, what it asks of `wpa_supplicant`
+    /// and what it says -- by the module's own account of it (its `//!` and
+    /// each event's documentation).
+    const TABLE: &[&str] = &[
+        // Nothing is due early.
+        "idle | early | idle | - | -",
+        "searching | early | searching | - | -",
+        "joining | early | joining | - | -",
+        "joined | early | joined | - | -",
+        "lost | early | lost | - | -",
+        "awaiting | early | awaiting | - | -",
+        "backoff | early | backoff | - | -",
+        "disabled | early | disabled | - | -",
+        // Late, every deadline has passed.
+        "idle | late | idle | - | -",
+        "searching | late | searching | scan | -",
+        "joining | late | searching | leave | unanswered",
+        "joined | late | joined | - | -",
+        "lost | late | joining | leave join | lost",
+        "awaiting | late | awaiting | - | -",
+        "backoff | late | joining | join | -",
+        "disabled | late | disabled | - | -",
+        // A completion on the network's access point.
+        "idle | completed | idle | - | -",
+        "searching | completed | searching | - | -",
+        "joining | completed | joined | - | joined",
+        "joined | completed | joined | - | -",
+        "lost | completed | joined | - | roamed",
+        "awaiting | completed | awaiting | - | -",
+        "backoff | completed | backoff | - | -",
+        "disabled | completed | joining | leave join | -",
+        // A disconnection.
+        "idle | disconnected | idle | - | -",
+        "searching | disconnected | searching | - | -",
+        "joining | disconnected | joining | - | -",
+        "joined | disconnected | lost | - | -",
+        "lost | disconnected | lost | - | -",
+        "awaiting | disconnected | awaiting | - | -",
+        "backoff | disconnected | backoff | - | -",
+        "disabled | disconnected | joining | leave join | -",
+        // The radio switched off.
+        "idle | radio off | disabled | - | disabled",
+        "searching | radio off | disabled | - | disabled",
+        "joining | radio off | disabled | leave | disabled",
+        "joined | radio off | disabled | leave | lost disabled",
+        "lost | radio off | disabled | leave | lost disabled",
+        "awaiting | radio off | disabled | - | disabled",
+        "backoff | radio off | disabled | - | disabled",
+        "disabled | radio off | disabled | - | -",
+        // The supplicant asks a secret it lacks.
+        "idle | asked | awaiting | leave | needed",
+        "searching | asked | awaiting | leave | needed",
+        "joining | asked | awaiting | leave | needed",
+        "joined | asked | awaiting | leave | lost needed",
+        "lost | asked | awaiting | leave | lost needed",
+        "awaiting | asked | awaiting | leave | needed",
+        "backoff | asked | awaiting | leave | needed",
+        "disabled | asked | awaiting | leave | needed",
+        // The supplicant gone, and everything it held.
+        "idle | gone | idle | - | -",
+        "searching | gone | idle | - | -",
+        "joining | gone | idle | - | -",
+        "joined | gone | idle | - | lost",
+        "lost | gone | idle | - | lost",
+        "awaiting | gone | idle | - | -",
+        "backoff | gone | idle | - | -",
+        "disabled | gone | disabled | - | -",
+        // A scan ended: the network looked for where it is searched.
+        "idle | scan done | idle | - | -",
+        "searching | scan done | joining | join | -",
+        "joining | scan done | joining | - | -",
+        "joined | scan done | joined | - | -",
+        "lost | scan done | lost | - | -",
+        "awaiting | scan done | awaiting | - | -",
+        "backoff | scan done | backoff | - | -",
+        "disabled | scan done | disabled | - | -",
+        // The profile told anew: what was joined left, then afresh.
+        "idle | profile | joining | leave join | -",
+        "searching | profile | joining | leave join | -",
+        "joining | profile | joining | leave join | -",
+        "joined | profile | joining | leave join | lost",
+        "lost | profile | joining | leave join | lost",
+        "awaiting | profile | joining | leave join | -",
+        "backoff | profile | joining | leave join | -",
+        "disabled | profile | disabled | leave | -",
+        // A passphrase given: the open network now a twin, never joined.
+        "idle | given | idle | - | -",
+        "searching | given | searching | scan | unprotected",
+        "joining | given | searching | leave scan | unprotected",
+        "joined | given | joined | - | -",
+        "lost | given | lost | - | -",
+        "awaiting | given | searching | scan | unprotected",
+        "backoff | given | searching | scan | unprotected",
+        "disabled | given | disabled | - | -",
+        // The interface made again: looked for where idle.
+        "idle | attached | joining | join | -",
+        "searching | attached | searching | - | -",
+        "joining | attached | joining | - | -",
+        "joined | attached | joined | - | -",
+        "lost | attached | lost | - | -",
+        "awaiting | attached | awaiting | - | -",
+        "backoff | attached | backoff | - | -",
+        "disabled | attached | disabled | - | -",
+        // A completion on another access point of the network: a roam.
+        "idle | roamed | idle | - | -",
+        "searching | roamed | searching | - | -",
+        "joining | roamed | joined | - | joined",
+        "joined | roamed | joined | - | roamed",
+        "lost | roamed | joined | - | roamed",
+        "awaiting | roamed | awaiting | - | -",
+        "backoff | roamed | backoff | - | -",
+        "disabled | roamed | joining | leave join | -",
+        // Another access point said, with no state: a roam where joined.
+        "idle | moved | idle | - | -",
+        "searching | moved | searching | - | -",
+        "joining | moved | joining | - | -",
+        "joined | moved | joined | - | roamed",
+        "lost | moved | lost | - | -",
+        "awaiting | moved | awaiting | - | -",
+        "backoff | moved | backoff | - | -",
+        "disabled | moved | disabled | - | -",
+        // A joining state entered.
+        "idle | associating | idle | - | -",
+        "searching | associating | searching | - | -",
+        "joining | associating | joining | - | -",
+        "joined | associating | joined | - | -",
+        "lost | associating | lost | - | -",
+        "awaiting | associating | awaiting | - | -",
+        "backoff | associating | backoff | - | -",
+        "disabled | associating | joining | leave join | -",
+        // An access point seen first, changed or gone: known, no move.
+        "idle | bss added | idle | - | -",
+        "searching | bss added | searching | - | -",
+        "joining | bss added | joining | - | -",
+        "joined | bss added | joined | - | -",
+        "lost | bss added | lost | - | -",
+        "awaiting | bss added | awaiting | - | -",
+        "backoff | bss added | backoff | - | -",
+        "disabled | bss added | disabled | - | -",
+        "idle | bss changed | idle | - | -",
+        "searching | bss changed | searching | - | -",
+        "joining | bss changed | joining | - | -",
+        "joined | bss changed | joined | - | -",
+        "lost | bss changed | lost | - | -",
+        "awaiting | bss changed | awaiting | - | -",
+        "backoff | bss changed | backoff | - | -",
+        "disabled | bss changed | disabled | - | -",
+        "idle | bss removed | idle | - | -",
+        "searching | bss removed | searching | - | -",
+        "joining | bss removed | joining | - | -",
+        "joined | bss removed | joined | - | -",
+        "lost | bss removed | lost | - | -",
+        "awaiting | bss removed | awaiting | - | -",
+        "backoff | bss removed | backoff | - | -",
+        "disabled | bss removed | disabled | - | -",
+        // The interface removed: as the supplicant gone.
+        "idle | removed | idle | - | -",
+        "searching | removed | idle | - | -",
+        "joining | removed | idle | - | -",
+        "joined | removed | idle | - | lost",
+        "lost | removed | idle | - | lost",
+        "awaiting | removed | idle | - | -",
+        "backoff | removed | idle | - | -",
+        "disabled | removed | disabled | - | -",
+        // Disabled for an address: no radio switched off within the grace.
+        "idle | readdressed | idle | - | -",
+        "searching | readdressed | searching | - | -",
+        "joining | readdressed | joining | - | -",
+        "joined | readdressed | joined | - | -",
+        "lost | readdressed | lost | - | -",
+        "awaiting | readdressed | awaiting | - | -",
+        "backoff | readdressed | backoff | - | -",
+        "disabled | readdressed | disabled | - | -",
+        // Still disabled as the grace ends: the radio is off.
+        "idle | readdressed long | disabled | - | disabled",
+        "searching | readdressed long | disabled | - | disabled",
+        "joining | readdressed long | disabled | leave | disabled",
+        "joined | readdressed long | disabled | leave | lost disabled",
+        "lost | readdressed long | disabled | leave | lost disabled",
+        "awaiting | readdressed long | disabled | - | disabled",
+        "backoff | readdressed long | disabled | - | disabled",
+        "disabled | readdressed long | disabled | - | -",
+    ];
+
+    /// Every phase under every event the station is told, by the module's
+    /// own account of it (its `//!` and each event's documentation): the
+    /// next phase, what is asked of `wpa_supplicant` and what is said. The
+    /// network is open and in range, so a search finds it at once, and a
+    /// passphrase given marks the open network a twin of the profile's.
+    ///
+    /// Verifies: REQ-CI-6162, REQ-NET-203, REQ-NET-205, REQ-NET-208,
+    /// REQ-NET-209, REQ-NET-211, REQ-NET-214. Technique: state-transition.
+    /// Oracle: specification.
+    #[test]
+    fn every_phase_under_every_event_goes_to_the_phase_its_protocol_names() {
+        assert_eq!(
+            TABLE.len(),
+            phases().len() * events().len(),
+            "every cell, once"
+        );
+        for row in TABLE {
+            let cells: Vec<&str> = row.split('|').map(str::trim).collect();
+            let [from, event, to, commands, reports]: [&str; 5] =
+                cells.try_into().expect("a row of five cells");
+            let listed = |cell: &str| -> Vec<String> {
+                cell.split_whitespace()
+                    .filter(|word| *word != "-")
+                    .map(str::to_owned)
+                    .collect()
+            };
+            let (_, tell) = events()
+                .into_iter()
+                .find(|(named, _)| *named == event)
+                .expect("an event of the table");
+            let (_, phase) = phases()
+                .into_iter()
+                .find(|(named, _)| *named == from)
+                .expect("a phase of the table");
+            let mut station = in_phase(phase);
+            let (asked, said) = tell(&mut station);
+            assert_eq!(
+                (name(&station.phase), words(&asked, &said)),
+                (to, (listed(commands), listed(reports))),
+                "{from} under {event}"
+            );
+        }
+    }
+
+    /// A passphrase refused for the second time in a row is held back by
+    /// the first wait, and once more by twice that, the refusal said once.
+    ///
+    /// Verifies: REQ-CI-6162, REQ-NET-204, REQ-NET-205. Technique:
+    /// state-transition. Oracle: specification.
+    #[test]
+    fn a_refusal_backs_off_from_joining_and_doubles_its_wait_once_refused() {
+        let attempt = || {
+            Phase::Joining(Attempt {
+                ssid: b"home".to_vec(),
+                managements: vec![KeyManagement::None],
+                until: Duration::from_secs(70),
+                started: true,
+                handshake: true,
+                reason: Some(15),
+                ..Attempt::default()
+            })
+        };
+        let mut station = in_phase(attempt());
+        station.knowledge.supplicant.state = State::FourWayHandshake;
+        station.knowledge.refusals = 1;
+        let (asked, said) = station.heard(&entered(State::Disconnected), EARLY);
+        assert_eq!(
+            (station.phase.clone(), words(&asked, &said)),
+            (
+                Phase::BackingOff {
+                    until: EARLY + super::RETRY.0
+                },
+                (vec!["leave".to_owned()], vec!["refused".to_owned()])
+            )
+        );
+        let mut again = in_phase(attempt());
+        again.knowledge.supplicant.state = State::FourWayHandshake;
+        again.knowledge.refusals = 1;
+        again.knowledge.backoff = Some(Backoff {
+            at: Duration::ZERO,
+            wait: super::RETRY.0,
+        });
+        let (asked, said) = again.heard(&entered(State::Disconnected), EARLY);
+        assert_eq!(
+            (again.phase, words(&asked, &said)),
+            (
+                Phase::BackingOff {
+                    until: EARLY + super::RETRY.0 * 2
+                },
+                (vec!["leave".to_owned()], vec![])
+            )
+        );
     }
 }

@@ -47,6 +47,7 @@ mod server;
 mod session;
 
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::ops::ControlFlow::{self, Break, Continue};
 
 use atomos_pgwire::backend::{self, Severity, Status};
 use atomos_pgwire::classifier::{self, Pin};
@@ -232,6 +233,33 @@ struct Pool {
     connections: usize,
 }
 
+/// Why a step of the engine's work stopped before its end.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Stop {
+    /// The step ended what it served, and both are forgotten: the session
+    /// -- told why, or closed by its client -- and the connection it was
+    /// lent, closed with it since what that holds is not known; or a
+    /// connection that broke, and the session lent it.
+    Ended,
+    /// What the step was asked about -- a session, a connection or a
+    /// database -- is not known to the engine.
+    Unknown,
+}
+
+/// What a step of the engine's work came to: on, with what it gives, or
+/// stopped, and why -- never an absence whose senses a reader must tell
+/// apart (CONTRIBUTING §7a rule 17). What follows a stopped step is not
+/// done, and the stop is handed up to the step that asked for it, which
+/// says what it means for its own work.
+type Step<T = ()> = ControlFlow<Stop, T>;
+
+/// A session, a connection or a database looked up: the step goes on with
+/// it where the engine knows it, and stops as one asked about what it does
+/// not know otherwise.
+fn known<T>(entry: Option<T>) -> Step<T> {
+    entry.map_or(Break(Stop::Unknown), Continue)
+}
+
 /// The SQLSTATE of a session the pooler ends because it cannot carry or
 /// keep its state: `admin_shutdown`, which drivers take as a lost
 /// connection.
@@ -386,7 +414,9 @@ impl Engine {
         self.sessions.insert(id, session);
         self.databases.entry(pool.database.clone()).or_default();
         self.pools.entry(pool).or_default();
-        self.check_out(id);
+        // Lent a connection or queued for one, or ended where its first
+        // lending could not make its state: nothing follows either way.
+        let _ = self.check_out(id);
     }
 
     /// Bytes a client sent.
@@ -395,10 +425,8 @@ impl Engine {
             return;
         };
         session.inbound.extend_from_slice(bytes);
-        loop {
-            let Some(session) = self.sessions.get_mut(&id) else {
-                return;
-            };
+        // A message that does not stop leaves the session known.
+        while let Some(session) = self.sessions.get_mut(&id) {
             // PostgreSQL's bound by the message's type: a message that
             // carries no data is short.
             let limit = session.inbound.first().map_or(self.limits.message, |&tag| {
@@ -421,7 +449,10 @@ impl Engine {
                 }
             };
             let message = cut(&mut session.inbound, size);
-            self.client_message(id, message);
+            // A session ended by its message has nothing more read.
+            if self.client_message(id, message).is_break() {
+                return;
+            }
         }
     }
 
@@ -470,7 +501,9 @@ impl Engine {
         }
         let server = Server::new(pool.clone(), reported);
         self.servers.insert(id, server);
-        self.release(id);
+        // In the pool, or lent to the first session waiting: nothing
+        // follows either way.
+        let _ = self.release(id);
     }
 
     /// A connection for `pool` could not be opened: the sessions waiting
@@ -501,10 +534,8 @@ impl Engine {
             return;
         };
         server.inbound.extend_from_slice(bytes);
-        loop {
-            let Some(server) = self.servers.get_mut(&id) else {
-                return;
-            };
+        // A message that does not stop leaves the connection known.
+        while let Some(server) = self.servers.get_mut(&id) {
             let size = match frame::next(&server.inbound, frame::LONGEST) {
                 Ok(Next::Whole(frame)) => frame.size(),
                 Ok(Next::Arriving { size }) => {
@@ -522,7 +553,11 @@ impl Engine {
                 }
             };
             let message = cut(&mut server.inbound, size);
-            self.server_message(id, &message);
+            // A stop is the message's own: a connection it closed --
+            // broken, or closed with the session lent it -- is gone, and
+            // the loop ends with it; one it left known has the messages
+            // after it read now, not when more bytes arrive.
+            let _ = self.server_message(id, &message);
         }
     }
 
@@ -544,10 +579,10 @@ impl Engine {
     /// A session that asks for a connection: lent its last one where that
     /// is idle, the most recently idle one otherwise, or queued -- and a
     /// connection opened where the pool may open another.
-    fn check_out(&mut self, id: SessionId) -> Option<()> {
-        let session = self.sessions.get_mut(&id)?;
+    fn check_out(&mut self, id: SessionId) -> Step {
+        let session = known(self.sessions.get_mut(&id))?;
         if session.server.is_some() || session.queued {
-            return Some(());
+            return Continue(());
         }
         let last = session.last_server;
         let pool_key = session.pool.clone();
@@ -566,14 +601,14 @@ impl Engine {
         }
         match taken {
             Some(server) => self.lend(id, server),
-            None => Some(()),
+            None => Continue(()),
         }
     }
 
     /// A connection lent to a session: what it must hold made first.
-    fn lend(&mut self, id: SessionId, server_id: ServerId) -> Option<()> {
-        let session = self.sessions.get_mut(&id)?;
-        let server = self.servers.get_mut(&server_id)?;
+    fn lend(&mut self, id: SessionId, server_id: ServerId) -> Step {
+        let session = known(self.sessions.get_mut(&id))?;
+        let server = known(self.servers.get_mut(&server_id))?;
         session.server = Some(server_id);
         session.queued = false;
         server.lent = Some(id);
@@ -590,7 +625,7 @@ impl Engine {
                 .push_back(Action::ToServer(server_id, frontend::write_query(&query)));
             server
                 .flight
-                .push_back(pooler(Purpose::Replay, Expect::Query, waits));
+                .push_back(pooler(Purpose::Replay(id), Expect::Query, waits));
             if waits {
                 server.hold += 1;
             }
@@ -620,16 +655,19 @@ impl Engine {
     /// end of a transaction, the session told it is logged in, its state
     /// read back, and the connection given back -- or kept, where the
     /// session is pinned.
-    fn settle(&mut self, server_id: ServerId) -> Option<()> {
-        let server = self.servers.get_mut(&server_id)?;
-        let id = server.lent?;
-        let session = self.sessions.get(&id)?;
+    /// A connection lent to nobody has nothing to settle.
+    fn settle(&mut self, server_id: ServerId) -> Step {
+        let server = known(self.servers.get_mut(&server_id))?;
+        let Some(id) = server.lent else {
+            return Continue(());
+        };
+        let session = known(self.sessions.get(&id))?;
         let pending = !session.pending.is_empty();
         let at_rest = server.flight.is_empty()
             && server.status == Status::Idle
             && server.cycle == Cycle::Closed;
         if server.hold > 0 || (server.finishing && !at_rest) {
-            return Some(());
+            return Continue(());
         }
         if pending && session.phase == Phase::Ready {
             // The pooler's work at the end of the lending is done, where
@@ -638,24 +676,24 @@ impl Engine {
             return self.flush(id, server_id);
         }
         if !at_rest {
-            return Some(());
+            return Continue(());
         }
         if session.phase == Phase::Login {
             // What the client sent with its startup is answered after it is
             // told it is logged in.
             self.logged_in(id, server_id)?;
             if pending {
-                self.servers.get_mut(&server_id)?.finishing = false;
+                known(self.servers.get_mut(&server_id))?.finishing = false;
                 return self.flush(id, server_id);
             }
         }
-        let server = self.servers.get_mut(&server_id)?;
+        let server = known(self.servers.get_mut(&server_id))?;
         if !server.finishing && self.finish(id, server_id)? {
-            return Some(());
+            return Continue(());
         }
-        self.servers.get_mut(&server_id)?.finishing = false;
+        known(self.servers.get_mut(&server_id))?.finishing = false;
         if self.judge(id)? {
-            return Some(());
+            return Continue(());
         }
         self.release(server_id)
     }
@@ -664,26 +702,26 @@ impl Engine {
     /// takes them. A message that ends the session forgets it, and the
     /// connection with it; so does a `Terminate`, once everything sent
     /// before it is answered.
-    fn flush(&mut self, id: SessionId, server_id: ServerId) -> Option<()> {
+    fn flush(&mut self, id: SessionId, server_id: ServerId) -> Step {
         loop {
-            let server = self.servers.get(&server_id)?;
+            let server = known(self.servers.get(&server_id))?;
+            let session = known(self.sessions.get_mut(&id))?;
             // The last handled may have left the connection at rest: a
             // message the pooler answered itself, or one answered by
             // nothing.
-            let Some(next) = self.sessions.get(&id)?.pending.front() else {
+            let Some(message) = session.next_waiting() else {
                 return self.settle(server_id);
             };
-            if next.first() == Some(&b'X') {
-                if server.flight.is_empty() {
-                    self.client_closed(id);
-                }
-                return Some(());
+            let terminates = message.first() == Some(&b'X');
+            if terminates && server.flight.is_empty() {
+                self.client_closed(id);
+                return Break(Stop::Ended);
             }
-            if !server.passes(next) {
-                return Some(());
+            if terminates || !server.passes(&message) {
+                session.wait_first(message);
+                return Continue(());
             }
-            let message = self.sessions.get_mut(&id)?.next_waiting()?;
-            self.handle(id, server_id, &message);
+            self.handle(id, server_id, &message)?;
         }
     }
 
@@ -692,9 +730,9 @@ impl Engine {
     /// was sent, the session's state read back where its SQL may have
     /// changed it, and the statements beyond the cache's bound closed.
     /// Whether there was any.
-    fn finish(&mut self, id: SessionId, server_id: ServerId) -> Option<bool> {
-        let session = self.sessions.get_mut(&id)?;
-        let server = self.servers.get_mut(&server_id)?;
+    fn finish(&mut self, id: SessionId, server_id: ServerId) -> Step<bool> {
+        let session = known(self.sessions.get_mut(&id))?;
+        let server = known(self.servers.get_mut(&server_id))?;
         let database = self
             .databases
             .entry(server.pool.database.clone())
@@ -723,7 +761,7 @@ impl Engine {
             ));
             server
                 .flight
-                .push_back(pooler(Purpose::Snapshot, Expect::Query, false));
+                .push_back(pooler(Purpose::Snapshot(id), Expect::Query, false));
             server.unnamed_parsed = false;
             sent = true;
         }
@@ -746,18 +784,18 @@ impl Engine {
             sent = true;
         }
         server.finishing = sent;
-        Some(sent)
+        Continue(sent)
     }
 
     /// The session held to its database's catalogue: pinned where it
     /// called a sensitive function or where the database is opaque.
     /// Whether it keeps its connection -- as it does, unpinned, while the
     /// catalogue is not current, to be judged again once it is.
-    fn judge(&mut self, id: SessionId) -> Option<bool> {
-        let session = self.sessions.get_mut(&id)?;
-        let database = self.databases.get(&session.pool.database)?;
+    fn judge(&mut self, id: SessionId) -> Step<bool> {
+        let session = known(self.sessions.get_mut(&id))?;
+        let database = known(self.databases.get(&session.pool.database))?;
         if !database.current() {
-            return Some(true);
+            return Continue(true);
         }
         let catalogue = &database.catalogue;
         let calls = std::mem::take(&mut session.calls);
@@ -765,7 +803,7 @@ impl Engine {
         {
             session.pins.insert(Pin::Opaque);
         }
-        Some(!session.pins.is_empty())
+        Continue(!session.pins.is_empty())
     }
 
     /// The catalogue of `database` read again at once where it is not
@@ -774,12 +812,15 @@ impl Engine {
     /// so that the sessions kept are judged without waiting for another
     /// transaction to end. Where no connection is at rest, the next
     /// transaction to end, or the next connection lent, reads it.
-    fn reread(&mut self, database: &str) -> Option<()> {
-        let entry = self.databases.get_mut(database)?;
-        if entry.current() || !entry.unasked() {
-            return Some(());
-        }
-        let (server_id, server) = self.servers.iter_mut().find(|(_, server)| {
+    fn reread(&mut self, database: &str) {
+        let Some(entry) = self
+            .databases
+            .get_mut(database)
+            .filter(|entry| !entry.current() && entry.unasked())
+        else {
+            return;
+        };
+        let at_rest = self.servers.iter_mut().find(|(_, server)| {
             server.pool.database == database
                 && server.flight.is_empty()
                 && server.status == Status::Idle
@@ -791,25 +832,25 @@ impl Engine {
                         session.pending.is_empty() && session.phase == Phase::Ready
                     })
                 })
-        })?;
-        let purpose = entry.ask();
-        self.actions.push_back(Action::ToServer(
-            *server_id,
-            frontend::write_query(catalogue::QUERY.as_bytes()),
-        ));
-        server
-            .flight
-            .push_back(pooler(purpose, Expect::Query, false));
-        server.unnamed_parsed = false;
-        server.finishing = true;
-        Some(())
+        });
+        if let Some((server_id, server)) = at_rest {
+            let purpose = entry.ask();
+            self.actions.push_back(Action::ToServer(
+                *server_id,
+                frontend::write_query(catalogue::QUERY.as_bytes()),
+            ));
+            server
+                .flight
+                .push_back(pooler(purpose, Expect::Query, false));
+            server.unnamed_parsed = false;
+            server.finishing = true;
+        }
     }
 
-    /// The sessions of the database `reader` serves, kept on their
-    /// connections while its catalogue was not read, judged again now that
-    /// it is: every other connection of the database settled.
-    fn judge_again(&mut self, reader: ServerId) -> Option<()> {
-        let database = self.servers.get(&reader)?.pool.database.clone();
+    /// The sessions of `database`, kept on their connections while its
+    /// catalogue was not read, judged again now that `reader` read it:
+    /// every other connection of the database settled.
+    fn judge_again(&mut self, reader: ServerId, database: &str) {
         let others: Vec<ServerId> = self
             .servers
             .iter()
@@ -819,16 +860,17 @@ impl Engine {
             .map(|(id, _)| *id)
             .collect();
         for other in others {
-            self.settle(other);
+            // Each lending is its own: one that ends there ends nothing of
+            // the reader's.
+            let _ = self.settle(other);
         }
-        Some(())
     }
 
     /// The session told it is logged in: authenticated, the reported
     /// settings its connection holds now, its cancel key, ready.
-    fn logged_in(&mut self, id: SessionId, server_id: ServerId) -> Option<()> {
-        let session = self.sessions.get_mut(&id)?;
-        let server = self.servers.get(&server_id)?;
+    fn logged_in(&mut self, id: SessionId, server_id: ServerId) -> Step {
+        let session = known(self.sessions.get_mut(&id))?;
+        let server = known(self.servers.get(&server_id))?;
         session.phase = Phase::Ready;
         session.reported = server.reported.clone();
         let mut told = backend::write_authentication_ok();
@@ -841,13 +883,15 @@ impl Engine {
         ));
         told.extend(backend::write_ready_for_query(Status::Idle));
         self.actions.push_back(Action::ToClient(id, told));
-        Some(())
+        Continue(())
     }
 
     /// A connection given back to its pool, and lent to the first session
-    /// waiting.
-    fn release(&mut self, server_id: ServerId) -> Option<()> {
-        let server = self.servers.get_mut(&server_id)?;
+    /// waiting. The lending given back is over whatever comes of the next:
+    /// that is the next session's own, and goes on without the step that
+    /// gave the connection back.
+    fn release(&mut self, server_id: ServerId) -> Step {
+        let server = known(self.servers.get_mut(&server_id))?;
         let lent = server.lent.take();
         server.last_session = lent.or(server.last_session);
         if let Some(session) = lent.and_then(|id| self.sessions.get_mut(&id)) {
@@ -855,11 +899,13 @@ impl Engine {
             session.last_server = Some(server_id);
         }
         let pool = self.pools.entry(server.pool.clone()).or_default();
-        let Some(next) = pool.waiting.pop_front() else {
-            pool.idle.push(server_id);
-            return Some(());
-        };
-        self.lend(next, server_id)
+        match pool.waiting.pop_front() {
+            Some(next) => {
+                let _ = self.lend(next, server_id);
+            }
+            None => pool.idle.push(server_id),
+        }
+        Continue(())
     }
 
     /// A connection closed and forgotten.
@@ -1048,6 +1094,287 @@ mod tests {
     use proptest::prelude::{any, proptest};
 
     use super::{HELD, STEP, cut, make_room};
+
+    /// What a step of the engine's work comes to, one test for each
+    /// outcome, held to what the engine does with its sessions and
+    /// connections (oracle: the engine's protocol as its modules state it,
+    /// and decision 0158).
+    mod outcomes {
+        use std::collections::BTreeMap;
+        use std::ops::ControlFlow::{Break, Continue};
+
+        use atomos_pgwire::backend::{self, Status};
+        use atomos_pgwire::{frame, frontend};
+
+        use super::super::server::{Expect, Expected, Owner, Purpose, Server, Undo};
+        use super::super::session::{Phase, Session};
+        use super::super::{
+            Action, Engine, Limits, PoolKey, ServerId, SessionId, Stop, known, pooler,
+        };
+        use crate::catalogue::Catalogue;
+
+        fn pool() -> PoolKey {
+            PoolKey {
+                role: "app".to_owned(),
+                database: "orders".to_owned(),
+            }
+        }
+
+        /// An engine holding the connection 1 of [`pool`], in UTF-8 and
+        /// lent to `lent`, and the database's entry.
+        fn with_a_connection(lent: Option<SessionId>) -> Engine {
+            let mut engine = Engine::new(Limits::DEFAULT);
+            let reported = BTreeMap::from([(b"client_encoding".to_vec(), b"UTF8".to_vec())]);
+            let mut server = Server::new(pool(), reported);
+            server.lent = lent;
+            engine.servers.insert(ServerId(1), server);
+            engine.databases.entry(pool().database).or_default();
+            engine.pools.entry(pool()).or_default().connections = 1;
+            engine
+        }
+
+        /// [`with_a_connection`], the connection lent to session 7, logged
+        /// in and at rest.
+        fn with_a_lending() -> Engine {
+            let mut engine = with_a_connection(Some(SessionId(7)));
+            let mut session = Session::new(
+                pool(),
+                7,
+                atomos_secret::bytes(&[1, 2, 3, 4]),
+                BTreeMap::new(),
+            );
+            session.phase = Phase::Ready;
+            session.server = Some(ServerId(1));
+            engine.sessions.insert(SessionId(7), session);
+            engine
+        }
+
+        fn actions(engine: &mut Engine) -> Vec<Action> {
+            std::iter::from_fn(|| engine.next_action()).collect()
+        }
+
+        /// Verifies: REQ-CI-6162. Technique: partition (a known and an
+        /// unknown session, connection and database). Oracle:
+        /// specification.
+        #[test]
+        fn a_step_asked_about_what_the_engine_does_not_know_stops_as_unknown() {
+            let mut engine = with_a_lending();
+            let setting = backend::write_parameter_status(b"TimeZone", b"UTC");
+            assert_eq!(
+                engine.server_message(ServerId(2), &setting),
+                Break(Stop::Unknown)
+            );
+            let query = frontend::write_query(b"SELECT 1");
+            assert_eq!(
+                engine.client_message(SessionId(8), query),
+                Break(Stop::Unknown)
+            );
+            assert_eq!(known(None::<u8>), Break(Stop::Unknown));
+            assert_eq!(known(Some(3_u8)), Continue(3));
+            assert_eq!(actions(&mut engine), []);
+            assert!(engine.sessions.contains_key(&SessionId(7)));
+            assert!(engine.servers.contains_key(&ServerId(1)));
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-32. Technique: partition (a
+        /// setting reported to a lending at rest, told the session once,
+        /// and to a connection lent to nobody, kept for the session lent it
+        /// next). Oracle: specification.
+        #[test]
+        fn a_message_that_ends_nothing_goes_on() {
+            let mut engine = with_a_lending();
+            let setting = backend::write_parameter_status(b"TimeZone", b"UTC");
+            assert_eq!(engine.server_message(ServerId(1), &setting), Continue(()));
+            assert_eq!(
+                actions(&mut engine),
+                [Action::ToClient(SessionId(7), setting.clone())]
+            );
+            assert_eq!(engine.server_message(ServerId(1), &setting), Continue(()));
+            assert_eq!(actions(&mut engine), []);
+            assert!(engine.sessions.contains_key(&SessionId(7)));
+            assert!(engine.servers.contains_key(&ServerId(1)));
+
+            let mut engine = with_a_connection(None);
+            assert_eq!(engine.server_message(ServerId(1), &setting), Continue(()));
+            assert_eq!(actions(&mut engine), []);
+            let reported = &engine.servers[&ServerId(1)].reported;
+            assert_eq!(reported.get(&b"TimeZone"[..]), Some(&b"UTC".to_vec()));
+        }
+
+        /// An answer a step stopped on stays owed: a connection lent to a
+        /// session the engine no longer knows answers its `DISCARD ALL`,
+        /// whose forwarding stops as unknown before the answer's end is
+        /// taken in, so the connection still owes it and holds the client's
+        /// messages back as it did.
+        ///
+        /// Verifies: REQ-CI-6162. Technique: partition (an answer ended,
+        /// its step stopped before its end). Oracle: specification.
+        #[test]
+        fn an_answer_whose_step_stops_stays_owed() {
+            let mut engine = with_a_connection(Some(SessionId(9)));
+            let owed = Expected {
+                owner: Owner::Client(SessionId(9)),
+                expect: Expect::Execute,
+                holds: true,
+                undo: Undo::Nothing,
+            };
+            let server = engine
+                .servers
+                .get_mut(&ServerId(1))
+                .expect("the connection");
+            server.flight.push_back(owed.clone());
+            server.hold = 1;
+            let discarded = frame::write(b'C', b"DISCARD ALL\0");
+            assert_eq!(
+                engine.server_message(ServerId(1), &discarded),
+                Break(Stop::Unknown)
+            );
+            let server = &engine.servers[&ServerId(1)];
+            assert_eq!(server.flight.iter().collect::<Vec<_>>(), [&owed]);
+            assert_eq!(server.hold, 1);
+            assert_eq!(
+                actions(&mut engine),
+                [Action::ToClient(SessionId(9), discarded)]
+            );
+        }
+
+        /// Verifies: REQ-CI-6162. Technique: partition (a step that stops
+        /// and leaves its connection known). Oracle: specification.
+        #[test]
+        fn a_connection_s_messages_are_read_past_a_step_that_stops() {
+            let mut engine = with_a_connection(Some(SessionId(9)));
+            let owed = Expected {
+                owner: Owner::Client(SessionId(9)),
+                expect: Expect::Execute,
+                holds: true,
+                undo: Undo::Nothing,
+            };
+            let server = engine
+                .servers
+                .get_mut(&ServerId(1))
+                .expect("the connection");
+            server.flight.push_back(owed.clone());
+            server.hold = 1;
+            let discarded = frame::write(b'C', b"DISCARD ALL\0");
+            engine.server_bytes(
+                ServerId(1),
+                &[discarded.clone(), discarded.clone()].concat(),
+            );
+            let server = &engine.servers[&ServerId(1)];
+            assert!(server.inbound.is_empty(), "{:?}", server.inbound);
+            assert_eq!(server.flight.iter().collect::<Vec<_>>(), [&owed]);
+            assert_eq!(
+                actions(&mut engine),
+                [
+                    Action::ToClient(SessionId(9), discarded.clone()),
+                    Action::ToClient(SessionId(9), discarded)
+                ]
+            );
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-32, REQ-DATABASE-177.
+        /// Technique: partition (a connection lent, and lent to nobody).
+        /// Oracle: specification.
+        #[test]
+        fn a_message_that_closes_its_connection_stops_as_ended() {
+            let foreign = backend::write_parameter_status(b"client_encoding", b"LATIN1");
+            let mut engine = with_a_lending();
+            assert_eq!(
+                engine.server_message(ServerId(1), &foreign),
+                Break(Stop::Ended)
+            );
+            let done = actions(&mut engine);
+            assert_eq!(done.len(), 3, "{done:?}");
+            assert_eq!(done[0], Action::CloseServer(ServerId(1)));
+            assert!(matches!(&done[1], Action::ToClient(SessionId(7), _)));
+            assert_eq!(done[2], Action::CloseClient(SessionId(7)));
+            assert!(engine.sessions.is_empty());
+            assert!(engine.servers.is_empty());
+
+            let mut engine = with_a_connection(None);
+            assert_eq!(
+                engine.server_message(ServerId(1), &foreign),
+                Break(Stop::Ended)
+            );
+            assert_eq!(actions(&mut engine), [Action::CloseServer(ServerId(1))]);
+            assert!(engine.servers.is_empty());
+        }
+
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-42, REQ-DATABASE-177.
+        /// Technique: state-transition (a session at rest sends
+        /// `Terminate`). Oracle: specification.
+        #[test]
+        fn a_terminate_with_nothing_owed_stops_as_ended() {
+            let mut engine = with_a_lending();
+            assert_eq!(
+                engine.client_message(SessionId(7), frontend::write_terminate()),
+                Break(Stop::Ended)
+            );
+            assert_eq!(actions(&mut engine), [Action::CloseServer(ServerId(1))]);
+            assert!(engine.sessions.is_empty());
+            assert!(engine.servers.is_empty());
+        }
+
+        /// The catalogue's read ends on a connection lent to nobody: taken
+        /// in, and the connection kept -- the path the engine's former
+        /// `server.lent?` skipped, the read left unread (decision 0158's
+        /// generations: a read of the latest generation makes the
+        /// catalogue current).
+        ///
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-16, REQ-DATABASE-24.
+        /// Technique: state-transition. Oracle: specification.
+        #[test]
+        fn a_catalogue_read_on_a_connection_lent_to_nobody_is_taken_in() {
+            let mut engine = with_a_connection(None);
+            let purpose = engine
+                .databases
+                .get_mut("orders")
+                .map(super::super::Database::ask);
+            assert_eq!(purpose, Some(Purpose::Catalogue(1)));
+            engine.servers.entry(ServerId(1)).and_modify(|server| {
+                server
+                    .flight
+                    .push_back(pooler(Purpose::Catalogue(1), Expect::Query, false));
+            });
+            let ready = backend::write_ready_for_query(Status::Idle);
+            assert_eq!(engine.server_message(ServerId(1), &ready), Continue(()));
+            let database = &engine.databases["orders"];
+            assert!(database.current());
+            assert_eq!(database.read, 1);
+            assert_eq!(engine.catalogue("orders"), Some(&Catalogue::of(&[])));
+            assert_eq!(actions(&mut engine), []);
+            assert!(engine.servers[&ServerId(1)].flight.is_empty());
+        }
+
+        /// A connection that answers its catalogue read out of order is
+        /// closed, and the read it owed is asked again.
+        ///
+        /// Verifies: REQ-CI-6162, REQ-DATABASE-24, REQ-DATABASE-179.
+        /// Technique: fault-injection. Oracle: specification.
+        #[test]
+        fn a_catalogue_read_lost_with_its_connection_is_asked_again() {
+            let mut engine = with_a_connection(None);
+            let purpose = engine
+                .databases
+                .get_mut("orders")
+                .map(super::super::Database::ask);
+            assert_eq!(purpose, Some(Purpose::Catalogue(1)));
+            assert!(!engine.databases["orders"].unasked());
+            engine.servers.entry(ServerId(1)).and_modify(|server| {
+                server
+                    .flight
+                    .push_back(pooler(Purpose::Catalogue(1), Expect::Query, false));
+            });
+            let parsed = backend::write_parse_complete();
+            assert_eq!(
+                engine.server_message(ServerId(1), &parsed),
+                Break(Stop::Ended)
+            );
+            assert_eq!(actions(&mut engine), [Action::CloseServer(ServerId(1))]);
+            assert!(engine.servers.is_empty());
+            assert!(engine.databases["orders"].unasked());
+        }
+    }
 
     /// Boundary: a header alone that claims a body of [`HELD`] bytes is
     /// given room for a step, never for its claim (oracle: the room
