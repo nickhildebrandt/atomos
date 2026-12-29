@@ -18,8 +18,8 @@ use std::collections::BTreeMap;
 use std::time::Duration;
 
 use anyhow::Error;
-use atomos_config::expectations::NAMES_RELOADED;
 use atomos_test_world::answer::{Answer, Speaker, Verdict};
+use atomos_test_world::claim::{Check, Claim};
 
 use super::qemu::Asked;
 
@@ -28,27 +28,18 @@ use super::qemu::Asked;
 /// room.
 pub(crate) const RELOADING: Duration = Duration::from_mins(3);
 
-/// The claims of `claims` -- the claims file -- whose name is asked again
-/// once the machine's resolver was reloaded: by id, the name.
-///
-/// # Errors
-///
-/// A claim of the kind is not of its seven fields.
-pub(crate) fn names_reloaded(claims: &str) -> Result<BTreeMap<String, String>, Error> {
-    let mut names = BTreeMap::new();
-    for line in claims.lines() {
-        let fields = line.split('\t').collect::<Vec<_>>();
-        if fields.get(3) != Some(&NAMES_RELOADED) {
-            continue;
-        }
-        let [id, _, _, _, _, name, _] = fields[..] else {
-            anyhow::bail!(
-                "a claim of the kind {NAMES_RELOADED} is not of its seven fields: {line:?}"
-            );
-        };
-        names.insert(id.to_owned(), name.to_owned());
-    }
-    Ok(names)
+/// The claims of `claims` whose name is asked again once the machine's
+/// resolver was reloaded ([`Check::NamesReloaded`]): by id, the name. A
+/// line of the kind short of a field is no claim at all, and its image was
+/// refused when its claims were read.
+pub(crate) fn names_reloaded(claims: &[Claim]) -> BTreeMap<String, String> {
+    claims
+        .iter()
+        .filter_map(|claim| match &claim.check {
+            Check::NamesReloaded { name, .. } => Some((claim.id.clone(), name.clone())),
+            _ => None,
+        })
+        .collect()
 }
 
 /// The machine told `reloaded <name>`, where a claim the prober held names
@@ -77,7 +68,7 @@ pub(crate) fn asked(image: &mut dyn Asked, name: Option<&str>) -> Result<Option<
 }
 
 /// What the prober said of a round, `prober_said`, and after it, for each
-/// claim of `claims` -- the claims file -- whose name is asked again once
+/// claim of `claims` whose name is asked again once
 /// the resolver was reloaded and which the prober held, a line of the
 /// prober's kind, failed, where `image` lost the name with its reload: the
 /// prober's lines from then on, as a claim is answered by its last line.
@@ -86,15 +77,14 @@ pub(crate) fn asked(image: &mut dyn Asked, name: Option<&str>) -> Result<Option<
 ///
 /// # Errors
 ///
-/// A claim of the kind is not of its seven fields, the machine could not
-/// be told, or it said nothing in time.
+/// The machine could not be told, or it said nothing in time.
 pub(crate) fn checked(
     image: &mut dyn Asked,
-    claims: &str,
+    claims: &[Claim],
     mut prober_said: String,
 ) -> Result<String, Error> {
     let held = super::report::held(&prober_said, Speaker::Prober);
-    for (id, name) in names_reloaded(claims)? {
+    for (id, name) in names_reloaded(claims) {
         let Some(origin) = held.get(&id) else {
             continue;
         };
@@ -114,6 +104,8 @@ pub(crate) fn checked(
 mod tests {
     use std::collections::BTreeMap;
 
+    use atomos_test_world::claim::Claim;
+
     use super::{RELOADING, asked, checked, names_reloaded};
     use crate::testing::disturbing::tests::Scripted;
 
@@ -132,6 +124,11 @@ mod tests {
                         TESTD probed ok networks:lease_name_never_given/lan \
                         [networks.dhcp.range:14]\n";
 
+    /// The claims of [`CLAIMS`], read.
+    fn claims() -> Vec<Claim> {
+        crate::testing::tests::claims_of(CLAIMS)
+    }
+
     /// A machine whose daemon answers `answers`, each line told it waited
     /// for as long as a reload may take.
     fn machine(answers: &[&str]) -> Scripted {
@@ -145,7 +142,7 @@ mod tests {
         // Technique: a claims file of that kind and another name's.
         // Oracle: docs/boot/testd.md, `names-reloaded`.
         assert_eq!(
-            names_reloaded(CLAIMS).expect("each of its fields"),
+            names_reloaded(&claims()),
             BTreeMap::from([(
                 "networks:lease_names_reloaded/lan".to_owned(),
                 NAME.to_owned()
@@ -157,25 +154,25 @@ mod tests {
     fn a_claim_of_the_kind_short_of_its_fields_is_refused_never_left_unasked() {
         // Requirement: networks:lease_names_reloaded -- a claim of the kind
         // whose line names no name is an error of the claims file, not a
-        // claim the machine is never asked. Technique: error guessing --
-        // a field short, one more. Oracle: docs/boot/testd.md,
-        // `names-reloaded`'s seven fields.
-        for line in [
-            "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\tnames-reloaded\tlan\t\
-             02:00:00:00:4e:06",
-            "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\tnames-reloaded\tlan\t\
-             atomos-reloaded.lan.office.example.com\t02:00:00:00:4e:06\tmore",
+        // claim the machine is never asked: the image is refused before it
+        // boots. Technique: error guessing -- a field short, one more.
+        // Oracle: docs/boot/testd.md, `names-reloaded`'s seven fields, and
+        // the claims reader's own error for each, word for word.
+        for (line, begun) in [
+            (
+                "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\tnames-reloaded\t\
+                 lan\t02:00:00:00:4e:06",
+                "claims, line 3, field 7: a `names-reloaded` claim has",
+            ),
+            (
+                "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\tnames-reloaded\t\
+                 lan\tatomos-reloaded.lan.office.example.com\t02:00:00:00:4e:06\tmore",
+                "claims, line 3, field 8: a `names-reloaded` claim has ended before it, and the \
+                 line goes on with \"more\"",
+            ),
         ] {
-            let refused = names_reloaded(&format!("{CLAIMS}{line}\n")).expect_err("refused");
-            assert_eq!(
-                atomos_error::said(refused.as_ref()),
-                format!("a claim of the kind names-reloaded is not of its seven fields: {line:?}")
-            );
-            let mut image = machine(&[]);
-            let refused = checked(&mut image, line, HELD.to_owned()).expect_err("refused");
-            let said = atomos_error::said(refused.as_ref());
-            assert!(said.starts_with("a claim of the kind "), "{said}");
-            assert!(image.done.is_empty(), "{:?}", image.done);
+            let why = crate::testing::claims(&format!("{CLAIMS}{line}\n")).expect_err("refused");
+            assert!(why.starts_with(begun), "{why}");
         }
     }
 
@@ -187,7 +184,7 @@ mod tests {
         // is asked of it. Technique: a scripted machine. Oracle:
         // docs/boot/testd.md, `reloaded <name>`.
         let mut image = machine(&["TESTD reloaded atomos-reloaded.lan.office.example.com"]);
-        let said = checked(&mut image, CLAIMS, HELD.to_owned()).expect("asked");
+        let said = checked(&mut image, &claims(), HELD.to_owned()).expect("asked");
         assert_eq!(said, HELD);
         assert_eq!(image.done, [format!("reloaded {NAME}")]);
     }
@@ -202,7 +199,7 @@ mod tests {
         // docs/boot/testd.md.
         let mut image = machine(&["TESTD reloaded atomos-reloaded.lan.office.example.com\t\
              answered with nothing"]);
-        let said = checked(&mut image, CLAIMS, HELD.to_owned()).expect("asked");
+        let said = checked(&mut image, &claims(), HELD.to_owned()).expect("asked");
         assert_eq!(
             said,
             format!(
@@ -217,7 +214,7 @@ mod tests {
             "",
         ] {
             let mut unasked = machine(&[]);
-            let said = checked(&mut unasked, CLAIMS, unheld.to_owned()).expect("nothing asked");
+            let said = checked(&mut unasked, &claims(), unheld.to_owned()).expect("nothing asked");
             assert_eq!(said, unheld);
             assert!(unasked.done.is_empty(), "{:?}", unasked.done);
         }

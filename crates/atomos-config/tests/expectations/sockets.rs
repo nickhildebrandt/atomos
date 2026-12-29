@@ -4,10 +4,11 @@
 //! (roadmap M3.170): every socket and bus name
 //! attributed, and every TCP listener on a network's address declared.
 
-use atomos_config::expectations::{Breaker, Check, Level, Origin, derive, wire};
+use atomos_config::expectations::{Breaker, Origin, derive, wire};
 use atomos_config::schema::Config;
-use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::Role;
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::{Check, Level, NetworkRole};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims_on};
@@ -39,13 +40,18 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
     };
     let config = on(HOME, COHERENT).expect("accepted");
     let openings = atomos_config::openings::openings(&config);
-    let mut roles: Vec<(&str, Role)> = config
+    // The configuration's role, in the claim's words.
+    let said = |role: Role| match role {
+        Role::Provider => NetworkRole::Provider,
+        Role::Consumer => NetworkRole::Consumer,
+    };
+    let mut roles: Vec<(&str, NetworkRole)> = config
         .networks
         .iter()
-        .map(|network| (network.name.value.as_str(), network.role.value))
+        .map(|network| (network.name.value.as_str(), said(network.role.value)))
         .collect();
     roles.sort_unstable_by_key(|(name, _)| *name);
-    let carried: Vec<(&str, Role)> = networks
+    let carried: Vec<(&str, NetworkRole)> = networks
         .iter()
         .map(|(name, role, _)| (name.as_str(), *role))
         .collect();
@@ -54,18 +60,20 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
         "every network it is on, the one it serves and the one it dials"
     );
     assert!(
-        carried.contains(&("private", Role::Provider)),
+        carried.contains(&("private", NetworkRole::Provider)),
         "{carried:?}"
     );
     assert!(
-        carried.iter().any(|(_, role)| *role == Role::Consumer),
+        carried
+            .iter()
+            .any(|(_, role)| *role == NetworkRole::Consumer),
         "{carried:?}"
     );
     for (network, _, ports) in networks {
-        let mut opened: Vec<u16> = openings
+        let mut opened: Vec<Port> = openings
             .iter()
             .filter(|opening| opening.network() == network && opening.protocol() == Protocol::Tcp)
-            .map(atomos_config::openings::Opening::port)
+            .map(|opening| Port::tcp(opening.port()))
             .collect();
         opened.sort_unstable();
         opened.dedup();
@@ -79,7 +87,7 @@ fn the_listeners_claim_carries_each_network_and_the_tcp_ports_opened_there() {
             .expect("a network")
             .2
     };
-    assert!(ports("private").contains(&22));
+    assert!(ports("private").contains(&Port::tcp(22)));
 }
 
 // Requirement: the tunnels the configuration declares -- each WireGuard
@@ -103,7 +111,11 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     let config = vpn_server();
     let claims = derive(&config);
     let attributed = claim(&claims, "sockets:attributed");
-    let port = config.wireguard[0].port_or_default();
+    // UDP's, the one protocol `WireGuard` speaks.
+    let port = Port {
+        protocol: Protocol::Udp,
+        number: config.wireguard[0].port_or_default(),
+    };
     assert_eq!(
         attributed.check,
         Check::SocketsAttributed {
@@ -125,7 +137,7 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     };
     assert_eq!(
         line("sockets:attributed"),
-        format!("sockets-attributed wireguard/vpn {port}")
+        format!("sockets-attributed wireguard/vpn {}", port.written())
     );
     let listeners = line("sockets:listeners_declared");
     let words: Vec<&str> = listeners.split(' ').collect();
@@ -146,7 +158,10 @@ fn the_attribution_claim_names_each_declared_tunnel_with_its_port() {
     );
     for ports in [words[3], words[6]] {
         assert!(
-            ports == "-" || ports.split(',').all(|port| port.parse::<u16>().is_ok()),
+            ports == "-"
+                || ports.split(',').all(|port| {
+                    Port::read(port).is_some_and(|port| port.protocol == Protocol::Tcp)
+                }),
             "{listeners}"
         );
     }

@@ -23,9 +23,15 @@
 //! handed it -- where the build made its pair, which is the one file of a
 //! device's there is to have (Q-159).
 
+use std::net::IpAddr;
+use std::num::NonZeroU16;
+
+use atomos_ip_address::Prefix;
+use atomos_test_world::claim::{Addressed, Argv, LinkLayer, PeerKey};
+
 use super::{
-    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, kernel_setting, quoted,
-    setting_written, unreachable,
+    Breaker, Check, Expectation, Level, Origin, kernel_setting, quoted, setting_written,
+    unreachable,
 };
 use crate::error::Location;
 use crate::schema::Config;
@@ -74,7 +80,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
     // Another port for a moment: one no access answers on, as the kernel lets
     // two tunnels have none in common.
     let other = (1..=u16::MAX)
-        .map(|step| port.wrapping_add(step).max(1))
+        .filter_map(|step| NonZeroU16::new(port.get().wrapping_add(step)))
         .find(|candidate| {
             !config
                 .wireguard
@@ -115,12 +121,16 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             level: Level::Two,
             origin: written(config, KEY, Some(crate::schema::at(&peer.key))),
             // The key, and the one address it may send from and no other,
-            // so that 10.99.0.2/3 cannot pass on 10.99.0.2/32.
+            // so that 10.99.0.2/3 cannot pass on 10.99.0.2/32. A key not
+            // made yet (`generate`) is any peer's here: a build makes every
+            // peer's key before it writes a claim (atomos-cli's `peers.rs`),
+            // so only a derivation outside a build, which no machine is
+            // asked by, widens "this peer" so.
             check: Check::WireguardPeer {
                 device: device.to_owned(),
-                key: Some(peer.public_key().to_owned()),
+                key: PeerKey::new(peer.public_key()),
                 exactly: true,
-                allowed: vec![format!("{address}/32")],
+                allowed: host(address),
             },
         });
         out.push(Expectation {
@@ -131,9 +141,7 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
             // What is sent to the peer's address leaves through the
             // tunnel -- beside a wire, rather than out onto it.
             check: Check::CommandOutputContains {
-                argv: ["ip", "-4", "-o", "route", "get", address.as_str()]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["ip", "-4", "-o", "route", "get", address.as_str()]),
                 needle: format!(" dev {device} "),
             },
         });
@@ -144,6 +152,17 @@ fn of_the_tunnel(config: &Config, access: &WireGuard, device: &str) -> Vec<Expec
         written(config, BLOCK, None),
     ));
     out
+}
+
+/// The prefix of `address` alone, `/32` -- or `/128` -- as a peer is let in
+/// from it and a tunnel holds it; none where it is no address, which the
+/// configuration's reading refuses first.
+pub(super) fn host(address: &str) -> Vec<Prefix> {
+    address
+        .parse::<IpAddr>()
+        .map(Prefix::host)
+        .into_iter()
+        .collect()
 }
 
 /// Where an access's field is written, at `at` or defaulted: under
@@ -222,7 +241,7 @@ fn the_tests_own(config: &Config, access: &WireGuard, device: &str) -> Option<Ex
             device: device.to_owned(),
             key: None,
             exactly: true,
-            allowed: vec![format!("{aside}/32")],
+            allowed: host(&aside),
         },
     })
 }
@@ -240,7 +259,10 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         .find(|declared| declared.name.value == *network)
         .and_then(crate::schema::networks::Network::own_address)
         .unwrap_or_default();
-    out.push(Expectation {
+    // Of the machine's own address on the network, which a network beside
+    // a wire has (`coherence::wireguard`).
+    let held = host(&address).into_iter().next().map(Addressed::Exactly);
+    out.extend(held.map(|address| Expectation {
         breaker: Breaker::Commands {
             breaks: format!("nmcli connection down {}", quoted(device)),
             mends: again(device),
@@ -253,9 +275,9 @@ fn beside_the_wire(config: &Config, access: &WireGuard, device: &str) -> Vec<Exp
         check: Check::LinkHeld {
             interface: device.to_owned(),
             layer: LinkLayer::Carrier,
-            address: Addressed::Exactly(format!("{address}/32")),
+            address,
         },
-    });
+    }));
     out.push(Expectation {
         breaker: Breaker::OfItsKind,
         id: format!("wireguard:proxied/{network}"),

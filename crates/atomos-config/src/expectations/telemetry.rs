@@ -19,6 +19,8 @@
 //! asked the same of its own unit: what it says it ships to, its
 //! certificate, and the authority it is taken by outside the domain.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why, covered};
 use crate::schema::Config;
 use crate::schema::telemetry::{AUTHORITY, Named, SECURITY_AUTHORITY, SECURITY_UNIT, UNIT};
@@ -27,16 +29,9 @@ use crate::schema::telemetry::{AUTHORITY, Named, SECURITY_AUTHORITY, SECURITY_UN
 const CREDENTIAL: &str = "telemetry-client";
 
 /// The journal of the shipper `unit`, this boot's.
-fn journal(unit: &str) -> Vec<String> {
-    [
-        "journalctl",
-        "--boot",
-        &format!("--unit={unit}"),
-        "--output=cat",
-        "--no-pager",
-    ]
-    .map(str::to_owned)
-    .to_vec()
+fn journal(unit: &str) -> Argv {
+    let unit = format!("--unit={unit}");
+    Argv::from(["journalctl", "--boot", &unit, "--output=cat", "--no-pager"])
 }
 
 /// What the shipper says it ships to, and the certificate it was given --
@@ -117,11 +112,13 @@ fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::placed(to, receiver.to),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "test".to_owned(),
-                    "-s".to_owned(),
-                    format!("/run/credentials/{unit}/{CREDENTIAL}"),
-                ],
+                    vec![
+                        "-s".to_owned(),
+                        format!("/run/credentials/{unit}/{CREDENTIAL}"),
+                    ],
+                ),
             },
         },
     ];
@@ -145,7 +142,7 @@ fn shipping(receiver: Named<'_>, shipper: &Shipper) -> Vec<Expectation> {
 #[cfg(test)]
 mod tests {
     use super::derive;
-    use crate::expectations::Check;
+    use crate::expectations::{Argv, Check};
 
     fn shipping(vault: &str) -> crate::schema::Config {
         crate::recommended::on(
@@ -242,15 +239,13 @@ mod tests {
         assert_eq!(
             claims[2].check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "journalctl",
                     "--boot",
                     "--unit=atomos-node-security.service",
                     "--output=cat",
-                    "--no-pager",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                    "--no-pager"
+                ]),
                 needle: " to https://siem.example.net:6514 as ".to_owned(),
             }
         );
@@ -258,13 +253,11 @@ mod tests {
         assert_eq!(
             claims[3].check,
             Check::CommandSucceeds {
-                argv: [
+                argv: Argv::from([
                     "test",
                     "-s",
-                    "/run/credentials/atomos-node-security.service/telemetry-client",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                    "/run/credentials/atomos-node-security.service/telemetry-client"
+                ]),
             }
         );
         assert_eq!(

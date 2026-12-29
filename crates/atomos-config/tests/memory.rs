@@ -283,9 +283,11 @@ fn a_seat_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_the_s
         // outside any login: the slice's own file.
         assert_eq!(
             claim(&asked, "memory:logins/bounded").check,
-            atomos_config::expectations::Check::MemoryShare {
-                of: atomos_config::expectations::Shared::File(
-                    "/sys/fs/cgroup/user.slice/memory.max".to_owned()
+            atomos_test_world::claim::Check::MemoryShare {
+                of: atomos_test_world::claim::Shared::File(
+                    atomos_test_world::claim::Absolute::rooted(
+                        "/sys/fs/cgroup/user.slice/memory.max"
+                    )
                 ),
                 least: 59,
                 most: 60,
@@ -416,7 +418,7 @@ fn person_s_claim_holds(said: [u8; 3], recursive: bool, kernel: Option<[u8; 3]>)
     let asked = claims(DESKTOP);
     let config = alone(DESKTOP).expect("a desktop session parses");
     let uid = atomos_config::accounts::id_of(&config.users, "ada").expect("ada's id");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } =
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } =
         &claim(&asked, "memory:seat/ada").check
     else {
         panic!("the person's claim is a command");

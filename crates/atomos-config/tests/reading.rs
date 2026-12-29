@@ -9,7 +9,8 @@
 
 mod common;
 
-use atomos_config::expectations::{Breaker, Check, derive, reading};
+use atomos_config::expectations::{Breaker, derive, reading};
+use atomos_test_world::claim::Check;
 
 use common::configurations;
 

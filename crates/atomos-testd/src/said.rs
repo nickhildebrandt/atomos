@@ -881,12 +881,10 @@ mod tests {
         use crate::answer::Answer;
         use crate::answer::suite::{Said, Suite};
 
-        let claim = crate::claim::Claim {
-            id: "tests:suite".to_owned(),
-            live: false,
+        let fields = ["/var/tmp/r.tap", "pytest"];
+        let claim = atomos_test_world::claim::Claim {
             origin: "tests.report:9:7".to_owned(),
-            kind: "command-reports".to_owned(),
-            fields: Vec::new(),
+            ..crate::tests::claimed("tests:suite", "command-reports", &fields)
         };
         let case = |name: &str, verdict, message: &str, took| Said {
             id: atomos_test_world::answer::case(&claim.id, name, 1),
@@ -950,8 +948,8 @@ mod tests {
         let claimed = Line {
             kind: Some("command-reports".to_owned()),
             asked: Some(atomos_test_world::answer::Said::asked(
-                &claim.kind,
-                &claim.fields,
+                "command-reports",
+                &fields.map(str::to_owned),
                 atomos_cryptography::digest::content,
             )),
             at: Some(1_798_134_594_000),

@@ -26,6 +26,8 @@
 //! and the clock a client there is served over NTS is authenticated and
 //! true, the alarm where the clock keeps no time (RFC 8915, RFC 5905).
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     Breaker, CertFrom, Check, Expectation, Level, Origin, Section, Speaks, Stopped, TlsFrom,
     dropped_in_sections,
@@ -105,6 +107,8 @@ fn served(config: &Config) -> Vec<Expectation> {
 /// keyring's table issues the server its certificate.
 fn over_nts(config: &Config) -> Vec<Expectation> {
     use crate::schema::time::{NTS_KE, certified_names, served_name};
+    // The key exchange's port, never 0: a constant, checked as it is built.
+    const KEYS_AGREED: std::num::NonZeroU16 = atomos_port::Port::tcp(NTS_KE).number;
     if certified_names(config).is_none() {
         return Vec::new();
     }
@@ -131,7 +135,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         network: on.clone(),
                         on: on.clone(),
                         name: name.clone(),
-                        port: NTS_KE,
+                        port: KEYS_AGREED,
                         valid_for: None,
                         answered: true,
                     }),
@@ -147,7 +151,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                         network: on.clone(),
                         on: on.clone(),
                         name: name.clone(),
-                        port: NTS_KE,
+                        port: KEYS_AGREED,
                         speaks: Speaks::Nts,
                     }),
                 },
@@ -164,7 +168,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
                     check: Check::NtsServed {
                         network: on.clone(),
                         name,
-                        port: NTS_KE,
+                        port: KEYS_AGREED,
                     },
                 },
             ])
@@ -259,11 +263,10 @@ fn steerer_numbered() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("time"),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 super::reading::TESTD.to_owned(),
-                "account".to_owned(),
-                number.to_string(),
-            ],
+                vec!["account".to_owned(), number.to_string()],
+            ),
             needle: format!("{STEERER_ACCOUNT} system listed\n"),
         },
     }
@@ -328,7 +331,7 @@ fn kept_by_the_time_service(config: &Config) -> Vec<Expectation> {
 /// A script `sh -c` runs.
 fn sh(script: String) -> Check {
     Check::CommandSucceeds {
-        argv: vec!["sh".to_owned(), "-c".to_owned(), script],
+        argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), script]),
     }
 }
 

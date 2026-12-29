@@ -1,0 +1,3 @@
+firewall:ssh_from_lan	3	firewall:-	port-open	lan	tcp/22	lan
+system:hostname	2	system:4	file-equals	/etc/hostname	gw\n
+modules:installer	1	installer:-	unbuilt	not built	path-is	/usr/bin/x	file

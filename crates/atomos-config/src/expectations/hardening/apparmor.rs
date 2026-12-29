@@ -5,6 +5,8 @@
 //! a debt row of [`UNPROFILED`], ended by roadmap M4.9's profiles, and that
 //! `AppArmor` refused nothing in a boot.
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     CLIPBOARD_HISTORY_UNIT, DRAWING_UNIT, Debt, GREETER_SESSION_UNIT, GREETER_UNIT, POWER_UNIT,
     REALTIME_UNIT, SESSION_MANAGER_UNIT,
@@ -220,12 +222,10 @@ pub(super) fn every_process_profiled(config: &Config) -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                script,
-                CONTROL_GROUPS.to_owned(),
-            ],
+                vec!["-c".to_owned(), script, CONTROL_GROUPS.to_owned()],
+            ),
         },
     }
 }

@@ -6,10 +6,11 @@ use std::collections::BTreeSet;
 
 use atomos_config::error::Location;
 use atomos_config::expectations::{
-    Breaker, Check, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Level, Origin, UDF_SIGNATURES,
-    UDISKS_PACKAGE, UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules,
-    udisks_declared, udisks_mount_options, undriven_graphics_rules,
+    Breaker, GRAPHICS_DEVICE_RULES, KERNEL_COMMAND_LINE, Origin, UDF_SIGNATURES, UDISKS_PACKAGE,
+    UNDRIVEN_GRAPHICS_RULES, Why, blocklist, graphics_device_rules, udisks_declared,
+    udisks_mount_options, undriven_graphics_rules,
 };
+use atomos_test_world::claim::{Argv, Check, Level};
 use indoc::indoc;
 
 use super::common::claims::{claim, claims, claims_on};
@@ -414,8 +415,8 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
             panic!("a command's answer: {:?}", claim.check);
         };
         assert_eq!(
-            argv,
-            &[
+            argv[..],
+            [
                 "sh".to_owned(),
                 "-c".to_owned(),
                 format!(
@@ -496,12 +497,18 @@ fn every_image_holds_io_uring_s_switch_at_2_and_claims_its_refusal_to_root_and_t
         ),
     ] {
         let refused = claim(&expectations, &format!("hardening:io_uring/refused/{side}"));
+        let Some((program, arguments)) = argv.split_first() else {
+            panic!("a program at least");
+        };
         assert_eq!(refused.level, Level::Three);
         assert_eq!(refused.origin, Origin::defaulted("hardening"));
         assert_eq!(
             refused.check,
             Check::CommandSucceeds {
-                argv: argv.iter().map(|word| (*word).to_owned()).collect(),
+                argv: Argv::new(
+                    (*program).to_owned(),
+                    arguments.iter().map(|word| (*word).to_owned()).collect(),
+                ),
             }
         );
         assert_eq!(
@@ -912,7 +919,7 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     let claim = root_in_its_own_pids();
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
@@ -1008,7 +1015,7 @@ fn every_service_unit_systemd_knows_is_claimed_stopped_by_a_signal_that_reaches_
         .expect("every image claims it");
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);
@@ -1472,9 +1479,7 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=masked".to_owned(),
             }
         );
@@ -1493,16 +1498,14 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "systemctl",
                     "show",
                     "--property=ImportCredential",
                     "--property=LoadState",
                     "--",
                     import.unit,
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: SAID_OF_A_UNIT_CLOSED.to_owned(),
             }
         );
@@ -1578,9 +1581,7 @@ fn every_image_claims_the_importers_it_does_not_carry_absent_with_a_breaker_each
         assert_eq!(
             claim.check,
             Check::CommandOutputContains {
-                argv: ["systemctl", "show", "--property=LoadState", unit]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["systemctl", "show", "--property=LoadState", unit]),
                 needle: "LoadState=not-found".to_owned(),
             }
         );
@@ -1752,14 +1753,14 @@ fn every_image_claims_that_no_unit_of_root_s_with_a_local_socket_reaches_the_man
         .expect("every image claims it");
     assert!(matches!(
         claim.level,
-        atomos_config::expectations::Level::Three
+        atomos_test_world::claim::Level::Three
     ));
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a command: {:?}", claim.check);
     };
     assert_eq!(
-        argv,
-        &["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
+        argv[..],
+        ["/usr/lib/atomos/atomos-testd", "manager-out-of-reach"]
     );
     let Breaker::Commands { breaks, mends } = &claim.breaker else {
         panic!("broken by commands: {:?}", claim.breaker);

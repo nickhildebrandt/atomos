@@ -473,7 +473,7 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
             .expect("claimed")
     };
     let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
-        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        atomos_test_world::claim::Check::CommandSucceeds { argv } => argv.clone(),
         other => panic!("a script: {other:?}"),
     };
     // The moment asked, as the marker says it -- fetched once the hub, which
@@ -557,7 +557,7 @@ fn a_hub_claims_its_pull_its_append_only_receiving_and_its_current_backups() {
             .expect("claimed")
     };
     let script = |claim: &atomos_config::expectations::Expectation| match &claim.check {
-        atomos_config::expectations::Check::CommandSucceeds { argv } => argv.clone(),
+        atomos_test_world::claim::Check::CommandSucceeds { argv } => argv.clone(),
         other => panic!("a script: {other:?}"),
     };
     // The hub's: pulled as its run says it, by the claim a test asks each
@@ -614,7 +614,7 @@ fn the_pull_s_claim_resets_its_starts_but_never_a_failure_the_product_had_by_its
         .into_iter()
         .find(|claim| claim.id == atomos_config::schema::backup::pulled_claim("files"))
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
         panic!("a script: {:?}", claim.check);
     };
     let asked = |state: &str, result: &str, first: bool| {
@@ -713,7 +713,7 @@ fn a_hub_s_quota_and_its_newest_backups_say_why_they_fail() {
             .into_iter()
             .find(|claim| claim.id == id)
             .expect("claimed");
-        let atomos_config::expectations::Check::CommandSucceeds { argv } = claim.check else {
+        let atomos_test_world::claim::Check::CommandSucceeds { argv } = claim.check else {
             panic!("a script: {:?}", claim.check);
         };
         argv.join(" ")
@@ -750,7 +750,7 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         .into_iter()
         .find(|claim| claim.id == "backup:thinned/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &claim.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script: {:?}", claim.check);
     };
     let text = argv.join(" ");
@@ -786,7 +786,7 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         .into_iter()
         .find(|claim| claim.id == "backup:moment/data")
         .expect("claimed");
-    let atomos_config::expectations::Check::CommandSucceeds { argv } = &moment.check else {
+    let atomos_test_world::claim::Check::CommandSucceeds { argv } = &moment.check else {
         panic!("a script: {:?}", moment.check);
     };
     let text = argv.join(" ");

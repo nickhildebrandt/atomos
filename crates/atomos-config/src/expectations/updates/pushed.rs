@@ -98,6 +98,7 @@
 //!   the claim holds, on one network as on three.
 
 use atomos_program_manifest::Device;
+use atomos_test_world::claim::Argv;
 
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::update::{
@@ -230,13 +231,15 @@ pub(super) fn units(origin: Origin, settable: bool, listened: &[String]) -> Expe
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "timeout".to_owned(),
-                "150".to_owned(),
-                "bash".to_owned(),
-                "-c".to_owned(),
-                resolved(&crate::schema::time::waited(120), settable, listened),
-            ],
+                vec![
+                    "150".to_owned(),
+                    "bash".to_owned(),
+                    "-c".to_owned(),
+                    resolved(&crate::schema::time::waited(120), settable, listened),
+                ],
+            ),
         },
     }
 }
@@ -598,7 +601,10 @@ pub(super) fn by_stick_alone(origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["bash".to_owned(), "-c".to_owned(), listening_for_nothing()],
+            argv: Argv::new(
+                "bash".to_owned(),
+                vec!["-c".to_owned(), listening_for_nothing()],
+            ),
         },
     }
 }
@@ -742,14 +748,16 @@ fn in_the_sandbox(
         origin,
         check: Check::CommandSucceeds {
             argv: match waits {
-                None => vec![
+                None => Argv::new(
                     "bash".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "{dropped} && systemctl start {instance}; reached=$?; {taken}; \
                          exit $reached"
-                    ),
-                ],
+                        ),
+                    ],
+                ),
                 // What it waits for asked first; the start bounded by how
                 // long it may wait, and the claim by that and half a minute
                 // to take the drop-in away after: a start cut short leaves
@@ -757,19 +765,21 @@ fn in_the_sandbox(
                 Some(Waits {
                     ready,
                     seconds: waited,
-                }) => vec![
+                }) => Argv::new(
                     "timeout".to_owned(),
-                    (waited + 30).to_string(),
-                    "bash".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "{}{dropped} && timeout {waited} systemctl start {instance}; \
+                    vec![
+                        (waited + 30).to_string(),
+                        "bash".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "{}{dropped} && timeout {waited} systemctl start {instance}; \
                          reached=$?; [ $reached -ne 124 ] || {{ echo '{instance} did not \
                          start within {waited} seconds' >&2; systemctl stop {instance}; }}; \
                          {taken}; exit $reached",
-                        ready.map_or_else(String::new, |ready| format!("{ready}; "))
-                    ),
-                ],
+                            ready.map_or_else(String::new, |ready| format!("{ready}; "))
+                        ),
+                    ],
+                ),
             },
         },
     }

@@ -3,7 +3,8 @@
 //! The daemons a machine runs: measured, confined, and broken by stopping
 //! them.
 
-use atomos_config::expectations::{Breaker, Check, Stopped};
+use atomos_config::expectations::{Breaker, Stopped};
+use atomos_test_world::claim::{Argv, Check};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -191,7 +192,7 @@ fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
     assert_eq!(
         measured.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!(
@@ -199,9 +200,7 @@ fn the_time_server_is_measured_under_its_ceiling_and_running_where_it_serves() {
                     atomos_config::expectations::TIME_SERVER_EXPOSURE
                 ),
                 "atomos-time-serve.service",
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert!(

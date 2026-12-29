@@ -11,29 +11,34 @@ use std::os::unix::fs::PermissionsExt as _;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_test_world::claim::{Claim, Level};
 use atomos_test_world::refusal::Provoked;
 use atomos_user_database::multiplexer::{Multiplexer, Records};
 use atomos_user_database::{Database, WITHIN};
 
 use super::{
     Asked, BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, applied, broken,
-    by_its_kind, declared, keymap_broken, mend, owned, run_over, set_otherwise,
+    declared, keymap_broken, mend, owned, run_over, set_otherwise,
 };
 use super::{KEYMAP_BROKEN, aside_of, copied_aside_s, loaded_back};
 use crate::answer::{self, Answer};
-use crate::claim::Claim;
 use crate::held::{self, Stop, Stopped};
 use crate::systemd;
 use crate::systemd::tests::stand_in::Manager;
 
+/// The claim `a:b` of `kind` with `fields`, from `a:1`: a real line of
+/// its kind, read as the daemon reads the claims file.
 fn claim(kind: &str, fields: &[&str]) -> Claim {
     Claim {
-        id: "a:b".to_owned(),
         origin: "a:1".to_owned(),
-        live: false,
-        kind: kind.to_owned(),
-        fields: fields.iter().map(|field| (*field).to_owned()).collect(),
+        ..crate::tests::claimed("a:b", kind, fields)
     }
+}
+
+/// How a claim of `kind` with `fields` is broken as its kind says: why
+/// not, where its line is no claim, or its kind has no breaker.
+pub(super) fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
+    super::by_its_kind(&crate::tests::read("a:b", kind, fields)?.check)
 }
 
 /// Requirement: the breaking run is made as the boot's round ends where it
@@ -159,14 +164,13 @@ fn the_first_image_s_breakers_by_kind_run_only_programs_it_carries_but_those_awa
         }
         let expectations = derive(&config);
         let declared = declared(&wire::breakers(&expectations));
-        let (claims, unreadable) = crate::claim::read(&wire::write(&expectations));
+        let (claims, unreadable) = atomos_test_world::claim::read(&wire::write(&expectations));
         assert!(unreadable.is_empty(), "{unreadable:?}");
         for claim in claims {
             if declared.contains_key(&claim.id) {
                 continue;
             }
-            let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-            let Ok(planned) = by_its_kind(&claim.kind, &fields) else {
+            let Ok(planned) = super::by_its_kind(&claim.check) else {
                 continue;
             };
             let mut found = std::collections::BTreeSet::new();
@@ -1176,18 +1180,19 @@ fn units_held_one_by_one_are_released_as_told_and_a_lost_hold_is_said() {
 /// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
 /// A kind of WireGuard's, and a module's peer taken away, are broken by
 /// the daemon's own reader of the kernel, and what it took is put back
-/// by it: a claim whose fields say no device, a peer of no key, and a
-/// device the kernel has not, each said as that reader says it; a kind
-/// none of WireGuard's is none of its breakers'.
+/// by it: a device the kernel has not, a peer of no key, and a device to
+/// put back that no namespace has, each said as that reader says it; a
+/// claim whose fields say no device is no claim the reader reads.
 #[test]
 fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader() {
     let manager = Manager::forgetting();
-    let keyed = claim("wireguard-keyed", &[]);
+    assert!(crate::tests::read("a:b", "wireguard-keyed", &[]).is_err());
+    let keyed = claim("wireguard-keyed", &["atomos-none"]);
     let mut one_by_one = OneByOne::new("", manager.machine());
-    assert_eq!(
-        one_by_one.broke(std::slice::from_ref(&keyed), &keyed.id),
-        Err("it could not be broken: a WireGuard key claim names its device alone".to_owned())
-    );
+    let why = one_by_one
+        .broke(std::slice::from_ref(&keyed), &keyed.id)
+        .expect_err("no such device");
+    assert!(why.starts_with("it could not be broken: "), "{why}");
     let joined = claim("command-succeeds", &["true"]);
     let mut one_by_one = OneByOne::new(
         "a:b\twireguard-peer-removed\tvpn\tAAAA\n",
@@ -1204,15 +1209,6 @@ fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader()
         port: 51_820,
     };
     assert!(mend(Undo::Wireguard(taken), manager.machine()).is_err());
-    // A kind none of WireGuard's is broken by none of its breakers.
-    let other = ByItsKind::Wireguard {
-        kind: "file-equals".to_owned(),
-        fields: Vec::new(),
-    };
-    assert_eq!(
-        applied(other).map(|_| ()),
-        Err("no breaker for a file-equals claim".to_owned())
-    );
 }
 
 #[test]
@@ -1347,7 +1343,12 @@ fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
             format!("{path} is not there"),
         ),
     ] {
-        assert_eq!(quick(&claim, None), Broken::Failed(why), "{}", claim.kind);
+        assert_eq!(
+            quick(&claim, None),
+            Broken::Failed(why),
+            "{}",
+            claim.check.word()
+        );
         assert_eq!(std::fs::read_to_string(&path).expect("put back"), "gw\n");
     }
     let link = at.join("localtime");
@@ -1601,46 +1602,30 @@ fn not_broken_at_all() -> Vec<&'static str> {
 
 #[test]
 fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
+    // Technique: decision table, a sample claim of every kind the
+    // specification names; oracle: its table of the kinds broken as they
+    // are.
     let broken = tabled("| Kind | Broken by |");
     let every = tabled("| Kind | Fields |");
     assert!(
         broken.len() > 10 && every.len() > 20,
         "{broken:?} {every:?}"
     );
-    // Fields of every shape a kind's claim has: a path, a network and a
-    // port, a network and an address, a TLS server audited, a connection
-    // timed.
-    let shapes: [&[&str]; 8] = [
-        &["/nowhere"; 5],
-        &["private", "tcp/22", "private", "-", "-"],
-        &["private", "192.0.2.1"],
-        &["private", "private", "wiki.example", "443"],
-        &["private", "private", "tcp/443"],
-        &[
-            "private",
-            "private",
-            "http://wiki.example:8080/",
-            "200",
-            "10",
-        ],
-        &[
-            "private",
-            "wiki.example",
-            "private",
-            "internal",
-            "443",
-            "page",
-        ],
-        &["private", "private", "tcp/443", "5"],
-    ];
+    let sampled: std::collections::BTreeSet<&str> = crate::tests::SAMPLES
+        .iter()
+        .map(|(kind, _)| *kind)
+        .collect();
+    assert_eq!(
+        sampled,
+        every.iter().copied().collect(),
+        "a sample of every kind the specification names, and of no other"
+    );
     for kind in every.iter().filter(|kind| **kind != "unbuilt") {
-        // Planned for, as many fields as a claim of any kind has: what
-        // would be done, and nothing is.
-        let planned = shapes
-            .iter()
-            .any(|shape| (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok()));
+        let check = crate::tests::sample(kind);
+        assert_eq!(check.word(), *kind);
+        // Planned for: what would be done, and nothing is.
         assert_eq!(
-            planned,
+            super::by_its_kind(&check).is_ok(),
             broken.contains(kind),
             "{kind}: broken as it is in the specification, or by its module's line"
         );
@@ -1650,21 +1635,45 @@ fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
     }
 }
 
+/// Error guessing: a page claim whose address is no page the daemon can
+/// ask has no port to refuse it at, and is said so rather than broken
+/// somewhere else. Oracle: the page reader's refusal, `Page::of`.
+#[test]
+fn a_page_claim_of_no_page_is_not_broken_and_says_why() {
+    let fields = [
+        "office", "office", "no page", "200", "10", "GET", "-", "-", "-",
+    ];
+    assert_eq!(
+        by_its_kind("http", &fields).map(|_| ()),
+        Err("\"no page\" is no page".to_owned())
+    );
+}
+
 #[test]
 fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
     // Asked elsewhere -- by the build, not the prober -- and broken by no
-    // kind's breaker.
+    // kind's breaker. Technique: equivalence partitioning, a sample of each
+    // kind the specification says is not broken at all; oracle: the
+    // daemon's answer, elsewhere, and the breaker's refusal by the kind's
+    // word.
     let broken = tabled("| Kind | Broken by |");
     let unbroken = not_broken_at_all();
     assert_ne!(unbroken, Vec::<&str>::new());
     for kind in unbroken {
+        let check = crate::tests::sample(kind);
+        let sampled = Claim {
+            id: "a:b".to_owned(),
+            level: Level::Three,
+            origin: "a:1".to_owned(),
+            check: check.clone(),
+        };
         assert!(
-            answer::not_from_here(kind).is_some(),
+            matches!(answer::about(&sampled), Answer::Elsewhere(_)),
             "{kind} is answered here"
         );
         assert!(!broken.contains(&kind), "{kind} is broken after all");
         assert_eq!(
-            by_its_kind(kind, &["private", "tcp/22", "private"]).map(|_| ()),
+            super::by_its_kind(&check).map(|_| ()),
             Err(format!(
                 "no breaker for a {kind} claim: its module says how to break it, or why it \
                  cannot"
@@ -1860,11 +1869,13 @@ fn a_breaker_that_fails_partway_is_mended_all_the_same_and_says_so() {
 }
 
 // Requirement: the unowned socket a breaker of `sockets-attributed`
-// makes is at a port no tunnel of the claim's is at, so that the rule
+// makes is at a UDP port no tunnel of the claim's is at, so that the rule
 // of a tunnel's port never counts it as that interface's and the claim
-// fails as it must (roadmap M3.170; the review's finding 4).
-// Technique: boundary (no tunnel; a tunnel at 4799; tunnels at 4799 and
-// 4800; fields that are no pairs). Oracle: the device's port, the last
+// fails as it must (roadmap M3.170; the review's finding 4) -- each
+// tunnel's port compared by the protocol the claim carries, as the
+// VXLAN's socket is UDP's. Technique: boundary (no tunnel; a tunnel at
+// 4799; tunnels at 4799 and 4800; a TCP port at 4799, which is not the
+// socket's; a line that is no pairs). Oracle: the device's port, the last
 // word of the daemon's own `vxlan <name> <identifier> <port>`.
 #[test]
 fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
@@ -1873,18 +1884,19 @@ fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
         _ => panic!("an unowned socket's plan"),
     };
     assert_eq!(port(&[]), "4799");
-    assert_eq!(port(&["wireguard/vpn", "4799"]), "4800");
+    assert_eq!(port(&["wireguard/vpn", "udp/4799"]), "4800");
     assert_eq!(
         port(&[
             "wireguard/vpn",
-            "4799",
+            "udp/4799",
             "links/vx0",
-            "4800",
+            "udp/4800",
             "wireguard/site",
-            "51820"
+            "udp/51820"
         ]),
         "4801"
     );
+    assert_eq!(port(&["wireguard/vpn", "tcp/4799"]), "4799");
     assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
 }
 
@@ -1898,7 +1910,14 @@ fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
 fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
     let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind(
         "listeners-declared",
-        &["lan", "provider", "9,10,22", "uplink", "consumer", "11"],
+        &[
+            "lan",
+            "provider",
+            "tcp/9,tcp/10,tcp/22,udp/12",
+            "uplink",
+            "consumer",
+            "tcp/11",
+        ],
     ) else {
         panic!("a listener's plan");
     };
@@ -1914,7 +1933,8 @@ fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
             "0.0.0.0",
             "tcp/12",
         ])],
-        "the first port no network declares, served or not"
+        "the first TCP port no network declares, served or not: a UDP port declared is \
+         none of a listener's"
     );
     assert_eq!(
         mends,

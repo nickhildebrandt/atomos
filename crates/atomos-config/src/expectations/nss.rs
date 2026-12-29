@@ -6,6 +6,8 @@
 //! answering every atomos program that asks it for a record -- its daemon
 //! held to the confinement systemd ships it with (decision 0317 point 6).
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 
 /// The user database's multiplexer, which every atomos program asks.
@@ -55,12 +57,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             // Debian's package writes the word into the line when it is
             // installed; this asks that it is there.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "grep".to_owned(),
-                    "-qE".to_owned(),
-                    "^passwd:.*[[:space:]]systemd([[:space:]]|$)".to_owned(),
-                    "/etc/nsswitch.conf".to_owned(),
-                ],
+                    vec![
+                        "-qE".to_owned(),
+                        "^passwd:.*[[:space:]]systemd([[:space:]]|$)".to_owned(),
+                        "/etc/nsswitch.conf".to_owned(),
+                    ],
+                ),
             },
         },
         Expectation {
@@ -78,7 +82,7 @@ pub(super) fn derive() -> Vec<Expectation> {
             // all, and printed whole on one line, where nothing but an
             // answer names root as `userName`.
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "timeout",
                     "5",
                     "varlinkctl",
@@ -87,9 +91,7 @@ pub(super) fn derive() -> Vec<Expectation> {
                     MULTIPLEXER,
                     "io.systemd.UserDatabase.GetUserRecord",
                     r#"{"userName":"root","service":"io.systemd.Multiplexer"}"#,
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: r#""userName":"root""#.to_owned(),
             },
         },
@@ -99,12 +101,14 @@ pub(super) fn derive() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("nss"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={DAEMON_EXPOSURE}"),
-                    DAEMON.to_owned(),
-                ],
+                    vec![
+                        "security".to_owned(),
+                        format!("--threshold={DAEMON_EXPOSURE}"),
+                        DAEMON.to_owned(),
+                    ],
+                ),
             },
         },
         Expectation {
@@ -113,14 +117,12 @@ pub(super) fn derive() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("nss"),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "systemctl",
                     "show",
                     "--property=CapabilityBoundingSet",
                     DAEMON,
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: DAEMON_CAPABILITIES.to_owned(),
             },
         },

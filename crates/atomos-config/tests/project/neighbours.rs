@@ -33,7 +33,7 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
         // In the time service's file, as none of them serves time
         // (decision 0207).
         assert!(
-            matches!(&asked.check, atomos_config::expectations::Check::FileContains { path, needle }
+            matches!(&asked.check, atomos_test_world::claim::Check::FileContains { path, needle }
                 if path == "/etc/atomos/time.yaml"
                     && needle == "\n  - name: gw.lan.office.example.com\n    nearby: true\n"),
             "{asked:?}"

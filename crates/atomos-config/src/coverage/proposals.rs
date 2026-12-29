@@ -19,11 +19,11 @@
 //! person knows: the page that shows the service works, the name it
 //! answers, the file it reads.
 
+use atomos_port::Protocol;
 use serde::Serialize;
 
 use super::Item;
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 
 /// Why no test is proposed for an item: no kind of test asks it yet.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -124,7 +124,7 @@ impl Proposing {
             Item::Port { network, port, .. } if port.protocol == Protocol::Tcp => {
                 // The scheme whose port it is, else HTTP at the port -- a
                 // guess the comment says.
-                let (scheme, authority, serves) = match port.number {
+                let (scheme, authority, serves) = match port.number.get() {
                     443 => ("https", self.host.clone(), ""),
                     80 => ("http", self.host.clone(), ""),
                     number => (
@@ -144,7 +144,7 @@ impl Proposing {
                     format!("http: {scheme}://{authority}/<page>\n    from: {network}"),
                 )
             }
-            Item::Port { network, port, .. } if port.number == 53 => (
+            Item::Port { network, port, .. } if port.number.get() == 53 => (
                 format!("{service}-{network}-udp-53"),
                 "<name>",
                 format!("a name {service} answers on udp/53 from {network}"),

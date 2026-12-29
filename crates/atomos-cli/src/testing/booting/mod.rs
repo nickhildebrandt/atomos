@@ -19,6 +19,7 @@ use atomos_test_image::fitting::{
     Aired, Provisioning, StandIns, TestFitting, stands_in_for_setup, takes_updates,
 };
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 
 use super::building::{fitted_for_a_test, keeps_what_testd_links};
 use super::connections::Windows;
@@ -514,7 +515,7 @@ impl Boot<'_> {
                 (
                     disk.as_path(),
                     prober.enrolled.firmware(),
-                    carried.claims.as_str(),
+                    carried.claims.as_slice(),
                     keys,
                 )
             }),
@@ -934,7 +935,7 @@ fn machines<'a>(
         Option<qemu::Opened<'a>>,
         Vec<PathBuf>,
     ),
-    prober: Option<(&'a Path, &'a qemu::Firmware, &str, Beside<'_>)>,
+    prober: Option<(&'a Path, &'a qemu::Firmware, &[Claim], Beside<'_>)>,
     (wiring, memory, capture): (Wiring<'_>, Option<std::num::NonZeroU64>, bool),
 ) -> Result<(qemu::Machine<'a>, Option<qemu::Machine<'a>>), Error> {
     let image = qemu::Machine {
@@ -1045,7 +1046,7 @@ pub(super) struct Begun {
 fn begun(
     (image, prober): (&[u8], Option<&[u8]>),
     beside: steps::Beside,
-    (main, claims): (Option<&steps::Main>, &str),
+    (main, claims): (Option<&steps::Main>, &[Claim]),
 ) -> Begun {
     let images = steps::Images {
         image: atomos_cryptography::digest::content(image),
@@ -1066,7 +1067,7 @@ fn begun(
 fn held_in_its_world(
     by_the_record: Option<disturbing::Held>,
     (image_said, prober_said): (&str, &str),
-    claims: &str,
+    claims: &[Claim],
 ) -> (disturbing::Held, bool) {
     match by_the_record {
         Some(held) => (held, true),
@@ -1204,7 +1205,7 @@ impl Again {
 impl super::steps::Boots for Boot<'_> {
     type Planned = Again;
 
-    fn claims(&self) -> &str {
+    fn claims(&self) -> &[Claim] {
         &self.carried.claims
     }
 
@@ -1315,17 +1316,16 @@ const FLOODED: &str = "Count its connection table around each flood";
 const RELOADED: &str = "Ask each lease's name again once it reloaded its resolver";
 
 impl AfterTheRound {
-    /// The steps put on `route` for the claims file `claims`, where a
-    /// prober is `probed`: a claim of the reload refused there, before any
-    /// machine starts, where it is not of its fields.
-    fn planned(route: &atomos_output::Route, claims: &str, probed: bool) -> Result<Self, Error> {
+    /// The steps put on `route` for the image's `claims`, where a prober
+    /// is `probed`.
+    fn planned(route: &atomos_output::Route, claims: &[Claim], probed: bool) -> Self {
         let floods = super::flooding::flooded(claims);
-        let names = super::reloading::names_reloaded(claims)?;
-        Ok(Self {
+        let names = super::reloading::names_reloaded(claims);
+        Self {
             flooding: (probed && !floods.is_empty()).then(|| route.add_timed(FLOODED, FLOODS)),
             reloading: (probed && !names.is_empty()).then(|| route.add_timed(RELOADED, RELOADS)),
             floods,
-        })
+        }
     }
 
     /// What the prober said, `prober_said`, and after it what each step
@@ -1337,13 +1337,12 @@ impl AfterTheRound {
     ///
     /// # Errors
     ///
-    /// A machine that could not be told, or said nothing in time; a claim
-    /// of the reload not of its fields.
+    /// A machine that could not be told, or said nothing in time.
     fn ran(
         &self,
         (route, output, listening): (&atomos_output::Route, &Output, Option<Listening<'_>>),
         (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
-        (claims, prober_said): (&str, String),
+        (claims, prober_said): (&[Claim], String),
     ) -> Result<String, Error> {
         let Some(prober) = prober else {
             return Ok(prober_said);
@@ -1411,7 +1410,7 @@ pub(super) fn asked_by_both(
     let answering = route.add_timed(FROM_INSIDE, ASKED_INSIDE);
     let probing = prober.map(|_| route.add_timed(FROM_EVERY_NETWORK, ASKED_OUTSIDE));
     let testing = operators_step(&route, carried, prober);
-    let after = AfterTheRound::planned(&route, &carried.claims, prober.is_some())?;
+    let after = AfterTheRound::planned(&route, &carried.claims, prober.is_some());
     let measuring = measuring::step(&route, measured);
     route.plan();
     let counting = Counting::said(output, answered_by_the_machines(carried, left));
@@ -1533,10 +1532,7 @@ pub(super) fn refusals(
     (carried, left): (&Carried, &str),
 ) -> Result<String, Error> {
     let id = atomos_config::expectations::NOTHING_DENIED;
-    let made = carried
-        .claims
-        .lines()
-        .any(|line| line.split('\t').next() == Some(id));
+    let made = carried.claims.iter().any(|claim| claim.id == id);
     if !made || left.lines().any(|line| line == id) {
         return Ok(String::new());
     }
@@ -1571,9 +1567,12 @@ impl Carried {
         ANSWERING
             + self
                 .claims
-                .lines()
-                .map(|line| {
-                    atomos_test_world::patience::patience_of(&line.split('\t').collect::<Vec<_>>())
+                .iter()
+                .map(|claim| {
+                    let words = atomos_test_world::claim::fields(&claim.check);
+                    atomos_test_world::patience::patience_of(
+                        &words.iter().map(String::as_str).collect::<Vec<_>>(),
+                    )
                 })
                 .max()
                 .unwrap_or(atomos_test_world::patience::PATIENCE)
@@ -1600,7 +1599,7 @@ fn laid_for(
 /// version of a day -- its minimum then said missing at its start.
 fn provisioned_for<'a>(
     setup: Option<&'a [u8]>,
-    (claims, uki): (&str, &[u8]),
+    (claims, uki): (&[Claim], &[u8]),
 ) -> Option<Provisioning<'a>> {
     let setup = setup.filter(|_| takes_updates(claims))?;
     let version = atomos_update::release::Stated::of_uki(uki)?.version?;

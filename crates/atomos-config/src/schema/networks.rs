@@ -334,6 +334,13 @@ impl Fixed {
         self.prefix.length()
     }
 
+    /// The address with its prefix length, as one prefix whose address is
+    /// the host's: `192.168.10.1/24`, as the kernel holds it on a link.
+    #[must_use]
+    pub fn whole(self) -> Prefix {
+        self.prefix
+    }
+
     /// The network it is on: `192.168.10.1/24` is on `192.168.10.0/24`.
     #[must_use]
     pub fn network(self) -> Prefix {

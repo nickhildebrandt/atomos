@@ -20,6 +20,7 @@ use anyhow::Error;
 use atomos_output::{Output, Summary};
 use atomos_provider_simulator::Concentrator;
 use atomos_test_world::answer::Speaker;
+use atomos_test_world::claim::Claim;
 use atomos_test_world::endurance;
 
 use super::failing_over;
@@ -413,7 +414,7 @@ impl Held {
     /// What held of `image`'s first round -- what its daemon said -- and of
     /// the prober's, `probed`, with the attacks among the image's claims,
     /// `claims`.
-    pub(crate) fn of(image: &str, probed: &str, claims: &str) -> Self {
+    pub(crate) fn of(image: &str, probed: &str, claims: &[Claim]) -> Self {
         let mut every = report::held(image, Speaker::Machine);
         every.extend(report::held(probed, Speaker::Prober));
         Self {
@@ -449,7 +450,7 @@ impl Held {
     /// daemon said of the prober itself, which no round of the image's
     /// asks again. The attacks among the image's `claims` held as
     /// [`Held::of`] holds them: a round on the daemon's line leaves none lost.
-    pub(crate) fn derived(image: &str, probed: &str, claims: &str) -> Self {
+    pub(crate) fn derived(image: &str, probed: &str, claims: &[Claim]) -> Self {
         let Self {
             mut every, attacks, ..
         } = Self::of(image, probed, claims);
@@ -604,9 +605,9 @@ pub(crate) struct Machines<'a> {
     /// The links of every wired segment the image is on, which a delay or a loss
     /// degrades.
     pub(crate) links: &'a Conditions,
-    /// The image's claims, as the claims file says them: what a degraded
-    /// link lets hold is read from their kinds.
-    pub(crate) claims: &'a str,
+    /// The image's claims: what a degraded link lets hold is read from
+    /// their kinds.
+    pub(crate) claims: &'a [Claim],
 }
 
 /// The machines of a test's world, as its steps ask and disturb them
@@ -853,7 +854,7 @@ fn probing<'m>(prober: &'m mut Option<&mut dyn Asked>) -> Option<&'m mut dyn Ask
 fn asked_again(
     round: &str,
     (image, prober): (&mut dyn Asked, Option<&mut dyn Asked>),
-    (dialled, claims): (&[(&str, &Concentrator)], &str),
+    (dialled, claims): (&[(&str, &Concentrator)], &[Claim]),
 ) -> Result<String, Error> {
     let mut said = round.to_owned();
     said.push_str(&asked_across(
@@ -931,7 +932,7 @@ fn degraded(
     impairment: Impairment,
     machines: (&mut dyn Asked, Option<&mut dyn Asked>),
     dialled: &[(&str, &Concentrator)],
-    (links, claims): (&Conditions, &str),
+    (links, claims): (&Conditions, &[Claim]),
     held: &Held,
 ) -> Result<Degraded, Error> {
     let (image, mut prober) = machines;

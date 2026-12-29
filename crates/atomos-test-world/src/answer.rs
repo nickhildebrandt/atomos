@@ -40,9 +40,7 @@
 
 use std::fmt::Write as _;
 
-// The one decimal rule, the clock's, which a breaking run's line reads
-// `took` by too (`crate::broken`).
-pub(crate) use crate::clock::decimal;
+use crate::decimal;
 
 /// What every line of a test daemon's begins with.
 pub const PREFIX: &str = "TESTD ";
@@ -103,7 +101,7 @@ pub fn boots(said: &str) -> Vec<&str> {
 /// The kind of a claim that freezes, kills or starves the workload to prove
 /// the base keeps serving (decision 0152): the claims file's kind field, by
 /// which the daemon asks it in the attack round alone.
-pub const ATTACK: &str = "attack";
+pub(crate) const ATTACK: &str = "attack";
 
 /// The longest the daemon waits before it takes this server's voter: the
 /// other voters' quorum waited for as long as a start of k3s takes (240 s),
@@ -115,7 +113,7 @@ pub const VOTER_WAITED: std::time::Duration = std::time::Duration::from_secs(240
 
 /// What a claim's command or its breaker takes away from the machine for
 /// the while it runs, beyond what it is about (decision 0148, amended
-/// 2026-12-26): the claims file's first field of an [`ATTACK`], and the
+/// 2026-12-26): the claims file's first field of an `attack`, and the
 /// breakers file's last field of a breaker that takes this server's voter.
 /// Said by the claim that does it, never by a list of names, so that the
 /// daemon asks before it takes, and the next claim of its sort is asked so

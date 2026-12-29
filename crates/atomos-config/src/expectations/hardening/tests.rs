@@ -7,6 +7,7 @@
 
 #![cfg(test)]
 
+use atomos_test_world::claim::Argv;
 use proptest::prelude::*;
 
 use super::{
@@ -335,13 +336,12 @@ fn the_login_screen_s_units_are_claimed_under_their_ceilings_alone() {
         .map(|claim| (claim.id.as_str(), &claim.check))
         .collect();
     let under = |ceiling: u32, unit: &str| Check::CommandSucceeds {
-        argv: [
-            "systemd-analyze".to_owned(),
-            "security".to_owned(),
-            format!("--threshold={ceiling}"),
-            unit.to_owned(),
-        ]
-        .to_vec(),
+        argv: Argv::from([
+            "systemd-analyze",
+            "security",
+            &format!("--threshold={ceiling}"),
+            unit,
+        ]),
     };
     assert_eq!(
         checks,
@@ -411,14 +411,12 @@ fn socket_started_service_claimed(
     assert_eq!(
         claim(&format!("hardening:confined/{name}.service")).check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!("--threshold={ceiling}"),
                 &format!("{name}.service"),
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert!(
@@ -438,9 +436,7 @@ fn socket_started_service_claimed(
     assert_eq!(
         at.check,
         Check::CommandOutputContains {
-            argv: ["systemctl", "show", "--property=Listen", &socket]
-                .map(str::to_owned)
-                .to_vec(),
+            argv: Argv::from(["systemctl", "show", "--property=Listen", &socket]),
             needle: format!("Listen={path} (Stream)"),
         }
     );

@@ -350,7 +350,8 @@ pub(crate) const STEPS: [&str; 8] = [
 /// -- by their ids, in their order: each held to be [`STEPS`], so that no
 /// test of steps is asked by neither of the gateway's two tests.
 fn tests_of_steps(gateway: &Path) -> Vec<String> {
-    use atomos_config::expectations::{Check, derive};
+    use atomos_config::expectations::derive;
+    use atomos_test_world::claim::Check;
     let mut steps: Vec<String> = derive(&assembled(gateway))
         .into_iter()
         .filter(|claim| matches!(claim.check, Check::Steps(_)))
@@ -597,17 +598,19 @@ fn alike_as_it_ships(
     std::collections::BTreeSet<String>,
     std::collections::BTreeSet<String>,
 ) {
-    use atomos_config::expectations::{Breaker, Check, Expectation, derive};
+    use atomos_config::expectations::{Breaker, Expectation, derive};
     use atomos_image::uki::{Section, carried};
+    use atomos_test_world::claim::Check;
     let shipped = changed_in_its_project(at, GATEWAY_CONFIGURATION, |fixture| fixture);
     admitted(at.as_os_str());
     let image = std::fs::read(uki).expect("the guarding gateway's UKI");
     let claims = carried(&image, Section::Claims).expect("the claims its UKI carries");
-    let claims = String::from_utf8_lossy(claims);
-    let carries: std::collections::BTreeSet<&str> = claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .collect();
+    let (claims, unreadable) = atomos_test_world::claim::read(
+        std::str::from_utf8(claims).expect("the claims its UKI carries are text"),
+    );
+    assert_eq!(unreadable, Vec::new(), "the claims its UKI carries");
+    let carries: std::collections::BTreeSet<&str> =
+        claims.iter().map(|claim| claim.id.as_str()).collect();
     let asked = |claim: &Expectation| {
         (
             claim.id.clone(),

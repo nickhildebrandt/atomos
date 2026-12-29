@@ -19,13 +19,9 @@ use crate::answer::Answer;
 /// `atomos-time status` gives it.
 const ANSWERED_WITHIN: Duration = Duration::from_secs(10);
 
-/// The answer to `time-source-answers <name>`, or `None` where the claim is
-/// of another kind.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("time-source-answers", [name]) = (kind, fields) else {
-        return None;
-    };
-    Some(asked(name, Path::new(atomos_time_interface::SOCKET)))
+/// The answer to a `time-source-answers` claim of the source `name`.
+pub(crate) fn about(name: &str) -> Answer {
+    asked(name, Path::new(atomos_time_interface::SOCKET))
 }
 
 /// Whether the time service at `socket` lists `name` answering.
@@ -68,7 +64,7 @@ mod tests {
 
     use atomos_time_interface::{Source, State, Synchronisation};
 
-    use super::{about, answered, asked};
+    use super::{answered, asked};
     use crate::answer::Answer;
 
     /// A synchronisation as the time service says it, with `name` its one
@@ -128,7 +124,6 @@ mod tests {
             panic!("no status fails");
         };
         assert_eq!(why, "gone");
-        assert!(about("file-equals", &["a", "b"]).is_none());
         // Asked at a socket nobody listens on.
         let at = tempfile::tempdir().expect("a directory");
         let socket = at.path().join("de.ts13.atomos.Time");

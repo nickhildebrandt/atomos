@@ -58,18 +58,41 @@ const GATEWAY_TRUNKED: [(&str, &str); 1] = [("voice", "private")];
 /// on the private network alone -- so there is none to audit on the DMZ --
 /// nothing routes from the DMZ to the private network, and the private wire
 /// answers for its `WireGuard` peer and not for an address nobody holds.
-const UNTRUE: [(&str, &str); 4] = [
-    (
-        "untrue:ssh_from_uplink",
-        "port-open\tuplink\ttcp/22\tuplink",
-    ),
-    ("untrue:ssh_audited_on_dmz", "ssh-audited\tdmz\tdmz"),
-    ("untrue:dmz_to_private", "routes\tdmz\tprivate"),
-    (
-        "untrue:answered_for_nobody",
-        "answers-for\tprivate\t192.168.10.99",
-    ),
-];
+fn untrue() -> [(&'static str, atomos_test_world::claim::Check); 4] {
+    use atomos_test_world::claim::Check;
+    [
+        (
+            "untrue:ssh_from_uplink",
+            Check::PortReachableFrom {
+                network: "uplink".to_owned(),
+                on: "uplink".to_owned(),
+                port: atomos_port::Port::tcp(22),
+            },
+        ),
+        (
+            "untrue:ssh_audited_on_dmz",
+            Check::SshAudited {
+                network: "dmz".to_owned(),
+                on: "dmz".to_owned(),
+            },
+        ),
+        (
+            "untrue:dmz_to_private",
+            Check::RoutesFrom {
+                from: "dmz".to_owned(),
+                to: "private".to_owned(),
+            },
+        ),
+        (
+            "untrue:answered_for_nobody",
+            Check::AnswersFor {
+                network: "private".to_owned(),
+                address: "192.168.10.99".to_owned(),
+                answered: true,
+            },
+        ),
+    ]
+}
 
 /// The gateway with its clock and its `WireGuard` access, written into `at`
 /// as its project, with its vault made as an operator makes it -- the
@@ -175,9 +198,16 @@ pub(crate) fn handed_to_the_prober(
                 .map(|(_, _, _, prober)| format!("{network}\t{prober}\ttagged\n"))
         }))
         .collect();
-    let untrue: Vec<String> = UNTRUE
+    let untrue: Vec<String> = untrue()
         .iter()
-        .map(|(id, check)| format!("{id}\t4\tthe test:-\t{check}\n"))
+        .map(|(id, check)| {
+            atomos_test_world::claim::written(
+                id,
+                atomos_test_world::claim::Level::Four,
+                "the test:-",
+                check,
+            )
+        })
         .collect();
     let ([world, zone, clock], read) = the_world_handed(at, &config);
     assert!(
@@ -372,12 +402,13 @@ pub(crate) fn the_prober_asked_every_one(
     claims: &[atomos_config::expectations::Expectation],
     prober_answered: &atomos_testkit::qemu::Answered,
 ) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let probed: Vec<&str> = reported(prober_answered)
         .into_iter()
         .filter_map(|line| line.strip_prefix("TESTD probed "))
         .collect();
-    for (id, _) in UNTRUE {
+    let untrue = untrue();
+    for (id, _) in &untrue {
         assert!(
             probed
                 .iter()
@@ -390,7 +421,7 @@ pub(crate) fn the_prober_asked_every_one(
         .iter()
         .filter(|line| {
             line.starts_with("failed ")
-                && !UNTRUE
+                && !untrue
                     .iter()
                     .any(|(id, _)| line.starts_with(&format!("failed {id} ")))
         })

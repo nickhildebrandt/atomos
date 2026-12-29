@@ -11,6 +11,8 @@
 //! is, and its one peer, the other end: the networks it provides, which it
 //! may send from, and where it is reached, where it is.
 
+use std::num::NonZeroU16;
+
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -21,7 +23,7 @@ use crate::schema::units::{self, NETWORK_NAME};
 use crate::schema::{Config, at};
 
 /// The UDP port a link answers on where it says none: `WireGuard`'s own.
-const PORT: u16 = crate::schema::wireguard::DEFAULT_PORT;
+const PORT: NonZeroU16 = crate::schema::wireguard::DEFAULT_PORT;
 
 /// The longest name a vault entry may have: each end's key is one.
 const ENTRY: usize = 64;
@@ -78,6 +80,17 @@ impl Link {
     }
 }
 
+impl Link {
+    /// The UDP port both ends answer on: written, or `WireGuard`'s own --
+    /// which a written 0, refused before the halves are derived, is too.
+    fn port(&self) -> NonZeroU16 {
+        self.port
+            .as_ref()
+            .and_then(|port| NonZeroU16::new(port.value))
+            .unwrap_or(PORT)
+    }
+}
+
 /// One end's half of a link, as the machine carries it: never written in a
 /// file, derived as the project is assembled.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,7 +105,7 @@ pub struct LinkEnd {
     /// provides, as a `/32`.
     pub address: String,
     /// The UDP port it answers on.
-    pub port: u16,
+    pub port: NonZeroU16,
     /// Where the link's `port` is written in the project file: nowhere,
     /// where it is `WireGuard`'s own.
     pub port_at: Option<Location>,
@@ -298,7 +311,7 @@ pub(super) fn of(project: &Project, entry: &Entry) -> Vec<LinkEnd> {
                 entered: at(&link.name),
                 entry: LinkEnd::entry_of(&link.name.value, &entry.name.value),
                 address: String::new(),
-                port: link.port.as_ref().map_or(PORT, |port| port.value),
+                port: link.port(),
                 port_at: link.port.as_ref().map(at),
                 sends: Vec::new(),
                 keepalive: false,
@@ -340,7 +353,7 @@ pub(super) fn linked(
         let (Some(first), Some(second)) = (index(first_named), index(second_named)) else {
             continue;
         };
-        let port = link.port.as_ref().map_or(PORT, |port| port.value);
+        let port = link.port();
         let halves = [
             half(
                 project_path,
@@ -408,7 +421,7 @@ fn half(
     link: &Link,
     machines: &[(&Entry, String, Config)],
     ((own, other), named): ((usize, usize), Location),
-    port: u16,
+    port: NonZeroU16,
 ) -> Result<LinkEnd, Error> {
     let (entry, _, machine) = &machines[own];
     let (_, _, far) = &machines[other];

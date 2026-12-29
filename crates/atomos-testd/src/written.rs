@@ -43,9 +43,6 @@ use atomos_syscall::time::{ClockId, clock_gettime};
 
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "writes-declared";
-
 /// Where the daemon records what the layer held as it started in this
 /// boot: on `/run`, which the layer does not hold, and gone with the boot.
 pub(crate) const RECORD: &str = "/run/atomos-start-written";
@@ -139,16 +136,15 @@ fn unrecorded() -> Option<&'static str> {
     RECORDED.get()?.as_ref().err().map(String::as_str)
 }
 
-/// `writes-declared` asked with `fields`, the paths declared beside `/var`.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    (kind == KIND).then(|| {
-        answered(
-            Path::new(RECORD),
-            Path::new(TEST_PARTS),
-            fields,
-            unrecorded(),
-        )
-    })
+/// `writes-declared` asked of `declared`, the paths declared beside `/var`.
+pub(crate) fn about(declared: &[String]) -> Answer {
+    let declared: Vec<&str> = declared.iter().map(String::as_str).collect();
+    answered(
+        Path::new(RECORD),
+        Path::new(TEST_PARTS),
+        &declared,
+        unrecorded(),
+    )
 }
 
 /// The answer of the start's record at `record`, the test's parts said at
@@ -347,8 +343,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        Answer, KIND, Kind, RECORD, about, answered, copied_up, held, into_the_start, judged,
-        kind_of, record, unrecorded,
+        Answer, Kind, RECORD, about, answered, copied_up, held, into_the_start, judged, kind_of,
+        record, unrecorded,
     };
 
     /// What a layer of the test's own says of each empty directory: none
@@ -723,27 +719,30 @@ mod tests {
         );
     }
 
-    /// Requirement: the daemon answers its kind and no other, of the
-    /// machine's layer, and of a layer the test lays: judged against what
-    /// the claim declares and the test's parts, recorded once. Technique:
-    /// equivalence partitioning of the kind, and of the layer -- one beside
-    /// its declared paths, one holding a test's part, one not there.
-    /// Oracle: docs/boot/testd.md.
+    /// Requirement: the daemon answers its kind, of the machine's layer,
+    /// and of a layer the test lays: judged against what the claim
+    /// declares and the test's parts, recorded once. Technique:
+    /// equivalence partitioning of the layer -- one beside its declared
+    /// paths, one holding a test's part, one not there. Oracle:
+    /// docs/boot/testd.md.
     #[test]
     fn it_answers_its_own_kind_alone_of_the_layer_given() {
-        assert!(about("no-log-files", &[]).is_none());
-        assert_eq!(KIND, "writes-declared");
+        // Its kind's claim, by its word: the daemon asks it of the layer.
+        let claim = crate::tests::claimed("a:b", "writes-declared", &["/etc/hostname"]);
+        let atomos_test_world::claim::Check::WritesDeclared { declared } = &claim.check else {
+            panic!("a writes-declared claim");
+        };
         // The machine's: the record and the parts at their places, and
         // why this daemon did not record the start, whatever this host
         // holds there.
         assert_eq!(
-            about(KIND, &["/etc/hostname"]),
-            Some(answered(
+            about(declared),
+            answered(
                 Path::new(RECORD),
                 Path::new(atomos_image_names::TEST_PARTS),
                 &["/etc/hostname"],
                 unrecorded()
-            ))
+            )
         );
         let place = tempfile::tempdir().expect("a place");
         let upper = place.path().join("upper");

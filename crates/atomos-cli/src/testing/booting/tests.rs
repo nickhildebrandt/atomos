@@ -24,6 +24,11 @@ const AFTER: &str = "firewall:synproxy/fibre/22\t4\tnetworks.internet:9\tsynprox
                          names-reloaded\tlan\tatomos-reloaded.lan.office.example.com\t\
                          02:00:00:00:4e:06\n";
 
+/// The claims of [`AFTER`].
+fn after() -> Vec<atomos_test_world::claim::Claim> {
+    crate::testing::tests::claims_of(AFTER)
+}
+
 /// What the prober said of its round where it held both.
 const ROUND: &str = "TESTD probed ok firewall:synproxy/fibre/22 [networks.internet:9]\n\
                          TESTD probed ok networks:lease_names_reloaded/lan \
@@ -43,7 +48,8 @@ fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure
     // and its timeline; docs/boot/testd.md, `tracked` and `reloaded`.
     let output = atomos_output::Output::new(false);
     let route = output.route("Test gw");
-    let after = AfterTheRound::planned(&route, AFTER, true).expect("planned");
+    let claims = after();
+    let after = AfterTheRound::planned(&route, &claims, true);
     assert_eq!((after.flooding, after.reloading), (Some(0), Some(1)));
     route.plan();
     let run = tempfile::Builder::new()
@@ -87,7 +93,7 @@ fn after_the_round_the_floods_and_the_reload_are_steps_of_their_own_each_failure
         .ran(
             (&route, &output, listening),
             (&mut image, Some(&mut prober)),
-            (AFTER, ROUND.to_owned()),
+            (&claims, ROUND.to_owned()),
         )
         .expect("asked");
     assert_eq!(
@@ -122,42 +128,41 @@ fn no_step_comes_after_the_round_where_no_prober_asks_or_nothing_is_claimed_of_i
     // is short of its fields refused before any machine starts, and a
     // run without a prober asks nothing. Technique: partition -- no
     // prober, no such claim, a claim short of a field. Oracle:
-    // docs/cli.md, a test's route.
+    // docs/cli.md, a test's route; the claims reader's own error.
     let output = atomos_output::Output::new(false);
     let route = output.route("Test gw");
-    for (claims, probed) in [(AFTER, false), ("", true)] {
-        let after = AfterTheRound::planned(&route, claims, probed).expect("planned");
+    let claims = after();
+    let none: &[atomos_test_world::claim::Claim] = &[];
+    for (claims, probed) in [(claims.as_slice(), false), (none, true)] {
+        let after = AfterTheRound::planned(&route, claims, probed);
         assert_eq!((after.flooding, after.reloading), (None, None));
     }
     let short = "networks:lease_names_reloaded/lan\t3\tnetworks.dhcp.range:14\t\
                      names-reloaded\tlan\t02:00:00:00:4e:06\n";
-    let refused = AfterTheRound::planned(&route, short, true)
-        .err()
-        .expect("refused");
+    let why = crate::testing::claims(short).expect_err("refused");
     assert!(
-        atomos_error::said(refused.as_ref()).starts_with("a claim of the kind names-reloaded "),
-        "{}",
-        atomos_error::said(refused.as_ref())
+        why.starts_with("claims, line 1, field 7: a `names-reloaded` claim has "),
+        "{why}"
     );
-    let after = AfterTheRound::planned(&route, AFTER, false).expect("planned");
+    let after = AfterTheRound::planned(&route, &claims, false);
     let mut image = Scripted::saying(&[]);
     let said = after
         .ran(
             (&route, &output, None),
             (&mut image, None),
-            (AFTER, ROUND.to_owned()),
+            (&claims, ROUND.to_owned()),
         )
         .expect("nothing asked");
     assert_eq!(said, ROUND);
     assert!(image.done.is_empty(), "{:?}", image.done);
     // A prober, and nothing claimed of it: neither machine is asked.
-    let after = AfterTheRound::planned(&route, "", true).expect("planned");
+    let after = AfterTheRound::planned(&route, &[], true);
     let mut prober = Scripted::saying(&[]);
     let said = after
         .ran(
             (&route, &output, None),
             (&mut image, Some(&mut prober)),
-            ("", ROUND.to_owned()),
+            (&[], ROUND.to_owned()),
         )
         .expect("nothing asked");
     assert_eq!(said, ROUND);
@@ -203,32 +208,38 @@ fn the_stand_in_is_laid_only_where_the_vault_opens_at_boot() {
 fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
     use atomos_config::schema::vault::Unlock;
     let setup = Some(&b"the stand-in"[..]);
-    let updated = "base:hostname\tgw\nupdates:floor\tthe minimum\n";
+    let hostname = "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n";
+    let updated = format!("{hostname}updates:floor\t3\tupdate:-\tcommand-succeeds\tatomos-floor\n");
+    let (plain, updated) = (
+        crate::testing::tests::claims_of(hostname),
+        crate::testing::tests::claims_of(&updated),
+    );
     let uki = crate::testing::enrolling::tests::an_image_released(
         "ID=atomos\nIMAGE_VERSION=20261226t1200z\n",
         "quiet",
     );
     let day = atomos_update::floor::day_of("20261226t1200z").expect("a day");
     assert_eq!(
-        super::provisioned_for(setup, (updated, &uki)),
+        super::provisioned_for(setup, (&updated, &uki)),
         Some((
             &b"the stand-in"[..],
             atomos_image::floor::count(day.number())
         ))
     );
+    assert_eq!(super::provisioned_for(setup, (&plain, &uki)), None);
+    assert_eq!(super::provisioned_for(None, (&updated, &uki)), None);
+    let unversioned = crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
     assert_eq!(
-        super::provisioned_for(setup, ("base:hostname\tgw\n", &uki)),
+        super::provisioned_for(setup, (&updated, &unversioned)),
         None
     );
-    assert_eq!(super::provisioned_for(None, (updated, &uki)), None);
-    let unversioned = crate::testing::enrolling::tests::an_image_released("ID=atomos\n", "quiet");
-    assert_eq!(super::provisioned_for(setup, (updated, &unversioned)), None);
     // Both stand-ins, each where the machine needs it: the device's own
     // key where its vault opens at boot, the NV indices where it takes
     // updates.
-    let mut carried = wired("", updated, Vec::new());
+    let mut carried = wired("", "", Vec::new());
+    carried.claims.clone_from(&updated);
     carried.image.uki = uki;
-    let provisioning = super::provisioned_for(setup, (updated, &carried.image.uki));
+    let provisioning = super::provisioned_for(setup, (&updated, &carried.image.uki));
     assert!(provisioning.is_some());
     assert_eq!(
         super::stand_ins_for(setup, Some(Unlock::Passphrase), &carried),
@@ -238,7 +249,7 @@ fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
         super::stand_ins_for(setup, None, &carried),
         (None, provisioning)
     );
-    carried.claims = String::from("base:hostname\tgw\n");
+    carried.claims = plain;
     assert_eq!(super::stand_ins_for(setup, None, &carried), (None, None));
 }
 
@@ -284,10 +295,10 @@ fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
     // Partitions: a claim under a timeout of its own, beside claims
     // under none; claims under none alone. Oracle: timeout(1)'s
     // duration and `--kill-after`, and the daemon's ten seconds more.
-    let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\ttimeout\t\
-                      --kill-after=20\t642\tbash\t-c\ttrue";
-    let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\tfile\t\
-                     /etc/hostname\tgw";
+    let attack = "exhaustion:fork_bomb\t3\texhaustion:-\tattack\tworkload\ttimeout\t\
+                  --kill-after=20\t642\tbash\t-c\ttrue";
+    let plain = "system:hostname/file\t1\tatomos.project.yaml: machines.name:20\t\
+                 file-equals\t/etc/hostname\tgw";
     let given = atomos_test_world::patience::patience_of(&attack.split('\t').collect::<Vec<_>>());
     assert_eq!(given.as_secs(), 642 + 20 + 10);
     assert_eq!(
@@ -704,11 +715,11 @@ fn a_boot_is_named_by_its_images_digests_and_held_to_the_record_only_of_the_same
         0x15, 0xad,
     ];
     let beside = vec![("files".to_owned(), abc)];
-    let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+    let claims = crate::testing::tests::claims_of(CLAIMED);
     let main_world = super::begun(
         (b"abc".as_slice(), Some(b"prober".as_slice())),
         beside.clone(),
-        (None, claims),
+        (None, &claims),
     );
     assert_eq!(main_world.images.image, abc);
     assert_eq!(
@@ -724,13 +735,13 @@ fn a_boot_is_named_by_its_images_digests_and_held_to_the_record_only_of_the_same
     let again = super::begun(
         (b"abc".as_slice(), Some(b"prober".as_slice())),
         beside.clone(),
-        (Some(&main), claims),
+        (Some(&main), &claims),
     );
     assert!(again.held.is_some(), "the main world's machines");
     let other = super::begun(
         (b"abd".as_slice(), Some(b"prober".as_slice())),
         beside,
-        (Some(&main), claims),
+        (Some(&main), &claims),
     );
     assert!(other.held.is_none(), "an image of other bytes");
 }
@@ -790,23 +801,24 @@ fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_wh
 #[test]
 fn a_world_settles_on_the_record_where_it_holds_it_and_else_on_its_own_answers() {
     use super::disturbing::Held;
-    let claims = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+    let claims = crate::testing::tests::claims_of(CLAIMED);
     let there = "TESTD ok dns:asks/lan [networks.role:4]\n";
     let here = "TESTD summary 0 answered, 0 failed\n";
-    let recorded = format!("{:?}", Held::derived(there, "", claims));
-    let own = format!("{:?}", Held::derived(here, "", claims));
+    let recorded = format!("{:?}", Held::derived(there, "", &claims));
+    let own = format!("{:?}", Held::derived(here, "", &claims));
     assert_ne!(recorded, own, "the partitions differ");
     let (held, unasked) =
-        super::held_in_its_world(Some(Held::derived(there, "", claims)), (here, ""), claims);
+        super::held_in_its_world(Some(Held::derived(there, "", &claims)), (here, ""), &claims);
     assert_eq!(format!("{held:?}"), recorded);
     assert!(unasked, "held to the record, they asked none");
-    let (held, unasked) = super::held_in_its_world(None, (here, ""), claims);
+    let (held, unasked) = super::held_in_its_world(None, (here, ""), &claims);
     assert_eq!(format!("{held:?}"), own);
     assert!(!unasked, "they asked their round in the world");
 }
 
 /// The claims of the image [`booted_in`] boots.
-const CLAIMED: &str = "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\n";
+const CLAIMED: &str =
+    "dns:asks/lan\t4\tnetworks.role:4\tresolves\tlan\tlan\texample.org\t-\tplain\n";
 
 /// A machine of the image under test, fitted for a test already, built
 /// in `root`'s directory `name` as a build writes it: its UKI there and
@@ -878,7 +890,7 @@ fn a_boot_is_held_to_the_main_world_s_record_only_where_its_machines_are_the_mai
     let recorder = crate::testing::record::Recorder::new(
         None,
         crate::testing::record::Subject::new("gw", (&path, None, None), root),
-        "",
+        &[],
     );
     let unbroken = std::collections::BTreeMap::new();
     let boot = super::Boot {
@@ -936,7 +948,10 @@ fn a_boot_is_held_to_the_main_world_s_record_only_where_its_machines_are_the_mai
     assert!(given.contains(&"unasked"), "{given:?}");
     // And as a test's world is booted: its claims, its name, what the
     // run leaves unbroken, and its steps -- the prober's among them.
-    assert_eq!(super::super::steps::Boots::claims(&boot), CLAIMED);
+    assert_eq!(
+        super::super::steps::Boots::claims(&boot),
+        crate::testing::tests::claims_of(CLAIMED)
+    );
     assert_eq!(super::super::steps::Boots::display(&boot), "gw.efi");
     assert!(super::super::steps::Boots::unbroken(&boot).is_empty());
     let output = atomos_output::Output::new(false);
@@ -1076,7 +1091,7 @@ fn the_image_and_the_prober_are_told_to_qemu_as_their_golden_copies_say() {
             }),
             vec![run.join("left-out.credential")],
         ),
-        Some((&prober_disk, &firmware, "image", super::Beside::default())),
+        Some((&prober_disk, &firmware, &[], super::Beside::default())),
         (
             super::Wiring {
                 plugged: &plugged,
@@ -1371,7 +1386,7 @@ fn made_of(
     let recorder = crate::testing::record::Recorder::new(
         None,
         crate::testing::record::Subject::new("gw", (path, None, None), run),
-        "",
+        &[],
     );
     let boot = super::Boot {
         path,
@@ -1453,7 +1468,8 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
     // written for it.
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = temporary.path();
-    let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+    let (uki_of, _) =
+        super::super::tests::an_image_carrying(run, super::super::tests::POOLS_IMPORTED);
     let path = run.join("image.efi");
     std::fs::write(&path, uki_of("")).expect("written");
     let mut carried = super::super::carried(&path).expect("carried");
@@ -1478,7 +1494,7 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
     let recorder = crate::testing::record::Recorder::new(
         None,
         crate::testing::record::Subject::new("gw", (&path, None, None), run),
-        "",
+        &[],
     );
     let boot = super::Boot {
         path: &path,
@@ -1558,7 +1574,7 @@ fn the_world_beside_the_image_answers_its_neighbours_in_their_order() {
     let recorder = crate::testing::record::Recorder::new(
         None,
         crate::testing::record::Subject::new("gw", (&path, None, None), run),
-        "",
+        &[],
     );
     let boot = super::Boot {
         path: &path,
@@ -1612,7 +1628,8 @@ fn a_broker(socket: &Path, answer: &'static [u8]) -> std::thread::JoinHandle<Str
 fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
     let temporary = tempfile::tempdir().expect("a directory of the test's own");
     let run = temporary.path();
-    let (uki_of, _) = super::super::tests::an_image_carrying(run, "storage:imported/data\n");
+    let (uki_of, _) =
+        super::super::tests::an_image_carrying(run, super::super::tests::POOLS_IMPORTED);
     let path = run.join("image.efi");
     std::fs::write(&path, uki_of("")).expect("written");
     let mut neighbour = super::super::carried(&path).expect("carried");
@@ -1637,7 +1654,7 @@ fn a_boot_reserves_the_memory_of_all_its_machines_in_one_request() {
     let recorder = crate::testing::record::Recorder::new(
         None,
         crate::testing::record::Subject::new("gw", (&path, None, None), run),
-        "",
+        &[],
     );
     let alone = super::Boot {
         path: &path,

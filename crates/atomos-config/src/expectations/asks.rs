@@ -14,11 +14,12 @@
 //! not answered, a certificate served and not trusted, a page answered
 //! otherwise, a name not answered so.
 
+use atomos_port::Port;
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, Why};
 use crate::error::Location;
-use crate::schema::firewall::parse_port;
 use crate::schema::operator_tests::{Kind, Test};
 use crate::schema::{Config, at};
 
@@ -172,7 +173,7 @@ fn asked(config: &Config, test: &Test) -> Option<Expectation> {
         | Kind::Latency(..)
         | Kind::Journal(_) => return None,
     };
-    let mut argv = vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()];
+    let mut argv = Argv::from(["sh", "-c", script]);
     argv.extend(arguments);
     let origin = Origin::in_the_project(field, Some(place));
     Some(Expectation {
@@ -195,7 +196,7 @@ fn given(test: &Test) -> (String, String) {
 
 /// A port of the machine `on` names, at its whole name.
 fn port(config: &Config, test: &Test, written: &Spanned<String>) -> Option<Made> {
-    let number = parse_port(&written.value)?.number;
+    let number = Port::read(&written.value)?.number;
     let host = whole_name(config, &test.on.as_ref()?.value);
     let (seconds, flag) = given(test);
     Some((

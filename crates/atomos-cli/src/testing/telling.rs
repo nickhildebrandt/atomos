@@ -10,7 +10,7 @@ use std::time::Duration;
 use anyhow::{Error, bail};
 use atomos_output::{Outcome, Output};
 use atomos_test_world::answer::Speaker;
-use atomos_test_world::steps::{STEPS, a_step};
+use atomos_test_world::claim::Check;
 
 use super::breaking::A_TEST;
 use super::connections::Windows;
@@ -175,13 +175,12 @@ pub(super) fn answered_by_the_machines(
 ) -> usize {
     carried
         .claims
-        .lines()
-        .map(|line| line.split('\t').collect::<Vec<_>>())
-        .filter(|fields| {
-            fields
-                .first()
-                .is_some_and(|id| !left.contains_key(*id) && *id != WIRES && !a_step(id))
-                && ![Some(&"artefact"), Some(&STEPS)].contains(&fields.get(3))
+        .iter()
+        .filter(|claim| {
+            !left.contains_key(&claim.id)
+                && claim.id != WIRES
+                && !claim.stepped()
+                && !matches!(claim.check, Check::ArtefactExists { .. })
         })
         .count()
 }
@@ -453,10 +452,10 @@ mod tests {
         let claims = format!(
             "base:a/one\t1\tbase\tfile-contains\t/etc/a\ta\n\
              base:a/two\t2\tbase\tfile-contains\t/etc/b\tb\n\
-             {}\t3\tbase\tcaptured\n\
+             {}\t3\tbase\twires-encrypted\t-;over-tls;-;-;-\n\
              base:a/three\t4\tbase\tartefact\tbill.json\n\
              tests:t\t3\ttests.steps:4\tsteps\tcheck\n\
-             tests:t/1\t3\ttests.steps.file:5\tfile-exists\t/x\n",
+             tests:t/1\t3\ttests.steps.file:5\tpath-is\t/x\tfile\n",
             super::WIRES
         );
         let carried = super::super::tests::wired("", &claims, Vec::new());

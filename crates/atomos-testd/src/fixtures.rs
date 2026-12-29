@@ -40,10 +40,10 @@ use atomos_syscall::fs::{
     unlinkat,
 };
 use atomos_syscall_process::Errno;
+use atomos_test_world::claim::{Check, Claim};
 use atomos_user_database::Database;
 
 use crate::answer::Answer;
-use crate::claim::Claim;
 
 /// A file a test places, as the world names it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -336,18 +336,12 @@ pub(crate) fn ask_since(claim: &Claim, marked: Option<&str>) -> Answer {
 /// What [`ask_since`] asks of `claim`, a step's `journal` read as
 /// `asking` says.
 fn asked_since(claim: &Claim, marked: Option<&str>, asking: crate::journal::Asking<'_>) -> Answer {
-    let fields: Vec<&str> = claim.fields.iter().map(String::as_str).collect();
-    marked
-        .filter(|_| claim.a_step())
-        .and_then(|cursor| {
-            crate::journal::about_by(
-                asking,
-                &claim.kind,
-                &fields,
-                crate::journal::Since::Marked(cursor),
-            )
-        })
-        .unwrap_or_else(|| crate::answer::about(claim))
+    match (&claim.check, marked.filter(|_| claim.a_step())) {
+        (Check::Logged(asked), Some(cursor)) => {
+            crate::journal::about_by(asking, asked, crate::journal::Since::Marked(cursor))
+        }
+        _ => crate::answer::about(claim),
+    }
 }
 
 /// The directory `name` in `parent`, opened, never through a link -- made
@@ -502,12 +496,12 @@ pub(crate) mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
 
+    use atomos_test_world::claim::Claim;
     use atomos_user_database::multiplexer::{Multiplexer, Records, group, user};
     use atomos_user_database::{Database, WITHIN};
 
     use super::{Fixture, Placing, read};
     use crate::answer::Answer;
-    use crate::claim::Claim;
 
     /// A test's answer that held, with the raw answer its command gave: what
     /// placing and removing its files hands back as it came.
@@ -517,13 +511,7 @@ pub(crate) mod tests {
 
     /// The test's claim.
     fn claim(id: &str) -> Claim {
-        Claim {
-            id: id.to_owned(),
-            origin: "tests.command:12".to_owned(),
-            live: false,
-            kind: "command-succeeds".to_owned(),
-            fields: vec!["true".to_owned()],
-        }
+        crate::tests::claimed(id, "command-succeeds", &["true"])
     }
 
     /// A machine of the test's own: its root, whose user database knows the
@@ -1033,9 +1021,8 @@ pub(crate) mod tests {
     fn the_machine_s_own_placing_asks_a_claim_of_atomos_s_as_it_is() {
         // What the daemon asks through: a claim no test of the operator's
         // makes places nothing, whatever the machine's world names.
-        let (claims, _) = crate::claim::read("system:root\t2\ttarget:-\tfile-exists\t/\n");
-        let own = &claims[0];
-        assert_eq!(super::ask(own), crate::answer::about(own));
+        let own = crate::tests::claimed("system:root", "path-is", &["/", "directory"]);
+        assert_eq!(super::ask(&own), crate::answer::about(&own));
     }
 
     /// Requirement decision 0277 §3: partition of what `ask_since` is given
@@ -1045,9 +1032,9 @@ pub(crate) mod tests {
     /// the claim asked by its kind as the daemon asks every claim.
     #[test]
     fn a_claim_asked_since_a_mark_is_asked_as_it_is_but_a_step_s_journal() {
-        let (claims, _) = crate::claim::read(
-            "system:root\t2\ttarget:-\tfile-exists\t/\n\
-             tests:t/1\t3\ttests.steps.file:4\tfile-exists\t/\n",
+        let (claims, _) = atomos_test_world::claim::read(
+            "system:root\t2\ttarget:-\tpath-is\t/\tdirectory\n\
+             tests:t/1\t3\ttests.steps.file:4\tpath-is\t/\tdirectory\n",
         );
         let (own, step) = (&claims[0], &claims[1]);
         assert_eq!(super::ask_since(own, None), crate::answer::about(own));
@@ -1072,7 +1059,7 @@ pub(crate) mod tests {
                echo '{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: calibrated\"}';; \
              *) echo '{\"PRIORITY\":\"6\",\"MESSAGE\":\"readings: started\"}';; esac",
         );
-        let (claims, _) = crate::claim::read(
+        let (claims, _) = atomos_test_world::claim::read(
             "tests:t/2\t3\ttests.steps.journal:5\tjournal\treadings.service\t-\t-\tcalibrated\n\
              tests:t/3\t3\ttests.steps.journal:7\tjournal\treadings.service\t-\t-\tstarted\n",
         );

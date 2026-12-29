@@ -574,19 +574,18 @@ pub fn stands_in_for_setup(unlock: Option<atomos_config::schema::vault::Unlock>)
     unlock.is_some()
 }
 
-/// Whether a machine whose claims are `claims` -- a line each, its id
-/// first, as an image carries them -- takes updates: every such machine,
+/// Whether a machine whose claims are `claims` -- as an image carries them,
+/// read -- takes updates: every such machine,
 /// and no other, is held to the minimum version
 /// ([`atomos_config::schema::update::FLOOR_CLAIM`]), and atomos Setup lays
 /// atomos's NV indices as it installs it, which a test stands in for
 /// ([`TestFitting::provisioning`], decision 0094 as amended 2026-12-27).
 /// Decided here once, for `atomos test` and the acceptance tests alike.
 #[must_use]
-pub fn takes_updates(claims: &str) -> bool {
+pub fn takes_updates(claims: &[atomos_test_world::claim::Claim]) -> bool {
     claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .any(|id| id == atomos_config::schema::update::FLOOR_CLAIM)
+        .iter()
+        .any(|claim| claim.id == atomos_config::schema::update::FLOOR_CLAIM)
 }
 
 /// What the stand-in for atomos Setup says once the seal is on the ESP, as
@@ -868,19 +867,30 @@ mod tests {
     }
 
     /// Verifies: REQ-TPM-22. Technique: partition -- the minimum's claim
-    /// first on a line, the minimum's id inside another's line or as the
-    /// prefix of another id, no claims. Oracle: specification: a machine
-    /// takes updates exactly where it claims the minimum.
+    /// among others, the minimum's id inside another claim or as the prefix
+    /// of another id, no claims. Oracle: specification: a machine takes
+    /// updates exactly where it claims the minimum.
     #[test]
     fn a_machine_takes_updates_exactly_where_it_claims_the_minimum() {
         use atomos_config::schema::update::FLOOR_CLAIM;
-        assert!(super::takes_updates(&format!(
-            "net:up\tip link\n{FLOOR_CLAIM}\tread it\n"
-        )));
+        use atomos_test_world::claim::{Argv, Check, Claim, Level};
+        let claim = |id: &str, needle: &str| Claim {
+            id: id.to_owned(),
+            level: Level::Two,
+            origin: "updates:-".to_owned(),
+            check: Check::CommandOutputContains {
+                argv: Argv::from(["ip", "link"]),
+                needle: needle.to_owned(),
+            },
+        };
+        assert!(super::takes_updates(&[
+            claim("net:up", "UP"),
+            claim(FLOOR_CLAIM, "read it")
+        ]));
         for claims in [
-            String::new(),
-            format!("net:up\tsays {FLOOR_CLAIM}\n"),
-            format!("{FLOOR_CLAIM}_raised\tread it\n"),
+            Vec::new(),
+            vec![claim("net:up", &format!("says {FLOOR_CLAIM}"))],
+            vec![claim(&format!("{FLOOR_CLAIM}_raised"), "read it")],
         ] {
             assert!(!super::takes_updates(&claims), "{claims:?}");
         }

@@ -956,7 +956,7 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
         &at.join("testd.log"),
         &["TESTD ok hardening:apparmor/nothing_denied [hardening:-]"],
     );
-    let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
+    let claims = "hardening:apparmor/nothing_denied\t3\thardening:-\tnothing-denied\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
     let told = super::super::booting::refusals(&mut running, (&carried, kept))

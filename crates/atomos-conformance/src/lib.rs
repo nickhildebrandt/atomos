@@ -53,6 +53,7 @@ mod catalogue;
 mod change;
 pub mod character_database;
 mod checksums;
+mod claim_kinds;
 mod closure;
 pub mod commits;
 pub mod coverage;
@@ -561,6 +562,7 @@ pub const RULES: &[Rule] = &[
     float_ranges::RULE,
     window_waits::RULE,
     journal_readers::RULE,
+    claim_kinds::RULE,
     lock::RULE,
     orderings::RULE,
     said_tests::RULE,
@@ -924,6 +926,7 @@ mod tests {
         "C-TESTCODE-6",
         "C-WAITS-1",
         "C-JOURNAL-1",
+        "C-CLAIMS-1",
         "R22.61",
         "C-ORDERING-1",
         "C-TESTCODE-7",

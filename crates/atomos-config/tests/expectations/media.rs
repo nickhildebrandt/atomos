@@ -4,11 +4,12 @@
 //! a person, each sound service under its ceiling, none of them run by a
 //! system account, and GStreamer's plugins by the project's consent.
 
-use atomos_config::expectations::{Breaker, Check, Level, PathKind};
+use atomos_config::expectations::Breaker;
 use atomos_config::media::{
     CLOCK_DROP_IN, CONSENTED_PLUGINS, FREE_PLUGINS, PLUGINS, SILENCE_DROP_IN, SOUND_SOCKETS,
     SOUND_UNITS,
 };
+use atomos_test_world::claim::{Argv, Check, Level, PathKind};
 
 use super::common::claims::{claim, claims, claims_on};
 
@@ -76,15 +77,17 @@ fn a_sound_card_claims_the_sound_server_and_its_confinement_and_no_plugin() {
         assert_eq!(
             confined.check,
             Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "runtime=$(mktemp -d) && XDG_RUNTIME_DIR=$runtime systemd-analyze \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "runtime=$(mktemp -d) && XDG_RUNTIME_DIR=$runtime systemd-analyze \
                          security --offline=true --user --threshold=25 {unit}; scored=$?; rm \
                          -rf \"$runtime\"; exit $scored"
-                    ),
-                ],
+                        )
+                    ]
+                ),
             }
         );
         let drop_in = format!("/usr/lib/systemd/user/{unit}.d/90-atomos-hardening.conf");
@@ -128,8 +131,7 @@ fn the_graph_s_clock_is_claimed_as_pipewire_merges_its_configuration_and_silence
                     "merge",
                     "context.properties"
                 ]
-                .map(str::to_owned)
-                .to_vec(),
+                .into(),
                 needle: merged.to_owned(),
             }
         );

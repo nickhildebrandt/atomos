@@ -28,6 +28,7 @@ use atomos_netlink::route::{
 use atomos_netlink::{Heard, Interrupted, Requests, flags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
+use atomos_test_world::claim::{Addressed, LinkLayer};
 
 use crate::answer::Answer;
 
@@ -49,30 +50,34 @@ const XDP_NATIVE: u16 = 5;
 /// socket buffers, generically (`IFLA_XDP_SKB_PROG_ID`).
 const XDP_GENERIC: u16 = 6;
 
-/// The claims about the machine's interfaces and routes, answered from the
-/// kernel's route netlink.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("link-held", [interface, layer, address]) => {
-            match asked(|kernel| kernel.held(interface)) {
-                Ok((link, addresses)) => judged_link(interface, link, &addresses, layer, address),
-                Err(why) => Answer::Failed(format!("the kernel's {interface}: {why}")),
-            }
-        }
-        ("route-taken", [destination, interface, gateway]) => {
-            let Ok(destination) = destination.parse::<IpAddr>() else {
-                return Some(Answer::Failed(format!("{destination:?} is no address")));
-            };
-            let taken = asked(|kernel| kernel.taken(destination, interface));
-            routed(destination, interface, gateway, taken)
-        }
-        _ => return None,
-    })
+/// The answer to a `link-held` claim of `interface`, from the kernel's
+/// route netlink: its link `layer` says, and its addresses `address` says.
+pub(crate) fn about_link(interface: &str, layer: LinkLayer, address: &Addressed) -> Answer {
+    match asked(|kernel| kernel.held(interface)) {
+        Ok((link, addresses)) => judged_link(interface, link, &addresses, layer, address),
+        Err(why) => Answer::Failed(format!("the kernel's {interface}: {why}")),
+    }
+}
+
+/// The answer to a `route-taken` claim of the way to `destination`, from
+/// the kernel's route netlink: by `interface`, through `gateway` where it
+/// names one.
+pub(crate) fn about_route(destination: &str, interface: &str, gateway: Option<&str>) -> Answer {
+    let Ok(destination) = destination.parse::<IpAddr>() else {
+        return Answer::Failed(format!("{destination:?} is no address"));
+    };
+    let taken = asked(|kernel| kernel.taken(destination, interface));
+    routed(destination, interface, gateway, taken)
 }
 
 /// The answer to a claim of the route to `destination`, where the kernel
 /// said `taken` -- or why it said nothing.
-fn routed(destination: IpAddr, interface: &str, gateway: &str, taken: Asked<Taken>) -> Answer {
+fn routed(
+    destination: IpAddr,
+    interface: &str,
+    gateway: Option<&str>,
+    taken: Asked<Taken>,
+) -> Answer {
     match taken {
         Ok(taken) => judged_route(destination, interface, gateway, &taken),
         Err(why) => Answer::Failed(format!("the kernel's route to {destination}: {why}")),
@@ -116,27 +121,26 @@ struct Taken {
 }
 
 /// Whether `link` and `addresses` are what a `link-held` claim of
-/// `interface` says: its `layer`, `carrier` or `session`, and its
-/// `address`, `global`, `none` or an address with its prefix.
+/// `interface` says: its `layer`, its carrier or a session's, and its
+/// `address`, a global one, none or an address with its prefix.
 fn judged_link(
     interface: &str,
     link: Option<Link>,
     addresses: &[Address],
-    layer: &str,
-    address: &str,
+    layer: LinkLayer,
+    address: &Addressed,
 ) -> Answer {
     let Some(link) = link else {
         return Answer::Failed(format!("the kernel has no interface {interface}"));
     };
     let layered = match layer {
-        "carrier" => link.carrier,
-        "session" => link.session,
-        _ => return Answer::Failed(format!("{layer:?} is no link's layer")),
+        LinkLayer::Carrier => link.carrier,
+        LinkLayer::Session => link.session,
     };
     if !layered {
         return Answer::Failed(match layer {
-            "carrier" => format!("{interface} has no carrier"),
-            _ => format!("{interface} is no PPP session's link"),
+            LinkLayer::Carrier => format!("{interface} has no carrier"),
+            LinkLayer::Session => format!("{interface} is no PPP session's link"),
         });
     }
     let held: Vec<&str> = addresses
@@ -144,19 +148,22 @@ fn judged_link(
         .map(|address| address.prefix.as_str())
         .collect();
     let holds = match address {
-        "global" => addresses.iter().any(|found| found.four && found.global),
-        "none" => addresses.is_empty(),
-        exactly => addresses
-            .iter()
-            .any(|found| found.four && found.prefix == exactly),
+        Addressed::Global => addresses.iter().any(|found| found.four && found.global),
+        Addressed::Nothing => addresses.is_empty(),
+        Addressed::Exactly(exactly) => {
+            let exactly = exactly.to_string();
+            addresses
+                .iter()
+                .any(|found| found.four && found.prefix == exactly)
+        }
     };
     if holds {
         return Answer::Ok(crate::answer::value(held.join(" ")));
     }
     let wanted = match address {
-        "global" => "an IPv4 address of global scope".to_owned(),
-        "none" => "no address".to_owned(),
-        exactly => exactly.to_owned(),
+        Addressed::Global => "an IPv4 address of global scope".to_owned(),
+        Addressed::Nothing => "no address".to_owned(),
+        Addressed::Exactly(exactly) => exactly.to_string(),
     };
     Answer::Failed(if held.is_empty() {
         format!("{interface} holds no address, not {wanted}")
@@ -166,9 +173,14 @@ fn judged_link(
 }
 
 /// Whether the way the kernel takes to `destination` is what a
-/// `route-taken` claim says: by `interface`, through `gateway` unless it is
-/// `-`.
-fn judged_route(destination: IpAddr, interface: &str, gateway: &str, taken: &Taken) -> Answer {
+/// `route-taken` claim says: by `interface`, through `gateway` where it
+/// names one.
+fn judged_route(
+    destination: IpAddr,
+    interface: &str,
+    gateway: Option<&str>,
+    taken: &Taken,
+) -> Answer {
     let Some(named) = &taken.named else {
         return Answer::Failed(format!("the kernel has no interface {interface}"));
     };
@@ -183,11 +195,11 @@ fn judged_route(destination: IpAddr, interface: &str, gateway: &str, taken: &Tak
     }
     let through = taken.gateway.map(|gateway| gateway.to_string());
     match (gateway, through) {
-        ("-", _) => Answer::Ok(crate::answer::value(by)),
-        (wanted, Some(through)) if through == wanted => {
+        (None, _) => Answer::Ok(crate::answer::value(by)),
+        (Some(wanted), Some(through)) if through == wanted => {
             Answer::Ok(crate::answer::value(format!("{by} through {through}")))
         }
-        (wanted, through) => Answer::Failed(format!(
+        (Some(wanted), through) => Answer::Failed(format!(
             "the kernel's route to {destination} by {interface} goes through {}, not {wanted}",
             through.as_deref().unwrap_or("no router")
         )),
@@ -506,7 +518,9 @@ mod tests {
 
     use std::net::{IpAddr, Ipv4Addr};
 
-    use super::{Address, Link, Taken, about, judged_link, judged_route};
+    use atomos_test_world::claim::{Addressed, LinkLayer};
+
+    use super::{Address, Link, Taken, judged_link, judged_route};
     use crate::answer::{Answer, value};
 
     fn link(carrier: bool, session: bool) -> Link {
@@ -538,8 +552,12 @@ mod tests {
     #[test]
     fn a_link_holds_where_its_layer_and_its_addresses_are_what_the_claim_says() {
         let global = [address("192.0.2.7/24", true)];
-        let held = |link, addresses: &[Address], layer, wanted| {
-            judged_link("lan", link, addresses, layer, wanted)
+        let held = |link, addresses: &[Address], layer: &str, wanted: &str| {
+            let (Some(layer), Some(address)) = (LinkLayer::read(layer), Addressed::read(wanted))
+            else {
+                panic!("{layer:?} is a link's layer, {wanted:?} an address it holds");
+            };
+            judged_link("lan", link, addresses, layer, &address)
         };
         assert_eq!(
             held(Some(link(true, false)), &global, "carrier", "global"),
@@ -578,13 +596,6 @@ mod tests {
                 "session",
                 "global",
                 "lan is no PPP session's link",
-            ),
-            (
-                Some(link(true, true)),
-                &global,
-                "wire",
-                "global",
-                "\"wire\" is no link's layer",
             ),
             (
                 Some(link(true, false)),
@@ -627,6 +638,8 @@ mod tests {
         ] {
             assert_eq!(failed(held(link, addresses, layer, wanted)), why);
         }
+        // A layer that is neither is no claim: the reader refuses it.
+        assert!(crate::tests::read("a:b", "link-held", &["lan", "wire", "global"]).is_err());
     }
 
     /// Verifies: archreview-r27 R27-4 (the way out is the route the kernel
@@ -649,14 +662,14 @@ mod tests {
             named,
         };
         assert_eq!(
-            judged_route(away, "lan", "-", &taken(wan.clone(), router, wan.clone())),
+            judged_route(away, "lan", None, &taken(wan.clone(), router, wan.clone())),
             Answer::Ok(value("lan"))
         );
         assert_eq!(
             judged_route(
                 away,
                 "lan",
-                "198.51.100.1",
+                Some("198.51.100.1"),
                 &taken(wan.clone(), router, wan.clone())
             ),
             Answer::Ok(value("lan through 198.51.100.1"))
@@ -664,27 +677,27 @@ mod tests {
         for (taken, gateway, why) in [
             (
                 taken(wan.clone(), router, None),
-                "-",
+                None,
                 "the kernel has no interface lan",
             ),
             (
                 taken(other, router, wan.clone()),
-                "-",
+                None,
                 "the kernel's route to 192.0.2.1 leaves by lte, not by lan",
             ),
             (
                 taken(None, None, wan.clone()),
-                "-",
+                None,
                 "the kernel's route to 192.0.2.1 leaves by no interface, not by lan",
             ),
             (
                 taken(wan.clone(), None, wan.clone()),
-                "198.51.100.1",
+                Some("198.51.100.1"),
                 "the kernel's route to 192.0.2.1 by lan goes through no router, not 198.51.100.1",
             ),
             (
                 taken(wan.clone(), router, wan.clone()),
-                "198.51.100.2",
+                Some("198.51.100.2"),
                 "the kernel's route to 192.0.2.1 by lan goes through 198.51.100.1, not \
                  198.51.100.2",
             ),
@@ -719,7 +732,9 @@ mod tests {
     /// and the kernel's local route to it.
     #[test]
     fn the_kernel_is_asked_of_the_loopback_and_answers_as_every_namespace_has_it() {
-        let asked = |kind: &str, fields: &[&str]| about(kind, fields).expect("a claim of these");
+        let asked = |kind: &str, fields: &[&str]| {
+            crate::answer::about(&crate::tests::claimed("a:b", kind, fields))
+        };
         // Held, by every address the kernel gives the loopback.
         let Answer::Ok(held) = asked("link-held", &["lo", "carrier", "127.0.0.1/8"]) else {
             panic!("the loopback holds 127.0.0.1/8");
@@ -768,8 +783,10 @@ mod tests {
             super::way_to(IpAddr::V4(Ipv4Addr::LOCALHOST)),
             Ok("lo".to_owned())
         );
-        assert!(about("link-held", &["lo"]).is_none());
-        assert!(about("route-held", &["lo", "-", "-"]).is_none());
+        // A line short of its fields, or of a kind there is none of, is no
+        // claim: the reader refuses it, and nothing is asked.
+        assert!(crate::tests::read("a:b", "link-held", &["lo"]).is_err());
+        assert!(crate::tests::read("a:b", "route-held", &["lo", "-", "-"]).is_err());
         // A name longer than any the kernel gives a link is refused, not
         // missing: the refusal said.
         let long = failed(asked(
@@ -800,7 +817,7 @@ mod tests {
         assert_eq!(super::unsent(errno).errno(), Some(errno.raw_os_error()));
         let away = IpAddr::V4(Ipv4Addr::new(192, 0, 2, 1));
         assert_eq!(
-            super::routed(away, "wan", "-", Err("unreachable".to_owned())),
+            super::routed(away, "wan", None, Err("unreachable".to_owned())),
             Answer::Failed("the kernel's route to 192.0.2.1: unreachable".to_owned())
         );
     }

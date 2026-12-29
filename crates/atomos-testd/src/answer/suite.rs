@@ -18,6 +18,7 @@ use atomos_suite_report::{Case, Outcome, Report};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 use atomos_syscall_process::Errno;
 use atomos_test_world::answer::Verdict;
+use atomos_test_world::claim::Argv;
 
 use super::Answer;
 use super::running::{Ran, output_of};
@@ -47,23 +48,11 @@ pub(crate) struct Said {
     pub(crate) took: Option<u64>,
 }
 
-/// The answer to a `command-reports` claim of `id`, where `kind` is that:
-/// `fields` the report's place, then the command.
-pub(super) fn about(id: &str, kind: &str, fields: &[&str]) -> Option<Answer> {
-    let ("command-reports", [report, argv @ ..]) = (kind, fields) else {
-        return None;
-    };
-    if argv.is_empty() {
-        return Some(Answer::Failed(
-            "a suite's claim with no command to run".to_owned(),
-        ));
-    }
-    Some(Answer::Reported(Box::new(suite(
-        id,
-        Path::new(report),
-        argv,
-        output_of,
-    ))))
+/// The answer to a `command-reports` claim of `id`: `argv` run, and the
+/// report it writes at `report` read.
+pub(super) fn about(id: &str, argv: &Argv, report: &str) -> Answer {
+    let argv: Vec<&str> = argv.iter().map(String::as_str).collect();
+    Answer::Reported(Box::new(suite(id, Path::new(report), &argv, output_of)))
 }
 
 /// The suite `argv` run, `run` running it, and its report at `report` read:
@@ -657,17 +646,9 @@ mod tests {
             why.contains("could not be removed before the suite ran"),
             "{why}"
         );
-        // A claim with no command to run.
-        assert_eq!(
-            super::about("tests:suite", "command-reports", &["/var/tmp/r.tap"]),
-            Some(Answer::Failed(
-                "a suite's claim with no command to run".to_owned()
-            ))
-        );
-        assert_eq!(
-            super::about("tests:suite", "command-succeeds", &["true"]),
-            None
-        );
+        // A claim with no command to run is no claim: the reader refuses
+        // it, and nothing is run.
+        assert!(crate::tests::read("tests:suite", "command-reports", &["/var/tmp/r.tap"]).is_err());
     }
 
     #[test]
@@ -679,12 +660,10 @@ mod tests {
         // (docs/boot/testd.md, "A suite's cases"), read by the line's one
         // definition (atomos_test_world::answer).
         use atomos_test_world::answer::{Answer as Line, Speaker};
-        let claim = crate::claim::Claim {
-            id: "area:facet".to_owned(),
-            live: false,
+        let fields = ["/var/tmp/r.tap", "pytest"];
+        let claim = atomos_test_world::claim::Claim {
             origin: "field:1".to_owned(),
-            kind: "command-reports".to_owned(),
-            fields: vec!["/var/tmp/r.tap".to_owned(), "pytest".to_owned()],
+            ..crate::tests::claimed("area:facet", "command-reports", &fields)
         };
         let took = std::time::Duration::from_millis(900);
         let case = |id: &str, verdict, message: &str, took| Said {
@@ -716,8 +695,8 @@ mod tests {
                     took: Some(900),
                     kind: Some("command-reports".to_owned()),
                     asked: Some(atomos_test_world::answer::Said::asked(
-                        &claim.kind,
-                        &claim.fields,
+                        "command-reports",
+                        &fields.map(str::to_owned),
                         atomos_cryptography::digest::content,
                     )),
                     at: Some(1_798_134_594_000),
@@ -821,13 +800,11 @@ mod tests {
         std::fs::write(&written, "TAP version 14\n1..1\nok 1 - health\n").expect("a report");
         let at = directory.path().join("r.tap");
         let path = |path: &Path| path.to_str().expect("UTF-8").to_owned();
-        let claim = crate::claim::Claim {
-            id: "tests:suite".to_owned(),
-            live: false,
-            origin: "tests.report:9:7".to_owned(),
-            kind: "command-reports".to_owned(),
-            fields: vec![path(&at), "cp".to_owned(), path(&written), path(&at)],
-        };
+        let claim = crate::tests::claimed(
+            "tests:suite",
+            "command-reports",
+            &[&path(&at), "cp", &path(&written), &path(&at)],
+        );
         let Answer::Reported(came) = super::super::about(&claim) else {
             panic!("a suite's answer");
         };

@@ -175,7 +175,7 @@ impl Broken {
             match word {
                 ASKED => broken.asked = Some(crate::unescape(value)),
                 MENDED => broken.mended = Some(crate::unescape(value)),
-                _ => broken.took = Some(crate::answer::decimal(value)?),
+                _ => broken.took = Some(crate::decimal(value)?),
             }
         }
         Some(broken)

@@ -4,16 +4,17 @@
 //! and network namespace of each test's own, where it is root, a device set
 //! up through the codec, each kind asked of it, broken by the daemon and
 //! put back as the kernel held it; and what a claim's fields cannot say,
-//! refused before anything is asked.
+//! refused by the claims' one reader before anything is asked.
 
 use atomos_netlink::wireguard::{
     Allowed, AllowedChange, Interface, KeyChange, PeerConfiguration, PeerSetting, PublicKey,
     Setting,
 };
 use atomos_secret::Key;
+use atomos_test_world::claim::Check;
 
 use super::kernel::Kernel;
-use super::{Taken, about, broken, peer_removed, set, setting};
+use super::{Breaking, Taken, peer_removed, set, setting};
 use crate::answer::Answer;
 
 /// Set where a test runs inside its namespace.
@@ -116,9 +117,40 @@ fn set_up() {
         .expect("set");
 }
 
-/// The answer to `kind` with `fields`.
+/// The claim of `kind` with `fields`, as the claims' one reader reads its
+/// line.
+fn claim(kind: &str, fields: &[&str]) -> Check {
+    crate::tests::read("a:b", kind, fields)
+        .expect("a claim the reader reads")
+        .check
+}
+
+/// The answer to `kind` with `fields`, as the daemon answers every claim.
 fn asked(kind: &str, fields: &[&str]) -> Answer {
-    about(kind, fields).expect("a kind of WireGuard's")
+    crate::answer::about(&crate::tests::read("a:b", kind, fields).expect("a claim"))
+}
+
+/// `kind` with `fields` broken as its kind is: what was taken.
+fn broken(kind: &str, fields: &[&str]) -> Result<Taken, String> {
+    let breaking = match claim(kind, fields) {
+        Check::WireguardListens {
+            device, another, ..
+        } => Breaking::Listens { device, another },
+        Check::WireguardKeyed { device } => Breaking::Keyed { device },
+        Check::WireguardPeer {
+            device,
+            key,
+            exactly,
+            allowed,
+        } => Breaking::Peer {
+            device,
+            key,
+            exactly,
+            allowed,
+        },
+        other => panic!("{other:?} is no claim of WireGuard's"),
+    };
+    super::broken(&breaking)
 }
 
 /// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
@@ -318,7 +350,7 @@ fn each_kind_broken_fails_and_holds_again_once_put_back() {
             ];
             for (kind, fields) in &claims {
                 assert!(asked(kind, fields).holds(), "{kind} before");
-                let taken = broken(kind, fields).expect("of its kind").expect("broken");
+                let taken = broken(kind, fields).expect("broken");
                 assert!(!asked(kind, fields).holds(), "{kind} broken");
                 taken.put_back().expect("put back");
                 assert!(asked(kind, fields).holds(), "{kind} put back");
@@ -381,10 +413,7 @@ fn each_kind_broken_fails_and_holds_again_once_put_back() {
                 ),
                 ("wireguard-listens", vec!["wg9", "51820", "51821"]),
             ] {
-                assert!(
-                    broken(kind, &fields).expect("of its kind").is_err(),
-                    "{kind} {fields:?}"
-                );
+                assert!(broken(kind, &fields).is_err(), "{kind} {fields:?}");
             }
             let Err(why) = peer_removed("wg1", &printed(1)) else {
                 panic!("no such peer");
@@ -395,93 +424,63 @@ fn each_kind_broken_fails_and_holds_again_once_put_back() {
 }
 
 /// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
-/// What a claim's fields cannot say is said before anything is asked: a
-/// peer's claim without its prefixes' word, or with another, a key that is
-/// no key, a prefix that is no prefix, a port that is no port; and another
-/// kind is no WireGuard kind.
+/// What a claim's fields cannot say is refused by the claims' one reader,
+/// at its field, before anything is asked: a peer's claim without its
+/// prefixes' word, or with another, a key that is no key, a prefix that is
+/// no prefix, a port that is no port, no prefix at all, and a kind of
+/// WireGuard's short of its fields; and a module's peer of no key is
+/// refused by the breakers' reader.
 #[test]
 fn what_a_claim_cannot_say_is_refused_before_anything_is_asked() {
-    let failed = |kind: &str, fields: &[&str]| match about(kind, fields) {
-        Some(Answer::Failed(why)) => why,
-        other => panic!("{kind} {fields:?}: {other:?}"),
-    };
-    assert_eq!(
-        failed("wireguard-peer", &["wg0", "-"]),
-        "a WireGuard peer claim without its key and its prefixes"
-    );
-    assert_eq!(
-        failed("wireguard-peer", &["wg0", "-", "about", "10.0.0.1/32"]),
-        "\"about\" is neither exactly nor among"
-    );
-    assert_eq!(
-        failed("wireguard-peer", &["wg0", "AAAA", "exactly", "10.0.0.1/32"]),
-        "\"AAAA\" is no WireGuard public key"
-    );
-    for wrong in ["10.0.0.1", "10.0.0.1/33", "nowhere/8", "10.0.0.1/x"] {
-        assert_eq!(
-            failed("wireguard-peer", &["wg0", "-", "exactly", wrong]),
-            format!("{wrong:?} is no prefix")
-        );
-    }
-    let Some(Err(why)) = broken("wireguard-listens", &["wg0", "51820", "high"]) else {
-        panic!("refused");
-    };
-    assert_eq!(why, "\"high\" is no port");
-    // A port is read before the device is asked: neither port of a claim
-    // about a device that is not there is any.
-    assert_eq!(
-        failed("wireguard-listens", &["wg9", "51820", "high"]),
-        "\"high\" is no port"
-    );
-    assert_eq!(
-        failed("wireguard-listens", &["wg9", "port", "51821"]),
-        "\"port\" is no port"
-    );
-    assert_eq!(
-        failed("wireguard-peer", &["wg0", "-", "among"]),
-        "a WireGuard peer claim that names no prefix"
-    );
-    assert!(about("file-equals", &["/etc/hostname", "gw01"]).is_none());
-    assert!(broken("file-equals", &["/etc/hostname", "gw01"]).is_none());
-    // A kind of WireGuard's with fields it has not is refused as such,
-    // never passed to another kind.
-    for (kind, fields, why) in [
+    for (kind, fields, written) in [
+        ("wireguard-peer", &["wg0", "-"][..], None),
         (
-            "wireguard-keyed",
-            &[][..],
-            "a WireGuard key claim names its device alone",
-        ),
-        (
-            "wireguard-listens",
-            &["wg0", "51820"][..],
-            "a WireGuard port claim names its device, its port and another",
+            "wireguard-peer",
+            &["wg0", "-", "about", "10.0.0.1/32"],
+            Some("about"),
         ),
         (
             "wireguard-peer",
-            &[][..],
-            "a WireGuard peer claim without its device",
+            &["wg0", "AAAA", "exactly", "10.0.0.1/32"],
+            Some("AAAA"),
         ),
+        (
+            "wireguard-peer",
+            &["wg0", "-", "exactly", "10.0.0.1"],
+            Some("10.0.0.1"),
+        ),
+        (
+            "wireguard-peer",
+            &["wg0", "-", "exactly", "10.0.0.1/33"],
+            Some("10.0.0.1/33"),
+        ),
+        (
+            "wireguard-peer",
+            &["wg0", "-", "exactly", "nowhere/8"],
+            Some("nowhere/8"),
+        ),
+        (
+            "wireguard-peer",
+            &["wg0", "-", "exactly", "10.0.0.1/x"],
+            Some("10.0.0.1/x"),
+        ),
+        ("wireguard-listens", &["wg0", "51820", "high"], Some("high")),
+        ("wireguard-listens", &["wg9", "port", "51821"], Some("port")),
+        ("wireguard-listens", &["wg9", "0", "51821"], Some("0")),
+        ("wireguard-peer", &["wg0", "-", "among"], None),
+        ("wireguard-keyed", &[], None),
+        ("wireguard-listens", &["wg0", "51820"], None),
+        ("wireguard-peer", &[], None),
     ] {
-        assert_eq!(failed(kind, fields), why);
-        let Some(Err(refused)) = broken(kind, fields) else {
-            panic!("{kind}: refused");
-        };
-        assert_eq!(refused, why);
+        let why = crate::tests::read("a:b", kind, fields).expect_err("refused");
+        assert!(why.contains(&format!("a `{kind}` claim")), "{why}");
+        match written {
+            Some(written) => assert!(why.contains(&format!("{written:?} is not")), "{why}"),
+            None => assert!(why.contains("its line ends before it"), "{why}"),
+        }
     }
     assert_eq!(
         peer_removed("wg0", "AAAA").map(|_| ()),
         Err("\"AAAA\" is no WireGuard public key".to_owned())
-    );
-    // Asked as the daemon asks every claim, a kind of WireGuard's is
-    // answered here, never by a kind it is not.
-    assert_eq!(
-        crate::answer::about(&crate::claim::Claim {
-            id: "wireguard:keyed/wg0".to_owned(),
-            live: true,
-            origin: "wireguard:1".to_owned(),
-            kind: "wireguard-keyed".to_owned(),
-            fields: Vec::new(),
-        }),
-        Answer::Failed("a WireGuard key claim names its device alone".to_owned())
     );
 }

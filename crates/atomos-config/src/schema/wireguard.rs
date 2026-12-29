@@ -14,6 +14,9 @@
 //! never a person (Q-183): its key is written here as its public half, or
 //! `generate` for a pair the build makes once and hands over (decision 0013).
 
+use std::num::NonZeroU16;
+
+use atomos_port::Port;
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -21,7 +24,7 @@ use super::at;
 use crate::error::Error;
 
 /// `WireGuard`'s own port, which a client expects where nobody says otherwise.
-pub const DEFAULT_PORT: u16 = 51_820;
+pub const DEFAULT_PORT: NonZeroU16 = Port::udp(51_820).number;
 
 /// What a peer's key is written as when the build is to make the pair.
 pub const GENERATE: &str = "generate";
@@ -45,10 +48,14 @@ pub struct WireGuard {
 }
 
 impl WireGuard {
-    /// The port, written or `WireGuard`'s own.
+    /// The port, written or `WireGuard`'s own -- which a written 0, refused
+    /// when the block is checked, before anything asks, is too.
     #[must_use]
-    pub fn port_or_default(&self) -> u16 {
-        self.port.as_ref().map_or(DEFAULT_PORT, |port| port.value)
+    pub fn port_or_default(&self) -> NonZeroU16 {
+        self.port
+            .as_ref()
+            .and_then(|port| NonZeroU16::new(port.value))
+            .unwrap_or(DEFAULT_PORT)
     }
 }
 

@@ -9,6 +9,7 @@
 //! left before it takes dpkg out ([the tooling](../../../../docs/build/packages.md#6-the-package-tooling-taken-out)),
 //! and afterwards there is nobody to ask.
 
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{Breaker, Check, Expectation, Level, Origin, PACKAGE_LIST, off_the_list};
@@ -78,7 +79,7 @@ fn tooling_absent() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("(always)"),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), check]),
         },
     }
 }

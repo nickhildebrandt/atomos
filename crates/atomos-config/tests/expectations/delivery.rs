@@ -2,7 +2,8 @@
 
 //! What the build delivers: the id a machine keeps and the UKI.
 
-use atomos_config::expectations::{Breaker, Check, Expectation, Level};
+use atomos_config::expectations::{Breaker, Expectation};
+use atomos_test_world::claim::{Check, Level};
 
 use super::common::claims::claims;
 

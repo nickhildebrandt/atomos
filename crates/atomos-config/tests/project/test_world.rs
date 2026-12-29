@@ -5,7 +5,7 @@
 //! machines under test, asking the project's tests it is named to ask as
 //! its own -- and nothing of the project that ships resting on it.
 
-use atomos_config::expectations::Check;
+use atomos_test_world::claim::Check;
 
 use super::{DESK, KIOSK, OFFICE, ROUTER, SERVER, office_of};
 

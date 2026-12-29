@@ -6,11 +6,12 @@
 
 use std::collections::BTreeMap;
 
+use atomos_test_world::claim::Claim;
+
 use crate::command_line::arguments::{LeftOut, Unbroken};
 
-/// The claims `left_out` leaves out of `claims` -- the claims file, a line
-/// each with its id first -- each by its id, with why it is not asked: the
-/// `--leave-out` that left it out.
+/// The claims `left_out` leaves out of `claims` -- the image's -- each by
+/// its id, with why it is not asked: the `--leave-out` that left it out.
 ///
 /// # Errors
 ///
@@ -18,7 +19,7 @@ use crate::command_line::arguments::{LeftOut, Unbroken};
 /// would leave out nothing, and the run would ask what was meant to be left.
 pub(crate) fn left_claims(
     left_out: &[LeftOut],
-    claims: &str,
+    claims: &[Claim],
 ) -> Result<BTreeMap<String, String>, String> {
     selected(
         left_out.iter().filter_map(|left_out| match left_out {
@@ -43,7 +44,7 @@ pub(crate) fn left_claims(
 /// As [`left_claims`], for an `--unbroken` that says none.
 pub(crate) fn unbroken_claims(
     unbroken: &[Unbroken],
-    claims: &str,
+    claims: &[Claim],
 ) -> Result<BTreeMap<String, String>, String> {
     selected(
         unbroken.iter().map(|unbroken| unbroken.0.as_str()),
@@ -56,14 +57,10 @@ pub(crate) fn unbroken_claims(
 /// selector -- `flag`'s, which `does` -- that named it first.
 fn selected<'a>(
     selectors: impl Iterator<Item = &'a str>,
-    claims: &str,
+    claims: &[Claim],
     (flag, does): (&str, &str),
 ) -> Result<BTreeMap<String, String>, String> {
-    let ids: Vec<&str> = claims
-        .lines()
-        .filter_map(|line| line.split('\t').next())
-        .filter(|id| !id.is_empty())
-        .collect();
+    let ids: Vec<&str> = claims.iter().map(|claim| claim.id.as_str()).collect();
     let mut left = BTreeMap::new();
     for selector in selectors {
         let family = atomos_test_world::selection::begins_ids(selector);
@@ -92,7 +89,17 @@ fn selected<'a>(
 
 #[cfg(test)]
 mod tests {
+    use atomos_test_world::claim::{Check, Claim};
+
+    use super::super::tests::claimed;
     use super::{LeftOut, Unbroken, left_claims, unbroken_claims};
+
+    /// Claims of `ids` from `origin`, whatever each asks.
+    fn of(ids: &[&str], origin: &str) -> Vec<Claim> {
+        ids.iter()
+            .map(|id| claimed(id, origin, Check::MachineIdKept))
+            .collect()
+    }
 
     #[test]
     fn a_word_is_a_disturbance_and_anything_with_a_colon_claims() {
@@ -122,11 +129,16 @@ mod tests {
 
     #[test]
     fn claims_are_left_out_by_their_id_or_by_how_their_id_begins_and_none_left_is_refused() {
-        let claims = "time:nts_audited/office\tL4\tnetworks.role:56\n\
-                      time:nts_audited/lan\tL4\tnetworks.role:82\n\
-                      time:nts/lan\tL4\tnetworks.role:82\n\
-                      tests:the-page\tL4\ttests.http:91\n\
-                      tests:the-page-two\tL4\ttests.http:95\n";
+        let claims = &of(
+            &[
+                "time:nts_audited/office",
+                "time:nts_audited/lan",
+                "time:nts/lan",
+                "tests:the-page",
+                "tests:the-page-two",
+            ],
+            "networks.role:56",
+        );
         let left = left_claims(
             &[
                 LeftOut::Cables,
@@ -173,9 +185,14 @@ mod tests {
         for refused in ["firewall", "", "a: b"] {
             assert!(refused.parse::<Unbroken>().is_err(), "{refused}");
         }
-        let claims = "firewall:answers/office\tL4\tnetworks.name:4\n\
-                      firewall:answers/lab\tL4\tnetworks.name:9\n\
-                      time:nts/office\tL4\ttime:-\n";
+        let claims = &of(
+            &[
+                "firewall:answers/office",
+                "firewall:answers/lab",
+                "time:nts/office",
+            ],
+            "networks.name:4",
+        );
         let unbroken =
             unbroken_claims(&[Unbroken("firewall:answers/".to_owned())], claims).expect("said");
         assert_eq!(

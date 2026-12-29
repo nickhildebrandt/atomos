@@ -6,8 +6,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{Breaker, Check, Level, Stopped};
+use atomos_config::expectations::{Breaker, Stopped};
 use atomos_config::schema::time::PROGRAM;
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on};
 use super::common::places::written;
@@ -150,7 +151,7 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
         panic!("a certificate asked for");
     };
     assert_eq!(
-        (certified.name.as_str(), certified.port),
+        (certified.name.as_str(), certified.port.get()),
         ("gw.home.arpa", 4460)
     );
     // And the clock served over NTS to a client there, broken by the
@@ -167,7 +168,7 @@ fn the_server_is_issued_its_certificate_where_it_serves_nts() {
         Check::NtsServed {
             network: "lan".to_owned(),
             name: "gw.home.arpa".to_owned(),
-            port: 4460,
+            port: std::num::NonZeroU16::new(4460).expect("a port"),
         }
     );
     assert_eq!(
@@ -378,11 +379,7 @@ fn the_steerer_s_account_is_claimed_at_its_number_and_no_other_s() {
     assert_eq!(
         numbered.check,
         Check::CommandOutputContains {
-            argv: vec![
-                "/usr/lib/atomos/atomos-testd".to_owned(),
-                "account".to_owned(),
-                "469".to_owned(),
-            ],
+            argv: Argv::from(["/usr/lib/atomos/atomos-testd", "account", "469"]),
             needle: "atomos-time-steer system listed\n".to_owned(),
         }
     );

@@ -9,7 +9,8 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Check, derive};
+use atomos_config::expectations::derive;
+use atomos_test_world::claim::Check;
 
 use common::configurations;
 

@@ -31,6 +31,7 @@
 use std::fmt::Write as _;
 
 use atomos_hardware::redundancy::Layout;
+use atomos_test_world::claim::Argv;
 use atomos_yaml::Spanned;
 
 use super::{
@@ -158,7 +159,7 @@ fn reserved(config: &Config, first: &Pool) -> Expectation {
         level: Level::Three,
         origin: Origin::placed("pools.name", &first.name),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), check],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), check]),
         },
     }
 }
@@ -203,16 +204,18 @@ fn integrity(pool: &Pool) -> Option<Expectation> {
         level: Level::Three,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "zpool".to_owned(),
-                "get".to_owned(),
-                "-H".to_owned(),
-                "-o".to_owned(),
-                "property,value".to_owned(),
-                properties.to_owned(),
-                name.clone(),
-                vdev,
-            ],
+                vec![
+                    "get".to_owned(),
+                    "-H".to_owned(),
+                    "-o".to_owned(),
+                    "property,value".to_owned(),
+                    properties.to_owned(),
+                    name.clone(),
+                    vdev,
+                ],
+            ),
             needle,
         },
     })
@@ -253,27 +256,29 @@ fn aligned(pool: &Pool) -> Expectation {
         level: Level::Three,
         origin: Origin::placed("pools.name", &pool.name),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "need=4096; leaves=0; \
-                     for leaf in $(zpool list -H -v -P -o name {name} | \
-                     sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p'); do \
-                     node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
-                     {{ [ ! -e \"$block/partition\" ] || block=$(readlink -f \"$block/..\"); }} && \
-                     physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
-                     [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
-                     done; [ \"$leaves\" -gt 0 ] || exit 1; \
-                     [ \"$need\" -le 65536 ] || need=65536; \
-                     tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
-                     tr '\\n' ' ')\"; \
-                     zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
-                     while read -r vdev shift; do case \"$tops\" in *\" $vdev \"*) \
-                     [ $((1 << shift)) -ge \"$need\" ] || exit 1; checked=$((checked + 1)) ;; esac; \
-                     done; [ \"$checked\" -gt 0 ]; }}"
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "need=4096; leaves=0; \
+                         for leaf in $(zpool list -H -v -P -o name {name} | \
+                         sed -n 's|^[[:space:]]*\\(/dev/[^[:space:]]*\\).*$|\\1|p'); do \
+                         node=$(readlink -f \"$leaf\") && block=/sys/class/block/${{node#/dev/}} && \
+                         {{ [ ! -e \"$block/partition\" ] || block=$(readlink -f \"$block/..\"); }} && \
+                         physical=$(cat \"$block/queue/physical_block_size\") || exit 1; \
+                         [ \"$physical\" -le \"$need\" ] || need=$physical; leaves=$((leaves + 1)); \
+                         done; [ \"$leaves\" -gt 0 ] || exit 1; \
+                         [ \"$need\" -le 65536 ] || need=65536; \
+                         tops=\" $(zpool list -v -o name {name} | sed -n 's/^  \\([^ ][^ ]*\\).*/\\1/p' | \
+                         tr '\\n' ' ')\"; \
+                         zpool get -H -p -o name,value ashift {name} all-vdevs | {{ checked=0; \
+                         while read -r vdev shift; do case \"$tops\" in *\" $vdev \"*) \
+                         [ $((1 << shift)) -ge \"$need\" ] || exit 1; checked=$((checked + 1)) ;; esac; \
+                         done; [ \"$checked\" -gt 0 ]; }}"
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -299,19 +304,21 @@ fn carried(pool: &Pool) -> Expectation {
             pool.external.as_ref().map(crate::schema::at),
         ),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
-                    quoted(name),
-                    if pool.is_external() {
-                        "external"
-                    } else {
-                        "internal"
-                    }
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "case \"$({CHECKER} recorded {} {})\" in 'recorded '*) ;; *) exit 1 ;; esac",
+                        quoted(name),
+                        if pool.is_external() {
+                            "external"
+                        } else {
+                            "internal"
+                        }
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -320,15 +327,17 @@ fn carried(pool: &Pool) -> Expectation {
 /// its GUID the one kept for it in [`RECORD`] (Q-370).
 fn imported(name: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "guid=$(zpool get -H -o value guid {pool}) && test -n \"$guid\" && grep -Fqx \
+            vec![
+                "-c".to_owned(),
+                format!(
+                    "guid=$(zpool get -H -o value guid {pool}) && test -n \"$guid\" && grep -Fqx \
                  \"{name} $guid\" {RECORD}",
-                pool = quoted(name),
-            ),
-        ],
+                    pool = quoted(name),
+                ),
+            ],
+        ),
     }
 }
 
@@ -357,16 +366,18 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             // of the pool's layout naming its device by its path; read as a
             // number, so that 1 is not found in 10.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "test \"$(zpool list -H -v -P -o name {} | grep -c '^[[:space:]]*/dev/')\" \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "test \"$(zpool list -H -v -P -o name {} | grep -c '^[[:space:]]*/dev/')\" \
                          -ge {}",
-                        quoted(name),
-                        pool.disks.value
-                    ),
-                ],
+                            quoted(name),
+                            pool.disks.value
+                        ),
+                    ],
+                ),
             },
         },
     ];
@@ -409,7 +420,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
         level: Level::Three,
         origin: origin_of_encryption.clone(),
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), encrypted],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), encrypted]),
         },
     });
     if let Some((first, _)) = datasets.iter().find(|(_, encrypted)| *encrypted) {
@@ -429,8 +440,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
             // holds it no more: systemd takes a oneshot's credentials away
             // as it ends.
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec![
                     "-c".to_owned(),
                     format!(
                         "for dataset in {}; do \
@@ -438,8 +448,7 @@ fn pool_claims(pool: &Pool, datasets: &[(String, bool)]) -> Vec<Expectation> {
                          done; [ ! -e {} ]",
                         listed(true),
                         quoted(&format!("/run/credentials/{unit}"))
-                    ),
-                ],
+                    ),]),
             },
         });
     }
@@ -477,16 +486,18 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
             // Each its own encryption root -- keyed by a key of its own, not
             // one it inherits -- with the cipher, its key loaded, raw.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "for dataset in {listed}; do \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "for dataset in {listed}; do \
                          [ \"$(zfs get -H -o value encryption,keystatus,keyformat,encryptionroot \
                          \"$dataset\" | tr '\\n' ' ')\" = \"{ENCRYPTION} available raw $dataset \" ] \
                          || exit 1; done"
-                    ),
-                ],
+                        ),
+                    ],
+                ),
             },
         },
         Expectation {
@@ -506,16 +517,18 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
             // the units that held the key ended -- the unit that loaded it
             // and the early unit.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "for dataset in {listed}; do \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "for dataset in {listed}; do \
                          [ \"$(zfs get -H -o value keylocation \"$dataset\")\" = prompt ] || exit 1; \
                          done; [ ! -e {credentials} ] && [ ! -e {EARLY_DIRECTORY} ]",
-                        credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
-                    ),
-                ],
+                            credentials = quoted(&format!("/run/credentials/{EARLY_KEY_UNIT}")),
+                        ),
+                    ],
+                ),
             },
         },
         Expectation {
@@ -529,7 +542,7 @@ fn early_claims(config: &Config, pool: &Pool) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), early_order(config)],
+                argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), early_order(config)]),
             },
         },
     ]
@@ -728,16 +741,18 @@ fn owned(made: &Made<'_>) -> Expectation {
         // The dataset's own root: what is seen there is the dataset, or the
         // directory under it would answer for it.
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
-                    visible(&made.path, "SOURCE"),
-                    quoted(&made.name),
-                    quoted(&wanted)
-                ),
-            ],
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "[ \"$({})\" = {} ] && [ \"$(stat -c '%U:%G %a' {place})\" = {} ]",
+                        visible(&made.path, "SOURCE"),
+                        quoted(&made.name),
+                        quoted(&wanted)
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -785,16 +800,18 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             // holds, as it says it to the rest -- in hexadecimal, without
             // leading noughts.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
-                         group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
-                         [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ] && \
-                         [ \"$(cat {HOSTID_HELD})\" = \"$(printf %x \"$((0x$group))\")\" ]"
-                    ),
-                ],
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "id=$(cat /etc/machine-id) && for at in 25 17 9 1; do \
+                             group=$(printf %s \"$id\" | cut -c \"$at-$((at + 7))\"); \
+                             [ \"$group\" = 00000000 ] || break; done; [ \"$(hostid)\" = \"$group\" ] && \
+                             [ \"$(cat {HOSTID_HELD})\" = \"$(printf %x \"$((0x$group))\")\" ]"
+                        ),
+                    ],
+                ),
             },
         },
         Expectation {
@@ -828,11 +845,10 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             // on 2026-12-24: OpenZFS issue 19739), and a copy on a pool that
             // can clone shares no block.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    copied_not_cloned(COMPATIBILITY),
-                ],
+                    vec!["-c".to_owned(), copied_not_cloned(COMPATIBILITY)],
+                ),
             },
         },
         Expectation {
@@ -846,9 +862,7 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             // In the journal under its own name, as it says everything: what
             // it starts with, its version after it.
             check: Check::CommandOutputContains {
-                argv: ["journalctl", "--boot", "--output=cat", "--identifier=zed"]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["journalctl", "--boot", "--output=cat", "--identifier=zed"]),
                 needle: ZED_STARTED.to_owned(),
             },
         },
@@ -881,14 +895,16 @@ fn zed_runtime(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "main=$({main}) && [ \"$main\" -gt 0 ] && read -r named < {pid} && \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "main=$({main}) && [ \"$main\" -gt 0 ] && read -r named < {pid} && \
                      [ \"$named\" = \"$main\" ] && [ -f /run/{ZED_RUNTIME}/zed.state ]"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -913,9 +929,7 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             // `-w` asks where each page is, with no pager in the way; a page
             // it cannot find is a failure, not a path.
             check: Check::CommandSucceeds {
-                argv: ["man", "-w", "zpool", "zfsprops"]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["man", "-w", "zpool", "zfsprops"]),
             },
         },
         // And the feature sets `-o compatibility=` reads: a pool made with
@@ -934,7 +948,10 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), compatible(COMPATIBILITY)],
+                argv: Argv::new(
+                    "sh".to_owned(),
+                    vec!["-c".to_owned(), compatible(COMPATIBILITY)],
+                ),
             },
         },
         // And the scripts `zpool status -c` and `zpool iostat -c` run for
@@ -950,7 +967,10 @@ fn shipped(origin: &Origin) -> Vec<Expectation> {
             level: Level::Three,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec!["sh".to_owned(), "-c".to_owned(), STATUS_SCRIPTS.to_owned()],
+                argv: Argv::new(
+                    "sh".to_owned(),
+                    vec!["-c".to_owned(), STATUS_SCRIPTS.to_owned()],
+                ),
             },
         },
     ]
@@ -1026,15 +1046,17 @@ fn timer_active(name: &str, what: &str) -> Check {
 /// an answer that is no then as now.
 fn service_runs(name: &str, what: &str) -> Check {
     Check::CommandSucceeds {
-        argv: vec![
+        argv: Argv::new(
             "sh".to_owned(),
-            "-c".to_owned(),
-            format!(
-                "zpool list -H -o name {} >/dev/null 2>&1 && systemctl start {}",
-                quoted(name),
-                quoted(&format!("atomos-{what}-{name}.service"))
-            ),
-        ],
+            vec![
+                "-c".to_owned(),
+                format!(
+                    "zpool list -H -o name {} >/dev/null 2>&1 && systemctl start {}",
+                    quoted(name),
+                    quoted(&format!("atomos-{what}-{name}.service"))
+                ),
+            ],
+        ),
     }
 }
 

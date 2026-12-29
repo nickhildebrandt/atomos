@@ -18,7 +18,7 @@ fn a_unit_is_active_by_its_whole_state_and_by_no_other() {
         panic!("asked of what systemctl prints");
     };
     assert_eq!(
-        argv,
+        argv[..],
         [
             "systemctl",
             "show",

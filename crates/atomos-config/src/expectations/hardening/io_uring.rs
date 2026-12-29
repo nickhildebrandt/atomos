@@ -22,6 +22,8 @@
 //! Broken by the switch set to 0, the kernel's default, under which both
 //! are given an instance.
 
+use atomos_test_world::claim::Argv;
+
 use super::super::{Breaker, Check, Expectation, Level, Origin, assigned};
 
 /// The kernel's switch.
@@ -62,12 +64,15 @@ pub(super) fn io_uring_refused() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
-                argv: ["systemd-run", "--quiet", "--wait", "--pipe", "--collect"]
-                    .into_iter()
-                    .chain(properties.iter().copied())
-                    .chain([super::super::reading::TESTD, "io-uring", side])
-                    .map(str::to_owned)
-                    .collect(),
+                argv: Argv::new(
+                    "systemd-run".to_owned(),
+                    ["--quiet", "--wait", "--pipe", "--collect"]
+                        .into_iter()
+                        .chain(properties.iter().copied())
+                        .chain([super::super::reading::TESTD, "io-uring", side])
+                        .map(str::to_owned)
+                        .collect(),
+                ),
             },
         })
         .collect()

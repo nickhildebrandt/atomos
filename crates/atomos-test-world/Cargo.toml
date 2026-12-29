@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The world file `atomos test` hands the prober, the escaped, tab-separated line it shares with the claims, the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, the long run's resources judged by their slope with the line each judgement is said in, the summary each round is held to, the breaking run's line of each claim, and the record each of their lines travels to the harness in: each kind of line and how many fields it has, written and read by one definition for both sides of the workspace"
+description = "What a test image is handed and says back, one definition for both sides of the workspace: the world file `atomos test` hands the prober and the escaped, tab-separated line it shares with the claims; the claims file's kinds of claim, each with its fields; the test daemons' answer line with its values, the kernel's audit record with AppArmor's refusals in it, the long run's resources judged by their slope with the line each judgement is said in, the summary each round is held to, the breaking run's line of each claim, and the record each of their lines travels to the harness in"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -22,6 +22,17 @@ kind = "own"
 # asked for.
 atomos-archive-decoder = { workspace = true }
 atomos-crc = { workspace = true }
+# A zone of the project's names a claim of the machine's wires declares,
+# held to the form DNS writes a name in by the one reader of names
+# (decision 0271).
+atomos-dns = { workspace = true }
+# An address with its prefix, which a claim of a link's address and of a
+# WireGuard peer's prefixes carries: the one vocabulary every reader of an
+# address shares (decision 0364).
+atomos-ip-address = { workspace = true }
+# A port with its protocol, which a claim of a port carries: the one type
+# the configuration and the firewall hold it in (§5d rule 28).
+atomos-port = { workspace = true }
 hex = { workspace = true }
 thiserror = { workspace = true }
 

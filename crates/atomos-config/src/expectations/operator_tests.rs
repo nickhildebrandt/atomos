@@ -20,15 +20,16 @@
 //! that the run does. None of them is asked in a round: the run asks and
 //! does them in the test's own world, one after the other.
 
+use atomos_port::Port;
+use atomos_test_world::claim::{Action, Argv};
 use atomos_test_world::steps::Role;
 use atomos_yaml::Spanned;
 
 use super::{
-    Action, Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom,
-    Origin, PageFrom, PathKind, Why,
+    Body, Breaker, CertFrom, Check, Expectation, Holding, Level, LoggedBy, NameFrom, Origin,
+    PageFrom, PathKind, Why,
 };
 use crate::error::Location;
-use crate::schema::firewall::parse_port;
 use crate::schema::networks::Role as NetworkRole;
 use crate::schema::operator_tests::steps::Act;
 use crate::schema::operator_tests::{Kind, Test};
@@ -118,10 +119,7 @@ fn acted(check: &Test, act: Act<'_>) -> Expectation {
         ),
     };
     let check_of_it = match action {
-        Action::Upgrade(_) => Check::Unbuilt {
-            why: UPGRADING.to_owned(),
-            claim: Box::new(Check::Act(action)),
-        },
+        Action::Upgrade(_) => Check::unbuilt(UPGRADING.to_owned(), Check::Act(action)),
         _ => Check::Act(action),
     };
     Expectation {
@@ -377,7 +375,7 @@ fn of_itself(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 severity: test
                     .severity
                     .as_ref()
-                    .and_then(|severity| atomos_journal::Priority::of_word(&severity.value)),
+                    .and_then(|severity| atomos_test_world::claim::Severity::read(&severity.value)),
                 logged: !not,
             }),
             Breaker::Unbreakable(Why::Said, A_LINE_SAID),
@@ -404,7 +402,7 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
         Kind::Latency(port, within) => return waited(test, port, within?, not),
         Kind::Port(written) => {
             let (network, on) = (from(test)?, test.asked_at()?.value.clone());
-            let port = parse_port(&written.value)?;
+            let port = Port::read(&written.value)?;
             (
                 "tests.port",
                 at(written),
@@ -465,6 +463,7 @@ fn from_outside(config: &Config, test: &Test, kind: Kind<'_>, not: bool) -> Opti
                 body: test.body.as_ref().map(|body| Body {
                     from: body.value.clone(),
                     media_type: super::media_type(&body.value),
+                    content: None,
                 }),
                 status: test.status_or_default(),
                 holds: held(test, contains),
@@ -598,7 +597,7 @@ fn waited(
         Check::Latency {
             network: from(test)?,
             on: test.asked_at()?.value.clone(),
-            port: parse_port(&port.value)?,
+            port: Port::read(&port.value)?,
             within: within.value.milliseconds(),
             answered: !not,
         },
@@ -625,7 +624,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
                 ports: ports
                     .value
                     .iter()
-                    .map(|port| parse_port(&port.value))
+                    .map(|port| Port::read(&port.value))
                     .collect::<Option<_>>()?,
                 answered: !not,
             },
@@ -638,7 +637,7 @@ fn secured(test: &Test, kind: Kind<'_>, not: bool) -> Option<Made> {
             Check::Encrypted {
                 network,
                 on,
-                port: parse_port(&port.value)?,
+                port: Port::read(&port.value)?,
                 answered: !not,
             },
             unless_turned(
@@ -739,7 +738,7 @@ fn from(test: &Test) -> Option<String> {
 /// names one -- or, `not`, what does not.
 fn routed(from: String, to: String, port: Option<&Spanned<String>>, not: bool) -> Option<Check> {
     let port = match port {
-        Some(written) => Some(parse_port(&written.value)?),
+        Some(written) => Some(Port::read(&written.value)?),
         None => None,
     };
     Some(match (port, not) {
@@ -919,7 +918,7 @@ fn set_to(key: &str, value: Option<&str>, not: bool) -> Check {
 /// answer at all.
 fn command(argv: &[String], seconds: u32, not: bool) -> Check {
     let limit = seconds.to_string();
-    let mut run = vec!["timeout".to_owned(), limit];
+    let mut run = Argv::new("timeout".to_owned(), vec![limit]);
     run.extend(argv.iter().cloned());
     if !not {
         return Check::CommandSucceeds { argv: run };
@@ -930,7 +929,7 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
         "\"$@\"; status=$?; test \"$status\" -ne 0 && test \"$status\" -ne 124",
         "sh",
     ]);
-    turned.extend(run);
+    turned.extend(run.iter().cloned());
     Check::CommandSucceeds { argv: turned }
 }
 
@@ -939,7 +938,7 @@ fn command(argv: &[String], seconds: u32, not: bool) -> Check {
 /// report read by the test daemon once it has ended -- each case a result of
 /// its own, `tests:<name>/<case>`.
 fn reported(argv: &[String], report: &str, seconds: u32) -> Check {
-    let mut run = vec!["timeout".to_owned(), seconds.to_string()];
+    let mut run = Argv::new("timeout".to_owned(), vec![seconds.to_string()]);
     run.extend(argv.iter().cloned());
     Check::CommandReports {
         argv: run,
@@ -964,10 +963,10 @@ fn scripted(script: &str, arguments: &[&str], not: bool) -> Check {
 /// as the kernel lists its sockets in the machine's own network: a TCP
 /// socket listening, a UDP one bound. None for what is no port.
 fn listening(port: &str, not: bool) -> Option<Check> {
-    let port = parse_port(port)?;
+    let port = Port::read(port)?;
     let (tables, state) = match port.protocol {
-        crate::schema::firewall::Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
-        crate::schema::firewall::Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
+        atomos_port::Protocol::Tcp => ("/proc/net/tcp /proc/net/tcp6", "0A"),
+        atomos_port::Protocol::Udp => ("/proc/net/udp /proc/net/udp6", "07"),
     };
     Some(scripted(
         &format!(
@@ -981,7 +980,7 @@ fn listening(port: &str, not: bool) -> Option<Check> {
 
 /// A program and its words, holding where it ends with 0, or -- `not` --
 /// where it does not.
-fn turned(argv: &[&str], not: bool) -> Check {
+fn turned<const N: usize>(argv: &[&str; N], not: bool) -> Check {
     if not {
         let mut turned = words(&["sh", "-c", "! \"$@\"", "sh"]);
         turned.extend(argv.iter().map(|word| (*word).to_owned()));
@@ -992,11 +991,11 @@ fn turned(argv: &[&str], not: bool) -> Check {
 }
 
 /// A program and its words, holding where it ends with 0.
-fn succeeds(argv: &[&str]) -> Check {
+fn succeeds<const N: usize>(argv: &[&str; N]) -> Check {
     Check::CommandSucceeds { argv: words(argv) }
 }
 
-/// Words, owned.
-fn words(argv: &[&str]) -> Vec<String> {
-    argv.iter().map(|word| (*word).to_owned()).collect()
+/// Words, owned: a program and its arguments.
+fn words<const N: usize>(argv: &[&str; N]) -> Argv {
+    Argv::from(*argv)
 }

@@ -323,7 +323,8 @@ fn the_manager_is_out_of_reach_of_the_agent_and_the_keyring(port: u16, key: &std
 /// it for every image: its command, as the machine's daemon runs it, its
 /// breaker and its mender.
 fn the_claim() -> (String, String, String) {
-    use atomos_config::expectations::{Breaker, Check, derive};
+    use atomos_config::expectations::{Breaker, derive};
+    use atomos_test_world::claim::Check;
 
     let source = "name: office\nsites:\n  - name: berlin\n    timezone: Europe/Berlin\nnetworks:\n  \
                   - name: wan\n    internet: exposed\nmachines:\n  - name: gw\n    instances: one\n";

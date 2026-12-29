@@ -62,6 +62,9 @@ use frames::{
     ACK, FIN, SYN, arp_request, claiming, discovery, from_port, hardware_length, headed, made_up,
     segment, sent_from, tagged, unicast_discovery,
 };
+use units::Units;
+
+pub(crate) use restarted::Claimed as Restarted;
 
 /// The kernel's verdict that drops a frame (`XDP_DROP`).
 pub(crate) const DROP: u32 = 1;
@@ -254,39 +257,60 @@ pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
     }
 }
 
-/// The claims about the ingress program, answered: none where `kind` is
-/// none of them.
-pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
-    match kind {
-        restarted::KIND => restarted::about(fields, &mut kernel::Machine),
-        served::KIND => served::about(fields, &mut kernel::Machine),
-        late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
-        judged::KIND => judged::about(fields, &mut kernel::Machine),
-        unheld::KIND => unheld::about(fields, &mut kernel::Machine),
-        unserved::KIND => unserved::about(fields, &mut kernel::Machine),
-        "xdp-verdicts" | "xdp-attached" => about_with(
-            kind,
-            fields,
-            &mut kernel::Machine,
-            &atomos_monotonic::Monotonic,
-        ),
-        _ => None,
-    }
+/// A claim of the ingress program's, borrowed from its `Check`: the nine
+/// kinds the program is asked of, each an arm of [`about`]'s one match, so
+/// that a kind routed here without an arm of its own does not compile.
+#[derive(Debug, Clone, Copy)]
+pub(crate) enum Asked<'c> {
+    /// `xdp-verdicts`.
+    Verdicts,
+    /// `xdp-attached`, on the interface.
+    Attached(&'c str),
+    /// `xdp-judged`: the interface, its network's number and the VLAN.
+    Judged(&'c str, u32, u16),
+    /// `xdp-served`, on the interface.
+    Served(&'c str),
+    /// `kea-serves-not`, on the interface.
+    ServesNot(&'c str),
+    /// `dhcp-restarted`, as it is claimed.
+    Restarted(restarted::Claimed<'c>),
+    /// `xdp-late-port`: the interface, and every network on its card.
+    LatePort(&'c str, &'c [String]),
+    /// `xdp-vlan-remade`: the interface, and the script that remakes it.
+    VlanRemade(&'c str, &'c str),
+    /// `bpf-unheld`.
+    PrivilegeUnheld,
 }
 
-/// [`about`], asking `asked`, what it paces paced by `clock`.
+/// The answer to a claim of the ingress program's, asked of this machine's
+/// kernel and units, its pauses on the machine's monotonic clock.
+pub(crate) fn about(asked: Asked<'_>) -> Answer {
+    about_with(
+        asked,
+        &mut kernel::Machine,
+        &mut kernel::Machine,
+        &atomos_monotonic::Monotonic,
+    )
+}
+
+/// [`about`], asking `kernel` and `units`, what it paces paced by `clock`.
 fn about_with(
-    kind: &str,
-    fields: &[&str],
-    asked: &mut dyn Kernel,
+    asked: Asked<'_>,
+    kernel: &mut dyn Kernel,
+    units: &mut dyn Units,
     clock: &dyn atomos_monotonic::Clock,
-) -> Option<Answer> {
-    Some(match (kind, fields) {
-        ("xdp-verdicts", []) => verdicts(asked, clock),
-        ("xdp-attached", [interface]) => attached(interface, asked),
-        _ => return None,
-    })
+) -> Answer {
+    match asked {
+        Asked::Verdicts => verdicts(kernel, clock),
+        Asked::Attached(interface) => attached(interface, kernel),
+        Asked::Judged(interface, number, vlan) => judged::about(interface, (number, vlan), kernel),
+        Asked::Served(interface) => served::about(interface, units),
+        Asked::ServesNot(interface) => unserved::about(interface, units),
+        Asked::Restarted(claimed) => restarted::about(&claimed, units),
+        Asked::LatePort(interface, networks) => late::about(interface, networks, kernel, units),
+        Asked::VlanRemade(interface, remaking) => remade::about(interface, remaking, kernel, units),
+        Asked::PrivilegeUnheld => unheld::about(units),
+    }
 }
 
 /// A run of frames on an instance of its own, the clients that hold a
@@ -881,8 +905,8 @@ mod tests {
     use atomos_monotonic::Moved;
 
     use super::{
-        CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, about, about_with,
-        hex, most_records, passing, refusal_in, scenarios,
+        CLIENT, DROP, FLOODED, HOST, Kernel, MEASURED, PASS, PORT_NETWORK, Ran, attached, hex,
+        most_records, passing, refusal_in, scenarios, verdicts,
     };
     use crate::answer::Answer;
     use crate::ingress::borrowed::tests::{counted, offsets};
@@ -1065,12 +1089,12 @@ mod tests {
     fn the_verdicts_hold_where_each_is_the_program_s_and_say_what_a_frame_costs() {
         let mut kernel = stand(right());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
-            Some(Answer::Measured(format!(
+            verdicts(&mut kernel, &Moved::new()),
+            Answer::Measured(format!(
                 "a frame passed costs 38 ns, a frame dropped 21 ns; 600000 frames from made-up \
                  sources made 1 records of broadcasters and 0 of newcomers in 1500 ms; \
                  {BORROWED_SAID}; {STOPPED_SAID}"
-            )))
+            ))
         );
         let flood = 2 + 2 * usize::try_from(FLOODED).expect("a count");
         // Each borrowing's flood and its owner's asking after it.
@@ -1089,10 +1113,8 @@ mod tests {
         let mut kernel = stand(right());
         kernel.stopped = Err("the kernel refused to run the program".to_owned());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
-                "not stopped: the kernel refused to run the program".to_owned()
-            ))
+            verdicts(&mut kernel, &Moved::new()),
+            Answer::Failed("not stopped: the kernel refused to run the program".to_owned())
         );
         let mut kernel = stand(right());
         kernel.stopped = Ok(Stopped {
@@ -1100,12 +1122,12 @@ mod tests {
             ..stopped_right()
         });
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut kernel, &Moved::new()),
+            Answer::Failed(
                 "the kernel cut 1 of 900 runs of one short, which it is to count done before \
                  it looks for a signal"
                     .to_owned()
-            ))
+            )
         );
     }
 
@@ -1123,12 +1145,12 @@ mod tests {
                 ran.interruptions = interruptions;
             }
             assert_eq!(
-                about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-                Some(Answer::Measured(format!(
+                verdicts(&mut stand(runs), &Moved::new()),
+                Answer::Measured(format!(
                     "a frame passed costs 38 ns, a frame dropped 21 ns, {said}; 600000 frames \
                      from made-up sources made 1 records of broadcasters and 0 of newcomers in \
                      1500 ms; {BORROWED_SAID}; {STOPPED_SAID}"
-                )))
+                ))
             );
         }
     }
@@ -1162,10 +1184,8 @@ mod tests {
             ran.verdicts[5].0 = PASS;
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
-                "a client with a lease: frame 6 passed where dropped".to_owned()
-            ))
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed("a client with a lease: frame 6 passed where dropped".to_owned())
         );
         let mut runs = right();
         if let Ok(ran) = &mut runs[0] {
@@ -1173,21 +1193,21 @@ mod tests {
             ran.verdicts[1].0 = 3;
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(
                 "the early drops: frame 1 given 3 where dropped, frame 2 given 3 where dropped"
                     .to_owned()
-            ))
+            )
         );
         let mut runs = right();
         if let Ok(ran) = &mut runs[3] {
             ran.verdicts.truncate(1);
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(
                 "newcomers seen twice: the kernel gave 1 verdicts for 40 frames".to_owned()
-            ))
+            )
         );
     }
 
@@ -1198,11 +1218,11 @@ mod tests {
             ran.records[Class::Broadcast.number() as usize].clear();
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(format!(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(format!(
                 "a flood of made-up sources: the record of the broadcast source {} is gone",
                 hex(HOST)
-            )))
+            ))
         );
         let mut runs = right();
         if let Ok(ran) = &mut runs[FLOOD_RUN] {
@@ -1211,12 +1231,12 @@ mod tests {
                 .collect();
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(
                 "a flood of made-up sources: 100 records of dhcp-newcomer sources were made in \
                  1500 ms, where the budgets let 24 be made"
                     .to_owned()
-            ))
+            )
         );
         assert_eq!(hex(CLIENT), "02:00:00:00:00:2a");
         assert_eq!(
@@ -1228,19 +1248,14 @@ mod tests {
     #[test]
     fn verdicts_the_kernel_would_not_give_are_said_so() {
         assert_eq!(
-            about_with(
-                "xdp-verdicts",
-                &[],
-                &mut stand(vec![Err("refused".to_owned())]),
-                &Moved::new()
-            ),
-            Some(Answer::Failed("not asked: refused".to_owned()))
+            verdicts(&mut stand(vec![Err("refused".to_owned())]), &Moved::new()),
+            Answer::Failed("not asked: refused".to_owned())
         );
         let mut runs = right();
         runs[MEASURED_RUN] = Err("refused".to_owned());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed("not measured: refused".to_owned()))
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed("not measured: refused".to_owned())
         );
         let mut runs = right();
         runs[MEASURED_RUN] = Ok(Ran {
@@ -1248,10 +1263,8 @@ mod tests {
             ..Ran::default()
         });
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
-                "the measured frames were given [(2, 0ns)]".to_owned()
-            ))
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed("the measured frames were given [(2, 0ns)]".to_owned())
         );
     }
 
@@ -1263,17 +1276,17 @@ mod tests {
         kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
         kernel.refusal = Ok(Some("the kernel refused the program".to_owned()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
+            attached("voice", &mut kernel),
+            Answer::Failed(
                 "no XDP program runs on voice's card eth1 of the bond trunk: its unit's run was \
                  refused by the kernel: the kernel refused the program"
                     .to_owned()
-            ))
+            )
         );
         kernel.refusal = Err("unstated".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: unstated".to_owned()))
+            attached("voice", &mut kernel),
+            Answer::Failed("not asked: unstated".to_owned())
         );
     }
 
@@ -1364,20 +1377,20 @@ mod tests {
             ran.verdicts[24].0 = DROP;
         }
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(
                 "a newcomer whose address a flood borrowed: frame 25 dropped 2000 ms after the \
                  first, where the budget lets it through"
                     .to_owned()
-            ))
+            )
         );
         let mut runs = right();
         runs[BORROWED_RUN] = Err("refused".to_owned());
         assert_eq!(
-            about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
-            Some(Answer::Failed(
+            verdicts(&mut stand(runs), &Moved::new()),
+            Answer::Failed(
                 "a newcomer whose address a flood borrowed: not asked: refused".to_owned()
-            ))
+            )
         );
     }
 
@@ -1392,68 +1405,60 @@ mod tests {
                 .iter()
                 .map(|card| format!("{card} runs atomos_ingress tag 3b185187f1855c4c"))
                 .collect();
-            Some(Answer::Ok(crate::answer::value(format!(
+            Answer::Ok(crate::answer::value(format!(
                 "{}; its object's SHA-256 {}",
                 runs.join(", "),
                 COMPILER.object_sha256
-            ))))
+            )))
         };
-        assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            held(&["lan"])
-        );
+        assert_eq!(attached("lan", &mut kernel), held(&["lan"]));
         // A VLAN's interface: the program asked of on its port.
         kernel.port = Ok("trunk".to_owned());
-        assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            held(&["trunk"])
-        );
+        assert_eq!(attached("voice", &mut kernel), held(&["trunk"]));
         assert_eq!(kernel.looked_at, ["lan", "trunk"]);
         kernel.port = Ok("lan".to_owned());
         kernel.digest = Ok("00".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(format!(
+            attached("lan", &mut kernel),
+            Answer::Failed(format!(
                 "the image's object /usr/lib/atomos/xdp/ingress.o has the digest 00, where its \
                  compiler record holds {}",
                 COMPILER.object_sha256
-            )))
+            ))
         );
         kernel.digest = Err("unreadable".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: unreadable".to_owned()))
+            attached("lan", &mut kernel),
+            Answer::Failed("not asked: unreadable".to_owned())
         );
         kernel.tag = Ok(1);
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
+            attached("lan", &mut kernel),
+            Answer::Failed(
                 "lan runs atomos_ingress, tag 3b185187f1855c4c, where the image's program is \
                  atomos_ingress, tag 0000000000000001"
                     .to_owned()
-            ))
+            )
         );
         kernel.tag = Err("no object".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: no object".to_owned()))
+            attached("lan", &mut kernel),
+            Answer::Failed("not asked: no object".to_owned())
         );
         kernel.program = Ok(None);
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("no XDP program runs on lan".to_owned()))
+            attached("lan", &mut kernel),
+            Answer::Failed("no XDP program runs on lan".to_owned())
         );
         kernel.port = Ok("trunk".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
-                "no XDP program runs on voice's port trunk".to_owned()
-            ))
+            attached("voice", &mut kernel),
+            Answer::Failed("no XDP program runs on voice's port trunk".to_owned())
         );
         kernel.port = Err("voice is not there".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: voice is not there".to_owned()))
+            attached("voice", &mut kernel),
+            Answer::Failed("not asked: voice is not there".to_owned())
         );
         // A network on a bond: on each of its cards, none on the bond.
         kernel.port = Ok("trunk".to_owned());
@@ -1462,29 +1467,24 @@ mod tests {
         kernel.digest = Ok(COMPILER.object_sha256.to_owned());
         kernel.program = Ok(Some(running()));
         kernel.looked_at.clear();
-        assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            held(&["eth1", "eth2"])
-        );
+        assert_eq!(attached("voice", &mut kernel), held(&["eth1", "eth2"]));
         assert_eq!(kernel.looked_at, ["eth1", "eth2"]);
         kernel.program = Ok(None);
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
-                "no XDP program runs on voice's card eth1 of the bond trunk".to_owned()
-            ))
+            attached("voice", &mut kernel),
+            Answer::Failed("no XDP program runs on voice's card eth1 of the bond trunk".to_owned())
         );
         kernel.cards = Some(Err("no bond".to_owned()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: no bond".to_owned()))
+            attached("voice", &mut kernel),
+            Answer::Failed("not asked: no bond".to_owned())
         );
         kernel.cards = None;
         kernel.port = Ok("lan".to_owned());
         kernel.program = Err("no such device".to_owned());
         assert_eq!(
-            about_with("xdp-attached", &["lan"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed("not asked: no such device".to_owned()))
+            attached("lan", &mut kernel),
+            Answer::Failed("not asked: no such device".to_owned())
         );
     }
 
@@ -1498,10 +1498,8 @@ mod tests {
         kernel.port = Ok("trunk".to_owned());
         kernel.cards = Some(Ok(Vec::new()));
         assert_eq!(
-            about_with("xdp-attached", &["voice"], &mut kernel, &Moved::new()),
-            Some(Answer::Failed(
-                "not asked: trunk has no card to ask".to_owned()
-            ))
+            attached("voice", &mut kernel),
+            Answer::Failed("not asked: trunk has no card to ask".to_owned())
         );
         assert!(kernel.looked_at.is_empty(), "{:?}", kernel.looked_at);
     }
@@ -1510,7 +1508,7 @@ mod tests {
     fn asked_where_the_image_s_object_is_not_the_verdicts_fail_and_say_so() {
         // This machine is no image: the kernel's verdicts are not asked of
         // an object that is not there.
-        let Some(Answer::Failed(why)) = about("xdp-verdicts", &[]) else {
+        let Answer::Failed(why) = super::about(super::Asked::Verdicts) else {
             panic!("a failure");
         };
         assert!(
@@ -1539,32 +1537,23 @@ mod tests {
 
     #[test]
     fn a_kind_of_another_s_or_the_wrong_fields_is_not_the_ingress_program_s() {
-        assert_eq!(about("file-equals", &["/etc/hostname", "gw"]), None);
         // Asked of no interface, nothing of the machine's is held back,
-        // served, taken off its bus or looked through.
+        // served, taken off its bus or looked through: a line short of its
+        // interface is no claim, and the reader refuses it.
         for kind in [
             "dhcp-restarted",
             "xdp-served",
             "xdp-late-port",
             "xdp-vlan-remade",
             "xdp-judged",
+            "xdp-attached",
+            "kea-serves-not",
         ] {
-            assert_eq!(about(kind, &[]), None, "{kind}");
+            assert!(crate::tests::read("a:b", kind, &[]).is_err(), "{kind}");
         }
-        assert_eq!(about("bpf-unheld", &["lan"]), None);
-        assert_eq!(
-            about_with("xdp-attached", &[], &mut stand(Vec::new()), &Moved::new()),
-            None
-        );
-        assert_eq!(
-            about_with(
-                "xdp-verdicts",
-                &["lan"],
-                &mut stand(Vec::new()),
-                &Moved::new()
-            ),
-            None
-        );
+        for kind in ["bpf-unheld", "xdp-verdicts"] {
+            assert!(crate::tests::read("a:b", kind, &["lan"]).is_err(), "{kind}");
+        }
     }
 
     /// Requirement: testd's three commands of the ingress program are one
@@ -1577,5 +1566,77 @@ mod tests {
             super::verb("unheld", &[]),
             Err("unheld is no command of the ingress program's".to_owned())
         );
+    }
+
+    /// Decision table of the kinds the ingress program answers: each claim
+    /// handed to [`super::about_with`] is answered by its own module, asked
+    /// of the same kernel, units and clock -- stand-ins that hold nothing,
+    /// each module answering what it makes of that. The match is
+    /// exhaustive: a kind without its arm does not compile. Oracle: each
+    /// module's own answer.
+    #[test]
+    fn each_claim_of_the_ingress_program_s_is_answered_by_its_own_module() {
+        use atomos_test_world::claim::Beside;
+
+        use super::Asked;
+        use crate::ingress::units::tests::stand::Machine;
+        use crate::ingress::{judged, late, remade, restarted, served, unheld, unserved};
+
+        // A kernel whose one run is refused: the verdicts end at their first.
+        let kernel = || stand(vec![Err("the kernel refused the run".to_owned())]);
+        let asked = |asked: Asked<'_>| {
+            super::about_with(asked, &mut kernel(), &mut Machine::default(), &Moved::new())
+        };
+        let text = |text: &str| text.to_owned();
+        let beside = Beside {
+            network: text("guest"),
+            address: text("10.0.2.1"),
+            stopping: text("stop"),
+            starting: text("start"),
+        };
+        let networks = vec![text("lan")];
+        let restarting = restarted::Claimed {
+            interface: "voice",
+            taking_down: "down",
+            bringing_up: "up",
+            stopping: "stop",
+            starting: "start",
+            beside: &beside,
+        };
+        let cases: [(Asked<'_>, Answer); 9] = [
+            (Asked::Verdicts, verdicts(&mut kernel(), &Moved::new())),
+            (Asked::Attached("voice"), attached("voice", &mut kernel())),
+            (
+                Asked::Judged("voice", 3, 30),
+                judged::about("voice", (3, 30), &mut kernel()),
+            ),
+            (
+                Asked::Served("voice"),
+                served::about("voice", &mut Machine::default()),
+            ),
+            (
+                Asked::ServesNot("voice"),
+                unserved::about("voice", &mut Machine::default()),
+            ),
+            (
+                Asked::Restarted(restarting),
+                restarted::about(&restarting, &mut Machine::default()),
+            ),
+            (
+                Asked::LatePort("voice", &networks),
+                late::about("voice", &networks, &mut kernel(), &mut Machine::default()),
+            ),
+            (
+                Asked::VlanRemade("voice", "remake"),
+                remade::about("voice", "remake", &mut kernel(), &mut Machine::default()),
+            ),
+            (
+                Asked::PrivilegeUnheld,
+                unheld::about(&mut Machine::default()),
+            ),
+        ];
+        for (claim, answer) in cases {
+            assert_eq!(asked(claim), answer, "{claim:?}");
+        }
     }
 }

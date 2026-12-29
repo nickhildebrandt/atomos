@@ -18,6 +18,10 @@
 //! once for both ends: the port it answers on of its `port`, the other end
 //! let in and routed to of where `between` names it, the rest of its name.
 
+use std::num::NonZeroU16;
+
+use atomos_test_world::claim::{Argv, PeerKey};
+
 use super::{Breaker, Check, Expectation, Level, Origin, unreachable};
 use crate::project::LinkEnd;
 use crate::schema::Config;
@@ -33,9 +37,9 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
 
 /// Another port for a moment: one nothing else of this machine's answers
 /// on, as the kernel lets the tunnel move to any.
-fn another_port(config: &Config, link: &LinkEnd) -> u16 {
+fn another_port(config: &Config, link: &LinkEnd) -> NonZeroU16 {
     (1..=u16::MAX)
-        .map(|step| link.port.wrapping_add(step).max(1))
+        .filter_map(|step| NonZeroU16::new(link.port.get().wrapping_add(step)))
         .find(|candidate| {
             !config
                 .wireguard
@@ -54,7 +58,10 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
     let between = Origin::in_the_project("links.between", Some(link.peer.named));
     let own = link.address.split('/').next().unwrap_or(&link.address);
     let theirs = link.peer.address.as_str();
-    let key = link.peer.key.clone().unwrap_or_default();
+    // The other end's public half, which the build reads before it derives
+    // the claims (`atomos vault wireguard` wrote it); a key it has not read
+    // names no peer, and any peer is asked for.
+    let key = link.peer.key.as_deref().and_then(PeerKey::new);
     let other = another_port(config, link);
     let claim =
         |id: &str, origin: &Origin, level: Level, check: Check, breaker: Breaker| Expectation {
@@ -94,9 +101,16 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             // The other end, from each network the other site provides.
             Check::WireguardPeer {
                 device: device.to_owned(),
-                key: Some(key),
+                key,
                 exactly: false,
-                allowed: link.peer.carries.clone(),
+                // Each a range the project's reading wrote of a prefix
+                // (`Fixed::subnet`), which reads back whole.
+                allowed: link
+                    .peer
+                    .carries
+                    .iter()
+                    .filter_map(|range| range.parse().ok())
+                    .collect(),
             },
             Breaker::OfItsKind,
         ),
@@ -106,9 +120,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             Level::Two,
             // What is sent to the other end leaves through the tunnel.
             Check::CommandOutputContains {
-                argv: ["ip", "-4", "-o", "route", "get", theirs]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["ip", "-4", "-o", "route", "get", theirs]),
                 needle: format!(" dev {device} "),
             },
             unreachable(theirs),
@@ -122,9 +134,7 @@ fn claimed(config: &Config, link: &LinkEnd) -> Vec<Expectation> {
             // The other end, through the tunnel and back: from this end's
             // address there to its own.
             Check::CommandSucceeds {
-                argv: ["ping", "-c", "1", "-W", "3", "-I", own, theirs]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["ping", "-c", "1", "-W", "3", "-I", own, theirs]),
             },
             super::dropped_on_the_way_out(&format!("oifname '\"{device}\"'")),
         ),

@@ -188,17 +188,9 @@ fn atomos_test_answers_every_claim_an_image_carries_and_fails_on_an_untrue_one()
     // and the command fails naming it.
     // The claims as the build wrote them: of the machine of the project it
     // was built from, each said of its file's line.
-    let config = assembled(&gateway);
-    let claims =
-        atomos_config::expectations::wire::write(&atomos_config::expectations::derive(&config));
-    // The SSH module's own claim, not the operator's test of the same port,
-    // which a merge leaves out below.
-    let line = claims
-        .lines()
-        .find(|line| line.starts_with("ssh:") && line.contains("\tport-open\tprivate\ttcp/22\t"))
-        .expect("a claim that SSH answers on the private network");
-    let id = line.split('\t').next().expect("an id");
-    let untrue = line.replace("\ttcp/22\t", "\ttcp/23\t");
+    let claims = atomos_config::expectations::derive(&assembled(&gateway));
+    let (id, line, untrue) = made_untrue(&claims);
+    let id = id.as_str();
     let tampered_at = at.join("tampered.img");
     tampered_copy(&image, &tampered_at, (line.as_bytes(), untrue.as_bytes()));
     // Every other kind of claim, which the same machine answered above, is
@@ -270,16 +262,46 @@ fn left_to_the_threat_feed_s_test(said: &str) {
     );
 }
 
-/// The selectors of every kind of claim the wire form `claims` carries but
-/// the kind of the claim `id` -- `ssh:` of `ssh:reachable/private` -- each
-/// a kind's prefix: what a run that asks one claim's kind alone leaves out,
-/// the operator's tests and the scans of every port among them.
-fn every_kind_but(claims: &str, id: &str) -> std::collections::BTreeSet<String> {
-    let kind = |line: &str| line.split_once(':').map(|(kind, _)| format!("{kind}:"));
+/// The SSH module's own claim among `claims` that SSH answers on the private
+/// network -- not the operator's test of the same port, which a merge
+/// leaves out -- by its id, its line as the build writes it, and the line of
+/// the same claim of port 23, which SSH does not answer on.
+fn made_untrue(claims: &[atomos_config::expectations::Expectation]) -> (String, String, String) {
+    use atomos_test_world::claim::Check;
+    let ssh = claims
+        .iter()
+        .find(|claim| {
+            claim.id.starts_with("ssh:")
+                && matches!(
+                    &claim.check,
+                    Check::PortReachableFrom { network, port, .. }
+                        if network == "private" && *port == atomos_port::Port::tcp(22)
+                )
+        })
+        .expect("a claim that SSH answers on the private network");
+    let mut tampered = ssh.clone();
+    if let Check::PortReachableFrom { port, .. } = &mut tampered.check {
+        *port = atomos_port::Port::tcp(23);
+    }
+    let written = |claim: &atomos_config::expectations::Expectation| {
+        atomos_config::expectations::wire::write(std::slice::from_ref(claim))
+    };
+    (ssh.id.clone(), written(ssh), written(&tampered))
+}
+
+/// The selectors of every kind of claim of `claims` but the kind of the
+/// claim `id` -- `ssh:` of `ssh:reachable/private` -- each a kind's prefix:
+/// what a run that asks one claim's kind alone leaves out, the operator's
+/// tests and the scans of every port among them.
+fn every_kind_but(
+    claims: &[atomos_config::expectations::Expectation],
+    id: &str,
+) -> std::collections::BTreeSet<String> {
+    let kind = |id: &str| id.split_once(':').map(|(kind, _)| format!("{kind}:"));
     let its = kind(id).expect("a claim's id names its kind");
     claims
-        .lines()
-        .filter_map(kind)
+        .iter()
+        .filter_map(|claim| kind(&claim.id))
         .filter(|other| *other != its)
         .collect()
 }

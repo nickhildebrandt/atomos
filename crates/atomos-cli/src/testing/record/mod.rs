@@ -36,6 +36,7 @@ use anyhow::{Context as _, Error, bail};
 use atomos_config::coverage::record::{self as surface, Connection};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_test_world::answer::{Answer as Line, Said, Speaker, Verdict};
+use atomos_test_world::claim::{Check, Claim as Asked};
 use serde::Serialize;
 
 use super::report::{self, Answer, Broken, BrokenClaim, Claim};
@@ -718,16 +719,13 @@ impl Subject {
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
-        claims: &str,
+        claims: &[Asked],
     ) -> Vec<Entry> {
         let kinds = kinds(claims);
         let kind = |id: &str| kinds.get(id).map(String::as_str);
         let origins: BTreeMap<&str, &str> = claims
-            .lines()
-            .filter_map(|line| {
-                let mut fields = line.split('\t');
-                Some((fields.next()?, fields.nth(1)?))
-            })
+            .iter()
+            .map(|claim| (claim.id.as_str(), claim.origin.as_str()))
             .collect();
         let mut entries: Vec<Entry> = broken
             .iter()
@@ -819,19 +817,17 @@ impl Subject {
     }
 }
 
-/// The kind of each claim of a claims file, by its id -- the claim's inside
+/// The kind of each claim of `claims`, by its id -- the claim's inside
 /// one about what is not built.
-pub(crate) fn kinds(claims: &str) -> BTreeMap<String, String> {
+pub(crate) fn kinds(claims: &[Asked]) -> BTreeMap<String, String> {
     claims
-        .lines()
-        .filter_map(|line| {
-            let fields: Vec<&str> = line.split('\t').collect();
-            let kind = match fields.get(3..)? {
-                ["unbuilt", _, inner, ..] => inner,
-                [kind, ..] => kind,
-                [] => return None,
+        .iter()
+        .map(|claim| {
+            let kind = match &claim.check {
+                Check::Unbuilt { claim, .. } => claim.word(),
+                check => check.word(),
             };
-            Some(((*fields.first()?).to_owned(), (*kind).to_owned()))
+            (claim.id.clone(), kind.to_owned())
         })
         .collect()
 }
@@ -1179,7 +1175,11 @@ pub(crate) struct Recorder<'a> {
 impl<'a> Recorder<'a> {
     /// What the test of `subject`, whose image carries `claims`, records
     /// into `recording`, where a report is asked for.
-    pub(crate) fn new(recording: Option<&'a Recording>, subject: Subject, claims: &str) -> Self {
+    pub(crate) fn new(
+        recording: Option<&'a Recording>,
+        subject: Subject,
+        claims: &[Asked],
+    ) -> Self {
         Self {
             recording,
             subject,
@@ -1267,7 +1267,7 @@ impl<'a> Recorder<'a> {
         &self,
         broken: &[BrokenClaim],
         unbroken: &BTreeMap<String, String>,
-        claims: &str,
+        claims: &[Asked],
     ) -> Result<(), Error> {
         let lines: String = broken
             .iter()

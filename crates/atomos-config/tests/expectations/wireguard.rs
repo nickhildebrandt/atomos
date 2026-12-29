@@ -3,13 +3,15 @@
 //! `WireGuard`: a device's pair, a tunnel's network, port and fields.
 
 use std::collections::BTreeSet;
+use std::num::NonZeroU16;
 
-use atomos_config::expectations::{Addressed, Breaker, Check, Level, LinkLayer, derive};
+use atomos_config::expectations::{Breaker, derive};
+use atomos_test_world::claim::{Addressed, Argv, Check, Level, LinkLayer, PeerKey};
 use indoc::indoc;
 
+use super::check_of;
 use super::common::claims::claims_on;
 use super::common::projects::on;
-use super::{argv, check_of};
 
 /// The machine `gw` of a project whose file writes `blocks` first, from its
 /// file `source`.
@@ -106,9 +108,9 @@ fn a_device_whose_pair_the_build_makes_is_claimed_joined_as_it_and_out_where_who
         check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
         Check::WireguardPeer {
             device: "vpn".to_owned(),
-            key: Some("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=".to_owned()),
+            key: Some(PeerKey::new("+/v8/f7/AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBk=").expect("a key")),
             exactly: true,
-            allowed: vec!["10.99.0.2/32".to_owned()],
+            allowed: vec!["10.99.0.2/32".parse().expect("a prefix")],
         }
     );
 }
@@ -244,17 +246,17 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
         check_of(&claims, "wireguard:listens/vpn"),
         Check::WireguardListens {
             device: "vpn".to_owned(),
-            port: 51821,
-            another: 51822,
+            port: NonZeroU16::new(51821).expect("a port"),
+            another: NonZeroU16::new(51822).expect("a port"),
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:peer/vpn/sensor-hall"),
         Check::WireguardPeer {
             device: "vpn".to_owned(),
-            key: Some("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned()),
+            key: Some(PeerKey::new("AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=").expect("a key")),
             exactly: true,
-            allowed: vec!["10.99.0.2/32".to_owned()],
+            allowed: vec!["10.99.0.2/32".parse().expect("a prefix")],
         }
     );
     // Each asked of the kernel by the daemon and broken by it: no `wg`.
@@ -269,7 +271,7 @@ fn a_wireguard_network_of_its_own_is_claimed_as_wg_shows_it() {
     assert_eq!(
         check_of(&claims, "wireguard:routed/vpn/sensor-hall"),
         Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
+            argv: Argv::from(["ip", "-4", "-o", "route", "get", "10.99.0.2"]),
             needle: " dev vpn ".to_owned(),
         }
     );
@@ -342,7 +344,7 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
                 device: "vpn".to_owned(),
                 key: None,
                 exactly: true,
-                allowed: vec!["10.99.0.254/32".to_owned()],
+                allowed: vec!["10.99.0.254/32".parse().expect("a prefix")],
             },
             Level::Two
         )
@@ -380,8 +382,8 @@ fn the_test_s_own_peer_is_claimed_on_a_network_of_its_own_with_room_alone() {
             .filter_map(|claim| match claim.check {
                 Check::WireguardPeer { allowed, .. } => allowed
                     .first()
-                    .and_then(|prefix| prefix.strip_suffix("/32"))
-                    .map(str::to_owned),
+                    .filter(|prefix| prefix.length() == 32)
+                    .map(|prefix| prefix.address().to_string()),
                 _ => None,
             })
             .collect();
@@ -450,8 +452,8 @@ fn a_tunnel_is_broken_by_moving_it_to_a_port_no_other_tunnel_listens_on() {
         listens.check,
         Check::WireguardListens {
             device: "vpn".to_owned(),
-            port: 51820,
-            another: 51822,
+            port: NonZeroU16::new(51820).expect("a port"),
+            another: NonZeroU16::new(51822).expect("a port"),
         }
     );
     assert_eq!(listens.breaker, Breaker::OfItsKind);
@@ -540,14 +542,14 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         check_of(&claims, "wireguard:listens/headquarters"),
         Check::WireguardListens {
             device: "headquarters-wg".to_owned(),
-            port: 51820,
-            another: 51821,
+            port: NonZeroU16::new(51820).expect("a port"),
+            another: NonZeroU16::new(51821).expect("a port"),
         }
     );
     assert_eq!(
         check_of(&claims, "wireguard:routed/headquarters/branch-office"),
         Check::CommandOutputContains {
-            argv: argv(&["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
+            argv: Argv::from(["ip", "-4", "-o", "route", "get", "192.168.10.201"]),
             needle: " dev headquarters-wg ".to_owned(),
         }
     );
@@ -572,7 +574,7 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
         Check::LinkHeld {
             interface: "headquarters-wg".to_owned(),
             layer: LinkLayer::Carrier,
-            address: Addressed::Exactly("192.168.10.1/32".to_owned()),
+            address: Addressed::Exactly("192.168.10.1/32".parse().expect("a prefix")),
         }
     );
     // Asked on the wire, as a host there asks: the machine answers for the

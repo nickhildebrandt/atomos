@@ -24,6 +24,9 @@
 use std::collections::BTreeSet;
 use std::net::Ipv4Addr;
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::{Argv, WindowScale};
+
 use super::{
     Breaker, Check, Expectation, Level, Origin, Why, kernel_setting, quoted, request_taken,
     setting_written,
@@ -31,11 +34,14 @@ use super::{
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
 use crate::schema::Config;
 use crate::schema::firewall::{
-    Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
-    network_concurrent_set, network_limit, network_new_set, nft_named_limit, parse_port,
-    peer_attempts_set, route_limit,
+    Connections, RULESET_FILE, RULESET_UNIT, Rated, Route, Way, network_concurrent_set,
+    network_limit, network_new_set, nft_named_limit, peer_attempts_set, route_limit,
 };
 use crate::schema::networks::{BACKEND_UNIT, Fixed, Isolation, Network, Role};
+
+/// The window scale the SYN proxy offers ([`WINDOW_SCALE`]), as a claim
+/// asks it.
+const SCALE: WindowScale = WindowScale::of(WINDOW_SCALE);
 
 /// The services atomos runs on a network it provides.
 ///
@@ -154,16 +160,18 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
                 level: Level::Two,
                 origin: Origin::placed("networks.name", &network.name),
                 check: Check::CommandSucceeds {
-                    argv: vec![
+                    argv: Argv::new(
                         "sh".to_owned(),
-                        "-c".to_owned(),
-                        format!(
-                            "{} | grep -F -- {} | grep -qF -- {}",
-                            RULESET.join(" "),
-                            quoted(&rule),
-                            quoted(&limit)
-                        ),
-                    ],
+                        vec![
+                            "-c".to_owned(),
+                            format!(
+                                "{} | grep -F -- {} | grep -qF -- {}",
+                                RULESET.join(" "),
+                                quoted(&rule),
+                                quoted(&limit)
+                            ),
+                        ],
+                    ),
                 },
             }
         })
@@ -186,19 +194,18 @@ fn opening_limits(config: &Config) -> Vec<Expectation> {
 /// of its project that runs a network it is on (`networks.named_by`), with
 /// the zones of the project's names its own resolver asks them for
 /// ([`Config::project_zones`]).
-fn declared_traffic(config: &Config) -> super::traffic::Declared {
-    use super::traffic::{Declared, NamesAsked, Speaks};
+fn declared_traffic(config: &Config) -> atomos_test_world::claim::wires::Declared {
+    use atomos_test_world::claim::wires::{Declared, NamesAsked, Speaks};
+
     use crate::schema::dns::Resolution;
+
     let mut answers: Vec<(Port, Speaks)> = crate::openings::openings(config)
         .iter()
-        .map(|opening| {
-            (
-                Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                },
-                Speaks::of(opening.of(), opening.protocol()),
-            )
+        .filter_map(|opening| {
+            Some((
+                Port::new(opening.protocol(), opening.port())?,
+                super::traffic::speaks(opening.of(), opening.protocol()),
+            ))
         })
         .collect();
     answers.sort();
@@ -265,7 +272,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 check: Check::Synproxied {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
-                    scale: WINDOW_SCALE,
+                    scale: SCALE,
                 },
             });
             out.push(Expectation {
@@ -281,7 +288,7 @@ fn flood_and_forgery(config: &Config) -> Vec<Expectation> {
                 check: Check::WindowScaled {
                     network: opening.network.clone(),
                     port: Port::tcp(opening.port),
-                    scale: WINDOW_SCALE,
+                    scale: SCALE,
                 },
             });
         }
@@ -346,14 +353,16 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::placed("threats", threats),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
-                        RULESET.join(" ")
-                    ),
-                ],
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "said=$({}) && ! printf '%s\\n' \"$said\" | grep -qF '@blocked.'",
+                            RULESET.join(" ")
+                        ),
+                    ],
+                ),
             },
         });
     }
@@ -380,15 +389,17 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             level: Level::Four,
             origin: origin.clone(),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "nft".to_owned(),
-                    "get".to_owned(),
-                    "element".to_owned(),
-                    "inet".to_owned(),
-                    "atomos".to_owned(),
-                    set.clone(),
-                    format!("{{ {canary} }}"),
-                ],
+                    vec![
+                        "get".to_owned(),
+                        "element".to_owned(),
+                        "inet".to_owned(),
+                        "atomos".to_owned(),
+                        set.clone(),
+                        format!("{{ {canary} }}"),
+                    ],
+                ),
             },
         });
         // The rule that drops, by its counter: the log rule before it names
@@ -406,15 +417,13 @@ fn reputation(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec![
                     "-c".to_owned(),
                     format!(
                         "said=$(nft list chain inet atomos forward) && printf '%s\\n' \"$said\" \
                          | grep -qF -- {}",
                         quoted(&dropping)
-                    ),
-                ],
+                    ),]),
             },
         });
     }
@@ -471,14 +480,16 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
             // Loaded, and narrower than the internet: an address no
             // country has, which the whole internet holds.
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "nft list set inet atomos {set} | grep -q 'elements = ' && ! nft get \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "nft list set inet atomos {set} | grep -q 'elements = ' && ! nft get \
                          element inet atomos {set} '{{ 255.255.255.254 }}' 2>/dev/null"
-                    ),
-                ],
+                        ),
+                    ],
+                ),
             },
         });
         out.push(floored(
@@ -495,15 +506,13 @@ fn narrowed_to_countries(config: &Config) -> Vec<Expectation> {
             level: Level::Two,
             origin: Origin::placed("services.countries", first),
             check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
+                argv: Argv::new("sh".to_owned(), vec![
                     "-c".to_owned(),
                     format!(
                         "said=$(nft list chain inet atomos early) && printf '%s\\n' \"$said\" | \
                          grep -qF -- {}",
                         quoted(&dropping)
-                    ),
-                ],
+                    ),]),
             },
         });
     }
@@ -536,17 +545,19 @@ fn floored(set: &str, service: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "unshare".to_owned(),
-                "--net".to_owned(),
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
+                vec![
+                    "--net".to_owned(),
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "nft -f {RULESET_FILE} && nft list set inet atomos {set} | grep -q \
                      'elements = ' && ! nft get element inet atomos {set} '{{ 255.255.255.254 }}' \
                      2>/dev/null"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -572,16 +583,18 @@ pub(super) fn loosely_filtered(tunnel: &str, origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "rules=$(nft list chain inet atomos early) && printf '%s\\n' \"$rules\" | \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "rules=$(nft list chain inet atomos early) && printf '%s\\n' \"$rules\" | \
                      grep -F ' fib saddr oif missing ' | grep -qF {named} && printf '%s\\n' \
                      \"$rules\" | grep -F ' fib saddr . mark . iif oif missing ' | grep -F 'iifname != ' \
                      | grep -qF {named}"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -662,8 +675,9 @@ fn proxied_to_the_prober(config: &Config) -> Vec<crate::filtering::Proxied> {
     crate::filtering::proxied(config)
         .into_iter()
         .filter(|opening| {
-            crate::threats::narrowed_on(config, &opening.network, Protocol::Tcp, opening.port)
-                .is_none()
+            Port::new(Protocol::Tcp, opening.port).is_none_or(|port| {
+                crate::threats::narrowed_on(config, &opening.network, port).is_none()
+            })
         })
         .collect()
 }
@@ -771,16 +785,18 @@ fn table(wanted: &str, origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{wanted}; test \"$(cat {table})\" = \"$entries\" && test \"$(cat \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{wanted}; test \"$(cat {table})\" = \"$entries\" && test \"$(cat \
                      {buckets})\" = \"$(( (entries + {}) / {CONNECTION_BUCKETS_PER_PAGE} * \
                      {CONNECTION_BUCKETS_PER_PAGE} ))\"",
-                    CONNECTION_BUCKETS_PER_PAGE - 1
-                ),
-            ],
+                        CONNECTION_BUCKETS_PER_PAGE - 1
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -809,7 +825,7 @@ fn accounting(origin: Origin) -> Expectation {
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec!["sh".to_owned(), "-c".to_owned(), held.join(" && ")],
+            argv: Argv::new("sh".to_owned(), vec!["-c".to_owned(), held.join(" && ")]),
         },
     }
 }
@@ -877,14 +893,15 @@ fn tracking(config: &Config) -> Vec<Expectation> {
             level: Level::Three,
             origin,
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
+                    vec![
                     "-c".to_owned(),
                     "nft list ct timeout inet atomos translated | grep -qF 'established : 2h4m' \
                      && nft list chain inet atomos translation | grep -qF 'ct timeout set \
                      \"translated\"'"
-                        .to_owned(),
-                ],
+                        .to_owned(),],
+                ),
             },
         });
     }
@@ -914,17 +931,19 @@ fn thresholds(wanted: &str, proxied: &[crate::filtering::Proxied], origin: Origi
         level: Level::Three,
         origin,
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "{wanted}; rate=$(( entries / {FLOOD_SHARE} / {HANDSHAKE_SECONDS} / {} )); [ \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "{wanted}; rate=$(( entries / {FLOOD_SHARE} / {HANDSHAKE_SECONDS} / {} )); [ \
                      \"$rate\" -ge 1 ] || rate=1; for limit in {}; do nft list limit inet atomos \
                      \"$limit\" | grep -qF \"rate over $rate/second\" || exit 1; done",
-                    proxied.len(),
-                    names.join(" ")
-                ),
-            ],
+                        proxied.len(),
+                        names.join(" ")
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -949,10 +968,7 @@ fn answering(config: &Config) -> Vec<Expectation> {
             let mut ports: Vec<Port> = openings
                 .iter()
                 .filter(|opening| opening.network() == name && opening.answers_a_scanner(config))
-                .map(|opening| Port {
-                    protocol: opening.protocol(),
-                    number: opening.port(),
-                })
+                .filter_map(|opening| Port::new(opening.protocol(), opening.port()))
                 .collect();
             ports.sort();
             ports.dedup();
@@ -996,15 +1012,17 @@ fn before_the_network() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("firewall"),
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "for property in Requires After; do systemctl show --property=$property \
+                vec![
+                    "-c".to_owned(),
+                    format!(
+                        "for property in Requires After; do systemctl show --property=$property \
                      --value {BACKEND_UNIT} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
                      done"
-                ),
-            ],
+                    ),
+                ],
+            ),
         },
     }
 }
@@ -1056,7 +1074,7 @@ fn narrowing(route: &Route) -> Vec<Expectation> {
     let ports = route
         .ports
         .iter()
-        .filter_map(|declared| parse_port(&declared.value).map(|port| (declared, port)));
+        .filter_map(|declared| Port::read(&declared.value).map(|port| (declared, port)));
     for (declared, port) in ports {
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
@@ -1120,9 +1138,7 @@ fn limited(
             level: Level::Two,
             origin: origin.clone(),
             check: Check::CommandOutputContains {
-                argv: ["nft", "list", "limit", "inet", "atomos", name.as_str()]
-                    .map(str::to_owned)
-                    .to_vec(),
+                argv: Argv::from(["nft", "list", "limit", "inet", "atomos", name.as_str()]),
                 needle: limit,
             },
         });
@@ -1662,8 +1678,8 @@ fn flushed() -> Breaker {
 /// on the office gateway's ruleset with 20,000 prefixes beside it).
 const RULESET: [&str; 4] = ["nft", "-t", "list", "ruleset"];
 
-fn nft_ruleset() -> Vec<String> {
-    RULESET.map(str::to_owned).to_vec()
+fn nft_ruleset() -> Argv {
+    Argv::from(RULESET)
 }
 
 /// That the firewall's wall behind the resolver stands and that the
@@ -1701,7 +1717,7 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
         check: Check::CommandSucceeds {
             // Bounded as a whole, a name at a time by `dig`'s own wait: the
             // daemon gives the command what its `timeout` gives it.
-            argv: [
+            argv: Argv::from([
                 "timeout",
                 "--kill-after=10",
                 "120",
@@ -1720,9 +1736,7 @@ fn resolver_walled(config: &Config) -> Option<Expectation> {
                      the names were asked, %s after\\n' \"$before\" \"$after\" >&2 && [ \
                      \"$asked\" = all ] && [ \"$after\" -eq \"$before\" ]"
                 ),
-            ]
-            .map(str::to_owned)
-            .into(),
+            ]),
         },
     })
 }

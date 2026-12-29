@@ -5,6 +5,7 @@
 //! (decision 0323): each laid by a process as a helper is one.
 
 use atomos_program_manifest::{Helpers, Network, ProgramManifest, SystemCalls};
+use atomos_test_world::claim::Argv;
 
 use super::super::{Check, Expectation, Level, Origin, Section, dropped_in};
 
@@ -46,16 +47,18 @@ pub(super) fn helper_layers() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "exec systemd-run --quiet --wait --pipe --collect \
+                    vec![
+                        "-c".to_owned(),
+                        format!(
+                            "exec systemd-run --quiet --wait --pipe --collect \
                          --unit={prefix}$$.service --property=DynamicUser=yes \
                          {testd} confinement {layer}",
-                        testd = super::super::reading::TESTD,
-                    ),
-                ],
+                            testd = super::super::reading::TESTD,
+                        ),
+                    ],
+                ),
             },
         }
     })
@@ -118,7 +121,7 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 .filter(|line| !line.starts_with('#'))
                 .map(|line| as_a_property(&line))
                 .collect();
-            let argv: Vec<String> = [
+            let mut argv = Argv::from([
                 "systemd-run",
                 "--quiet",
                 "--wait",
@@ -126,16 +129,13 @@ pub(super) fn confined_helpers() -> Vec<Expectation> {
                 "--collect",
                 &format!("--unit={unit}.service"),
                 "--property=DynamicUser=yes",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .chain(walls)
-            .chain([
+            ]);
+            argv.extend(walls);
+            argv.extend([
                 super::super::reading::TESTD.to_owned(),
                 "confinement".to_owned(),
                 layer.to_owned(),
-            ])
-            .collect();
+            ]);
             Expectation {
                 breaker: dropped_in(
                     &format!("{unit}.service"),

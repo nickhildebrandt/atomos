@@ -3,12 +3,11 @@
 //! What a machine whose links the atomos Network Manager owns claims of its
 //! links' engines (roadmap M21.6).
 
-use atomos_config::expectations::{
-    Breaker, Check, ENGINE_EXPOSURE, ENGINE_UNIT, Expectation, engines,
-};
+use atomos_config::expectations::{Breaker, ENGINE_EXPOSURE, ENGINE_UNIT, Expectation, engines};
+use atomos_test_world::claim::{Argv, Check};
 
 use super::common::projects::on;
-use super::{COHERENT, HOME, argv, check_of};
+use super::{COHERENT, HOME, check_of};
 
 /// The claims of [`COHERENT`]'s engines, `heard` the networks whose links
 /// hear their neighbours.
@@ -38,7 +37,7 @@ fn a_link_s_engine_is_claimed_confined_and_its_wire_s_neighbour_heard_there_alon
     assert_eq!(
         check_of(&claims, ids[0]),
         Check::CommandSucceeds {
-            argv: argv(&[
+            argv: Argv::from([
                 "systemd-analyze",
                 "security",
                 &format!("--threshold={ENGINE_EXPOSURE}"),

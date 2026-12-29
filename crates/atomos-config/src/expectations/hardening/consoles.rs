@@ -45,6 +45,8 @@
 //! terminal is one of them, running what it is declared to run, and each of
 //! systemd's own that every image has is there.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 
 /// The keyring's password agent on the serial line, systemd's own program
@@ -247,16 +249,14 @@ pub(super) fn consoles() -> Vec<Expectation> {
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
             check: Check::CommandOutputContains {
-                argv: [
+                argv: Argv::from([
                     "busctl",
                     "get-property",
                     "org.freedesktop.login1",
                     "/org/freedesktop/login1",
                     "org.freedesktop.login1.Manager",
                     "NAutoVTs",
-                ]
-                .map(str::to_owned)
-                .to_vec(),
+                ]),
                 needle: "u 0".to_owned(),
             },
         },

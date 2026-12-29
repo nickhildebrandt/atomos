@@ -49,9 +49,8 @@ fn breaks(asked: &Asked<'_>, carried: &Carried, display: &str, output: &Output) 
 fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Error> {
     if let Some(link) = carried
         .claims
-        .lines()
-        .find_map(|line| line.strip_prefix("links:carries/"))
-        .and_then(|rest| rest.split('\t').next())
+        .iter()
+        .find_map(|claim| claim.id.strip_prefix("links:carries/"))
         .filter(|_| alone)
     {
         bail!(
@@ -73,7 +72,7 @@ fn stand_in(
     asked: &Asked<'_>,
     (way, carried): (Option<atomos_config::schema::vault::Unlock>, &Carried),
 ) -> Result<Option<Vec<u8>>, Error> {
-    let needs = |way, claims: &str| {
+    let needs = |way, claims: &[atomos_test_world::claim::Claim]| {
         atomos_test_image::fitting::stands_in_for_setup(way)
             || atomos_test_image::fitting::takes_updates(claims)
     };
@@ -148,7 +147,7 @@ fn asked_and_recorded(
         .then(|| prober(&root, asked, &testd, output))
         .transpose()?;
     let authority = instance_root(asked.root)?;
-    let networks = (carried.tunnels.as_slice(), carried.claims.as_str());
+    let networks = (carried.tunnels.as_slice(), carried.claims.as_slice());
     let devices = devices((asked.building.keys, asked.root), networks, asked.borrowed)?;
     let logins = logins(asked.building.keys)?;
     let stood = stood_for(carried, shadow.as_ref(), &display)?;
@@ -356,10 +355,7 @@ fn doubting(run: &Path) -> Warning {
 fn capturing(carried: &Carried, left: &BTreeMap<String, String>) -> bool {
     !carried.wires.is_empty()
         && !left.contains_key(WIRES)
-        && carried
-            .claims
-            .lines()
-            .any(|line| line.split('\t').next() == Some(WIRES))
+        && carried.claims.iter().any(|claim| claim.id == WIRES)
 }
 
 /// What the run answers itself: what crossed the wires, from the captures
@@ -537,9 +533,9 @@ mod tests {
     use std::path::Path;
 
     use atomos_config::coverage::record::Connection;
-    use atomos_config::schema::firewall::Port;
     use atomos_config::schema::vault::Unlock;
     use atomos_output::Output;
+    use atomos_port::Port;
 
     use super::super::connections::Windows;
     use super::super::connections::tests::{begun, handshake};
@@ -612,7 +608,7 @@ mod tests {
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
-        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
+        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), &[]);
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -724,10 +720,11 @@ mod tests {
             .expect("a directory of the test's own");
         let named = at.path().join(atomos_programs::TEST_SETUP.name);
         let elsewhere = Path::new("/nonexistent");
-        let plain = wired("", "base:hostname\tgw\n", Vec::new());
+        let hostname = "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n";
+        let plain = wired("", hostname, Vec::new());
         let updated = wired(
             "",
-            "base:hostname\tgw\nupdates:floor\tthe minimum\n",
+            &format!("{hostname}updates:floor\t3\tupdate:-\tcommand-succeeds\tatomos-floor\n"),
             Vec::new(),
         );
         // No vault opens at boot, and nothing takes updates: nothing read,
@@ -822,7 +819,7 @@ mod tests {
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
-        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
+        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), &[]);
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -881,7 +878,11 @@ mod tests {
     #[test]
     fn a_test_asked_plainly_leaves_out_nothing_and_breaks_every_claim() {
         let asking = crate::vault::Asking::new(true);
-        let carried = wired("", "base:hostname\tgw\n", Vec::new());
+        let carried = wired(
+            "",
+            "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
+            Vec::new(),
+        );
         let ((left, left_ids), (unbroken, unbroken_ids)) =
             super::chosen(&asked_plainly(&asking), &carried, "gw.efi").expect("chosen");
         assert!(left.is_empty() && unbroken.is_empty());
@@ -1107,7 +1108,7 @@ mod tests {
         assert!(!super::capturing(
             &wired(
                 "",
-                "base:hostname\t4\thostname:1\tcommand-contains\tgw\n",
+                "base:hostname\t4\thostname:1\tcommand-contains\tgw\thostname\n",
                 wires()
             ),
             &nothing_left
@@ -1162,7 +1163,11 @@ mod tests {
             }],
         );
         let (recording, subject) = surveying(&file, directory.path());
-        let recorder = Recorder::new(Some(&recording), subject, NAMED);
+        let recorder = Recorder::new(
+            Some(&recording),
+            subject,
+            &crate::testing::tests::claims_of(NAMED),
+        );
         let earlier = Connection {
             machine: "nas".to_owned(),
             test: "tests:shares".to_owned(),
@@ -1205,10 +1210,18 @@ mod tests {
         };
         let named = carried(NAMED);
         // Asked for nothing: the capture, not there, is never read.
-        let unasked = Recorder::new(None, surveying(&file, directory.path()).1, NAMED);
+        let unasked = Recorder::new(
+            None,
+            surveying(&file, directory.path()).1,
+            &crate::testing::tests::claims_of(NAMED),
+        );
         super::seen(("gw.atomos.yaml", &named), &missing, &unasked, &output).expect("not asked");
         let (recording, subject) = surveying(&file, directory.path());
-        let recorder = Recorder::new(Some(&recording), subject, NAMED);
+        let recorder = Recorder::new(
+            Some(&recording),
+            subject,
+            &crate::testing::tests::claims_of(NAMED),
+        );
         super::seen(
             ("gw.atomos.yaml", &named),
             &Windows::default(),
@@ -1249,7 +1262,7 @@ mod tests {
         // it is refused, naming the link; beside its project, it is not.
         let end = wired(
             "",
-            "links:carries/berlin-hamburg\tlan\n",
+            "links:carries/berlin-hamburg\t4\tlinks.name:3\troutes\tlan\tberlin-hamburg\n",
             vec![wire("52:54:00:00:00:02", "lan")],
         );
         let said = format!(
@@ -1262,7 +1275,11 @@ mod tests {
              project's test boots beside it: test the machine as a machine of its project"
         );
         assert!(super::can_be_tested("gw.atomos.yaml", &end, false).is_ok());
-        let alone = wired("", "base:hostname\tgw\n", Vec::new());
+        let alone = wired(
+            "",
+            "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
+            Vec::new(),
+        );
         assert!(super::can_be_tested("gw.atomos.yaml", &alone, true).is_ok());
     }
 
@@ -1280,7 +1297,7 @@ mod tests {
         let run = tempfile::tempdir().expect("a directory of the test's own");
         let end = wired(
             "",
-            "links:carries/berlin-hamburg\tlan\n",
+            "links:carries/berlin-hamburg\t4\tlinks.name:3\troutes\tlan\tberlin-hamburg\n",
             vec![wire("52:54:00:00:00:02", "lan")],
         );
         let path = run.path().join("gw.efi");
@@ -1306,7 +1323,8 @@ mod tests {
         // claim is not left out -- decision table, one condition false at a
         // time.
         use std::collections::BTreeMap;
-        let claims = "base:hostname\tgw\ntraffic:encrypted\tlan\n";
+        let claims = "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n\
+                      traffic:encrypted\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n";
         let claiming = wired("", claims, vec![wire("52:54:00:00:00:02", "lan")]);
         let nothing_left = BTreeMap::new();
         assert!(super::capturing(&claiming, &nothing_left));
@@ -1318,7 +1336,7 @@ mod tests {
         ));
         let silent = wired(
             "",
-            "base:hostname\tgw\n",
+            "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
             vec![wire("52:54:00:00:00:02", "lan")],
         );
         assert!(!super::capturing(&silent, &nothing_left));
@@ -1331,7 +1349,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let claiming = wired(
             "",
-            "traffic:encrypted\tlan\n",
+            "traffic:encrypted\t4\ttraffic:-\twires-encrypted\t-;over-tls;-;-;-\n",
             vec![wire("52:54:00:00:00:02", "lan")],
         );
         let answered =
@@ -1356,7 +1374,9 @@ mod tests {
         };
         let carried = wired(
             "",
-            "base:hostname\tgw\ntime:nts\tptb\ntime:sync\tptb\n",
+            "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n\
+             time:nts\t4\ttime:-\tntp-answers\tptb\n\
+             time:sync\t4\ttime:-\tntp-answers\tptb\n",
             Vec::new(),
         );
         let ((left, left_ids), (kept, kept_ids)) =
@@ -1385,7 +1405,11 @@ mod tests {
         // be left: refused, with the image's name before the reason.
         use crate::command_line::arguments::{LeftOut, Unbroken};
         let asking = crate::vault::Asking::new(true);
-        let carried = wired("", "base:hostname\tgw\n", Vec::new());
+        let carried = wired(
+            "",
+            "base:hostname\t4\thostname:1\tfile-equals\t/etc/hostname\tgw\n",
+            Vec::new(),
+        );
         let mistyped = [LeftOut::Claims("base:hostnme".to_owned())];
         let leaving = super::super::Asked {
             left_out: &mistyped,

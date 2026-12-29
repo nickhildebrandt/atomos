@@ -5,7 +5,9 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Shared, Stopped, Why};
+use atomos_test_world::claim::{Absolute, Argv, Shared};
+
+use super::{Breaker, Check, Expectation, Level, Origin, Stopped, Why};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 use crate::seat::SeatSession;
@@ -74,7 +76,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // Half of what the kernel says the machine has, within a percent
             // either way: the generator counts in mebibytes.
             check: Check::MemoryShare {
-                of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+                of: Shared::File(Absolute::rooted("/sys/block/zram0/disksize")),
                 least: 49,
                 most: 51,
             },
@@ -345,7 +347,7 @@ fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
             origin: from(),
             // As systemd rounds it down to a page, or the percent below.
             check: Check::MemoryShare {
-                of: Shared::File(format!("{SLICE}/memory.max")),
+                of: Shared::File(Absolute::rooted(&format!("{SLICE}/memory.max"))),
                 least: shares.logins.saturating_sub(1),
                 most: shares.logins,
             },
@@ -436,18 +438,20 @@ const MADE_AT_BOOT: &str = "what the device was made with at boot, which only ma
 /// opens: the memory module's stack for it opens the session through
 /// Debian's sessions, every login's -- `pam_systemd` and what every login
 /// has (Q-229) -- where `runuser` alone opens none.
-pub(crate) fn in_a_login(account: &str, script: String) -> Vec<String> {
-    vec![
+pub(crate) fn in_a_login(account: &str, script: String) -> Argv {
+    Argv::new(
         "runuser".to_owned(),
-        "-l".to_owned(),
-        "-s".to_owned(),
-        "/bin/sh".to_owned(),
-        "-c".to_owned(),
-        script,
-        account.to_owned(),
-    ]
+        vec![
+            "-l".to_owned(),
+            "-s".to_owned(),
+            "/bin/sh".to_owned(),
+            "-c".to_owned(),
+            script,
+            account.to_owned(),
+        ],
+    )
 }
 
-fn shell(script: &str) -> Vec<String> {
-    vec!["sh".to_owned(), "-c".to_owned(), script.to_owned()]
+fn shell(script: &str) -> Argv {
+    Argv::from(["sh", "-c", script])
 }

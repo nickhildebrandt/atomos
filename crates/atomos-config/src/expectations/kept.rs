@@ -24,6 +24,8 @@
 //! lifts the refusal for that moment alone (`restarted` of the claims'
 //! module); nothing on the machine does.
 
+use atomos_test_world::claim::Argv;
+
 use super::{Check, Expectation, Level, Origin, Section};
 use crate::protection::{Held, Taken};
 use crate::schema::Config;
@@ -93,12 +95,14 @@ fn refused(held: &Held, origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=CanStop".to_owned(),
-                held.unit.clone(),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=CanStop".to_owned(),
+                    held.unit.clone(),
+                ],
+            ),
             needle: STOP_REFUSED.to_owned(),
         },
     }
@@ -112,12 +116,14 @@ fn isolated(held: &Held, origin: Origin) -> Expectation {
         level: Level::Two,
         origin,
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=IgnoreOnIsolate".to_owned(),
-                held.unit.clone(),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=IgnoreOnIsolate".to_owned(),
+                    held.unit.clone(),
+                ],
+            ),
             needle: "IgnoreOnIsolate=yes".to_owned(),
         },
     }

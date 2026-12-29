@@ -254,7 +254,10 @@ pub fn entries(
     for (of, path, content) in told(fitting) {
         lay(of, &path, 0o644, Content::File(content));
     }
-    if let Some((path, content)) = vault_opened_late(said.claims) {
+    // The claims as the daemon reads them; a line that is no claim is the
+    // daemon's to say, and asks nothing of the layer.
+    let (claims, _) = atomos_test_world::claim::read(said.claims);
+    if let Some((path, content)) = vault_opened_late(&claims) {
         lay(
             Fitting::VaultOpenedLate,
             &path,
@@ -752,7 +755,7 @@ const KEYRING_HELD_BACK: &str =
 const HELD_BACK: u32 = 5;
 
 /// The vault opened late ([`Fitting::VaultOpenedLate`]), where a claim of
-/// `claims` -- the claims file, a claim's id first on each line -- asks
+/// `claims` -- the image's, read -- asks
 /// that a `PPPoE` session waits for its password
 /// ([`atomos_config::expectations::DIALS_WITH_ITS_PASSWORD`]): the
 /// keyring's start held back [`HELD_BACK`] seconds by a drop-in of the
@@ -760,11 +763,11 @@ const HELD_BACK: u32 = 5;
 /// over late -- so that a session dialled before its password is there is
 /// dialled while the vault is shut, and the claim sees the provider refuse
 /// it. The image that ships opens its vault as soon as it can.
-fn vault_opened_late(claims: &str) -> Option<(String, String)> {
+fn vault_opened_late(claims: &[atomos_test_world::claim::Claim]) -> Option<(String, String)> {
     use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
     claims
-        .lines()
-        .any(|claim| claim.starts_with(DIALS_WITH_ITS_PASSWORD))
+        .iter()
+        .any(|claim| claim.id.starts_with(DIALS_WITH_ITS_PASSWORD))
         .then(|| {
             (
                 KEYRING_HELD_BACK.to_owned(),
@@ -1107,10 +1110,16 @@ mod tests {
     /// as the image has it.
     #[test]
     fn a_test_image_holds_its_keyring_back_only_where_a_session_waits_for_its_password() {
-        let dials = format!(
-            "time:set\t2\n{}external\t3\n",
+        let read = |text: &str| {
+            let (claims, unreadable) = atomos_test_world::claim::read(text);
+            assert_eq!(unreadable, Vec::new(), "{text:?}");
+            claims
+        };
+        let dials = read(&format!(
+            "time:set\t2\ttime:-\tcommand-succeeds\ttrue\n\
+             {}external\t3\tnetworks.pppoe:-\tcommand-succeeds\ttrue\n",
             atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
-        );
+        ));
         let held = vault_opened_late(&dials).expect("held back");
         assert_eq!(held.0, KEYRING_HELD_BACK);
         assert!(
@@ -1119,8 +1128,13 @@ mod tests {
             "{}",
             held.1
         );
-        assert!(vault_opened_late("networks:pppoe_user/external\t3\n").is_none());
-        assert!(vault_opened_late("").is_none());
+        assert!(
+            vault_opened_late(&read(
+                "networks:pppoe_user/external\t3\tnetworks.pppoe:-\tcommand-succeeds\ttrue\n"
+            ))
+            .is_none()
+        );
+        assert!(vault_opened_late(&[]).is_none());
     }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
@@ -1159,7 +1173,7 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let dials = format!(
-            "{}external\t3\n",
+            "{}external\t3\tnetworks.pppoe:-\tcommand-succeeds\ttrue\n",
             atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
         );
         assert_eq!(

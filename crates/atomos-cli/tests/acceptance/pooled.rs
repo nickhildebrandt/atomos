@@ -2528,7 +2528,7 @@ fn measured_on_a_pool_of(
     capacity: &str,
     shape: Shape,
 ) -> (Machine, u16, PathBuf, String) {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| {
         fixture.replace("capacity: 2GiB", capacity)
     });
@@ -2723,7 +2723,8 @@ journalctl -k --since "@$since" -o short-monotonic | grep -E 'fork rejected|invo
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: usize) {
-    use atomos_config::expectations::{Breaker, Check};
+    use atomos_config::expectations::Breaker;
+    use atomos_test_world::claim::Check;
     // Built after the project is laid, which a second laying would take its
     // administrator from again.
     let configuration = changed_in_its_project(at, POOLED_CONFIGURATION, |fixture| fixture);
@@ -2749,7 +2750,7 @@ pub(crate) fn attacks_asked_again_measured(at: &Path, attacks: &[&str], rounds: 
         else {
             panic!("{id} is an attack broken by commands");
         };
-        let [timeout, killed_after, seconds, shell, command, script] = argv.as_slice() else {
+        let [timeout, killed_after, seconds, shell, command, script] = &argv[..] else {
             panic!("{id} runs as timeout's bash: {argv:?}");
         };
         assert_eq!(

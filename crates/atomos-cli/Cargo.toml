@@ -395,6 +395,9 @@ atomos-peer = { workspace = true }
 # A Secure Boot signer's certificate and a receiver's pinned one, as their
 # profiles make them (decision 0346).
 atomos-pki = { workspace = true }
+# A port with its protocol, which the tests build a configuration's and a
+# claim's ports by: a development dependency only (§5d rule 3).
+atomos-port = { workspace = true }
 # The reports `atomos test` writes held to their formats' own specifications
 # -- CTRF's schema, CTRF Stream's lifecycle, TAP 14's grammar -- by the unit
 # tests of each writer and by the QEMU test of a project's run: a check,

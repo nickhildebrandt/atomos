@@ -526,6 +526,7 @@ dependencies = [
  "atomos-objects",
  "atomos-oci",
  "atomos-password-policy",
+ "atomos-port",
  "atomos-program-manifest",
  "atomos-programs",
  "atomos-replication",
@@ -1231,6 +1232,7 @@ dependencies = [
  "atomos-pool-members",
  "atomos-pooler",
  "atomos-pools-model",
+ "atomos-port",
  "atomos-portal",
  "atomos-power",
  "atomos-pppoe",
@@ -2404,6 +2406,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-port"
+version = "0.1.0"
+
+[[package]]
 name = "atomos-portal"
 version = "0.1.0"
 dependencies = [
@@ -3083,6 +3089,9 @@ version = "0.1.0"
 dependencies = [
  "atomos-archive-decoder",
  "atomos-crc",
+ "atomos-dns",
+ "atomos-ip-address",
+ "atomos-port",
  "hex",
  "thiserror",
 ]
@@ -3126,6 +3135,7 @@ dependencies = [
  "atomos-objects",
  "atomos-pdf-font",
  "atomos-peer",
+ "atomos-port",
  "atomos-secret",
  "atomos-serving",
  "atomos-signer",

@@ -194,7 +194,7 @@ fn every_image_takes_nothing_of_systemd_s_from_outside_it_but_what_atomos_reads(
 fn each_claim_of_what_comes_from_outside_is_held_by_what_the_module_lays() {
     // The two halves of one statement: every claim of decision 0337's asks
     // of a place this module lays, and each place is asked of by one.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let claims = expectations::derive(&consumer());
     let asked = |prefix: &str| -> Vec<String> {
@@ -286,8 +286,8 @@ fn sets(settings: &str, key: &str, value: &str) -> bool {
 /// below, the command line's the delivery step's, the services' script one
 /// beside the derivation, and the resolver's unit its render test and its
 /// decision table.
-fn no_setting_says(check: &expectations::Check, rest: &str) -> bool {
-    matches!(check, expectations::Check::NoPrivateKeyMaterial { .. })
+fn no_setting_says(check: &atomos_test_world::claim::Check, rest: &str) -> bool {
+    matches!(check, atomos_test_world::claim::Check::NoPrivateKeyMaterial { .. })
         || rest == "exposure/every_unit_held"
         || rest.starts_with("apparmor/")
         || rest == "no_snakeoil"
@@ -353,7 +353,7 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // The rule this file exists for. Each hardening expectation names a
     // sysctl and a value; the image has to contain that pair, or the claim is
     // a sentence in a document.
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines: [fn() -> atomos_config::schema::Config; 3] = [consumer, provider, with_udisks];
     for machine in machines {
@@ -466,8 +466,9 @@ fn every_setting_the_module_writes_is_one_the_running_machine_is_asked_for() {
     // and each row's own claims, found among those derived by their id and
     // asking the kernel for the row's key.
     use atomos_config::expectations::{
-        Check, KERNEL_SETTINGS_FILE, KernelSetting, kernel_settings, kernel_settings_file,
+        KERNEL_SETTINGS_FILE, KernelSetting, kernel_settings, kernel_settings_file,
     };
+    use atomos_test_world::claim::Check;
 
     for (config, forwards) in [(consumer(), false), (provider(), true)] {
         let image = common::build_config(&config, &Nothing);

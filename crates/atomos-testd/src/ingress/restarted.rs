@@ -46,9 +46,6 @@ use super::held::throughout;
 use super::units::{Kea, PACE, Pace, Units, answered, undisturbed, within};
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "dhcp-restarted";
-
 /// How long the VLAN's Kea stays stopped: longer than the five seconds a
 /// Kea waits, unless told otherwise, between tries at a socket it could not
 /// open (`service-sockets-retry-wait-time`), so that one that tries again
@@ -66,44 +63,57 @@ const WAITED: Duration = Duration::from_secs(20);
 /// open -- once it has looked for its interfaces.
 const TRIED: &str = "DHCPSRV_OPEN_SOCKET_FAIL";
 
-/// `dhcp-restarted` asked with `fields`: none where they are not a VLAN's
-/// interface, the scripts that take it down, bring it up, stop its Kea and
-/// start it again, and the network beside, its address and the scripts
-/// that stop its Kea and start it again.
-pub(crate) fn about(fields: &[&str], units: &mut dyn Units) -> Option<Answer> {
-    match fields {
-        [
-            interface,
+/// `dhcp-restarted` asked of a VLAN's `interface`: `asked`, the claim,
+/// holds the scripts that take it down, bring it up, stop its Kea and start
+/// it again, and the network beside, its address and the scripts that stop
+/// its Kea and start it again.
+pub(crate) fn about(asked: &Claimed<'_>, units: &mut dyn Units) -> Answer {
+    let Claimed {
+        interface,
+        taking_down,
+        bringing_up,
+        stopping,
+        starting,
+        beside,
+    } = *asked;
+    answered(restarted(
+        interface,
+        &Scripts {
             taking_down,
             bringing_up,
             stopping,
             starting,
-            network,
-            address,
-            beside_stopping,
-            beside_starting,
-        ] => Some(answered(restarted(
-            interface,
-            &Scripts {
-                taking_down,
-                bringing_up,
-                stopping,
-                starting,
-                beside: Beside {
-                    network,
-                    address,
-                    stopping: beside_stopping,
-                    starting: beside_starting,
-                },
+            beside: Beside {
+                network: &beside.network,
+                address: &beside.address,
+                stopping: &beside.stopping,
+                starting: &beside.starting,
             },
-            units,
-            &Pace {
-                held: STOPPED,
-                ..PACE
-            },
-        ))),
-        _ => None,
-    }
+        },
+        units,
+        &Pace {
+            held: STOPPED,
+            ..PACE
+        },
+    ))
+}
+
+/// A `dhcp-restarted` claim's fields, as [`atomos_test_world::claim::Check::DhcpRestarted`]
+/// holds them.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Claimed<'a> {
+    /// The VLAN's interface.
+    pub(crate) interface: &'a str,
+    /// What takes it down.
+    pub(crate) taking_down: &'a str,
+    /// What brings it up again.
+    pub(crate) bringing_up: &'a str,
+    /// What stops its Kea.
+    pub(crate) stopping: &'a str,
+    /// What starts it again.
+    pub(crate) starting: &'a str,
+    /// The network beside.
+    pub(crate) beside: &'a atomos_test_world::claim::Beside,
 }
 
 /// What the claim hands: the VLAN's scripts, and the network beside.
@@ -890,27 +900,49 @@ mod tests {
 
     #[test]
     fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
-        assert_eq!(about(&["guests"], &mut Machine::default()), None);
+        // A line short of its scripts is no claim: the reader refuses it.
+        assert!(crate::tests::read("a:b", "dhcp-restarted", &["guests"]).is_err());
         let mut refused = machine(1, vec![Ok(before())]);
         refused.refusing = Some("stop lan");
+        let claim = crate::tests::claimed(
+            "a:b",
+            "dhcp-restarted",
+            &[
+                "guests",
+                "down guests",
+                "up guests",
+                "stop guests",
+                "start guests",
+                "lan",
+                "192.168.10.1",
+                "stop lan",
+                "start lan",
+            ],
+        );
+        let atomos_test_world::claim::Check::DhcpRestarted {
+            interface,
+            taking_down,
+            bringing_up,
+            stopping,
+            starting,
+            beside,
+        } = &claim.check
+        else {
+            panic!("a dhcp-restarted claim");
+        };
         assert_eq!(
             about(
-                &[
-                    "guests",
-                    "down guests",
-                    "up guests",
-                    "stop guests",
-                    "start guests",
-                    "lan",
-                    "192.168.10.1",
-                    "stop lan",
-                    "start lan"
-                ],
+                &super::Claimed {
+                    interface,
+                    taking_down,
+                    bringing_up,
+                    stopping,
+                    starting,
+                    beside,
+                },
                 &mut refused
             ),
-            Some(Answer::Failed(
-                "the Kea of lan was not stopped: stop lan refused".to_owned()
-            ))
+            Answer::Failed("the Kea of lan was not stopped: stop lan refused".to_owned())
         );
     }
 }

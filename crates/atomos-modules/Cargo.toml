@@ -232,6 +232,10 @@ atomos-objects = { workspace = true }
 # test reads each app's unit back by, as every service that tells an app
 # by its unit reads it (decision 0227).
 atomos-peer = { workspace = true }
+# A port with its protocol, as the configuration names one: the firewall's
+# rules and the reflector's are written from the type (archreview-r20
+# R20-13).
+atomos-port = { workspace = true }
 # One manifest per program (decision 0323): the vocabulary a unit is
 # described in, the baseline and the compiler of its walls, which the unit
 # writer puts in the unit.
@@ -380,6 +384,9 @@ atomos-statistics = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
 atomos-test-harness = { workspace = true }
+# The claims the modules' tests read back from the configuration, as the
+# test daemon reads them: the protocol's types, which no module needs.
+atomos-test-world = { workspace = true }
 # The pairwise rows the configuration's variants are written from: the
 # harness's tool, not one of this crate's tests' own (CONTRIBUTING, further
 # obligations); a server an oracle starts, on a port proven its own; and

@@ -128,9 +128,10 @@ use atomos_ingress_definition::attachment::{Attachment, Protection};
 use atomos_ingress_definition::layout::{LINKS, PINS};
 use atomos_ingress_definition::leases;
 use atomos_ingress_definition::units::{PROGRAM, instance, network_words, upholding};
+use atomos_test_world::claim::{Argv, Beside};
 
 use super::networks::{KEA_SOCKETS, kea_configuration, kea_interfaces, kea_unit};
-use super::{Beside, Breaker, Check, Expectation, Flood, Level, Origin, quoted};
+use super::{Breaker, Check, Expectation, Flood, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::schema::networks::{Dhcp, Network};
 
@@ -458,12 +459,14 @@ fn held_back(config: &Config, served: &[(&Network, &Dhcp)]) -> Option<Expectatio
         level: Level::Three,
         origin: Origin::placed("networks.dhcp", &dhcp.range),
         check: Check::CommandOutputContains {
-            argv: vec![
+            argv: Argv::new(
                 "systemctl".to_owned(),
-                "show".to_owned(),
-                "--property=BindsTo".to_owned(),
-                kea_unit(name),
-            ],
+                vec![
+                    "show".to_owned(),
+                    "--property=BindsTo".to_owned(),
+                    kea_unit(name),
+                ],
+            ),
             needle: binding,
         },
         breaker: Breaker::Commands {

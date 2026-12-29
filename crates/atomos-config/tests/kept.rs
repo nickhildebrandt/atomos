@@ -12,9 +12,10 @@ mod common;
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::kept::STOP_REFUSED;
-use atomos_config::expectations::{Breaker, Check, Level, derive, wire};
+use atomos_config::expectations::{Breaker, derive, wire};
 use atomos_config::protection::{Held, Layer, Taken, held};
 use atomos_config::schema::firewall::RULESET_UNIT;
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use common::claims::claim;
 
@@ -99,12 +100,14 @@ fn each_unit_that_holds_a_protection_claims_its_stop_refused_and_its_isolation_s
             assert_eq!(
                 stop.check,
                 Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(
                         "systemctl".to_owned(),
-                        "show".to_owned(),
-                        "--property=CanStop".to_owned(),
-                        held.unit.clone(),
-                    ],
+                        vec![
+                            "show".to_owned(),
+                            "--property=CanStop".to_owned(),
+                            held.unit.clone()
+                        ]
+                    ),
                     needle: STOP_REFUSED.to_owned(),
                 },
                 "{name}"
@@ -121,12 +124,14 @@ fn each_unit_that_holds_a_protection_claims_its_stop_refused_and_its_isolation_s
             assert_eq!(
                 isolated.check,
                 Check::CommandOutputContains {
-                    argv: vec![
+                    argv: Argv::new(
                         "systemctl".to_owned(),
-                        "show".to_owned(),
-                        "--property=IgnoreOnIsolate".to_owned(),
-                        held.unit.clone(),
-                    ],
+                        vec![
+                            "show".to_owned(),
+                            "--property=IgnoreOnIsolate".to_owned(),
+                            held.unit.clone()
+                        ]
+                    ),
                     needle: "IgnoreOnIsolate=yes".to_owned(),
                 },
                 "{name}"

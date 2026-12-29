@@ -26,25 +26,13 @@ use super::frames::{discovery, made_up, tagged};
 use super::units::answered;
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "xdp-judged";
-
-/// `xdp-judged` asked with `fields`: none where they are not an interface,
-/// a network's number and a VLAN.
-pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> {
-    match fields {
-        [interface, number, vlan] => {
-            let number = number.parse().ok()?;
-            let vlan = vlan.parse().ok()?;
-            Some(answered(judged(
-                interface,
-                (number, vlan),
-                kernel,
-                &mut drawn,
-            )))
-        }
-        _ => None,
-    }
+/// `xdp-judged` asked of `interface`, the network's number and its VLAN.
+pub(crate) fn about(
+    interface: &str,
+    (number, vlan): (u32, u16),
+    kernel: &mut dyn Kernel,
+) -> Answer {
+    answered(judged(interface, (number, vlan), kernel, &mut drawn))
 }
 
 /// Four bytes of the kernel's randomness, which make an asking's hardware
@@ -189,11 +177,11 @@ mod tests {
     fn a_vlan_s_frame_judged_as_its_network_on_every_card_holds() {
         let mut kernel = bond(Ok(2));
         assert_eq!(
-            about(&["voice", "2", "30"], &mut kernel),
-            Some(Answer::Ok(crate::answer::value(
+            about("voice", (2, 30), &mut kernel),
+            Answer::Ok(crate::answer::value(
                 "a DHCP discovery tagged 30 recorded under the network's number 2 on eth1 (5), \
                  eth2 (6)"
-            )))
+            ))
         );
         // A tagged discovery, on each card.
         let tried: Vec<u32> = kernel.tried.iter().map(|(_, at)| *at).collect();
@@ -208,20 +196,20 @@ mod tests {
     #[test]
     fn a_frame_judged_as_another_network_s_or_unasked_fails() {
         assert_eq!(
-            about(&["voice", "2", "30"], &mut bond(Ok(1))),
-            Some(Answer::Failed(
+            about("voice", (2, 30), &mut bond(Ok(1))),
+            Answer::Failed(
                 "a DHCP discovery tagged 30 arriving on eth1 is judged as none of voice's: the \
                  program recorded nothing of it under the network's number 2"
                     .to_owned()
-            ))
+            )
         );
         assert_eq!(
-            about(&["voice", "2", "30"], &mut bond(Err("no pins".to_owned()))),
-            Some(Answer::Failed("not asked: no pins".to_owned()))
+            about("voice", (2, 30), &mut bond(Err("no pins".to_owned()))),
+            Answer::Failed("not asked: no pins".to_owned())
         );
         assert_eq!(
-            about(&["gone", "2", "30"], &mut bond(Ok(2))),
-            Some(Answer::Failed("not asked: gone is not there".to_owned()))
+            about("gone", (2, 30), &mut bond(Ok(2))),
+            Answer::Failed("not asked: gone is not there".to_owned())
         );
     }
 
@@ -234,14 +222,14 @@ mod tests {
         // of 2026-12-27, which a record of the first asking held.
         let mut kernel = bond(Ok(2));
         assert!(matches!(
-            about(&["voice", "2", "30"], &mut kernel),
-            Some(Answer::Ok(_))
+            about("voice", (2, 30), &mut kernel),
+            Answer::Ok(_)
         ));
         kernel.number = Ok(1);
         assert!(
             matches!(
-                about(&["voice", "2", "30"], &mut kernel),
-                Some(Answer::Failed(why)) if why.contains("recorded nothing of it")
+                about("voice", (2, 30), &mut kernel),
+                Answer::Failed(why) if why.contains("recorded nothing of it")
             ),
             "{:?}",
             kernel.kept
@@ -259,12 +247,17 @@ mod tests {
 
     #[test]
     fn asked_with_other_fields_it_is_no_claim_of_this_kind() {
+        // A line short of its VLAN, or with a number or a VLAN that is none,
+        // is no claim: the reader refuses it, and nothing is asked.
         for fields in [
             &["voice", "2"][..],
             &["voice", "two", "30"],
             &["voice", "2", "4096000"],
         ] {
-            assert_eq!(about(fields, &mut bond(Ok(2))), None, "{fields:?}");
+            assert!(
+                crate::tests::read("a:b", "xdp-judged", fields).is_err(),
+                "{fields:?}"
+            );
         }
     }
 }

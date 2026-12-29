@@ -3,7 +3,10 @@
 //! A link between sites, each end carrying its half and claiming its
 //! tunnel.
 
+use std::num::NonZeroU16;
+
 use atomos_config::error::Error;
+use atomos_test_world::claim::Argv;
 
 use super::{
     BERLIN_DESK, LINKED, assembled, origin, project_file, router, said_as_a_default, two_sites_and,
@@ -46,7 +49,7 @@ fn each_end_of_a_link_carries_its_half_and_the_other_end_is_its_peer() {
             },
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: "192.168.10.1/32".to_owned(),
-            port: 51_820,
+            port: atomos_port::Port::udp(51_820).number,
             port_at: None,
             sends: vec!["lan-ber".to_owned()],
             keepalive: true,
@@ -110,7 +113,7 @@ fn an_end_assembled_without_the_other_carries_what_the_project_says_of_it() {
             },
             entry: "wireguard_ber-ham_gw-berlin".to_owned(),
             address: String::new(),
-            port: 51_820,
+            port: atomos_port::Port::udp(51_820).number,
             port_at: None,
             sends: Vec::new(),
             keepalive: false,
@@ -198,7 +201,7 @@ links:
                 (
                     end.name.clone(),
                     end.peer.name.clone(),
-                    end.port,
+                    end.port.get(),
                     end.peer.address.clone(),
                 )
             })
@@ -248,7 +251,7 @@ fn an_end_with_no_fixed_address_is_dialled_at_the_domain_its_dyndns_keeps() {
 
 #[test]
 fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
-    use atomos_config::expectations::Check;
+    use atomos_test_world::claim::Check;
 
     let machines = two_sites(
         LINKED,
@@ -291,7 +294,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
     assert_eq!(
         carries.check,
         Check::CommandSucceeds {
-            argv: [
+            argv: Argv::from([
                 "ping",
                 "-c",
                 "1",
@@ -300,9 +303,7 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
                 "-I",
                 "192.168.10.1",
                 "192.168.20.1"
-            ]
-            .map(str::to_owned)
-            .to_vec()
+            ])
         }
     );
     assert_eq!(
@@ -343,10 +344,10 @@ fn each_end_of_a_link_claims_its_tunnel_and_that_it_carries_the_other_site() {
         .expect("the claim");
     assert_eq!(
         listens.check,
-        atomos_config::expectations::Check::WireguardListens {
+        atomos_test_world::claim::Check::WireguardListens {
             device: "ber-ham".to_owned(),
-            port: 51820,
-            another: 51822,
+            port: NonZeroU16::new(51820).expect("a port"),
+            another: NonZeroU16::new(51822).expect("a port"),
         }
     );
     assert_eq!(

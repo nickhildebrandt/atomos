@@ -4,8 +4,9 @@
 //! (decision 0202, roadmap M12.104), and claimed alike on each.
 
 use atomos_config::expectations::{
-    Breaker, Check, Expectation, Level, Origin, POWER_EXPOSURE, POWER_SOCKET, POWER_UNIT,
+    Breaker, Expectation, Origin, POWER_EXPOSURE, POWER_SOCKET, POWER_UNIT,
 };
+use atomos_test_world::claim::{Argv, Check, Level};
 
 use super::common::claims::{claims, claims_on};
 use super::{COHERENT, HOME};
@@ -50,16 +51,13 @@ fn a_machine_of_no_declaration_claims_its_power_service_answers_on_its_socket() 
     assert_eq!(
         answers.check,
         Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "varlinkctl",
                 "call",
                 POWER_SOCKET,
                 "de.ts13.atomos.Power.GetState",
-                "{}",
-            ]
-            .into_iter()
-            .map(str::to_owned)
-            .collect(),
+                "{}"
+            ]),
             needle: "\"profile\"".to_owned(),
         }
     );
@@ -87,12 +85,14 @@ fn every_image_claims_the_same_power_service_held_under_its_ceiling_and_running(
         assert_eq!(
             confined.check,
             Check::CommandSucceeds {
-                argv: vec![
+                argv: Argv::new(
                     "systemd-analyze".to_owned(),
-                    "security".to_owned(),
-                    format!("--threshold={POWER_EXPOSURE}"),
-                    POWER_UNIT.to_owned(),
-                ],
+                    vec![
+                        "security".to_owned(),
+                        format!("--threshold={POWER_EXPOSURE}"),
+                        POWER_UNIT.to_owned()
+                    ]
+                ),
             },
             "{image}: the one ceiling"
         );

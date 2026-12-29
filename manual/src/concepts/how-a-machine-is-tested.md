@@ -42,7 +42,11 @@ one whose record says the image keeps no package of one of them.
 What is asked travels in the image. Its unified kernel image carries the
 claims, its networks and what it expects of the world in sections of their
 own, and a disk's unified kernel image is read off its EFI System
-Partition. **Nothing is written to the image**: a disk is booted beneath a
+Partition. The claims are read once, before anything boots, by the one
+definition of them the build wrote them with: an image with a line there
+that is no claim -- one an older atomos wrote, or one damaged on the way --
+is refused, naming the line and the field, and is built again. **Nothing is
+written to the image**: a disk is booted beneath a
 snapshot that QEMU throws away, and a unified kernel image is booted from a
 disk the test lays out around it.
 

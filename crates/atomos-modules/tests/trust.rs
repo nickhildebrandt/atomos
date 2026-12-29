@@ -9,9 +9,10 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-use atomos_config::expectations::{Breaker, Check, derive};
+use atomos_config::expectations::{Breaker, derive};
 use atomos_config::project::Trust;
 use atomos_modules::trust::bundle::{self, Bundle};
+use atomos_test_world::claim::Check;
 use atomos_testkit::mode;
 use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;

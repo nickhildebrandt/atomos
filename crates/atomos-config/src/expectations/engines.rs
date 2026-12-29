@@ -18,6 +18,8 @@
 //! carries the engines' units is 46-netimage's, and until it lands no
 //! derivation calls it.
 
+use atomos_test_world::claim::Argv;
+
 use super::unit_files::Section;
 use super::{Breaker, Check, Expectation, Level, Origin, dropped_in, quoted};
 use crate::schema::Config;
@@ -59,12 +61,14 @@ pub fn engines(config: &Config, heard: &[&str]) -> Vec<Expectation> {
         origin: Origin::placed("networks.name", &first.name),
         // An instance as each connection's is, read from the template.
         check: Check::CommandSucceeds {
-            argv: vec![
+            argv: Argv::new(
                 "systemd-analyze".to_owned(),
-                "security".to_owned(),
-                format!("--threshold={}", super::ENGINE_EXPOSURE),
-                format!("{ENGINE_UNIT}@0.service"),
-            ],
+                vec![
+                    "security".to_owned(),
+                    format!("--threshold={}", super::ENGINE_EXPOSURE),
+                    format!("{ENGINE_UNIT}@0.service"),
+                ],
+            ),
         },
     }];
     for network in networks {

@@ -21,9 +21,11 @@
 
 use std::collections::BTreeMap;
 
+use atomos_port::{Port, Protocol};
+use atomos_test_world::claim::NetworkRole;
+
 use super::{Breaker, Check, Expectation, Level, Origin};
 use crate::schema::Config;
-use crate::schema::firewall::Protocol;
 use crate::schema::networks::Role;
 
 /// The claims: of every image that every socket is attributed; of an image
@@ -45,20 +47,25 @@ use crate::schema::networks::Role;
 /// serves is M3.284's). Its origin is the first network the machine
 /// serves, the declaration it exists by.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
-    let mut tunnels: Vec<(String, u16)> = config
+    // Each tunnel's port is UDP's, the one protocol `WireGuard` speaks.
+    let udp = |number| Port {
+        protocol: Protocol::Udp,
+        number,
+    };
+    let mut tunnels: Vec<(String, Port)> = config
         .wireguard
         .iter()
         .map(|access| {
             (
                 format!("wireguard/{}", access.network.value),
-                access.port_or_default(),
+                udp(access.port_or_default()),
             )
         })
         .chain(
             config
                 .links
                 .iter()
-                .map(|link| (format!("links/{}", link.name), link.port)),
+                .map(|link| (format!("links/{}", link.name), udp(link.port))),
         )
         .collect();
     tunnels.sort();
@@ -72,16 +79,22 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .collect();
     // Every network it is on, each with its role and the TCP ports opened
     // on it.
-    let mut networks: BTreeMap<String, (Role, Vec<u16>)> = config
+    let mut networks: BTreeMap<String, (NetworkRole, Vec<Port>)> = config
         .networks
         .iter()
-        .map(|network| (network.name.value.clone(), (network.role.value, Vec::new())))
+        .map(|network| {
+            (
+                network.name.value.clone(),
+                (role(network.role.value), Vec::new()),
+            )
+        })
         .collect();
     for opening in crate::openings::openings(config) {
         if opening.protocol() == Protocol::Tcp
             && let Some((_, ports)) = networks.get_mut(opening.network())
+            && let Some(port) = Port::new(Protocol::Tcp, opening.port())
         {
-            ports.push(opening.port());
+            ports.push(port);
         }
     }
     for (_, ports) in networks.values_mut() {
@@ -118,4 +131,13 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
     claims
+}
+
+/// What the machine is on a network, in the claim's own words: the
+/// configuration's role, which the claims' one definition does not know.
+fn role(role: Role) -> NetworkRole {
+    match role {
+        Role::Provider => NetworkRole::Provider,
+        Role::Consumer => NetworkRole::Consumer,
+    }
 }

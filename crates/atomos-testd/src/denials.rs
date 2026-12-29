@@ -57,9 +57,6 @@ use atomos_test_world::refusal::{self, Provoked, Record, Refusal};
 
 use crate::answer::Answer;
 
-/// The kind it answers.
-pub(crate) const KIND: &str = "nothing-denied";
-
 /// Where the kernel keeps the printk rate limit's interval: 0 where it
 /// limits nothing.
 const RATE_LIMIT: &str = "/proc/sys/kernel/printk_ratelimit";
@@ -90,12 +87,10 @@ static EXCUSED: Mutex<BTreeSet<Refusal>> = Mutex::new(BTreeSet::new());
 /// from what the claim has read, a refusal least of all.
 static READ: Mutex<BTreeSet<Record>> = Mutex::new(BTreeSet::new());
 
-/// `nothing-denied` asked with `fields`: none where there are any.
-pub(crate) fn about(fields: &[&str]) -> Option<Answer> {
-    fields.is_empty().then(|| {
-        let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
-        judged(&Reading::of(&MACHINE), &excused(), &mut read)
-    })
+/// `nothing-denied` asked of the machine's journal.
+pub(crate) fn about() -> Answer {
+    let mut read = READ.lock().unwrap_or_else(PoisonError::into_inner);
+    judged(&Reading::of(&MACHINE), &excused(), &mut read)
 }
 
 /// The refusals excused so far.
@@ -1039,10 +1034,14 @@ pub(crate) mod tests {
 
     /// Verifies: docs/boot/testd.md (`nothing-denied` takes no field).
     /// Technique: partition (no field, one). Oracle: a kind asked with
-    /// fields it does not take is not this kind's question.
+    /// fields it does not take is no claim of this kind -- the reader
+    /// refuses it -- and one with none is asked of the journal.
     #[test]
     fn it_answers_its_kind_with_no_fields_alone() {
-        assert_eq!(about(&["x"]), None);
-        assert!(about(&[]).is_some());
+        assert!(crate::tests::read("a:b", "nothing-denied", &["x"]).is_err());
+        let claim = crate::tests::claimed("a:b", "nothing-denied", &[]);
+        assert_eq!(claim.check, atomos_test_world::claim::Check::NothingDenied);
+        // And a claim of it is answered, whatever this machine's journal holds.
+        assert_ne!(about().word(), "");
     }
 }

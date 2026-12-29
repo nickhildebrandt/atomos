@@ -4,6 +4,8 @@
 //! kernel took each word of the image's, asked of what it reports, and that
 //! no later word on the line took one back (decision 0102).
 
+use atomos_test_world::claim::Argv;
+
 use super::{
     A_32_BIT_PROGRAM, Breaker, Check, Expectation, KERNEL_COMMAND_LINE, Level, Origin, Why, reports,
 };
@@ -16,13 +18,15 @@ use super::{
 /// the last of its name there ([`LAST_ON_THE_LINE`], decision 0102).
 pub(super) fn command_line() -> Vec<Expectation> {
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
-        argv: vec![
+        argv: Argv::new(
             "journalctl".to_owned(),
-            "--dmesg".to_owned(),
-            "--boot".to_owned(),
-            "--output=cat".to_owned(),
-            format!("--grep=^{start}"),
-        ],
+            vec![
+                "--dmesg".to_owned(),
+                "--boot".to_owned(),
+                "--output=cat".to_owned(),
+                format!("--grep=^{start}"),
+            ],
+        ),
         needle: needle.to_owned(),
     };
     let mut out = vec![
@@ -42,14 +46,16 @@ pub(super) fn command_line() -> Vec<Expectation> {
             "slab_nomerge",
             Level::Three,
             Check::CommandOutputExcludes {
-                argv: vec![
+                argv: Argv::new(
                     "find".to_owned(),
-                    "/sys/kernel/slab".to_owned(),
-                    "-maxdepth".to_owned(),
-                    "1".to_owned(),
-                    "-type".to_owned(),
-                    "l".to_owned(),
-                ],
+                    vec![
+                        "/sys/kernel/slab".to_owned(),
+                        "-maxdepth".to_owned(),
+                        "1".to_owned(),
+                        "-type".to_owned(),
+                        "l".to_owned(),
+                    ],
+                ),
                 needle: "/sys/kernel/slab/".to_owned(),
             },
         ),
@@ -62,7 +68,7 @@ pub(super) fn command_line() -> Vec<Expectation> {
             "vsyscall",
             Level::Three,
             Check::CommandOutputExcludes {
-                argv: vec!["cat".to_owned(), "/proc/self/maps".to_owned()],
+                argv: Argv::new("cat".to_owned(), vec!["/proc/self/maps".to_owned()]),
                 needle: "[vsyscall]".to_owned(),
             },
         ),
@@ -84,13 +90,15 @@ pub(super) fn command_line() -> Vec<Expectation> {
             "proc_mem",
             Level::Three,
             Check::CommandOutputContains {
-                argv: vec![
+                argv: Argv::new(
                     "sh".to_owned(),
-                    "-c".to_owned(),
-                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
+                    vec![
+                        "-c".to_owned(),
+                        "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
                      of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
-                        .to_owned(),
-                ],
+                            .to_owned(),
+                    ],
+                ),
                 needle: "Input/output error".to_owned(),
             },
         ),
@@ -158,11 +166,11 @@ fn the_line_as_a_whole() -> Expectation {
         level: Level::Two,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandSucceeds {
-            argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
-                .into_iter()
-                .chain(KERNEL_COMMAND_LINE.iter().copied())
-                .map(str::to_owned)
-                .collect(),
+            argv: {
+                let mut argv = Argv::from(["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]);
+                argv.extend(KERNEL_COMMAND_LINE.iter().map(|word| (*word).to_owned()));
+                argv
+            },
         },
     }
 }
@@ -183,7 +191,7 @@ fn ia32() -> Expectation {
         level: Level::Three,
         origin: Origin::defaulted("hardening"),
         check: Check::CommandOutputContains {
-            argv: [
+            argv: Argv::from([
                 "env",
                 "LC_ALL=C",
                 "unshare",
@@ -193,9 +201,7 @@ fn ia32() -> Expectation {
                 "exec 2>&1; mount -t tmpfs -o size=1m,mode=0700 atomos-ia32 /mnt || exit; \
                  printf \"$0\" > /mnt/i386 && chmod 700 /mnt/i386 && /mnt/i386; echo \"exit $?\"",
                 A_32_BIT_PROGRAM,
-            ]
-            .map(str::to_owned)
-            .to_vec(),
+            ]),
             needle: "Exec format error".to_owned(),
         },
     }
