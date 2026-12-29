@@ -1101,7 +1101,9 @@ impl Recording {
                 .with_context(|| {
                     format!("writing the cobertura report to {}", report.file.display())
                 })?,
-                ReportFormat::Events => continue,
+                // The event stream is written as each event happens; the
+                // findings by the command, from what it said.
+                ReportFormat::Events | ReportFormat::Sarif => continue,
             };
             report_written(&report.file, report.format, &text)?;
         }

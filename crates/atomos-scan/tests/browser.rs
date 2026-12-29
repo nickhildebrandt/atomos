@@ -67,6 +67,7 @@ fn kiosk(lag: browser::Lag) -> Image {
         maintenance: Vec::new(),
         unassessed: Vec::new(),
         supplied: Vec::new(),
+        analysed: Vec::new(),
         browsers: vec![lag],
     }
 }

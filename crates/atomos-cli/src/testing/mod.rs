@@ -228,10 +228,17 @@ pub(crate) fn recording(
             report.file.display()
         );
     }
-    if reports.is_empty() {
+    // The findings are the command's, written from what it said, never
+    // from the record of the run.
+    let recorded: Vec<Report> = reports
+        .iter()
+        .filter(|report| !report.format.of_findings())
+        .cloned()
+        .collect();
+    if recorded.is_empty() {
         return Ok(None);
     }
-    record::Recording::new(reports, std::time::SystemTime::now()).map(Some)
+    record::Recording::new(&recorded, std::time::SystemTime::now()).map(Some)
 }
 
 /// The test's `tested` of the machines at `places`, and then the run's

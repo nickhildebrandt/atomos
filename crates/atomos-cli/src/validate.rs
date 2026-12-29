@@ -71,7 +71,7 @@ pub(crate) fn every(
     config: Option<&std::path::Path>,
     (show_expectations, show_plan): (bool, bool),
     settings: &[std::path::PathBuf],
-    output: &Output,
+    (output, findings): (&Output, Option<&crate::sarif::Findings>),
 ) -> Result<(), Error> {
     let crate::reading::Located {
         places,
@@ -80,6 +80,7 @@ pub(crate) fn every(
         project,
         ..
     } = crate::reading::located(config)?;
+    crate::sarif::located(findings, &places);
     let assignment = crate::assignment::assigned(&places, settings)?;
     let unread = needs_judged(&places)?;
     let mut public = Vec::new();
@@ -87,7 +88,12 @@ pub(crate) fn every(
     let mut held = Vec::new();
     let mut once = Once::new();
     for machine in assignment.each() {
-        match validate(machine, (show_expectations, show_plan), output, &mut once) {
+        match validate(
+            machine,
+            (show_expectations, show_plan),
+            (output, findings),
+            &mut once,
+        ) {
             Ok(validated) => {
                 public.extend(validated.exposure);
                 answered.extend(validated.answered);
@@ -105,7 +111,10 @@ pub(crate) fn every(
                     _ => None,
                 };
                 match left {
-                    Some(true) => held.push(error),
+                    Some(true) => {
+                        crate::sarif::refused(findings, &error);
+                        held.push(error);
+                    }
                     Some(false) => {}
                     None => {
                         // What the machines before it were held by is said
@@ -134,6 +143,11 @@ pub(crate) fn every(
         platform.shown.findings,
     );
     crate::reading::warned(output, &of_the_project);
+    let the_project = crate::sarif::Files::project(std::path::Path::new(&acknowledged.file));
+    crate::sarif::said((findings, &the_project), &of_the_project);
+    // What is left -- what kept the project from being judged, the project
+    // held -- fails a run whose findings are whole.
+    crate::sarif::said_all(findings);
     answered.extend(answered_here);
     crate::reading::remind(output, &reminders);
     // Each machine held, said as it is with what it was read as; the last
@@ -145,8 +159,22 @@ pub(crate) fn every(
         return Err(last);
     }
     unread.map_or(Ok(()), Err)?;
-    // A finding of the project's own lines its acknowledgements leave
-    // unanswered holds the project as a machine's holds the machine.
+    the_project_held(of_the_project, &acknowledged, &answered)
+}
+
+/// Stop where a finding of the project's own lines, of `of_the_project`,
+/// is one its acknowledgements in `acknowledged` leave unanswered, or
+/// where one of them answers nothing its machines raised, `answered`: it
+/// holds the project as a machine's holds the machine.
+///
+/// # Errors
+///
+/// [`atomos_config::warnings::Unacknowledged`], naming each.
+fn the_project_held(
+    of_the_project: Vec<atomos_config::warnings::Said>,
+    acknowledged: &crate::reading::Acknowledged,
+    answered: &std::collections::BTreeSet<atomos_config::warnings::Answered>,
+) -> Result<(), Error> {
     let findings: Vec<atomos_config::warnings::Stopped> = of_the_project
         .into_iter()
         .filter(atomos_config::warnings::stops)
@@ -160,7 +188,7 @@ pub(crate) fn every(
             atomos_config::warnings::unanswered_by_the_project(
                 &acknowledged.file,
                 &acknowledged.acknowledge,
-                &answered,
+                answered,
             )
             .into_iter()
             .map(|warning| atomos_config::warnings::Stopped {
@@ -305,7 +333,7 @@ pub(crate) struct Validated {
 pub(crate) fn validate(
     machine: crate::assignment::Assigned<'_>,
     (show_expectations, show_plan): (bool, bool),
-    output: &Output,
+    (output, findings): (&Output, Option<&crate::sarif::Findings>),
     once: &mut Once,
 ) -> Result<Validated, Error> {
     let place = machine.place();
@@ -382,7 +410,8 @@ pub(crate) fn validate(
         config,
         warnings.iter().map(|said| &said.warning),
     );
-    told(config, &warnings, output, once);
+    let files = crate::sarif::Files::of(place, config);
+    told(config, &warnings, (output, (findings, &files)), once);
     Ok(Validated {
         exposure: atomos_config::decisions::derive(config)
             .into_iter()
@@ -393,11 +422,15 @@ pub(crate) fn validate(
 }
 
 /// What `config` raised, `warnings`, each finding of the project's lines
-/// once in a run ([`Once`]); and its advisories.
+/// once in a run ([`Once`]); and its advisories -- each kept where a
+/// report of the findings is asked for, raised in the files given.
 fn told(
     config: &atomos_config::schema::Config,
     warnings: &[atomos_config::warnings::Said],
-    output: &Output,
+    (output, findings): (
+        &Output,
+        (Option<&crate::sarif::Findings>, &crate::sarif::Files),
+    ),
     once: &mut Once,
 ) {
     let unsaid: Vec<atomos_config::warnings::Said> = warnings
@@ -409,6 +442,7 @@ fn told(
         .cloned()
         .collect();
     crate::reading::warned(output, &unsaid);
+    crate::sarif::said(findings, &unsaid);
     // Never an error, and never silent: whether a resolver answers depends on
     // the network the target will be on, and the build machine is somewhere
     // else. The same question is asked again on the machine itself, where the
@@ -422,6 +456,7 @@ fn told(
                 format!("\nfrom {field}:{}", location.line)
             });
         output.finding(advisory.entry, &format!("{}{where_it_is}", advisory.text));
+        crate::sarif::told(findings, &advisory);
     }
 }
 
@@ -669,7 +704,7 @@ mod tests {
                 Some(directory.path()),
                 (false, true),
                 &[],
-                &atomos_output::Output::new(false),
+                (&atomos_output::Output::new(false), None),
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
             let asked = |machine: &str| {
