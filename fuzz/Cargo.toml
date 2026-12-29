@@ -54,6 +54,9 @@ atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features =
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`, `read_brake_kept`).
 atomos-brake = { path = "../crates/atomos-brake" }
+# jq's filters, lexed, parsed within their nesting's bound and compiled
+# as the command compiles them (`compile_jq_filter`).
+atomos-jq = { path = "../crates/atomos-jq" }
 # Any YAML read into one value, and JSON written back as YAML's flow: the
 # judge `read_yaml` holds atomos-yaml's readers to, and the editor's
 # (`edit`); and atomos's one JSON, read and written, its canonical form
@@ -2906,6 +2909,10 @@ path = "targets/read_iregexp.rs"
 [[bin]]
 name = "read_json"
 path = "targets/read_json.rs"
+
+[[bin]]
+name = "compile_jq_filter"
+path = "targets/compile_jq_filter.rs"
 
 [[bin]]
 name = "read_canonical_json"

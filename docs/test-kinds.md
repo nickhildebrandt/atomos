@@ -268,6 +268,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ccitt | yes | yes | yes | yes |
 | atomos-jbig2 | yes | yes | yes | yes |
 | atomos-jpeg2000 | yes | yes | yes | yes |
+| atomos-jq | yes | yes | yes | yes |
 | atomos-jpeg | no -- every module held through its public interface, by the tests of `tests/`, as the decode helper and the PDF engine decode a JPEG through it | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
