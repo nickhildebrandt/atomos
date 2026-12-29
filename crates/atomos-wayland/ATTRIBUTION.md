@@ -71,8 +71,9 @@ protocol's specification, with no line of Smithay's, and names no file of
 Smithay's -- also where Smithay has a module for the same protocol
 (session lock, activation, security context, viewporter, presentation
 time, fractional scale, linux-dmabuf, text input, the input method, the
-virtual keyboard, pointer gestures, fifo, commit timing and the toplevel
-tag). Some keep the names Smithay's modules give the same things
+virtual keyboard, pointer gestures, pointer constraints, the relative
+pointer, fifo, commit timing and the toplevel tag). Some keep the names
+Smithay's modules give the same things
 (`SessionLockHandler`, `DmabufHandler`,
 `VirtualKeyboardManagerState`), and each shares the shape
 `wayland-server`'s dispatch gives every implementation; no code is
@@ -157,7 +158,7 @@ reach the code followed, and the integration of a conformance suite.
 - `smithay:test_clients/src/bin/test_subsurface.rs` -- not ported: a client run by hand to reproduce a subsurface defect of Smithay's; the subsurface tree is held by `tests/subsurface.rs`
 - `smithay:test_clients/src/bin/test_xdg_map_unmap.rs` -- not ported: a client run by hand that maps and unmaps a window every second; mapping, unmapping and the configure handshake again are held by `tests/toplevel.rs`
 - `smithay:test_clients/src/bin/test_xdg_decoration.rs` -- not ported: tests xdg-decoration, which the crate does not serve
-- `smithay:test_clients/src/bin/test_pointer_constraints.rs` -- not ported: tests pointer constraints, which the crate does not serve (`## Not taken`: `smithay:src/wayland/pointer_constraints.rs`)
+- `smithay:test_clients/src/bin/test_pointer_constraints.rs` -- not ported: a client run by hand that locks and confines the pointer; the constraints are held by `tests/pointer_constraints.rs`
 - `smithay:test_clients/src/bin/test_x11_unmap_notify_repro.rs` -- not ported: an X11 client; atomos serves no X11 session
 - `smithay:wlcs_anvil/` -- not ported: the integration of Mir's wlcs with anvil, Smithay's example compositor; a conformance suite is read, never run as a standing gate (CONTRIBUTING §5d rule 47; the roadmap's table of what was not taken, A-3)
 - `smithay:compile_wlcs.sh` -- not ported: builds wlcs at the commit Smithay's CI pins, `2b385328366de5db19521b9b3eef81861430d984`
@@ -288,11 +289,11 @@ lists which come and when), never followed from Smithay's module.
 - `smithay:src/wayland/image_copy_capture/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/input_method/` -- atomos's own module of the protocol, `src/input_method.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/keyboard_shortcuts_inhibit/` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
-- `smithay:src/wayland/pointer_constraints.rs` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
+- `smithay:src/wayland/pointer_constraints.rs` -- atomos's own module of the protocol, `src/seat/constraints.rs`, from its specification and Mutter's, with no line of Smithay's
 - `smithay:src/wayland/pointer_gestures.rs` -- atomos's own module of the protocol, `src/seat/gestures.rs`, from its specification and Mutter's, with no line of Smithay's
 - `smithay:src/wayland/pointer_warp.rs` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
 - `smithay:src/wayland/presentation/` -- atomos's own module of the protocol, `src/presentation.rs`, from its specification, with no line of Smithay's
-- `smithay:src/wayland/relative_pointer.rs` -- the protocol is not served; one the Desktop comes to need is written for atomos from its specification (M22.5)
+- `smithay:src/wayland/relative_pointer.rs` -- atomos's own module of the protocol, `src/seat/relative.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/security_context/` -- atomos's own module of the protocol, `src/security_context.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/session_lock/` -- atomos's own module of the protocol, `src/session_lock.rs`, from its specification, with no line of Smithay's
 - `smithay:src/wayland/single_pixel_buffer/` -- the protocol is not served yet, a later slice of roadmap M22.5; written for atomos from its specification when it comes
@@ -378,7 +379,9 @@ lists which come and when), never followed from Smithay's module.
 - own -> `src/primary_selection.rs`
 - own -> `src/quota.rs`
 - own -> `src/retained.rs` -- the bytes a client has the compositor keep, counted against one bound
+- own -> `src/seat/constraints.rs` -- pointer-constraints, from its specification; Mutter's `meta-wayland-pointer-constraints.c` read for when a constraint holds and where a lock leaves the pointer, no line translated
 - own -> `src/seat/gestures.rs` -- pointer-gestures, from its specification; Mutter's `meta-wayland-pointer-gesture-*.c` read for what a client is told, no line translated
+- own -> `src/seat/relative.rs` -- relative-pointer, from its specification
 - own -> `src/security_context.rs`
 - own -> `src/selection.rs` -- the one implementation of the clipboard and the primary selection
 - own -> `src/session_lock.rs`

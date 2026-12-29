@@ -81,6 +81,8 @@ pub fn globals() -> Vec<&'static Interface> {
         atomos_wayland_protocols::ext_data_control::server::ext_data_control_manager_v1::ExtDataControlManagerV1::interface(),
         atomos_wayland_protocols::atomos_clipboard_history::server::atomos_clipboard_history_v1::AtomosClipboardHistoryV1::interface(),
         atomos_wayland_protocols::pointer_gestures::server::zwp_pointer_gestures_v1::ZwpPointerGesturesV1::interface(),
+        atomos_wayland_protocols::pointer_constraints::server::zwp_pointer_constraints_v1::ZwpPointerConstraintsV1::interface(),
+        atomos_wayland_protocols::relative_pointer::server::zwp_relative_pointer_manager_v1::ZwpRelativePointerManagerV1::interface(),
         atomos_wayland_protocols::fifo::server::wp_fifo_manager_v1::WpFifoManagerV1::interface(),
         atomos_wayland_protocols::commit_timing::server::wp_commit_timing_manager_v1::WpCommitTimingManagerV1::interface(),
         atomos_wayland_protocols::tearing_control::server::wp_tearing_control_manager_v1::WpTearingControlManagerV1::interface(),
@@ -1077,6 +1079,66 @@ mod tests {
         assert_eq!(
             driver.run(&past),
             Ending::Ended(Some(("wl_display".to_owned(), 2)))
+        );
+        assert!(driver.is_still_serving());
+    }
+
+    /// The seeds of `drive_pointer_constraints` reach what each is named
+    /// for: a lock held -- motions moving the pointer not at all --, ended
+    /// with the focus and held again, and let go of, the pointer put at its
+    /// committed hint; a confinement held to the region its commit applied;
+    /// and a second constraint of a surface ending the client.
+    ///
+    /// Verifies: M22.373. Technique: example. Oracle: the seeds' names.
+    #[test]
+    fn the_constraint_seeds_reach_their_states() {
+        use crate::seat::Hold;
+        let seed = |name: &str| {
+            std::fs::read(format!(
+                "{}/../../fuzz/corpus/drive_pointer_constraints/{name}",
+                env!("CARGO_MANIFEST_DIR")
+            ))
+            .expect("the seed")
+        };
+        let globals = [
+            "wl_compositor",
+            "wl_shm",
+            "wl_seat",
+            "zwp_pointer_constraints_v1",
+            "zwp_relative_pointer_manager_v1",
+        ];
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let lock = seed("a-lock-held-told-relative-motion-and-let-go-at-its-hint.bin");
+        // Up to the lock's end: held again after the focus came back.
+        let (held, rest) = lock.split_at(lock.len() - 3);
+        let (let_go, moved) = rest.split_at(2);
+        assert_eq!(driver.run(held), Ending::Served);
+        assert_eq!(driver.harness().seat.pointer_hold(), Hold::Locked);
+        // Four motions, none of which moved the pointer from the focus's
+        // place.
+        assert_eq!(driver.harness().motions, 4);
+        assert_eq!(driver.harness().pointer_at, (1.0, 1.0));
+        assert_eq!(driver.run(let_go), Ending::Served);
+        assert_eq!(driver.harness().pointer_at, (2.5, 1.5));
+        assert_eq!(driver.harness().seat.pointer_hold(), Hold::Free);
+        // Free, the pointer moves from the hint.
+        assert_eq!(driver.run(moved), Ending::Served);
+        assert_eq!(driver.harness().pointer_at, (3.5, 3.5));
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let confine = seed("a-confinement-held-to-its-committed-region.bin");
+        assert_eq!(driver.run(&confine), Ending::Served);
+        assert_eq!(driver.harness().seat.pointer_hold(), Hold::Confined);
+        let (x, y) = driver.harness().pointer_at;
+        assert!(
+            (0.0..2.0).contains(&x) && (0.0..2.0).contains(&y),
+            "the pointer left the region: {x}, {y}"
+        );
+        assert_ne!(driver.harness().pointer_at, (1.0, 1.0), "never moved");
+        let mut driver = Driver::new(Access::Public, &globals).expect("the harness");
+        let second = seed("a-second-constraint-of-a-surface.bin");
+        assert_eq!(
+            driver.run(&second),
+            Ending::Ended(Some(("zwp_pointer_constraints_v1".to_owned(), 1)))
         );
         assert!(driver.is_still_serving());
     }
