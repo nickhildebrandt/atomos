@@ -8,6 +8,7 @@ use std::io::{self, Read, Write};
 use super::header::{Block, most};
 use super::layout::{BLOCK, BLOCK_BYTES};
 use super::{Error, Kind, pax};
+use crate::name::NAME_BYTES;
 
 /// How a writer meets a member ustar cannot hold.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -128,6 +129,35 @@ fn divided(name: &[u8]) -> Option<(&[u8], &[u8])> {
         .map(|at| (&name[..at], &name[at + 1..]))
 }
 
+/// `header`'s fields held to what every format holds and a reader takes:
+/// refused where one has a zero byte inside it, or where its name or its
+/// link's target is longer than [`NAME_BYTES`].
+fn held(header: &Header<'_>) -> Result<(), Error> {
+    // A field ends at its first zero byte, in a header and as a reader
+    // takes a pax record's value for a name: no format holds one inside.
+    if [header.name, header.link, header.user, header.group]
+        .iter()
+        .any(|bytes| bytes.contains(&0))
+    {
+        return Err(Error::Unholdable {
+            name: String::from_utf8_lossy(header.name).into_owned(),
+            what: "zero byte",
+        });
+    }
+    // What a reader takes, the writer writes: no name or link's target
+    // past the bound both hold to.
+    for (what, bytes) in [("name", header.name), ("link's target", header.link)] {
+        if bytes.len() > NAME_BYTES {
+            return Err(Error::Long {
+                name: String::from_utf8_lossy(header.name).into_owned(),
+                what,
+                limit: NAME_BYTES,
+            });
+        }
+    }
+    Ok(())
+}
+
 /// What a member's header block holds and the pax records it needs beside
 /// it.
 struct Planned<'a> {
@@ -150,10 +180,12 @@ impl<W: Write> Writer<W> {
     ///
     /// # Errors
     ///
-    /// [`Error::Unholdable`] for a member ustar cannot hold in
-    /// [`Format::Ustar`], or a device's number no format holds;
-    /// [`Error::Unwritable`] for a kind no writer writes; [`Error::Slashed`]
-    /// for a file whose name ends in a slash; [`Error::Data`]
+    /// [`Error::Long`] for a name or a link's target past
+    /// [`crate::name::NAME_BYTES`], in any format; [`Error::Unholdable`] for a
+    /// member ustar cannot hold in [`Format::Ustar`], or a device's number
+    /// no format holds; [`Error::Unwritable`] for a kind no writer writes;
+    /// [`Error::Slashed`] for a file whose name ends in a slash;
+    /// [`Error::Data`]
     /// and [`Error::Short`] where `data` fails or ends early;
     /// [`Error::Write`] where `out` fails.
     pub fn put(&mut self, header: &Header<'_>, data: &mut dyn Read) -> Result<(), Error> {
@@ -237,17 +269,7 @@ impl<W: Write> Writer<W> {
     /// The block of `header`'s member, its type `flag` and `size` bytes of
     /// data, and the records a pax header needs to say what it cannot.
     fn planned<'a>(&self, header: &Header<'a>, flag: u8, size: u64) -> Result<Planned<'a>, Error> {
-        // A field ends at its first zero byte, in a header and as a reader
-        // takes a pax record's value for a name: no format holds one inside.
-        if [header.name, header.link, header.user, header.group]
-            .iter()
-            .any(|bytes| bytes.contains(&0))
-        {
-            return Err(Error::Unholdable {
-                name: String::from_utf8_lossy(header.name).into_owned(),
-                what: "zero byte",
-            });
-        }
+        held(header)?;
         let mut records: Vec<(&'static str, Vec<u8>)> = Vec::new();
         let mut needs =
             |what: &'static str, keyword: &'static str, value: Vec<u8>| match self.format {

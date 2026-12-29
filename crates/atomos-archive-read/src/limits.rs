@@ -15,7 +15,9 @@ pub struct Limits {
     /// The most entries an archive may hold: a tar's members, a ZIP's
     /// central directory's records.
     pub entries: usize,
-    /// The most bytes a name or a link's target may have.
+    /// The most bytes a name or a link's target may have; by default
+    /// [`atomos_archive::name::NAME_BYTES`], the bound atomos's writers write
+    /// within.
     pub name_bytes: usize,
     /// The most bytes one structure of metadata may have, read into
     /// memory whole: a pax header, a GNU long name, a sparse map, a ZIP's
@@ -98,6 +100,9 @@ mod tests {
     #[test]
     fn the_default_ratio_is_deflate_s_own() {
         assert_eq!(Limits::default().ratio, DEFLATE_RATIO);
-        assert_eq!(Limits::default().name_bytes, 4096);
+        assert_eq!(
+            Limits::default().name_bytes,
+            atomos_archive::name::NAME_BYTES
+        );
     }
 }
