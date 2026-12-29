@@ -54,6 +54,7 @@ static PROGRAM: Program = Program {
     close: CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &atomos_shell::command_line::COMMAND_LINE,
 };
 
 /// Verifies: R23.7. Technique: partition. Oracle: specification.
