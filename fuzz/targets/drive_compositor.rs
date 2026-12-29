@@ -1013,6 +1013,10 @@ impl Client {
 
 /// A memory file of the size the input says, sealed against shrinking
 /// where it says so.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a pool sealed against shrinking alone, as a client seals the memory it keeps drawing into"
+)]
 fn memory(input: &mut Input<'_>) -> OwnedFd {
     let size = u16::from_le_bytes([input.byte().unwrap_or(0), input.byte().unwrap_or(0)]);
     let sealed = input.byte().unwrap_or(0) & 1 == 1;

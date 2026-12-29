@@ -1,13 +1,15 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `rustix`: `src/fs/abs.rs`, `src/fs/at.rs`, `src/fs/fd.rs`,
-//! `src/fs/makedev.rs`, `src/fs/openat2.rs`; `CWD` and the sealed `Directory`
-//! are atomos's own.
+//! Follows `rustix`: `src/fs/abs.rs`, `src/fs/at.rs`, `src/fs/fcntl.rs`,
+//! `src/fs/fd.rs`, `src/fs/makedev.rs`, `src/fs/openat2.rs`; `CWD` and the
+//! sealed `Directory` are atomos's own.
 //!
 //! Files by their names and by their descriptors: opened, made, linked,
 //! removed, asked about, their extended attributes, a directory's entries,
-//! their handles ([`FileHandle`]), inotify(7) and fanotify(7); and a place
-//! a unit was handed, judged by the object mounted there ([`handed`]). A file's
+//! their handles ([`FileHandle`]), inotify(7) and fanotify(7); a memory
+//! file holding given bytes, sealed against every change, made by one
+//! function ([`memfd_sealed`]); and a place a unit was handed, judged by the
+//! object mounted there ([`handed`]). A file's
 //! content replaced whole, a name moved and a program's temporary
 //! directory are atomos-syscall-process's
 //! ([`atomos_syscall_process::replacement`],
@@ -28,6 +30,7 @@ mod flags;
 mod handed;
 mod handle;
 pub mod inotify;
+mod sealed;
 mod status;
 mod xattr;
 
@@ -44,9 +47,9 @@ use crate::raw;
 use crate::time::Timespec;
 
 pub use descriptor::{
-    Extent, copy_file_range, fadvise, fallocate, fcntl_add_seals, fcntl_get_seals, fcntl_getfl,
-    fcntl_setfl, ioctl_blksszget, ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange,
-    ioctl_fiemap, ioctl_fionread, ioctl_vt_openqry, memfd_create, seek, syncfs,
+    Extent, copy_file_range, fadvise, fallocate, fcntl_getfl, fcntl_setfl, ioctl_blksszget,
+    ioctl_fbioput_con2fbmap, ioctl_ficlone, ioctl_ficlonerange, ioctl_fiemap, ioctl_fionread,
+    ioctl_vt_openqry, memfd_create, seek, syncfs,
 };
 pub use directory::{Dir, DirEntry};
 pub use flags::{
@@ -55,6 +58,7 @@ pub use flags::{
 };
 pub use handed::{Unfit, handed};
 pub use handle::FileHandle;
+pub use sealed::{SEALS, Unsealed, memfd_sealed};
 pub use status::{
     Stat, StatFs, StatVfs, Statx, fstat, fstatfs, fstatvfs, stat, statat, statfs, statvfs, statx,
 };
@@ -76,7 +80,7 @@ pub const CWD: CurrentDirectory = CurrentDirectory;
 /// is always an open descriptor or `AT_FDCWD`. A descriptor is taken by
 /// reference, never owned: one handed over owned would be closed before the
 /// call it names a directory for.
-pub trait Directory: sealed::Sealed {
+pub trait Directory: private::Sealed {
     /// The number the call is handed, valid while what it was taken from
     /// is.
     #[doc(hidden)]
@@ -90,12 +94,12 @@ pub trait Directory: sealed::Sealed {
         Self: 'a;
 }
 
-mod sealed {
+mod private {
     /// What only this crate implements.
     pub trait Sealed {}
 }
 
-impl<T: AsFd + ?Sized> sealed::Sealed for &T {}
+impl<T: AsFd + ?Sized> private::Sealed for &T {}
 
 impl<T: AsFd + ?Sized> Directory for &T {
     fn raw_directory(self) -> RawFd {
@@ -110,7 +114,7 @@ impl<T: AsFd + ?Sized> Directory for &T {
     }
 }
 
-impl sealed::Sealed for BorrowedFd<'_> {}
+impl private::Sealed for BorrowedFd<'_> {}
 
 impl Directory for BorrowedFd<'_> {
     fn raw_directory(self) -> RawFd {
@@ -125,7 +129,7 @@ impl Directory for BorrowedFd<'_> {
     }
 }
 
-impl sealed::Sealed for CurrentDirectory {}
+impl private::Sealed for CurrentDirectory {}
 
 impl Directory for CurrentDirectory {
     fn raw_directory(self) -> RawFd {
@@ -148,6 +152,29 @@ pub struct Timestamps {
     pub last_access: Timespec,
     /// The last modification.
     pub last_modification: Timespec,
+}
+
+/// `fcntl(F_ADD_SEALS)`: seals added to a memory file. Defined here, at the
+/// path its callers name, rather than beside the other calls through a
+/// descriptor: the owner table refuses it by that path (`ci/owners.tsv`), and
+/// Clippy resolves no re-export inside the crate that makes it.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] where it is sealed against
+/// sealing.
+pub fn fcntl_add_seals(file: impl AsFd, seals: SealFlags) -> Result<(), Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_ADD_SEALS, seals.bits().cast_signed()).map(drop)
+}
+
+/// `fcntl(F_GET_SEALS)`: the seals a file has.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a file that takes none.
+pub fn fcntl_get_seals(file: impl AsFd) -> Result<SealFlags, Errno> {
+    raw::fs::fcntl(file.as_fd(), libc::F_GET_SEALS, 0)
+        .map(|seals| SealFlags::from_bits_retain(seals.cast_unsigned()))
 }
 
 /// `open(2)`: a file opened by its name, closed when the process executes a program, whatever `flags` say
@@ -785,5 +812,65 @@ mod tests {
         let wide = super::device_number(0x12345, 0xabcde);
         assert_eq!(wide, (0xde) | (0x345 << 8) | (0xabc << 20) | (0x12 << 44));
         assert_eq!((super::major(wide), super::minor(wide)), (0x12345, 0xabcde));
+    }
+
+    /// The seals of a memory file, added and asked, beside the two calls.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the call itself, held by its own tests: each seal added, refused and said back"
+    )]
+    mod seals {
+        use atomos_syscall_process::Errno;
+
+        use crate::fs::{MemfdFlags, SealFlags, fcntl_add_seals, fcntl_get_seals, memfd_create};
+
+        #[test]
+        fn a_memory_file_is_sealed_and_says_its_seals() {
+            let file = memfd_create("atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
+            assert_eq!(fcntl_get_seals(&file), Ok(SealFlags::empty()));
+            fcntl_add_seals(&file, SealFlags::SHRINK | SealFlags::GROW).expect("sealed");
+            assert_eq!(
+                fcntl_get_seals(&file),
+                Ok(SealFlags::SHRINK | SealFlags::GROW)
+            );
+            fcntl_add_seals(&file, SealFlags::SEAL).expect("sealed against sealing");
+            assert_eq!(fcntl_add_seals(&file, SealFlags::WRITE), Err(Errno::PERM));
+            // One made without sealing allowed is born sealed against it.
+            let unsealable = memfd_create(c"atomos-syscall", MemfdFlags::empty()).expect("made");
+            assert_eq!(fcntl_get_seals(&unsealable), Ok(SealFlags::SEAL));
+        }
+
+        /// Technique: partition (each size seal alone), ported from rustix
+        /// 1.1.7's `tests/fs/seals.rs` `test_seals`. Oracle: specification --
+        /// `memfd_create(2)`: `F_SEAL_GROW` refuses a change that grows the file
+        /// and lets it shrink, `F_SEAL_SHRINK` refuses one that shrinks it, each
+        /// with `EPERM`, and neither keeps the bytes there from being written.
+        #[test]
+        fn each_size_seal_refuses_its_own_change_alone() {
+            use std::os::unix::fs::FileExt as _;
+
+            let refused =
+                |result: std::io::Result<()>| result.map_err(|error| error.raw_os_error());
+            let file = memfd_create(c"atomos-syscall", MemfdFlags::ALLOW_SEALING).expect("made");
+            let mut written = std::fs::File::from(file);
+            std::io::Write::write_all(&mut written, b"Hello!\n").expect("written");
+            fcntl_add_seals(&written, SealFlags::GROW).expect("sealed");
+            assert_eq!(fcntl_get_seals(&written), Ok(SealFlags::GROW));
+            assert_eq!(
+                refused(std::io::Write::write_all(&mut written, b"World?\n")),
+                Err(Some(libc::EPERM))
+            );
+            written.set_len(1).expect("shrunk");
+            fcntl_add_seals(&written, SealFlags::SHRINK).expect("sealed");
+            assert_eq!(
+                fcntl_get_seals(&written),
+                Ok(SealFlags::GROW | SealFlags::SHRINK)
+            );
+            assert_eq!(refused(written.set_len(0)), Err(Some(libc::EPERM)));
+            written.write_all_at(b"h", 0).expect("written over");
+            let mut kept = [0_u8; 2];
+            assert_eq!(written.read_at(&mut kept, 0).expect("read"), 1);
+            assert_eq!(kept[0], b'h');
+        }
     }
 }
