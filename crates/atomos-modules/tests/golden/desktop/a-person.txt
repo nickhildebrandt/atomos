@@ -1708,7 +1708,7 @@ Restart=on-failure
 NoNewPrivileges=yes
 LockPersonality=yes
 RestrictRealtime=yes
-# RestrictSUIDSGID= left out: it opens files beneath a directory with openat2(2), which the seccomp rule of RestrictSUIDSGID= answers ENOSYS as a whole, as it cannot read the flags openat2 holds in a struct (systemd.exec(5)); harmless for a unit of the person's, as a set-user-ID or set-group-ID file it makes grants no more than the person's own user and groups, which any program of theirs may grant so anyway, and NoNewPrivileges=yes keeps whatever it runs from gaining by one.
+RestrictSUIDSGID=yes
 SystemCallArchitectures=native
 UnsetEnvironment=LD_PRELOAD LD_LIBRARY_PATH LD_AUDIT
 RestrictAddressFamilies=AF_UNIX

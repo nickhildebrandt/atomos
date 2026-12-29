@@ -16,7 +16,6 @@ data = ["entry", "icons", "schema", "catalogue"]
 domain = "desktop/apps/files"
 identifier = "de.ts13.atomos.Files"
 needs = ["atomos-files-thumbnailer"]
-opens_beneath = true
 role = "app"
 set = "utilities"
 

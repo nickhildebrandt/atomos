@@ -94,6 +94,7 @@ mod mounted;
 mod neighbours;
 mod network_state;
 mod nts;
+mod opened_beneath;
 mod page;
 mod pool_services;
 mod probe;
@@ -664,14 +665,18 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
 }
 
 /// What the kernel refuses a process, asked from inside one -- how it
-/// ended, or none where `verb` names neither: whether it lays a helper's
-/// layers for a process without privileges (decision 0139), and whether
-/// its switch refuses `io_uring` to a process, root's or one without
-/// privileges (D-20261227-1555-9).
+/// ended, or none where `verb` names none of them: whether it lays a
+/// helper's layers for a process without privileges (decision 0139),
+/// whether its switch refuses `io_uring` to a process, root's or one
+/// without privileges (D-20261227-1555-9), and a directory beneath another
+/// opened by `openat2(2)` and name by name with `openat(2)`, each answer
+/// said: the breaker of the person's search walking under its unit's whole
+/// baseline (roadmap M22.741).
 fn kernel_refusal(verb: &str, rest: &[String]) -> Option<ExitCode> {
     Some(match verb {
         "confinement" => exited(verb, confinement::asked(rest)),
         "io-uring" => exited(verb, io_uring::asked(rest)),
+        "opened-beneath" => exited(verb, opened_beneath::asked(rest)),
         _ => return None,
     })
 }
@@ -1915,6 +1920,7 @@ mod tests {
             "ask-nts",
             "confinement",
             "io-uring",
+            "opened-beneath",
             "audit-tls",
             "audit-ssh",
             "identify-ssh",

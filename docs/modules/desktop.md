@@ -506,10 +506,11 @@ opens, and **the browser** it opens in, offline.
     `/usr/lib/systemd/user/atomos-search.service`, of the session's
     infrastructure, owning `de.ts13.atomos.Search` on the person's session
     bus, started with the graphical session and by that name, opening local
-    sockets alone (`RestrictAddressFamilies=AF_UNIX`), with
-    `RestrictSUIDSGID=` left out, as for every program of a person's unit
-    that opens beneath a directory (below);
-    its hidden entry,
+    sockets alone (`RestrictAddressFamilies=AF_UNIX`), under the whole
+    unprivileged baseline, `RestrictSUIDSGID=` among it: its walk opens
+    each directory beneath the home name by name with `openat(2)`, which
+    that directive's filter lets pass, where it answers `openat2(2)`
+    `ENOSYS` (roadmap M22.741); its hidden entry,
     `de.ts13.atomos.Search.desktop`, declares it the desktop shell's provider of the
     overview's file results (`Implements=org.gnome.Shell.SearchProvider2`),
     under Files' name and icon.

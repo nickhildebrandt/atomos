@@ -203,7 +203,9 @@ atomos-statistics = { workspace = true }
 # PPP a QEMU test has it drive (`attach-ppp`, roadmap M21.7);
 # and the prober's clock kept to the true one (decision 0132): the
 # hypervisor's PTP clock read (`PTP_SYS_OFFSET`), the wall clock set
-# (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`).
+# (`clock_settime(2)`) and marked synchronised (`clock_adjtime(2)`); and a
+# directory beneath another opened by `openat2(2)` and name by name
+# (`opened-beneath`, roadmap M22.741).
 atomos-syscall = { workspace = true }
 # The workspace's one seeded stream, which fills memory and draws a read's
 # places from a seed (CONTRIBUTING.md §5d rule 28).
