@@ -517,7 +517,7 @@ fn shown_on(controller: &mut std::fs::File, question: Option<&str>, shown: &mut 
 
     use atomos_syscall::event::{PollFd, PollFlags, poll};
 
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
+    let deadline = atomos_testkit::timeout::Deadline::after(Timeout::Start);
     let mut bytes = [0_u8; 1024];
     while !question.is_some_and(|question| shown.contains(question)) {
         let ready = atomos_testkit::polled::within(deadline, |left| {
@@ -2244,7 +2244,7 @@ fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
                 &[PHRASE],
             )
         });
-        let first = openings.reached(1, Timeout::Start.duration());
+        let first = openings.reached(1, Timeout::Start);
         let setting = both.spawn(|| {
             stored(
                 &at,
@@ -2252,7 +2252,7 @@ fn two_commands_that_write_the_vault_at_once_each_keep_what_the_other_wrote() {
                 (PHRASE, "a secret"),
             )
         });
-        let asked = first && openings.reached(2, Timeout::Start.duration());
+        let asked = first && openings.reached(2, Timeout::Start);
         drop(held);
         (
             asked,

@@ -75,6 +75,7 @@ mod gtk;
 mod hardening;
 mod helpers;
 mod inventory;
+mod items;
 mod journal_readers;
 mod language;
 mod lengths;

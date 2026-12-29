@@ -32,8 +32,10 @@
 //! A function is named by its place in its file: its inline modules, its
 //! type -- `<Type as Trait>` in a trait's implementation -- and, for a
 //! function inside a function, the outer one's name: `tests::S::waits`,
-//! `<Pipe as Read>::read`, `outer::inner`. Two functions of one name in one
-//! file are two rows.
+//! `<Pipe as Read>::read`, `outer::inner` -- the one naming of an item
+//! ([`crate::items`]), by which the owner table grants these lists' rows
+//! their lifts (C-OWNERS-1). Two functions of one name in one file are two
+//! rows.
 //!
 //! A row's last day and its roadmap row are the lists' own rule's to judge
 //! against the day and the base (decision 0279 §5); these read one tree and
@@ -47,6 +49,7 @@ use atomos_tsv::list::{self, Misread};
 use syn::visit::Visit;
 
 use crate::day::Day;
+use crate::items::Place;
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree, syntax};
 
 /// One list of debts: the rule that holds it, the list, the mark, and the
@@ -214,9 +217,7 @@ fn read_marks(
     let mut reader = Marks {
         debt,
         tests: usize::from(is_tests(path)),
-        modules: Vec::new(),
-        owners: Vec::new(),
-        within: Vec::new(),
+        place: Place::default(),
         found: Vec::new(),
         outside: Vec::new(),
         on_functions: Vec::new(),
@@ -408,12 +409,9 @@ struct Marks<'debt> {
     /// How deep the place being read is in a test's code: above nought
     /// inside a test's file, `#[cfg(test)]` item or `#[test]` function.
     tests: usize,
-    /// The inline modules around the place being read, the innermost last.
-    modules: Vec<String>,
-    /// The types and traits whose items are being read, the innermost last.
-    owners: Vec<String>,
-    /// The functions around the place being read, the innermost last.
-    within: Vec<String>,
+    /// Where the reader stands: the function a mark is in, named as the
+    /// lists name it.
+    place: Place,
     /// Each mark inside a function: the function, and the mark's line.
     found: Vec<(String, usize)>,
     /// Each mark outside every function: its line and column.
@@ -444,18 +442,20 @@ impl Marks<'_> {
             self.misplaced.push(place);
             return;
         }
-        match self.within.last() {
-            Some(function) => self.found.push((function.clone(), place.0)),
+        match self.place.function() {
+            Some(function) => self.found.push((function.to_owned(), place.0)),
             None => self.outside.push(place),
         }
     }
 
     /// `visit` within the function named `name`, carrying `attributes`:
-    /// named by its place in its file (the module's docs), a test's code
-    /// where it is a test or under `#[cfg(test)]`.
+    /// named by its place in its file ([`crate::items::Place`]), `free`
+    /// where it is no method, a test's code where it is a test or under
+    /// `#[cfg(test)]`.
     fn within(
         &mut self,
         name: &syn::Ident,
+        free: bool,
         attributes: &[syn::Attribute],
         visit: impl FnOnce(&mut Self),
     ) {
@@ -466,35 +466,27 @@ impl Marks<'_> {
             self.on_functions
                 .push(crate::syntax::place(attribute.pound_token.span));
         }
-        let named = if let Some(outer) = self.within.last() {
-            format!("{outer}::{name}")
-        } else {
-            let mut parts = self.modules.clone();
-            parts.extend(self.owners.last().cloned());
-            parts.push(name.to_string());
-            parts.join("::")
-        };
         let tests = usize::from(is_test_item(attributes));
         self.tests += tests;
-        self.within.push(named);
+        self.place.enter_function(name, free);
         visit(self);
-        self.within.pop();
+        self.place.leave_function(free);
         self.tests -= tests;
     }
 
-    /// `visit` within the items of the type or trait named `owner`, a test's
-    /// code where `attributes` say so.
+    /// `visit` within the items of a type or a trait, entered on the place
+    /// by `enter`, a test's code where `attributes` say so.
     fn owned(
         &mut self,
-        owner: String,
+        enter: impl FnOnce(&mut Place),
         attributes: &[syn::Attribute],
         visit: impl FnOnce(&mut Self),
     ) {
         let tests = usize::from(is_test_item(attributes));
         self.tests += tests;
-        self.owners.push(owner);
+        enter(&mut self.place);
         visit(self);
-        self.owners.pop();
+        self.place.leave_owner();
         self.tests -= tests;
     }
 }
@@ -507,65 +499,45 @@ impl<'ast> Visit<'ast> for Marks<'_> {
     fn visit_item_mod(&mut self, module: &'ast syn::ItemMod) {
         let tests = usize::from(is_test_item(&module.attrs));
         self.tests += tests;
-        self.modules.push(module.ident.to_string());
+        self.place.enter_module(&module.ident);
         syn::visit::visit_item_mod(self, module);
-        self.modules.pop();
+        self.place.leave_module();
         self.tests -= tests;
     }
 
     fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
         // A function inside a method is no method of the type.
-        let owners = std::mem::take(&mut self.owners);
-        self.within(&function.sig.ident, &function.attrs, |marks| {
+        self.within(&function.sig.ident, true, &function.attrs, |marks| {
             syn::visit::visit_item_fn(marks, function);
         });
-        self.owners = owners;
     }
 
     fn visit_impl_item_fn(&mut self, function: &'ast syn::ImplItemFn) {
-        self.within(&function.sig.ident, &function.attrs, |marks| {
+        self.within(&function.sig.ident, false, &function.attrs, |marks| {
             syn::visit::visit_impl_item_fn(marks, function);
         });
     }
 
     fn visit_trait_item_fn(&mut self, function: &'ast syn::TraitItemFn) {
-        self.within(&function.sig.ident, &function.attrs, |marks| {
+        self.within(&function.sig.ident, false, &function.attrs, |marks| {
             syn::visit::visit_trait_item_fn(marks, function);
         });
     }
 
     fn visit_item_impl(&mut self, block: &'ast syn::ItemImpl) {
-        let named = |path: &syn::Path| {
-            path.segments
-                .last()
-                .map_or_else(String::new, |segment| segment.ident.to_string())
-        };
-        let own = type_named(&block.self_ty, &named);
-        let owner = match &block.trait_ {
-            Some((implemented, _)) => format!("<{own} as {}>", named(implemented)),
-            None => own,
-        };
-        self.owned(owner, &block.attrs, |marks| {
-            syn::visit::visit_item_impl(marks, block);
-        });
+        self.owned(
+            |place| place.enter_impl(block),
+            &block.attrs,
+            |marks| syn::visit::visit_item_impl(marks, block),
+        );
     }
 
     fn visit_item_trait(&mut self, block: &'ast syn::ItemTrait) {
-        self.owned(block.ident.to_string(), &block.attrs, |marks| {
-            syn::visit::visit_item_trait(marks, block);
-        });
-    }
-}
-
-/// The name an implementation's own type gives its functions' rows: a
-/// path's last segment, a reference's its referent's behind `&` -- an
-/// implementation for `&S` is `<&S as Trait>` -- and nothing for any other
-/// type (a slice, a tuple).
-fn type_named(own: &syn::Type, named: &dyn Fn(&syn::Path) -> String) -> String {
-    match own {
-        syn::Type::Path(type_path) => named(&type_path.path),
-        syn::Type::Reference(reference) => format!("&{}", type_named(&reference.elem, named)),
-        _ => String::new(),
+        self.owned(
+            |place| place.enter_trait(block),
+            &block.attrs,
+            |marks| syn::visit::visit_item_trait(marks, block),
+        );
     }
 }
 

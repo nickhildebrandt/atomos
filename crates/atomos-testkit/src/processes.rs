@@ -197,7 +197,7 @@ pub(crate) fn ended_by(process: u32, bound: Duration) -> Result<bool, Errno> {
         opened => opened?,
     };
     let deadline = Instant::now() + bound;
-    let ready = crate::polled::within(deadline, |left| {
+    let ready = crate::polled::within_by(deadline, |left| {
         poll(&mut [PollFd::new(&named, PollFlags::IN)], Some(left))
     })?;
     Ok(ready > 0)

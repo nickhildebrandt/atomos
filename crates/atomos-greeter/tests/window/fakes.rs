@@ -558,7 +558,7 @@ impl Drop for Daemon {
     fn drop(&mut self) {
         // Bounded on the process's own time, which a loaded machine's run
         // queue does not spend (§5d rule 44), looked at after each wait.
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         // Ordering: Acquire -- pairs with the daemon's SeqCst decrements of both counts (in
         // atomos-login's server and authentication): a zero read here makes what each
         // finished connection and transaction did in the directory happen before it goes.

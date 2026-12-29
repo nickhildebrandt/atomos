@@ -6087,11 +6087,15 @@ again to write it (`atomos_syscall_process::file::openat2`,
     -- are refused by their rows of the owner table everywhere but there,
     in a product that keeps a bound of its own and says why in an `expect`,
     and in the kit's own machinery that waits for the rest of a bound the
-    code keeps (§7a rule 17). The kit's own waits take a category too:
-    `processes::ended_within`, `watched::until` and `made`,
-    `heard::awaited`, `received::Received::refused_within`, the QEMU
-    machine's `until`, `waiting_for`, `finished` and the rest, and
-    `atomos_desktop_testkit::wait::until_within`. A window -- nothing to
+    code keeps (§7a rule 17). The kit's own waits take a category too,
+    every one of them -- a wait a caller repeats under one bound, as a
+    watch of a file's growth, takes a `timeout::Deadline`, which only a
+    category makes -- and so does `atomos_desktop_testkit::wait::until_within`;
+    each wait that took a bare bound until roadmap M0.514 shows in its
+    documentation a call that compiles beside its twin with a bare
+    `Duration` or `Instant`, `compile_fail`,
+    which a test holds the same but for the bound, so that the twin fails
+    for the bound's type alone. A window -- nothing to
     arrive within a while -- is no timeout: it is written as the event it
     waits for (rule 44), or kept as a pause's debt in `ci/pauses.tsv`.
     Every program a test runs to its end -- `atomos`, which
@@ -6590,9 +6594,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     blocked in `iteration(true)` (`atomos_desktop_testkit::wait`). A window
     test waits through that one module and no copy of it: for a state
     (`until`), a signal (`for_signal`), a property's change
-    (`for_notify`), a frame (`next_frame`), a future (`completed`) or the
-    end of a burst that says no end, a window with nothing new
-    (`until_quiet`), each under one liveness bound; `drained` runs only
+    (`for_notify`), a frame (`next_frame`) or a future (`completed`),
+    each under one liveness bound; a test that judges what a fake was
+    asked hands the party it judges a fake of its own, which no other
+    party's asking reaches (M0.394: the Weather's search provider tests);
+    `drained` runs only
     what is ready at once, a
     handler's or an idle's effect, never one that comes later; and a fake's
     thread that changes what a test waits on says so (`announce`), since a
@@ -6600,8 +6606,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     that is no wait says why in an `#[expect(clippy::disallowed_methods, reason = "...")]` on its
     statement: a product's backoff or pacing, a window or a slow start that
     is the case's subject, the test kit's own timed wait where the kernel
-    says nothing (a socket starting to listen); its file is named in
-    `std::thread::sleep`'s row of the owner table (§7a rule 17). A pause that waits for a
+    says nothing (a socket starting to listen); its item is named in
+    `std::thread::sleep`'s row of the owner table, `<path>#<function>`
+    (§7a rule 17). A pause that waits for a
     while where an event exists, and is not converted yet, is a debt with
     a row of its function -- named by its inline modules, its type
     (`<Type as Trait>` in a trait's implementation) and, inside another
@@ -6615,8 +6622,8 @@ again to write it (`atomos_syscall_process::file::openat2`,
     roadmap row, and its last day that row's, so that no poll fails the
     gates on a day its owner does not keep. atomos-conformance holds each
     list and its marks to each other, both ways, and a debt's row is its
-    file's grant in the owner table, which names both lists as ledgers
-    (§7a rule 17): the grant ends with the row.
+    function's grant in the owner table, which names both lists as
+    ledgers by `path#function` (§7a rule 17): the grant ends with the row.
 
     **Enforcement** of a window test's waits: the lint stage's repository
     rule (`atomos-conformance`, decision 0200), C-WAITS-1 (§5d rule 44
@@ -6852,8 +6859,11 @@ everywhere but `atomos_testkit::waited`, whose `received`, `notified` and
 `connected` take a `Timeout`, the kit's own machinery and a product that
 keeps a bound of its own, each by its row of `ci/owners.tsv`, and a test's
 window kept as a pause's debt by its row of `ci/pauses.tsv`; the kit's
-waits rule 35 names take a `Timeout`, never a `Duration` or an `Instant`,
-so that a literal is never a test's timeout, and a literal that is a test's
+waits take a `Timeout`, or a `Deadline` only a `Timeout` makes, never a
+`Duration` or an `Instant` -- those that took one until roadmap M0.514
+each shown refused by its `compile_fail` twin, which
+`atomos_testkit::timeout`'s test holds to its pair --, so that a literal is
+never a test's timeout, and a literal that is a test's
 subject -- a value handed to the code, a time computed with, a lower bound
 -- stands where it is, listed nowhere. What it does not reach: a product's
 own function that takes a `Duration` as its patience, which a test hands a
@@ -9587,10 +9597,18 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     `wrappers` and `[[bans.features]]`). A text scan is neither.
     Every such refusal is a row of **one owner table**, `ci/owners.tsv`:
     what is refused -- a method, a type, a macro or a crate --, the files
-    granted to lift it (or the crates that may wrap the crate) -- named, or
-    by a ledger, `ci/<list>.tsv:<column>`, every file that column of the
-    list names for as long as its row stands, as a pause kept as a debt is
-    granted by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44),
+    granted to lift it (or the crates that may wrap the crate) -- named; or
+    an item of one, `<path>#<item>`, the item named as the lists of debts
+    name a function (its inline modules, its type, `<Type as Trait>` in a
+    trait's implementation, and inside a function that one's name; a
+    constant or a static so), a function, a constant or a static alone,
+    never a module, a type, a trait or an implementation, whose grant
+    would admit every function in it, the lift then standing inside that
+    item; or by a ledger, `ci/<list>.tsv:<column>`, every file
+    that column of the list names for as long as its row stands, or
+    `ci/<list>.tsv:<column>#<column>`, each row's file in the item its
+    second column names, as a pause kept as a debt is granted in its
+    function by its row of `ci/pauses.tsv` or `ci/polls.tsv` (§5d rule 44);
     or by place, `test-code`, every lift in a test's file or in an item
     `#[test]` or `#[cfg(test)]` makes a test's, below that attribute, as
     Clippy's own `allow-print-in-tests` grants the print lints --, whether
@@ -9603,15 +9621,25 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     `lint` stage's rule of this paragraph (`atomos_conformance::owners`)
     fails a file that is not what the tables generate, a lift of
     `clippy::disallowed_*` in a file no row of its kind grants (outside a
-    test's code where the row grants that place), a grant
-    whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
+    test's code where the row grants that place), or, in a file its rows
+    grant by item alone, outside every item they grant (the file's top
+    among them), a grant
+    whose file or item lifts nothing -- a ledger's at the ledger's row --,
+    a grant of an item whose lifts name none of the functions it grants, a
+    grant of an item that is no function, constant or static of its file,
+    and a path inside an item that lifts
     `disallowed_methods` or `disallowed_types` that names a row's function
-    or type the row does not grant the file (Clippy lifts a lint for all an
+    or type the row does not grant the file, or the item it stands in, and
+    a call, on whatever value, of a type's method by the name of a timed
+    wait's row whatever it grants, or in a file another row grants by an
+    item, by that row's name, where none of its rows of that name grants
+    the item (Clippy lifts a lint for all an
     attribute stands on, not for one path: the path is read through the
     file's imports and the names `[workspace.dependencies]` gives a crate,
     `gtk` for `gtk4`, a type also by a path that goes on to its items and
     at its crate's root, and the tester's machine is held to the three
-    programs §15.9 names), and the ways around
+    programs §15.9 names; each such finding names the grant,
+    `<path>#<item>`, that would admit it), and the ways around
     the refusals: a lift or
     lowering of the group that holds them (`clippy::style`, `clippy::all`,
     `warnings`), a lint named by a macro's variable, a Clippy configuration
@@ -9625,6 +9653,21 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     every other such row is the table's review's. The `clippy` stage holds
     the fuzz targets, which are no member of the workspace, to the table's
     three lints alone, and cargo-deny their graph to its crates.
+    A timed wait's row grants items alone, never a file whole (roadmap
+    M0.386): Clippy lifts a lint for all an attribute stands on, and a
+    grant of a file let a second timed wait in it pass under an `expect`
+    of its own beside the one granted; granted by item, it is found where
+    it stands. `std::thread::sleep`, `sleep_until`, `park_timeout`,
+    `sleep_ms` and `park_timeout_ms`, the standard library's and
+    `parking_lot`'s condition variables' and channel's timed waits and
+    `TcpStream::connect_timeout` are such rows (`owners::TIMED_WAITS`), the
+    rule failing one that grants a file whole beside an item, and the
+    table's own granting none whole
+    (`owners::tests::each_timed_wait_s_row_grants_items_alone`). Any other
+    row may grant files whole beside items of other files, never a file
+    both whole and by an item. GLib's timed waits have no rows: GLib is
+    held by its dated leaving (decision 0393), no crate depending on it but
+    the dated debts of `ci/technology-dependents.tsv`.
     A path one crate's product may not call, though the rest of the
     workspace calls it -- the standard library's files, sockets and
     variables, which the modules resolve nothing by (§14b) -- is a row

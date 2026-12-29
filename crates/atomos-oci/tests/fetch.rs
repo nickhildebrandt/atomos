@@ -9,7 +9,7 @@
 
 use std::os::unix::fs::MetadataExt as _;
 use std::path::Path;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_oci::fetch::controller::MOST;
 use atomos_oci::fetch::{Error, Fetcher, STILL, Scheduler, Settings, Totals, Wanted};
@@ -127,7 +127,7 @@ impl Tries {
     ///
     /// Where they have not within `within`: saying how many had.
     fn awaited(&self, times: usize, within: Timeout) {
-        let deadline = Instant::now() + within.duration();
+        let deadline = atomos_testkit::timeout::Deadline::after(within);
         let mut ended = 0;
         let mut events = [0_u8; 4096];
         while ended < times {

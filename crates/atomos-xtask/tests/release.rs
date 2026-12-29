@@ -953,7 +953,7 @@ fn process_ended(process: &OwnedFd, deadline: std::time::Instant) -> bool {
 /// made on its way (`atomos_testkit::watched::made_with_parents`).
 fn awaited(path: &Path) {
     assert!(
-        atomos_testkit::watched::made_with_parents(path, Timeout::Answer.duration()),
+        atomos_testkit::watched::made_with_parents(path, Timeout::Answer),
         "{} was not made within Timeout::Answer",
         path.display()
     );

@@ -2158,7 +2158,7 @@ fn opens_of(file: &std::path::Path) -> OwnedFd {
 /// within [`Timeout::Start`]: `what` said where it was not, with how many
 /// opens came.
 fn opened(what: &str, watch: &OwnedFd, times: usize) {
-    let deadline = Instant::now() + Timeout::Start.duration();
+    let deadline = atomos_testkit::timeout::Deadline::after(Timeout::Start);
     let mut opens = 0;
     let mut buffer = [0_u8; 4096];
     while opens < times {

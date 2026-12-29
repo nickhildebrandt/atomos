@@ -405,7 +405,7 @@ impl Machine {
             } else {
                 deadline.min(console_from)
             };
-            crate::polled::within(until, |left| poll(&mut watched, Some(left)))
+            crate::polled::within_by(until, |left| poll(&mut watched, Some(left)))
                 .expect("the logs' changes and QEMU's end waited for");
             drained_of_events(&answers);
             if let (true, Some(console), Some(woken)) = (console_due, &console, watched.last())

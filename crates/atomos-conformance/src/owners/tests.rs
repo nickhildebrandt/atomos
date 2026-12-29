@@ -19,8 +19,8 @@ use super::{
     PASSING_CLIPPY, PASSING_DENY, PASSING_TABLE, PAUSES, REDIRECTING_BUILD, ROOT_MANIFEST, RULE,
     STARTING_CLIPPY, STARTING_TABLE, SUPERVISOR, SUPERVISOR_SHELL, SUPERVISOR_STARTS, TABLE,
     TEST_CODE, TYPES_ALPHA, TYPES_ALPHA_FILE, TYPES_BETA, TYPES_BETA_FILE, TYPES_CLIPPY,
-    TYPES_DENY, TYPES_ROOT, TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITING,
-    beyond_place, clippy_entries, deny_entries, expanded, fixed, products, read, written,
+    TYPES_DENY, TYPES_ROOT, TYPES_TABLE, TYPES_WORKER, TYPES_WORKER_FILE, UNHARNESSED, WAITED,
+    WAITING, beyond_place, clippy_entries, deny_entries, expanded, fixed, products, read, written,
 };
 use crate::Tree;
 
@@ -467,7 +467,8 @@ fn a_lift_stands_where_its_kind_grants_it_and_is_found_elsewhere() {
         [
             "crates/atomos-beta/src/lib.rs:2: lifts clippy::disallowed_types, which no row of \
           ci/owners.tsv grants this file: call the owner the row names, or add the file to \
-          the row's owners with the reason"
+          the row's owners with the reason -- `crates/atomos-beta/src/lib.rs#f` where the row \
+          grants items"
         ]
     );
     let found = with(
@@ -1506,7 +1507,10 @@ fn refused_in_a_test(rows: &str, granted: &[(&str, &str)], breach: &str, at: usi
          file: call the owner the row names, or add the file to the row's owners with the \
          reason"
     );
-    assert!(found.contains(&lift), "{found:?}");
+    assert!(
+        found.iter().any(|said| said.starts_with(&lift)),
+        "{found:?}"
+    );
     assert!(
         found
             .iter()
@@ -1677,5 +1681,594 @@ fn a_timed_wait_of_a_test_s_own_is_refused_and_the_construction_passes() {
         )],
         "use std::net::{SocketAddr, TcpStream};\nuse std::sync::mpsc::Receiver;\nuse std::sync::{Condvar, Mutex};\nuse std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"a bound of its own\")]\nfn waits(receiver: &Receiver<()>, condvar: &Condvar, lock: &Mutex<bool>, address: &SocketAddr) {\n    let bound = Duration::from_secs(1);\n    let _ = receiver.recv_timeout(bound);\n    let _ = lock.lock().map(|guard| condvar.wait_timeout(guard, bound));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_while(guard, bound, |held| !*held));\n    let _ = lock.lock().map(|guard| condvar.wait_timeout_ms(guard, 1000));\n    let _ = TcpStream::connect_timeout(address, bound);\n}\n",
         6,
+    );
+}
+
+/// The file whose timed waits [`item_rows`] grant by item.
+const TIMED: &str = "crates/atomos-alpha/src/wait.rs";
+
+/// The rows of a pause granted to [`TIMED`]'s `settled` alone, a timed
+/// receive to its test `tests::bounded` alone, and the start of a program
+/// to `start`: the file whole, or an item.
+fn item_rows(start: &str) -> String {
+    format!(
+        "method\tstd::process::Command::new\t{start}\teverywhere\tone way to start a program\n\
+         method\tstd::thread::sleep\t{TIMED}#settled\teverywhere\ta pause waits for an event\n\
+         method\tstd::sync::mpsc::Receiver::recv_timeout\t{TIMED}#tests::bounded\teverywhere\ta \
+         wait takes a Timeout category\n"
+    )
+}
+
+/// [`TIMED`] lifting each grant in its item: the pause in `settled`, the
+/// start in `started`, the timed receive in its test.
+const TIMED_FILE: &str = "use std::sync::mpsc::Receiver;\nuse std::time::Duration;\n\nfn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"the case's subject\")]\n    std::thread::sleep(Duration::from_millis(1));\n}\n\n#[expect(clippy::disallowed_methods, reason = \"the one start\")]\nfn started(receiver: &Receiver<()>) {\n    let _ = std::process::Command::new(\"true\");\n}\n\n#[cfg(test)]\nmod tests {\n    #[expect(clippy::disallowed_methods, reason = \"a bound of the product's\")]\n    fn bounded(receiver: &super::Receiver<()>) {\n        let _ = receiver.recv_timeout(super::Duration::from_secs(1));\n    }\n}\n";
+
+/// What the rule says of [`TIMED`] holding `text` under [`item_rows`] of
+/// `start`, sorted.
+fn timed(start: &str, text: &str) -> Vec<String> {
+    let mut found = planted(&item_rows(start), &[(TIMED, text)]);
+    found.sort();
+    found
+}
+
+/// Verifies: REQ-CI-59. Technique: fault-injection (a second timed wait
+/// planted in a granted file: its own lift in another function, a pause
+/// and a timed receive inside the lift of a function granted another
+/// row, by a path, by a method's name and in a macro's tokens, and a lift
+/// of the whole file). Oracle: specification (§7a rule 17: a grant of an
+/// item covers the lifts inside that item and no other).
+///
+/// A row that grants an item grants it alone: each timed wait granted
+/// where it stands passes, and a second one in the same file is found --
+/// where no row grants the file whole, at its lift; where another row does,
+/// at the pause it names and at the receive it calls -- each finding
+/// giving the grant that would admit it.
+#[test]
+fn a_second_timed_wait_in_a_granted_file_is_found_outside_its_item() {
+    let started_alone = format!("{TIMED}#started");
+    assert_eq!(timed(&started_alone, TIMED_FILE), Vec::<String>::new());
+    assert_eq!(timed(TIMED, TIMED_FILE), Vec::<String>::new());
+    let again = format!(
+        "{TIMED_FILE}fn again() {{\n    #[expect(clippy::disallowed_methods, reason = \"a second pause\")]\n    std::thread::sleep(Duration::from_millis(1));\n}}\n"
+    );
+    let grant = |item: &str| {
+        format!("call it where it is granted, or grant `{TIMED}#{item}` on its row with the reason")
+    };
+    assert_eq!(
+        timed(&started_alone, &again),
+        [
+            format!(
+                "{TIMED}:22: lifts clippy::disallowed_methods in again, which no row of {TABLE} \
+                 grants: its rows grant this file settled, started, tests::bounded alone -- {}",
+                grant("again")
+            ),
+            format!(
+                "{TIMED}:23: names std::thread::sleep where it lifts clippy::disallowed_methods \
+                 in again, and {TABLE}'s row of it grants this file settled alone: a lift covers \
+                 the functions its item is granted, and no other -- {}",
+                grant("again")
+            ),
+        ]
+    );
+    // Inside the lift of the start, which another row grants the file
+    // whole: a pause by its path, a timed receive by its method's name,
+    // and one inside a macro's tokens.
+    let inside = TIMED_FILE.replace(
+        "    let _ = std::process::Command::new(\"true\");\n",
+        "    let _ = std::process::Command::new(\"true\");\n    std::thread::sleep(Duration::from_millis(1));\n    let _ = receiver.recv_timeout(Duration::from_secs(1));\n    assert!(receiver.recv_timeout(Duration::from_secs(1)).is_ok());\n",
+    );
+    let called = |line: usize| {
+        format!(
+            "{TIMED}:{line}: calls recv_timeout, the name of \
+             std::sync::mpsc::Receiver::recv_timeout, where it lifts \
+             clippy::disallowed_methods in started, and {TABLE} does not grant it there: a row \
+             that grants items, or a timed wait's, holds a method called on a value to them by \
+             its name -- {}",
+            grant("started")
+        )
+    };
+    assert_eq!(
+        timed(TIMED, &inside),
+        [
+            format!(
+                "{TIMED}:12: names std::thread::sleep where it lifts clippy::disallowed_methods \
+                 in started, and {TABLE}'s row of it grants this file settled alone: a lift \
+                 covers the functions its item is granted, and no other -- {}",
+                grant("started")
+            ),
+            called(13),
+            called(14),
+        ]
+    );
+    // A lift of the whole file, which no item's grant reaches.
+    let whole = format!(
+        "#![expect(clippy::disallowed_methods, reason = \"all of it\")]\n{}",
+        TIMED_FILE.replace(
+            "    #[expect(clippy::disallowed_methods, reason = \"the case's subject\")]\n",
+            ""
+        )
+    );
+    let found = timed(&started_alone, &whole);
+    assert!(
+        found.contains(&format!(
+            "{TIMED}:1: lifts clippy::disallowed_methods at the file's top, which no row of \
+             {TABLE} grants: its rows grant this file settled, started, tests::bounded alone -- \
+             the file's top is no item a row can grant: lift it on the item that calls it"
+        )),
+        "{found:?}"
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition (an item that lifts
+/// nothing, an item whose lifts name none of what its row grants, a
+/// ledger's row of an item whose lifts name nothing it grants). Oracle:
+/// specification.
+///
+/// A grant of an item is held to the code as a file's is: one whose item
+/// lifts nothing is said at the row, and one of a function its item's
+/// lifts name nowhere too, at the row or at the ledger's row that made
+/// it.
+#[test]
+fn a_grant_of_an_item_its_code_does_not_use_is_said_at_its_row() {
+    let rows = item_rows(TIMED)
+        .replace(
+            &format!("{TIMED}#settled"),
+            &format!("{TIMED}#settled,{TIMED}#gone"),
+        )
+        .replace(
+            &format!("{TIMED}#tests::bounded"),
+            &format!("{TIMED}#tests::bounded,{TIMED}#settled"),
+        );
+    let mut found = planted(&rows, &[(TIMED, TIMED_FILE)]);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            format!(
+                "{TABLE}:4: grants {TIMED}#gone clippy::disallowed_methods, and the item lifts it \
+                 nowhere: take it off the row"
+            ),
+            format!(
+                "{TABLE}:4: grants {TIMED}#gone std::thread::sleep, and its lifts of \
+                 clippy::disallowed_methods name it nowhere: take the grant off"
+            ),
+            format!(
+                "{TABLE}:5: grants {TIMED}#settled std::sync::mpsc::Receiver::recv_timeout, and \
+                 its lifts of clippy::disallowed_methods name it nowhere: take the grant off"
+            ),
+        ]
+    );
+    let ledgered = "method\tstd::thread::sleep\tci/pauses.tsv:path#function\teverywhere\ta pause waits for an event\nmethod\tstd::sync::mpsc::Receiver::recv_timeout\tci/pauses.tsv:path#function\teverywhere\ta wait takes a Timeout category\n";
+    assert_eq!(
+        planted(
+            ledgered,
+            &[
+                (LEDGER, PAUSES),
+                (
+                    WAITING,
+                    "fn settled() {\n    #[expect(clippy::disallowed_methods, reason = \"debt (ci/pauses.tsv): the kernel says nothing\")]\n    drop(1);\n}\n",
+                ),
+            ]
+        ),
+        [format!(
+            "{LEDGER}:3: grants {WAITING}#settled std::thread::sleep or \
+             std::sync::mpsc::Receiver::recv_timeout, and its lifts of \
+             clippy::disallowed_methods name each nowhere: take the grant off"
+        )]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: fault-injection (a second pause, its
+/// own lift in another function of a file a ledger's row grants). Oracle:
+/// specification (§7a rule 17: a ledger's `<column>#<column>` grants each
+/// row's file in the item its row names).
+///
+/// A ledger grants by item where the owner names its column of functions
+/// too: the pause its row lists passes, a second pause of the same file in
+/// another function is found, and a column the list does not declare is
+/// said at the row.
+#[test]
+fn a_ledger_grants_the_function_its_row_names_and_no_other() {
+    let ledgered = "method\tstd::thread::sleep\tci/pauses.tsv:path#function\teverywhere\ta pause waits for an event\n";
+    assert_eq!(
+        planted(ledgered, &[(LEDGER, PAUSES), (WAITING, WAITED)]),
+        Vec::<String>::new()
+    );
+    let second = format!("{WAITED}{}", WAITED.replace("settled", "again"));
+    let mut found = planted(ledgered, &[(LEDGER, PAUSES), (WAITING, &second)]);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            format!(
+                "{WAITING}:6: lifts clippy::disallowed_methods in again, which no row of {TABLE} \
+                 grants: its rows grant this file settled alone -- call it where it is granted, \
+                 or grant `{WAITING}#again` on its row with the reason"
+            ),
+            format!(
+                "{WAITING}:7: names std::thread::sleep where it lifts clippy::disallowed_methods \
+                 in again, and {TABLE}'s row of it grants this file settled alone: a lift covers \
+                 the functions its item is granted, and no other -- call it where it is granted, \
+                 or grant `{WAITING}#again` on its row with the reason"
+            ),
+        ]
+    );
+    assert_eq!(
+        planted(
+            &ledgered.replace("path#function", "path#fn"),
+            &[(LEDGER, PAUSES), (WAITING, WAITED)]
+        )
+        .first()
+        .map(String::as_str),
+        Some(
+            "ci/owners.tsv:3: grants by ci/pauses.tsv's column fn, which the list does not \
+             declare: name one of the columns its head declares"
+        )
+    );
+}
+
+/// Verifies: REQ-CI-57. Technique: partition (an item of a file, a
+/// trait's implementation's, a ledger's two columns; an empty item, one
+/// with a space, a macro's row granting an item, a file granted whole and
+/// by an item, a timed wait's row granting an item beside a file or a
+/// ledger's files whole, another row granting one file whole and an item
+/// of another).
+/// Oracle: specification (§7a rule 17).
+///
+/// A row grants an item of a file as `<path>#<item>`, its name as the
+/// lists of debts name a function, and a ledger's items as
+/// `ci/<list>.tsv:<column>#<column>`; a grant that is none of these, an
+/// item a macro's row grants, a file granted both whole and by an item and
+/// a timed wait's row granting items beside a file whole are each said at
+/// their line. Any other row may grant files whole beside items of other
+/// files.
+#[test]
+fn an_item_is_granted_by_its_name_and_a_wrong_grant_is_said() {
+    let (table, unread) = read(
+        "method\ta::b\tcrates/a/src/l.rs#tests::S::f,crates/a/src/l.rs#<&S as Read>::read,ci/pauses.tsv:path#function\teverywhere\twhy\n\
+         method\ta::c\tcrates/a/src/l.rs#\teverywhere\twhy\n\
+         method\ta::d\tcrates/a/src/l.rs#a b\teverywhere\twhy\n\
+         macro\ta::e\tcrates/a/src/l.rs#f\teverywhere\twhy\n\
+         method\ta::f\tcrates/a/src/l.rs,crates/a/src/l.rs#f\teverywhere\twhy\n\
+         method\ta::g\tci/pauses.tsv:path#Function\teverywhere\twhy\n\
+         method\tstd::thread::sleep\tcrates/a/src/m.rs,crates/a/src/l.rs#f\teverywhere\twhy\n\
+         method\tparking_lot::Condvar::wait_for\tci/pauses.tsv:path,crates/a/src/l.rs#f\teverywhere\twhy\n\
+         method\ta::h\tcrates/a/src/m.rs,crates/a/src/l.rs#f\teverywhere\twhy\n",
+    );
+    assert_eq!(table.rows.len(), 2);
+    assert_eq!(
+        unread
+            .iter()
+            .map(|finding| (
+                finding.line,
+                finding.message.split(':').next().unwrap_or("")
+            ))
+            .collect::<Vec<_>>(),
+        [
+            (
+                2,
+                "grants \"crates/a/src/l.rs#\", which is no Rust file's path, nor an item of one, `<path>#<item>`, nor a ledger's column, `ci/<list>.tsv"
+            ),
+            (
+                3,
+                "grants \"crates/a/src/l.rs#a b\", which is no Rust file's path, nor an item of one, `<path>#<item>`, nor a ledger's column, `ci/<list>.tsv"
+            ),
+            (
+                4,
+                "grants the item crates/a/src/l.rs#f, which a macro's row may not"
+            ),
+            (
+                5,
+                "grants the item crates/a/src/l.rs#f and the whole of crates/a/src/l.rs"
+            ),
+            (6, "grants \"ci/pauses.tsv"),
+            (
+                7,
+                "grants the item crates/a/src/l.rs#f and the whole of crates/a/src/m.rs, and std"
+            ),
+            (
+                8,
+                "grants the item crates/a/src/l.rs#f and the whole of ci/pauses.tsv"
+            ),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-647. Technique: exhaustive (every timed wait of the
+/// standard library's and of `parking_lot`'s the table refuses). Oracle:
+/// specification (§7a rule 17: a timed wait is granted by the item that
+/// keeps it, never by its file).
+///
+/// Each row of a timed wait grants items alone -- an item of a file, or a
+/// ledger's row's function -- or nothing, so that a second timed wait in
+/// a file one is granted in is found where it stands.
+#[test]
+fn each_timed_wait_s_row_grants_items_alone() {
+    let text = std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/owners.tsv"))
+        .expect("the table read");
+    let (table, unread) = read(&text);
+    assert_eq!(unread, []);
+    for wait in super::TIMED_WAITS {
+        let row = table
+            .rows
+            .iter()
+            .find(|row| row.kind == Kind::Method && row.item == wait);
+        let files: Vec<&String> = row
+            .map(|row| &row.owners)
+            .into_iter()
+            .flatten()
+            .filter(|owner| super::granted_item(owner).1.is_none())
+            .collect();
+        assert!(row.is_some(), "no row refuses {wait}");
+        assert_eq!(
+            files,
+            Vec::<&String>::new(),
+            "{wait} is granted whole files"
+        );
+    }
+}
+
+/// Verifies: REQ-CI-647. Technique: fault-injection (`parking_lot`'s timed
+/// wait inside the lift of a pause granted by its item: by its path and
+/// called on a value; a method of a row that grants nothing and is no
+/// timed wait, by its name). Oracle: specification (§7a rule 17).
+///
+/// A timed wait whose row grants nothing is found under the lift of
+/// another row's grant both where its path names it and where it is
+/// called on a value by its method's name alone, which no syntax tree
+/// follows to its type; another row that grants nothing is not read by a
+/// name other types' methods share (`status`).
+#[test]
+fn a_timed_wait_granted_nowhere_is_found_by_its_path_and_its_name() {
+    let rows = format!(
+        "method\tstd::thread::sleep\t{TIMED}#settled\teverywhere\ta pause waits for an event\n\
+         method\tparking_lot::Condvar::wait_for\t-\teverywhere\ta wait takes a Timeout category\n\
+         method\tstd::process::Command::status\t-\teverywhere\tone way to start a program\n"
+    );
+    let file = "use std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"the case's subject\")]\nfn settled(condvar: &parking_lot::Condvar, lock: &parking_lot::Mutex<()>) {\n    std::thread::sleep(Duration::from_millis(1));\n    let mut held = lock.lock();\n    let _ = condvar.wait_for(&mut held, Duration::from_millis(5));\n    let _ = parking_lot::Condvar::wait_for(condvar, &mut held, Duration::from_millis(5));\n    let _ = held.status();\n}\n";
+    let mut found = planted(&rows, &[(TIMED, file)]);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            format!(
+                "{TIMED}:7: calls wait_for, the name of parking_lot::Condvar::wait_for, where it \
+                 lifts clippy::disallowed_methods in settled, and {TABLE} does not grant it \
+                 there: a row that grants items, or a timed wait's, holds a method called on a \
+                 value to them by its name -- call it where it is granted, or grant \
+                 `{TIMED}#settled` on its row with the reason"
+            ),
+            format!(
+                "{TIMED}:8: names parking_lot::Condvar::wait_for where it lifts \
+                 clippy::disallowed_methods, and {TABLE}'s row of it does not grant this file: a \
+                 lift covers the functions its file is granted, and no other"
+            ),
+        ]
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition (a method of a row that
+/// grants an item and another file whole and is no timed wait, called by
+/// its name in another lift of the file it grants the item in, and in the
+/// file it grants whole). Oracle: specification (§7a rule 17).
+///
+/// A row that is no timed wait's and grants an item is read by its
+/// method's name in the file it grants the item in, where a second call
+/// would stand under another row's lift, and in no other file, where the
+/// name is another type's as often as not (`Grant::within`); the file it
+/// grants whole is held to its grant by the lint alone, never said unused
+/// for want of a call read by name.
+#[test]
+fn another_row_s_method_is_read_by_its_name_where_it_grants_an_item() {
+    let other = "crates/atomos-beta/src/other.rs";
+    let rows = format!(
+        "method\tstd::process::Command::new\t{other},{TIMED}\teverywhere\tone way to start a program\n\
+         method\tatomos_http_agent::policy::Policy::within\t{other},{TIMED}#settled\teverywhere\ta request's bound\n"
+    );
+    let started = "#[expect(clippy::disallowed_methods, reason = \"the one start\")]\nfn started(request: Request) {\n    let _ = std::process::Command::new(\"true\");\n    let _ = request.within(1);\n}\n";
+    let granted = format!(
+        "#[expect(clippy::disallowed_methods, reason = \"a policy\")]\nfn settled(policy: Policy) {{\n    let _ = policy.within(1);\n}}\n\n{started}"
+    );
+    assert_eq!(
+        planted(&rows, &[(TIMED, &granted), (other, started)]),
+        [format!(
+            "{TIMED}:9: calls within, the name of atomos_http_agent::policy::Policy::within, \
+             where it lifts clippy::disallowed_methods in started, and {TABLE} does not grant it \
+             there: a row that grants items, or a timed wait's, holds a method called on a value \
+             to them by its name -- call it where it is granted, or grant `{TIMED}#started` on \
+             its row with the reason"
+        )]
+    );
+}
+
+/// A file whose one pause stands in the test `tests::first`.
+const IN_TESTS: &str = "#[cfg(test)]\nmod tests {\n    #[expect(clippy::disallowed_methods, reason = \"a pause\")]\n    fn first() {\n        std::thread::sleep(std::time::Duration::from_millis(1));\n    }\n}\n";
+
+/// Verifies: REQ-CI-59. Technique: fault-injection (a grant of a module
+/// by the table and by a ledger, a grant of a trait's implementation, a
+/// lift in a module no row may grant). Oracle: specification (§7a rule
+/// 17: a grant names a function, a constant or a static).
+///
+/// A grant of a module, a type or an implementation, which would admit
+/// every function in it, is said at the row that made it, and a lift that
+/// stands in one is told to stand on its function instead.
+#[test]
+fn a_grant_names_a_function_and_never_what_holds_functions() {
+    let found = planted(
+        &format!(
+            "method\tstd::thread::sleep\t{TIMED}#tests\teverywhere\ta pause waits for an event\n"
+        ),
+        &[(TIMED, IN_TESTS)],
+    );
+    let said = |owner: &str| {
+        format!(
+            "grants {owner}, which names no function, constant or static of the file: a grant \
+             of a module, a type or an implementation would admit every function in it -- grant \
+             the functions that lift the lint"
+        )
+    };
+    assert_eq!(
+        found,
+        [format!("{TABLE}:3: {}", said(&format!("{TIMED}#tests")))]
+    );
+    assert_eq!(
+        planted(
+            &format!(
+                "method\tstd::thread::sleep\t{TIMED}#tests::first\teverywhere\ta pause waits for an event\n"
+            ),
+            &[(TIMED, IN_TESTS)],
+        ),
+        Vec::<String>::new()
+    );
+    let ledgered = "method\tstd::thread::sleep\tci/pauses.tsv:path#function\teverywhere\ta pause waits for an event\n";
+    assert_eq!(
+        planted(
+            ledgered,
+            &[
+                (LEDGER, &PAUSES.replace("settled", "tests")),
+                (WAITING, IN_TESTS)
+            ]
+        ),
+        [format!("{LEDGER}:3: {}", said(&format!("{WAITING}#tests")))]
+    );
+    let implemented = "struct S;\n\nimpl std::io::Read for [S] {\n    #[expect(clippy::disallowed_methods, reason = \"a pause\")]\n    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {\n        std::thread::sleep(std::time::Duration::from_millis(1));\n        Ok(0)\n    }\n}\n";
+    assert_eq!(
+        planted(
+            &format!(
+                "method\tstd::thread::sleep\t{TIMED}#<[S] as Read>\teverywhere\ta pause waits for an event\n"
+            ),
+            &[(TIMED, implemented)],
+        ),
+        [format!(
+            "{TABLE}:3: {}",
+            said(&format!("{TIMED}#<[S] as Read>"))
+        )]
+    );
+    assert_eq!(
+        planted(
+            &format!(
+                "method\tstd::thread::sleep\t{TIMED}#<[S] as Read>::read\teverywhere\ta pause waits for an event\n"
+            ),
+            &[(TIMED, implemented)],
+        ),
+        Vec::<String>::new()
+    );
+    let in_module = "#[cfg(test)]\n#[expect(clippy::disallowed_methods, reason = \"a pause\")]\nmod tests {\n    fn first() {\n        std::thread::sleep(std::time::Duration::from_millis(1));\n    }\n}\n";
+    let found = planted(
+        "method\tstd::thread::sleep\t-\teverywhere\ta pause waits for an event\n",
+        &[(TIMED, in_module)],
+    );
+    assert!(
+        found.contains(&format!(
+            "{TIMED}:2: lifts clippy::disallowed_methods, which no row of {TABLE} grants this \
+             file: call the owner the row names, or add the file to the row's owners with the \
+             reason"
+        )),
+        "{found:?}"
+    );
+}
+
+/// Verifies: REQ-CI-59. Technique: partition (a constant and a static
+/// that keep a pause's pointer, one granted by its name and one not).
+/// Oracle: specification.
+///
+/// A constant or a static that lifts the lint is an item a row grants by
+/// its name, as a function is: the one granted passes, the other is found
+/// at its lift and at the pause it names.
+#[test]
+fn a_constant_or_a_static_is_granted_by_its_name() {
+    let rows = format!(
+        "method\tstd::thread::sleep\t{TIMED}#SYSTEM\teverywhere\ta pause waits for an event\n"
+    );
+    let kept = "use std::time::Duration;\n\n#[expect(clippy::disallowed_methods, reason = \"the system's pause\")]\nconst SYSTEM: fn(Duration) = std::thread::sleep;\n";
+    assert_eq!(planted(&rows, &[(TIMED, kept)]), Vec::<String>::new());
+    let beside = format!(
+        "{kept}\n#[expect(clippy::disallowed_methods, reason = \"another\")]\nstatic OTHER: fn(Duration) = std::thread::sleep;\n"
+    );
+    let mut found = planted(&rows, &[(TIMED, &beside)]);
+    found.sort();
+    assert_eq!(
+        found,
+        [
+            format!(
+                "{TIMED}:6: lifts clippy::disallowed_methods in OTHER, which no row of {TABLE} \
+                 grants: its rows grant this file SYSTEM alone -- call it where it is granted, \
+                 or grant `{TIMED}#OTHER` on its row with the reason"
+            ),
+            format!(
+                "{TIMED}:7: names std::thread::sleep where it lifts clippy::disallowed_methods \
+                 in OTHER, and {TABLE}'s row of it grants this file SYSTEM alone: a lift covers \
+                 the functions its item is granted, and no other -- call it where it is granted, \
+                 or grant `{TIMED}#OTHER` on its row with the reason"
+            ),
+        ]
+    );
+}
+
+/// A file whose pauses stand in a method, a trait's implementation's
+/// method beside a `warn` of the lint, and a function inside a trait's
+/// default method.
+const METHODS: &str = "use std::io::Read;\nuse std::time::Duration;\n\nstruct S;\n\nimpl S {\n    fn m(&self) {\n        #[expect(clippy::disallowed_methods, reason = \"granted\")]\n        std::thread::sleep(Duration::from_millis(1));\n    }\n}\n\nimpl Read for &S {\n    #[expect(clippy::disallowed_methods, reason = \"granted\")]\n    fn read(&mut self, _: &mut [u8]) -> std::io::Result<usize> {\n        #[warn(clippy::disallowed_methods)]\n        std::thread::sleep(Duration::from_millis(1));\n        Ok(0)\n    }\n}\n\ntrait Waits {\n    fn waits(&self) {\n        fn inner() {\n            #[expect(clippy::disallowed_methods, reason = \"granted\")]\n            std::thread::sleep(Duration::from_millis(1));\n        }\n    }\n}\n";
+
+/// Verifies: REQ-CI-59. Technique: partition (a method, a trait's
+/// implementation's method, a function inside a trait's default method, a
+/// lift over a whole implementation, two implementations of one trait
+/// whose functions share a name). Oracle: specification (the names the
+/// lists of debts write, `crate::items`).
+///
+/// An item is granted by the name the lists of debts give it, through the
+/// rule's own reading of the file: each granted method passes, a `warn` of
+/// the lint standing where it is written; a lift over a whole
+/// implementation the grant of one method does not reach is found, and a
+/// function whose name another of the file shares is found where a grant
+/// of the name would admit both.
+#[test]
+fn a_method_is_granted_by_its_type_s_name_and_no_other_method() {
+    let rows = format!(
+        "method\tstd::thread::sleep\t{TIMED}#S::m,{TIMED}#<&S as Read>::read,{TIMED}#Waits::waits::inner\teverywhere\ta pause waits for an event\n"
+    );
+    assert_eq!(planted(&rows, &[(TIMED, METHODS)]), Vec::<String>::new());
+    let whole = format!(
+        "{METHODS}\n#[expect(clippy::disallowed_methods, reason = \"the whole type\")]\nimpl S {{\n    fn other(&self) {{\n        std::thread::sleep(Duration::from_millis(1));\n    }}\n}}\n"
+    );
+    let mut found = planted(&rows, &[(TIMED, &whole)]);
+    found.sort();
+    let grant = |item: &str| {
+        format!("call it where it is granted, or grant `{TIMED}#{item}` on its row with the reason")
+    };
+    assert_eq!(
+        found,
+        [
+            format!(
+                "{TIMED}:31: lifts clippy::disallowed_methods in S, which no row of {TABLE} \
+                 grants: its rows grant this file <&S as Read>::read, S::m, Waits::waits::inner \
+                 alone -- S is no function, constant or static, which alone a row can grant: \
+                 lift it on the function that calls it"
+            ),
+            format!(
+                "{TIMED}:34: names std::thread::sleep where it lifts clippy::disallowed_methods \
+                 in S::other, and {TABLE}'s row of it grants this file S::m, <&S as Read>::read, \
+                 Waits::waits::inner alone: a lift covers the functions its item is granted, and \
+                 no other -- {}",
+                grant("S::other")
+            ),
+        ]
+    );
+    let twice = "use std::time::Duration;\n\nstruct S;\n\nimpl From<u8> for S {\n    #[expect(clippy::disallowed_methods, reason = \"one\")]\n    fn from(_: u8) -> Self {\n        std::thread::sleep(Duration::from_millis(1));\n        Self\n    }\n}\n\nimpl From<u16> for S {\n    #[expect(clippy::disallowed_methods, reason = \"two\")]\n    fn from(_: u16) -> Self {\n        std::thread::sleep(Duration::from_millis(1));\n        Self\n    }\n}\n";
+    let shared = |line: usize| {
+        format!(
+            "{TIMED}:{line}: lifts clippy::disallowed_methods in <S as From>::from, and <S as \
+             From>::from names two functions of this file: a grant of the name would admit both \
+             -- name them apart"
+        )
+    };
+    assert_eq!(
+        planted(
+            &format!(
+                "method\tstd::thread::sleep\t{TIMED}#<S as From>::from\teverywhere\ta pause waits for an event\n"
+            ),
+            &[(TIMED, twice)]
+        ),
+        [shared(6), shared(14)]
     );
 }

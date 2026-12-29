@@ -396,7 +396,7 @@ fn a_vault_s_lock_asked_for_while_another_holds_it_is_taken_once_it_is_let_go() 
     let held = locked(&project, std::time::Duration::ZERO).expect("taken");
     let mut asked = Openings::of(&at.path().join("atomos.project.keys/vault.lock"));
     let other = std::thread::spawn(move || {
-        let reached = asked.reached(1, Timeout::Answer.duration());
+        let reached = asked.reached(1, Timeout::Answer);
         drop(held);
         reached
     });

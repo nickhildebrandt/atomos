@@ -372,7 +372,7 @@ mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
-    use std::time::{Duration, Instant};
+    use std::time::Duration;
 
     use atomos_ingress_definition::attachment::read;
     use atomos_syscall::fs::inotify::WatchFlags;
@@ -807,9 +807,9 @@ mod tests {
         let looked = atomos_testkit::watched::Watch::on(&packets, WatchFlags::CLOSE_NOWRITE)
             .expect("the list of packet sockets is there");
         let late = std::thread::spawn(move || {
-            let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+            let patience = atomos_testkit::timeout::Timeout::Answer;
             assert!(
-                looked.awaited(Instant::now() + patience),
+                looked.awaited(atomos_testkit::timeout::Deadline::after(patience)),
                 "the assessment did not read the list of packet sockets within {patience:?}"
             );
             std::fs::write(

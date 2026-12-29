@@ -33,7 +33,7 @@
 //! keeps.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant, SystemTime};
+use std::time::{Duration, SystemTime};
 
 use atomos_config::schema::backup::{RECEIVED, RECEIVED_AT, SETTINGS, THIN_UNIT, mark_unit};
 use atomos_qemu::machine::{self, Moment};
@@ -41,7 +41,7 @@ use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{
     Answered, Machine, asked, bench, booted_from, card, credential, described, enclosing, workspace,
 };
-use atomos_testkit::timeout::Timeout;
+use atomos_testkit::timeout::{Deadline, Timeout};
 
 use crate::acceptance::booted::reported_at;
 use crate::acceptance::building::{
@@ -251,10 +251,7 @@ fn trusted_now(port: u16, root: &Path) -> u64 {
     line_followed_as(
         ("root", port, root),
         WATCHED,
-        (
-            "a synchronised clock with a trusted moment",
-            Timeout::Boot.duration(),
-        ),
+        ("a synchronised clock with a trusted moment", Timeout::Boot),
         |said| said.contains(r#""standing":"synchronised""#) && said.contains(r#""trusted":"#),
     );
     let asked = as_root(
@@ -338,7 +335,7 @@ fn said_once_it_holds(
     if awaited.is_empty() {
         return as_root(port, root, &read);
     }
-    let within = Timeout::Answer.duration();
+    let within = Timeout::Answer;
     let mut seen = 0;
     let came = followed_as_root(
         port,
@@ -346,7 +343,7 @@ fn said_once_it_holds(
         &format!("{} --lines=all --follow", of_the_unit(unit)),
         within,
     )
-    .until(Instant::now() + within, |line| {
+    .until(Deadline::after(within), |line| {
         seen += 1;
         seen > before && awaited.iter().any(|one| line.contains(one))
     })
@@ -374,7 +371,7 @@ fn said_once_it_holds(
 /// machine at `within` by coreutils' `timeout`, as sshd signals no command
 /// of a session without a terminal as the session goes. SSH's options are
 /// [`line_followed_as`]'s; a follower to whom no line is an answer too.
-fn followed_as_root(port: u16, root: &Path, command: &str, within: Duration) -> Followed {
+fn followed_as_root(port: u16, root: &Path, command: &str, within: Timeout) -> Followed {
     let mut ssh = atomos_testkit::run::command("ssh");
     ssh.args(["-q", "-i"]).arg(root).args([
         "-o",
@@ -388,7 +385,10 @@ fn followed_as_root(port: u16, root: &Path, command: &str, within: Duration) -> 
         "-p",
         &port.to_string(),
         "root@127.0.0.1",
-        &format!("exec timeout {} {command}", within.as_secs().max(1)),
+        &format!(
+            "exec timeout {} {command}",
+            within.duration().as_secs().max(1)
+        ),
     ]);
     Followed::started(&format!("root's `{command}` over SSH"), ssh)
 }
@@ -450,7 +450,7 @@ fn jumped_in_this_boot(port: u16, root: &Path) {
     line_followed_as(
         ("root", port, root),
         WATCHED,
-        ("the clock jumped in this boot", Timeout::Answer.duration()),
+        ("the clock jumped in this boot", Timeout::Answer),
         |said| said.contains(r#""jumped":true"#),
     );
     let status = as_root(port, root, "/usr/lib/atomos/atomos-time status");

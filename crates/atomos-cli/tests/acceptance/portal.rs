@@ -136,10 +136,7 @@ fn compositor_line(port: u16, root: &Path, what: &str) -> String {
     line_followed_as(
         ("root", port, root),
         &format!("{COMPOSITOR_S} --lines=all --follow"),
-        (
-            &format!("the compositor's {what:?}"),
-            Timeout::Answer.duration(),
-        ),
+        (&format!("the compositor's {what:?}"), Timeout::Answer),
         |line| line.contains(what),
     )
 }

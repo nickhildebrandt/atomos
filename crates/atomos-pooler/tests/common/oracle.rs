@@ -24,7 +24,6 @@ use std::process::{Child, Stdio};
 use std::sync::Mutex;
 use std::sync::mpsc::{self, Receiver};
 use std::thread::JoinHandle;
-use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_error::said;
@@ -212,7 +211,7 @@ impl Postgres {
         let ready = atomos_testkit::said_lines::first_matching(
             &said,
             |line| line.contains("database system is ready to accept connections"),
-            Instant::now() + Timeout::Start.duration(),
+            atomos_testkit::timeout::Deadline::after(Timeout::Start),
         );
         assert!(
             ready.is_some(),
@@ -239,7 +238,7 @@ impl Postgres {
                 heard.set(heard.get() || next.contains(&wanted));
                 next.contains(&ended)
             },
-            Instant::now() + Timeout::Answer.duration(),
+            atomos_testkit::timeout::Deadline::after(Timeout::Answer),
         );
         assert!(
             end.is_some(),

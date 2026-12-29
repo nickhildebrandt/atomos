@@ -628,7 +628,7 @@ impl Launched {
         }
         // One deadline for the whole search; each line is kept, so that a
         // later wait finds what was said before it.
-        let until = Instant::now() + PATIENCE;
+        let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
         loop {
             let Some(line) =
                 atomos_testkit::said_lines::first_matching(&self.said, |_| true, until)

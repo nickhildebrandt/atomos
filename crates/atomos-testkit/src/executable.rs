@@ -1059,7 +1059,7 @@ mod tests {
             .expect("which process")
             .parse()
             .expect("a number");
-        let until = Instant::now() + Timeout::Start.duration();
+        let until = crate::timeout::Deadline::after(Timeout::Start);
         // Told to go by the pipe's end (`pipe(7)`: readable at its end, as
         // the last writer closes it), waited for in `poll(2)` -- no inotify
         // instance for each of the processes, which share a small limit.
@@ -1110,7 +1110,7 @@ mod tests {
             if asked == PROCESSES && starts >= 4 {
                 break;
             }
-            assert!(Instant::now() < until, "{asked} of {PROCESSES} asked");
+            assert!(!until.passed(), "{asked} of {PROCESSES} asked");
         }
         let there = std::fs::metadata(copy.program()).expect("there");
         std::fs::write(

@@ -151,7 +151,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     let (before, taken_after) = taken_until(
         &received,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         ("the receiver takes the journal again", |records: &[_]| {
             !shipper_said(records, RESUMED).is_empty()
         }),
@@ -257,7 +257,7 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     let (_, journal_after) = taken_until(
         &received,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the journal's receiver takes the journal",
             |records: &[_]| !records.is_empty(),
@@ -275,7 +275,7 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     let (events, siem_after) = taken_until(
         &siem,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         ("the SIEM takes root's logon", |records: &[_]| {
             records.iter().any(logon)
         }),
@@ -287,7 +287,7 @@ fn a_machine_sends_its_security_receiver_a_logon_classed_by_ocsf_and_nothing_els
     let (_, both_after) = taken_until(
         &received,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the journal's receiver takes the SIEM's events",
             |records: &[_]| {
@@ -350,7 +350,7 @@ fn metered_and_broken(received: &Received, machine: &Machine, port: u16, key: &P
     let (_, found_after) = taken_until(
         received,
         machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the shipper's finding of the brake's replies",
             |records: &[_]| {
@@ -476,7 +476,7 @@ fn metered_until(
     enough: impl Fn(&Request) -> bool,
 ) -> Duration {
     let started = Instant::now();
-    let patience = Timeout::Boot.duration();
+    let patience = Timeout::Boot;
     let bodies = received.bodies_within(atomos_node::settings::METRICS, patience, |bodies| {
         metered(bodies).iter().any(&enough)
     });

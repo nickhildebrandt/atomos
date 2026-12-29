@@ -457,7 +457,7 @@ fn read_twice(log: &Path) {
     // (`inotify(7)` joins an event to the same one unread before it).
     inotify::add_watch(&watch, log, WatchFlags::OPEN | WatchFlags::CLOSE_NOWRITE)
         .expect("the log watched");
-    let deadline = Instant::now() + Timeout::Start.duration();
+    let deadline = atomos_testkit::timeout::Deadline::after(Timeout::Start);
     let mut closes = 0;
     let mut buffer = [0_u8; 4096];
     while closes < 2 {

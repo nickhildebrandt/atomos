@@ -1504,7 +1504,7 @@ fn a_release_build_whose_job_is_asked_to_end_ends_its_script_and_says_so() {
     let stop = AtomicBool::new(false);
     let (error, script) = std::thread::scope(|scope| {
         let asker = scope.spawn(|| {
-            let made = atomos_testkit::watched::made_with_parents(&pid, Timeout::Answer.duration());
+            let made = atomos_testkit::watched::made_with_parents(&pid, Timeout::Answer);
             let script = fs::read_to_string(&pid);
             stop.store(true, Ordering::SeqCst);
             assert!(

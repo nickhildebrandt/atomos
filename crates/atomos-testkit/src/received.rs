@@ -175,9 +175,7 @@ impl Received {
     #[must_use]
     pub fn bodies(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
         self.server
-            .record_when(settled, Timeout::Answer.duration(), |record| {
-                bodies(record, path)
-            })
+            .record_when(settled, Timeout::Answer, |record| bodies(record, path))
     }
 
     /// The bodies of the requests posted to `path` that it answered, as
@@ -185,14 +183,44 @@ impl Received {
     /// every answer's writing is over -- each waited for as the receiver's
     /// thread keeps it -- or once `patience` is over without: what it kept
     /// then, of which `enough` does not hold.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.bodies_within("/v1/logs", Timeout::Answer, |_| true);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.bodies_within("/v1/logs", Duration::ZERO, |_| true);
+    /// ```
     #[must_use]
     pub fn bodies_within(
+        &self,
+        path: &str,
+        patience: Timeout,
+        enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
+    ) -> Vec<(u16, Vec<u8>)> {
+        self.bodies_by(path, patience.duration(), enough)
+    }
+
+    /// [`Received::bodies_within`] with a patience of any length: its
+    /// tests show a patience of none, which no category is.
+    pub(crate) fn bodies_by(
         &self,
         path: &str,
         patience: Duration,
         enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
     ) -> Vec<(u16, Vec<u8>)> {
-        self.server.record_when(
+        self.server.record_when_by(
             |record| settled(record) && enough(&bodies(record, path)),
             patience,
             |record| bodies(record, path),
@@ -221,7 +249,7 @@ impl Received {
     /// [`Received::refused_within`] with a patience of any length: its
     /// tests show a patience of none, which no category is.
     fn refused_by(&self, least: usize, patience: Duration) -> usize {
-        self.server.record_when(
+        self.server.record_when_by(
             |record| record.refused >= least,
             patience,
             |record| record.refused,
@@ -233,9 +261,34 @@ impl Received {
     /// writing is over -- each waited for as the receiver's thread keeps it
     /// -- or once `patience` is over without: the count then, fewer than
     /// `least`.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.taken_within("/v1/logs", 1, Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::received::Received;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |received: &Received| received.taken_within("/v1/logs", 1, Duration::ZERO);
+    /// ```
     #[must_use]
-    pub fn taken_within(&self, path: &str, least: usize, patience: Duration) -> usize {
-        self.server.record_when(
+    pub fn taken_within(&self, path: &str, least: usize, patience: Timeout) -> usize {
+        self.taken_by(path, least, patience.duration())
+    }
+
+    /// [`Received::taken_within`] with a patience of any length: its tests
+    /// show a patience of none, which no category is.
+    pub(crate) fn taken_by(&self, path: &str, least: usize, patience: Duration) -> usize {
+        self.server.record_when_by(
             |record| settled(record) && taken(record, path) >= least,
             patience,
             |record| taken(record, path),
@@ -519,8 +572,8 @@ mod tests {
     fn a_wait_for_more_requests_than_came_ends_with_its_patience_at_the_count() {
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
-        assert_eq!(received.taken_within(LOGS, 0, Duration::ZERO), 0);
-        assert_eq!(received.taken_within(LOGS, 1, Duration::ZERO), 0);
+        assert_eq!(received.taken_within(LOGS, 0, Timeout::Answer), 0);
+        assert_eq!(received.taken_by(LOGS, 1, Duration::ZERO), 0);
         assert_eq!(received.refused(), 0, "no wait is a refusal");
         // The wait [`Received::taken_within`] makes, of a server answered
         // here, where a body is kept.
@@ -599,11 +652,16 @@ mod tests {
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
         let any = |bodies: &[(u16, Vec<u8>)]| !bodies.is_empty();
         assert_eq!(
-            received.bodies_within(METRICS, Duration::ZERO, any),
+            received.bodies_by(METRICS, Duration::ZERO, any),
             Vec::<(u16, Vec<u8>)>::new()
         );
         assert_eq!(
-            received.bodies_within(LOGS, Duration::ZERO, |bodies| bodies.len() == 2),
+            received.bodies_by(LOGS, Duration::ZERO, |bodies| bodies.len() == 2),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        // What holds already is not waited for: none kept, none wanted.
+        assert_eq!(
+            received.bodies_within(LOGS, Timeout::Answer, <[_]>::is_empty),
             Vec::<(u16, Vec<u8>)>::new()
         );
     }

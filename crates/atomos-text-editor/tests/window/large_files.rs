@@ -1057,7 +1057,7 @@ fn within_step(what: &str, done: impl Fn() -> bool) {
 /// longest a frame or a key pressed waited meanwhile.
 fn idle_after(what: &str) -> (Duration, Duration) {
     let began = Instant::now();
-    let within = atomos_testkit::own_time::Within::new(STEP.duration());
+    let within = atomos_testkit::own_time::Within::new(STEP);
     let context = glib::MainContext::default();
     let mut longest = Duration::ZERO;
     loop {

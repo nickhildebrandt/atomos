@@ -13,7 +13,9 @@
 //! is over (CONTRIBUTING.md §5d rule 44): nothing else announces it.
 
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
+
+use crate::timeout::{Deadline, Timeout};
 
 /// A system call a thread can be blocked in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -53,15 +55,43 @@ pub fn this_thread() -> PathBuf {
 
 /// Until `thread`, as [`this_thread`] named it, is blocked in `call`, or
 /// `within` is over: whether it was.
+///
+/// Its bound is a category, never a bare duration (CONTRIBUTING.md
+/// §5d rule 35): this compiles,
+///
+/// ```
+/// # use std::time::{Duration, Instant};
+/// # use std::path::Path;
+/// # use atomos_testkit::blocked::{Call, blocked_in};
+/// # use atomos_testkit::timeout::{Deadline, Timeout};
+/// let _waited = |thread: &Path| blocked_in(thread, Call::Flock, Timeout::Answer);
+/// ```
+///
+/// and the same with a bare duration in its place does not:
+///
+/// ```compile_fail
+/// # use std::time::{Duration, Instant};
+/// # use std::path::Path;
+/// # use atomos_testkit::blocked::{Call, blocked_in};
+/// # use atomos_testkit::timeout::{Deadline, Timeout};
+/// let _waited = |thread: &Path| blocked_in(thread, Call::Flock, Duration::ZERO);
+/// ```
 #[must_use]
-pub fn blocked_in(thread: &Path, call: Call, within: Duration) -> bool {
-    let deadline = Instant::now() + within;
+pub fn blocked_in(thread: &Path, call: Call, within: Timeout) -> bool {
+    blocked_in_by(thread, call, within.duration())
+}
+
+/// [`blocked_in`] with a bound of any length: its tests show the answer at
+/// a short bound, which no category is.
+#[must_use]
+pub(crate) fn blocked_in_by(thread: &Path, call: Call, within: Duration) -> bool {
+    let deadline = Deadline::after_by(within);
     let file = thread.join("syscall");
     loop {
         if in_call(&std::fs::read_to_string(&file).unwrap_or_default()) == Some(call.number()) {
             return true;
         }
-        if Instant::now() >= deadline {
+        if deadline.passed() {
             return false;
         }
         std::hint::spin_loop();
@@ -79,7 +109,7 @@ fn in_call(said: &str) -> Option<u64> {
 mod tests {
     use std::time::{Duration, Instant};
 
-    use super::{Call, blocked_in, in_call, this_thread};
+    use super::{Call, blocked_in, blocked_in_by, in_call, this_thread};
     use crate::timeout::Timeout;
 
     /// Equivalence partitioning of `proc_pid_syscall(5)`'s first field:
@@ -108,10 +138,10 @@ mod tests {
             gone.recv().expect("let go");
         });
         let thread = name.recv().expect("named");
-        assert!(blocked_in(&thread, Call::Futex, Timeout::Answer.duration()));
+        assert!(blocked_in(&thread, Call::Futex, Timeout::Answer));
         let short = Duration::from_millis(20);
         let began = Instant::now();
-        assert!(!blocked_in(&thread, Call::Flock, short));
+        assert!(!blocked_in_by(&thread, Call::Flock, short));
         assert!(began.elapsed() >= short);
         go.send(()).expect("the waiter listens");
         waiter.join().expect("ended");

@@ -359,32 +359,28 @@ pub(crate) fn every_request_names_the_machine(received: &Received) {
 }
 
 /// Waits until `enough` holds of what `received` took -- looked at again
-/// each time it takes another request ([`Received::taken_within`]) -- or
+/// each time it takes another request ([`Received::bodies_within`]) -- or
 /// `patience` is over, and fails with what `machine` said then: what it
-/// took, and how long the wait was.
+/// took; else what it took, and how long the wait was.
 pub(crate) fn taken_until(
     received: &Received,
     machine: &Machine,
-    patience: Duration,
+    patience: Timeout,
     (what, enough): (&str, impl Fn(&[Record]) -> bool),
 ) -> (Vec<Record>, Duration) {
     let started = Instant::now();
-    loop {
-        let bodies = received.bodies(atomos_node::settings::LOGS);
-        let records = records_in(&bodies);
-        if enough(&records) {
-            return (records, started.elapsed());
-        }
-        let left = patience.saturating_sub(started.elapsed());
-        assert!(
-            received.taken_within(atomos_node::settings::LOGS, bodies.len() + 1, left)
-                > bodies.len(),
-            "{what} within {patience:?}: {} records taken, {} connections refused\n{}",
-            records.len(),
-            received.refused(),
-            tail(&plain(&machine.said()))
-        );
-    }
+    let bodies = received.bodies_within(atomos_node::settings::LOGS, patience, |bodies| {
+        enough(&records_in(bodies))
+    });
+    let records = records_in(&bodies);
+    assert!(
+        enough(&records),
+        "{what} within {patience:?}: {} records taken, {} connections refused\n{}",
+        records.len(),
+        received.refused(),
+        tail(&plain(&machine.said()))
+    );
+    (records, started.elapsed())
 }
 
 /// Waits until `received` counted more connections refused -- by itself
@@ -470,7 +466,7 @@ pub(crate) fn away_and_back(
     let (after, caught_up) = taken_until(
         received,
         machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the receiver takes the journal again, after it was away",
             |records: &[_]| shipper_said(records, RESUMED).len() >= 2,

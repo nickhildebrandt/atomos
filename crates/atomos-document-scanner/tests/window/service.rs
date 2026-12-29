@@ -318,7 +318,7 @@ fn changed(served: &Shared, change: impl FnOnce(&mut Served)) {
 /// 44): `poll(2)` on it, given the bound and asked again -- where the
 /// clock ran it out or a signal ended it -- until the own time reaches it.
 fn socket_ready(connection: &Connection, events: PollFlags) -> bool {
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     let bound = Timespec::from(within.bound());
     loop {
         let mut waited = [PollFd::new(connection, events)];

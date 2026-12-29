@@ -11,9 +11,7 @@
 //! a handler run, an idle queued -- is dispatched until nothing is pending
 //! ([`drained`], and [`drained_on`] a context of the test's own), and a
 //! window in which something is not to happen is run for its length
-//! ([`ran_for`], and [`ran_on`] a context of the test's own); a burst
-//! that says no end is over once such a window brings nothing new
-//! ([`until_quiet`]). Each wait
+//! ([`ran_for`], and [`ran_on`] a context of the test's own). Each wait
 //! ending in `_on` is its namesake on a context of the test's own: it
 //! drains after it where its namesake does.
 //!
@@ -523,50 +521,6 @@ pub fn ran_on(context: &glib::MainContext, window: Duration) {
     drained_on(context);
 }
 
-/// Runs the default main context in windows of `window`, each drained at
-/// its end, until one passes in which `count` -- how many of something the
-/// test counts, which comes with nothing to say that it ended -- did not
-/// change, the liveness bound at most ([`LIVENESS`]): the end of a burst
-/// no event tells, held by a window with nothing new rather than by a
-/// pause, and never decided by how fast the burst came.
-///
-/// # Panics
-///
-/// Where every window to the bound had something new ([`Missed`]), saying
-/// `what` it waited for: a burst that never ends.
-#[track_caller]
-pub fn until_quiet(what: &str, window: Duration, count: impl FnMut() -> usize) {
-    let context = glib::MainContext::default();
-    let limit = Bound::on(&context, LIVENESS.duration());
-    quiet_by(&context, what, window, &limit, count);
-}
-
-/// [`until_quiet`] on `context`, until `limit`, the liveness bound, is
-/// out.
-#[track_caller]
-fn quiet_by(
-    context: &glib::MainContext,
-    what: &str,
-    window: Duration,
-    limit: &Bound,
-    mut count: impl FnMut() -> usize,
-) {
-    let mut before = count();
-    loop {
-        ran_on(context, window);
-        let now = count();
-        if now == before {
-            return;
-        }
-        assert!(
-            !limit.is_out(),
-            "{what} {}",
-            atomos_error::said(&Missed::Out(LIVENESS))
-        );
-        before = now;
-    }
-}
-
 /// Nothing, where the wait held; else the test failing where it waited,
 /// saying `what` it waited for and how the wait missed it.
 #[track_caller]
@@ -701,7 +655,7 @@ mod tests {
     use std::io::Write as _;
     use std::os::unix::net::UnixStream;
     use std::rc::Rc;
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::atomic::{AtomicBool, Ordering};
     use std::sync::{Arc, Mutex};
     use std::time::{Duration, Instant};
 
@@ -712,8 +666,7 @@ mod tests {
 
     use super::{
         Awaited, Bound, LIVENESS, Missed, Waited, announced_on, completed_by, drained_within,
-        for_notify, for_signal, held, output_within, quiet_by, ran_on, ran_out, required,
-        required_on, told,
+        for_notify, for_signal, held, output_within, ran_on, ran_out, required, required_on, told,
     };
 
     /// An idle on `context` that sets the flag it returns when it is
@@ -1422,94 +1375,6 @@ mod tests {
                 std::future::pending::<u8>(),
             )
         });
-    }
-
-    /// State transition of a quiet wait, oracle its specification: what
-    /// does not change in the first window ends the wait with that window,
-    /// counted once before it and once after it.
-    /// Verifies: STD-TEST-12
-    #[test]
-    fn a_quiet_wait_ends_with_the_first_window_that_brings_nothing() {
-        let context = glib::MainContext::new();
-        let limit = Bound::on(&context, LIVENESS.duration());
-        let counted = Cell::new(0);
-        quiet_by(
-            &context,
-            "the burst's end",
-            Duration::from_millis(5),
-            &limit,
-            || {
-                counted.set(counted.get() + 1);
-                7
-            },
-        );
-        assert_eq!(counted.get(), 2);
-        assert!(!limit.is_out());
-    }
-
-    /// State transition across windows, oracle the timers' order: a burst
-    /// that brings something in the first window is waited out by a second,
-    /// which brings nothing, and the wait ends with it.
-    /// Verifies: STD-TEST-12
-    #[test]
-    fn a_quiet_wait_runs_windows_until_one_brings_nothing_new() {
-        let context = glib::MainContext::new();
-        let came = Arc::new(AtomicUsize::new(0));
-        let coming = Arc::clone(&came);
-        glib::timeout_source_new(
-            Duration::from_millis(1),
-            None,
-            glib::Priority::DEFAULT,
-            move || {
-                coming.fetch_add(1, Ordering::SeqCst);
-                glib::ControlFlow::Break
-            },
-        )
-        .attach(Some(&context));
-        let limit = Bound::on(&context, LIVENESS.duration());
-        let looked = Cell::new(0);
-        quiet_by(
-            &context,
-            "the burst's end",
-            Duration::from_millis(5),
-            &limit,
-            || {
-                looked.set(looked.get() + 1);
-                came.load(Ordering::SeqCst)
-            },
-        );
-        assert_eq!(came.load(Ordering::SeqCst), 1);
-        assert_eq!(looked.get(), 3, "a window with news, then one without");
-    }
-
-    /// Breaker of a quiet wait, oracle the panic's words: a burst that
-    /// never ends -- a timer that comes again in every window -- fails the
-    /// test by the bound, saying what it waited for.
-    /// Verifies: STD-TEST-12
-    #[test]
-    #[should_panic(expected = "the burst's end did not happen within 30s, Answer's bound")]
-    fn a_burst_that_never_ends_fails_its_quiet_wait_by_the_bound() {
-        let context = glib::MainContext::new();
-        let came = Arc::new(AtomicUsize::new(0));
-        let coming = Arc::clone(&came);
-        glib::timeout_source_new(
-            Duration::from_millis(1),
-            None,
-            glib::Priority::DEFAULT,
-            move || {
-                coming.fetch_add(1, Ordering::SeqCst);
-                glib::ControlFlow::Continue
-            },
-        )
-        .attach(Some(&context));
-        let limit = Bound::on(&context, Duration::ZERO);
-        quiet_by(
-            &context,
-            "the burst's end",
-            Duration::from_millis(5),
-            &limit,
-            || came.load(Ordering::SeqCst),
-        );
     }
 
     /// Error guessing, oracle GObject's canonical property names (a

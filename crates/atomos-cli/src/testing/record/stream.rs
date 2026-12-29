@@ -518,7 +518,7 @@ mod tests {
         // (`inotify(7)`), after every line of its round was written; or its
         // end before it (its pidfd).
         let begun = directory.path().join("begun");
-        let deadline = std::time::Instant::now() + Timeout::Start.duration();
+        let deadline = atomos_testkit::timeout::Deadline::after(Timeout::Start);
         let mut beginning = atomos_testkit::watched::Growth::watched(&begun, Some(child.id()));
         while !begun.exists() {
             assert!(

@@ -32,7 +32,7 @@ fn waiting_in_epoll(task: &Path) {
     let syscall = task.join("syscall");
     // Bounded on the process's own time, which a loaded machine's run
     // queue does not spend (§5d rule 44).
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     loop {
         let waiting = std::fs::read_to_string(&syscall).expect("the thread's system call");
         if waiting.split_whitespace().next() == Some(EPOLL_PWAIT2) {

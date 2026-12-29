@@ -1523,7 +1523,7 @@ mod tests {
             atomos_testkit::blocked::blocked_in(
                 &thread,
                 atomos_testkit::blocked::Call::Flock,
-                super::LOCK_WAIT
+                atomos_testkit::timeout::Timeout::Answer
             ),
             "the second command waits in flock(2)"
         );

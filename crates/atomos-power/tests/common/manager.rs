@@ -127,7 +127,7 @@ impl Manager {
         let index = self.read.get();
         self.service.changed().awaited(
             &format!("call {} of systemd's manager", index + 1),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             || self.service.calls().len() > index,
         );
         self.read.set(index + 1);

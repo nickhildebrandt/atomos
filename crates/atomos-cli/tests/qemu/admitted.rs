@@ -89,7 +89,7 @@ fn line_after(
     desktop.line_of(
         &format!("--after-cursor='{since}' {selected}"),
         matches,
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     )
 }
 
@@ -103,11 +103,7 @@ fn the_one(desktop: &Desktop, product: &str, besides: &[String]) -> String {
             .filter(|name| !besides.iter().any(|before| before == name))
             .map(str::to_owned)
     };
-    let line = desktop.line_of(
-        "-k -o cat",
-        |line| named(line).is_some(),
-        Timeout::Answer.duration(),
-    );
+    let line = desktop.line_of("-k -o cat", |line| named(line).is_some(), Timeout::Answer);
     named(&line).unwrap_or_else(|| panic!("no name in {line:?}"))
 }
 
@@ -141,7 +137,7 @@ fn said_by(desktop: &Desktop, unit: &str, line: &str) -> String {
     let found = desktop.line_of(
         &format!("-u {unit}"),
         |said| said.contains(line),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{found}");
     found
@@ -180,7 +176,7 @@ fn the_desktop_in_front(desktop: &Desktop) -> (String, String) {
     desktop.line_of(
         &format!("-o cat -u {SERVICE}"),
         |line| line == "atomos-hotplug: the machine is unlocked",
-        Timeout::Start.duration(),
+        Timeout::Start,
     );
     let said = desktop.as_root(
         "id=$(loginctl show-seat seat0 -p ActiveSession --value); [ -n \"$id\" ] && \
@@ -292,11 +288,7 @@ fn held_at_power_on(desktop: &Desktop) -> (String, String) {
     let refused = format!("usb-storage {interface}: Interface 0 is not authorized for usage");
     println!(
         "{}",
-        desktop.line_of(
-            "-k -o cat",
-            |line| line.contains(&refused),
-            Timeout::Answer.duration()
-        )
+        desktop.line_of("-k -o cat", |line| line.contains(&refused), Timeout::Answer)
     );
     assert_eq!(
         desktop
@@ -432,7 +424,7 @@ fn broken_from_inside(desktop: &Desktop) {
     desktop.line_of(
         &format!("-o cat -u {BREAKER}"),
         |said| said.contains("usbcore's default written in the domain"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let broken = desktop.journal(&format!("-o cat -u {BREAKER}"));
     println!("{broken}");

@@ -287,16 +287,19 @@ fn current() {
 /// An answer overtaken by a later asking is dropped, the later one
 /// served; a table that does not read serves no entry; an entry served once is refused a second time on its
 /// connection, and an application on no bus serves none; a list the shell
-/// could not be told of is served all the same.
+/// could not be told of is served all the same. The entries ask a fake
+/// service of the test's own: they live on, held by their handlers, and
+/// ask it again as the settings change, never the process's fake that
+/// other tests judge.
 fn overtaken() {
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
+    let answering = service::own();
     in_oslo("hourly");
     let application = crate::registered();
     let own = shell();
     let menu = DateMenu::on(
         &own,
         &application,
-        &crate::sources(),
+        &crate::sources_of(&answering),
         Places::of(&crate::launched()),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -315,7 +318,7 @@ fn overtaken() {
         registered(
             Some(&connection),
             &application,
-            &crate::sources(),
+            &crate::sources_of(&answering),
             Places::of(&crate::launched())
         )
         .is_none(),
@@ -325,7 +328,7 @@ fn overtaken() {
         registered(
             None,
             &application,
-            &crate::sources(),
+            &crate::sources_of(&answering),
             Places::of(&crate::launched())
         )
         .is_none(),
@@ -334,7 +337,7 @@ fn overtaken() {
     // The shell is not told once the connection is closed; the entry is
     // worked out and held all the same.
     let _ = own.close_sync(gio::Cancellable::NONE);
-    fake().answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
+    answering.answer(Answer::CURRENT, Answer::Error("NotHeld", json!({})));
     menu.refresh();
     until_undrained("the entry without a forecast", || {
         menu.items()
@@ -347,7 +350,7 @@ fn overtaken() {
     let menu = DateMenu::on(
         &own,
         &application,
-        &crate::sources(),
+        &crate::sources_of(&answering),
         Places {
             settings: crate::launched(),
             table: || None,
@@ -358,5 +361,4 @@ fn overtaken() {
     assert_eq!(menu.items(), Vec::new());
     drop(menu);
     let _ = own.close_sync(gio::Cancellable::NONE);
-    fake().answer(Answer::CURRENT, Answer::CURRENT);
 }

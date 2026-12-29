@@ -1083,7 +1083,7 @@ impl Machine {
                 let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
                 panic!("{}", self.unheard(&heard, patience).told(&awaited));
             }
-            last = !growth.awaited(deadline);
+            last = !growth.awaited_by(deadline);
             ended = heard.read() || last;
         }
     }
@@ -1236,7 +1236,7 @@ impl Machine {
             if last || heard.lines().contains(HALTED) {
                 return Err(self.unheard(&heard, patience));
             }
-            last = !heard.line_ended(|deadline| growth.awaited(deadline), deadline);
+            last = !heard.line_ended(|deadline| growth.awaited_by(deadline), deadline);
         }
     }
 
@@ -1324,7 +1324,7 @@ impl Machine {
                 return Err(self.unheard(&heard, patience));
             }
             loop {
-                if !growth.awaited(deadline) {
+                if !growth.awaited_by(deadline) {
                     heard.read();
                     last = true;
                     break;

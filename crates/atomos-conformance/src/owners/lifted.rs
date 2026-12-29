@@ -30,6 +30,16 @@
 //! the constants `atomos-qemu` names them by, `SWTPM` and `SWTPM_SETUP`,
 //! imported from it.
 //!
+//! A row may grant the file one item of it alone (`<path>#<item>`,
+//! `crate::items`): each path that names its function or type is then
+//! held to the items it grants, by the item the path stands in, and a
+//! type's method whose row grants items is read by its name as well --
+//! `.recv_timeout(` on whatever value, in a macro's tokens too -- since a
+//! syntax tree sees no path in a call on a value: a method called so names
+//! each such row of its name, and is granted where any of them grants its
+//! item. The item each lift stands in is said to the rule beside, by the
+//! place of the word `clippy` that names the lint.
+//!
 //! A path is read as the file's `use` declarations, `extern crate` renames
 //! and type aliases bring it in, and a row's crate under every name the
 //! workspace's `[workspace.dependencies]` gives it (`gtk` for `gtk4`) --
@@ -56,8 +66,8 @@
 //! makes the work grow with a path's length.
 //!
 //! What it cannot see, said: a method called on a value, whose type Clippy
-//! resolves and a syntax tree does not -- no row of a way to start a
-//! program is one; the build sandbox's ways in (`Installation::installed`,
+//! resolves and a syntax tree does not, but of a row that grants items --
+//! no row of a way to start a program is one; the build sandbox's ways in (`Installation::installed`,
 //! a recipe's `build`) are, so a module's code lifts each
 //! on the one statement that calls it, which review reads whole -- a
 //! function a crate of the workspace exports again under a path of its
@@ -75,6 +85,7 @@ use syn::visit::{self, Visit};
 
 use super::{ID, Kind, Row, TABLE, Table};
 use crate::Finding;
+use crate::items::Place;
 use crate::syntax::{self, is_punct, place};
 
 /// The attributes that lift a lint, by their path's word.
@@ -124,8 +135,15 @@ pub(super) struct Covered {
     /// its three.
     pub(super) findings: Vec<Finding>,
     /// The lines of the table's rows whose function or type a lift of the
-    /// file names, granted or not.
-    pub(super) named: BTreeSet<usize>,
+    /// file names, granted or not, each with the item it is named in
+    /// (`crate::items`).
+    pub(super) named: BTreeSet<(usize, String)>,
+    /// The item each lift of the lint stands in, by the place of the word
+    /// `clippy` that names the lint.
+    pub(super) lifts: BTreeMap<(usize, usize), String>,
+    /// The name of each item of the file a row can grant: each function,
+    /// constant and static.
+    pub(super) grantable: BTreeSet<String>,
 }
 
 /// What the lifts of `kind`'s lint -- `clippy::disallowed_methods` or
@@ -148,7 +166,7 @@ pub(super) fn covered(
         Err(unread) => {
             return Covered {
                 findings: vec![unread],
-                named: BTreeSet::new(),
+                ..Covered::default()
             };
         }
     };
@@ -165,6 +183,7 @@ pub(super) fn covered(
         .filter(|(_, row)| refuses_in(row, path))
         .collect();
     let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
+    let by_name = by_names(&by_line, kind, path);
     let own = crate_of(path);
     let started = paths.started(&imports);
     let mut findings = Vec::new();
@@ -185,7 +204,8 @@ pub(super) fn covered(
     // Each row a type's finding names, by the line it is found at: one
     // naming, `<gtk::Stack>::new`, is one finding.
     let mut said: BTreeSet<(usize, usize)> = BTreeSet::new();
-    for (name, span) in paths.lifted() {
+    for (name, span, at) in paths.lifted() {
+        let item = paths.places[*at].as_str();
         let words = match name {
             Name::Path(words) => words,
             Name::Module(module) => {
@@ -200,52 +220,294 @@ pub(super) fn covered(
                 continue;
             }
             Name::Invoked(_) => continue,
+            Name::Called(method) => {
+                let named = by_name.get(method.as_str()).map_or(&[][..], Vec::as_slice);
+                lines.extend(named.iter().map(|row| (row.line, item.to_owned())));
+                let grantable = paths.grantable.contains(item);
+                if let Some(said) = called(method, named, (path, item, grantable), lint_name) {
+                    found(*span, said);
+                }
+                continue;
+            }
         };
-        // A type is named by a path that ends with it, or goes on to one of
-        // its items: `adw::ViewStack::new` names `adw::ViewStack`.
-        let shortest = if kind == Kind::Type { 1 } else { words.len() };
-        let mut named = BTreeSet::new();
-        for end in shortest..=words.len() {
-            let cut = &words[..end];
-            let rows_named = reached.entry(cut).or_insert_with(|| {
-                rows.iter()
-                    .filter(|(row_words, _)| imports.reaches(cut, row_words, own.as_deref()))
-                    .map(|(_, row)| row.line)
-                    .collect()
-            });
-            named.extend(rows_named.iter().copied());
-        }
+        let named = rows_named(words, kind, &rows, &imports, own.as_deref(), &mut reached);
         for row in named.iter().filter_map(|line| by_line.get(line)) {
-            lines.insert(row.line);
+            lines.insert((row.line, item.to_owned()));
             if kind == Kind::Type && !said.insert((place(*span).0, row.line)) {
                 continue;
             }
-            if !row.owners.iter().any(|owner| owner == path) {
-                found(
-                    *span,
-                    format!(
-                        "names {} where it lifts clippy::{lint_name}, and {TABLE}'s row of it does \
-                         not grant this file: a lift covers the {what} its file is granted, and \
-                         no other",
-                        row.item
-                    ),
-                );
-            } else if path == MACHINE && row.item == START && !started.contains(&place(*span)) {
-                found(
-                    *span,
-                    format!(
-                        "starts a program by {START} that is none of {}, which \u{a7}15.9 grants \
-                         this file beside QEMU, which {MACHINE_CRATE}'s machine starts: start one \
-                         of them by the constant {MACHINE_CRATE} names it by",
-                        MACHINE_PROGRAMS.join(" and ")
-                    ),
-                );
+            let judged = Named {
+                row,
+                path,
+                item,
+                grantable: paths.grantable.contains(item),
+                lint_name,
+                what,
+            };
+            if let Some(said) = judged.said(path == MACHINE && !started.contains(&place(*span))) {
+                found(*span, said);
             }
         }
     }
+    findings.extend(shared(&paths, &by_line, path, lint_name));
     Covered {
         findings,
         named: lines,
+        lifts: paths
+            .lifts
+            .iter()
+            .map(|(at, place)| (*at, paths.places[*place].clone()))
+            .collect(),
+        grantable: paths.grantable,
+    }
+}
+
+/// The lines of the rows of `rows` the path `words` names, read through
+/// `imports` in a file of the crate `own`, each way of writing it looked up
+/// once in `reached`. A type is named by a path that ends with it, or goes
+/// on to one of its items: `adw::ViewStack::new` names `adw::ViewStack`.
+fn rows_named<'w>(
+    words: &'w [String],
+    kind: Kind,
+    rows: &[(Words, &Row)],
+    imports: &Imports,
+    own: Option<&str>,
+    reached: &mut HashMap<&'w [String], BTreeSet<usize>>,
+) -> BTreeSet<usize> {
+    let shortest = if kind == Kind::Type { 1 } else { words.len() };
+    let mut named = BTreeSet::new();
+    for end in shortest..=words.len() {
+        let cut = &words[..end];
+        let rows_named = reached.entry(cut).or_insert_with(|| {
+            rows.iter()
+                .filter(|(row_words, _)| imports.reaches(cut, row_words, own))
+                .map(|(_, row)| row.line)
+                .collect()
+        });
+        named.extend(rows_named.iter().copied());
+    }
+    named
+}
+
+/// Each lift of `lint_name` in the file at `path`, read as `paths`, that
+/// stands in a function whose name another function of the file shares,
+/// where a row of `by_line` grants an item of the file that covers it: a
+/// grant of the name would admit both.
+fn shared(
+    paths: &Paths,
+    by_line: &BTreeMap<usize, &Row>,
+    path: &str,
+    lint_name: &str,
+) -> Vec<Finding> {
+    let granted: Vec<&str> = by_line
+        .values()
+        .flat_map(|row| granted_items(row, path))
+        .collect();
+    paths
+        .lifts
+        .iter()
+        .filter_map(|((line, column), at)| {
+            let item = paths.places[*at].as_str();
+            let twice = paths
+                .functions
+                .iter()
+                .find(|(name, count)| **count > 1 && crate::items::covers(name, item))?;
+            granted
+                .iter()
+                .any(|granted| crate::items::covers(granted, item))
+                .then(|| Finding {
+                    path: path.to_owned(),
+                    line: *line,
+                    column: *column,
+                    rule: ID,
+                    message: format!(
+                        "lifts clippy::{lint_name} in {item}, and {} names two functions of \
+                         this file: a grant of the name would admit both -- name them apart",
+                        twice.0
+                    ),
+                })
+        })
+        .collect()
+}
+
+/// The rows a method called on a value in the file at `path` names by its
+/// name, of `by_line`, rows of `kind`: each of a type's method read so
+/// ([`by_its_name`]) -- a timed wait's in every file, any other's in the
+/// files its row grants by item alone, where a second call of it would
+/// stand under another lift -- by the method's name; none of a type.
+fn by_names<'r>(
+    by_line: &BTreeMap<usize, &'r Row>,
+    kind: Kind,
+    path: &str,
+) -> BTreeMap<&'r str, Vec<&'r Row>> {
+    let mut by_name: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
+    for row in by_line.values().copied().filter(|row| {
+        kind == Kind::Method
+            && by_its_name(row)
+            && (super::TIMED_WAITS.contains(&row.item.as_str())
+                || !granted_items(row, path).is_empty())
+    }) {
+        by_name.entry(last_word(&row.item)).or_default().push(row);
+    }
+    by_name
+}
+
+/// What is said of a call of `method` on a value in the item `item` of the
+/// file at `path`, `grantable` where a row can grant the item, under a lift
+/// of `lint_name`, `named` the rows read by the method's name: nothing
+/// where none is, or one grants it there.
+fn called(
+    method: &str,
+    named: &[&Row],
+    (path, item, grantable): (&str, &str, bool),
+    lint_name: &str,
+) -> Option<String> {
+    if named.is_empty() || named.iter().any(|row| grants(row, path, item)) {
+        return None;
+    }
+    let items: Vec<&str> = named.iter().map(|row| row.item.as_str()).collect();
+    Some(format!(
+        "calls {method}, the name of {}, where it lifts clippy::{lint_name}{}, and {TABLE} does \
+         not grant it there: a row that grants items, or a timed wait's, holds a method called \
+         on a value to them by its name -- {}",
+        items.join(" or "),
+        in_item(item),
+        remedy(path, item, grantable)
+    ))
+}
+
+/// A path of a row named under a lift: the row, the file at `path`, the
+/// item it stands in, the lint lifted and what the row's kind refuses.
+struct Named<'a> {
+    /// The row the path names.
+    row: &'a Row,
+    /// The file.
+    path: &'a str,
+    /// The item the path stands in.
+    item: &'a str,
+    /// Whether a row can grant that item: a function, a constant or a
+    /// static.
+    grantable: bool,
+    /// The lint lifted.
+    lint_name: &'a str,
+    /// What the rows of its kind refuse, in a finding's words.
+    what: &'a str,
+}
+
+impl Named<'_> {
+    /// What is said of the path: nothing where its row grants it there;
+    /// in the tester's machine, `unstarted` where it is a start of a
+    /// program by none of its constants.
+    fn said(&self, unstarted: bool) -> Option<String> {
+        let Self {
+            row,
+            path,
+            item,
+            grantable,
+            lint_name,
+            what,
+        } = *self;
+        let items = granted_items(row, path);
+        if !row.owners.iter().any(|owner| owner == path) && items.is_empty() {
+            Some(format!(
+                "names {} where it lifts clippy::{lint_name}, and {TABLE}'s row of it does not \
+                 grant this file: a lift covers the {what} its file is granted, and no other",
+                row.item
+            ))
+        } else if !grants(row, path, item) {
+            Some(format!(
+                "names {} where it lifts clippy::{lint_name}{}, and {TABLE}'s row of it grants \
+                 this file {} alone: a lift covers the {what} its item is granted, and no other \
+                 -- {}",
+                row.item,
+                in_item(item),
+                items.join(", "),
+                remedy(path, item, grantable)
+            ))
+        } else if unstarted && row.item == START {
+            Some(format!(
+                "starts a program by {START} that is none of {}, which \u{a7}15.9 grants this \
+                 file beside QEMU, which {MACHINE_CRATE}'s machine starts: start one of them by \
+                 the constant {MACHINE_CRATE} names it by",
+                MACHINE_PROGRAMS.join(" and ")
+            ))
+        } else {
+            None
+        }
+    }
+}
+
+/// Whether `row` is read by its method's name too, on whatever value it is
+/// called: a type's method -- the word before it a type's, capitalised --
+/// whose row grants items, or a timed wait's whatever its row grants
+/// ([`super::TIMED_WAITS`], items or nothing), so that a call of it in an
+/// item its row does not grant is found under a lift of another row's,
+/// which a syntax tree sees by no path. A row that grants nothing else is
+/// not read so: its method's name is shared by other types' (`status`,
+/// `exists`), whose calls a name cannot tell apart, and Clippy refuses it
+/// wherever no lift stands.
+pub(super) fn by_its_name(row: &Row) -> bool {
+    (row.owners
+        .iter()
+        .any(|owner| super::granted_item(owner).1.is_some())
+        || (row.owners.is_empty() && super::TIMED_WAITS.contains(&row.item.as_str())))
+        && row
+            .item
+            .rsplit("::")
+            .nth(1)
+            .is_some_and(|before| before.starts_with(|first: char| first.is_ascii_uppercase()))
+}
+
+/// The last word of `path`.
+fn last_word(path: &str) -> &str {
+    path.rsplit("::").next().unwrap_or(path)
+}
+
+/// The items of the file at `path` that `row` grants by name.
+fn granted_items<'r>(row: &'r Row, path: &str) -> Vec<&'r str> {
+    row.owners
+        .iter()
+        .filter_map(|owner| match super::granted_item(owner) {
+            (file, Some(item)) if file == path => Some(item),
+            _ => None,
+        })
+        .collect()
+}
+
+/// Whether `row` grants the file at `path`, whole or in an item that covers
+/// the item `item`.
+fn grants(row: &Row, path: &str, item: &str) -> bool {
+    row.owners.iter().any(|owner| owner == path)
+        || granted_items(row, path)
+            .into_iter()
+            .any(|granted| crate::items::covers(granted, item))
+}
+
+/// Where a lift stands, said after the lint it lifts: in its item, or at
+/// the file's top.
+pub(super) fn in_item(item: &str) -> String {
+    if item.is_empty() {
+        " at the file's top".to_owned()
+    } else {
+        format!(" in {item}")
+    }
+}
+
+/// What mends a lift in the item `item` of the file at `path` that no row
+/// grants there, `grantable` where a row can grant the item: its grant,
+/// written as the table writes it, or, at the file's top or in a module,
+/// a type or an implementation, which no grant may name, a lift on the
+/// function that calls it.
+pub(super) fn remedy(path: &str, item: &str, grantable: bool) -> String {
+    if item.is_empty() {
+        "the file's top is no item a row can grant: lift it on the item that calls it".to_owned()
+    } else if grantable {
+        format!("call it where it is granted, or grant `{path}#{item}` on its row with the reason")
+    } else {
+        format!(
+            "{item} is no function, constant or static, which alone a row can grant: lift it on \
+             the function that calls it"
+        )
     }
 }
 
@@ -567,6 +829,8 @@ enum Name {
     Module(String),
     /// A macro invoked, by its last word.
     Invoked(String),
+    /// A method called on a value, by its name.
+    Called(String),
 }
 
 /// What a file names, each with its place and whether an item that holds
@@ -576,8 +840,27 @@ struct Paths {
     /// The lint whose lifts are read: `disallowed_methods` or
     /// `disallowed_types`.
     lint: &'static str,
-    /// Each name, with the place of its first word.
-    named: Vec<(Name, Span)>,
+    /// Each name, with the place of its first word and the item it stands
+    /// in, by its index in `places`.
+    named: Vec<(Name, Span, usize)>,
+    /// Where the reader stands in the file, the items named as the owner
+    /// table grants them (`crate::items`).
+    place: Place,
+    /// The name of each item the reader stood in, the file's top first.
+    places: Vec<String>,
+    /// The item the reader stands in, by its index in `places`, and those
+    /// it entered it from.
+    at: Vec<usize>,
+    /// The item each lift of the lint stands in, by the place of the word
+    /// `clippy` that names the lint, and its index in `places`.
+    lifts: BTreeMap<(usize, usize), usize>,
+    /// The name of each function, constant and static of the file: the
+    /// items a row can grant.
+    grantable: BTreeSet<String>,
+    /// How many functions of the file each function's name names: two
+    /// implementations of one trait for one type, by their generics, name
+    /// their functions alike.
+    functions: BTreeMap<String, usize>,
     /// Whether each item open -- the file, then each item inside the last
     /// -- lifts the lint by an attribute or a macro's tokens of its own.
     open: Vec<bool>,
@@ -597,13 +880,14 @@ struct Paths {
 impl Paths {
     /// What is inside an item that lifts the lint, each once: an item's
     /// own, and a macro's of the file's own that one invokes.
-    fn lifted(&self) -> impl Iterator<Item = &(Name, Span)> {
+    fn lifted(&self) -> impl Iterator<Item = &(Name, Span, usize)> {
         let mut lifted = vec![false; self.named.len()];
         let mut ranges: Vec<Range<usize>> = self.inside.clone();
         let mut read: BTreeSet<&str> = BTreeSet::new();
         while let Some(range) = ranges.pop() {
             let (start, length) = (range.start, range.len());
-            for (slot, (name, _)) in lifted.iter_mut().zip(&self.named).skip(start).take(length) {
+            for (slot, (name, _, _)) in lifted.iter_mut().zip(&self.named).skip(start).take(length)
+            {
                 let newly = !*slot;
                 *slot = true;
                 if newly
@@ -651,6 +935,55 @@ impl Paths {
         range
     }
 
+    /// The item the reader stands in, by its index in `places`.
+    fn here(&self) -> usize {
+        self.at.last().copied().unwrap_or_default()
+    }
+
+    /// `name` at `place`, in the item the reader stands in.
+    fn name(&mut self, name: Name, place: Span) {
+        let here = self.here();
+        self.named.push((name, place, here));
+    }
+
+    /// `visit`, standing where `enter` moves the place, which `leave` moves
+    /// back; a function's name counted where `enter` enters one.
+    fn standing(
+        &mut self,
+        enter: impl FnOnce(&mut Place),
+        visit: impl FnOnce(&mut Self),
+        leave: impl FnOnce(&mut Place),
+    ) {
+        let outer = self.place.function().map(str::to_owned);
+        enter(&mut self.place);
+        if let Some(function) = self.place.function()
+            && Some(function) != outer.as_deref()
+        {
+            *self.functions.entry(function.to_owned()).or_default() += 1;
+        }
+        let named = self.place.named();
+        if self.place.in_grantable() {
+            self.grantable.insert(named.clone());
+        }
+        self.places.push(named);
+        self.at.push(self.places.len() - 1);
+        visit(self);
+        self.at.pop();
+        leave(&mut self.place);
+    }
+
+    /// The lifts of the lint `tokens` name, each at the item the reader
+    /// stands in.
+    fn lifting(&mut self, tokens: TokenStream) {
+        let here = self.here();
+        for (_, line, column) in super::lints(tokens)
+            .into_iter()
+            .filter(|(lint, _, _)| *lint == self.lint)
+        {
+            self.lifts.insert((line, column), here);
+        }
+    }
+
     /// The item open lifts the lint.
     fn lift(&mut self) {
         // The file is open while it is read: there is always an item.
@@ -675,7 +1008,7 @@ impl Paths {
         {
             read.splice(..1, own.iter().cloned());
         }
-        self.named.push((Name::Path(kept(read)), place));
+        self.name(Name::Path(kept(read)), place);
     }
 
     /// The paths a `use` tree names, under `prefix`.
@@ -709,6 +1042,13 @@ impl Paths {
         while index < trees.len() {
             match &trees[index] {
                 TokenTree::Group(group) => self.tokens(group.stream()),
+                TokenTree::Ident(method)
+                    if index > 0
+                        && is_punct(trees.get(index - 1), '.')
+                        && matches!(trees.get(index + 1), Some(TokenTree::Group(group)) if group.delimiter() == proc_macro2::Delimiter::Parenthesis) =>
+                {
+                    self.name(Name::Called(word(method)), method.span());
+                }
                 TokenTree::Ident(first) if !(index > 0 && is_punct(trees.get(index - 1), '.')) => {
                     let mut words = vec![first.clone()];
                     while is_punct(trees.get(index + 1), ':')
@@ -729,6 +1069,7 @@ impl Paths {
 
 impl<'ast> Visit<'ast> for Paths {
     fn visit_file(&mut self, file: &'ast syn::File) {
+        self.places.push(String::new());
         self.item(|paths| visit::visit_file(paths, file));
     }
 
@@ -737,9 +1078,7 @@ impl<'ast> Visit<'ast> for Paths {
             if let syn::Item::Mod(module) = item
                 && module.content.is_none()
             {
-                paths
-                    .named
-                    .push((Name::Module(word(&module.ident)), module.ident.span()));
+                paths.name(Name::Module(word(&module.ident)), module.ident.span());
             }
             visit::visit_item(paths, item);
         });
@@ -752,8 +1091,71 @@ impl<'ast> Visit<'ast> for Paths {
 
     fn visit_item_impl(&mut self, item: &'ast syn::ItemImpl) {
         self.selves.push(type_words(&item.self_ty));
-        visit::visit_item_impl(self, item);
+        self.standing(
+            |place| place.enter_impl(item),
+            |paths| visit::visit_item_impl(paths, item),
+            Place::leave_owner,
+        );
         self.selves.pop();
+    }
+
+    fn visit_item_trait(&mut self, item: &'ast syn::ItemTrait) {
+        self.standing(
+            |place| place.enter_trait(item),
+            |paths| visit::visit_item_trait(paths, item),
+            Place::leave_owner,
+        );
+    }
+
+    fn visit_item_mod(&mut self, item: &'ast syn::ItemMod) {
+        self.standing(
+            |place| place.enter_module(&item.ident),
+            |paths| visit::visit_item_mod(paths, item),
+            Place::leave_module,
+        );
+    }
+
+    fn visit_item_fn(&mut self, item: &'ast syn::ItemFn) {
+        self.standing(
+            |place| place.enter_function(&item.sig.ident, true),
+            |paths| visit::visit_item_fn(paths, item),
+            |place| place.leave_function(true),
+        );
+    }
+
+    fn visit_impl_item_fn(&mut self, item: &'ast syn::ImplItemFn) {
+        self.standing(
+            |place| place.enter_function(&item.sig.ident, false),
+            |paths| visit::visit_impl_item_fn(paths, item),
+            |place| place.leave_function(false),
+        );
+    }
+
+    fn visit_trait_item_fn(&mut self, item: &'ast syn::TraitItemFn) {
+        self.standing(
+            |place| place.enter_function(&item.sig.ident, false),
+            |paths| visit::visit_trait_item_fn(paths, item),
+            |place| place.leave_function(false),
+        );
+    }
+
+    // A constant or a static that lifts the lint is an item a grant names
+    // as it names a function: a function's pointer kept in it is called
+    // where the code reads it.
+    fn visit_item_const(&mut self, item: &'ast syn::ItemConst) {
+        self.standing(
+            |place| place.enter_kept(&item.ident),
+            |paths| visit::visit_item_const(paths, item),
+            Place::leave_kept,
+        );
+    }
+
+    fn visit_item_static(&mut self, item: &'ast syn::ItemStatic) {
+        self.standing(
+            |place| place.enter_kept(&item.ident),
+            |paths| visit::visit_item_static(paths, item),
+            Place::leave_kept,
+        );
     }
 
     fn visit_impl_item(&mut self, item: &'ast syn::ImplItem) {
@@ -767,9 +1169,24 @@ impl<'ast> Visit<'ast> for Paths {
     // An attribute lifts the lint for the item that holds it, and names
     // nothing the code calls.
     fn visit_attribute(&mut self, attribute: &'ast syn::Attribute) {
+        // An attribute that names the lint at all -- a `warn` or a `deny`
+        // too, which the rule finds beside the lifts -- stands where it is;
+        // only a lift lifts.
+        if let syn::Meta::List(list) = &attribute.meta
+            && holds(list.tokens.clone(), self.lint)
+        {
+            self.lifting(list.tokens.clone());
+        }
         if lifts(attribute, self.lint) {
             self.lift();
         }
+    }
+
+    // A method called on a value, by its name: the path of the type it is
+    // called on is Clippy's to resolve.
+    fn visit_expr_method_call(&mut self, call: &'ast syn::ExprMethodCall) {
+        self.name(Name::Called(word(&call.method)), call.method.span());
+        visit::visit_expr_method_call(self, call);
     }
 
     fn visit_path(&mut self, path: &'ast syn::Path) {
@@ -789,8 +1206,7 @@ impl<'ast> Visit<'ast> for Paths {
                     .skip(qualified.position)
                     .map(|segment| word(&segment.ident)),
             );
-            self.named
-                .push((Name::Path(kept(words)), qualified.lt_token.spans[0]));
+            self.name(Name::Path(kept(words)), qualified.lt_token.spans[0]);
         }
         visit::visit_expr_path(self, expression);
     }
@@ -804,12 +1220,14 @@ impl<'ast> Visit<'ast> for Paths {
     fn visit_macro(&mut self, mac: &'ast syn::Macro) {
         if holds(mac.tokens.clone(), self.lint) {
             self.lift();
+            self.lifting(mac.tokens.clone());
         }
+        let here = self.here();
         self.named.extend(
             mac.path
                 .segments
                 .last()
-                .map(|last| (Name::Invoked(word(&last.ident)), last.ident.span())),
+                .map(|last| (Name::Invoked(word(&last.ident)), last.ident.span(), here)),
         );
         self.visit_path(&mac.path);
         self.tokens(mac.tokens.clone());

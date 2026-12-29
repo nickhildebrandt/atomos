@@ -112,7 +112,7 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
                 "gave the secret of \"{LABEL}\" in login to {OUTSIDE} as :1."
             ))
         },
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{gave}");
     let kept = desktop.line_of(
@@ -122,7 +122,7 @@ pub(crate) fn a_secret_is_kept_and_read_and_never_seen_on_the_bus(desktop: &Desk
                 "kept the secret of \"{LABEL}\" in login for {OUTSIDE} as :1."
             ))
         },
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{kept}");
 

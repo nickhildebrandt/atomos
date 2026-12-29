@@ -31,13 +31,38 @@
 //! and the tester's machine to the three programs §15.9 grants it
 //! (`owners::lifted`).
 //!
+//! A row may grant an item of a file rather than the file whole:
+//! `<path>#<item>`, the item named as `crate::items` names one -- a function
+//! by its inline modules, its type and the function around it, a module, a
+//! type's implementation or a trait, a constant or a static so -- and the
+//! lift must then stand inside that item. Clippy lifts a lint for all an
+//! attribute stands on, and a grant of a file let a second lift anywhere in
+//! it -- a second timed wait beside the one granted, its own `expect` in
+//! another function, passed (roadmap M0.386); a grant of an item lets none
+//! outside it. A lift in a file that its rows grant by item alone, outside
+//! every item they grant, is found where it stands, at the file's top too,
+//! which no item's grant reaches; a path of a row inside a lift is held to
+//! the items its row grants; and a type's method whose row grants items is
+//! held to them by its name wherever a lift covers a call of it, on whatever
+//! value -- a call a syntax tree sees by no path, which would else pass
+//! under the lift of another row's grant. Each finding names the grant that
+//! would admit it, `<path>#<item>`, so that the table is written from the
+//! rule's own words, never from a list kept by hand. A row that grants
+//! items grants no file whole, so that a timed wait's row, which grants
+//! items alone, admits no file again; and a lift in a function whose name
+//! another function of the file shares -- two implementations of one trait
+//! for one type -- is found where a grant of the name would admit both.
+//!
 //! A row may grant by a ledger beside or in place of files: an owner
 //! `ci/<list>.tsv:<column>` grants every file that named column of the list
 //! names, for as long as its row stands, so that a debt's grant ends with
-//! its row, which C-LISTS-1 ends on its day. A pause kept as a debt is
-//! granted so, by ci/pauses.tsv and ci/polls.tsv (§5d rule 44); a lift in a
-//! file no ledger's row names is found where it stands, and a ledger's row
-//! whose file lifts the lint nowhere at that row.
+//! its row, which C-LISTS-1 ends on its day; `ci/<list>.tsv:<column>#<column>`
+//! grants each row's file in the item its second column names. A pause
+//! kept as a debt is granted so, in its function, by ci/pauses.tsv's and
+//! ci/polls.tsv's `path#function` (§5d rule 44); a lift outside every
+//! function a ledger's row names is found where it stands, and a ledger's
+//! row whose function lifts the lint nowhere, or names none of the
+//! functions it grants, at that row.
 //!
 //! A row may grant by place, too: the owner `test-code` grants a lift
 //! that stands in test code -- a file outside a crate's code (its `tests/`,
@@ -74,8 +99,12 @@
 //!
 //! What it cannot see, said: a function of a crate the table names no row
 //! for -- Clippy refuses what the table says; which functions start a
-//! program or hold a lock is the table's, and its review's -- and a build
-//! script that assembles the variable's name from pieces.
+//! program, hold a lock or wait for a while is the table's, and its
+//! review's -- a second call of a row's method inside an item the row
+//! grants, which the item's grant admits as Clippy's lift does, a path in
+//! a macro of the file's own, which is read in the item that defines the
+//! macro rather than the one that invokes it, and a build script that
+//! assembles the variable's name from pieces.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
@@ -139,6 +168,9 @@ const THIS_FILE: &str = "crates/atomos-conformance/src/owners/mod.rs";
 /// the products' refusals ([`products`]) to point Clippy at the
 /// configuration the table generates for a crate's product.
 pub const CONFIGURATION_VARIABLE: &str = "CLIPPY_CONF_DIR";
+
+/// What joins a file and the item of it a grant names: `<path>#<item>`.
+const ITEM: char = '#';
 
 /// How a row's fourth column begins that refuses its path in the product's
 /// code of named crates alone ([`Row::product`]).
@@ -368,8 +400,7 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
     };
     if let Some(owner) = owners.iter().find(|owner| {
         if clippy {
-            !(is_rust(owner) || ledger(owner).is_some() || *owner == TEST_CODE)
-                || owner.contains(char::is_whitespace)
+            !is_grant(owner)
         } else {
             !is_crate(owner)
         }
@@ -377,7 +408,8 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
         return Err(refused(format!(
             "grants \"{owner}\", which is no {}: list them comma-separated, or `-` for none",
             if clippy {
-                "Rust file's path, nor a ledger's column, `ci/<list>.tsv:<column>`, nor the place \
+                "Rust file's path, nor an item of one, `<path>#<item>`, nor a ledger's column, \
+                 `ci/<list>.tsv:<column>` or `ci/<list>.tsv:<column>#<column>`, nor the place \
                  `test-code`"
             } else {
                 "crate's name"
@@ -390,6 +422,9 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
              all an attribute stands on, and a place's lift is held to its rows by the macros it \
              invokes"
         )));
+    }
+    if let Some(why) = misgranted(kind, item, &owners) {
+        return Err(refused(why));
     }
     let product: Vec<String> = match resolves.strip_prefix(PRODUCT_OF) {
         Some(crates) if clippy => crates.split(',').map(str::to_owned).collect(),
@@ -425,15 +460,87 @@ fn row(line: &str, number: usize) -> Result<Row, Finding> {
     })
 }
 
+/// What is wrong with the items among the `owners` of a row of `kind` that
+/// refuses `item`, where anything is: an item a macro's row grants, items
+/// granted beside a file whole -- a file, or a ledger's column of files
+/// alone -- by the row of a timed wait, or an item of a file the row grants
+/// whole too. Any other row may grant files whole beside items of other
+/// files (the coordinator's ruling of 2026-12-29).
+fn misgranted(kind: Kind, item: &str, owners: &[String]) -> Option<String> {
+    if kind == Kind::Macro
+        && let Some(owner) = owners.iter().find(|owner| granted_item(owner).1.is_some())
+    {
+        return Some(format!(
+            "grants the item {owner}, which a macro's row may not: a lift of \
+             clippy::disallowed_macros is held to its file's rows by the macros it invokes, and \
+             a macro's row grants files"
+        ));
+    }
+    let granted = owners
+        .iter()
+        .find(|owner| granted_item(owner).1.is_some())?;
+    let whole: Vec<&String> = owners
+        .iter()
+        .filter(|owner| granted_item(owner).1.is_none() && *owner != TEST_CODE)
+        .collect();
+    if kind == Kind::Method
+        && TIMED_WAITS.contains(&item)
+        && let Some(file) = whole.first()
+    {
+        return Some(format!(
+            "grants the item {granted} and the whole of {file}, and {item} is a timed wait: its \
+             row grants items alone, the function that keeps the wait, so that a second timed \
+             wait in a file is found where it stands (\u{a7}7a rule 17)"
+        ));
+    }
+    owners.iter().find_map(|owner| {
+        let (file, Some(_)) = granted_item(owner) else {
+            return None;
+        };
+        whole.iter().any(|whole| whole.as_str() == file).then(|| {
+            format!(
+                "grants the item {owner} and the whole of {file}: a grant of the file covers its \
+                 items, so the item's grant says nothing -- take one off"
+            )
+        })
+    })
+}
+
+/// The timed waits of the standard library and of `parking_lot` the table
+/// refuses, each granted by the items that keep it alone (§7a rule 17):
+/// their rows may not grant a file whole beside an item, and the table's
+/// own grant none whole
+/// (`owners::tests::each_timed_wait_s_row_grants_items_alone`).
+pub(crate) const TIMED_WAITS: [&str; 14] = [
+    "std::thread::sleep",
+    "std::thread::sleep_until",
+    "std::thread::park_timeout",
+    "std::thread::sleep_ms",
+    "std::thread::park_timeout_ms",
+    "std::sync::mpsc::Receiver::recv_timeout",
+    "std::sync::Condvar::wait_timeout",
+    "std::sync::Condvar::wait_timeout_while",
+    "std::sync::Condvar::wait_timeout_ms",
+    "std::net::TcpStream::connect_timeout",
+    "parking_lot::Condvar::wait_for",
+    "parking_lot::Condvar::wait_until",
+    "parking_lot::Condvar::wait_while_for",
+    "parking_lot::Condvar::wait_while_until",
+];
+
 /// The list and the column `owner` names, where it is a ledger's,
 /// `ci/<list>.tsv:<column>`: a grant of every file the column names, each
 /// for as long as its row stands, so that a debt's grant ends with its row.
 pub(crate) fn ledger(owner: &str) -> Option<(&str, &str)> {
     let (list, column) = owner.split_once(':')?;
-    let named = !column.is_empty()
-        && column.chars().all(|character| {
-            character.is_ascii_lowercase() || character == '-' || character == '_'
-        });
+    let word = |column: &str| {
+        !column.is_empty()
+            && column.chars().all(|character| {
+                character.is_ascii_lowercase() || character == '-' || character == '_'
+            })
+    };
+    let (file, item) = granted_item(column);
+    let named = word(file) && item.is_none_or(word);
     (list.starts_with(LEDGERS)
         && list
             .rsplit_once('.')
@@ -442,6 +549,32 @@ pub(crate) fn ledger(owner: &str) -> Option<(&str, &str)> {
         && !list.contains(char::is_whitespace)
         && named)
         .then_some((list, column))
+}
+
+/// The file and the item a grant names: `crates/a/src/b.rs#tests::waits`
+/// the file and the function `tests::waits` of it, named as
+/// `crate::items` names an item, a file's path the file whole; a
+/// ledger's columns, `path#function`, the column of the files and the
+/// column of their items.
+pub(crate) fn granted_item(owner: &str) -> (&str, Option<&str>) {
+    match owner.split_once(ITEM) {
+        Some((file, item)) => (file, Some(item)),
+        None => (owner, None),
+    }
+}
+
+/// Whether `owner` is a grant of a row of Clippy's kinds: a Rust file's
+/// path, an item of one, a ledger's column, or the place [`TEST_CODE`].
+fn is_grant(owner: &str) -> bool {
+    match granted_item(owner) {
+        (file, Some(item)) if ledger(owner).is_none() => {
+            is_rust(file) && !file.contains(char::is_whitespace) && crate::items::is_named(item)
+        }
+        _ => {
+            (is_rust(owner) || ledger(owner).is_some() || owner == TEST_CODE)
+                && !owner.contains(char::is_whitespace)
+        }
+    }
 }
 
 /// Where a file a ledger grants was granted: the list and its row's line.
@@ -470,21 +603,42 @@ fn expanded<'a>(tree: &Tree, table: &'a Table) -> (Table, Origins<'a>, Vec<Findi
                 ));
                 continue;
             };
-            let Some(named) = crate::lists::column(&String::from_utf8_lossy(text), name) else {
-                findings.push(at_row(
+            let text = String::from_utf8_lossy(text);
+            let undeclared = |name: &str| {
+                at_row(
                     row.line,
                     format!(
-                        "grants by {list}'s column {name}, which the list does not declare: name                          one of the columns its head declares"
+                        "grants by {list}'s column {name}, which the list does not declare: name \
+                         one of the columns its head declares"
                     ),
-                ));
+                )
+            };
+            let (file_column, item_column) = granted_item(name);
+            let Some(named) = crate::lists::column(&text, file_column) else {
+                findings.push(undeclared(file_column));
                 continue;
             };
-            for (line, file) in named {
+            // Each row's item, beside its file: the two columns of one row.
+            let items: Vec<String> = match item_column {
+                Some(column) => {
+                    let Some(items) = crate::lists::column(&text, column) else {
+                        findings.push(undeclared(column));
+                        continue;
+                    };
+                    items
+                        .into_iter()
+                        .map(|(_, item)| format!("{ITEM}{item}"))
+                        .collect()
+                }
+                None => Vec::new(),
+            };
+            for (index, (line, file)) in named.into_iter().enumerate() {
+                let owner = format!("{file}{}", items.get(index).map_or("", String::as_str));
                 origins
-                    .entry((row.line, file.clone()))
+                    .entry((row.line, owner.clone()))
                     .or_insert((list, line));
-                if !owners.contains(&file) {
-                    owners.push(file);
+                if !owners.contains(&owner) {
+                    owners.push(owner);
                 }
             }
         }
@@ -876,19 +1030,29 @@ fn first_difference(file: &str, mended: &str) -> usize {
         + 1
 }
 
-/// Each lint's granted files, and the row that first grants each; and the
-/// lints a row grants test code by place. A grant of a file that is not
-/// there, but one a row's pattern expanded to, is said in `findings`.
+/// What the rows of one lint grant one file: the file whole, and each item
+/// of it, each with the row that first grants it.
+#[derive(Debug, Default)]
+struct Granted<'a> {
+    /// The row that grants the file whole, where one does.
+    whole: Option<usize>,
+    /// Each item granted, by its name (`crate::items`).
+    items: BTreeMap<&'a str, usize>,
+}
+
+/// What each lint's rows grant each file; and the lints a row grants test
+/// code by place. A grant of a file that is not there, but one a row's
+/// pattern expanded to, is said in `findings`.
 fn granted_files<'a>(
     tree: &Tree,
     table: &'a Table,
     origins: &Origins<'_>,
     findings: &mut Vec<Finding>,
 ) -> (
-    BTreeMap<&'static str, BTreeMap<&'a str, usize>>,
+    BTreeMap<&'static str, BTreeMap<&'a str, Granted<'a>>>,
     BTreeSet<&'static str>,
 ) {
-    let mut granted: BTreeMap<&str, BTreeMap<&str, usize>> = BTreeMap::new();
+    let mut granted: BTreeMap<&str, BTreeMap<&str, Granted<'a>>> = BTreeMap::new();
     let mut by_place: BTreeSet<&str> = BTreeSet::new();
     for row in &table.rows {
         let Some(lint) = row.kind.lint() else {
@@ -899,12 +1063,13 @@ fn granted_files<'a>(
                 by_place.insert(lint);
                 continue;
             }
-            granted
-                .entry(lint)
-                .or_default()
-                .entry(owner.as_str())
-                .or_insert(row.line);
-            if tree.file(owner).is_none() && !origins.contains_key(&(row.line, owner.clone())) {
+            let (file, item) = granted_item(owner);
+            let grant = granted.entry(lint).or_default().entry(file).or_default();
+            match item {
+                Some(item) => grant.items.entry(item).or_insert(row.line),
+                None => grant.whole.get_or_insert(row.line),
+            };
+            if tree.file(file).is_none() && !origins.contains_key(&(row.line, owner.clone())) {
                 findings.push(at_row(
                     row.line,
                     format!("grants {owner}, which is not there: take it off the row"),
@@ -916,16 +1081,19 @@ fn granted_files<'a>(
 }
 
 /// Every place that names one of Clippy's three lints of the table in a
-/// file no row of the lint's kind grants, and every grant whose file names
-/// none.
+/// file, or an item of it, no row of the lint's kind grants, and every
+/// grant whose file, or item, names none.
 fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
     let (table, origins, mut findings) = expanded(tree, table);
     let table = &table;
     let renames = renames(tree);
     let (granted, by_place) = granted_files(tree, table, &origins, &mut findings);
     let mut named: BTreeSet<(&str, &str)> = BTreeSet::new();
-    // The rows whose function each file's lifts name.
-    let mut reached: BTreeMap<&str, BTreeSet<usize>> = BTreeMap::new();
+    // The items each file's lifts of each lint stand in.
+    let mut lifted_in: BTreeMap<(&str, &str), Vec<String>> = BTreeMap::new();
+    // The rows whose function each file's lifts name, with the item each
+    // is named in.
+    let mut reached: BTreeMap<&str, BTreeSet<(usize, String)>> = BTreeMap::new();
     for (path, bytes) in tree.under(&["crates/", "fuzz/"]) {
         if !is_rust(path) {
             continue;
@@ -951,20 +1119,51 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 message: said,
             });
         }
-        let mut lifts_methods = false;
-        let mut lifts_types = false;
+        let lifted_lints = lints(tokens.clone());
+        // The item each lift of `disallowed_methods` or `disallowed_types`
+        // stands in, by its place.
+        let mut items: BTreeMap<(usize, usize), String> = BTreeMap::new();
+        // The file's items a row can grant, where its syntax tree was read.
+        let mut grantable: Option<BTreeSet<String>> = None;
+        for kind in [Kind::Method, Kind::Type] {
+            if !lifted_lints
+                .iter()
+                .any(|(lint, _, _)| Some(*lint) == kind.lint())
+            {
+                continue;
+            }
+            let covered = lifted::covered(path, bytes, table, kind, &renames);
+            findings.extend(covered.findings);
+            items.extend(covered.lifts);
+            grantable = Some(covered.grantable);
+            if kind == Kind::Method {
+                reached.insert(path, covered.named);
+            }
+        }
+        if let Some(grantable) = &grantable {
+            let reached = (grantable, items.values().map(String::as_str).collect());
+            findings.extend(no_function(path, &reached, &granted, &origins));
+        }
+        let grantable = grantable.unwrap_or_default();
         // The places of the file's code outside its tests, read once and
         // where a lift a place grants asks.
         let mut production: Option<Option<BTreeSet<(usize, usize)>>> = None;
         let mut placed = false;
-        for (lint, line, column) in lints(tokens.clone()) {
+        for (lint, line, column) in lifted_lints {
             named.insert((lint, path));
-            lifts_methods |= Some(lint) == Kind::Method.lint();
-            lifts_types |= Some(lint) == Kind::Type.lint();
-            if granted
-                .get(lint)
-                .is_some_and(|files| files.contains_key(path))
-            {
+            let item = items.get(&(line, column)).map_or("", String::as_str);
+            lifted_in
+                .entry((lint, path))
+                .or_default()
+                .push(item.to_owned());
+            let grant = granted.get(lint).and_then(|files| files.get(path));
+            if grant.is_some_and(|grant| {
+                grant.whole.is_some()
+                    || grant
+                        .items
+                        .keys()
+                        .any(|granted| crate::items::covers(granted, item))
+            }) {
                 continue;
             }
             if by_place.contains(lint)
@@ -981,26 +1180,59 @@ fn grants(tree: &Tree, table: &Table) -> Vec<Finding> {
                 line,
                 column,
                 rule: ID,
-                message: format!(
-                    "lifts clippy::{lint}, which no row of {TABLE} grants this file: call the \
-                     owner the row names, or add the file to the row's owners with the reason"
-                ),
+                message: ungranted(lint, (path, item, grantable.contains(item)), grant),
             });
         }
         if placed {
             findings.extend(beyond_place(path, tokens, table));
         }
-        if lifts_methods {
-            let covered = lifted::covered(path, bytes, table, Kind::Method, &renames);
-            findings.extend(covered.findings);
-            reached.insert(path, covered.named);
-        }
-        if lifts_types {
-            findings.extend(lifted::covered(path, bytes, table, Kind::Type, &renames).findings);
+    }
+    findings.extend(unlifted(tree, &granted, &named, &lifted_in, &origins));
+    findings.extend(unnamed(table, &origins, &reached));
+    findings
+}
+
+/// Every grant of an item of the file at `path`, of `granted`, that
+/// covers a lift -- `reached` the file's functions, constants and statics
+/// and the items its lifts stand in -- and names none of its functions,
+/// constants and statics: a module, a type, a trait or an implementation,
+/// whose grant would admit every function in it. Each is found at the
+/// ledger's row where a ledger granted it, of `origins`, and else at the
+/// table's; a grant that covers no lift is said by [`unlifted`].
+fn no_function(
+    path: &str,
+    (grantable, lifted): &(&BTreeSet<String>, Vec<&str>),
+    granted: &BTreeMap<&str, BTreeMap<&str, Granted<'_>>>,
+    origins: &Origins<'_>,
+) -> Vec<Finding> {
+    let mut findings = Vec::new();
+    for files in granted.values() {
+        let Some(grant) = files.get(path) else {
+            continue;
+        };
+        for (item, line) in &grant.items {
+            if grantable.contains(*item) || !lifted.iter().any(|at| crate::items::covers(item, at))
+            {
+                continue;
+            }
+            let owner = format!("{path}{ITEM}{item}");
+            let said = format!(
+                "grants {owner}, which names no function, constant or static of the file: a \
+                 grant of a module, a type or an implementation would admit every function in \
+                 it -- grant the functions that lift the lint"
+            );
+            findings.push(match origins.get(&(*line, owner.clone())) {
+                Some((list, at)) => Finding {
+                    path: (*list).to_owned(),
+                    line: *at,
+                    column: 0,
+                    rule: ID,
+                    message: said,
+                },
+                None => at_row(*line, said),
+            });
         }
     }
-    findings.extend(unlifted(tree, &granted, &named, &origins));
-    findings.extend(unnamed(table, &origins, &reached));
     findings
 }
 
@@ -1107,92 +1339,173 @@ fn outside_tests(path: &str, bytes: &[u8]) -> Option<BTreeSet<(usize, usize)>> {
         })
 }
 
-/// Every grant, of `granted` -- each lint's files and the row that first
-/// grants each -- whose file is there and lifts the lint nowhere, `named`
-/// holding each lint a file names: found at the ledger's row where a
-/// ledger granted it, of `origins`, and else at the table's.
+/// What is said of a lift of `lint` in the item `item` of the file at
+/// `path` that no row grants, `grantable` where a row can grant the item,
+/// `grant` what the lint's rows grant the file.
+fn ungranted(
+    lint: &str,
+    (path, item, grantable): (&str, &str, bool),
+    grant: Option<&Granted<'_>>,
+) -> String {
+    match grant {
+        Some(grant) => format!(
+            "lifts clippy::{lint}{}, which no row of {TABLE} grants: its rows grant this file {} \
+             alone -- {}",
+            lifted::in_item(item),
+            grant.items.keys().copied().collect::<Vec<_>>().join(", "),
+            lifted::remedy(path, item, grantable)
+        ),
+        None if item.is_empty() || !grantable => format!(
+            "lifts clippy::{lint}, which no row of {TABLE} grants this file: call the owner the \
+             row names, or add the file to the row's owners with the reason"
+        ),
+        None => format!(
+            "lifts clippy::{lint}, which no row of {TABLE} grants this file: call the owner the \
+             row names, or add the file to the row's owners with the reason -- `{path}#{item}` \
+             where the row grants items"
+        ),
+    }
+}
+
+/// Every grant, of `granted` -- what each lint's rows grant each file --
+/// whose file is there and lifts the lint nowhere, `named` holding each
+/// lint a file names, or whose item holds no lift of it, `lifted_in`
+/// holding the items each file's lifts of each lint stand in: found at the
+/// ledger's row where a ledger granted it, of `origins`, and else at the
+/// table's.
 fn unlifted(
     tree: &Tree,
-    granted: &BTreeMap<&str, BTreeMap<&str, usize>>,
+    granted: &BTreeMap<&str, BTreeMap<&str, Granted<'_>>>,
     named: &BTreeSet<(&str, &str)>,
+    lifted_in: &BTreeMap<(&str, &str), Vec<String>>,
     origins: &Origins<'_>,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (lint, files) in granted {
-        for (file, line) in files {
-            if tree.file(file).is_none() || named.contains(&(*lint, *file)) {
+        for (file, grant) in files {
+            if tree.file(file).is_none() {
                 continue;
             }
-            findings.push(match origins.get(&(*line, (*file).to_owned())) {
-                Some((list, at)) => Finding {
-                    path: (*list).to_owned(),
-                    line: *at,
-                    column: 0,
-                    rule: ID,
-                    message: format!(
-                        "names {file}, which {TABLE}'s row {line} grants clippy::{lint} by this \
-                         list, and the file lifts it nowhere: take the row off"
-                    ),
-                },
-                None => at_row(
-                    *line,
-                    format!(
-                        "grants {file} clippy::{lint}, and the file lifts it nowhere: take it \
-                         off the row"
-                    ),
-                ),
+            let whole = grant
+                .whole
+                .filter(|_| !named.contains(&(*lint, *file)))
+                .map(|line| (line, (*file).to_owned(), "file"));
+            let items = grant.items.iter().filter_map(|(item, line)| {
+                let lifts = lifted_in.get(&(*lint, *file)).into_iter().flatten();
+                (!lifts.into_iter().any(|at| crate::items::covers(item, at)))
+                    .then(|| (*line, format!("{file}{ITEM}{item}"), "item"))
             });
+            for (line, owner, what) in whole.into_iter().chain(items) {
+                findings.push(match origins.get(&(line, owner.clone())) {
+                    Some((list, at)) => Finding {
+                        path: (*list).to_owned(),
+                        line: *at,
+                        column: 0,
+                        rule: ID,
+                        message: format!(
+                            "names {owner}, which {TABLE}'s row {line} grants clippy::{lint} by \
+                             this list, and the {what} lifts it nowhere: take the row off"
+                        ),
+                    },
+                    None => at_row(
+                        line,
+                        format!(
+                            "grants {owner} clippy::{lint}, and the {what} lifts it nowhere: \
+                             take it off the row"
+                        ),
+                    ),
+                });
+            }
         }
     }
     findings
 }
 
-/// Every grant of a free function -- a row whose path's word before the
-/// function's is a module's, lowercase, so that it is called by its path
-/// alone and a lift that calls it names it -- to a file whose lifts of
-/// `clippy::disallowed_methods`, `reached`, name it nowhere: a grant the
-/// file no longer uses, found where it was made -- the table's row, or the
-/// ledger's -- so that the grants can only shrink with the code. A method
-/// of a type, called on a value, is one a syntax tree does not see named
-/// (`owners::lifted`); its grant is held by the lint's alone.
+/// A grant a ledger's row made: where -- the list and the row's line --,
+/// the functions it grants, and whether a lift of its item names one.
+type Ledgered<'a> = ((&'a str, usize), Vec<&'a str>, bool);
+
+/// Every grant of a function a lift is seen to name -- a free function, a
+/// row whose path's word before the function's is a module's, lowercase,
+/// so that it is called by its path alone and a lift that calls it names
+/// it; or a type's method whose row grants items, which a lift names by
+/// the method's name (`owners::lifted`) in an item it grants, or in any
+/// file it grants where it is a timed wait's -- to a file, or an item of it,
+/// whose lifts of `clippy::disallowed_methods`, `reached`, name it
+/// nowhere: a grant the code no longer uses, found where it was made --
+/// the table's row, or the ledger's -- so that the grants can only shrink
+/// with the code. A ledger's row grants its item to every row of the table
+/// that names the ledger, and is used where its item's lifts name any of
+/// them. Any other method of a type, called on a value, is one a syntax
+/// tree does not see named; its grant is held by the lint's alone.
 fn unnamed(
     table: &Table,
     origins: &Origins<'_>,
-    reached: &BTreeMap<&str, BTreeSet<usize>>,
+    reached: &BTreeMap<&str, BTreeSet<(usize, String)>>,
 ) -> Vec<Finding> {
     let mut findings = Vec::new();
+    // Each grant a ledger made, where it was made, the functions it grants
+    // and whether a lift of its item names one.
+    let mut ledgered: BTreeMap<&str, Ledgered<'_>> = BTreeMap::new();
     for row in table.rows.iter().filter(|row| row.kind == Kind::Method) {
         let free = row
             .item
             .rsplit("::")
             .nth(1)
             .is_some_and(|module| module.starts_with(|first: char| first.is_ascii_lowercase()));
-        if !free {
+        if !free && !lifted::by_its_name(row) {
             continue;
         }
-        for file in &row.owners {
-            let Some(rows) = reached.get(file.as_str()) else {
-                continue;
-            };
-            if rows.contains(&row.line) {
+        for owner in &row.owners {
+            let (file, item) = granted_item(owner);
+            // A file another type's method's row grants whole beside its
+            // items is not read by the method's name, so nothing there is
+            // seen to name it.
+            if !free && item.is_none() && !TIMED_WAITS.contains(&row.item.as_str()) {
                 continue;
             }
-            let message = format!(
-                "grants {file} {}, and its lifts of clippy::disallowed_methods name it nowhere: \
-                 take the grant off",
-                row.item
-            );
-            findings.push(match origins.get(&(row.line, file.clone())) {
-                Some((list, at)) => Finding {
-                    path: (*list).to_owned(),
-                    line: *at,
-                    column: 0,
-                    rule: ID,
-                    message,
-                },
-                None => at_row(row.line, message),
+            let Some(rows) = reached.get(file) else {
+                continue;
+            };
+            let used = rows.iter().any(|(line, at)| {
+                *line == row.line && item.is_none_or(|item| crate::items::covers(item, at))
             });
+            if let Some(origin) = origins.get(&(row.line, owner.clone())) {
+                let grant = ledgered
+                    .entry(owner)
+                    .or_insert_with(|| (*origin, Vec::new(), false));
+                grant.1.push(&row.item);
+                grant.2 |= used;
+                continue;
+            }
+            if !used {
+                findings.push(at_row(
+                    row.line,
+                    format!(
+                        "grants {owner} {}, and its lifts of clippy::disallowed_methods name it \
+                         nowhere: take the grant off",
+                        row.item
+                    ),
+                ));
+            }
         }
+    }
+    for (owner, ((list, at), functions, used)) in ledgered {
+        if used {
+            continue;
+        }
+        findings.push(Finding {
+            path: list.to_owned(),
+            line: at,
+            column: 0,
+            rule: ID,
+            message: format!(
+                "grants {owner} {}, and its lifts of clippy::disallowed_methods name {} \
+                 nowhere: take the grant off",
+                functions.join(" or "),
+                if functions.len() == 1 { "it" } else { "each" }
+            ),
+        });
     }
     findings
 }

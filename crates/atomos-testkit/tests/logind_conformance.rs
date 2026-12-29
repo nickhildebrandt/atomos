@@ -715,7 +715,7 @@ fn a_controller_that_leaves_the_bus_is_dropped_with_its_devices() {
     // left: waited for on what logind's thread tells it did.
     logind
         .changed()
-        .awaited("the controller that left dropped", PATIENCE, || {
+        .awaited("the controller that left dropped", Timeout::Answer, || {
             logind.state().sessions[0].controller.is_none()
         });
     assert_eq!(logind.state().sessions[0].taken, [(0_u32, 0_u32); 0]);

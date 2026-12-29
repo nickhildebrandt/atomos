@@ -886,7 +886,7 @@ mod tests {
         let mut naming = crate::watched::Growth::watched(&told, Some(killed.id()));
         while !told.exists() {
             assert!(
-                naming.awaited(deadline),
+                naming.awaited_by(deadline),
                 "the killed test named no socket within {:?}, or ended first",
                 Timeout::Start
             );

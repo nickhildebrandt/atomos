@@ -12,7 +12,6 @@ mod common;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::time::Instant;
 
 use atomos_realtime::grant::{
     self, Caller, MOST_PRIORITY, MOST_REALTIME_TIME, Machine, Refusal, Scheduler, granted,
@@ -133,10 +132,10 @@ fn a_thread_that_is_not_the_caller_s_or_none_is_refused_and_said() {
     drop(sender);
     handle.join().expect("ended");
     let mut asked = [PollFd::new(&named, PollFlags::empty())];
-    let released =
-        atomos_testkit::polled::within(Instant::now() + Timeout::Answer.duration(), |left| {
-            poll(&mut asked, Some(left))
-        });
+    let released = atomos_testkit::polled::within(
+        atomos_testkit::timeout::Deadline::after(Timeout::Answer),
+        |left| poll(&mut asked, Some(left)),
+    );
     assert_eq!(released, Ok(1), "the thread was never let go");
     assert_eq!(asked[0].revents(), PollFlags::HUP);
     let refused = grant::grant(&proc, &kept, &caller, thread, 1).expect_err("refused");

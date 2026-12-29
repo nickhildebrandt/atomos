@@ -832,7 +832,8 @@ fn read_by_the_peer(stream: &UnixStream, write: impl FnOnce()) {
     )
     .expect("the socket watched");
     let mut events = Events::with_capacity(1);
-    let deadline = Instant::now() + PATIENCE;
+    let deadline =
+        atomos_testkit::timeout::Deadline::after(atomos_testkit::timeout::Timeout::Answer);
     let mut all_read = || loop {
         let unsent = atomos_syscall::net::ioctl_siocoutq(stream)
             .unwrap_or_else(|error| panic!("what is unread: {}", atomos_error::said(&error)));

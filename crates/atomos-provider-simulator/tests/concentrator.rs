@@ -583,7 +583,7 @@ fn a_wait_for_the_machine_s_address_is_woken_when_its_session_comes_up() {
             atomos_testkit::blocked::blocked_in(
                 &thread,
                 atomos_testkit::blocked::Call::Futex,
-                bound
+                atomos_testkit::timeout::Timeout::Answer
             ),
             "the wait waits on the condition variable"
         );

@@ -219,7 +219,7 @@ fn a_program_started_orphanless_ends_with_the_thread_that_started_it() {
             .spawn()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let said = child.stdout.take().expect("its standard output");
-        let deadline = Instant::now() + Timeout::Answer.duration();
+        let deadline = crate::timeout::Deadline::after(Timeout::Answer);
         let readable = crate::polled::within(deadline, |left| {
             atomos_syscall::event::poll(
                 &mut [atomos_syscall::event::PollFd::new(

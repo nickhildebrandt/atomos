@@ -1274,7 +1274,7 @@ mod tests {
             atomos_testkit::blocked::blocked_in(
                 &thread,
                 atomos_testkit::blocked::Call::Connect,
-                bound
+                atomos_testkit::timeout::Timeout::Answer
             ),
             "the connect waits in connect(2)"
         );

@@ -424,7 +424,7 @@ mod tests {
     /// whether `SIGALRM` stayed blocked in the waiter.
     fn taken_from_another_process(
         path: &std::path::Path,
-        bound: Duration,
+        bound: atomos_testkit::timeout::Timeout,
     ) -> (Result<(), String>, Duration, bool) {
         use std::io::{BufRead as _, Write as _};
 
@@ -451,7 +451,7 @@ mod tests {
             crate::raw::process::thread_mask(libc::SIG_BLOCK, libc::SIGALRM)
                 .expect("SIGALRM blocked");
             named.send(this_thread()).expect("the test listens");
-            let taken = Locked::exclusive_by(waiting_for, Instant::now() + bound);
+            let taken = Locked::exclusive_by(waiting_for, Instant::now() + bound.duration());
             (
                 taken.map(drop).map_err(|refused| format!("{refused:?}")),
                 Instant::now(),
@@ -484,10 +484,13 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("lock");
         File::create(&path).expect("the lock's file");
-        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let bound = atomos_testkit::timeout::Timeout::Answer;
         let (taken, took, still_blocked) = taken_from_another_process(&path, bound);
         assert_eq!(taken, Ok(()));
-        assert!(took < bound, "woken by the letting go, not the bound");
+        assert!(
+            took < bound.duration(),
+            "woken by the letting go, not the bound"
+        );
         assert!(still_blocked, "the mask set back as it was");
         Locked::try_exclusive(File::open(&path).expect("the lock's file"))
             .expect("let go by the waiter, which ended");
@@ -506,7 +509,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let path = directory.path().join("lock");
         File::create(&path).expect("the lock's file");
-        let bound = atomos_testkit::timeout::Timeout::Answer.duration();
+        let bound = atomos_testkit::timeout::Timeout::Answer;
         let mut took: Vec<Duration> = (0..300)
             .map(|_| {
                 let (taken, took, _) = taken_from_another_process(&path, bound);
@@ -523,7 +526,7 @@ mod tests {
             at(99),
             at(100)
         );
-        assert!(at(100) < bound);
+        assert!(at(100) < bound.duration());
     }
 
     #[test]

@@ -1848,7 +1848,7 @@ fn fcitx5_started(
 /// bound has passed and the test fails with what fcitx5 said.
 fn turned_until_answered(world: &mut World<Typist>, home: &Path, until: &dyn Fn(&Typist) -> bool) {
     assert!(
-        turned_until(world, Timeout::Start.duration(), until).is_some(),
+        turned_until(world, Timeout::Start, until).is_some(),
         "fcitx5 did not answer; it said:\n{}",
         std::fs::read_to_string(home.join("fcitx5.log")).unwrap_or_default()
     );
@@ -1862,17 +1862,17 @@ fn turned_until_answered(world: &mut World<Typist>, home: &Path, until: &dyn Fn(
 /// ([`atomos_testkit::polled::within`]).
 fn turned_until(
     world: &mut World<Typist>,
-    bound: std::time::Duration,
+    bound: Timeout,
     until: &dyn Fn(&Typist) -> bool,
 ) -> Option<std::time::Duration> {
     use atomos_syscall::event::{PollFd, PollFlags, poll};
     let started = std::time::Instant::now();
-    let deadline = started + bound;
+    let deadline = atomos_testkit::timeout::Deadline::after(bound);
     world.pump();
     while !until(&world.server) {
         // A client that keeps writing ends the wait at its bound all the
         // same.
-        if std::time::Instant::now() >= deadline {
+        if deadline.passed() {
             return None;
         }
         let written = atomos_testkit::polled::within(deadline, |left| {
@@ -1936,7 +1936,7 @@ fn fcitx5_answers_each_press_it_is_handed_and_how_soon() {
             time += 10;
             let _ = world.server.input_method.key(time, key, true);
             world.pump();
-            let took = turned_until(&mut world, Timeout::Answer.duration(), &|server| {
+            let took = turned_until(&mut world, Timeout::Answer, &|server| {
                 answers(server) > before
             });
             times.push((key, took));
@@ -2013,11 +2013,9 @@ fn fcitx5_s_answer_to_its_trigger_key_and_the_time_it_types_a_key_back_with() {
         time += 10;
         let _ = world.server.input_method.key(time, 57, true);
         world.pump();
-        triggers.push(turned_until(
-            &mut world,
-            Timeout::Answer.duration(),
-            &|server| server.sent.len() > sent || spaces(server) > typed,
-        ));
+        triggers.push(turned_until(&mut world, Timeout::Answer, &|server| {
+            server.sent.len() > sent || spaces(server) > typed
+        }));
         by.push((
             world.server.sent.len() - sent,
             spaces(&world.server) - typed,
