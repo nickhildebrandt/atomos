@@ -1581,7 +1581,8 @@ mod tests {
         // made of this test binary run again. Oracle: the refusal the
         // asker said, `EIO`, at the prompt's first setting of the terminal --
         // its settings written as they are, which takes it in the foreground
-        // before the echo is turned off.
+        // before the echo is turned off --; a line typed before it still
+        // waiting, whole; and the settings' modes as they were.
         if let Some(terminal) = std::env::var_os(TERMINAL) {
             match std::env::var(PART).as_deref() {
                 Ok("leader") => leading(&terminal),
@@ -1592,6 +1593,23 @@ mod tests {
             return;
         }
         let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
+        // The terminal side held open over the whole job, as a person's
+        // terminal is: a line typed on it before the asker asks, and its
+        // settings read before and after.
+        let side = atomos_syscall::fs::open(
+            terminal.path(),
+            atomos_syscall::fs::OFlags::RDWR | atomos_syscall::fs::OFlags::NOCTTY,
+            atomos_syscall::fs::Mode::empty(),
+        )
+        .expect("the terminal side");
+        let before = tcgetattr(&side).expect("the terminal's settings before");
+        let mut controlling = std::fs::File::from(
+            terminal
+                .controller
+                .try_clone()
+                .expect("the controlling side"),
+        );
+        std::io::Write::write_all(&mut controlling, TYPED).expect("a line typed");
         // Started, not run to its end: a run to its end leads a group of
         // its own, and a group's leader cannot lead a session too.
         let mut leader = again("leader", terminal.path().as_os_str());
@@ -1607,8 +1625,24 @@ mod tests {
             )),
             "{said}"
         );
+        // Nothing read and nothing thrown away: the line typed is waiting,
+        // whole.
+        assert_eq!(
+            atomos_syscall::fs::ioctl_fionread(&side),
+            Ok(u32::try_from(TYPED.len()).expect("a short line")),
+            "the line typed before the question"
+        );
+        // The settings as they were: the prompt's first write of them is the
+        // one refused, so the echo and the rest of the modes never changed.
+        let after = tcgetattr(&side).expect("the terminal's settings after");
+        assert_eq!(after.local_modes(), before.local_modes(), "the local modes");
+        assert_eq!(after.input_modes(), before.input_modes(), "the input modes");
+        drop(controlling);
         drop(terminal);
     }
+
+    /// The line typed on the orphaned asker's terminal before it asks.
+    const TYPED: &[u8] = b"typed\n";
 
     /// `EIO`, the kernel's answer to a process of an orphaned background
     /// group that sets its terminal.
