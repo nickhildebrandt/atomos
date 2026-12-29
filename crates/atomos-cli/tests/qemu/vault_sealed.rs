@@ -24,6 +24,7 @@ use std::time::Duration;
 
 use atomos_config::schema::vault::SEALED;
 use atomos_journal::message::test_setup::TEST_SETUP_KEPT_WRITTEN;
+use atomos_journal::message::update::TRIAL_NO_TRY_LEFT;
 use atomos_testkit::qemu::{Machine, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
@@ -307,11 +308,17 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
             ],
         )],
     );
-    // The updater's word once the last try's boot did not complete.
-    let stays = "atomos-update: the version that runs is on trial, its boot did not complete, \
-                 and no version on the ESP has a try left";
+    // The updater's word once the last try's boot did not complete: its
+    // unit ends by itself, so it says the catalogue's message by its
+    // stream, the name before the text (decision 0256 as amended
+    // 2026-12-26).
+    let stays = format!(
+        "[{}] the version that runs is on trial, its boot did not complete, and no version on \
+         the ESP has a try left",
+        TRIAL_NO_TRY_LEFT.name
+    );
     // And systemd's word on the last try's gate, which the console writes
-    // as systemd says it, the updater's as the journal hands it on: either
+    // as systemd says it, the updater's as its stream hands it on: either
     // may come first (the capture of 2026-12-28, the updater's line before
     // systemd's of the third start), so the wait ends once both are said.
     let gate_failed = "Failed to start atomos-vault-opened.service";
@@ -339,7 +346,7 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
     let refused = said_all(
         &machine,
         &format!("{stays}, and the gate's third failure"),
-        &[counted.as_slice(), &[(fallback, 1), (stays, 1)]].concat(),
+        &[counted.as_slice(), &[(fallback, 1), (stays.as_str(), 1)]].concat(),
         Timeout::Scenario.duration() * 4,
     );
     for (line, count) in counted {
@@ -350,7 +357,7 @@ fn a_seal_that_does_not_read(at: &Path, sealed: &Sealed) {
             tail(&refused)
         );
     }
-    for line in [fallback, stays] {
+    for line in [fallback, stays.as_str()] {
         assert!(refused.contains(line), "{line}:\n{}", tail(&refused));
     }
     for line in ["Finished systemd-bless-boot.service", HALTED] {
