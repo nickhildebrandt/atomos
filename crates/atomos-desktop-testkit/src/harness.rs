@@ -21,6 +21,12 @@
 //! target's. Listing the tests, as `cargo test -- --list` and nextest do,
 //! starts no display.
 //!
+//! A run that records the look's references in several variants at once
+//! ([`mod@reference`]) starts no display of its own: it runs the target again
+//! in each variant, side by side, each such run a parent of its own with
+//! its own display and child, and its exit code is success only where
+//! each run's is.
+//!
 //! A target may name variables of its own ([`Harness::environment`]):
 //! they are written last, and so replace any of the above of the same
 //! name, the display's session bus or the settings schemas among them.
@@ -58,6 +64,7 @@ use atomos_testkit::timeout::Timeout;
 use gtk::prelude::*;
 
 use crate::display::{self, Display};
+use crate::reference::{self, Capture, Profile};
 use crate::{journal, warnings};
 
 /// The variable that tells the child it is one.
@@ -212,6 +219,10 @@ pub enum Error {
     /// GTK could not be started in the child.
     #[error("GTK could not be started on the headless display")]
     Gtk(#[source] gtk::glib::BoolError),
+    /// The look's references were asked for wrongly, or the appearance
+    /// they are recorded in could not be set.
+    #[error("the look's references cannot be recorded as asked")]
+    Reference(#[source] reference::Error),
 }
 
 /// The buttons of a window's title bar, as GTK's `gtk-decoration-layout`
@@ -229,6 +240,7 @@ pub struct Harness {
     environment: Vec<(OsString, OsString)>,
     system: Option<Configuration>,
     language: Option<fn(&Path)>,
+    references: Option<(Capture, PathBuf)>,
 }
 
 impl Harness {
@@ -242,6 +254,7 @@ impl Harness {
             environment: Vec::new(),
             system: None,
             language: None,
+            references: None,
         }
     }
 
@@ -298,6 +311,18 @@ impl Harness {
         self
     }
 
+    /// Records the look's references in `capture`, as a run with
+    /// [`reference::DIRECTORY`], [`reference::VARIANT`] and
+    /// [`reference::RUN`] in its environment
+    /// records them, the session's faces read under `faces`: a target that
+    /// tests the recording itself, in a record of its own whatever the
+    /// run's environment says.
+    #[must_use]
+    pub fn references(mut self, capture: Capture, faces: impl Into<PathBuf>) -> Self {
+        self.references = Some((capture, faces.into()));
+        self
+    }
+
     /// Runs the tests as libtest's arguments ask, and returns the target's
     /// exit code: in the child, the tests' own; in the parent, the child's.
     ///
@@ -325,6 +350,9 @@ impl Harness {
             // Before the app can say anything: its journal is the process's.
             journal::kept();
             gtk::init().map_err(Error::Gtk)?;
+            // A run of the look's references in its variant's appearance
+            // from libadwaita's start.
+            reference::appearance().map_err(Error::Reference)?;
             adw::init().map_err(Error::Gtk)?;
             // A test sees a widget where it ends up, not on its way there:
             // a dialog's opening, a page's sliding in, drawn at once.
@@ -354,7 +382,20 @@ impl Harness {
             crate::session::ended();
             return Ok(conclusion.exit_code());
         }
-        let display = Display::start()?;
+        // Several variants of the look's references: a run of this target
+        // in each, side by side, each on a display of its own.
+        if self.references.is_none()
+            && let Some(variants) = reference::several().map_err(Error::Reference)?
+        {
+            return each_variant(&variants);
+        }
+        let display = match &self.references {
+            Some((capture, faces)) => Display::start_as(Profile::Session {
+                variant: capture.variant,
+                faces: faces.clone(),
+            })?,
+            None => Display::start()?,
+        };
         let system = self
             .system
             .clone()
@@ -400,6 +441,13 @@ impl Harness {
             .envs(system.map(|bus| (bus::SYSTEM_BUS, bus.address())))
             .env(CHILD, "1")
             .env(RECORD, record);
+        if let Some((capture, faces)) = &self.references {
+            command
+                .env(reference::DIRECTORY, &capture.directory)
+                .env(reference::VARIANT, capture.variant.name())
+                .env(reference::RUN, &capture.run)
+                .env(reference::FACES_ROOT, faces);
+        }
         if let Some(schemas) = &self.schemas {
             command.env("GSETTINGS_SCHEMA_DIR", schemas);
         }
@@ -461,6 +509,45 @@ impl Ended {
                 .ok_or(Error::Signalled { status, moment }),
             Self::Late(waited) => Err(Error::Late { waited, moment }),
         }
+    }
+}
+
+/// Runs this target again in each of `variants`, side by side, each a run
+/// of the harness's own with its own display ([`mod@reference`]), and waits
+/// for all, within one deadline from their start: the target's code is
+/// success where each succeeded; otherwise the error names each variant
+/// whose run failed or did not end in time, which is then killed.
+fn each_variant(variants: &[reference::Variant]) -> Result<ExitCode, Error> {
+    let binary = std::env::current_exe().map_err(Error::Binary)?;
+    let mut runs = Vec::new();
+    for variant in variants {
+        let mut command = orphanless(&binary);
+        command
+            .args(std::env::args_os().skip(1))
+            .env(reference::VARIANT, variant.name());
+        // A run that cannot start is a variant that failed; those started
+        // are still waited for.
+        runs.push((variant.name(), command.spawn()));
+    }
+    // Each run waits its own tests for as long as a run does; the deadline
+    // is that and the time a run takes to start and end its display.
+    let deadline = Instant::now() + Timeout::Scenario.duration() + Timeout::Start.duration();
+    let mut failed = Vec::new();
+    for (name, run) in runs {
+        let ended = run.map_err(Error::Start).and_then(|mut run| {
+            waited(&mut run, deadline.saturating_duration_since(Instant::now()))
+        });
+        if !matches!(ended, Ok(Ended::Exited(status)) if status.success()) {
+            failed.push(format!("variant {name}"));
+        }
+    }
+    if failed.is_empty() {
+        Ok(ExitCode::SUCCESS)
+    } else {
+        Err(Error::Failed {
+            failed,
+            ended: Vec::new(),
+        })
     }
 }
 
@@ -600,6 +687,7 @@ fn trials(tests: &[Test], record: Option<&Arc<File>>, language: Option<fn(&Path)
             let (body, name) = (test.body, test.name);
             let record = record.cloned();
             Trial::test(test.name, move || {
+                reference::appearance().map_err(|error| atomos_error::said(&error))?;
                 let before = gtk::Window::list_toplevels();
                 let began = Began::now();
                 recorded(record.as_deref(), BEGAN, name);
