@@ -22,6 +22,18 @@
 //!
 //! The output is a pure function of its inputs — the same stub and the same
 //! payloads give the same bytes, every time (§13).
+//!
+//! **What bounds what is read.** An image may be anyone's -- the installer's
+//! and `atomos test`'s are named on a command line -- so no size it states is
+//! allocated. What [`carried`] reads is a slice of the image, on the section
+//! table [`pe::read`] holds to the file: at most 65,535 entries, each whole
+//! in the file, as is every section's data. The writer takes a stub of at
+//! most 16 MiB (`STUB_LIMIT`), whose sections end loaded by 2 GiB
+//! (`SECTION_END_LIMIT`), whose headers it holds, and whose file alignment
+//! is the PE format's, at most 64 KiB (`FILE_ALIGNMENTS`): the padding it
+//! writes before a section it adds is less than that, and the image it
+//! makes is the stub, the payloads it is given and that padding, at most
+//! [`MAX_IMAGE_SIZE`].
 
 use std::collections::BTreeSet;
 
@@ -938,6 +950,15 @@ const STUB_LIMIT: usize = 16 << 20;
 /// Where a stub's sections may end in memory.
 const SECTION_END_LIMIT: u64 = 1 << 31;
 
+/// The file alignments the PE format allows: "a power of 2 between 512 and
+/// 64 K, inclusive" (the specification's "Optional Header Windows-Specific
+/// Fields (Image Only)", `FileAlignment`). Each section a UKI adds begins
+/// on it, the file padded with zeros up to there, so its largest is what
+/// bounds the padding a stub's header can ask for: past the stub's end, 64
+/// KiB less a byte, where a field of 2 GiB would have had two gibibytes of
+/// zeros written before the first section.
+const FILE_ALIGNMENTS: std::ops::RangeInclusive<u32> = 512..=64 << 10;
+
 /// What we are about to write into the section table.
 #[derive(Debug)]
 struct SectionHeader {
@@ -983,8 +1004,29 @@ impl Pe {
                 "not PE32+; a UKI is 64-bit and the stub must be too".to_owned(),
             ));
         }
-        if optional.section_alignment == 0 || optional.file_alignment == 0 {
-            return Err(Error::Stub("an alignment of zero".to_owned()));
+        if optional.section_alignment == 0 {
+            return Err(Error::Stub("a SectionAlignment of zero".to_owned()));
+        }
+        let file_alignment = optional.file_alignment;
+        if !(file_alignment.is_power_of_two() && FILE_ALIGNMENTS.contains(&file_alignment)) {
+            return Err(Error::Stub(format!(
+                "a FileAlignment of {file_alignment} bytes, where the PE format's is a power of \
+                 two from {} bytes to {} KiB",
+                FILE_ALIGNMENTS.start(),
+                FILE_ALIGNMENTS.end() >> 10
+            )));
+        }
+        // The headers are the file's first bytes, which the sections a UKI
+        // adds begin after: a stub that says they are longer than it is has
+        // been cut short, and taking it at its word would pad it out to
+        // where it says they end.
+        if optional.size_of_headers as usize > raw.len() {
+            return Err(Error::Stub(format!(
+                "its SizeOfHeaders says its headers are {} bytes long, and it has {} bytes in all: \
+                 it was cut short",
+                optional.size_of_headers,
+                raw.len()
+            )));
         }
 
         let mut sections = Vec::with_capacity(headers.sections.len());
@@ -1048,25 +1090,34 @@ impl Pe {
         u16::try_from(wanted).map_err(|_| refuse())
     }
 
-    /// The first virtual address past everything the stub already maps.
+    /// The first virtual address past everything the stub already maps: its
+    /// headers, which the loader maps first, and every section.
     fn end_of_image(&self) -> u32 {
         self.sections
             .iter()
             .map(|&(virtual_size, virtual_address, ..)| virtual_address + virtual_size)
-            .max()
-            .unwrap_or(self.size_of_headers)
+            .fold(self.size_of_headers, u32::max)
     }
 
-    /// The first file offset past everything the stub already stores.
+    /// The first file offset past everything the stub already stores: its
+    /// headers -- the section table the added sections' entries are written
+    /// into among them -- and every section's data. A section that holds
+    /// nothing in the file may point anywhere in the file, inside the headers too; the
+    /// sections added begin after the headers all the same, never over the
+    /// table they are entered in.
+    ///
+    /// Past the file it points nowhere: [`pe::read`] refuses every section
+    /// whose pointer and size run past the stub, one that holds nothing
+    /// among them, so the end found here is within the stub, and the
+    /// padding before the first section added is no more than the file
+    /// alignment asks.
     fn end_of_data(&self) -> u32 {
         self.sections
             .iter()
             .map(|&(.., size_of_raw_data, pointer_to_raw_data)| {
                 pointer_to_raw_data + size_of_raw_data
             })
-            .max()
-            .filter(|&end| end > 0)
-            .unwrap_or(self.size_of_headers)
+            .fold(self.size_of_headers, u32::max)
     }
 
     /// Write the new entries into the section table and bring the two header
