@@ -9,9 +9,12 @@
 //! time (`atomos_keys_v1`): a password field is composed by the
 //! compositor and none of its keys reaches the input method; the keys the
 //! input method takes reach it uncomposed, and those it types back pass the
-//! composer untouched; and an input method that answers no key within its
+//! composer untouched; an input method that answers no key within its
 //! bound is passed over until it answers again, its late answer dropped,
-//! while a press it holds where its field goes is typed nowhere.
+//! while a press it holds where its field goes is typed nowhere; and a
+//! field of text-input version 2 is served as one of version 1, its popup
+//! told where its cursor is, a sensitive one telling the input method
+//! nothing.
 
 mod common;
 
@@ -37,6 +40,7 @@ use atomos_wayland_protocols::text_input::client::zwp_text_input_v3::{
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_v1::ZwpVirtualKeyboardV1;
 use wayland_client::protocol::wl_keyboard::{KeyState, KeymapFormat, WlKeyboard};
+use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::devices::FakeDevices;
 use common::input_method::{
@@ -53,6 +57,8 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 struct Typing {
     world: World,
     keyboard: WlKeyboard,
+    /// The window's surface, the field's.
+    surface: WlSurface,
     input: ZwpTextInputV3,
     method: Running,
     told: Vec<Told>,
@@ -66,9 +72,21 @@ impl Typing {
         Self::on(World::new(60_000), method_first, Deactivated::KeepsGrab)
     }
 
+    /// The world, its input method started first, its field's text input
+    /// of text-input `version`.
+    fn of_version(version: u32) -> Self {
+        Self::made(
+            World::new(60_000),
+            true,
+            Deactivated::KeepsGrab,
+            Answering::Answers,
+            version,
+        )
+    }
+
     /// `world`, its input method started first where `method_first`, and
     /// doing with its grab what `deactivated` says when no field takes
-    /// text.
+    /// text; its field speaks text-input version 1, as GTK 4 does.
     fn on(world: World, method_first: bool, deactivated: Deactivated) -> Self {
         Self::answering(world, method_first, deactivated, Answering::Answers)
     }
@@ -76,15 +94,27 @@ impl Typing {
     /// [`Typing::on`], its input method answering the keys it takes as
     /// `answering` says.
     fn answering(
-        mut world: World,
+        world: World,
         method_first: bool,
         deactivated: Deactivated,
         answering: Answering,
     ) -> Self {
+        Self::made(world, method_first, deactivated, answering, 1)
+    }
+
+    /// `world`, as [`Typing::answering`] says, its field's text input of
+    /// text-input `version`.
+    fn made(
+        mut world: World,
+        method_first: bool,
+        deactivated: Deactivated,
+        answering: Answering,
+        version: u32,
+    ) -> Self {
         let method = method_first.then(|| method_of(&mut world, deactivated, answering));
         let (seat, keyboard, _pointer) = world.seat();
         let window = world.shown(40, 30, 0xff00_ff00);
-        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", 1);
+        let manager: ZwpTextInputManagerV3 = world.bind("zwp_text_input_manager_v3", version);
         let input = manager.get_text_input(&seat, &world.handle(), ());
         world.until(
             |told| {
@@ -98,6 +128,7 @@ impl Typing {
         Self {
             world,
             keyboard,
+            surface: window.surface.clone(),
             input,
             method,
             told: Vec::new(),
@@ -187,7 +218,10 @@ fn keys_go_to_an_active_input_method_and_its_text_and_keys_come_back() {
         "{:?}",
         typing.told
     );
-    assert!(typing.told.contains(&Told::Purpose(0)));
+    assert!(typing.told.contains(&Told::ContentType {
+        hint: 0,
+        purpose: 0
+    }));
     let _ = typing.heard();
     // A, which the input method does not take, comes back through its
     // virtual keyboard; J becomes its text.
@@ -395,6 +429,108 @@ fn an_input_method_that_comes_late_is_activated_for_the_field() {
         },
         "the late input method's text",
     );
+}
+
+#[test]
+fn a_field_of_version_2_takes_text_and_the_input_method_s_popup_is_told_where_its_cursor_is() {
+    let mut typing = Typing::of_version(2);
+    typing.input.enable();
+    typing
+        .input
+        .set_available_actions(1_u32.to_ne_bytes().to_vec());
+    typing.input.set_content_type(
+        ContentHint::NO_EMOJI | ContentHint::PREEDIT_SHOWN,
+        ContentPurpose::Normal,
+    );
+    typing
+        .input
+        .set_surrounding_text(common::wire("Stra"), 4, 4);
+    typing.input.set_cursor_rectangle(12, 6, 1, 18);
+    typing.input.show_input_panel();
+    typing.input.commit();
+    typing.world.pump();
+    typing.until_told(|told| told.contains(&Told::Activated), "an activation");
+    // The grab is taken, and the cursor waits for the surface's commit.
+    typing.settle();
+    assert_eq!(
+        typing.told,
+        [
+            Told::Activated,
+            Told::Surrounding("Stra".to_owned()),
+            // Version 2's hints reach the input method with the rest.
+            Told::ContentType {
+                hint: (ContentHint::NO_EMOJI | ContentHint::PREEDIT_SHOWN).bits(),
+                purpose: 0
+            }
+        ]
+    );
+    // With it, the popup below the cursor is told the text lies just
+    // above it: in the frame the text moves.
+    typing.surface.commit();
+    typing.until_told(
+        |told| told.contains(&Told::Area(0, -18, 1, 18)),
+        "the popup told where the cursor is",
+    );
+    assert_eq!(typing.told[3..], [Told::Area(0, -18, 1, 18)]);
+    let _ = typing.heard();
+    typing.world.tap(J);
+    typing.world.until(
+        |told| told.heard.iter().any(|line| line.starts_with("text done ")),
+        "the input method's text",
+    );
+    assert_eq!(
+        typing.heard(),
+        [format!("commit {JAPANESE}"), "text done 1".to_owned()]
+    );
+    // A cursor taller now is told anew, with the surface's commit.
+    typing.input.hide_input_panel();
+    typing.input.set_cursor_rectangle(13, 6, 1, 22);
+    typing.input.commit();
+    typing.surface.commit();
+    typing.until_told(
+        |told| told.contains(&Told::Area(0, -22, 1, 22)),
+        "the popup told where the taller cursor is",
+    );
+}
+
+#[test]
+fn a_sensitive_field_of_version_2_tells_the_input_method_nothing_of_itself() {
+    for (hint, purpose) in [
+        (ContentHint::NONE, ContentPurpose::Password),
+        (ContentHint::NONE, ContentPurpose::Pin),
+        (ContentHint::HIDDEN_TEXT, ContentPurpose::Normal),
+        (ContentHint::SENSITIVE_DATA, ContentPurpose::Normal),
+    ] {
+        // The input method serves a normal field first, holding the
+        // keyboard: it is there, and would be told.
+        let mut typing = Typing::of_version(2);
+        typing.activated();
+        typing.told.clear();
+        typing.input.enable();
+        typing.input.set_content_type(hint, purpose);
+        typing
+            .input
+            .set_surrounding_text(common::wire("geheim"), 6, 6);
+        typing.input.set_cursor_rectangle(12, 6, 1, 18);
+        typing
+            .input
+            .set_available_actions(1_u32.to_ne_bytes().to_vec());
+        typing.input.show_input_panel();
+        typing.input.commit();
+        typing.surface.commit();
+        typing.until_told(|told| told.contains(&Told::Deactivated), "a deactivation");
+        let _ = typing.heard();
+        typing.world.tap(J);
+        typing.settle();
+        // Neither its text, nor its cursor, nor its keys: the input method
+        // was told it serves no field, and J reached the field as a key.
+        assert_eq!(typing.told, [Told::Deactivated], "{hint:?} {purpose:?}");
+        assert_eq!(
+            typing.heard(),
+            ["key 36 pressed".to_owned(), "key 36 released".to_owned()],
+            "{hint:?} {purpose:?}"
+        );
+    }
 }
 
 #[test]

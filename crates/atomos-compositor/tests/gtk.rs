@@ -1626,7 +1626,11 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
         "ready {ready}, composed {composed}, secret ready {secret_ready}, typed {typed}; the input method was told {told:?}; lines {lines:?}; the client {said}"
     );
     // The entry's field was a normal one, and J went to the input method.
-    assert!(told.contains(&Told::Purpose(0)), "{told:?}");
+    assert!(
+        told.iter()
+            .any(|told| matches!(told, Told::ContentType { purpose: 0, .. })),
+        "{told:?}"
+    );
     assert!(told.contains(&Told::Key(J, true)), "{told:?}");
     // From the password field's focus on, the input method was told no key
     // and nothing of the field, though it kept the keyboard's grab.
