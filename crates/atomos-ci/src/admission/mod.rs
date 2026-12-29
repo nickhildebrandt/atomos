@@ -2746,10 +2746,16 @@ mod tests {
             .expect("the probe's record");
         // The caller's own variables of what is placed -- a run's records,
         // its directory -- are the driver's to hand, never cargo's: none
-        // here, so that both sides are started alike.
+        // here, so that both sides are started alike. Alike also in what
+        // they inherit: the driver's program from the environment cargo was
+        // given, without the flags above -- else a coverage run's
+        // `RUSTC_WRAPPER` reaches the one side and not the other.
         let placed = placed(root.path(), &built.linked, &|_| None).expect("placed");
         let started = super::as_cargo_runs(
-            crate::process::Program::new(&unit.program),
+            atomos_cargo::environment::UNINHERITED.iter().fold(
+                crate::process::Program::new(&unit.program),
+                crate::process::Program::env_remove,
+            ),
             &unit.directory,
             &placed,
             &built.told,
