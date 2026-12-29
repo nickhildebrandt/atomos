@@ -563,7 +563,11 @@ atomos's own tests of the finished system -- roadmap M24.92, which lands
 before the base line is laid into any image; until it is built, no test
 holds the base line's libraries' behaviour beyond the toolchain's probe,
 which proves that a C and a C++ program link and run. A project's suite
-is at most read as a model for them.
+is at most read as a model for them. (2026-12-29, M24.92, baselibtests:
+built -- the libraries' proofs, glibc's, MPFR's and OpenSSL's, and the
+proof of the line's Clang, each run by the line's run in the system the
+library ships in ([the
+recipes](../build/recipes.md), "The proofs of the libraries").)
 
 ## Amendment of 2026-12-27 ([decision 0412](0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md), roadmap M0.526)
 
