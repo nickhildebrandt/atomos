@@ -719,7 +719,7 @@ root's file a crash left half-written.
 | | |
 | --- | --- |
 | `sandbox/` | Each running build's working area, locked while it runs: every build clears what a killed one left as it begins |
-| `prober/` | The test's prober: a cache of its own, which its builds collect as every build does, the lock list `prober.atomos.lock` it is built from, and one set of images each build of it replaces |
+| `prober/` | The test's prober: a cache of its own, which its builds collect as every build does, the lock list `prober.atomos.lock` it is built from, kept under the digest `prober.inputs` of its configuration and of what the modules ask of the archive, and one set of images each build of it replaces |
 | `lock/<project>/<machine>/` | The images `atomos lock update` built, under a digest of the project's path, so that two projects with a machine of one name never build over each other: a machine that left the project goes at the next raise, a project that is gone once the next build command is done |
 | `test/` | The files of a test run that failed, kept for a person to read: until the same test next passes, or two weeks at most -- taken away once a build or a test command is done, never by a timer. A run under way holds its own, locked |
 

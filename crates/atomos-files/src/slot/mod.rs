@@ -16,6 +16,7 @@
 mod imp;
 
 use std::cell::Cell;
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 
@@ -75,6 +76,7 @@ impl Slot {
         imp.selection.0.set_model(Some(&browser.items()));
         imp.grid.set_model(Some(&imp.selection.0));
         imp.list.set_model(Some(&imp.selection.0));
+        self.keeps_chosen();
         browser.set_show_hidden(settings.boolean(keys::SHOW_HIDDEN));
         browser.set_sort(SortColumn::of(&settings), settings.boolean(keys::REVERSED));
         self.bound();
@@ -442,20 +444,71 @@ impl Slot {
             .collect()
     }
 
-    /// Selects the items whose paths are `paths`.
+    /// Selects the items whose paths are `paths`, now and as the place is
+    /// read again: one not yet listed -- what an operation just placed --
+    /// is selected once it is.
     pub fn select_paths(&self, paths: &[PathBuf]) {
-        let selection = &self.imp().selection.0;
+        self.imp()
+            .chosen
+            .replace((Some(self.browser().place()), paths.to_vec()));
+        self.chosen_again();
+    }
+
+    /// Notes each choice of the selection, and chooses it again whenever
+    /// the place it was made in is read again: a read replaces every item
+    /// ([`Browser::reload`]), and with them the selection, so that a file
+    /// saved, copied in or restored beside the selection would take it.
+    /// A change of place starts an empty choice.
+    fn keeps_chosen(&self) {
+        let imp = self.imp();
+        imp.selection.0.connect_selection_changed(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |_, _, _| {
+                let imp = slot.imp();
+                if !imp.choosing.get() {
+                    let paths = slot.selected().iter().map(Item::path).collect();
+                    imp.chosen.replace((Some(slot.browser().place()), paths));
+                }
+            }
+        ));
+        self.browser().connect_state_notify(glib::clone!(
+            #[weak(rename_to = slot)]
+            self,
+            move |browser| {
+                let place = browser.place();
+                let chosen_in = slot.imp().chosen.borrow().0.clone();
+                if chosen_in.as_ref() != Some(&place) {
+                    // Another place: nothing of it is chosen yet.
+                    slot.imp().chosen.replace((Some(place), Vec::new()));
+                } else if browser.state() != State::Loading {
+                    slot.chosen_again();
+                }
+            }
+        ));
+    }
+
+    /// Selects the items whose paths the selection was chosen as, of the
+    /// items listed now: in one change of the selection, however many.
+    fn chosen_again(&self) {
+        let imp = self.imp();
+        let paths: HashSet<PathBuf> = imp.chosen.borrow().1.iter().cloned().collect();
         let items = self.browser().items();
-        selection.unselect_all();
+        let selected = gtk::Bitset::new_empty();
         for position in 0..items.n_items() {
             if items
                 .item(position)
                 .and_downcast::<Item>()
                 .is_some_and(|item| paths.contains(&item.path()))
             {
-                selection.select_item(position, false);
+                selected.add(position);
             }
         }
+        imp.choosing.set(true);
+        imp.selection
+            .0
+            .set_selection(&selected, &gtk::Bitset::new_range(0, items.n_items()));
+        imp.choosing.set(false);
     }
 
     /// The trash's banner, revealed where the trash shown holds items.

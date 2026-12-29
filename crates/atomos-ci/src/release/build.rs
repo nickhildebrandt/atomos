@@ -936,7 +936,7 @@ mod tests {
         // reads the repository, whose tree need not hold the commit.
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "--quiet", "--initial-branch=main"]);
+        atomos_testkit::repository::made(root, &["--initial-branch=main"]);
         let manifest = |version: &str| {
             format!("[workspace]\nmembers = []\n\n[workspace.package]\nversion = \"{version}\"\n")
         };

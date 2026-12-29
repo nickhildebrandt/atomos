@@ -3362,6 +3362,14 @@ The greeter asked for the session of the person it authenticated, and systemd to
 
 What to do: Nothing.
 
+-- 0277780a78686501289d2e7878831140
+Subject: An authentication given up: PAM's next step did not come
+Defined-By: atomos
+
+The login daemon waits a bounded time for each step of a PAM transaction -- a prompt, a message or the verdict -- and fails closed where none comes, so that a module that hangs never holds a person or the daemon. The entry names the account and the caller, and the bound, or says that the transaction's thread was gone.
+
+What to do: Read the entries of the PAM modules of the stack just before this one: a module that waits on a network, a device or a service that is not there takes this long. Mend that module's cause; the authentication is not retried by itself.
+
 -- d5783681de764806bb130132e8e661ba
 Subject: A person's session could not be started
 Defined-By: atomos

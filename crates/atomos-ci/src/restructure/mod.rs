@@ -797,7 +797,7 @@ pub(crate) mod tests {
             carried_out(&in_place, root.path(), &output),
             Err(Error::Repository(_))
         ));
-        git(root.path(), &["init", "-q"]);
+        atomos_testkit::repository::made(root.path(), &[]);
         git(root.path(), &["add", "."]);
         std::fs::write(root.path().join("docs/x.md"), "changed\n").expect("written");
         assert!(matches!(
