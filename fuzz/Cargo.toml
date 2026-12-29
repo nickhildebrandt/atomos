@@ -3241,3 +3241,11 @@ path = "targets/receive_varlink_stream.rs"
 [[bin]]
 name = "receive_instance_stream"
 path = "targets/receive_instance_stream.rs"
+
+[[bin]]
+name = "read_dep_info"
+path = "targets/read_dep_info.rs"
+
+[[bin]]
+name = "read_codegen_options"
+path = "targets/read_codegen_options.rs"
