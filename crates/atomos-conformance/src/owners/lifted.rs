@@ -27,13 +27,14 @@
 //! one of the constants `atomos-qemu` names them by, `QEMU`, `SWTPM` and
 //! `SWTPM_SETUP`, imported from it.
 //!
-//! A path is read as the file's `use` declarations, `extern crate` renames
-//! and type aliases bring it in, and a row's crate under every name the
+//! A path is read as the file's imports resolve it where it is written
+//! ([`crate::imports`]: the `use` declarations in scope, renamed or not, in
+//! a group, an import of an import, an `extern crate` rename, a re-export
+//! of a module of the file's own), as the
+//! file's type aliases bring it in, and a row's crate under every name the
 //! workspace's `[workspace.dependencies]` gives it (`gtk` for `gtk4`) --
-//! under another name, in a group, by a
-//! glob of a named module, an import of an import, a word of the path that
-//! a module re-exports -- and matched to a row's function or type from its
-//! end, a type also by a path that goes on to one of its items
+//! or by a glob in scope of a named module -- and matched to a row's
+//! function or type from its end, a type also by a path that goes on to one of its items
 //! (`adw::ViewStack::new`) and at its crate's root, where gtk-rs and most
 //! crates export their types again (`glib::SendWeakRef` for
 //! `glib::object::SendWeakRef`):
@@ -65,14 +66,16 @@
 
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::ops::Range;
+use std::rc::Rc;
 
 use proc_macro2::{Ident, Span, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 use syn::visit::{self, Visit};
 
 use super::{ID, Kind, Row, TABLE, Table};
-use crate::Finding;
+use crate::imports::{By, Imports, Leaf, Resolved, leaves};
 use crate::syntax::{self, is_punct_of, place};
+use crate::{Finding, Tree};
 
 /// The attributes that lift a lint, by their path's word.
 const LIFTS: [&str; 3] = ["expect", "allow", "cfg_attr"];
@@ -84,12 +87,6 @@ const RELATIVE: [&str; 3] = ["crate", "self", "super"];
 /// The most words of a path kept, from its end: more than any row's path
 /// has, so that matching reads them all.
 const KEPT: usize = 16;
-
-/// How many times an import of an import is followed.
-const FOLLOWED: usize = 3;
-
-/// The most paths a name is read as through imports of imports.
-const READINGS: usize = 8;
 
 /// The tester's machine, the file §15.9 grants the start of its programs.
 const MACHINE: &str = "crates/atomos-cli/src/testing/qemu/mod.rs";
@@ -129,6 +126,7 @@ pub(super) struct Covered {
 /// against the rows of `kind` of `table`, each row's crate read under the
 /// names `renames` gives it too.
 pub(super) fn covered(
+    tree: &Tree,
     path: &str,
     bytes: &[u8],
     table: &Table,
@@ -148,18 +146,13 @@ pub(super) fn covered(
             };
         }
     };
-    let mut imports = Imports::default();
-    imports.visit_file(&file);
-    imports.follow();
-    let mut paths = Paths {
-        lint: lint_name,
-        ..Paths::default()
-    };
+    let bindings = Bindings::of(tree, path, &file);
+    let mut paths = Paths::new(lint_name, &bindings);
     paths.visit_file(&file);
     let rows = spelled(table, kind, renames);
     let by_line: BTreeMap<usize, &Row> = rows.iter().map(|(_, row)| (row.line, *row)).collect();
     let own = crate_of(path);
-    let started = paths.started(&imports);
+    let started = paths.started();
     let mut findings = Vec::new();
     let mut lines = BTreeSet::new();
     let mut found = |span: Span, message: String| {
@@ -173,14 +166,14 @@ pub(super) fn covered(
         });
     };
     // What each path names -- for a type, each path cut after each of its
-    // words -- once for each way it is written: the rows by their lines.
-    let mut reached: HashMap<&[String], BTreeSet<usize>> = HashMap::new();
+    // words -- once for each way it is read: the rows by their lines.
+    let mut reached: HashMap<(&[String], bool, usize), BTreeSet<usize>> = HashMap::new();
     // Each row a type's finding names, by the line it is found at: one
     // naming, `<gtk::Stack>::new`, is one finding.
     let mut said: BTreeSet<(usize, usize)> = BTreeSet::new();
     for (name, span) in paths.lifted() {
-        let words = match name {
-            Name::Path(words) => words,
+        let reading = match name {
+            Name::Path(reading) => reading,
             Name::Module(module) => {
                 found(
                     *span,
@@ -196,13 +189,14 @@ pub(super) fn covered(
         };
         // A type is named by a path that ends with it, or goes on to one of
         // its items: `adw::ViewStack::new` names `adw::ViewStack`.
-        let shortest = if kind == Kind::Type { 1 } else { words.len() };
+        let shortest = |length: usize| if kind == Kind::Type { 1 } else { length };
         let mut named = BTreeSet::new();
-        for end in shortest..=words.len() {
-            let cut = &words[..end];
-            let rows_named = reached.entry(cut).or_insert_with(|| {
+        for cut in reading.cuts(shortest) {
+            let rows_named = reached.entry(cut.key()).or_insert_with(|| {
                 rows.iter()
-                    .filter(|(row_words, _)| imports.reaches(cut, row_words, own.as_deref()))
+                    .filter(|(row_words, _)| {
+                        cut.reaches(row_words, own.as_deref(), bindings.globs_its_parent)
+                    })
                     .map(|(_, row)| row.line)
                     .collect()
             });
@@ -370,180 +364,201 @@ fn holds(tokens: TokenStream, lint_name: &str) -> bool {
     })
 }
 
-/// The file's imports: each name a `use`, an `extern crate` or a type alias
-/// brings in, with every path it was brought in as, and the modules
-/// globbed.
-#[derive(Debug, Default)]
-struct Imports {
-    /// Each name, with the paths it stands for.
-    named: BTreeMap<String, BTreeSet<Words>>,
-    /// The modules whose every name a glob brings in, but a module's own
-    /// words alone (`use super::*`).
-    globbed: BTreeSet<Words>,
-    /// Whether the file globs a module's own words, whose names may be the
-    /// imports of another file.
+/// What binds a file's words: its imports, resolved scope by scope
+/// ([`crate::imports`]: a `use`, renamed or not, in a group, an import of
+/// an import, an `extern crate`), its type aliases, each with the path its
+/// type is, and whether it globs a module's own words, whose names may be
+/// the imports of another file.
+#[derive(Debug)]
+struct Bindings {
+    /// The file's imports.
+    imports: Rc<Imports>,
+    /// Each type alias of the file, with the path its type is, in full.
+    aliases: BTreeMap<String, Words>,
+    /// Whether the file globs a module's own words (`use super::*`).
     globs_its_parent: bool,
+    /// No glob: what a path read in full sees.
+    none: Rc<[Words]>,
 }
 
-impl Imports {
-    /// `name` brought in as `path`.
-    fn bring(&mut self, name: String, path: Words) {
-        self.named.entry(name).or_default().insert(kept(path));
-    }
-
-    /// The imports of a `use` tree under `prefix`.
-    fn tree(&mut self, tree: &syn::UseTree, mut prefix: Words) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(word(&path.ident));
-                self.tree(&path.tree, kept(prefix));
-            }
-            syn::UseTree::Name(name) => {
-                let name = word(&name.ident);
-                // `self` in a group names the module it is in, by its last
-                // word.
-                let local = if name == "self" {
-                    prefix.last().cloned().unwrap_or(name)
-                } else {
-                    prefix.push(name.clone());
-                    name
-                };
-                self.bring(local, prefix);
-            }
-            syn::UseTree::Rename(rename) => {
-                let original = word(&rename.ident);
-                if original != "self" {
-                    prefix.push(original);
-                }
-                self.bring(word(&rename.rename), prefix);
-            }
-            syn::UseTree::Glob(_) => {
-                if prefix.iter().all(|part| RELATIVE.contains(&part.as_str())) {
-                    self.globs_its_parent = true;
-                } else {
-                    self.globbed.insert(prefix);
-                }
-            }
-            syn::UseTree::Group(group) => {
-                for tree in &group.items {
-                    self.tree(tree, prefix.clone());
-                }
-            }
+impl Bindings {
+    /// What binds the words of `file`, at `path` of `tree`.
+    fn of(tree: &Tree, path: &str, file: &syn::File) -> Self {
+        let imports = Imports::at(tree, path, file);
+        let mut aliases = Aliases {
+            imports: &imports,
+            found: BTreeMap::new(),
+            relative_globs: false,
+        };
+        aliases.visit_file(file);
+        let (aliases, globs_its_parent) = (aliases.found, aliases.relative_globs);
+        Self {
+            imports,
+            aliases,
+            globs_its_parent,
+            none: Rc::from([]),
         }
     }
 
-    /// Each import whose first word is itself an import, followed
-    /// [`FOLLOWED`] times: `use libc as l; use l::system as run;` reads
-    /// `run` as `libc::system`. A name is read as at most [`READINGS`]
-    /// paths, so that the work stays bounded.
-    fn follow(&mut self) {
-        for _ in 0..FOLLOWED {
-            let mut found = Vec::new();
-            for (name, imported) in &self.named {
-                for path in imported {
-                    if let Some((first, rest)) = path.split_first()
-                        && first != name
-                        && let Some(further) = self.named.get(first)
-                    {
-                        found.extend(
-                            further
-                                .iter()
-                                .take(READINGS)
-                                .map(|before| (name.clone(), joined(before, rest))),
-                        );
-                    }
-                }
-            }
-            for (name, path) in found {
-                let readings = self.named.entry(name).or_default();
-                if readings.len() < READINGS {
-                    readings.insert(path);
-                }
-            }
-        }
+    /// The path of `written`, its first word at `at`, as the file reads
+    /// it.
+    fn reading(&self, at: Span, written: Words) -> Reading {
+        let resolved = self.imports.resolve_words(at, &written);
+        self.read_as(written, resolved)
     }
 
-    /// What `words` stand for: each path its first word was imported as,
-    /// with the rest after it, or the words as written where it is no
-    /// import.
-    fn read_as(&self, words: &[String]) -> Vec<Words> {
-        let imported = words
-            .split_first()
-            .and_then(|(first, rest)| Some((self.named.get(first)?, rest)));
-        imported.map_or_else(
-            || vec![words.to_vec()],
-            |(paths, rest)| paths.iter().map(|path| joined(path, rest)).collect(),
-        )
+    /// The path a `use`'s `leaf` imports, as its `use` reads it, written
+    /// from the root where `global`: [`Imports::resolve_leaf`].
+    fn leaf_reading(&self, leaf: &Leaf, global: bool) -> Reading {
+        let resolved = self.imports.resolve_leaf(leaf, global);
+        self.read_as(leaf.words(), resolved)
     }
 
-    /// Whether `words`, a path as a file of the crate `own` writes it, names
-    /// the function or the type `row`: as written where its first word is no import,
-    /// with each of its words that is one read as each path it was imported
-    /// as, or after a glob. An import or a glob can make a path name the row
-    /// only where the rest of its words end the row's, and is looked through
-    /// for such a path alone, so that the work is bounded by the rows' few
-    /// words rather than by the file's imports -- a type's path cut after
-    /// each of its words is looked up once for each cut.
-    fn reaches(&self, words: &[String], row: &[String], own: Option<&str>) -> bool {
-        let imported = words
-            .first()
-            .is_some_and(|first| self.named.contains_key(first));
-        if !imported && names(words, row, own) {
-            return true;
+    /// The path `written`, which the file's imports resolve as `resolved`.
+    fn read_as(&self, written: Words, resolved: Resolved) -> Reading {
+        let (full, globs) = match resolved.by {
+            By::Import => (Some(resolved.path), Rc::clone(&self.none)),
+            By::Module => (
+                written.split_first().and_then(|(first, rest)| {
+                    self.aliases.get(first).map(|alias| joined(alias, rest))
+                }),
+                Rc::clone(&self.none),
+            ),
+            By::Written { globs } => (None, globs),
+        };
+        Reading {
+            written: kept(written),
+            full: full.map(kept),
+            globs,
         }
-        for (index, word) in words.iter().enumerate() {
-            let rest = &words[index + 1..];
-            if rest.len() < row.len()
-                && aligned(rest, row, own)
-                && self.named.get(word).is_some_and(|paths| {
-                    paths
-                        .iter()
-                        .any(|path| names(&joined(path, rest), row, own))
-                })
-            {
-                return true;
-            }
-        }
-        if imported || words.len() >= row.len() || !aligned(words, row, own) {
-            return false;
-        }
-        self.globbed
-            .iter()
-            .any(|module| names(&joined(module, words), row, own))
-            || (self.globs_its_parent
-                && words.len() == 1
-                && row.len() > 1
-                && row[row.len() - 2].starts_with(|first: char| first.is_ascii_lowercase()))
     }
 }
 
-impl<'ast> Visit<'ast> for Imports {
+/// A file's type aliases, each with the path its type is as the file's
+/// imports resolve it, and whether a `use` of it globs a module's own
+/// words.
+struct Aliases<'i> {
+    /// The file's imports.
+    imports: &'i Imports,
+    /// The aliases found.
+    found: BTreeMap<String, Words>,
+    /// Whether a glob of a module's own words was found.
+    relative_globs: bool,
+}
+
+impl<'ast> Visit<'ast> for Aliases<'_> {
     fn visit_item_use(&mut self, item: &'ast syn::ItemUse) {
-        self.tree(&item.tree, Vec::new());
-    }
-
-    fn visit_item_extern_crate(&mut self, item: &'ast syn::ItemExternCrate) {
-        let name = item
-            .rename
-            .as_ref()
-            .map_or(&item.ident, |(_, rename)| rename);
-        self.bring(word(name), vec![word(&item.ident)]);
+        self.relative_globs |= leaves(&item.tree).iter().any(|leaf| {
+            leaf.name().is_none()
+                && leaf
+                    .words()
+                    .iter()
+                    .all(|part| RELATIVE.contains(&part.as_str()))
+        });
     }
 
     fn visit_item_type(&mut self, item: &'ast syn::ItemType) {
-        let aliased = type_words(&item.ty);
-        if !aliased.is_empty() {
-            self.bring(word(&item.ident), aliased);
+        if let syn::Type::Path(aliased) = &*item.ty
+            && aliased.qself.is_none()
+        {
+            let path = self.imports.resolve(&aliased.path).path;
+            self.found.insert(word(&item.ident), kept(path));
         }
         visit::visit_item_type(self, item);
+    }
+}
+
+/// A path a file names, as its bindings read it: its last words as written
+/// -- `Self` read as the type of the `impl` it is in -- and where a `use`
+/// in scope or a type alias binds its first word, its last words in full;
+/// and the modules the globs in scope read.
+#[derive(Debug)]
+struct Reading {
+    /// Its last words, as written.
+    written: Words,
+    /// Its last words in full, where its first word is bound.
+    full: Option<Words>,
+    /// The modules the globs in scope read, in full.
+    globs: Rc<[Words]>,
+}
+
+impl Reading {
+    /// Each way the path may be looked up, cut after each of its words
+    /// from the `shortest`th on: in full where it is bound, as written
+    /// otherwise.
+    fn cuts(&self, shortest: impl Fn(usize) -> usize) -> Vec<Cut<'_>> {
+        let (words, full) = match &self.full {
+            Some(full) => (full, true),
+            None => (&self.written, false),
+        };
+        (shortest(words.len())..=words.len())
+            .map(|end| Cut {
+                words: &words[..end],
+                full,
+                globs: &self.globs,
+            })
+            .collect()
+    }
+
+    /// The paths it is read as: in full where it is bound, as written
+    /// otherwise.
+    fn read(&self) -> &[String] {
+        self.full.as_deref().unwrap_or(&self.written)
+    }
+}
+
+/// A path's words, cut after one of them, as one of a row's is looked for.
+#[derive(Debug, Clone, Copy)]
+struct Cut<'r> {
+    /// The words.
+    words: &'r [String],
+    /// Whether they are the path in full, a `use`'s or an alias's.
+    full: bool,
+    /// The modules the globs in scope read.
+    globs: &'r Rc<[Words]>,
+}
+
+impl<'r> Cut<'r> {
+    /// What the cut is looked up by: a path read in full sees no glob, one
+    /// as written the globs of its scope.
+    fn key(&self) -> (&'r [String], bool, usize) {
+        let globs = if self.full {
+            0
+        } else {
+            Rc::as_ptr(self.globs).cast::<()>() as usize
+        };
+        (self.words, self.full, globs)
+    }
+
+    /// Whether the cut, in a file of the crate `own`, names the function or
+    /// the type `row`: in full, by its words; as written, by its words, or
+    /// after a glob in scope, or -- a word alone in a file that globs its
+    /// parent -- as a function or a type of a module. A glob can make a
+    /// path name the row only where its words end the row's, and is looked
+    /// through for such a path alone, so that the work is bounded by the
+    /// rows' few words rather than by the file's globs.
+    fn reaches(&self, row: &[String], own: Option<&str>, globs_its_parent: bool) -> bool {
+        if names(self.words, row, own) {
+            return true;
+        }
+        if self.full || self.words.len() >= row.len() || !aligned(self.words, row, own) {
+            return false;
+        }
+        self.globs
+            .iter()
+            .any(|module| names(&joined(module, self.words), row, own))
+            || (globs_its_parent
+                && self.words.len() == 1
+                && row.len() > 1
+                && row[row.len() - 2].starts_with(|first: char| first.is_ascii_lowercase()))
     }
 }
 
 /// What a file names, in the order it is written.
 #[derive(Debug)]
 enum Name {
-    /// A path, as its last words.
-    Path(Words),
+    /// A path, as the file reads it.
+    Path(Reading),
     /// A module whose code is another file's: `mod shell;`.
     Module(String),
     /// A macro invoked, by its last word.
@@ -552,11 +567,13 @@ enum Name {
 
 /// What a file names, each with its place and whether an item that holds
 /// it lifts the lint, the file's own macros, and the machine's calls.
-#[derive(Debug, Default)]
-struct Paths {
+#[derive(Debug)]
+struct Paths<'b> {
     /// The lint whose lifts are read: `disallowed_methods` or
     /// `disallowed_types`.
     lint: &'static str,
+    /// What binds the file's words.
+    bindings: &'b Bindings,
     /// Each name, with the place of its first word.
     named: Vec<(Name, Span)>,
     /// Whether each item open -- the file, then each item inside the last
@@ -571,11 +588,26 @@ struct Paths {
     /// The type of each `impl` open, as its words: what `Self` is.
     selves: Vec<Words>,
     /// Each call of a path with a path as its first argument: the place of
-    /// the function's first word, and the argument's words.
-    calls: Vec<((usize, usize), Words)>,
+    /// the function's first word, and the argument as the file reads it.
+    calls: Vec<((usize, usize), Reading)>,
 }
 
-impl Paths {
+impl<'b> Paths<'b> {
+    /// Nothing read yet of a file whose words `bindings` bind, of the lifts
+    /// of `lint`.
+    fn new(lint: &'static str, bindings: &'b Bindings) -> Self {
+        Self {
+            lint,
+            bindings,
+            named: Vec::new(),
+            open: Vec::new(),
+            inside: Vec::new(),
+            macros: BTreeMap::new(),
+            selves: Vec::new(),
+            calls: Vec::new(),
+        }
+    }
+
     /// What is inside an item that lifts the lint, each once: an item's
     /// own, and a macro's of the file's own that one invokes.
     fn lifted(&self) -> impl Iterator<Item = &(Name, Span)> {
@@ -604,16 +636,15 @@ impl Paths {
     /// The places of the machine's starts of one of its three programs:
     /// each call whose argument is one of their constants, as
     /// [`MACHINE_CRATE`] names it.
-    fn started(&self, imports: &Imports) -> BTreeSet<(usize, usize)> {
+    fn started(&self) -> BTreeSet<(usize, usize)> {
         self.calls
             .iter()
             .filter(|(_, argument)| {
-                imports.read_as(argument).iter().any(|reading| {
-                    reading.first().map(String::as_str) == Some(MACHINE_CRATE)
-                        && reading
-                            .last()
-                            .is_some_and(|last| MACHINE_PROGRAMS.contains(&last.as_str()))
-                })
+                let reading = argument.read();
+                reading.first().map(String::as_str) == Some(MACHINE_CRATE)
+                    && reading
+                        .last()
+                        .is_some_and(|last| MACHINE_PROGRAMS.contains(&last.as_str()))
             })
             .map(|(place, _)| *place)
             .collect()
@@ -656,30 +687,8 @@ impl Paths {
         {
             read.splice(..1, own.iter().cloned());
         }
-        self.named.push((Name::Path(kept(read)), place));
-    }
-
-    /// The paths a `use` tree names, under `prefix`.
-    fn tree(&mut self, tree: &syn::UseTree, mut prefix: Vec<Ident>) {
-        match tree {
-            syn::UseTree::Path(path) => {
-                prefix.push(path.ident.clone());
-                let past = prefix.len().saturating_sub(KEPT);
-                prefix.drain(..past);
-                self.tree(&path.tree, prefix);
-            }
-            syn::UseTree::Name(syn::UseName { ident })
-            | syn::UseTree::Rename(syn::UseRename { ident, .. }) => {
-                prefix.push(ident.clone());
-                self.path(&prefix);
-            }
-            syn::UseTree::Glob(_) => {}
-            syn::UseTree::Group(group) => {
-                for tree in &group.items {
-                    self.tree(tree, prefix.clone());
-                }
-            }
-        }
+        let reading = self.bindings.reading(place, read);
+        self.named.push((Name::Path(reading), place));
     }
 
     /// The paths among a macro's `tokens`: words joined by `::`, but a
@@ -710,7 +719,7 @@ impl Paths {
     }
 }
 
-impl<'ast> Visit<'ast> for Paths {
+impl<'ast> Visit<'ast> for Paths<'_> {
     fn visit_file(&mut self, file: &'ast syn::File) {
         self.item(|paths| visit::visit_file(paths, file));
     }
@@ -772,14 +781,29 @@ impl<'ast> Visit<'ast> for Paths {
                     .skip(qualified.position)
                     .map(|segment| word(&segment.ident)),
             );
-            self.named
-                .push((Name::Path(kept(words)), qualified.lt_token.spans[0]));
+            let at = qualified.lt_token.spans[0];
+            let reading = self.bindings.reading(at, words);
+            self.named.push((Name::Path(reading), at));
         }
         visit::visit_expr_path(self, expression);
     }
 
-    fn visit_use_tree(&mut self, tree: &'ast syn::UseTree) {
-        self.tree(tree, Vec::new());
+    // Each path a `use` imports ([`leaves`]), a glob's aside, read as the
+    // `use` reads it where it stands.
+    fn visit_item_use(&mut self, used: &'ast syn::ItemUse) {
+        for attribute in &used.attrs {
+            self.visit_attribute(attribute);
+        }
+        self.visit_visibility(&used.vis);
+        for leaf in leaves(&used.tree) {
+            if leaf.name().is_some() {
+                let place = leaf.path.first().map_or_else(Span::call_site, Ident::span);
+                let reading = self
+                    .bindings
+                    .leaf_reading(&leaf, used.leading_colon.is_some());
+                self.named.push((Name::Path(reading), place));
+            }
+        }
     }
 
     // A lift a macro's tokens write stands on what the macro expands to,
@@ -803,15 +827,19 @@ impl<'ast> Visit<'ast> for Paths {
             && let Some(syn::Expr::Path(argument)) = call.args.first()
             && let Some(first) = function.path.segments.first()
         {
-            self.calls.push((
-                place(first.ident.span()),
-                argument
-                    .path
-                    .segments
-                    .iter()
-                    .map(|segment| word(&segment.ident))
-                    .collect(),
-            ));
+            let words: Words = argument
+                .path
+                .segments
+                .iter()
+                .map(|segment| word(&segment.ident))
+                .collect();
+            let at = argument
+                .path
+                .segments
+                .first()
+                .map_or_else(Span::call_site, |first| first.ident.span());
+            let reading = self.bindings.reading(at, words);
+            self.calls.push((place(first.ident.span()), reading));
         }
         visit::visit_expr_call(self, call);
     }
@@ -823,9 +851,48 @@ mod tests {
     use std::time::Instant;
 
     use atomos_testkit::timeout::Timeout;
+    use syn::visit::Visit as _;
 
-    use super::{Renames, covered};
+    use super::{Bindings, Name, Paths, Renames, Words, covered};
+    use crate::Tree;
     use crate::owners::{Kind, read};
+
+    /// Verifies: REQ-CI-6169. Technique: partition -- a leaf whose name is
+    /// its own first word, one renamed, one through another `use`'s
+    /// binding. Oracle: specification -- a `use`'s path is read as the
+    /// `use` imports it, its own name never read as its first word.
+    #[test]
+    fn a_use_s_path_is_read_as_the_use_imports_it() {
+        let file = syn::parse_file(
+            "#[allow(unused_imports)]\nuse log::log;\nuse std::process as spawned;\nuse \
+             spawned::Command;\nm!();\n",
+        )
+        .expect("a file");
+        let bindings = Bindings::of(&Tree::new(), "crates/atomos-alpha/src/lib.rs", &file);
+        let mut paths = Paths::new("disallowed_methods", &bindings);
+        paths.visit_file(&file);
+        let read: Vec<(Words, Option<Words>)> = paths
+            .named
+            .iter()
+            .filter_map(|(name, _)| match name {
+                Name::Path(reading) => Some((reading.written.clone(), reading.full.clone())),
+                Name::Module(_) | Name::Invoked(_) => None,
+            })
+            .collect();
+        let words = |path: &str| path.split("::").map(str::to_owned).collect::<Words>();
+        assert_eq!(
+            read,
+            [
+                (words("log::log"), None),
+                (words("std::process"), None),
+                (
+                    words("spawned::Command"),
+                    Some(words("std::process::Command"))
+                ),
+                (words("m"), None),
+            ]
+        );
+    }
 
     /// Verifies: REQ-CI-59. Technique: stress. Oracle: specification.
     /// The work is bounded by the rows' few words, not by a file's imports:
@@ -854,6 +921,7 @@ mod tests {
         file.push_str("}\n");
         let started = Instant::now();
         let found = covered(
+            &Tree::new(),
             "crates/atomos-alpha/src/lib.rs",
             file.as_bytes(),
             &table,
@@ -894,6 +962,7 @@ mod tests {
         let renames = Renames::from([("gtk4".to_owned(), ["gtk".to_owned()].into())]);
         let started = Instant::now();
         let found = covered(
+            &Tree::new(),
             "crates/atomos-alpha/src/lib.rs",
             file.as_bytes(),
             &table,
