@@ -50,7 +50,7 @@ use std::time::Duration;
 use atomos_output::Output;
 
 use crate::base;
-use crate::process::{Exit, Program, Said};
+use crate::process::{Program, Said};
 use crate::repository;
 use crate::run::Outcome;
 
@@ -269,15 +269,6 @@ pub const GENERATOR: &str = "crates/atomos-ci/src/binding";
 /// How long dpkg may take to answer.
 const DEADLINE: Duration = Duration::from_mins(1);
 
-/// How long `atomos-sysroot-check` may take to answer: cargo's build of it
-/// and of the crates it links where they are not yet built, then a read of
-/// every file of the sysroot.
-const SYSROOT_DEADLINE: Duration = Duration::from_mins(30);
-
-/// The status `atomos-sysroot-check` ends with where the sysroot is not
-/// its pins.
-const NOT_ITS_PINS: Exit = Exit::Code(1);
-
 /// The code that answers a component's release and pin, under the
 /// repository -- the sysroot's library, which works it out, and the
 /// program on it, `atomos-sysroot-check`, which says it: a change to either
@@ -426,8 +417,9 @@ fn version(ended_well: bool, output: &[u8], errors: &[u8]) -> Result<String, Uni
 
 /// The headers of the sysroot's `component` as `answering` --
 /// `atomos-sysroot-check components`, which holds the sysroot to every pin
-/// first -- answers them; where it ends with [`NOT_ITS_PINS`], once `laying`
-/// laid the sysroot, as before anything compiles against it
+/// first -- answers them; where it ends with
+/// [`crate::sysroot::NOT_ITS_PINS`], once `laying` laid the sysroot, as
+/// before anything compiles against it
 /// ([`crate::sysroot`]): any other failure, cargo's build of the program
 /// among them, is no sysroot to lay.
 ///
@@ -437,15 +429,15 @@ fn version(ended_well: bool, output: &[u8], errors: &[u8]) -> Result<String, Uni
 /// could not be run or ended otherwise than well, or the answer names no
 /// such component.
 fn laid_by(answering: &Program, laying: &Program, component: &str) -> Result<Headers, Uninstalled> {
-    let mut said = asked(answering, SYSROOT_DEADLINE)?;
-    if said.exit == NOT_ITS_PINS {
+    let mut said = asked(answering, crate::sysroot::CHECKED_WITHIN)?;
+    if said.exit == crate::sysroot::NOT_ITS_PINS {
         let laid = asked(laying, LAYING_DEADLINE)?;
         if !laid.exit.success() {
             return Err(Uninstalled {
                 said: format!("the laying of the sysroot: {}", refusal(&laid)),
             });
         }
-        said = asked(answering, SYSROOT_DEADLINE)?;
+        said = asked(answering, crate::sysroot::CHECKED_WITHIN)?;
     }
     if !said.exit.success() {
         return Err(Uninstalled {

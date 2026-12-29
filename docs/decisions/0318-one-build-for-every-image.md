@@ -187,8 +187,19 @@ from the release set alone -- the one derivation, `atomos_ci::release::set`,
 of the command line, the table's programs beside it and the Desktop's,
 each with its profile, and each package that declares `host =
 "release-tool"` -- a cargo build a profile, and gathers the Desktop's
-tree with the release tool `atomos-manual-build`. The set is written down
-beside the epoch generator's file (`crates/atomos-epoch/data/release-set.tsv`),
+tree with the release tool `atomos-manual-build`. **Amended 2026-12-29**
+(readmebuild, the coordinator's brief from the round realuse-r1): with the
+tree it builds the atomos Manual's HTML into `<target>/release/manual`, by
+the same tool, its diagrams drawn first by `ci/manual-diagrams.sh`, so that
+the one command makes everything a build of an image refuses without
+-- a person who followed the README's build was refused at the first
+desktop machine, asked for a second command (`release_lay`) the README
+never named; `ci/release-flags.sh`'s `release_manual` is gone. (The
+crates' lists the bill of materials reads where they are stay
+`release_lay`'s, a second step the README, `docs/building.md` and the
+Manual name: an image built without them has a bill that says its
+programs' crates are not known.) The set is written down beside the
+epoch generator's file (`crates/atomos-epoch/data/release-set.tsv`),
 which the shell's steps read (`ci/release-flags.sh`'s `release_set`); the
 command lists nothing (`--list` is gone), and `--tested` builds the
 programs a machine's test alone runs, after the set, in builds of their

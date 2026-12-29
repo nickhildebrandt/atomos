@@ -5260,7 +5260,11 @@ coverage_machines() {
         return 1
     fi
     # Each program built for measuring writes its counters where the run's
-    # are: the manual's builder and the tests asked for their names too.
+    # are: the tests asked for their names too. The manual's builder runs
+    # within the build above, which builds the Manual as it gathers the
+    # Desktop's tree, and counts apart with the build's own processes, where
+    # no report reads them; its own tests run each of its tasks, and alone
+    # reach every product line of its src/manual (measured 2026-12-29).
     local -x LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
@@ -5881,9 +5885,9 @@ machine_host_ready() {
 
 # The programs a release ships, built the way they ship into the checkout's
 # target/release by the one entry point (`cargo xtask release programs`,
-# decision 0318) -- with the atomos Desktop's tree beside them -- and the
-# atomos Manual and the bill of each program's crates laid as a release lays
-# them: what the effect stage's acceptance tests start, and the candidate
+# decision 0318) -- with the atomos Desktop's tree and the atomos Manual
+# beside them -- and the bill of each program's crates laid as a release
+# lays it: what the effect stage's acceptance tests start, and the candidate
 # the bench measures. `who` is the stage that asks, which says what failed;
 # the words after it are the checkout's driver, the run's own where none is
 # named (the bench names the version before's own, `cargo xtask`). Status 1
@@ -5898,10 +5902,9 @@ release_built() {
         return 1
     fi
     # And every list a release lays beside them, as a release lays it
-    # (ci/release-flags.sh's release_lists): the atomos Manual's HTML, which
-    # `atomos` lays into an image with a desktop session (M14.22), and the
-    # crates each program is built from, which it names beneath each
-    # program in an image's bill of materials (M4.102).
+    # (ci/release-flags.sh's release_lists): the crates each program is
+    # built from, which `atomos` names beneath each program in an image's
+    # bill of materials (M4.102).
     # shellcheck source=ci/release-flags.sh
     . "$REPO_ROOT/ci/release-flags.sh"
     if ! release_lay "$REPO_ROOT" "$REPO_ROOT/target"; then

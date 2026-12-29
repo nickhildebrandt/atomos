@@ -8,12 +8,12 @@
 # crates/atomos-cli/Cargo.toml, out of the very programs the effect stage
 # built and tested, with the atomos Desktop's tree the same build gathers
 # beside them -- its programs with their entries, catalogues, icons and
-# schemas, installed at /usr/lib/atomos/desktop (M12.1) -- and every list a
-# release lays beside them, laid here (ci/release-flags.sh's release_lay):
-# the atomos Manual's HTML, built by the atomos-manual-build the effect
-# stage built with them and installed at /usr/share/atomos/manual, which
-# /usr/share/doc/atomos/html and /usr/lib/atomos/manual name (M14.22); and
-# the list of the crates each program is built from, installed at
+# schemas, installed at /usr/lib/atomos/desktop (M12.1) -- and the atomos
+# Manual's HTML it builds beside them, installed at
+# /usr/share/atomos/manual, which /usr/share/doc/atomos/html and
+# /usr/lib/atomos/manual name (M14.22); and every list a release lays
+# beside them, laid here (ci/release-flags.sh's release_lay): the list of
+# the crates each program is built from, installed at
 # /usr/lib/atomos/crates, beside them (M4.102).
 #
 #   ci/release-package.sh [--compile] <directory> [<version>]
@@ -115,7 +115,8 @@ umask 022
 # programs`, decision 0318): asked again, it builds nothing where they were
 # tested -- with --unchanged it fails, naming what cargo would compile anew:
 # the package would hold programs nobody tested -- and lays the atomos
-# Desktop's tree beside them anew. With --compile cargo builds them.
+# Desktop's tree and the atomos Manual beside them anew. With --compile
+# cargo builds them.
 unchanged=(--unchanged)
 [ "$compile" -eq 0 ] || unchanged=()
 cargo xtask release programs "${unchanged[@]}" >&2 || {
@@ -173,11 +174,9 @@ rm "$generated/metadata.json"
 "$target/release/atomos" completion zsh >"$generated/_atomos"
 "$target/release/atomos" completion fish >"$generated/atomos.fish"
 
-# Every list a release lays beside the programs (release_lists): the
-# manual, as every image with a desktop session takes it (the Desktop's
-# tree the build above laid), and what each program is built from, which
-# `atomos` reads for the bill of materials of every image it lays them into
-# (roadmap M4.102).
+# Every list a release lays beside the programs (release_lists): what each
+# program is built from, which `atomos` reads for the bill of materials of
+# every image it lays them into (roadmap M4.102).
 # shellcheck source=ci/release-flags.sh
 . "$REPO_ROOT/ci/release-flags.sh"
 release_lay "$REPO_ROOT" "$target" || {

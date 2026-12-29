@@ -100,7 +100,7 @@ pub enum Command {
         exchange: PathBuf,
     },
     /// `programs`.
-    Programs(programs::Request),
+    Programs(atomos_programs::built_by::Request),
 }
 
 /// A usage error of `release`.
@@ -351,7 +351,7 @@ fn built(
 fn built_programs(
     output: &Output,
     root: &Path,
-    request: &programs::Request,
+    request: &atomos_programs::built_by::Request,
     stated: &programs::Stating,
 ) -> ExitCode {
     match programs::chosen(root, request) {
@@ -586,10 +586,10 @@ mod tests {
         )
         .expect("the table");
         let target = scratch.path().join("target");
-        let request = programs::Request {
+        let request = atomos_programs::built_by::Request {
             tested: true,
             target: Some(target.clone()),
-            ..programs::Request::default()
+            ..atomos_programs::built_by::Request::default()
         };
         // Its status, 143, is this statement's alone: where it is not
         // asked, the status is another.
