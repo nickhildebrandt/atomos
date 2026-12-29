@@ -51,6 +51,12 @@ msgstr "_ფაილებში გახსნა"
 msgid "_Close Folder"
 msgstr "საქაღალდის _დახურვა"
 
+msgid "_Open"
+msgstr "_გახსნა"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "დოკუმენტს ტიპი"
 
@@ -310,9 +316,6 @@ msgstr "დოკუმენტი შეცვლილია"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "საქაღალდის ჩვენება"
-
-msgid "_Open"
-msgstr "_გახსნა"
 
 msgid "New Tab"
 msgstr "ახალი ჩანართი"

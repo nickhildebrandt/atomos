@@ -50,6 +50,12 @@ msgstr "_Deschide în Fișiere"
 msgid "_Close Folder"
 msgstr "Î_nchide dosarul"
 
+msgid "_Open"
+msgstr "D_eschide"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Tip de document"
 
@@ -308,9 +314,6 @@ msgstr "Document modificat"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Arată dosarul"
-
-msgid "_Open"
-msgstr "D_eschide"
 
 msgid "New Tab"
 msgstr "Filă nouă"

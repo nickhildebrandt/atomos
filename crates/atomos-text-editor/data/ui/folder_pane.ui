@@ -51,18 +51,24 @@
               <object class="AdwViewStackPage">
                 <property name="name">tree</property>
                 <property name="child">
-                  <object class="GtkScrolledWindow">
-                    <property name="hscrollbar-policy">never</property>
-                    <property name="vexpand">true</property>
+                  <!-- The host of the rows' context menu (atomos_desktop_kit::menu::Host): -->
+                  <!-- it presents the menu as it is allocated, as the list does not. -->
+                  <object class="AdwBin" id="menu_host">
                     <property name="child">
-                      <object class="GtkListView" id="list_view">
-                        <property name="single-click-activate">true</property>
-                        <style>
-                          <class name="navigation-sidebar"/>
-                        </style>
-                        <accessibility>
-                          <property name="label" translatable="yes">Folder Contents</property>
-                        </accessibility>
+                      <object class="GtkScrolledWindow">
+                        <property name="hscrollbar-policy">never</property>
+                        <property name="vexpand">true</property>
+                        <property name="child">
+                          <object class="GtkListView" id="list_view">
+                            <property name="single-click-activate">true</property>
+                            <style>
+                              <class name="navigation-sidebar"/>
+                            </style>
+                            <accessibility>
+                              <property name="label" translatable="yes">Folder Contents</property>
+                            </accessibility>
+                          </object>
+                        </property>
                       </object>
                     </property>
                   </object>
@@ -107,6 +113,22 @@
       <item>
         <attribute name="label" translatable="yes">_Close Folder</attribute>
         <attribute name="action">folder.close</attribute>
+      </item>
+    </section>
+  </menu>
+  <!-- The context menu of a row, opened by a secondary click or a long
+       press on it, or by the Menu key or Shift+F10 on the row selected:
+       the entry opened as activating it opens it, and the entry shown in
+       Files. -->
+  <menu id="row_menu">
+    <section>
+      <item>
+        <attribute name="label" translatable="yes">_Open</attribute>
+        <attribute name="action">folder.open-entry</attribute>
+      </item>
+      <item>
+        <attribute name="label" translatable="yes">Open in _Files</attribute>
+        <attribute name="action">folder.open-entry-in-files</attribute>
       </item>
     </section>
   </menu>

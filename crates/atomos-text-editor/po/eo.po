@@ -50,6 +50,13 @@ msgstr "_Malfermi en Dosieroj"
 msgid "_Close Folder"
 msgstr "_Fermi dosierujon"
 
+msgid "_Open"
+msgstr "Mal_fermi"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Open in _Files"
+msgstr "Malfermi en _Dosieroj"
+
 msgid "Document Type"
 msgstr "Dokumenta tipo"
 
@@ -309,9 +316,6 @@ msgstr "Dokumento modifita"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Montri dosierujon"
-
-msgid "_Open"
-msgstr "Mal_fermi"
 
 msgid "New Tab"
 msgstr "Nova langeto"

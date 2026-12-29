@@ -50,6 +50,12 @@ msgstr "_Åpne i Filer"
 msgid "_Close Folder"
 msgstr "_Lukk mappe"
 
+msgid "_Open"
+msgstr "_Åpne"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Filtype"
 
@@ -308,9 +314,6 @@ msgstr "Fil endret"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Vis mappe"
-
-msgid "_Open"
-msgstr "_Åpne"
 
 msgid "New Tab"
 msgstr "Ny fane"

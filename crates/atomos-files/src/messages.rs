@@ -235,12 +235,6 @@ pub const COULD_NOT_OPEN: Message = Message::new("Could Not Display “%s”");
 pub const NO_APP: Message = Message::new("There is no app installed for “%s” files");
 /// A folder that could not be read.
 pub const UNABLE_TO_ACCESS: Message = Message::new("Unable to access “%s”");
-/// The reason for pasting into Starred.
-pub const PASTE_INTO_STARRED: Message = Message::new("Cannot paste files into Starred");
-/// The reason for pasting into Recent.
-pub const PASTE_INTO_RECENT: Message = Message::new("Cannot paste files into Recent");
-/// The reason for pasting into the trash.
-pub const PASTE_INTO_TRASH: Message = Message::new("Cannot paste files into Trash");
 /// The title of the operation that restores a file, `%s`, from the trash.
 pub const RESTORING: Message = Message::new("Restoring “%s”");
 /// The title of the operation that restores files from the trash.
@@ -528,9 +522,6 @@ fn work() -> Vec<Message> {
         COULD_NOT_OPEN,
         NO_APP,
         UNABLE_TO_ACCESS,
-        PASTE_INTO_STARRED,
-        PASTE_INTO_RECENT,
-        PASTE_INTO_TRASH,
         RESTORING,
         RESTORING_COUNTED,
         WORK_FAILED,

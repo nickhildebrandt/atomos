@@ -617,7 +617,7 @@ fn reordered() {
 
 /// Without a page selected -- an empty document, as an edit enabled a
 /// moment too long would ask it -- no page is turned, cropped, moved or
-/// deleted, and nothing fails.
+/// deleted, no page's menu opens, and nothing fails.
 fn unselected() {
     let service = ScanService::serving(Script::one_scanner());
     let window = super::opened(&service);
@@ -632,12 +632,14 @@ fn unselected() {
         "win.delete-page",
         "win.move-left",
         "win.move-right",
+        "win.page-menu",
     ] {
         window.action_set_enabled(action, true);
         act(&window, action, None);
     }
     act(&window, "win.crop", Some(&"A4".to_variant()));
     assert_eq!(window.pages(), []);
+    assert!(atomos_desktop_kit::menu::shown(&super::page_menu::menu_host(&window)).is_none());
     assert!(!window.changed());
     window.destroy();
 }

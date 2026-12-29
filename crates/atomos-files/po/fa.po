@@ -113,17 +113,6 @@ msgstr "_رونوشت"
 msgid "Rena_me"
 msgstr "تغییر _نام"
 
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "Mo_ve to Trash"
-msgstr "_انداختن در زباله‌دان"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "بازگردانی از _زباله‌دان"
-
-msgid "_Delete Permanently"
-msgstr "_حذف همیشگی"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_ستاره‌دار کردن"
@@ -138,6 +127,17 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "بازگردانی از _زباله‌دان"
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "Mo_ve to Trash"
+msgstr "_انداختن در زباله‌دان"
+
+msgid "_Delete Permanently"
+msgstr "_حذف همیشگی"
 
 msgid "New _Folder"
 msgstr "_شاخهٔ جدید"
@@ -498,15 +498,6 @@ msgstr "هیچ کاره‌ای برای پرونده‌های «⁨%s⁩» نص�
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "ناتوان در دسترسی به «⁨%s⁩»"
-
-msgid "Cannot paste files into Starred"
-msgstr "نمی‌توان پرونده‌ها را در ستاره‌دار جای‌گذاری کرد"
-
-msgid "Cannot paste files into Recent"
-msgstr "نمی‌توان پرونده‌ها را در موارد اخیر جای‌گذاری کرد"
-
-msgid "Cannot paste files into Trash"
-msgstr "نمی‌توان پرونده‌ها را در زباله‌دان جای‌گذاری کرد"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

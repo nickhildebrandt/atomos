@@ -50,6 +50,12 @@ msgstr "_Buka di Berkas"
 msgid "_Close Folder"
 msgstr "T_utup Folder"
 
+msgid "_Open"
+msgstr "_Buka"
+
+msgid "Open in _Files"
+msgstr ""
+
 msgid "Document Type"
 msgstr "Tipe Dokumen"
 
@@ -308,9 +314,6 @@ msgstr "Dokumen Diubah"
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Show Folder"
 msgstr "Tampilkan Folder"
-
-msgid "_Open"
-msgstr "_Buka"
 
 msgid "New Tab"
 msgstr "Tab Baru"

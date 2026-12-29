@@ -115,15 +115,6 @@ msgstr "_Копіювати"
 msgid "Rena_me"
 msgstr "Пере_йменувати"
 
-msgid "Mo_ve to Trash"
-msgstr "Пере_містити у смітник"
-
-msgid "_Restore From Trash"
-msgstr "Від_новити зі смітника"
-
-msgid "_Delete Permanently"
-msgstr "В_илучити остаточно"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "Позначити _зірками"
@@ -137,6 +128,15 @@ msgstr ""
 
 msgid "Save a Copy in This _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "Від_новити зі смітника"
+
+msgid "Mo_ve to Trash"
+msgstr "Пере_містити у смітник"
+
+msgid "_Delete Permanently"
+msgstr "В_илучити остаточно"
 
 msgid "New _Folder"
 msgstr "Створити _теку"
@@ -508,15 +508,6 @@ msgstr "Для файлів «%s» не встановлено програми"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Не вдалося доступитися до «%s»"
-
-msgid "Cannot paste files into Starred"
-msgstr "Не можна вставляти файли до «Із зірочками»"
-
-msgid "Cannot paste files into Recent"
-msgstr "Не можна вставляти файли до «Нещодавніх»"
-
-msgid "Cannot paste files into Trash"
-msgstr "Не можна вставляти файли до «Смітника»"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
