@@ -369,7 +369,7 @@ pub(crate) fn asked_for(line: &str) -> f64 {
 /// session bus starts when the Clocks are opened -- by a launcher, or by
 /// the alarm service for an alarm that rings -- and nothing else starts.
 fn clocks() -> String {
-    atomos_peer::unit::app_unit(atomos_config::schema::desktop::CLOCKS.word())
+    atomos_app_id::app_unit(atomos_config::schema::desktop::CLOCKS.word())
 }
 
 /// The unit of the person's service manager that watches her session bus

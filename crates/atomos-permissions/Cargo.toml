@@ -19,6 +19,9 @@ kind = "own"
 # atomos shares (decision 0297): the decision's outcome is made a verdict
 # by them, never by a second set.
 atomos-access = { workspace = true }
+# An app's ID and the app a unit's name names, by systemd's convention
+# (decision 0239): the grammar a grant's app is held to.
+atomos-app-id = { workspace = true }
 # An error said with every cause under it (§5d rule 39): a refusal's and
 # an absence's reason in a verdict, as every asker says them.
 atomos-error = { workspace = true }

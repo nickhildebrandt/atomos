@@ -123,9 +123,9 @@ fn any_app_unit_name() -> impl Strategy<Value = (String, Option<String>)> {
     ];
     let written = proptest::option::of(proptest::collection::vec(0_u8..3, 0..48));
     prop_oneof![
-        any_app_id().prop_map(|id| (unit::app_unit(&id), Some(id))),
+        any_app_id().prop_map(|id| (atomos_app_id::app_unit(&id), Some(id))),
         (any_app_id(), proptest::num::u32::ANY)
-            .prop_map(|(id, uid)| (unit::app_unit_for(&id, uid), Some(id))),
+            .prop_map(|(id, uid)| (atomos_app_id::app_unit_for(&id, uid), Some(id))),
         (
             any_app_id(),
             written,
@@ -169,7 +169,7 @@ fn conventional(
 /// part the ID from a launcher.
 fn written_id(id: &str, written: Option<&[u8]>) -> String {
     let Some(written) = written else {
-        let mut own = unit::app_unit(id);
+        let mut own = atomos_app_id::app_unit(id);
         own.truncate(own.len().saturating_sub(".service".len()));
         return own.split_off("app-".len());
     };
@@ -196,7 +196,7 @@ fn written_id(id: &str, written: Option<&[u8]>) -> String {
 #[test]
 fn the_app_s_unit_the_narrowing_property_drew_is_refused_and_left_out() {
     let name = "app-mc3.service";
-    assert_eq!(unit::app_named(name).as_deref(), Some("mc3"));
+    assert_eq!(atomos_app_id::app_named(name).as_deref(), Some("mc3"));
     for transient in [false, true] {
         assert_eq!(
             Subject::unit(name, transient),
@@ -914,7 +914,7 @@ proptest! {
         (name, id) in any_app_unit_name(),
     ) {
         match id {
-            Some(id) => prop_assert_eq!(unit::app_named(&name), Some(id)),
+            Some(id) => prop_assert_eq!(atomos_app_id::app_named(&name), Some(id)),
             None => prop_assert!(unit::is_terminal(&name), "{name}"),
         }
         for transient in [false, true] {
