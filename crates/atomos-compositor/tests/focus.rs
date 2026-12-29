@@ -487,7 +487,7 @@ fn a_client_gone_lends_its_app_to_none_that_takes_its_process_s_number() {
     let mut world = World::new(60_000);
     let _seat = world.seat();
     let _typed_into = titled_window(&mut world, "typed into", (40, 30), true);
-    let (process, pidfd) = world.placed_process(&atomos_peer::unit::app_unit(FILES));
+    let (process, pidfd) = world.placed_process(&atomos_app_id::app_unit(FILES));
     let taken = pidfd.try_clone().expect("a second pidfd of the process");
     let mut files = world.guest_by(pidfd);
     world.as_guest(&mut files, |world| {

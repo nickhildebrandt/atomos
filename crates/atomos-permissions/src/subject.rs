@@ -9,7 +9,7 @@
 //!   reader of that name, which this crate never spells. Its id is a D-Bus
 //!   name, as the freedesktop specifications make an application's id. An
 //!   app is remembered only in its own unit (`app-<AppID>.service`, as
-//!   `atomos_peer::unit::app_unit` names it) as the image installed it for
+//!   `atomos_app_id::app_unit` names it) as the image installed it for
 //!   a person's own manager, by the one judgement of that
 //!   (`atomos_systemd_client::unit::Unit::installed`, whose
 //!   `Installed` alone makes a remembered app) -- the unit an app's claim
@@ -74,7 +74,7 @@ use atomos_systemd_client::unit::{Installed, Manager, Unit};
 
 /// Bytes of a unit's name at most, as of every systemd unit name
 /// (systemd.unit(5)); an app's id is bounded by its units' names, as
-/// `atomos_peer::unit::AppId` bounds it.
+/// `atomos_app_id::AppId` bounds it.
 pub const NAME: usize = 255;
 
 /// Bytes of a session's ID at most: its scope's name,
@@ -206,7 +206,7 @@ impl Subject {
     /// 128 bits.
     fn named(kind: Kind, name: &str) -> Result<Self, Error> {
         let refusal: Option<fn(String) -> Error> = match kind {
-            Kind::App if name.parse::<unit::AppId>().is_err() => Some(Error::App),
+            Kind::App if name.parse::<atomos_app_id::AppId>().is_err() => Some(Error::App),
             Kind::Unit | Kind::Transient if is_an_app_s(name) => Some(Error::AppUnit),
             Kind::Service | Kind::Unit | Kind::Transient if !is_service(name) => Some(Error::Unit),
             Kind::Session if !is_session(name) => Some(Error::Session),
@@ -261,7 +261,7 @@ impl Subject {
     /// The app whose unit is `unit`, as the app's own manager describes it:
     /// the app `atomos_peer::unit` reads the unit's name as (systemd's
     /// convention, decision 0227), remembered only in the app's own unit
-    /// (`atomos_peer::unit::app_unit`) where the one judgement of a unit
+    /// (`atomos_app_id::app_unit`) where the one judgement of a unit
     /// the image installed holds it so for a person's own manager -- not
     /// transient, its file and every drop-in in `/usr/lib/systemd/user`
     /// ([`Unit::installed`], R22.35) --, and made remembered from its
@@ -295,12 +295,12 @@ impl Subject {
     /// made for (`atomos_peer::unit::Placement::claim`), by the same
     /// function.
     fn own(app: &Self, installed: &Installed) -> bool {
-        installed.manager() == Manager::User && installed.id() == unit::app_unit(&app.name)
+        installed.manager() == Manager::User && installed.id() == atomos_app_id::app_unit(&app.name)
     }
 
     /// The app the unit named `unit` is named as.
     fn app_named(unit: &str) -> Result<Self, Error> {
-        let id = unit::app_named(unit).ok_or_else(|| Error::NoAppUnit(unit.to_owned()))?;
+        let id = atomos_app_id::app_named(unit).ok_or_else(|| Error::NoAppUnit(unit.to_owned()))?;
         Self::named(Kind::App, &id)
     }
 
@@ -429,11 +429,11 @@ fn is_service(name: &str) -> bool {
 }
 
 /// Whether `name` is a unit `atomos_peer::unit` reads as an app's
-/// ([`unit::app_named`], systemd's convention: the image's own unit of an
+/// ([`atomos_app_id::app_named`], systemd's convention: the image's own unit of an
 /// app, an instance or a scope of one) or as a terminal's shell's
 /// ([`unit::is_terminal`]). The reader's own grammar, never a second.
 fn is_an_app_s(name: &str) -> bool {
-    unit::is_terminal(name) || unit::app_named(name).is_some()
+    unit::is_terminal(name) || atomos_app_id::app_named(name).is_some()
 }
 
 /// Whether `name` is a session's ID as logind gives one: ASCII letters and
@@ -512,7 +512,7 @@ mod tests {
 
     /// Verifies: R22.35. Technique: partition. Oracle: specification --
     /// decision 0239: an app's id is a D-Bus well-known name, as
-    /// `atomos_peer::unit::AppId`, the one grammar of an app's ID, takes
+    /// `atomos_app_id::AppId`, the one grammar of an app's ID, takes
     /// it.
     #[test]
     fn an_app_s_id_is_a_d_bus_name() {
@@ -576,8 +576,8 @@ mod tests {
     #[test]
     fn a_unit_named_as_an_app_s_is_never_a_unit_of_the_person_s() {
         for name in [
-            unit::app_unit("org.gnome.Maps"),
-            unit::app_unit("org.gnome.Sound-Recorder"),
+            atomos_app_id::app_unit("org.gnome.Maps"),
+            atomos_app_id::app_unit("org.gnome.Sound-Recorder"),
             "app-org.gnome.Maps@1.service".to_owned(),
             "app-atomos-org.gnome.Maps@1.service".to_owned(),
             "app-gnome-org.gnome.Maps.service".to_owned(),

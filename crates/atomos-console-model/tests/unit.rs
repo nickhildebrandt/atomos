@@ -118,7 +118,7 @@ fn the_image_s_units_are_admitted_each_by_its_name() {
 /// Console's says.
 #[test]
 fn the_console_s_claim_is_granted_only_as_the_image_installed_its_unit() {
-    let console_id: atomos_peer::unit::AppId = unit::CONSOLE_ID.parse().expect("an app's ID");
+    let console_id: atomos_app_id::AppId = unit::CONSOLE_ID.parse().expect("an app's ID");
     let refused = |described: Unit, why: NotInstalled| {
         assert_eq!(
             unit::console(&placed("app.slice", CONSOLE), &described),
