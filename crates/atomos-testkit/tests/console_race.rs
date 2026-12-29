@@ -84,8 +84,11 @@ const FIRST_CONSOLE: u32 = 1;
 /// How long a call of logind's is waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
 
-/// The caller's own session, as logind names it to anybody in one.
-const OWN_SESSION: &str = "/org/freedesktop/login1/session/auto";
+/// The caller's own session, as logind names it to anybody in one: its
+/// object `self`, the one the system bus lets `TakeControl` reach
+/// (decision 0365, amended 2026-12-28; roadmap M22.109), where `auto` is
+/// refused by the bus's policy before logind hears it.
+const OWN_SESSION: &str = "/org/freedesktop/login1/session/self";
 
 fn main() -> ExitCode {
     let Some(part) = std::env::var_os(PART) else {

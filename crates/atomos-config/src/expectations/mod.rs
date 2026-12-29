@@ -19,7 +19,7 @@ mod asks;
 mod backup;
 mod base;
 pub mod blocklist;
-mod bus;
+pub mod bus;
 mod claimed;
 mod cryptography;
 mod delivery;
