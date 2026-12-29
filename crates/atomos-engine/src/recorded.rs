@@ -142,6 +142,8 @@ struct Whole {
     _services: IgnoredAny,
     #[serde(rename = "hardware_configuration")]
     _hardware_configuration: IgnoredAny,
+    #[serde(rename = "conflicts")]
+    _conflicts: IgnoredAny,
 }
 
 /// A step as the record writes it: the step, whether its result came from
