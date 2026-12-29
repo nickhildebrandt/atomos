@@ -291,6 +291,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-ccitt | yes | yes | yes | yes |
 | atomos-jbig2 | yes | yes | yes | yes |
 | atomos-jpeg2000 | yes | yes | yes | yes |
+| atomos-jq | yes | yes | yes | yes |
 | atomos-jpeg | yes | yes | yes | yes |
 | atomos-varlink | yes | yes | yes | yes |
 | atomos-power | yes | yes | yes | yes |
