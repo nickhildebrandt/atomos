@@ -114,15 +114,17 @@ profile:
   # stack the profile's -ftrivial-auto-var-init=zero fills. What the flag
   # zero-fills is the match block, a local of every pcre2_match() call
   # (src/pcre2_match.c:7853): 16 instructions a call, 1.3 % of a grep of
-  # short lines' instructions. Its processor time is not settled
-  # (measurement 0449): the quietest run puts the short matches' cost at
-  # 2.3 %, the loaded runs disagree, the capturing case changes its sign
-  # between runs. So the hardening stays (Q-340) until an interleaved run on
-  # an idle machine decides (basebuildplan section 5.2, row 11). Upstream's
-  # own PCRE2_KEEP_UNINITIALIZED (src/pcre2_internal.h:111-113) is applied
-  # to no variable of 10.50; on the match block it would take the 16
+  # short lines' instructions. Its processor time was not settled on the
+  # loaded build VMs (measurement 0449); the rerun on the idle test laptop
+  # settled it (0449, "The rerun on the test laptop", by `cargo xtask bench
+  # command`): the library without the flag took more processor time, not
+  # less -- 1.5 % on short matches, 5.4 % on capturing ones, each beyond
+  # the A/A's half a per cent, the cause not established -- so dropping the
+  # hardening measured no saving and it stays (Q-340), the form that won. Upstream's own
+  # PCRE2_KEEP_UNINITIALIZED (src/pcre2_internal.h:111-113) is applied to
+  # no variable of 10.50; on the match block it would take the 16
   # instructions away with no departure.
-  kept: "its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides"
+  kept: "its project's release: CMake's Release, with the common part's zeroed stack, whose cost the rerun on the test laptop measured not above the hardening rule's 1 %: the build without it was slower (x1.015, x1.054), the cause not established (measurement 0449)"
 outputs:
   runtime:
     - file: /usr/lib/libpcre2-8.so.0.17.0
