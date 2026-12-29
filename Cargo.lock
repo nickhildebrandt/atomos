@@ -1326,6 +1326,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-textdomain",
  "atomos-version",
+ "atomos-wayland-protocols",
  "futures-channel",
  "gio",
  "glib",

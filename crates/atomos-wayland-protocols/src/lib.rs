@@ -38,9 +38,11 @@
 //! `wayland-client` holds it itself, for the display and the registry its
 //! connection hands out (`wayland_client::protocol`).
 //!
-//! Beside the generated code, two modules are written by hand: [`role`],
+//! Beside the generated code, three modules are written by hand: [`role`],
 //! the roles a program plays towards the compositor, which the compositor
-//! and the programs that play them both read; and [`WireString`], the
+//! and the programs that play them both read; [`selection`], the mark of a
+//! secret a selection's source offers, which the programs that copy offer
+//! and the compositor reads; and [`WireString`], the
 //! string every generated method sends -- one the wire can carry, refused
 //! where it is made if it holds a NUL.
 
@@ -52,6 +54,7 @@
 mod generated;
 
 pub mod role;
+pub mod selection;
 mod wire;
 
 pub use generated::*;
