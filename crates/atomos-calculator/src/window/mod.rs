@@ -67,12 +67,12 @@ const NARROW: f64 = 360.0;
 /// The history pane's width, in scale-independent pixels: the template's
 /// `min-sidebar-width` and `max-sidebar-width`.
 const PANE: f64 = 280.0;
-/// A wide view's default width: its keys wider than the kit's two-column
-/// width (`layout::TWO_COLUMN`, 720sp), at which the panels of the wide
-/// views set their keys in two columns, and the history pane beside them,
-/// so that a wide view opens with its keys side by side, as upstream's 700
-/// opened wider than its 699px. The sheet's clamp lets the keys grow to
-/// 740.
+/// A wide view's default width: its keys wider than the desktop's
+/// two-column width (`atomos_layout::Breakpoint::TwoColumn`, 720sp), at
+/// which the panels of the wide views set their keys in two columns, and
+/// the history pane beside them, so that a wide view opens with its keys
+/// side by side, as upstream's 700 opened wider than its 699px. The
+/// sheet's clamp lets the keys grow to 740.
 const WIDE: f64 = 740.0 + PANE;
 
 /// Whether a view turns a part's property on.

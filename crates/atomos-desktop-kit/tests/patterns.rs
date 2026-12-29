@@ -30,6 +30,7 @@ use atomos_desktop_testkit::menu::context_violations;
 use atomos_desktop_testkit::wait::{drained, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, picture, typing};
 use atomos_error::said;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_palette::Accent;
 
 use app::{in_window, unwarned};
@@ -193,7 +194,7 @@ fn empty_state_shown() {
 
 fn empty_state_acted() {
     let state = alarms_state();
-    let window = in_window(&PROGRAM, &state, 360, 294);
+    let window = in_window(&PROGRAM, &state, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     let added = Rc::new(Cell::new(0));
     let action = gio::SimpleAction::new("new", None);
     let count = Rc::clone(&added);
@@ -213,7 +214,7 @@ fn empty_state_acted() {
 
 fn empty_state_focused() {
     let state = alarms_state();
-    let window = in_window(&PROGRAM, &state, 360, 294);
+    let window = in_window(&PROGRAM, &state, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     // A button whose action is not found is insensitive, and takes no
     // focus: the window's action first.
     assert!(!state.grab_focus());
@@ -229,12 +230,15 @@ fn empty_state_focused() {
 
 fn empty_state_drawn() {
     let state = alarms_state();
-    let window = in_window(&PROGRAM, &state, 360, 294);
+    let window = in_window(&PROGRAM, &state, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     // Drawn as an app shows it: its action there, the button sensitive.
     window.add_action(&gio::SimpleAction::new("new", None));
     drained();
     assert!(state.button().is_sensitive());
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     let tree = accessibility::tree(&window);
     accessibility::compare(&tree, &golden("empty-state", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -299,7 +303,7 @@ fn drawn_in(scheme: adw::ColorScheme, dark: bool) {
         .build();
     row.append(&swatch);
     row.append(&title);
-    let window = in_window(&PROGRAM, &row, 360, 294);
+    let window = in_window(&PROGRAM, &row, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
     for colour in Accent::ALL {
         colour::apply(&row, Some(colour));
         picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));

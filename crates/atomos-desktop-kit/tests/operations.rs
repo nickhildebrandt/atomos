@@ -34,6 +34,7 @@ use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::session::{Inhibition, Services};
 use atomos_desktop_testkit::wait::{ran_for, until_undrained};
 use atomos_desktop_testkit::{accessibility, layout, motion, picture, translations};
+use atomos_layout::MINIMUM_SIZE;
 
 use common::fixture;
 use pictures::golden;
@@ -791,7 +792,10 @@ fn pictures() {
     started[3].finish();
     let header = Indicator::new(Placement::Header);
     let narrow = window_with(&header, 360);
-    assert_eq!(layout::fits(&narrow, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&narrow, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     drawn(&narrow, "operations-header", "narrowest.png");
     header.popup();
     let popover = all::<gtk::Popover>(&header)
@@ -1433,7 +1437,10 @@ fn question_drawn() {
     // In a window of a usual height libadwaita stacks the answers; at the
     // smallest size it has no height for that, and shortens them side by
     // side.
-    for (width, height, picture) in [(600, 600, "window.png"), (360, 294, "narrowest.png")] {
+    for (width, height, picture) in [
+        (600, 600, "window.png"),
+        (MINIMUM_SIZE.width, MINIMUM_SIZE.height, "narrowest.png"),
+    ] {
         let window = window_with(&Indicator::default(), width);
         window.set_default_size(width, height);
         window.close();

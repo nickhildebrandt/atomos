@@ -10,9 +10,9 @@ use std::path::Path;
 
 use adw::prelude::*;
 use atomos_desktop_kit::about;
-use atomos_desktop_kit::layout::{MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
+use atomos_layout::MINIMUM_SIZE;
 use atomos_sound_recorder::application::PROGRAM;
 use atomos_sound_recorder::preferences::{self, Preferences};
 use atomos_sound_recorder::recorder::Status;
@@ -212,7 +212,7 @@ fn compact_header(window: &Window, topic: &str) {
 /// `narrowest.png`.
 pub(crate) fn narrowest(window: &Window, topic: &str) {
     assert_eq!(
-        layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new(),
         "{topic}"
     );
@@ -251,7 +251,7 @@ fn recorder_narrowest() {
     started(&window);
     assert_eq!(window.page(), "recorder");
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, MINIMUM_HEIGHT),
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
         Vec::<String>::new()
     );
     act(&window, "recorder.stop", None);
@@ -278,7 +278,7 @@ fn folded_when_compact() {
         assert!(!icon.is_visible(), "{width}");
     }
     assert_eq!(
-        layout::fits(&window, MINIMUM_WIDTH, 480),
+        layout::fits(&window, MINIMUM_SIZE.width, 480),
         Vec::<String>::new()
     );
     assert!(window.narrow());

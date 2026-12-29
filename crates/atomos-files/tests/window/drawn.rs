@@ -19,6 +19,7 @@ use atomos_files::keys;
 use atomos_files::settings::{self, SortColumn, View, keys as setting};
 use atomos_files::window::Window;
 use atomos_files_model::location::Location;
+use atomos_layout::MINIMUM_SIZE;
 use glib::translate::IntoGlib;
 
 use super::{
@@ -446,12 +447,12 @@ fn narrowest() {
     let (_project, window) = pictured(View::List);
     assert_eq!(
         (window.width_request(), window.height_request()),
-        (
-            atomos_desktop_kit::layout::MINIMUM_WIDTH,
-            atomos_desktop_kit::layout::MINIMUM_HEIGHT
-        )
+        (MINIMUM_SIZE.width, MINIMUM_SIZE.height)
     );
-    assert_eq!(layout::fits(&window, 360, 294), Vec::<String>::new());
+    assert_eq!(
+        layout::fits(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height),
+        Vec::<String>::new()
+    );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(window.narrow());
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
