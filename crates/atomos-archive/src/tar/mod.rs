@@ -5,14 +5,16 @@
 //! kinds of member and the header's [`layout`]. Reading is
 //! `atomos-archive-read`'s.
 //!
-//! A member is written as ustar, the format every reader takes. Where
-//! ustar cannot hold what a member is -- a name past its prefix and name, a
-//! link past a hundred bytes, an owner, a size or a time past its digits, a
-//! name of an owner past thirty-one bytes -- [`Writer`] in [`Format::Pax`]
-//! puts a pax header before it, named after the member and nothing else,
-//! and in [`Format::Ustar`] refuses it. Nothing a writer writes depends on
-//! the clock, the machine or a process: the same members in the same order
-//! are the same bytes.
+//! A member is written as ustar, the format every reader takes. Where ustar
+//! cannot hold what a member is -- a name past its prefix and name, a link
+//! past a hundred bytes, an owner, a size or a time past its digits, a name
+//! of an owner past thirty-one bytes -- [`Writer`] in [`Format::Pax`] puts
+//! a pax header before it, named after the member and nothing else, and in
+//! [`Format::Ustar`] refuses it. A name or a link's target longer than
+//! [`crate::NAME_BYTES`] it refuses in either format: a reader would refuse
+//! the archive at it. Nothing a writer writes depends on the clock, the
+//! machine or a process: the same members in the same order are the same
+//! bytes.
 
 mod header;
 pub mod layout;
@@ -55,6 +57,19 @@ pub enum Error {
         name: String,
         /// What of it.
         what: &'static str,
+    },
+    /// A member's name or link's target longer than a reader takes, in any
+    /// format.
+    #[error(
+        "the tar archive's member {name} has a {what} longer than the {limit} bytes a reader takes"
+    )]
+    Long {
+        /// The member.
+        name: String,
+        /// What of it: its name, or its link's target.
+        what: &'static str,
+        /// The bound, [`crate::NAME_BYTES`].
+        limit: usize,
     },
     /// A kind of member a writer does not write.
     #[error("the tar archive's member {name} is of a kind a writer does not write")]
