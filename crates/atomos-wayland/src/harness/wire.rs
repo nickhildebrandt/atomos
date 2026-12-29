@@ -773,6 +773,44 @@ mod tests {
         assert!(seat.upgrade().is_none(), "the seat outlived its harness");
     }
 
+    /// Verifies: M0.611. Technique: scenario. Oracle: observation.
+    ///
+    /// `drive_pointer_gestures`' crash of 2026-12-29, red only in the fuzz
+    /// stage: a run that makes gesture objects, after which the dropped
+    /// harness kept the seat's state alive -- each object's data holds the
+    /// seat that holds the object -- and its keymap's memfd with it, one
+    /// descriptor a run, until AFL's loop ran out of them and the next
+    /// harness could not be made. Observed: the seat is freed with its
+    /// harness once the client made a swipe, a pinch and a hold.
+    #[test]
+    fn a_dropped_harness_frees_its_seat_and_its_gesture_objects() {
+        let mut driver = Driver::new(
+            Access::Public,
+            &["wl_compositor", "wl_seat", "zwp_pointer_gestures_v1"],
+        )
+        .expect("the harness");
+        // wl_seat.get_pointer, then zwp_pointer_gestures_v1's swipe, pinch
+        // and hold of that pointer, the fourth object held.
+        let ending = driver.run(&[1, 0, 2, 0, 3, 2, 1, 3, 2, 3, 3]);
+        assert_eq!(ending, Ending::Served);
+        let made: Vec<&str> = driver
+            .objects
+            .iter()
+            .map(|held| held.interface.name)
+            .collect();
+        assert_eq!(
+            made[made.len() - 3..],
+            [
+                "zwp_pointer_gesture_swipe_v1",
+                "zwp_pointer_gesture_pinch_v1",
+                "zwp_pointer_gesture_hold_v1"
+            ]
+        );
+        let seat = driver.harness().seat.shared();
+        drop(driver);
+        assert!(seat.upgrade().is_none(), "the seat outlived its harness");
+    }
+
     fn driver() -> Driver {
         Driver::new(Access::Public, &["wl_compositor", "xdg_wm_base"]).expect("the harness")
     }
