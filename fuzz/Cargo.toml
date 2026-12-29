@@ -539,7 +539,9 @@ atomos-network-pppoe = { path = "../crates/atomos-network-pppoe" }
 atomos-ntp = { path = "../crates/atomos-ntp", features = ["harness"] }
 # A kernel setting's name as the build writes it into a claim and the test
 # daemon reads it under `/proc/sys`, its components and its glob
-# (`read_kernel_setting_name`, decision 0275).
+# (`read_kernel_setting_name`, decision 0275); and the directories the
+# kernel is set by at boot, by which a file of one is read
+# (`read_kernel_settings`, roadmap M3.164).
 atomos-objects = { path = "../crates/atomos-objects" }
 # A registry's answers, a `Content-Range` as the fetch scheduler reads it
 # (`read_content_range`), and an answer to a part of a file as it judges it
@@ -3212,6 +3214,10 @@ path = "targets/read_graph.rs"
 [[bin]]
 name = "read_composition"
 path = "targets/read_composition.rs"
+
+[[bin]]
+name = "read_kernel_settings"
+path = "targets/read_kernel_settings.rs"
 
 [[bin]]
 name = "read_hardware_record"
