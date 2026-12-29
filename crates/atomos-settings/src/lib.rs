@@ -26,7 +26,8 @@
 //! It depends on none of the build's crates -- not the configuration's
 //! schema, not the engine -- only on the leaves it needs: the YAML reader the
 //! configuration is read with, the network plan's entities its networks
-//! become, the cryptography a profile's uuid is derived by, and the error's
+//! become, the cryptography a profile's uuid and a virtual machine's
+//! card's address are derived by ([`hardware_address`]), and the error's
 //! saying. Whoever may read the settings may not inherit half the build
 //! through them.
 //!
@@ -69,11 +70,13 @@
 #![forbid(unsafe_code)]
 
 mod check;
+mod derived;
 mod plan;
 mod profiles;
 mod text;
 
 pub use check::{Error, Named};
+pub use derived::hardware_address;
 pub use plan::plan;
 pub use profiles::{
     Address, Declared, File, Peer, Place, Tunnel, Unbound, Wlan, port_of, profiles, vlan_of,

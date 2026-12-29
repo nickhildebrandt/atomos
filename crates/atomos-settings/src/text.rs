@@ -278,8 +278,9 @@ pub(crate) fn write(settings: &Settings) -> String {
 
     let _ = writeln!(
         out,
-        "# Which machine this is. Written when it was installed, kept across \
-         every update.\n\
+        "# Which machine this is. Written when it was installed, or derived by the \
+         build of a\n\
+         # virtual machine, and kept across every update.\n\
          # No secret belongs in here: a passphrase, a key and a password are \
          the vault's.\n"
     );
@@ -287,7 +288,9 @@ pub(crate) fn write(settings: &Settings) -> String {
         Some(name) => {
             let _ = writeln!(
                 out,
-                "# What this machine is called. Asked for once, at installation.\n\
+                "# What this machine is called: asked for once, at installation, or a \
+                 virtual\n\
+                 # machine's name in its project.\n\
                  hostname: {}",
                 quoted(name)
             );
