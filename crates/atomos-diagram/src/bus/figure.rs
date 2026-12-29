@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The whole figure: the sites' clusters in rows, the Internet above them,
 //! and what runs between them -- each provider's line up to the Internet,
 //! and the networks between sites with their routers' stubs.
