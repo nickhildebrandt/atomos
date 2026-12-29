@@ -127,6 +127,15 @@ msgstr "Donanım ayrıntıları ve yazılım sürümleri"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "aygıt;sistem;düzen;dizge;bilgi;ana makine adı;ana makina adı;anamakine adı;anamakina adı;hostname;bellek;hafıza;işlemci;sürüm;versiyon;öntanımlı;varsayılan;uygulama;yeğlenen;tercih edilen;cd;dvd;usb;ses;video;görüntü;disk;çıkarılabilir;çıkartılabilir;kaldırılabilir;ortam;medya;kendiliğinden çalıştır;otomatik çalıştır;autorun;winver;"
 
+msgid "Appearance"
+msgstr "Görünüm"
+
+msgid "Change your background image or the UI colors"
+msgstr "Arka plan görüntüsü veya kullanıcı arayüzü renklerinizi değiştirin"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Arka plan;Arkaplan;Duvar kağıdı;Ekran;Masaüstü;Biçim;Biçem;Stil;Aydınlık;Açık;Karanlık;Koyu;Görünüm;Görünüş;"
+
 msgid "Battery Level"
 msgstr "Pil Düzeyi"
 
@@ -451,6 +460,38 @@ msgstr "Bağlı değil"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Ayarlanmamış"
+
+msgid "Style"
+msgstr "Biçim"
+
+msgid "_Default"
+msgstr "Ö_ntanımlı"
+
+msgid "Da_rk"
+msgstr "_Koyu"
+
+msgid "Background"
+msgstr "Arka Plan"
+
+msgid "_Add Picture…"
+msgstr "Resim _Ekle…"
+
+msgid "Select Picture"
+msgstr "Resim Seç"
+
+msgid "Remove Background"
+msgstr "Arka Planı Kaldır"
+
+msgid "Background removed"
+msgstr "Arka plan kaldırıldı"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d arka plan kaldırıldı"
+
+msgid "_Undo"
+msgstr "_Geri Al"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."

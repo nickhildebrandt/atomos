@@ -127,6 +127,15 @@ msgstr ""
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "मोहडा"
+
+msgid "Change your background image or the UI colors"
+msgstr "तपाईँको पृष्ठभूमि छवि वा यूआई रङ परिवर्तन गर्नुहोस्"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "पृष्ठभूमि; वालपेपर; स्क्रीन; डेस्कटप; शैली; प्रकाश; अँध्यारो; उपस्थिति;"
+
 msgid "Battery Level"
 msgstr ""
 
@@ -439,6 +448,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "शैली"
+
+msgid "_Default"
+msgstr "पुर्वनिर्धारित "
+
+msgid "Da_rk"
+msgstr "अँध्यारो"
+
+msgid "Background"
+msgstr "पृष्ठभूमि"
+
+msgid "_Add Picture…"
+msgstr "चित्र थप्नुहोस्…"
+
+msgid "Select Picture"
+msgstr ""
+
+msgid "Remove Background"
+msgstr "पृष्ठभूमि हताउ"
+
+msgid "Background removed"
+msgstr ""
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+msgstr[1] ""
+
+msgid "_Undo"
+msgstr "पूर्वस्थितिमा फर्काउनुहोस्"
 
 msgid "This setting is not available yet."
 msgstr ""

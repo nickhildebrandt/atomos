@@ -126,6 +126,15 @@ msgstr "Podaci o hardveru i verzijama softvera"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Izgled"
+
+msgid "Change your background image or the UI colors"
+msgstr "Promenite sliku pozadine ili boje interfejsa"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;pozadina;ekran;radna površ;stil;tamna;svetla;pozadina;ekran;radna;povrs;površ;stil;tamna;svetla;"
+
 msgid "Battery Level"
 msgstr "Nivo baterije"
 
@@ -438,6 +447,41 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Stil"
+
+msgid "_Default"
+msgstr "_Podrazumevani"
+
+msgid "Da_rk"
+msgstr "_Tamni"
+
+msgid "Background"
+msgstr "Pozadina"
+
+msgid "_Add Picture…"
+msgstr "_Dodaj sliku…"
+
+msgid "Select Picture"
+msgstr ""
+
+msgid "Remove Background"
+msgstr "Ukloni pozadinu"
+
+msgid "Background removed"
+msgstr ""
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] ""
+msgstr[1] ""
+msgstr[2] ""
+msgstr[3] ""
+
+msgid "_Undo"
+msgstr "_Opozovi"
 
 msgid "This setting is not available yet."
 msgstr ""

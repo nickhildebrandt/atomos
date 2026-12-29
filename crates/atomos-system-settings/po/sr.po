@@ -128,6 +128,15 @@ msgstr "Детаљи о хардверу и издањима програма"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;уређај;систем;подаци;назив домаћина;меморија;процесор;издање;подразумевано;програм;жељено;цд;двд;усб;звук;видео;диск;уклоњиво;медији;самопокретање;винвер;uređaj;sistem;podaci;naziv domaćina;memorija;procesor;izdanje;podrazumevano;program;željeno;zvuk;disk;uklonjivo;mediji;samopokretanje;vinver;uredjaj;uredaj;naziv domacina;zeljeno;"
 
+msgid "Appearance"
+msgstr "Изглед"
+
+msgid "Change your background image or the UI colors"
+msgstr "Промените слику позадине или боје интерфејса"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;позадина;екран;радна површ;стил;светло;тамно;изглед;pozadina;ekran;radna površ;radna povrs;stil;svetlo;tamno;izgled;"
+
 msgid "Battery Level"
 msgstr "Напуњеност батерије"
 
@@ -452,6 +461,41 @@ msgstr "Није повезан"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Није подешен"
+
+msgid "Style"
+msgstr "Стил"
+
+msgid "_Default"
+msgstr "_Подразумевано"
+
+msgid "Da_rk"
+msgstr "_Тамни"
+
+msgid "Background"
+msgstr "Позадина"
+
+msgid "_Add Picture…"
+msgstr "_Додај слику…"
+
+msgid "Select Picture"
+msgstr "Изабери слику"
+
+msgid "Remove Background"
+msgstr "Уклони позадину"
+
+msgid "Background removed"
+msgstr "Позадина уклоњена"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d позадина је уклоњена"
+msgstr[1] "%d позадине су уклоњене"
+msgstr[2] "%d позадине су уклоњене"
+msgstr[3] "%d позадина је уклоњена"
+
+msgid "_Undo"
+msgstr "_Опозови"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
