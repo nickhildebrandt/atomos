@@ -94,6 +94,7 @@ atomos-ingress:!:::::::
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Read the boot and the TPM's clock, and keep the ledger's anchor, for the velocity brake
+StartLimitIntervalSec=0
 Wants=tpm2.target dev-tpmrm0.device
 After=tpm2.target dev-tpmrm0.device
 
