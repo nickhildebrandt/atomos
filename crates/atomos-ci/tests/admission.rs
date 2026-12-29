@@ -23,7 +23,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use atomos_ci::admission::room::Host;
 use atomos_ci::admission::{BROKER, OVERRAN, Run, Test, run};
 use atomos_ci::machine::Kernel;
-use atomos_qemu::reservation::{Error, Reservation};
+use atomos_qemu::reservation::{Beside, Error, Reservation};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_testkit::timeout::Timeout;
 use atomos_testkit::watched::made;
@@ -52,12 +52,13 @@ fn placed(path: &Path, text: &str) {
 }
 
 /// The memory of a machine of `mebibytes` reserved by the test `name` at
-/// the broker its run names -- once each of `after` is in the test's
-/// directory -- and held until `<name>.release` is. Where no broker is
-/// named, nothing is reserved, and the machine would start at once.
-fn a_machine_held(name: &str, mebibytes: u64, after: &[&str]) {
+/// the broker its run names, its test's other reservations doing as
+/// `beside` says -- once each of `after` is in the test's directory -- and
+/// held until `<name>.release` is. Where no broker is named, nothing is
+/// reserved, and the machine would start at once.
+fn a_machine_held(name: &str, (mebibytes, beside): (u64, Beside), after: &[&str]) {
     let Some(broker) = std::env::var_os(BROKER.0) else {
-        let alone = Reservation::taken(mebibytes, None, None).expect("nothing to ask");
+        let alone = Reservation::taken((mebibytes, beside), None, None).expect("nothing to ask");
         assert!(!alone.held(), "a machine run alone reserves nothing");
         return;
     };
@@ -66,8 +67,9 @@ fn a_machine_held(name: &str, mebibytes: u64, after: &[&str]) {
         assert!(made(&here.join(after), PATIENCE), "{after} never came");
     }
     let account = std::env::var(BROKER.1).expect("the test's account");
-    let reservation = Reservation::taken(mebibytes, Some(Path::new(&broker)), Some(account))
-        .expect("the memory granted");
+    let reservation =
+        Reservation::taken((mebibytes, beside), Some(Path::new(&broker)), Some(account))
+            .expect("the memory granted");
     placed(
         &here.join(format!("{name}.held")),
         &nanoseconds_now().to_string(),
@@ -85,12 +87,18 @@ fn a_machine_held(name: &str, mebibytes: u64, after: &[&str]) {
 
 #[test]
 fn a_machine_of_three_gibibytes() {
-    a_machine_held("a_machine_of_three_gibibytes", 3072, &[]);
+    // As a world of `atomos test`'s steps asks: its test's other
+    // reservations end without it.
+    a_machine_held("a_machine_of_three_gibibytes", (3072, Beside::Apart), &[]);
 }
 
 #[test]
 fn another_machine_of_three_gibibytes() {
-    a_machine_held("another_machine_of_three_gibibytes", 3072, &[]);
+    a_machine_held(
+        "another_machine_of_three_gibibytes",
+        (3072, Beside::Held),
+        &[],
+    );
 }
 
 /// A machine larger than the run's room: refused at once, saying the
@@ -101,8 +109,12 @@ fn a_machine_larger_than_the_room() {
         return;
     };
     let account = std::env::var(BROKER.1).expect("the test's account");
-    let refused =
-        Reservation::taken(8192, Some(Path::new(&broker)), Some(account)).expect_err("refused");
+    let refused = Reservation::taken(
+        (8192, Beside::Held),
+        Some(Path::new(&broker)),
+        Some(account),
+    )
+    .expect_err("refused");
     assert!(
         matches!(&refused, Error::Refused { mebibytes: 8192, why }
             if why == "8192 MiB is more than the run's room of 4096 MiB on this host, which the run said as it started: the machine never fits there, and is not waited for"),
@@ -114,7 +126,11 @@ fn a_machine_larger_than_the_room() {
 /// ended at its deadline, and its memory comes back with its end.
 #[test]
 fn a_machine_killed_while_it_holds_the_room() {
-    a_machine_held("a_machine_killed_while_it_holds_the_room", 4096, &[]);
+    a_machine_held(
+        "a_machine_killed_while_it_holds_the_room",
+        (4096, Beside::Held),
+        &[],
+    );
 }
 
 /// A machine that waits for the room the killed one held.
@@ -122,21 +138,21 @@ fn a_machine_killed_while_it_holds_the_room() {
 fn a_machine_that_waits_for_the_killed_one() {
     a_machine_held(
         "a_machine_that_waits_for_the_killed_one",
-        4096,
+        (4096, Beside::Held),
         &["a_machine_killed_while_it_holds_the_room.held"],
     );
 }
 
 #[test]
 fn a_machine_that_fills_the_room() {
-    a_machine_held("a_machine_that_fills_the_room", 4096, &[]);
+    a_machine_held("a_machine_that_fills_the_room", (4096, Beside::Held), &[]);
 }
 
 #[test]
 fn a_machine_that_waits_for_the_room() {
     a_machine_held(
         "a_machine_that_waits_for_the_room",
-        4096,
+        (4096, Beside::Held),
         &[
             "a_machine_that_fills_the_room.held",
             "a_test_that_outlives_its_deadline.held",
@@ -147,27 +163,31 @@ fn a_machine_that_waits_for_the_room() {
 /// Its machine held past its deadline: never released, it is ended there.
 #[test]
 fn a_test_that_outlives_its_deadline() {
-    a_machine_held("a_test_that_outlives_its_deadline", 1, &[]);
+    a_machine_held("a_test_that_outlives_its_deadline", (1, Beside::Held), &[]);
 }
 
 /// A machine within the room that the host never has free: another run
 /// holds it.
 #[test]
 fn a_machine_the_host_never_has_free() {
-    a_machine_held("a_machine_the_host_never_has_free", 4096, &[]);
+    a_machine_held(
+        "a_machine_the_host_never_has_free",
+        (4096, Beside::Held),
+        &[],
+    );
 }
 
 /// A test whose machine ends before the kernel kills in the run's group.
 #[test]
 fn a_test_ended_before_the_kill() {
-    a_machine_held("a_test_ended_before_the_kill", 1, &[]);
+    a_machine_held("a_test_ended_before_the_kill", (1, Beside::Held), &[]);
 }
 
 /// A test that runs on while the kernel kills in the run's group, and
 /// passes.
 #[test]
 fn a_test_that_sees_the_kill() {
-    a_machine_held("a_test_that_sees_the_kill", 2, &[]);
+    a_machine_held("a_test_that_sees_the_kill", (2, Beside::Held), &[]);
 }
 
 /// A test that runs on while the kernel kills in the run's group, and
@@ -175,7 +195,7 @@ fn a_test_that_sees_the_kill() {
 /// broker named, it passes.
 #[test]
 fn a_test_killed_in_the_shared_window() {
-    a_machine_held("a_test_killed_in_the_shared_window", 3, &[]);
+    a_machine_held("a_test_killed_in_the_shared_window", (3, Beside::Held), &[]);
     assert!(
         std::env::var_os(BROKER.0).is_none(),
         "its machine stopped answering"

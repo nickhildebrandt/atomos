@@ -173,7 +173,6 @@ pub mod password_lists;
 pub mod pdf_corpus;
 pub mod plan;
 pub mod process;
-pub mod processor_time;
 pub mod programs;
 pub mod protocol_models;
 pub mod reaper;

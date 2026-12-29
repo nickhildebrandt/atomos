@@ -14,14 +14,18 @@ use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
-use super::ledger::{Account, Ticket};
+use super::ledger::{Account, Beside, Ticket};
 
 /// The longest request read: `reserve`, an account and a count of
-/// mebibytes, each a word.
+/// mebibytes, each a word, and `apart` where it is.
 const LONGEST: u64 = 128;
 
 /// The word a request starts with.
 const RESERVE: &str = "reserve";
+
+/// The word a request ends with where its test's other reservations end
+/// without it ([`Beside::Apart`]).
+const APART: &str = "apart";
 
 /// The answer to a request granted.
 pub const GRANTED: &str = "granted\n";
@@ -43,6 +47,8 @@ pub enum Event {
         account: Account,
         /// What it asked for.
         mebibytes: u64,
+        /// What its test's other reservations do while it waits.
+        beside: Beside,
         /// Where it is answered.
         answer: std::sync::Arc<UnixStream>,
     },
@@ -125,10 +131,11 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let mut line = String::new();
     let _ = reader.read_line(&mut line);
     let event = match parsed(&line) {
-        Some((account, mebibytes)) => Event::Asked {
+        Some((account, mebibytes, beside)) => Event::Asked {
             ticket,
             account,
             mebibytes,
+            beside,
             answer,
         },
         None => Event::Unread { said: line, answer },
@@ -143,13 +150,17 @@ fn read(stream: UnixStream, ticket: Ticket, events: &Sender<Event>) {
     let _ = events.send(Event::Gone(ticket));
 }
 
-/// `reserve <account> <mebibytes>` and its line's end, read: none for any
-/// other line.
-fn parsed(line: &str) -> Option<(Account, u64)> {
+/// `reserve <account> <mebibytes>`, or `reserve <account> <mebibytes>
+/// apart`, and its line's end, read: none for any other line.
+fn parsed(line: &str) -> Option<(Account, u64, Beside)> {
     let words: Vec<&str> = line.strip_suffix('\n')?.split(' ').collect();
-    match words.as_slice() {
+    let (asked, beside) = match words.as_slice() {
+        [asked @ .., apart] if *apart == APART => (asked, Beside::Apart),
+        asked => (asked, Beside::Held),
+    };
+    match asked {
         [reserve, account, mebibytes] if *reserve == RESERVE => {
-            Some((account.parse().ok()?, mebibytes.parse().ok()?))
+            Some((account.parse().ok()?, mebibytes.parse().ok()?, beside))
         }
         _ => None,
     }
@@ -160,7 +171,7 @@ mod tests {
     use std::io::{Read as _, Write as _};
     use std::os::unix::net::UnixStream;
 
-    use super::{Broker, Event, parsed};
+    use super::{Beside, Broker, Event, parsed};
 
     /// Verifies: REQ-CI-641. Technique: partition over what a connection
     /// says. Oracle: specification: a request is handed to the run and its
@@ -173,17 +184,18 @@ mod tests {
         let broker = Broker::listening(Some(directory.path()), sender).expect("listening");
         let within = atomos_testkit::timeout::Timeout::Answer.duration();
         let mut asking = UnixStream::connect(broker.socket()).expect("connected");
-        asking.write_all(b"reserve 2 512\n").expect("asked");
+        asking.write_all(b"reserve 2 512 apart\n").expect("asked");
         let Event::Asked {
             ticket,
             account,
             mebibytes,
+            beside,
             answer,
         } = events.recv_timeout(within).expect("its request")
         else {
             panic!("no request");
         };
-        assert_eq!((account, mebibytes), (2, 512));
+        assert_eq!((account, mebibytes, beside), (2, 512, Beside::Apart));
         (&*answer).write_all(b"granted\n").expect("answered");
         let mut heard = [0; 8];
         asking.read_exact(&mut heard).expect("its answer");
@@ -206,9 +218,17 @@ mod tests {
     /// protocol).
     #[test]
     fn a_request_is_reserve_an_account_and_mebibytes_on_a_line_and_nothing_else() {
-        assert_eq!(parsed("reserve 3 16384\n"), Some((3, 16_384)));
+        assert_eq!(parsed("reserve 3 16384\n"), Some((3, 16_384, Beside::Held)));
+        assert_eq!(
+            parsed("reserve 3 16384 apart\n"),
+            Some((3, 16_384, Beside::Apart))
+        );
         for unread in [
             "reserve 3 16384",
+            "reserve 3 16384 apart",
+            "reserve 3 apart\n",
+            "reserve 3 16384 apart apart\n",
+            "apart\n",
             "reserve 3\n",
             "reserve three 16384\n",
             "reserve 3 -1\n",

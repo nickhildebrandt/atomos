@@ -1,12 +1,16 @@
-// SPDX-License-Identifier: Apache-2.0
+// SPDX-License-Identifier: MIT OR Apache-2.0
 
+//! atomos's own.
+//!
 //! The kernel's accounts of processor time, as proc(5) writes them: the
 //! machine's, `/proc/stat`'s first line, and a process's,
-//! `/proc/<pid>/stat`. The driver's one reader of both -- the bench's share
-//! of the machine and the `budgets` stage's wait for a quiet machine read
-//! the same fields the same way -- of the standard library alone, so that
-//! it moves unchanged into the crate that holds the machine's accounts for
-//! every program.
+//! `/proc/<pid>/stat`. The one reader of both -- the CI's bench's share of
+//! the machine, the `budgets` stage's wait for a quiet machine and `atomos
+//! test`'s processors to spare for the worlds it boots beside each other
+//! (roadmap M0.491) read the same fields the same way -- of the standard
+//! library alone, moved unchanged from the CI's driver into the crate both
+//! the driver and the product link, beside the reader of a process's other
+//! fields ([`crate::proc_pid`]).
 //!
 //! The counts are ticks of `USER_HZ`; what a tick is in seconds is the
 //! caller's. A sum past `u64` is no account the kernel writes, and reads as

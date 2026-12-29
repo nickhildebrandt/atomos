@@ -17,15 +17,15 @@
 //! window is the measurement's own span. Where it is not quiet, each
 //! process's own user and system ticks at the same two ends say which ran:
 //! the stage owns its machine, and the processes of other users are as
-//! much its concern as its own. Both accounts are read by the driver's one
-//! reader of them, [`crate::processor_time`].
+//! much its concern as its own. Both accounts are read by the one reader
+//! of them, [`atomos_syscall_process::processor_time`].
 
 use std::collections::BTreeMap;
 use std::fmt;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use crate::processor_time::{self, Machine};
+use atomos_syscall_process::processor_time::{self, Machine};
 
 /// The span the machine's time is measured over: ten seconds, a tenth of
 /// the step's shortest program and long enough for a timer's work of a
@@ -269,10 +269,10 @@ mod tests {
     use std::collections::BTreeMap;
     use std::time::{Duration, Instant};
 
+    use atomos_syscall_process::processor_time::Machine;
     use atomos_testkit::timeout::Timeout;
 
     use super::{Error, MOST_BUSY, Window, waited};
-    use crate::processor_time::Machine;
 
     fn named(rows: &[(u32, &str, u64)]) -> BTreeMap<u32, (String, u64)> {
         rows.iter()
@@ -380,7 +380,7 @@ mod tests {
                 .is_err_and(|why| why.contains("not of its form"))
         );
         // A count past what the kernel writes is no account, as the bench
-        // reads it too ([`crate::processor_time`]), never a sum that wraps.
+        // reads it too ([`atomos_syscall_process::processor_time`]), never a sum that wraps.
         std::fs::write(
             made.path().join("stat"),
             "cpu  18446744073709551615 1 0 0 0 0 0 0 0 0\n",

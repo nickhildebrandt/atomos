@@ -597,8 +597,9 @@ impl Runner<'_> {
                 ticket,
                 account,
                 mebibytes,
+                beside,
                 answer,
-            } => match self.ledger.ask(account, ticket, mebibytes) {
+            } => match self.ledger.ask(account, ticket, (mebibytes, beside)) {
                 Ok(()) => {
                     if let Some(running) = self.running.get_mut(&account) {
                         running.asked(now);
@@ -622,7 +623,7 @@ impl Runner<'_> {
             Event::Unread { said: line, answer } => said(
                 &answer,
                 &broker::refused(&format!(
-                    "{line:?} is no request: reserve <account> <mebibytes>"
+                    "{line:?} is no request: reserve <account> <mebibytes> [apart]"
                 )),
             ),
             Event::Gone(ticket) => {

@@ -11,7 +11,8 @@
 //! parent whose end it hears, its limits of the resources it uses
 //! ([`limit`]), its mask of permissions, its terminal, the locks it holds
 //! on files ([`locked`]), what the kernel says under `/proc`
-//! of a process group's processes and their threads ([`proc_pid`]), the
+//! of a process group's processes and their threads ([`proc_pid`]) and of
+//! the time the processors and a process spent ([`processor_time`]), the
 //! namespaces its thread leaves ([`thread`]), a network card's index and
 //! flags, read and set by its name ([`netdevice`]) -- the loopback of a
 //! network of its own brought up -- and the control groups its processes
@@ -54,6 +55,7 @@ pub mod memory;
 pub mod netdevice;
 pub mod proc_pid;
 pub mod process;
+pub mod processor_time;
 pub mod random;
 mod raw;
 pub mod replacement;
