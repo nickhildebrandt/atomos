@@ -26,6 +26,20 @@
 //! # Ok::<(), std::io::Error>(())
 //! ```
 //!
+//! [`accounts`] walks the system's account database, which completing
+//! `~name` asks for every account's name:
+//!
+//! ```
+//! use std::ops::ControlFlow;
+//!
+//! let mut names = Vec::new();
+//! atomos_aosh_sys::accounts::for_each_name(|name| {
+//!     names.push(name.to_owned());
+//!     ControlFlow::Continue(())
+//! });
+//! assert!(names.iter().any(|name| name == "root"));
+//! ```
+//!
 //! What the Shell keeps of a parsed script while a part of it runs is a
 //! [`Projection`]: the node, held together with the script that owns it.
 //!
@@ -130,6 +144,7 @@
 
 #![deny(unsafe_code)]
 
+pub mod accounts;
 mod raw;
 pub mod reader;
 

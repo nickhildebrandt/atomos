@@ -10,6 +10,8 @@
 //! file, after the Shell's blocks U1 to U4 (the coordinator's ruling 6 of
 //! 2026-12-29, D-20261227-1526-33).
 //!
+//! - [`accounts`] (block M5, completion): the walk of the account
+//!   database, which completing `~name` asks for every account's name.
 //! - [`projection`] (block M4, the language): a reference into a value an
 //!   [`Arc`](std::sync::Arc) owns, kept beside the `Arc` so that both live
 //!   as long as each other -- a node of a parsed script held by the job
@@ -24,5 +26,6 @@
 )]
 #![allow(unsafe_code)] // §3, exception AS: the atomos Shell's calls of the system and of PCRE2 that no safe call makes, and nothing beyond them.
 
+pub(crate) mod accounts;
 pub(crate) mod projection;
 pub(crate) mod reader;

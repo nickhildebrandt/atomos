@@ -1270,7 +1270,7 @@ mod tests {
         parse_util::{detect_errors_in_argument, detect_parse_errors},
         prelude::*,
         reader::{fake_scoped_reader, reader_reset_interrupted},
-        signal::{signal_clear_cancel, signal_reset_handlers, signal_set_handlers},
+        signal::{signal_clear_cancel, signal_set_handlers},
         tests::prelude::*,
     };
 
@@ -2158,8 +2158,11 @@ mod tests {
 
         printf!("Testing Ctrl-C cancellation. If this hangs, that's a bug!\n");
 
-        // Enable fish's signal handling here.
+        // Enable fish's signal handling here; the tests' own (non-interactive)
+        // handlers come back on every way out, a failed assert too, so that a
+        // test beside this one never waits on a SIGCHLD left at its default.
         signal_set_handlers(true);
+        let _handlers = atomos_aosh_common::ScopeGuard::new((), |()| signal_set_handlers(false));
 
         // Here the command substitution is an infinite loop. echo never even gets its argument, so when
         // we cancel we expect no output.
@@ -2194,8 +2197,6 @@ mod tests {
             parser,
             "switch x ; case (while TELL ; end) ; echo no ; case '*' ; echo no ; end",
         );
-
-        signal_reset_handlers();
 
         // Ensure that we don't think we should cancel.
         reader_reset_interrupted();
