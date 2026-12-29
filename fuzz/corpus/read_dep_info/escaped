@@ -1,0 +1,3 @@
+/t/release/a: /w/a\ b.rs /w/c\\d.rs
+
+/t/release/a.dwp: /w/a\ b.rs
