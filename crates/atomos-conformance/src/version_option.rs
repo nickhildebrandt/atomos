@@ -3,9 +3,12 @@
 //! Whether a program a member builds answers `--version` (decision 0068),
 //! for C-MANIFEST-1's part of it ([`crate::manifests`], §5d rule 2): by
 //! linking [`VERSION`], or by making its application through the desktop
-//! kit's [`APPLICATION`], read in its code as the compiler reads it.
+//! kit's [`APPLICATION`], read in its code as the compiler reads it: each
+//! path as the file's imports resolve it where it is written
+//! ([`crate::imports`]), a glob's name aside.
 
 use crate::Tree;
+use crate::imports::{Imports, Resolved};
 use crate::manifests::{ROOT, SHAPE, package_name};
 
 /// The crate that answers `--version` for every program (decision 0068).
@@ -153,7 +156,9 @@ fn started(tree: &Tree, directory: &str, library: &str, program: &str) -> Reache
     let syn::Expr::Path(function) = &*call.func else {
         return Reached::Not;
     };
-    let segments = segments_of(&function.path);
+    let segments = Imports::at(tree, program, &file)
+        .resolve(&function.path)
+        .path;
     let [crate_name, modules @ .., function] = &segments[..] else {
         return Reached::Not;
     };
@@ -163,9 +168,10 @@ fn started(tree: &Tree, directory: &str, library: &str, program: &str) -> Reache
     let module = format!("{directory}src/{}", modules.join("/"));
     [format!("{module}.rs"), format!("{module}/mod.rs")]
         .iter()
-        .find_map(|place| rust(tree, place))
-        .map_or(Reached::Not, |module| {
-            reaches_the_kits_application(&module, function, CALLS_FOLLOWED)
+        .find_map(|place| Some((place, rust(tree, place)?)))
+        .map_or(Reached::Not, |(place, module)| {
+            let imports = Imports::at(tree, place, &module);
+            reaches_the_kits_application(&module, &imports, function, CALLS_FOLLOWED)
         })
 }
 
@@ -191,16 +197,22 @@ fn segments_of(path: &syn::Path) -> Vec<String> {
         .collect()
 }
 
-/// Whether the function `name` of `module` calls the kit's
-/// [`APPLICATION`] with a reference to a `static` of the kit's [`PROGRAM`]
-/// the module declares, itself or through the functions of the module it
-/// calls, `left` more at most.
-fn reaches_the_kits_application(module: &syn::File, name: &str, left: usize) -> Reached {
+/// Whether the function `name` of `module`, whose imports are `imports`,
+/// calls the kit's [`APPLICATION`] with a reference to a `static` of the
+/// kit's [`PROGRAM`] the module declares, itself or through the functions
+/// of the module it calls, `left` more at most.
+fn reaches_the_kits_application(
+    module: &syn::File,
+    imports: &Imports,
+    name: &str,
+    left: usize,
+) -> Reached {
     let Some(body) = function_of(module, name) else {
         return Reached::Not;
     };
     let mut calls = Calls {
         module,
+        imports,
         kits: false,
         own: Vec::new(),
     };
@@ -220,7 +232,12 @@ fn reaches_the_kits_application(module: &syn::File, name: &str, left: usize) -> 
         };
     }
     followed.fold(Reached::Not, |reached, next| {
-        reached.either(reaches_the_kits_application(module, next, left - 1))
+        reached.either(reaches_the_kits_application(
+            module,
+            imports,
+            next,
+            left - 1,
+        ))
     })
 }
 
@@ -236,6 +253,8 @@ fn function_of<'a>(module: &'a syn::File, name: &str) -> Option<&'a syn::Block> 
 struct Calls<'a> {
     /// The module the function is of.
     module: &'a syn::File,
+    /// The module's imports.
+    imports: &'a Imports,
     /// Whether it calls the kit's [`APPLICATION`] with a `static` of the
     /// kit's [`PROGRAM`].
     kits: bool,
@@ -247,18 +266,14 @@ struct Calls<'a> {
 impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
     fn visit_expr_call(&mut self, call: &'ast syn::ExprCall) {
         if let syn::Expr::Path(function) = &*call.func {
-            let segments = segments_of(&function.path);
-            match &segments[..] {
-                [alone] => self.own.push(alone.clone()),
-                [.., module, last]
-                    if last == APPLICATION && self.is_the_kits(module, &segments) =>
-                {
-                    self.kits |= call
-                        .args
-                        .first()
-                        .is_some_and(|program| is_a_kits_static(self.module, program));
-                }
-                _ => {}
+            if let [alone] = &segments_of(&function.path)[..] {
+                self.own.push(alone.clone());
+            }
+            if is_the_kits(&self.imports.resolve(&function.path), APPLICATION) {
+                self.kits |= call
+                    .args
+                    .first()
+                    .is_some_and(|program| is_a_kits_static(self.module, self.imports, program));
             }
         }
         syn::visit::visit_expr_call(self, call);
@@ -275,28 +290,19 @@ impl<'ast> syn::visit::Visit<'ast> for Calls<'_> {
     }
 }
 
-impl Calls<'_> {
-    /// Whether `segments`, a call's path whose next to last is `module`,
-    /// names the kit's module: written out by the kit's path, or by the
-    /// name a `use` of the module brings it in by.
-    fn is_the_kits(&self, module: &str, segments: &[String]) -> bool {
-        match segments {
-            [path @ .., _] if path == KIT_PROGRAM => true,
-            [_, _] => {
-                module == KIT_PROGRAM[1]
-                    && self.module.items.iter().any(|item| match item {
-                        syn::Item::Use(used) => brings_in(&used.tree, &mut Vec::new(), None),
-                        _ => false,
-                    })
-            }
-            _ => false,
-        }
-    }
+/// Whether `resolved`, a path resolved where it is written, is the kit's
+/// item `item` of its module ([`KIT_PROGRAM`]): written out by the kit's
+/// path, or through a `use` in scope -- of the item, of its module, of the
+/// kit -- renamed or not. A glob's name is none: which module brings it
+/// only the compiler knows.
+fn is_the_kits(resolved: &Resolved, item: &str) -> bool {
+    matches!(&resolved.path[..], [kit, module, last]
+        if kit == KIT_PROGRAM[0] && module == KIT_PROGRAM[1] && last == item)
 }
 
-/// Whether `argument`, in `module`, is a reference to a `static` of the
-/// kit's [`PROGRAM`] the module declares.
-fn is_a_kits_static(module: &syn::File, argument: &syn::Expr) -> bool {
+/// Whether `argument`, in `module` of `imports`, is a reference to a
+/// `static` of the kit's [`PROGRAM`] the module declares.
+fn is_a_kits_static(module: &syn::File, imports: &Imports, argument: &syn::Expr) -> bool {
     let syn::Expr::Reference(reference) = argument else {
         return false;
     };
@@ -306,49 +312,13 @@ fn is_a_kits_static(module: &syn::File, argument: &syn::Expr) -> bool {
     named.path.get_ident().is_some_and(|program| {
         module.items.iter().any(|item| {
             matches!(item, syn::Item::Static(declared)
-                if declared.ident == *program && is_the_kits_program(module, &declared.ty))
+                if declared.ident == *program && is_the_kits_program(imports, &declared.ty))
         })
     })
 }
 
-/// Whether `ty`, in `module`, is the kit's [`PROGRAM`]: written out by the
-/// kit's path, or by the name a `use` of `module` brings it in by.
-fn is_the_kits_program(module: &syn::File, ty: &syn::Type) -> bool {
-    let syn::Type::Path(written) = ty else {
-        return false;
-    };
-    let segments = segments_of(&written.path);
-    match &segments[..] {
-        [alone] if alone == PROGRAM => module.items.iter().any(|item| match item {
-            syn::Item::Use(used) => brings_in(&used.tree, &mut Vec::new(), Some(PROGRAM)),
-            _ => false,
-        }),
-        // A type path has a segment at least.
-        _ => segments
-            .split_last()
-            .is_some_and(|(last, path)| last == PROGRAM && path == KIT_PROGRAM),
-    }
-}
-
-/// Whether the `use` tree `used`, beneath the path `above`, brings in
-/// under its own name the item `named` of the kit's module -- or, where
-/// `named` is `None`, the kit's module itself, by its path or by `self`.
-fn brings_in(used: &syn::UseTree, above: &mut Vec<String>, named: Option<&str>) -> bool {
-    match used {
-        syn::UseTree::Path(path) => {
-            above.push(path.ident.to_string());
-            let brought = brings_in(&path.tree, above, named);
-            above.pop();
-            brought
-        }
-        syn::UseTree::Name(name) => match named {
-            Some(item) => name.ident == item && above == &KIT_PROGRAM,
-            None => {
-                (name.ident == KIT_PROGRAM[1] && above == &KIT_PROGRAM[..1])
-                    || (name.ident == "self" && above == &KIT_PROGRAM)
-            }
-        },
-        syn::UseTree::Group(group) => group.items.iter().any(|item| brings_in(item, above, named)),
-        syn::UseTree::Rename(_) | syn::UseTree::Glob(_) => false,
-    }
+/// Whether `ty` is the kit's [`PROGRAM`], as `imports` resolve its path.
+fn is_the_kits_program(imports: &Imports, ty: &syn::Type) -> bool {
+    matches!(ty, syn::Type::Path(written)
+        if written.qself.is_none() && is_the_kits(&imports.resolve(&written.path), PROGRAM))
 }
