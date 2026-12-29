@@ -27,7 +27,9 @@ roadmap M4.41, M4.16; noted 2026-12-24);
 roadmap M9.84 (2026-12-27: one model of systemd-boot's order; the rename
 to `+1` taken out); the coordinator's ruling of 2026-12-27 (coretech-r30 R3: the
 manifest verified, then read) and his rulings of 2026-12-28 02:47 (one
-reader, the project's side verified first too)
+reader, the project's side verified first too);
+[0306](0306-image-native-packs.md) (2026-12-29: a version's run lists,
+roadmap M9.74)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -397,6 +399,12 @@ reader, the project's side verified first too)
 > signer's key to the machine's day itself, however the manifest it judges
 > was vouched for. Below, "read, its signatures checked" is in this
 > order.
+
+> **Amended 2026-12-29** (pieceformat; [decision
+> 0306](0306-image-native-packs.md)): a version's manifest will name the
+> runs and packs its slot is composed of, and the writer take the runs it
+> already has from its running slot; roadmap M9.74 (pieceupdate) carries
+> that change, and amends this record in its words when it is built.
 
 ## Context
 
