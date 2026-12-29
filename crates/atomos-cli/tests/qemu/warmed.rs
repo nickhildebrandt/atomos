@@ -61,7 +61,7 @@ use crate::common::administrator::admitted_at;
 use crate::common::summary::report_line;
 
 /// The examples, `examples/` of the checkout.
-const EXAMPLES: &str = "../../examples";
+pub(crate) const EXAMPLES: &str = "../../examples";
 
 /// How an example is built from a checkout of it: the project, every
 /// machine in one command; or a machine whose image keeps no state, with
@@ -683,20 +683,26 @@ fn a_warm_build_of_which_one_step_ran_fails_the_gate() {
 }
 
 /// Every entry of [`EXAMPLES`], by its name, sorted; each one a project.
-fn examples() -> Vec<String> {
-    let mut found: Vec<String> =
-        std::fs::read_dir(Path::new(env!("CARGO_MANIFEST_DIR")).join(EXAMPLES))
-            .expect("the examples")
-            .map(|entry| entry.expect("an entry"))
-            .map(|entry| {
-                let name = entry.file_name().to_string_lossy().into_owned();
-                assert!(
-                    entry.path().join(atomos_config::project::FILE).is_file(),
-                    "{name} in {EXAMPLES} is a project"
-                );
-                name
-            })
-            .collect();
+pub(crate) fn examples() -> Vec<String> {
+    projects_in(&Path::new(env!("CARGO_MANIFEST_DIR")).join(EXAMPLES))
+}
+
+/// Every entry of `directory`, by its name, sorted; each one a project:
+/// one that is none is refused, naming it, never passed over.
+pub(crate) fn projects_in(directory: &Path) -> Vec<String> {
+    let mut found: Vec<String> = std::fs::read_dir(directory)
+        .expect("the examples")
+        .map(|entry| entry.expect("an entry"))
+        .map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            assert!(
+                entry.path().join(atomos_config::project::FILE).is_file(),
+                "{name} in {} is a project",
+                directory.display()
+            );
+            name
+        })
+        .collect();
     found.sort_unstable();
     found
 }

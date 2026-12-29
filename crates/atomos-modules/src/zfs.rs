@@ -1434,6 +1434,38 @@ mod tests {
         );
     }
 
+    /// Requirement: the recipe list's OpenZFS entry is this module's: the
+    /// source its build record names, and the module an image has on it
+    /// for its libraries to be there -- so that the effect stage, which
+    /// judges a library of a module's by whether the module is on the image
+    /// (`RecipeList::unprovided`), judges by the module that lays it
+    /// (the brief moduleperimage). Technique: the line's registration and
+    /// list read. Oracle: this module's own constants.
+    #[test]
+    fn the_recipe_list_s_openzfs_is_laid_by_this_module() {
+        let registered: Vec<_> = atomos_base_line::module_recipes()
+            .expect("the modules' recipes")
+            .into_iter()
+            .filter(|recipe| recipe.module == super::ID.word())
+            .collect();
+        assert_eq!(registered.len(), 1, "{registered:?}");
+        let list = atomos_base_line::list().expect("the recipe list");
+        let laid: Vec<&str> = list
+            .entries()
+            .iter()
+            .filter(|(_, entry)| {
+                matches!(
+                    &entry.disposition,
+                    atomos_recipe::list::Disposition::Module { recipe, .. }
+                        if *recipe == registered[0].name
+                )
+            })
+            .map(|(source, _)| source.as_str())
+            .collect();
+        assert_eq!(laid, [PACKAGE]);
+        assert_eq!(list.laid_by("libzfs.so.7"), Some(super::ID.word()));
+    }
+
     #[test]
     fn the_release_built_is_the_one_whose_known_defects_were_read() {
         // Decision 0054, zfscheck F1: OpenZFS's open defects that meet
