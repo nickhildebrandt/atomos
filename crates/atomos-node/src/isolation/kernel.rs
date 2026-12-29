@@ -263,10 +263,9 @@ fn drained(read_now: Result<usize, Errno>, heard: bool) -> ControlFlow<Result<bo
 
 #[cfg(test)]
 mod tests {
+    use std::net::{IpAddr, Ipv4Addr};
     use std::ops::ControlFlow;
     use std::time::Duration;
-
-    use std::net::{IpAddr, Ipv4Addr};
 
     use atomos_netlink::attributes::Writer;
     use atomos_netlink::route::{
