@@ -293,7 +293,9 @@ fn a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_a
     // Decision 0054, Q-509 and roadmap M0.358 on a running machine: four
     // disks, one RAIDZ2 by the table. Its first start a disk short,
     // stopped by Ctrl-Alt-Del while the creation waits for the disk: it
-    // ends, writing nothing, and says so; started so again, the creation
+    // ends, writing nothing, and says so -- or, where Debian's systemd 257
+    // took it for none of its children, is killed at once (roadmap
+    // M24.79); started so again, the creation finds nothing written and
     // refuses the pool, writing nothing; created whole, zpool
     // lists one RAIDZ2; two disks absent, imported without them, never
     // forced, exactly the claims of its health and its

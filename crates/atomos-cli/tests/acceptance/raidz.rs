@@ -7,10 +7,13 @@
 //!
 //! 0. **short** -- its first start with its fourth disk absent, stopped --
 //!    Ctrl-Alt-Del -- once the creation says it waits for it: the creation
-//!    ends with nothing written, said at the info level, and refuses
-//!    nothing; started again so, the creation says at the notice level
-//!    that it waits for the disk, and refuses the pool, said at the
-//!    journal's error level, nothing written;
+//!    refuses nothing and ends one of two ways, each checked -- with
+//!    nothing written, said at the info level, where systemd waits for it;
+//!    or killed by systemd's `SIGKILL` right after its `SIGTERM`, where
+//!    Debian's 257 took it for none of its children (roadmap M24.79), as a
+//!    power lost cuts it --; started again so, the creation finds nothing
+//!    written, says at the notice level that it waits for the disk, and
+//!    refuses the pool, said at the journal's error level, nothing written;
 //! 1. **whole** -- the pool created on all four as one RAIDZ2, as `zpool
 //!    list` lists it, of blocks of the 8 KiB each disk says it writes whole
 //!    (`ashift` 13), and every claim holds, its alignment's among them;
@@ -96,8 +99,17 @@ fn waits() -> String {
 
 /// The machine `machine` started with `members`, its fourth disk absent,
 /// and stopped -- Ctrl-Alt-Del -- once the creation says it waits for the
-/// disk ([`stopped_once_it_says`]): to the reboot, the creation ended with
-/// nothing written, said so, and refused nothing.
+/// disk ([`stopped_once_it_says`]): to the reboot, the creation refused
+/// nothing and ended one of its two ways. Where systemd waits for it, it
+/// takes the stop and says it ended with nothing written. Where Debian's
+/// systemd 257 took the creation, the first process of a PID namespace of
+/// its own, for none of its children (`Supervising process ... which is
+/// not our child`), it sends `SIGKILL` right after `SIGTERM` to a program
+/// alone in its unit (roadmap M24.79): the creation is killed where it
+/// waits, as a power lost cuts it, and says nothing -- systemd's console
+/// names the kill. Either way the next start finds nothing written
+/// ([`short_of_a_disk`]) and the start with every disk creates the pool
+/// ([`created_whole`]).
 fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::path::PathBuf]) {
     let stopped = stopped_once_it_says(
         machine,
@@ -106,12 +118,18 @@ fn stopped_while_it_waits(machine: (&Path, &Path, &str, u32), members: &[std::pa
         &format!("[pool-create-waiting] {}", waits()),
     );
     let stopped = stopped.as_str();
+    let said = stopped.contains(&format!(
+        "[pool-create-stopped] the pool {POOL} is not created yet: the unit was stopped \
+         while a member was waited for, nothing is written, and the next start creates it"
+    ));
+    let killed = stopped.lines().any(|line| {
+        line.contains(&format!("atomos-pool-create-{POOL}.service: Killing process "))
+            && line.contains(" (atomos-pools) with signal SIGKILL")
+    });
     assert!(
-        stopped.contains(&format!(
-            "[pool-create-stopped] the pool {POOL} is not created yet: the unit was stopped \
-             while a member was waited for, nothing is written, and the next start creates it"
-        )),
-        "the creation stopped while it waits did not say it wrote nothing:\n{}",
+        said != killed,
+        "the creation stopped while it waits neither said it wrote nothing nor was killed \
+         by systemd, or both (said: {said}, killed: {killed}):\n{}",
         tail(stopped)
     );
     assert!(

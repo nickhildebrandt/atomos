@@ -139,8 +139,9 @@ impl Start {
 /// workspace of its own called `name`, and stopped -- Ctrl-Alt-Del at its
 /// console, the reboot it asks for -- once its console says `said`: what
 /// the console said to the reboot, which is done; the machine then let go.
-/// The stop comes among the boot's units, which Debian's systemd 257 waits
-/// for as its own children (roadmap M24.79).
+/// The stop comes among the boot's units, which Debian's systemd 257 may
+/// take for none of its children and then kill right after `SIGTERM` where
+/// each runs alone in its unit (roadmap M24.79): the caller judges both.
 ///
 /// # Panics
 ///
