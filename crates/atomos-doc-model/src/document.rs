@@ -5,6 +5,11 @@
 //! content or not applicable with its reason (decision 0314, the design's
 //! table of contents in `docs/planning/the-release-document.md` §3).
 //!
+//! The protection matrix (chapter 10, added 2026-12-29, roadmap M14.66) is
+//! each machine's as its image is bound, typed from the one matrix
+//! `atomos protection show` says: every cell present by a claim names it
+//! as the test evidence lists it.
+//!
 //! A part whose source is not built has no type here: the document never
 //! states as present what is not built, and it carries no list of what is
 //! planned (decision 0314 §1). The parts of the ledger (LED), the key
@@ -20,8 +25,11 @@
 //! acknowledgement's reason, which may name either. What it takes as
 //! written is what the project writes for it: an emergency contact's
 //! telephone number and mail address, which `atomos validate` warns of
-//! where a mailbox reads like a person's name, and the names of machines
-//! and of `WireGuard` peers in claims, which an operator chooses.
+//! where a mailbox reads like a person's name, and the names of machines,
+//! `WireGuard` peers, networks and links, and what a flow of the protection
+//! matrix goes toward -- its addresses and ports --, which an operator
+//! chooses. A name of these that an account has too stays as written: only
+//! a claim of a kind that names an account gives it by its place.
 
 use atomos_json::Value;
 use atomos_json::canonical;
@@ -172,6 +180,10 @@ impl Element for Control {
 pub enum Part {
     /// Chapter 4, the system context: the sites and machines in scope (CFG).
     SystemContext(Applicability<SystemContext>),
+    /// Chapter 10, the protection matrix: each machine's flows, per network
+    /// and flow class, and what each layer is for each (ANA, Q-494, roadmap
+    /// M5.69).
+    ProtectionMatrix(Applicability<ProtectionMatrix>),
     /// Chapter 25, the risk analysis: the project's scale, each machine's
     /// level and its findings with their answers (ANA, decision 0154).
     RiskAnalysis(Applicability<RiskAnalysis>),
@@ -188,8 +200,9 @@ pub enum Part {
 
 impl Part {
     /// Every variant's word, the table of contents' order.
-    pub const WORDS: [&str; 5] = [
+    pub const WORDS: [&str; 6] = [
         "system_context",
+        "protection_matrix",
         "risk_analysis",
         "software_inventory",
         "test_evidence",
@@ -206,10 +219,11 @@ impl Part {
     fn place(&self) -> usize {
         match self {
             Self::SystemContext(_) => 0,
-            Self::RiskAnalysis(_) => 1,
-            Self::SoftwareInventory(_) => 2,
-            Self::TestEvidence(_) => 3,
-            Self::EmergencyContacts(_) => 4,
+            Self::ProtectionMatrix(_) => 1,
+            Self::RiskAnalysis(_) => 2,
+            Self::SoftwareInventory(_) => 3,
+            Self::TestEvidence(_) => 4,
+            Self::EmergencyContacts(_) => 5,
         }
     }
 }
@@ -279,6 +293,10 @@ impl Element for Part {
                 (
                     "system_context",
                     Applicability::<SystemContext>::schema(definitions),
+                ),
+                (
+                    "protection_matrix",
+                    Applicability::<ProtectionMatrix>::schema(definitions),
                 ),
                 (
                     "risk_analysis",
@@ -401,6 +419,332 @@ impl Instances {
 impl Element for Instances {
     fn schema(_: &mut Definitions) -> Value {
         enumeration(&Self::ALL.map(Self::word))
+    }
+}
+
+/// Each machine's protection matrix (Q-494, research network-isolation
+/// §7): for every flow through the networks it runs or stands on, each
+/// layer the flow's class requires and what that layer is -- present by a
+/// claim, absent by design, another machine's, known at run time, not
+/// built yet, or a gap a weakening opens -- the matrix `atomos protection
+/// show` says, typed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtectionMatrix {
+    /// Each machine's matrix, in the project's order.
+    pub machines: List<MachineProtection>,
+}
+
+impl Element for ProtectionMatrix {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("protection_matrix", |definitions| {
+            record(vec![(
+                "machines",
+                List::<MachineProtection>::schema(definitions),
+            )])
+        })
+    }
+}
+
+/// One machine's protection matrix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct MachineProtection {
+    /// The machine.
+    pub machine: Text,
+    /// Its flows, its networks in its configuration's order and then its
+    /// links; or, where no flow passes a network of its, why.
+    pub flows: Listing<Flow>,
+}
+
+impl Element for MachineProtection {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("machine_protection", |definitions| {
+            record(vec![
+                ("machine", Text::schema(definitions)),
+                ("flows", Listing::<Flow>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// One flow of a class through a network: a row of the matrix.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Flow {
+    /// Its class.
+    pub class: FlowClass,
+    /// The network it starts on or arrives by; for a link between two
+    /// sites, the link.
+    pub network: Text,
+    /// What it goes toward.
+    pub toward: Text,
+    /// Each layer its class asks for, as the machine's matrix gives them,
+    /// and what that layer is for it.
+    pub cells: List<ProtectionCell>,
+}
+
+impl Element for Flow {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("flow", |definitions| {
+            record(vec![
+                ("class", FlowClass::schema(definitions)),
+                ("network", Text::schema(definitions)),
+                ("toward", Text::schema(definitions)),
+                ("cells", List::<ProtectionCell>::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A class of flow, research network-isolation §7.1's C1 to C14.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FlowClass {
+    /// C1: a client to another client of the same network, which no
+    /// opening allows.
+    ClientToClient,
+    /// C2: a client to a server of the same network, on what the server
+    /// opens there.
+    ClientToServer,
+    /// C3: an atomos server to another on the same network, by a direct
+    /// path.
+    ServerToServer,
+    /// C4: one network to another, along a declared route.
+    Routed,
+    /// C5: one network to another, which no route allows.
+    Unrouted,
+    /// C6: an internal network to the internet.
+    Outbound,
+    /// C7: the internet to a service it is let reach.
+    Inbound,
+    /// C8: the internet to anything else.
+    Unsolicited,
+    /// C9: a client to what its network's provider opens to it.
+    ProviderOpening,
+    /// C10: a client to anything else of its provider's.
+    ProviderClosed,
+    /// C11: abuse of the link's control plane.
+    ControlPlane,
+    /// C12: discovery, mDNS and SSDP.
+    Discovery,
+    /// C13: a `WireGuard` peer to the networks it reaches.
+    Tunnel,
+    /// C14: a link between two sites.
+    SiteLink,
+}
+
+impl FlowClass {
+    /// Every class, in §7.1's order.
+    pub const ALL: [Self; 14] = [
+        Self::ClientToClient,
+        Self::ClientToServer,
+        Self::ServerToServer,
+        Self::Routed,
+        Self::Unrouted,
+        Self::Outbound,
+        Self::Inbound,
+        Self::Unsolicited,
+        Self::ProviderOpening,
+        Self::ProviderClosed,
+        Self::ControlPlane,
+        Self::Discovery,
+        Self::Tunnel,
+        Self::SiteLink,
+    ];
+
+    /// The word it is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::ClientToClient => "client_to_client",
+            Self::ClientToServer => "client_to_server",
+            Self::ServerToServer => "server_to_server",
+            Self::Routed => "routed",
+            Self::Unrouted => "unrouted",
+            Self::Outbound => "outbound",
+            Self::Inbound => "inbound",
+            Self::Unsolicited => "unsolicited",
+            Self::ProviderOpening => "provider_opening",
+            Self::ProviderClosed => "provider_closed",
+            Self::ControlPlane => "control_plane",
+            Self::Discovery => "discovery",
+            Self::Tunnel => "tunnel",
+            Self::SiteLink => "site_link",
+        }
+    }
+}
+
+impl Element for FlowClass {
+    fn schema(_: &mut Definitions) -> Value {
+        enumeration(&Self::ALL.map(Self::word))
+    }
+}
+
+/// One cell of the matrix: a layer, and what it is for the flow.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ProtectionCell {
+    /// The layer.
+    pub layer: ProtectionLayer,
+    /// What it is for the flow.
+    pub kind: CellKind,
+}
+
+impl Element for ProtectionCell {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("protection_cell", |definitions| {
+            record(vec![
+                ("layer", ProtectionLayer::schema(definitions)),
+                ("kind", CellKind::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A protection layer that acts on a flow through a network, research
+/// network-isolation §7.1's columns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ProtectionLayer {
+    /// Who may attach: a device on a port, a peer of a tunnel by its key.
+    Admission,
+    /// The clients of one network kept apart.
+    Isolation,
+    /// The firewall's decision.
+    Firewall,
+    /// The addresses the firewall drops and the names the resolver refuses
+    /// by the threat feeds.
+    ThreatLists,
+    /// The XDP ingress program on the port, dropping before the stack.
+    IngressProgram,
+    /// An intrusion detection system on the networks a router serves.
+    IntrusionDetection,
+    /// A decoy address on every internal network.
+    Decoys,
+    /// The limits per source, the connection ceilings, a route's rate.
+    RateLimits,
+    /// The destination machine's own input chain.
+    DestinationHost,
+}
+
+impl ProtectionLayer {
+    /// Every layer, in the matrix's order.
+    pub const ALL: [Self; 9] = [
+        Self::Admission,
+        Self::Isolation,
+        Self::Firewall,
+        Self::ThreatLists,
+        Self::IngressProgram,
+        Self::IntrusionDetection,
+        Self::Decoys,
+        Self::RateLimits,
+        Self::DestinationHost,
+    ];
+
+    /// The word it is written with.
+    #[must_use]
+    pub fn word(self) -> &'static str {
+        match self {
+            Self::Admission => "admission",
+            Self::Isolation => "isolation",
+            Self::Firewall => "firewall",
+            Self::ThreatLists => "threat_lists",
+            Self::IngressProgram => "ingress_program",
+            Self::IntrusionDetection => "intrusion_detection",
+            Self::Decoys => "decoys",
+            Self::RateLimits => "rate_limits",
+            Self::DestinationHost => "destination_host",
+        }
+    }
+}
+
+impl Element for ProtectionLayer {
+    fn schema(_: &mut Definitions) -> Value {
+        enumeration(&Self::ALL.map(Self::word))
+    }
+}
+
+/// What a layer is for a flow (research network-isolation §7.2).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CellKind {
+    /// The layer acts, held by one claim on the running machine.
+    Present(Presence),
+    /// The layer is absent from the flow by design, for this reason.
+    AbsentByDesign(Text),
+    /// Another machine's, which holds it in its own matrix: the machine by
+    /// its name where the matrix knows it, or which one it is -- the
+    /// network's provider, the destination machine -- where the matrix of
+    /// this machine cannot name it.
+    OtherMachine(Text),
+    /// Known only at run time: the roadmap row that judges it there.
+    AtRunTime(Text),
+    /// Not built yet: the roadmap row that builds it.
+    NotBuilt(Text),
+    /// Opened by a weakening the configuration writes, said by its one
+    /// finding (decision 0154).
+    Gap(Gap),
+}
+
+impl Element for CellKind {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("cell_kind", |definitions| {
+            choice(vec![
+                ("present", Presence::schema(definitions)),
+                ("absent_by_design", Text::schema(definitions)),
+                ("other_machine", Text::schema(definitions)),
+                ("at_run_time", Text::schema(definitions)),
+                ("not_built", Text::schema(definitions)),
+                ("gap", Gap::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A layer that acts on a flow: by what, and the claim -- with its
+/// breaker, in the test evidence -- that holds it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Presence {
+    /// What acts, as a person names it.
+    pub mechanism: Text,
+    /// The claim that holds it, its identifier as the test evidence lists
+    /// it.
+    pub claim: Text,
+}
+
+impl Element for Presence {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("presence", |definitions| {
+            record(vec![
+                ("mechanism", Text::schema(definitions)),
+                ("claim", Text::schema(definitions)),
+            ])
+        })
+    }
+}
+
+/// A gap a weakening opens: the finding that says it, by its catalogue
+/// identifier, and what it is raised for.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Gap {
+    /// The finding's catalogue identifier.
+    pub finding: Text,
+    /// What the finding is raised for, or why it names nothing: one raised
+    /// for the machine as a whole.
+    pub subject: Applicability<Text>,
+}
+
+impl Element for Gap {
+    fn schema(definitions: &mut Definitions) -> Value {
+        definitions.reference("gap", |definitions| {
+            record(vec![
+                ("finding", Text::schema(definitions)),
+                ("subject", Applicability::<Text>::schema(definitions)),
+            ])
+        })
     }
 }
 
