@@ -16,6 +16,9 @@
 //!   suspend claim's `--cycles` and `--seconds`, `gestures` the
 //!   `--seconds` it records, every topic `--root`;
 //! - `atomos-hardware-harness list`: the claims and the captures;
+//! - `atomos-hardware-harness sweep [--root=DIRECTORY]`: what the claims'
+//!   runs that are gone left in tracefs taken away, which the unit that
+//!   runs a claim asks once it stopped ([`crate::command::swept`]);
 //! - `atomos-hardware-harness script [--seconds=N]`: the script `capture
 //!   gestures` records;
 //! - `atomos-hardware-harness bomb` and `bomb-fed`: the processes of the
@@ -384,6 +387,24 @@ pub static APP_MEMORY: Command = claimed(
     &SAMPLED,
     "Judge that each app alone on the GPU holds no more memory than its budget",
 );
+/// `app-starts`.
+pub static APP_STARTS: Command = claimed(
+    Claim::AppStarts,
+    &SAMPLED,
+    "Measure where each app's start alone on the GPU spends its time, phase by phase",
+);
+/// `app-starts-uncached`.
+pub static APP_STARTS_UNCACHED: Command = claimed(
+    Claim::AppStartsUncached,
+    &SAMPLED,
+    "Measure the same starts with Mesa's shader cache off for them",
+);
+/// `app-searches`.
+pub static APP_SEARCHES: Command = claimed(
+    Claim::AppSearches,
+    &SAMPLED,
+    "Measure what the overview's search starts before Return, five apps opened by name",
+);
 /// `storm`.
 pub static STORM: Command = claimed(
     Claim::Storm,
@@ -410,7 +431,7 @@ pub static UNDRIVEN_GRAPHICS: Command = claimed(
 );
 
 /// The claims' commands, in the order of [`Claim::ALL`].
-pub static CLAIMS: [&Command; 39] = [
+pub static CLAIMS: [&Command; 42] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -446,6 +467,9 @@ pub static CLAIMS: [&Command; 39] = [
     &IDLE_BLANKED,
     &ATTACK_SURFACE,
     &APP_MEMORY,
+    &APP_STARTS,
+    &APP_STARTS_UNCACHED,
+    &APP_SEARCHES,
     &STORM,
     &SEAL_OPENING,
     &RESTORE_RATE,
@@ -591,6 +615,22 @@ pub static LIST: Command = Command {
     ..Command::named("list", "List the claims and the captures")
 };
 
+/// What `sweep` ends with: 0, or 1 where what the gone runs left was not
+/// taken away ([`crate::command::swept`]).
+static SWEPT: [&Exit; 3] = [&SUCCESS, &FAILURE, &USAGE];
+
+/// `sweep`: what the claims' runs that are gone left in tracefs taken
+/// away, which the unit that runs a claim asks once it stopped
+/// ([`crate::command::swept`]).
+pub static SWEEP: Command = Command {
+    description: "Takes away what the claims' runs that are gone left in the machine's \
+                  tracefs, and says so on standard error: the unit that runs a claim asks it \
+                  once it stopped, whatever stopped it.",
+    flags: &ROOT_ALONE,
+    exits: &SWEPT,
+    ..Command::named("sweep", "Take away what gone runs left in tracefs")
+};
+
 /// `script`: the script `capture gestures` records the person following.
 pub static SCRIPT: Command = Command {
     description: "Writes the script capture gestures records the person at the machine \
@@ -600,9 +640,9 @@ pub static SCRIPT: Command = Command {
     ..Command::named("script", "Write the gestures' script")
 };
 
-/// Every command beneath the root: the claims, then `capture`, `list` and
-/// `script`, and the storm's bombs, which no person sees.
-static COMMANDS: [&Command; 44] = [
+/// Every command beneath the root: the claims, then `capture`, `list`,
+/// `sweep` and `script`, and the storm's bombs, which no person sees.
+static COMMANDS: [&Command; 48] = [
     &SUSPEND,
     &POWER,
     &THERMAL,
@@ -638,12 +678,16 @@ static COMMANDS: [&Command; 44] = [
     &IDLE_BLANKED,
     &ATTACK_SURFACE,
     &APP_MEMORY,
+    &APP_STARTS,
+    &APP_STARTS_UNCACHED,
+    &APP_SEARCHES,
     &STORM,
     &SEAL_OPENING,
     &RESTORE_RATE,
     &UNDRIVEN_GRAPHICS,
     &CAPTURE,
     &LIST,
+    &SWEEP,
     &SCRIPT,
     &BOMB,
     &BOMB_FED,
@@ -668,7 +712,7 @@ mod tests {
     use atomos_arguments::faults;
     use atomos_testkit::command_line::started;
 
-    use super::{APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, LIST, SCRIPT, TOPICS};
+    use super::{APP, BOMB, BOMB_FED, CAPTURE, CLAIMS, COMMAND_LINE, LIST, SCRIPT, SWEEP, TOPICS};
     use crate::capture::Topic;
     use crate::claims::at_once::App;
     use crate::command::Claim;
@@ -681,7 +725,7 @@ mod tests {
     }
 
     /// Verifies: REQ-ARG-17. Technique: partition -- every claim and every
-    /// topic by its word, `list` and `script`. Oracle: specification
+    /// topic by its word, `list`, `sweep` and `script`. Oracle: specification
     /// (decision 0263: a claim's word, `Claim::word`; a topic's,
     /// `Topic::word`).
     #[test]
@@ -700,6 +744,7 @@ mod tests {
         }
         for (word, command) in [
             ("list", &LIST),
+            ("sweep", &SWEEP),
             ("script", &SCRIPT),
             ("bomb", &BOMB),
             ("bomb-fed", &BOMB_FED),
@@ -796,6 +841,11 @@ mod tests {
                 "unrecognized option '--app'",
             ),
             (&["bomb", "bomb"][..], "extra operand 'bomb'"),
+            (
+                &["sweep", "--samples", "3"][..],
+                "unrecognized option '--samples'",
+            ),
+            (&["sweep", "lid"][..], "extra operand 'lid'"),
         ] {
             assert_eq!(
                 started(&COMMAND_LINE, words)
