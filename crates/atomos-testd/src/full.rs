@@ -792,12 +792,15 @@ mod tests {
             super::until_full(&mut disk, long),
             Err("0 bytes in, a write wrote nothing".to_owned())
         );
+        // Endless: no room counted, every write taken whole.
         let mut endless = Disk {
-            room: u64::MAX,
-            then: || Ok(0),
+            room: 0,
+            then: || Ok(super::CHUNK),
         };
-        let why = super::until_full(&mut endless, Duration::ZERO).expect_err("never full");
-        assert!(why.starts_with("not full after 0 s, "), "{why}");
+        assert_eq!(
+            super::until_full(&mut endless, Duration::ZERO),
+            Err(format!("not full after 0 s, {} bytes in", super::CHUNK))
+        );
     }
 
     /// Set where a test of these runs itself again, as the part that
@@ -925,12 +928,12 @@ mod tests {
         atomos_syscall::thread::set_no_new_privs(true).expect("no new privileges");
         atomos_syscall::seccomp::seccomp_set_mode_filter(&without_randomness())
             .expect("the filter installed");
-        let mut disk = Disk {
-            room: u64::MAX,
-            then: || Ok(0),
-        };
-        let why = super::until_full(&mut disk, Duration::MAX).expect_err("no randomness");
+        // A place of a few bytes, which a fill with randomness would write
+        // and then find taking nothing more.
+        let mut place = [0_u8; 16];
+        let mut written: &mut [u8] = &mut place;
+        let why = super::until_full(&mut written, Duration::MAX).expect_err("no randomness");
         assert!(why.starts_with("no randomness to fill it with: "), "{why}");
-        assert_eq!(disk.room, u64::MAX, "nothing written");
+        assert_eq!(place, [0_u8; 16], "nothing written");
     }
 }
