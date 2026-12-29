@@ -96,14 +96,8 @@ msgstr "Volume"
 msgid "Open menu"
 msgstr "Menu openen"
 
-msgid "Sound Output"
-msgstr "Geluidsuitvoer"
-
 msgid "Microphone"
 msgstr "Microfoon"
-
-msgid "Sound Input"
-msgstr "Geluidsinvoer"
 
 msgid "Brightness"
 msgstr "Helderheid"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "‘%s’ reageert niet"
 
-msgid "Mute"
-msgstr "Dempen"
-
-msgid "Unmute"
-msgstr "Dempen opheffen"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Wakker houden ingeschakeld in de snelle instellingen"
@@ -330,3 +318,17 @@ msgstr "Niet toegestaan op deze computer"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "De computer gaf geen antwoord"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Uitvoerapparaat"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Invoerapparaat"
+
+msgid "Mute"
+msgstr "Dempen"
+
+msgid "Unmute"
+msgstr "Dempen opheffen"

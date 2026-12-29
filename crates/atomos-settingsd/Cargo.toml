@@ -62,6 +62,10 @@ atomos-catalogue = { workspace = true }
 # D-Bus without GLib: logind and systemd on the system bus, its object and
 # the notifications on the session bus (decision 0150).
 atomos-dbus = { workspace = true }
+# The desktop's one act of a volume's button: a silent device unmuted is
+# raised to a quarter, as the Sound page raises it (clarity round 3, root
+# D1; the soundnames review, finding 4).
+atomos-device-presentation = { workspace = true }
 # The person's runtime directory, by the one reader of a person's
 # directories (§5d rule 28).
 atomos-directories = { workspace = true }
@@ -116,6 +120,10 @@ wayland-client = { workspace = true }
 # its device, so that the power service the tests run counts them as the
 # machine's.
 atomos-device-place = { features = ["laying"], workspace = true }
+# The sound server a test plays, and the desktop's one machine of sound
+# devices it can hold: the same server the Settings' and the apps' window
+# tests read the fixture from, so that every reader is held to one graph.
+atomos-desktop-testkit = { workspace = true }
 # The power service's own code (decision 0202): its replies, which the
 # daemon's reader of de.ts13.atomos.Power is held to, and the service itself
 # run on a test's machine -- the contract, in no build of the daemon.

@@ -96,14 +96,8 @@ msgstr "Hangerő"
 msgid "Open menu"
 msgstr "Menü megnyitása"
 
-msgid "Sound Output"
-msgstr "Hangkimenet"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Hangbemenet"
 
 msgid "Brightness"
 msgstr "Fényerő"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "A(z) „%s” nem válaszol"
 
-msgid "Mute"
-msgstr "Némítás"
-
-msgid "Unmute"
-msgstr "Visszahangosítás"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Ébren tartás bekapcsolva a gyorsbeállításokban"
@@ -330,3 +318,17 @@ msgstr "Ezen a számítógépen nem engedélyezett"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "A számítógép nem válaszolt"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Kimeneti eszköz"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Bemeneti eszköz"
+
+msgid "Mute"
+msgstr "Némítás"
+
+msgid "Unmute"
+msgstr "Visszahangosítás"

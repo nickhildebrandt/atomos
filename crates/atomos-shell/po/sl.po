@@ -96,14 +96,8 @@ msgstr "Glasnost"
 msgid "Open menu"
 msgstr "Odpri meni"
 
-msgid "Sound Output"
-msgstr "Odvod zvoka"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Dovod zvoka"
 
 msgid "Brightness"
 msgstr "Svetlost"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "Program »%s« se ne odziva"
 
-msgid "Mute"
-msgstr "Utišaj"
-
-msgid "Unmute"
-msgstr "Povrni glasnost"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "Preprečevanje mirovanja je vklopljeno v hitrih nastavitvah"
@@ -330,3 +318,17 @@ msgstr "Na tem računalniku ni dovoljeno"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Računalnik se ni odzval"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Odvodna naprava"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Vhodna naprava"
+
+msgid "Mute"
+msgstr "Utišaj"
+
+msgid "Unmute"
+msgstr "Povrni glasnost"

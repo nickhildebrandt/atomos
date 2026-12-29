@@ -552,8 +552,12 @@ msgid "Search"
 msgstr "Otsing"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "System Default"
-msgstr "Süsteemi vaikimisi"
+msgid "Input Device"
+msgstr "Sisendseade"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "Default Microphone"
+msgstr "Vaikemikrofon"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

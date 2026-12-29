@@ -117,7 +117,6 @@ thread_local! {
 pub(crate) fn registered() -> adw::Application {
     // GStreamer started first in this target's main.
     atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
-    provider::registered();
     // the session manager's and the notification server's fakes, before GTK looks for the
     // session manager as the application starts up.
     let _ = Services::get().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -234,7 +233,7 @@ pub(crate) fn three(places: &Places) {
 /// with a sound card has one.
 pub(crate) const MICROPHONE: Plugged = Plugged {
     default: true,
-    ..Plugged::microphone("alsa_input.test-microphone", "Test Microphone", "1")
+    ..Plugged::microphone("alsa_input.test-microphone", "Test Microphone", 1)
 };
 
 /// A window of the Sound Recorder on `places`, presented, its list read and

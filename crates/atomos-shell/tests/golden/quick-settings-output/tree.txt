@@ -26,15 +26,15 @@ Window GtkWindow
         Generic GtkBox
           Generic GtkBox
             Presentation GtkImage
-            Label GtkLabel "Sound Output" [named]
+            Label GtkLabel "Output Device" [named]
           Generic GtkBox
             MenuItemRadio GtkButton
               Generic GtkBox
-                Label GtkLabel "Built-in Audio Analog Stereo" [named]
+                Label GtkLabel "Speakers" [named]
                 Presentation GtkImage
             MenuItemRadio GtkButton
               Generic GtkBox
-                Label GtkLabel "USB Headset" [named]
+                Label GtkLabel "Analog Output \u{2013} C-Media USB Headphone Set" [named]
       Generic GtkBox
         Presentation GtkImage
         Slider GtkScale [named]

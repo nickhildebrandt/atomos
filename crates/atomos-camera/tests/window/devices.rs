@@ -37,7 +37,7 @@ pub(crate) fn devices_tests() -> Vec<Test> {
             microphone,
         ),
         Test::new("the_session_s_speaker_names_itself_an_event_sound", speaker),
-        Test::new("a_missing_provider_lists_no_microphone", unlisted),
+        Test::new("a_missing_sound_server_lists_no_microphone", unlisted),
         Test::new(
             "a_camera_whose_source_cannot_say_what_its_stream_is_is_refused_with_a_sentence",
             foreign,
@@ -282,14 +282,16 @@ fn speaker() {
     );
 }
 
-/// Where the sound server's provider is missing, no microphone is listed
-/// -- the preferences offer the default alone -- and none can be found.
+/// Where no sound server listens, no microphone is listed -- the
+/// preferences offer the default alone -- and none can be found.
 fn unlisted() {
     let microphones = atomos_microphones::Microphones::new();
-    microphones.start("atomos-no-such-provider");
+    microphones
+        .start(std::path::Path::new(env!("CARGO_TARGET_TMPDIR")).join("atomos-no-such-socket"));
     until("the microphones are found unlistable", || {
         microphones.unavailable() == Some(Unavailable::NoSoundServer)
     });
-    assert_eq!(microphones.offered(), []);
+    let (offered, _) = microphones.items("", "", atomos_camera::messages::translated);
+    assert_eq!(offered.len(), 1, "the default alone");
     microphones.stop();
 }

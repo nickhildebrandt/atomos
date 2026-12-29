@@ -16,7 +16,8 @@
 //! resource bundle held to what GLib's compilers make of them
 //! ([`compiled`]), and what it asks of the
 //! [`session`]'s services -- the session manager's inhibitions,
-//! notifications -- is answered by fakes and read back, as what a launcher
+//! notifications -- is answered by fakes and read back, the [`sound`]
+//! devices both the shell and the Settings show one machine's, as what a launcher
 //! asks an app by D-Bus [`activation`] is, and an app's [`search`] provider
 //! is asked as the shell asks it, and a signal whose handler returns an
 //! object is [`emitted`] as libadwaita emits it; what it says to its
@@ -87,6 +88,7 @@ pub mod reference;
 pub mod search;
 pub mod session;
 pub mod sidebar;
+pub mod sound;
 pub mod translations;
 pub mod typing;
 pub mod utility_pane;

@@ -339,8 +339,9 @@ msgstr "Ausgabegerät"
 msgid "No Output Devices"
 msgstr "Keine Ausgabegeräte"
 
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet: "Eingabe" beside the group "Ausgabe" and the row "Eingabegerät", where GNOME Settings' "Eingang" named one thing two ways (clarity round 3, root D1).
 msgid "Input"
-msgstr "Eingang"
+msgstr "Eingabe"
 
 msgid "_Input Device"
 msgstr "_Eingabegerät"

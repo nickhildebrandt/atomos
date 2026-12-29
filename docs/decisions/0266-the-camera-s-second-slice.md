@@ -51,6 +51,26 @@ wishes of 2026-12-22 for the Camera, roadmap M22.91, and decision 0223) ·
 > (dated 2026-12-23), which the block cameraencode built: item 2's video
 > formats are superseded by it, as the note above says, and stand no
 > more.
+>
+> **Amended 2026-12-28** (block soundnames, the coordinator's ruling 3 (B)
+> on its review): the Sound Recorder and the Camera list one entry for
+> each source, named by its active port through the one function the
+> Settings and the quick settings name it by
+> (`atomos_pulseaudio::choices`, its names `atomos-device-presentation`'s),
+> and the name follows as the port changes. No app switches a port: a
+> source's port is chosen in the Settings and the quick settings alone,
+> because switching it from an app would move the microphone under a call
+> running beside it. A microphone so has the same name everywhere for the
+> state it is in. To read the cards and ports that name needs,
+> `atomos-microphones` follows the sound server through
+> `atomos-pulseaudio`'s packets, on a read-only GIO connection of its own
+> (its `server`), in `pulsedeviceprovider`'s place, which gives neither;
+> the channel count the Sound Recorder resolves its setting against is a
+> source's volume's channels, which the server keeps one for each. The
+> reasons below for `pulsedeviceprovider` fall with it. The reader the
+> note of 2026-12-26 names, on `atomos-pipewire`'s registry, which is not
+> built, is to name its sources by the same rule and function, whose
+> devices and cards are the protocol's today.
 
 ## Context
 

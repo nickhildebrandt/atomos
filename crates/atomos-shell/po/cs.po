@@ -96,14 +96,8 @@ msgstr "Hlasitost"
 msgid "Open menu"
 msgstr "Otevřít nabídku"
 
-msgid "Sound Output"
-msgstr "Zvukový výstup"
-
 msgid "Microphone"
 msgstr "Mikrofon"
-
-msgid "Sound Input"
-msgstr "Zvukový vstup"
 
 msgid "Brightness"
 msgstr "Jas"
@@ -311,12 +305,6 @@ msgstr ""
 msgid "“%s” Is Not Responding"
 msgstr "Aplikace „%s“ neodpovídá"
 
-msgid "Mute"
-msgstr "Ztišit"
-
-msgid "Unmute"
-msgstr "Zrušit ztišení"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Keep awake turned on in the quick settings"
 msgstr "V rychlém nastavení je zapnuto „Neuspávat“"
@@ -330,3 +318,17 @@ msgstr "Na tomto počítači není povoleno"
 msgctxt "Why an action of the power menu cannot be taken"
 msgid "The computer did not answer"
 msgstr "Počítač neodpověděl"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Output Device"
+msgstr "Výstupní zařízení"
+
+# Taken from GNOME's gnome-control-center catalogue (main, 636312669359).
+msgid "Input Device"
+msgstr "Vstupní zařízení"
+
+msgid "Mute"
+msgstr "Ztišit"
+
+msgid "Unmute"
+msgstr "Zrušit ztišení"

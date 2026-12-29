@@ -551,9 +551,12 @@ msgctxt "shortcut window"
 msgid "Search"
 msgstr "Търсене"
 
+msgid "Input Device"
+msgstr "Входно устройство"
+
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "System Default"
-msgstr "Стандартен за системата"
+msgid "Default Microphone"
+msgstr "Стандартен микрофон"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a microphone, such as "Built-in Audio".

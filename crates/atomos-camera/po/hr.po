@@ -67,10 +67,6 @@ msgstr "_Snimaj zvuk"
 msgid "S_ound Quality"
 msgstr "Kvaliteta zv_uka"
 
-# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
-msgid "_Microphone"
-msgstr "_Mikrofon"
-
 msgid "Camera"
 msgstr "Kamera"
 
@@ -565,6 +561,10 @@ msgstr "Manje glatki pokreti; manje datoteke."
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "Default Microphone"
 msgstr "Zadani mikrofon"
+
+# atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
+msgid "_Input Device"
+msgstr "_Ulazni uređaj"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. TRANSLATORS %s is a frame rate, such as 30 or 29.97

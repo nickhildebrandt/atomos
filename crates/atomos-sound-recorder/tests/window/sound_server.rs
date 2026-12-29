@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The sound server's socket listening before any app runs, and the
-//! Sound Recorder's microphones found on the provider's first start: here
-//! with the server started by the first connection (systemd.socket(5),
+//! Sound Recorder's microphones found on their first connection: here
+//! with the server started by that connection (systemd.socket(5),
 //! `Accept=no`), the latest the server may come.
 //!
 //! Until 2026-12-27 the person's manager listened on
@@ -22,19 +22,18 @@
 //! the app's.
 
 use std::io::BufRead as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::{Child, Stdio};
-use std::sync::mpsc;
+use std::sync::{OnceLock, mpsc};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_microphones::Found;
-use atomos_sound_recorder::devices::{Devices, SESSION};
+use atomos_sound_recorder::devices::Devices;
 use atomos_sound_recorder::window::Window;
 use atomos_testkit::bus::{CLOSED, SESSION_BUS};
 use atomos_testkit::timeout::Timeout;
-use gstreamer::prelude::*;
 
 use super::{TONE, fresh_settings, places, registered, said, scratch, until};
 
@@ -94,7 +93,7 @@ const EXECUTED: &str = "Execing pipewire ";
 /// The window tests of the topic.
 pub(crate) fn sound_server_tests() -> Vec<Test> {
     vec![Test::new(
-        "the_sound_server_its_socket_starts_lists_the_microphones_on_the_provider_s_first_start",
+        "the_sound_server_its_socket_starts_lists_the_microphones_on_the_first_connection",
         socket_started,
     )]
 }
@@ -202,40 +201,27 @@ impl Drop for SoundServer {
     }
 }
 
-/// The session's provider, told the server at a socket until it is
-/// dropped: one object a process, as `GStreamer` makes it, so the window's
-/// microphones start this one, and the tests after this one find it as
-/// the session has it, whether this one passed or not.
-struct Told(gstreamer::DeviceProvider);
+/// The socket of the test's server, which the window's microphones follow.
+static SOCKET: OnceLock<PathBuf> = OnceLock::new();
 
-impl Told {
-    /// The session's provider, told the server at `socket`.
-    fn server(socket: &Path) -> Self {
-        let provider = gstreamer::DeviceProviderFactory::by_name(SESSION.provider)
-            .unwrap_or_else(|| panic!("{}, of gstreamer1.0-pulseaudio", SESSION.provider));
-        provider.set_property("server", format!("unix:{}", socket.display()));
-        Self(provider)
-    }
-}
-
-impl Drop for Told {
-    fn drop(&mut self) {
-        self.0.set_property("server", None::<String>);
-    }
+/// Where the test's server listens.
+fn served() -> PathBuf {
+    SOCKET
+        .get()
+        .cloned()
+        .unwrap_or_else(|| panic!("the test's server listens"))
 }
 
 /// The socket listens and nothing is behind it, the server started by the
-/// window's provider as it connects: the microphones are found on the
-/// provider's first start, each said by the server's own words.
+/// window's microphones as they connect: the microphones are found on the
+/// first connection, each said by the server's own words.
 fn socket_started() {
     atomos_gstreamer::started().unwrap_or_else(|error| panic!("{}", said(&error)));
     let server = SoundServer::listening();
-    let told = Told::server(&server.socket());
-    let provider = &told.0;
-    assert!(!provider.is_started(), "no other test holds it");
+    assert!(SOCKET.set(server.socket()).is_ok(), "one server a process");
     let root = scratch("sound-server-");
     let devices = Devices {
-        provider: SESSION.provider,
+        server: served,
         ..TONE
     };
     let window = Window::new(
@@ -245,7 +231,6 @@ fn socket_started() {
         devices,
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert!(!provider.is_started(), "started by the window's load alone");
     assert!(
         !server.said_more(),
         "listening, and nothing started before the window's start"
@@ -258,6 +243,7 @@ fn socket_started() {
         [Found {
             name: MICROPHONE.to_owned(),
             description: DESCRIPTION.to_owned(),
+            label: DESCRIPTION.to_owned(),
             channels: Some(1),
             default: true,
             monitor: false,
@@ -269,5 +255,4 @@ fn socket_started() {
     let executed = server.next_line();
     assert!(executed.starts_with(EXECUTED), "{executed}");
     window.destroy();
-    until("the provider let go", || !provider.is_started());
 }
