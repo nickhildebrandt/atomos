@@ -31,7 +31,7 @@ use super::{
     dropped_in_sections,
 };
 use crate::schema::Config;
-use crate::schema::networks::{Fixed, Role};
+use crate::schema::networks::{Fixed, Served};
 use crate::schema::time::{
     PROGRAM, SERVER_SOCKET, SERVER_UNIT, STATUS, STEERER_UNIT, SYNCHRONISED_TARGET,
     SYNCHRONISER_UNIT, WAITER_UNIT, server_table,
@@ -60,7 +60,7 @@ fn served(config: &Config) -> Vec<Expectation> {
     let mut out: Vec<Expectation> = config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(Served::Ntp))
         .filter_map(|network| {
             network
                 .address
@@ -117,7 +117,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
     let runs: Vec<&crate::schema::networks::Network> = config
         .networks
         .iter()
-        .filter(|network| network.role.value == Role::Provider)
+        .filter(|network| network.serves(Served::Ntp))
         .collect();
     let mut out: Vec<Expectation> = runs
         .iter()
