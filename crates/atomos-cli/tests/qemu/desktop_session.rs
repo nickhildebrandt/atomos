@@ -1528,6 +1528,38 @@ fn a_touchpad_s_gestures_reach_the_program_under_the_pointer_through_libinput() 
         .unwrap_or_else(|why| panic!("{why}"));
 }
 
+/// Verifies: REQ-COMPOSITOR-23, M22.739. Technique: scenario. Oracle:
+/// observation -- what Files and the Text Editor heard and asked, in
+/// libwayland's own record of each.
+#[test]
+fn a_clickpad_s_right_clicks_open_the_context_menus_of_files_and_the_text_editor() {
+    // The owner's D-20261229-1128: the hardware harness's clickpad, made
+    // through the machine's uinput and read by the compositor through
+    // libinput, plays a press, a press at its lower right, taps of two and
+    // three fingers, a press beside a resting thumb and a press of two
+    // fingers; Files and then the Text Editor, each under the pointer,
+    // hear the buttons libinput's button areas make of them, and open
+    // their context menus on each right one (acceptance::clicks says how
+    // it is read). The session handed out once the claims the machine
+    // runs at boot are told, as for the gestures.
+    let at = workspace();
+    let DesktopMachine {
+        mut machine,
+        port,
+        key,
+        ..
+    } = a_desktop_machine(&at).session();
+    let _ = served_as_watched(machine.watched());
+    acceptance::clicks::a_clickpad_s_clicks_reach_files_and_the_text_editor(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+    );
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
+
 /// Verifies: R22.62. Technique: scenario. Oracle: observation -- vkcube in
 /// FIFO mode on the software Vulkan waits for a barrier at each present
 /// and ends, on the screen and with its window on a workspace not shown,

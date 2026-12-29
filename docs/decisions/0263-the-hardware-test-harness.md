@@ -1219,3 +1219,18 @@ waiting on one source before the other; both are bounded by the same 10 s,
 and a session where neither says the device taken within it is the error
 that says so: no compositor said it took the node within the bound, the
 claim unmet.
+
+## Amended 2026-12-29: a clickpad's clicks
+
+The owner's D-20261229-1128 (block secondaryclick, roadmap M22.739): the
+compositor sets a clickpad's software button areas (decision 0116,
+amended 2026-12-29), and a claim plays what a hand does with them on the
+harness's touchpad, which has the buttonpad property and so is a clickpad
+to libinput.
+
+| Claim | What it asks | For |
+| --- | --- | --- |
+| `clicks` | the touchpad and the keyboard made and taken; a press of one finger in the pad's main area, a press at its lower right (inside libinput's right button area on the 100 by 66.7 mm pad), a tap of two fingers and of three, a press in the main area beside a thumb resting at the lower left, at the lower middle and at the lower right, and a press of two fingers in the main area -- each as a clickpad's driver frames it, the surface pressed and let up 100 ms apart, a tap's fingers lifted after 40 ms -- each left 500 ms, past libinput's release of a tap's button, so that a menu it opens is shown, then followed by Escape, which closes it, and 800 ms, past GTK's double click; `recorded`, its measure `clicks-played`, each click said with the button libinput makes of it, unmet where no touchpad could be attached | M22.739, REQ-COMPOSITOR-23: the desktop machine's QEMU test reads what Files and the Text Editor heard -- left, right, right, middle, left, middle, right, left -- and that each right one, and no other, opened a context menu; on the laptop, the same claim before the owner's own hand |
+
+Like `gestures`, the claim judges nothing of what the session did: the
+client's side is the test's, which asked it.

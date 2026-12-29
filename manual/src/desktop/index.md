@@ -131,6 +131,32 @@ in. One that cannot run there just now, Undo with nothing to undo, is shown
 greyed and cannot be chosen until it can run; one its menu leaves out while
 it cannot run is left out of the search too.
 
+## Clicking with the touchpad
+
+A touchpad whose whole surface is its button, as on most laptops, clicks
+by where you press it:
+
+| What you do | What it is |
+| --- | --- |
+| Press the lower right part of the touchpad | A right click: it opens the menu of what is under the pointer |
+| Press the middle of its lower edge | A middle click |
+| Press anywhere else, with one finger or with two | A click |
+| Tap with one finger | A click |
+| Tap with two fingers | A right click |
+| Tap with three fingers | A middle click |
+
+The part that right-clicks is the right three eighths of the touchpad's
+lower edge on most touchpads, about its last centimetre: where libinput,
+which reads the touchpad, puts it, as GNOME does. Where a thumb rests on
+the lower edge while another finger presses, the part the thumb rests on
+decides: at the lower left the press is a click, as on Windows, but in
+the middle of the lower edge it is a middle click, and at the lower right
+a right click. A press with two fingers is a click, not a right click:
+libinput decides a press either by where it is or by how many fingers
+make it, never by both, and the atomos Desktop asks it for where. A tap
+of two fingers is a right click all the same. A touchpad with buttons of
+its own keeps them.
+
 ## The manual offline
 
 Help opens the copy of this manual that is installed on the machine, in

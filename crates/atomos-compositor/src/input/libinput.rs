@@ -8,10 +8,14 @@
 //!
 //! Each device is set as GNOME sets it by default
 //! (`org.gnome.desktop.peripherals`): a touchpad taps to click and drags
-//! with a tap, scrolls with two fingers, naturally, clicks by the number of
-//! fingers on it, and is quiet while keys are typed; a mouse scrolls the
-//! traditional way. A keyboard is lit as the locks are. Its events become
-//! [`super::Event`]s: a key or a button only where it changes the seat --
+//! with a tap, scrolls with two fingers, naturally, and is quiet while keys
+//! are typed; a mouse scrolls the traditional way. One setting departs from
+//! GNOME's ([`CLICKPAD`], D-20261229-1128): a clickpad's press takes its
+//! button from where it is pressed, libinput's software button areas, so
+//! that a press at its lower right is a right click, as on Windows and on
+//! the GNOME laptops set so -- a tap of two fingers stays one too. A
+//! keyboard is lit as the locks are. Its events become [`super::Event`]s:
+//! a key or a button only where it changes the seat --
 //! the first of two keyboards to press a key, the last to let it go --,
 //! scrolling as Mutter tells it to clients, ten pixels and 120 parts to a
 //! wheel's click, and a touchpad's swipe, pinch and hold as libinput
@@ -75,15 +79,43 @@ pub struct Settings {
     pub natural: bool,
     /// Whether two fingers scroll, rather than an edge.
     pub two_fingers: bool,
-    /// Whether a click's button is the number of fingers down, rather than
-    /// the area clicked.
-    pub click_fingers: bool,
+    /// How a clickpad's press chooses its button, where the device is one
+    /// and libinput offers the method on it; `None` leaves the device's own.
+    pub click: Option<ClickMethod>,
 }
+
+/// How a clickpad's press chooses its button: by the area pressed,
+/// libinput's software button areas -- the lower edge's right part a right
+/// click, its middle a middle click, the rest of the pad a left click; a
+/// tap of two fingers a right click and of three a middle click all the
+/// same -- in place of GNOME's `click-method` `fingers`, which makes only
+/// two fingers a right click and the lower right corner a left one (the
+/// owner, D-20261229-1128, narrowed by D-20261229-1131: a press on the
+/// pad's right, as his hand is used to).
+///
+/// libinput sets one method at a time (`libinput.c`,
+/// `libinput_device_config_click_set_method`: "a single valid method"),
+/// and under this one a press of two fingers in the pad's main area is a
+/// left click (`evdev-mt-touchpad-buttons.c`,
+/// `tp_post_clickpadbutton_buttons`: "main or no area ... is always
+/// `BTN_LEFT`"), and a thumb resting in a button area gives that area's
+/// button to a press beside it: the areas ask no touch whether it is a
+/// thumb. The areas are libinput's own, as GNOME's `areas` has them: the
+/// lower 10 mm, or 15 % of a pad under 67 mm high, its right button from
+/// five eighths of the width and its middle one from three eighths -- a
+/// middle button 10 mm wide where libinput's quirks mark the pad's buttons
+/// visible (`tp_init_softbuttons`, libinput 1.28.1). It is set on every
+/// clickpad that offers it, also on those whose libinput default is
+/// `fingers` (Apple's, Chromebooks, some System76 and Clevo models,
+/// `tp_click_get_default_method`), as the ruling has it for every
+/// clickpad.
+pub const CLICKPAD: ClickMethod = ClickMethod::ButtonAreas;
 
 /// GNOME's defaults for a device that is a touchpad (`touchpad`, it taps
 /// with fingers) or not: `org.gnome.desktop.peripherals.touchpad`'s
-/// `tap-to-click`, `tap-and-drag`, `natural-scroll`,
-/// `two-finger-scrolling-enabled` and `click-method` `fingers`; a mouse's
+/// `tap-to-click`, `tap-and-drag`, `natural-scroll` and
+/// `two-finger-scrolling-enabled`, and a clickpad's press by its areas
+/// ([`CLICKPAD`]) in place of its `click-method`; a mouse's
 /// `natural-scroll` is off.
 #[must_use]
 pub const fn settings(touchpad: bool) -> Settings {
@@ -92,7 +124,7 @@ pub const fn settings(touchpad: bool) -> Settings {
         tap_drag: touchpad,
         natural: touchpad,
         two_fingers: touchpad,
-        click_fingers: touchpad,
+        click: if touchpad { Some(CLICKPAD) } else { None },
     }
 }
 
@@ -461,12 +493,11 @@ fn set(device: &mut input::Device) {
     {
         let _method = device.config_scroll_set_method(ScrollMethod::TwoFinger);
     }
-    if wanted.click_fingers
-        && device
-            .config_click_methods()
-            .contains(&ClickMethod::Clickfinger)
+    // A touchpad of real buttons is offered no method, and keeps them.
+    if let Some(click) = wanted.click
+        && device.config_click_methods().contains(&click)
     {
-        let _method = device.config_click_set_method(ClickMethod::Clickfinger);
+        let _method = device.config_click_set_method(click);
     }
 }
 
@@ -476,7 +507,7 @@ mod tests {
 
     use atomos_journal::Priority;
     use atomos_journal::message::compositor::COMPOSITOR_INPUT_DEVICE_REFUSED;
-    use input::Led;
+    use input::{ClickMethod, Led};
 
     use super::{
         CLICK_DISTANCE, Leds, Settings, changes_seat, glide, lights, refused, settings, wheel,
@@ -521,8 +552,11 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-COMPOSITOR-23, M22.739. Technique: partition. Oracle: GNOME's
+    /// `org.gnome.desktop.peripherals.touchpad` defaults, its `click-method`
+    /// replaced by the owner's D-20261229-1128.
     #[test]
-    fn a_touchpad_is_set_as_gnome_sets_it_and_a_mouse_scrolls_traditionally() {
+    fn a_touchpad_is_set_as_gnome_sets_it_but_clicks_by_its_areas() {
         assert_eq!(
             settings(true),
             Settings {
@@ -530,11 +564,21 @@ mod tests {
                 tap_drag: true,
                 natural: true,
                 two_fingers: true,
-                click_fingers: true,
+                click: Some(ClickMethod::ButtonAreas),
             }
         );
-        let mouse = settings(false);
-        assert!(!mouse.natural && !mouse.tap);
+        // A mouse scrolls traditionally, taps nothing and keeps its
+        // buttons.
+        assert_eq!(
+            settings(false),
+            Settings {
+                tap: false,
+                tap_drag: false,
+                natural: false,
+                two_fingers: false,
+                click: None,
+            }
+        );
     }
 
     #[test]

@@ -16,6 +16,7 @@ pub(crate) mod boot_phases;
 pub(crate) mod booted;
 pub(crate) mod building;
 pub(crate) mod caches;
+pub(crate) mod clicks;
 pub(crate) mod compositor;
 pub(crate) mod concordance;
 pub(crate) mod console;

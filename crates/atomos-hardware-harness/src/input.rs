@@ -332,6 +332,34 @@ pub fn fingers_down(tracking: i32, places: &[(i32, i32)]) -> Vec<Event> {
     events
 }
 
+/// A finger put down at `place` beside the `resting` fingers already on
+/// the touchpad, as touch `tracking` on the next slot: its slot's position,
+/// then the count of fingers moved on by one, as a touchpad's kernel driver
+/// sends a second touch; nothing where the touchpad has no slot left.
+#[must_use]
+pub fn finger_added(tracking: i32, resting: usize, place: (i32, i32)) -> Vec<Event> {
+    let (Ok(slot), Some(tool)) = (i32::try_from(resting), finger_tool(resting + 1)) else {
+        return Vec::new();
+    };
+    let mut events = vec![
+        event(Kind::Absolute, MULTITOUCH_SLOT, slot),
+        event(Kind::Absolute, MULTITOUCH_TRACKING_ID, tracking),
+        event(Kind::Absolute, MULTITOUCH_POSITION_X, place.0),
+        event(Kind::Absolute, MULTITOUCH_POSITION_Y, place.1),
+    ];
+    events.extend(finger_tool(resting).map(|was| event(Kind::Key, was, 0)));
+    events.push(event(Kind::Key, tool, 1));
+    events
+}
+
+/// The touchpad's surface pressed down, its one button, or let up: a
+/// clickpad's click, which libinput gives a button by where the fingers
+/// are.
+#[must_use]
+pub fn surface_pressed(pressed: bool) -> Vec<Event> {
+    key(BUTTON_LEFT, pressed)
+}
+
 /// The fingers on the touchpad moved to `places`, one a slot from the
 /// first.
 #[must_use]
@@ -468,9 +496,10 @@ mod tests {
 
     use super::{
         Emitter, Error, Lid, Maker, TOUCHPAD_FINGERS, TOUCHPAD_HEIGHT, TOUCHPAD_RESOLUTION,
-        TOUCHPAD_WIDTH, Uinput, VENDOR, fingers_down, fingers_moved, fingers_up, key,
+        TOUCHPAD_WIDTH, Uinput, VENDOR, finger_added, fingers_down, fingers_moved, fingers_up, key,
         keyboard_description, lid_description, motion, placed, placing_description,
-        pointer_description, touch_begun, touch_ended, touch_moved, touchpad_description,
+        pointer_description, surface_pressed, touch_begun, touch_ended, touch_moved,
+        touchpad_description,
     };
     use crate::machine::Machine;
 
@@ -745,6 +774,76 @@ mod tests {
         );
         assert_eq!(keys(&fingers_up(0)), [(BUTTON_TOUCH, 0)]);
         assert_eq!(fingers_moved(&[]), []);
+    }
+
+    /// Verifies: M22.739. Technique: partition. Oracle: the kernel's
+    /// multi-touch protocol B.
+    ///
+    /// A thumb resting, then a finger beside it, then the surface pressed:
+    /// the second touch on its own slot and the count of fingers moved on
+    /// from one to two, as a clickpad's driver tells it; a first finger,
+    /// and none past the last slot.
+    #[test]
+    fn a_finger_added_beside_a_resting_thumb_takes_the_next_slot() {
+        let added = finger_added(7, 1, (700, 300));
+        assert_eq!(
+            added,
+            [
+                Event {
+                    kind: Kind::Absolute,
+                    code: MULTITOUCH_SLOT,
+                    value: 1,
+                },
+                Event {
+                    kind: Kind::Absolute,
+                    code: MULTITOUCH_TRACKING_ID,
+                    value: 7,
+                },
+                Event {
+                    kind: Kind::Absolute,
+                    code: MULTITOUCH_POSITION_X,
+                    value: 700,
+                },
+                Event {
+                    kind: Kind::Absolute,
+                    code: MULTITOUCH_POSITION_Y,
+                    value: 300,
+                },
+                Event {
+                    kind: Kind::Key,
+                    code: BUTTON_TOOL_FINGER,
+                    value: 0,
+                },
+                Event {
+                    kind: Kind::Key,
+                    code: BUTTON_TOOL_DOUBLETAP,
+                    value: 1,
+                },
+            ]
+        );
+        // The first finger has no count before it to let go of.
+        let first = finger_added(0, 0, (1, 2));
+        assert_eq!(
+            first.last(),
+            Some(&Event {
+                kind: Kind::Key,
+                code: BUTTON_TOOL_FINGER,
+                value: 1,
+            })
+        );
+        assert_eq!(first.len(), 5);
+        // Four fingers fill the touchpad: a fifth is not put down.
+        assert_eq!(finger_added(0, TOUCHPAD_FINGERS, (1, 2)), []);
+        // The surface is the touchpad's one button.
+        assert_eq!(
+            surface_pressed(true),
+            [Event {
+                kind: Kind::Key,
+                code: BUTTON_LEFT,
+                value: 1,
+            }]
+        );
+        assert_eq!(surface_pressed(false)[0].value, 0);
     }
 
     #[test]

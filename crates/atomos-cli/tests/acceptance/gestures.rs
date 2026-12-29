@@ -36,6 +36,7 @@
 
 use std::path::Path;
 
+use atomos_hardware_harness::claims::gestures::CLAIM as GESTURES;
 use atomos_hardware_harness::record::{Record, Verdict};
 use atomos_palette::BACKGROUND;
 use atomos_testkit::qemu::Machine;
@@ -78,7 +79,7 @@ const STARTED_WITHIN: u32 = 120;
 
 /// What libwayland writes for each event its client receives, after the
 /// time and the queue: `interface#id.event(arguments)`.
-fn received<'a>(journal: &'a str, interface: &str, event: &str) -> Vec<&'a str> {
+pub(crate) fn received<'a>(journal: &'a str, interface: &str, event: &str) -> Vec<&'a str> {
     let named = format!("{interface}#");
     let called = format!(".{event}(");
     journal
@@ -90,7 +91,7 @@ fn received<'a>(journal: &'a str, interface: &str, event: &str) -> Vec<&'a str> 
 
 /// The last argument of an event libwayland wrote, as it wrote it: what
 /// follows the last comma of its parentheses, or all they hold.
-fn last_argument(line: &str) -> &str {
+pub(crate) fn last_argument(line: &str) -> &str {
     let arguments = line
         .split_once('(')
         .map_or(line, |(_, arguments)| arguments)
@@ -107,7 +108,7 @@ fn last_argument(line: &str) -> &str {
 /// that `pattern` (a basic regular expression) matches, every line read
 /// from the first as they are written, for at most [`STARTED_WITHIN`]
 /// seconds; past it, the script fails with the last of those lines.
-fn first_heard(unit: &str, pattern: &str) -> String {
+pub(crate) fn first_heard(unit: &str, pattern: &str) -> String {
     heard_times(unit, pattern, 1)
 }
 
@@ -121,7 +122,7 @@ fn first_heard(unit: &str, pattern: &str) -> String {
 /// desktop machine's journal, read at once after the harness played, held
 /// the Calculator's lines only to the scroll's middle (testedtools, round
 /// 8 of 2026-12-26).
-fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
+pub(crate) fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
     format!(
         "[ \"$(timeout {STARTED_WITHIN} journalctl --follow --lines=all --output=cat {unit} \
          | grep --max-count={times} --count '{pattern}')\" = {times} ] \
@@ -132,7 +133,7 @@ fn heard_times(unit: &str, pattern: &str, times: u32) -> String {
 /// What libwayland writes as its client acknowledges a configure of its
 /// window's surface (xdg-shell's `xdg_surface.ack_configure`): the first
 /// is the one before the window's first frame.
-const FIRST_CONFIGURED: &str = "xdg_surface#[0-9]*\\.ack_configure(";
+pub(crate) const FIRST_CONFIGURED: &str = "xdg_surface#[0-9]*\\.ack_configure(";
 
 /// What libwayland writes as a hold of the fingers ends: the last gesture
 /// the Calculator hears, the swipes after it being the desktop's.
@@ -145,7 +146,7 @@ const SWIPE_ENDED: &str = "zwp_pointer_gesture_swipe_v1#[0-9]*\\.end(";
 /// What libwayland writes as the pointer enters one of the program's
 /// surfaces: the program has the pointer's focus, and hears what the
 /// touchpad does.
-const ENTERED: &str = "wl_pointer#[0-9]*\\.enter(";
+pub(crate) const ENTERED: &str = "wl_pointer#[0-9]*\\.enter(";
 
 /// The harness's program, a tool of the table's a machine's test runs --
 /// built by the effect stage as the programs it runs, and for measuring in
@@ -175,13 +176,13 @@ fn the_harness_put_on(port: u16, root: &Path) {
     );
 }
 
-/// The harness's `gestures` claim run on the machine reached through
-/// `port` by root's `root` key, its program put there first: the record
-/// it said, said again, every gesture played -- or the kernel's and
-/// libinput's words where the touchpad was refused.
-fn the_harness_played(port: u16, root: &Path) -> Record {
+/// The harness's claim `claim`, one that plays input and records it, run
+/// on the machine reached through `port` by root's `root` key, its program
+/// put there first: the record it said, said again, everything played --
+/// or the kernel's and libinput's words where a device was refused.
+pub(crate) fn the_harness_ran(port: u16, root: &Path, claim: &str) -> Record {
     the_harness_put_on(port, root);
-    let said = as_root(port, root, &format!("{PROGRAM} gestures"));
+    let said = as_root(port, root, &format!("{PROGRAM} {claim}"));
     let record: Record = said
         .lines()
         .find_map(|line| atomos_json::from_str(line).ok())
@@ -190,14 +191,14 @@ fn the_harness_played(port: u16, root: &Path) -> Record {
     assert_eq!(
         record.verdict,
         Verdict::Recorded,
-        "the gestures were not played -- the kernel's and libinput's words: {:?}",
+        "{claim}: nothing was played -- the kernel's and libinput's words: {:?}",
         record.evidence
     );
     record
 }
 
 /// Points at the screen's centre, where the program's window is.
-fn pointed_at_the_centre(machine: &Machine) {
+pub(crate) fn pointed_at_the_centre(machine: &Machine) {
     point(
         &mut machine
             .monitor()
@@ -312,7 +313,7 @@ pub(crate) fn a_touchpad_s_gestures_reach_the_program_under_the_pointer(
     );
     pointed_at_the_centre(machine);
     let _ = as_root(port, root, &first_heard(&calculator, ENTERED));
-    let _ = the_harness_played(port, root);
+    let _ = the_harness_ran(port, root, GESTURES);
     // Read once the hold's end is in the journal; a swipe's lines, which
     // the next assertion refuses, would follow it.
     let _ = as_root(port, root, &heard_times(&calculator, HOLD_ENDED, 1));
@@ -375,7 +376,7 @@ pub(crate) fn every_gesture_reaches_a_kiosk_s_program(kiosk: &OneProgram) {
     // the first gesture, which the window would otherwise miss.
     pointed_at_the_centre(&kiosk.machine);
     let _ = kiosk.as_root(&first_heard(&program, ENTERED));
-    let _ = the_harness_played(kiosk.port, &kiosk.root);
+    let _ = the_harness_ran(kiosk.port, &kiosk.root, GESTURES);
     let _ = kiosk.as_root(&heard_times(&program, SWIPE_ENDED, 2));
     let journal = kiosk.as_root(&format!(
         "journalctl --output=cat _SYSTEMD_UNIT={KIOSK_PROGRAM}"
@@ -443,7 +444,7 @@ pub(crate) fn a_kiosk_of_the_page(page: &str) -> String {
 pub(crate) fn a_pinch_zooms_a_kiosk_s_page(kiosk: &OneProgram) {
     on_the_screen(&kiosk.machine, UNZOOMED, "the page, unzoomed", "");
     pointed_at_the_centre(&kiosk.machine);
-    let _ = the_harness_played(kiosk.port, &kiosk.root);
+    let _ = the_harness_ran(kiosk.port, &kiosk.root, GESTURES);
     on_the_screen(
         &kiosk.machine,
         ZOOMED,

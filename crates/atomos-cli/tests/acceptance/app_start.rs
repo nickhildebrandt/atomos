@@ -336,16 +336,18 @@ struct Stages {
 /// One libwayland log line, parsed: its stamp in microseconds (modulo
 /// 2^32), whether it is a request, the interface, the object, the message
 /// and its arguments.
-struct Line<'a> {
-    stamp: i64,
-    request: bool,
-    interface: &'a str,
-    object: &'a str,
-    message: &'a str,
-    arguments: &'a str,
+pub(crate) struct Line<'a> {
+    pub(crate) stamp: i64,
+    pub(crate) request: bool,
+    pub(crate) interface: &'a str,
+    pub(crate) object: &'a str,
+    pub(crate) message: &'a str,
+    pub(crate) arguments: &'a str,
 }
 
-fn line_parsed(line: &str) -> Option<Line<'_>> {
+/// `line` read as libwayland prints it (`wl_closure_print`), where it is
+/// one of its lines.
+pub(crate) fn line_parsed(line: &str) -> Option<Line<'_>> {
     let rest = line.trim_start().strip_prefix('[')?;
     let (stamp, rest) = rest.split_once(']')?;
     let (milliseconds, fraction) = stamp.trim().split_once('.')?;
