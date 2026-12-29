@@ -3,8 +3,11 @@
 //! The driver's tasks beside its runs, each handed its arguments and
 //! saying what it did or why it could not: a run's control groups ended,
 //! the profiles settled, the records read off the machines' shares, the
-//! manual's tasks handed to their own program, and the form the rules hold
-//! written by `cargo xtask fix`.
+//! manual's tasks handed to their own program, the form the rules hold
+//! written by `cargo xtask fix`, the Unicode files taken in and the
+//! tablets' facts asked of the release's archive.
+
+use std::fmt::Write as _;
 
 use crate::{Fixture, TOOLS};
 
@@ -172,4 +175,100 @@ fn the_fix_puts_the_order_right_runs_rustfmt_and_says_what_it_could_not() {
     let said = fixture.xtask(&["fix", "crates"], &environment);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(said.all().contains("latin1.rs"), "{said:?}");
+}
+
+/// Verifies: REQ-OUT-4. Technique: scenario, fault injection (the
+/// Unicode Character Database's files fetched as published, one of them
+/// not, and no directory named). Oracle: reference (each file's SHA-256 as
+/// published computed apart), and specification (the exit codes of §10).
+#[test]
+fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
+    let fixture = Fixture::new(TOOLS);
+    let published = [
+        (
+            "DerivedGeneralCategory.txt",
+            "e7ad384f5372545c476607113ccfdfb571138c3afcf12cfe2b776d657127b355",
+        ),
+        (
+            "EastAsianWidth.txt",
+            "6f23975a40fff969436716226adb44cab06cf0d58b2f6843b98c5a717a3bf9a7",
+        ),
+        (
+            "emoji-data.txt",
+            "97a8e90c76e4f5524ea3169718cea2773d25704a346785454650a87a1c087d2b",
+        ),
+        (
+            "HangulSyllableType.txt",
+            "8cf21479e5697bf1728aef490837d6f4186ce60d2fe4e06dd2a18271211374f0",
+        ),
+        (
+            "DerivedCoreProperties.txt",
+            "118bc71874a665d9223ce7d5e5d4c0f87615bfcc274e562fe9e51c06fd315ee6",
+        ),
+    ];
+    let directory = atomos_conformance::character_database::DIRECTORY;
+    let fetched = fixture.directory.path().join("fetched");
+    std::fs::create_dir_all(&fetched).expect("made");
+    let mut record = String::new();
+    for (file, digest) in published {
+        let _ = writeln!(
+            record,
+            "{file}\thttps://www.unicode.org/Public/18.0.0/ucd/{file}\t{digest}\tstale"
+        );
+        std::fs::copy(
+            fixture.root().join(directory).join(file),
+            fetched.join(file),
+        )
+        .expect("fetched");
+    }
+    fixture.write(&format!("{directory}sources.tsv"), &record);
+    let fetched_path = fetched.to_str().expect("a UTF-8 path");
+    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains(&format!("written {directory}sources.tsv")),
+        "{said:?}"
+    );
+    let held = std::fs::read_to_string(fixture.root().join(directory).join("sources.tsv"))
+        .expect("the record");
+    assert!(
+        !held.contains("stale"),
+        "every held digest recorded: {held}"
+    );
+    std::fs::write(
+        fetched.join("EastAsianWidth.txt"),
+        "# EastAsianWidth-17.0.0.txt\n",
+    )
+    .expect("written");
+    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("EastAsianWidth.txt is not the file Unicode published"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["unicode"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.all()
+            .contains("usage: cargo xtask unicode <directory>"),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-COMPOSITOR-17. Technique: scenario (the task without an
+/// archive, and with one that is not there). Oracle: specification (the
+/// exit codes of §10: the usage's, and a failure said by its path).
+#[test]
+fn the_tablets_task_needs_the_release_s_archive() {
+    let fixture = Fixture::new(TOOLS);
+    let said = fixture.xtask(&["tablets"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.all().contains("usage: cargo xtask tablets <archive>"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["tablets", "libwacom-0.0.tar.xz"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
 }
