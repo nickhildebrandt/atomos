@@ -4,6 +4,8 @@ The scripts and programs that produced [the record](../0218-x86-64-v3-against-v2
 
 The files are given as last revised. Batch 1 ran `libs.sh` before three changes: the links that name libjpeg-turbo's `cjpeg-static` and `djpeg-static` as `cjpeg` and `djpeg` (so batch 1's jpeg cases failed with status 127), the refusal to build a library whose source is not verified, and FreeType's key (first a wrong one: see the record). Batch 1 also ran `ab.py` before its `note` column and its paired and fastest-run readings were added; the readings were computed afterwards from the same rows.
 
+**The statistic.** The rows were timed and judged by `ab.py`, a Python script of this measurement's: each case's two commands run in turn, the one going first changing every round, after an unmeasured run of each, the processor time of each run from `wait4`'s resource usage, and judged by the Hodges-Lehmann factor of the log times with the exact Mann-Whitney interval at 99 % -- a port of the bench's statistic (`atomos_statistics::compared`) -- with a paired signed-rank reading and the ratio of the fastest runs beside it. It was a second implementation of the one statistic, and was deleted on 2026-12-28 (roadmap M15.147); its text is in the repository's history of this file. Such an A/B is taken now by `cargo xtask bench command` ([the CI](../../ci.md), "The performance gate"), whose record replaces `ab.py`'s rows; where the lines below called it, a comment says so.
+
 ## `libs.sh`
 
 ```sh
@@ -165,8 +167,7 @@ case ${1:-} in
     build) shift; for n in "$@"; do
                if [ "$n" = rsz ]; then rust_build v2 && rust_build v3; else build "$n" v2 && build "$n" v3; fi; done ;;
     inputs) inputs ;;
-    run) shift; python3 -I "$HERE/ab.py" run "$@" ;;
-    judge) shift; python3 -I "$HERE/ab.py" judge "$@" ;;
+    # run and judge: timed and judged by ab.py, deleted: see "The statistic" above
     *) echo "usage"; exit 2 ;;
 esac
 ```
@@ -191,8 +192,7 @@ for b in zstd-v2/programs/zstd zstd-v3/programs/zstd xz-v2/src/xz/xz xz-v3/src/x
   objdump -d --no-show-raw-insn $f > /tmp/isav3-dis.$$ 2>/dev/null
   echo "$b size=$(stat -c %s $f) ymm=$(grep -c ymm /tmp/isav3-dis.$$) shlx/sarx/shrx=$(grep -c -E '\s(shlx|sarx|shrx|rorx)\s' /tmp/isav3-dis.$$) andn/blsr=$(grep -c -E '\s(andn|blsr|blsi|tzcnt|lzcnt)\s' /tmp/isav3-dis.$$) vfmadd=$(grep -c vfmadd /tmp/isav3-dis.$$) insns=$(wc -l < /tmp/isav3-dis.$$)"
 done; rm -f /tmp/isav3-dis.$$
-python3 -I $H/ab.py run $H/cases1.tsv $W/out/batch1.tsv
-python3 -I $H/ab.py judge $W/out/batch1.tsv
+# (timed and judged by ab.py, deleted: see "The statistic" above)
 cp $W/out/batch1.tsv $H/../scratch-isa-out-batch1.tsv 2>/dev/null; cat /proc/loadavg
 ```
 
@@ -298,8 +298,7 @@ pixman-over-mask	16	$B/pixman-{L}/pixb over_mask 600 >/dev/null
 pixman-gradient	16	$B/pixman-{L}/pixb gradient 120 >/dev/null
 openssl-aes256gcm-chacha	12	for i in 1 2 3; do $B/openssl-{L}/apps/openssl enc -aes-256-ctr -K $K -iv $IV -in $IN/corpus256 -out /dev/null; $B/openssl-{L}/apps/openssl enc -chacha20 -K $K -iv $IV -in $IN/corpus256 -out /dev/null; done
 EOC
-python3 -I $H/ab.py run $W/out/cases2.tsv $W/out/batch2.tsv
-python3 -I $H/ab.py judge $W/out/batch2.tsv
+# (timed and judged by ab.py, deleted: see "The statistic" above)
 # openssl speed: public-key operations, a fixed time each, so its own rate is the number
 for r in 1 2 3 4; do for L in v2 v3; do [ $((r % 2)) -eq 0 ] && L=$([ $L = v2 ] && echo v3 || echo v2)
   $B/openssl-$L/apps/openssl speed -mr -seconds 3 rsa2048 ecdsap256 ed25519 2>/dev/null | grep -E '^\+F' | sed "s/^/$L round $r /"; done; done
@@ -307,208 +306,6 @@ wait $GPID
 echo "glibc build exit $?"
 bash $H/glibc.sh
 cat /proc/loadavg
-```
-
-## `ab.py`
-
-```python
-#!/usr/bin/env python3
-"""A/B (and A/A) timing of commands built for two ISA levels, interleaved.
-
-Usage: ab.py run <cases.tsv> <out.tsv> [<case-name>...]
-       ab.py judge <out.tsv> [<least-change>]
-
-cases.tsv: name <TAB> rounds <TAB> command template (bash), where {L} is replaced
-by the level (v2 or v3) and {A} by the arm name. A line "aa:" before the name runs
-the v3 command twice (arms v3 and v3b) instead: the noise of the method.
-
-Per round both arms run once; the arm going first alternates (A B, B A, ...).
-Measured per run: processor time (user + system of the child and every
-descendant it waited for, from wait4's rusage) and wall time.
-
-The statistic is benchgate's (atomos-ci bench::statistics, commit 21e9ffc66):
-Hodges-Lehmann factor of the log times (median of all pairwise differences,
-exponentiated) with the exact Mann-Whitney interval at 99 % (Bauer 1972).
-factor < 1 means v3 takes less processor time than v2.
-"""
-import math
-import os
-import subprocess
-import sys
-import time
-
-
-def run_once(cmd):
-    start = time.monotonic()
-    proc = subprocess.Popen(["bash", "-c", cmd], stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
-    out = proc.stdout.read()
-    _, status, ru = os.wait4(proc.pid, 0)
-    wall = time.monotonic() - start
-    code = os.waitstatus_to_exitcode(status)
-    return ru.ru_utime + ru.ru_stime, ru.ru_utime, ru.ru_stime, wall, code, out
-
-
-def load_cases(path):
-    cases = []
-    with open(path) as f:
-        for line in f:
-            line = line.rstrip("\n")
-            if not line or line.startswith("#"):
-                continue
-            name, rounds, template = line.split("\t", 2)
-            aa = name.startswith("aa:")
-            cases.append((name, int(rounds), template, aa))
-    return cases
-
-
-def cmd_run(cases_path, out_path, only):
-    cases = load_cases(cases_path)
-    new = not os.path.exists(out_path)
-    with open(out_path, "a") as out:
-        if new:
-            out.write("case\tround\tarm\torder\tcpu_s\tuser_s\tsys_s\twall_s\texit\tload1\tnote\n")
-        for name, rounds, template, aa in cases:
-            if only and name not in only:
-                continue
-            arms = [("v3", "v3"), ("v3b", "v3")] if aa else [("v2", "v2"), ("v3", "v3")]
-            # one untimed warm-up of each arm: page cache, lazy binding
-            for arm, level in arms:
-                run_once(template.replace("{L}", level).replace("{A}", arm))
-            for r in range(rounds):
-                order = arms if r % 2 == 0 else list(reversed(arms))
-                for pos, (arm, level) in enumerate(order):
-                    load = open("/proc/loadavg").read().split()[0]
-                    cpu, user, sys_, wall, code, text = run_once(
-                        template.replace("{L}", level).replace("{A}", arm))
-                    note = text.decode(errors="replace").strip().splitlines()[-1][:300].replace("\t", " ") if text.strip() else ""
-                    out.write(f"{name}\t{r}\t{arm}\t{pos}\t{cpu:.4f}\t{user:.4f}\t{sys_:.4f}\t{wall:.4f}\t{code}\t{load}\t{note}\n")
-                    out.flush()
-                    if code != 0:
-                        sys.stderr.write(f"{name} {arm} round {r} exit {code}\n{text[-2000:].decode(errors='replace')}\n")
-            judge_one(out_path, name)
-
-
-def arrangements(n, m):
-    width = n * m + 1
-    rows = [[1] + [0] * (width - 1) for _ in range(m + 1)]
-    for _ in range(n):
-        nxt = [[1] + [0] * (width - 1)]
-        for j in range(1, m + 1):
-            row = []
-            for u in range(width):
-                beaten = rows[j][u - j] if u >= j else 0
-                row.append(beaten + nxt[j - 1][u])
-            nxt.append(row)
-        rows = nxt
-    return rows[m]
-
-
-def interval(n, m, confidence=0.99):
-    counts = arrangements(n, m)
-    total = sum(counts)
-    tail = (1 - confidence) / 2
-    below, rank = 0.0, 0
-    for u, c in enumerate(counts[: n * m // 2]):
-        nxt = below + c / total
-        if nxt > tail:
-            break
-        below, rank = nxt, u + 1
-    rank = max(rank, 1) - 1
-    outside = 2 * counts[0] / total if rank == 0 else 2 * below
-    return rank, 1 - outside
-
-
-def median(v):
-    v = sorted(v)
-    k = len(v) // 2
-    return v[k] if len(v) % 2 else (v[k - 1] + v[k]) / 2
-
-
-def compared(before, cand, confidence=0.99):
-    diffs = sorted(math.log(c) - math.log(b) for c in cand for b in before)
-    rank, attained = interval(len(cand), len(before), confidence)
-    return math.exp(median(diffs)), math.exp(diffs[rank]), math.exp(diffs[len(diffs) - 1 - rank]), attained
-
-
-def signed_rank_interval(d, confidence=0.99):
-    """Paired reading: the Hodges-Lehmann estimate of the within-round log ratio
-    (median of the Walsh averages) and its exact Wilcoxon signed-rank interval."""
-    n = len(d)
-    walsh = sorted((d[i] + d[j]) / 2 for i in range(n) for j in range(i, n))
-    total = n * (n + 1) // 2
-    counts = [1] + [0] * total
-    for k in range(1, n + 1):
-        for s_ in range(total, k - 1, -1):
-            counts[s_] += counts[s_ - k]
-    alpha = (1 - confidence) / 2
-    cum, c = 0, -1
-    for s_ in range(total + 1):
-        if (cum + counts[s_]) / 2 ** n > alpha:
-            break
-        cum += counts[s_]
-        c = s_
-    k = c + 1
-    if k < 1:
-        return math.exp(median(walsh)), float("nan"), float("nan")
-    return math.exp(median(walsh)), math.exp(walsh[k - 1]), math.exp(walsh[len(walsh) - k])
-
-
-def rows_of(out_path):
-    rows = []
-    with open(out_path) as f:
-        next(f)
-        for line in f:
-            p = line.rstrip("\n").split("\t")
-            rows.append(p)
-    return rows
-
-
-def judge_one(out_path, name, least=0.05):
-    rows = [r for r in rows_of(out_path) if r[0] == name and r[8] == "0"]
-    arms = sorted({r[2] for r in rows})
-    if len(arms) != 2:
-        print(f"{name}: arms {arms}, not judged")
-        return
-    a, b = ("v2", "v3") if "v2" in arms else ("v3", "v3b")
-    for col, label in ((4, "cpu"), (7, "wall")):
-        xa = [float(r[col]) for r in rows if r[2] == a]
-        xb = [float(r[col]) for r in rows if r[2] == b]
-        if len(xa) < 2 or len(xb) < 2 or min(xa + xb) <= 0:
-            print(f"{name} {label}: too few runs")
-            continue
-        f, lo, hi, conf = compared(xa, xb)
-        verdict = "v3 faster" if hi < 1 / (1 + least) else ("v3 slower" if lo > 1 + least else "within the line")
-        sa = (max(xa) - min(xa)) / median(xa)
-        sb = (max(xb) - min(xb)) / median(xb)
-        rounds = {}
-        for r in rows:
-            rounds.setdefault(r[1], {})[r[2]] = float(r[col])
-        d = [math.log(v[b]) - math.log(v[a]) for v in rounds.values() if a in v and b in v and v[a] > 0 and v[b] > 0]
-        pf, plo, phi = signed_rank_interval(d) if len(d) >= 6 else (float("nan"),) * 3
-        mins = min(xb) / min(xa)
-        print(f"{name}\t{label}\tpaired x{pf:.4f} [{plo:.4f}, {phi:.4f}]\tmin-ratio x{mins:.4f}")
-        print(f"{name}\t{label}\t{b}/{a}\tx{f:.4f}\t[{lo:.4f}, {hi:.4f}] @{conf:.3f}\tmedian {a} {median(xa):.4f}s {b} {median(xb):.4f}s\tn={len(xa)}/{len(xb)}\tspread {sa:.1%}/{sb:.1%}\t{verdict if label == 'cpu' else ''}")
-    sys.stdout.flush()
-
-
-def main():
-    if sys.argv[1] == "run":
-        cmd_run(sys.argv[2], sys.argv[3], set(sys.argv[4:]))
-    elif sys.argv[1] == "judge":
-        least = float(sys.argv[3]) if len(sys.argv) > 3 else 0.05
-        names = []
-        for r in rows_of(sys.argv[2]):
-            if r[0] not in names:
-                names.append(r[0])
-        for n in names:
-            judge_one(sys.argv[2], n, least)
-    elif sys.argv[1] == "selftest":
-        assert arrangements(3, 4) == [1, 1, 2, 3, 4, 4, 5, 4, 4, 3, 2, 1, 1]
-        print(interval(6, 6), interval(12, 12), interval(20, 20))
-
-
-if __name__ == "__main__":
-    main()
 ```
 
 ## `c/pixb.c`
