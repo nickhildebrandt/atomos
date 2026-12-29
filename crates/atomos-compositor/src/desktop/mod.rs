@@ -133,11 +133,11 @@ use atomos_wayland::{
     delegate_activation, delegate_alpha_modifier, delegate_clipboard_history,
     delegate_commit_timing, delegate_compositor, delegate_data_control, delegate_data_device,
     delegate_fifo, delegate_fractional_scale, delegate_input_method, delegate_linux_dmabuf,
-    delegate_motion, delegate_output, delegate_pointer_gestures, delegate_presentation,
-    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
-    delegate_session_management, delegate_shm, delegate_single_pixel_buffer,
-    delegate_tearing_control, delegate_text_input, delegate_toplevel_tag, delegate_viewporter,
-    delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_motion, delegate_output, delegate_pointer_constraints, delegate_pointer_gestures,
+    delegate_presentation, delegate_primary_selection, delegate_relative_pointer, delegate_seat,
+    delegate_security_context, delegate_session_lock, delegate_session_management, delegate_shm,
+    delegate_single_pixel_buffer, delegate_tearing_control, delegate_text_input,
+    delegate_toplevel_tag, delegate_viewporter, delegate_virtual_keyboard, delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -2835,6 +2835,10 @@ impl SeatHandler for Desktop {
     fn cursor_image(&mut self, image: CursorImage) {
         self.set_cursor(image);
     }
+
+    fn unlocked_at(&mut self, surface: &WlSurface, at: (f64, f64)) {
+        self.pointer_to_hint(surface, at);
+    }
 }
 
 /// Why `zwp_linux_dmabuf_v1` is not served.
@@ -2928,6 +2932,8 @@ delegate_data_control!(Desktop);
 delegate_clipboard_history!(Desktop);
 delegate_seat!(Desktop);
 delegate_pointer_gestures!(Desktop);
+delegate_pointer_constraints!(Desktop);
+delegate_relative_pointer!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);
 delegate_virtual_keyboard!(Desktop);
