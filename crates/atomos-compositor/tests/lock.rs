@@ -122,6 +122,30 @@ fn an_unlock_shows_the_windows_again_and_gives_them_the_keyboard() {
     );
 }
 
+/// Verifies: R22.36. Technique: state-transition. Oracle: specification.
+///
+/// R22.36 as amended 2026-12-29, at the desktop's lock: the session's own
+/// unlock never ends a lock client's lock -- the session stays locked
+/// until that lock unlocks (fail closed), and then unlocks. Breaker: the
+/// session's unlock that releases whatever holds shows the window at the
+/// first look.
+#[test]
+fn the_session_s_own_unlock_leaves_a_lock_client_s_lock_holding() {
+    let mut world = World::new(60_000);
+    let _seat = world.seat();
+    let _window = world.shown(100, 80, RED);
+    let mut locker = lock_client(&mut world);
+    let _surface = lock_screen(&mut world, &mut locker);
+    world.session.desktop_mut().lock_now();
+    world.session.desktop_mut().unlock_now();
+    world.pump();
+    assert!(world.session.desktop().is_locked());
+    assert!(world.session.desktop().lock_client_holds());
+    assert_eq!(world.pixel(160, 120), BLUE_READ);
+    unlock(&mut world, &mut locker);
+    assert!(!world.session.desktop().is_locked());
+}
+
 #[test]
 fn a_key_typed_for_a_window_before_the_lock_never_reaches_the_lock_screen() {
     // The seat's thread read A as it was typed for the window; the loop
