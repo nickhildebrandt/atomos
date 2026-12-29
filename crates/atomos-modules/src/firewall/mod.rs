@@ -167,6 +167,7 @@ const UNIT: &str = atomos_config::schema::firewall::RULESET_UNIT;
 const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// What a step says brings the networks up on a machine that has none.

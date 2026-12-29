@@ -772,7 +772,7 @@ fn nothing_is_written_where_the_tpm_s_minimum_was_not_read() {
 
 #[test]
 fn a_tpm_that_refused_its_unit_is_named_and_nothing_is_written() {
-    // `floor read` found another program's index at the counter's handle,
+    // `floor check` found another program's index at the counter's handle,
     // or the TPM refused it: what it said is what the writer says, writing
     // nothing.
     let machine = Machine::new(Some(BEFORE));

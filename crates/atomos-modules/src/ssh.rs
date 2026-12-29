@@ -153,6 +153,7 @@ const UNIT: &str = atomos_config::schema::SSH_UNIT;
 const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
     unit: UNIT,
     prerequisites: &[],
+    passed: None,
 };
 
 /// The directory OpenSSH's layout includes first, which nothing atomos

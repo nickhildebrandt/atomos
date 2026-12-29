@@ -366,6 +366,19 @@ pub struct Marked<'a> {
     pub file: &'a str,
 }
 
+/// What [`marked`] writes for `target`, a [`Marked`] target's unit name:
+/// the target, its path unit and the link that enables the path unit for
+/// `paths.target` -- what a step that reaches one says it writes.
+#[must_use]
+pub fn marked_by(target: &str) -> [Place; 3] {
+    let stem = target.strip_suffix(".target").unwrap_or(target);
+    [
+        Place::path(format!("{DIRECTORY}/{target}")),
+        Place::path(format!("{DIRECTORY}/{stem}.path")),
+        Place::path(format!("{DIRECTORY}/paths.target.wants/{stem}.path")),
+    ]
+}
+
 /// Write a [`Marked`] target and its path unit, the path unit enabled for
 /// `paths.target`.
 ///

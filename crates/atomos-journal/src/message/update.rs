@@ -235,6 +235,24 @@ messages! {
         finding: None,
     };
 
+    /// A boot on trial did not complete though the check of the minimum
+    /// left its pass: systemd 257's early done struck that start (roadmap
+    /// M9.101).
+    TRIAL_EARLY_DONE = Message {
+        id: 0x6f15_6c17_3801_607b_812c_d435_a1fa_4169,
+        name: "trial-early-done",
+        subject: "A boot did not complete though the check of the minimum passed",
+        explanation: "The version that runs is on trial and its boot did not complete, yet \
+                      the check of the minimum left its pass: where no other check of the \
+                      boot's assessment failed, systemd 257 counted the check done before \
+                      its verdict and judged boot-complete.target's assertion before the \
+                      pass was there. The version is tried again, a try counted off; the \
+                      next start is marked good where the race does not strike it.",
+        remedy: "Nothing where another try follows. Where it struck every try, see whether \
+                 another check failed: `systemctl --failed` names it.",
+        finding: None,
+    };
+
     /// The trial's unit could not read the boot's state on trial.
     TRIAL_UNDECIDED = Message {
         id: 0xf174_3c14_6cef_47db_91c3_1486_ed96_4025,
@@ -261,6 +279,24 @@ messages! {
                       raised with nobody told would be no minimum. The entry says what \
                       was read.",
         remedy: "Mend what the entry names; the raise runs again at the next start.",
+        finding: None,
+    };
+
+    /// A step of the raise read the boot's assessment itself and found the
+    /// version that runs not marked good: it writes nothing into the TPM
+    /// (roadmap M9.100).
+    RAISE_UNMARKED = Message {
+        id: 0xd0ec_1d74_679a_e08d_46c6_787b_cf79_5851,
+        name: "raise-unmarked",
+        subject: "A step of the raise found the version that runs not marked good",
+        explanation: "A step of atomos-update-raise.service that writes the TPM -- the record \
+                      of the last version marked good, or the minimum version -- read the \
+                      boot's assessment itself before it wrote, and found the version that \
+                      runs on trial or marked bad: it wrote nothing, as a minimum raised for \
+                      a version on trial would never come down. The raise's condition, which \
+                      skips the unit then, was taken as passed before it ended (systemd 257's \
+                      early done).",
+        remedy: "Nothing: the raise runs again once the version is marked good.",
         finding: None,
     };
 
@@ -291,6 +327,23 @@ messages! {
         remedy: "Mend what the entry names -- the TPM out of reach, its owner authorization \
                  set by another system, the root's os-release unread -- and start the unit \
                  again.",
+        finding: None,
+    };
+
+    /// The check of the minimum could not take away an earlier pass or
+    /// leave its own: the boot is not marked good on it (roadmap M9.101).
+    MINIMUM_PASS_NOT_KEPT = Message {
+        id: 0x96f2_202f_e898_7aa1_96bf_5bc2_3c54_90f3,
+        name: "minimum-pass-not-kept",
+        subject: "The check of the minimum could not keep its pass",
+        explanation: "The check of the minimum takes away the pass an earlier run left before \
+                      it reads anything, and leaves its own on a passing verdict alone, \
+                      which boot-complete.target asserts. One of the two could not be done \
+                      in /run/atomos-update-floor: the check passes nothing, and a version on \
+                      trial is not marked good on this boot. The entry says what the file \
+                      system said.",
+        remedy: "See why /run/atomos-update-floor could not be written; the next start \
+                 checks again.",
         finding: None,
     };
 

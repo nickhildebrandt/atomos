@@ -115,9 +115,10 @@ pub const TAKE_REFUSED: u8 = 3;
 
 /// The unit that starts the machine again where the updater left a reason
 /// to in [`RESTART`] (decisions 0067 and 0098): the `OnSuccess=` of each
-/// writer and of [`FALLBACK`], with no command of its own -- systemd starts
-/// the machine again as it succeeds (`SuccessAction=reboot`) -- and started
-/// on a condition of systemd's alone, that a reason is there. A command of
+/// writer, and wanted by [`TRIAL_RESTART`] for [`FALLBACK`]'s reason, with
+/// no command of its own -- systemd starts the machine again as it succeeds
+/// (`SuccessAction=reboot`) -- and started on a condition of systemd's
+/// alone, that a reason is there. A command of
 /// its own that decided, or an `ExecCondition=`, would end it in success
 /// whatever it said, and start the machine again for a push refused
 /// (measurement 0234, systemd 257: a unit skipped by its
@@ -134,8 +135,9 @@ pub const REBOOT: &str = "atomos-update-reboot.service";
 pub const RESTART: &str = "/run/atomos-update-restart";
 
 /// The unit that admits a restart of a server of a site's cluster into a
-/// version written (roadmap M5.244): each writer's `OnSuccess=` there, in
-/// place of [`REBOOT`], which it starts on its own success -- only while
+/// version written (roadmap M5.244): each writer's `OnSuccess=` there, and
+/// wanted by [`TRIAL_RESTART`] for the trial's reason, in place of
+/// [`REBOOT`], which it starts on its own success -- only while
 /// the other voters of the cluster's etcd keep the quorum without this
 /// one, the cluster's turn held, or where the administrator risked it --
 /// and started on the same condition of systemd's as [`REBOOT`], that a
@@ -273,8 +275,28 @@ pub const SLOT_RULES: &str = "/etc/udev/rules.d/70-atomos-slots.rules";
 /// Started by its timer for a boot that hangs, and at once by a check of
 /// the boot's assessment that failed (the unit module's checks'
 /// `OnFailure=`). It decides, confined (`atomos-update trial`), and leaves
-/// its reason in [`RESTART`] for [`REBOOT`], which its success starts.
+/// its reason in [`RESTART`], [`TRIAL_REASON`], which reaches
+/// [`TRIAL_RESTART`]; staying active once it ran, so that its program runs
+/// to its end whatever systemd counted of it (roadmap M9.103).
 pub const FALLBACK: &str = "atomos-update-fallback.service";
+
+/// The reason [`FALLBACK`] leaves where the version on trial starts again
+/// (`atomos_update::machine::Restart::Trial`), its last act: in [`RESTART`],
+/// [`REBOOT`]'s condition, as every reason.
+pub const TRIAL_REASON: &str = "/run/atomos-update-restart/trial";
+
+/// The target of atomos's own that a path unit reaches once
+/// [`TRIAL_REASON`] is there (`PathExists=`), and which wants [`REBOOT`] -- or, on a server of a
+/// site's cluster that takes pushed versions, [`ADMISSION`], which starts
+/// it on its own success: the trial's start again started by its reason,
+/// never by [`FALLBACK`]'s state, which systemd 257 may count as done while
+/// the trial still runs (roadmap M9.103). A target stays active once
+/// reached, so a reason starts it once; a reload starts it anew as it
+/// re-reads the path unit, which starts its wants again where they are
+/// inactive (measurement 0415) -- an admission that refused is asked again
+/// then, while the reason stands, five starts within four minutes at most
+/// and one line in the journal a change of its standing (decision 0148).
+pub const TRIAL_RESTART: &str = "atomos-update-trial-restart.target";
 
 /// The timer that starts [`FALLBACK`], once, a while after the vault is
 /// open -- a person typing its passphrase may take any time.
@@ -310,6 +332,12 @@ pub const HARDWARE: &str = "atomos-update-hardware.service";
 /// The unit that raises the minimum to the version that runs, once
 /// `systemd-bless-boot` marked it good: on every boot that is not on trial.
 pub const RAISE: &str = "atomos-update-raise.service";
+
+/// How long [`FLOOR`] may take, in seconds, as its `TimeoutStartSec=`
+/// says: two minutes for the clock where a version below the minimum
+/// waits for it, the TPM read once before, and the rest to spare. What the
+/// claim of the check's pass waits for it at the most (roadmap M9.101).
+pub const FLOOR_TIMEOUT: u32 = 300;
 
 /// How long [`RAISE`] may take, in seconds, as its `TimeoutStartSec=`
 /// says: five minutes for the clock, five of tries for the record and five

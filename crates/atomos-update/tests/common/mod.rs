@@ -80,6 +80,23 @@ pub(crate) enum Left {
 pub(crate) const NO_TPM: atomos_cryptography::tpm::Device =
     atomos_cryptography::tpm::Device::Emulator { port: 1 };
 
+/// The TPM's reading the check of the minimum makes
+/// (`atomos_update::program::Context::floor_read`) in a test of its
+/// verdicts, which reaches no TPM: what the test left in the minimum's
+/// directory ([`Machine::floor`], [`Machine::proven`]), read back as the
+/// writer reads it -- what does not read standing for a TPM that refused,
+/// its cause kept -- and left again by the check as a reading of a TPM is.
+pub(crate) fn as_left(context: &atomos_update::program::Context) -> atomos_update::kept::Read {
+    use atomos_update::kept::Unkept;
+    let updater = atomos_update::machine::Machine::under(&context.root);
+    let refused =
+        |error: atomos_update::machine::Error| Unkept::Unopened(atomos_error::said(&error));
+    (
+        updater.floor().map_err(refused),
+        updater.proven().map_err(refused),
+    )
+}
+
 /// The day the tests judge signatures on.
 pub(crate) fn today() -> Day {
     "2026-12-13".parse().expect("a day")
@@ -723,7 +740,7 @@ impl Machine {
     }
 
     /// What the floor's unit read of the TPM: the counter, of `count`, as
-    /// `atomos-update floor read` leaves it.
+    /// `atomos-update floor check` leaves it.
     pub(crate) fn floor(&self, count: u64) {
         atomos_update::kept::left_minimum(
             &self.path(atomos_image::floor::DIRECTORY.trim_start_matches('/')),

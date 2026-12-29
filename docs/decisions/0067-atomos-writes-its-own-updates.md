@@ -19,7 +19,8 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
 the version in small letters of 2026-12-25 (REQ-BOOT-207, M9.93);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
 (the administrator list on a machine of a project with a plane: from the
-register);
+register); roadmap M9.103 (2026-12-28: the trial's start again started by
+its reason, below);
 Q-410 (2026-12-13, the cryptography standard: the manifest signed by RFC
 10073's composite of ML-DSA-87 and ECDSA P-384, not OpenSSH's Ed25519;
 roadmap M4.41, M4.16; noted 2026-12-24);
@@ -65,6 +66,24 @@ reader, the project's side verified first too)
 > unit.
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. The starter asks the kernel whether the clock is set (`atomos-time wait`, a second of error at most), which the time service's steerer alone marks and only from sources that met the quorum, where it asked `chronyc waitsync`; no socket of a clock's keeper is reached, so none needs keeping out of the writer's sandbox, and `updates:units` asks no keeper's program. `systemd-time-wait-sync` stays unused: the time service's own waiter provides `time-sync.target`, and the updater still pulls the target in nowhere.
+
+> **Amended 2026-12-28** (roadmap M9.103, the block earlydoneupdate; the
+> study earlydone, roadmap M24.79 as amended 2026-12-28): **the trial's
+> start again is started by the reason the fallback leaves, never by the
+> fallback's success.** systemd 257 may count `atomos-update trial` as
+> done while it still runs (`PrivatePIDs=yes`); a oneshot that did not
+> stay active was then stopped and the trial killed before its reason, and
+> the reboot, its `OnSuccess=`, skipped: the automatic fallback lost.
+> `atomos-update-fallback.service` now stays active once it ran
+> (`RemainAfterExit=yes`) and has no `OnSuccess=`; the trial writes its
+> reason, `/run/atomos-update-restart/trial`, whole and last, and a path
+> unit on it (`PathExists=`) reaches `atomos-update-trial-restart.target`,
+> which wants the reboot -- on a server of a cluster that takes pushed
+> versions, the admission ([decision 0148](0148-k3s-the-cluster-of-a-site.md),
+> amended 2026-12-28). Where the amendment of 2026-12-23 below says the
+> reboot is "started as their `OnSuccess=`", that holds for the writers
+> alone; never give the fallback an `OnSuccess=` again
+> (`updates:trial_restarts_by_its_reason` fails where it has one).
 
 > **Amended 2026-12-23** (roadmap M4.145, the makeshift rule of the
 > owner, 2026-12-23: no shell and no `+` in what atomos ships): **nothing

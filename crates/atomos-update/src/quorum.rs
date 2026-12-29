@@ -40,8 +40,8 @@ use atomos_etcd::client::{Client, Files, K3S, Place};
 use atomos_etcd::turn::{
     Admission as Admitting, Rejoin as Rejoining, Renewal, WITHIN, taken_at_once, waited,
 };
-use atomos_journal::message::update;
-use atomos_journal::{Priority, say};
+use atomos_journal::message::{Message, update};
+use atomos_journal::{Journal, Priority, Process, say};
 use atomos_monotonic::{Clock, Monotonic};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -145,6 +145,9 @@ fn stands(machine: &Machine, at: &str, value: &str) {
 /// or refused, as the module says -- 0 where it is admitted, and the unit
 /// that starts the machine again started on its success; 1 where it is
 /// not, said at the highest priority with what to do, the turn given back.
+/// Asked again while its refusal stands -- a reload starts it anew
+/// (decision 0148, amended 2026-12-28) -- it says a line in the journal
+/// only where its standing changed since the one it left (`told`).
 #[must_use]
 pub fn admission(machine: &Machine, context: &Context) -> u8 {
     let etcd = client(context);
@@ -153,13 +156,90 @@ pub fn admission(machine: &Machine, context: &Context) -> u8 {
         machine,
         keys(&etcd).ok_or(unmade.as_deref().unwrap_or_default()),
         &Monotonic,
+        &mut Process,
     )
 }
 
+/// The refusal an admission found left as it starts: the standing a run
+/// before it left, held, with no reason to start the machine again left
+/// since -- an ask again while the reason stands, as a reload starts the
+/// admission anew. Read from what the run before left, never from the
+/// journal; none for a first ask, a reason left since -- a version pushed
+/// again -- or a standing that does not read.
+fn refused_before(machine: &Machine) -> Option<Admission> {
+    match left_standing(machine) {
+        Ok(held @ Admission::Held(_)) => Some(held),
+        Ok(_) | Err(_) => None,
+    }
+}
+
+/// Whether the admission says the line that goes with its standing `now`
+/// in the journal, having found `left` ([`refused_before`]): every line of
+/// a first ask; of an ask again, its end alone -- admitted or held, never
+/// the waits on the way, which its standing still says for the report --
+/// and only where it is not the standing it found. One line a change, never
+/// one an ask (decision 0148, the coordinator's word of 2026-12-28 and
+/// ruling of 2026-12-29).
+fn told(left: Option<&Admission>, now: &Admission) -> bool {
+    match (left, now) {
+        (None, _) => true,
+        (Some(_), Admission::Admitting(_)) => false,
+        (Some(left), now) => left != now,
+    }
+}
+
+/// Where an admission says how it stands: its file on `machine`, which the
+/// report reads, and `journal`, told a line where [`told`] has it, the
+/// refusal it found left being `left` ([`refused_before`]).
+struct Saying<'a> {
+    machine: &'a Machine,
+    left: Option<Admission>,
+    journal: &'a mut dyn Journal,
+}
+
+impl Saying<'_> {
+    /// `admission` written as the standing, and `line`, an instance of
+    /// `message`, said at `priority` where it is told.
+    #[track_caller]
+    fn said(
+        &mut self,
+        admission: &Admission,
+        priority: Priority,
+        message: &'static Message,
+        line: &dyn std::fmt::Display,
+    ) {
+        stands(self.machine, ADMISSION, &admission.value());
+        if self.told(admission) {
+            self.say(priority, message, line);
+        }
+    }
+
+    /// Whether a line that goes with `admission` is told ([`told`]).
+    fn told(&self, admission: &Admission) -> bool {
+        told(self.left.as_ref(), admission)
+    }
+
+    /// `line`, an instance of `message`, said at `priority`, as the updater
+    /// says its lines.
+    #[track_caller]
+    fn say(&mut self, priority: Priority, message: &'static Message, line: &dyn std::fmt::Display) {
+        self.journal.say(priority, message, line);
+    }
+}
+
 /// [`admission`], asking `etcd` -- or refused for why it is not had -- on
-/// `clock`.
-fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clock) -> u8 {
-    let said = |admission: &Admission| stands(machine, ADMISSION, &admission.value());
+/// `clock`, saying its lines to `journal` as [`told`] has it.
+fn admitted_by(
+    machine: &Machine,
+    etcd: Result<&dyn Keys, &str>,
+    clock: &dyn Clock,
+    journal: &mut dyn Journal,
+) -> u8 {
+    let mut saying = Saying {
+        machine,
+        left: refused_before(machine),
+        journal,
+    };
     let reasons = match machine.restarts() {
         Ok(reasons) => reasons,
         Err(error) => {
@@ -167,16 +247,15 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
                 "the reasons to start the machine again were not read: {}",
                 atomos_error::said(&error)
             );
-            said(&Admission::Held(why.clone()));
-            say(
+            saying.said(
+                &Admission::Held(why.clone()),
                 Priority::Error,
                 &update::RESTART_NOT_ADMITTED,
-                format_args!("{why} -- {WHAT_TO_DO}"),
+                &format_args!("{why} -- {WHAT_TO_DO}"),
             );
             return 1;
         }
     };
-    let risked = reasons.contains(&Restart::Risked);
     // The trial's start again alone: what is to be done is the trial's.
     let what_to_do =
         if !reasons.is_empty() && reasons.iter().all(|reason| *reason == Restart::Trial) {
@@ -184,7 +263,7 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
         } else {
             WHAT_TO_DO
         };
-    if risked {
+    if reasons.contains(&Restart::Risked) {
         // The turn taken where it is free, without waiting: another
         // server's admission waits for this one while it is away.
         let turn = match etcd.map(taken_at_once) {
@@ -196,67 +275,88 @@ fn admitted_by(machine: &Machine, etcd: Result<&dyn Keys, &str>, clock: &dyn Clo
             "an administrator risked the cluster's quorum: started again without waiting for \
              it, {turn}"
         );
-        said(&Admission::Admitted(why.clone()));
-        say(Priority::Warning, &update::QUORUM_RISKED, why);
+        saying.said(
+            &Admission::Admitted(why.clone()),
+            Priority::Warning,
+            &update::QUORUM_RISKED,
+            &why,
+        );
         return 0;
     }
-    said(&Admission::Admitting(
-        "the cluster's etcd is asked".to_owned(),
-    ));
-    let etcd = match etcd {
-        Ok(etcd) => etcd,
+    stands(
+        machine,
+        ADMISSION,
+        &Admission::Admitting("the cluster's etcd is asked".to_owned()).value(),
+    );
+    match etcd {
+        Ok(etcd) => quorum_waited(&mut saying, etcd, clock, what_to_do),
         Err(why) => {
             let why = format!("no client of the cluster's etcd: {why}");
-            said(&Admission::Held(why.clone()));
-            say(
+            saying.said(
+                &Admission::Held(why.clone()),
                 Priority::Error,
                 &update::RESTART_NOT_ADMITTED,
-                format_args!("{why} -- {what_to_do}"),
+                &format_args!("{why} -- {what_to_do}"),
             );
-            return 1;
+            1
         }
-    };
+    }
+}
+
+/// The turn taken and the quorum waited for on `etcd`, on `clock`, as
+/// [`admitted_by`] asks once it has a client: 0 where admitted, and 1 --
+/// the turn given back, `what_to_do` said -- where not.
+fn quorum_waited(
+    saying: &mut Saying<'_>,
+    etcd: &dyn Keys,
+    clock: &dyn Clock,
+    what_to_do: &str,
+) -> u8 {
     let mut admitting = Admitting::default();
     let admitted = waited(
         &mut admitting,
         etcd,
         clock,
         (WITHIN, &mut |waiting: &str| {
-            said(&Admission::Admitting(waiting.to_owned()));
-            say(
+            saying.said(
+                &Admission::Admitting(waiting.to_owned()),
                 Priority::Notice,
                 &update::RESTART_WAITS,
-                format_args!("the restart waits: {waiting}"),
+                &format_args!("the restart waits: {waiting}"),
             );
         }),
     );
     match admitted {
         Ok(admitted) => {
-            said(&Admission::Admitted(admitted.said().to_owned()));
-            say(
+            saying.said(
+                &Admission::Admitted(admitted.said().to_owned()),
                 Priority::Notice,
                 &update::RESTART_ADMITTED,
-                format_args!("the restart is admitted: {}", admitted.said()),
+                &format_args!("the restart is admitted: {}", admitted.said()),
             );
             0
         }
         Err(why) => {
-            if let Err(error) = admitting.given_back(etcd) {
-                say(
+            let why = format!("the restart was not admitted: {why}");
+            let held = Admission::Held(why.clone());
+            // The turn's fault goes with the refusal, said where it is.
+            if let Err(error) = admitting.given_back(etcd)
+                && saying.told(&held)
+            {
+                saying.say(
                     Priority::Warning,
                     &update::TURN_NOT_GIVEN_BACK,
-                    format_args!(
+                    &format_args!(
                         "the cluster's turn was not given back, and lapses with its lease: \
                          {error}"
                     ),
                 );
             }
-            let why = format!("the restart was not admitted: {why}");
-            said(&Admission::Held(why.clone()));
-            say(
+            saying.said(
+                &held,
                 Priority::Error,
                 &update::RESTART_NOT_ADMITTED,
-                format_args!("{why} -- {what_to_do}"),
+                &format_args!("{why} -- {what_to_do}"),
             );
             1
         }
@@ -392,6 +492,16 @@ pub fn admission_standing(
     if cluster.is_none() {
         return Ok(Admission::None);
     }
+    left_standing(machine)
+}
+
+/// How the admission stands as it was left, on a server of a cluster:
+/// [`admission_standing`]'s answer, which [`refused_before`] reads too.
+///
+/// # Errors
+///
+/// As [`admission_standing`].
+fn left_standing(machine: &Machine) -> Result<Admission, crate::machine::Error> {
     // What a writer left after the admission said how it stood is not yet
     // asked: a version pushed again after a restart held.
     let asked = modified(machine, ADMISSION)?;
@@ -493,11 +603,12 @@ mod tests {
     use atomos_etcd::answers::{Member, Members, Transacted};
     use atomos_etcd::turn::WITHIN;
     use atomos_etcd::{Etcd, Expected, Keys, Then};
+    use atomos_journal::{Priority, Recording};
     use atomos_monotonic::{Clock as _, Moved};
 
     use super::{
         ADMISSION, ETCD_FILES, REJOIN, TRIAL_WHAT_TO_DO, WHAT_TO_DO, admission, admission_standing,
-        admitted_by, client, keys, rejoin, rejoin_standing, rejoined_by, renewal, renewed_by,
+        admitted_by, client, keys, rejoin, rejoin_standing, rejoined_by, renewal, renewed_by, told,
     };
     use crate::machine::{Machine, RESTART, Restart};
     use crate::program::Context;
@@ -600,7 +711,15 @@ mod tests {
         // what it said in its file, and the turn taken.
         let (_directory, machine) = machine(&[Restart::Written]);
         let etcd = member(&[2, 3]);
-        assert_eq!(admitted_by(&machine, Ok(&etcd), &Moved::new()), 0);
+        assert_eq!(
+            admitted_by(
+                &machine,
+                Ok(&etcd),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
+            0
+        );
         assert_eq!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Admitted(
@@ -622,7 +741,10 @@ mod tests {
         let etcd = member(&[3]);
         let clock = Moved::new();
         let started = clock.now();
-        assert_eq!(admitted_by(&machine, Ok(&etcd), &clock), 1);
+        assert_eq!(
+            admitted_by(&machine, Ok(&etcd), &clock, &mut Recording::default()),
+            1
+        );
         assert_eq!(clock.now() - started, WITHIN);
         let Admission::Held(why) = admission_standing(&machine, Some("lab")).expect("read") else {
             panic!("held");
@@ -643,7 +765,15 @@ mod tests {
             unanswering: true,
             ..member(&[3])
         };
-        assert_eq!(admitted_by(&machine, Ok(&unanswering), &Moved::new()), 1);
+        assert_eq!(
+            admitted_by(
+                &machine,
+                Ok(&unanswering),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
+            1
+        );
         assert!(matches!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Held(why) if why.starts_with("the restart was not admitted: not within 240 s")
@@ -678,7 +808,10 @@ mod tests {
                 "the cluster's turn not asked for",
             ),
         ] {
-            assert_eq!(admitted_by(&machine, etcd, &Moved::new()), 0);
+            assert_eq!(
+                admitted_by(&machine, etcd, &Moved::new(), &mut Recording::default()),
+                0
+            );
             assert_eq!(
                 admission_standing(&machine, Some("lab")).expect("read"),
                 Admission::Admitted(format!(
@@ -698,7 +831,12 @@ mod tests {
         // client of etcd. Oracle: the exit, and what it said.
         let (directory, machine) = machine(&[Restart::Written]);
         assert_eq!(
-            admitted_by(&machine, Err("k3s has not made it"), &Moved::new()),
+            admitted_by(
+                &machine,
+                Err("k3s has not made it"),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
             1
         );
         assert_eq!(
@@ -706,7 +844,15 @@ mod tests {
             Admission::Held("no client of the cluster's etcd: k3s has not made it".to_owned())
         );
         std::fs::remove_dir_all(machine.path(RESTART)).expect("taken away");
-        assert_eq!(admitted_by(&machine, Err("unasked"), &Moved::new()), 1);
+        assert_eq!(
+            admitted_by(
+                &machine,
+                Err("unasked"),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
+            1
+        );
         let Admission::Held(why) = admission_standing(&machine, Some("lab")).expect("read") else {
             panic!("held");
         };
@@ -718,6 +864,129 @@ mod tests {
     }
 
     #[test]
+    fn an_admission_asked_again_says_a_line_only_where_its_standing_changed() {
+        // Requirement: decision 0148 as amended 2026-12-28 and the
+        // coordinator's ruling of 2026-12-29 -- an admission refused is
+        // asked again at every reload while its reason stands, and says
+        // one line in the journal a change, never one an ask, read from
+        // the standing it left. Technique: decision table over what it
+        // found and what it comes to. Oracle: the ruling.
+        let held = |why: &str| Admission::Held(why.to_owned());
+        let admitting = Admission::Admitting("waits".to_owned());
+        let admitted = Admission::Admitted("admitted".to_owned());
+        // A first ask says everything.
+        for now in [&admitting, &admitted, &held("short")] {
+            assert!(told(None, now), "{now:?}");
+        }
+        // An ask again: no wait on the way, its end where it changed.
+        let left = held("short");
+        assert!(!told(Some(&left), &admitting));
+        assert!(!told(Some(&left), &held("short")));
+        assert!(told(Some(&left), &held("no client")));
+        assert!(told(Some(&left), &admitted));
+    }
+
+    #[test]
+    fn a_refusal_asked_again_by_reloads_is_said_once_and_its_change_at_once() {
+        // Requirement: as above, on the admission itself: a trial's reason
+        // standing, a member that keeps no quorum asked three times as
+        // reloads start the unit anew; then the quorum back; then a version
+        // pushed again. Technique: state transition over the standing left
+        // and the reasons' times. Oracle: the lines a journal that keeps
+        // them was told, and the standing the report reads -- the same at
+        // every ask.
+        let (_directory, machine) = machine(&[Restart::Trial]);
+        let lines = |etcd: Result<&dyn atomos_etcd::Keys, &str>, status: u8| {
+            let mut told = Recording::default();
+            assert_eq!(
+                admitted_by(&machine, etcd, &Moved::new(), &mut told),
+                status
+            );
+            told.entries
+                .into_iter()
+                .map(|entry| (entry.priority, entry.text))
+                .collect::<Vec<_>>()
+        };
+        let short = member(&[3]);
+        let first = lines(Ok(&short), 1);
+        assert_eq!(
+            first.last().map(|(priority, _)| *priority),
+            Some(Priority::Error),
+            "{first:?}"
+        );
+        assert!(
+            first
+                .iter()
+                .any(|(priority, _)| *priority == Priority::Notice),
+            "the waits said at a first ask: {first:?}"
+        );
+        let standing = admission_standing(&machine, Some("lab")).expect("read");
+        for again in 0..3 {
+            assert_eq!(
+                lines(Ok(&short), 1),
+                Vec::<(Priority, String)>::new(),
+                "ask {again}: nothing changed"
+            );
+            assert_eq!(
+                admission_standing(&machine, Some("lab")).expect("read"),
+                standing,
+                "ask {again}: the report the same"
+            );
+        }
+        // Another refusal: said at once, its end alone.
+        let refused = lines(Err("k3s has not made it"), 1);
+        assert_eq!(refused.len(), 1, "{refused:?}");
+        assert_eq!(refused[0].0, Priority::Error);
+        assert!(
+            refused[0]
+                .1
+                .starts_with("no client of the cluster's etcd: k3s has not made it -- "),
+            "{refused:?}"
+        );
+        assert_eq!(
+            lines(Err("k3s has not made it"), 1),
+            Vec::<(Priority, String)>::new()
+        );
+        // The quorum back: admitted, said, and nothing of the waits.
+        let admitted = lines(Ok(&member(&[2, 3])), 0);
+        assert_eq!(
+            admitted,
+            [(
+                Priority::Notice,
+                "the restart is admitted: the cluster's turn taken, and the other voters keep \
+                 the quorum without this one"
+                    .to_owned()
+            )]
+        );
+        // Held again, then a version pushed again after it: a first ask,
+        // its waits said again.
+        assert_ne!(
+            lines(Ok(&short), 1),
+            Vec::<(Priority, String)>::new(),
+            "a change from admitted"
+        );
+        machine
+            .restart_for(Restart::Written, "left")
+            .expect("a reason left");
+        let reason = machine.path(RESTART).join(Restart::Written.file());
+        let left = std::fs::metadata(&reason)
+            .and_then(|metadata| metadata.modified())
+            .expect("its time");
+        std::fs::File::options()
+            .write(true)
+            .open(machine.path(ADMISSION))
+            .and_then(|standing| standing.set_modified(left - Duration::from_secs(1)))
+            .expect("said before");
+        let pushed = lines(Ok(&short), 1);
+        assert!(
+            pushed
+                .iter()
+                .any(|(priority, _)| *priority == Priority::Notice),
+            "a push again is a first ask: {pushed:?}"
+        );
+    }
+
+    #[test]
     fn a_version_pushed_again_after_a_restart_held_is_unasked_until_its_admission_asks_again() {
         // Requirement: roadmap M5.244 -- `atomos publish` refuses a restart
         // held, and a version pushed again is taken at its next ask; what
@@ -726,7 +995,12 @@ mod tests {
         // times. Oracle: the report's words.
         let (_directory, machine) = machine(&[Restart::Written]);
         assert_eq!(
-            admitted_by(&machine, Err("k3s has not made it"), &Moved::new()),
+            admitted_by(
+                &machine,
+                Err("k3s has not made it"),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
             1
         );
         assert!(matches!(
@@ -748,7 +1022,12 @@ mod tests {
             Admission::Unasked
         );
         assert_eq!(
-            admitted_by(&machine, Ok(&member(&[2, 3])), &Moved::new()),
+            admitted_by(
+                &machine,
+                Ok(&member(&[2, 3])),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
             0
         );
         assert!(matches!(
@@ -847,6 +1126,7 @@ mod tests {
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
+            floor_read: crate::program::read_the_tpm,
         };
         assert_eq!(
             client(&context(None)).expect_err("none").to_string(),
@@ -881,6 +1161,7 @@ mod tests {
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
+            floor_read: crate::program::read_the_tpm,
         };
         let unhanded = "no client of the cluster's etcd: the unit was handed no credentials: \
                         k3s's client of etcd is not here";
@@ -911,13 +1192,29 @@ mod tests {
         // given back.
         let (_directory, machine) = machine(&[Restart::Trial]);
         let kept = member(&[2, 3]);
-        assert_eq!(admitted_by(&machine, Ok(&kept), &Moved::new()), 0);
+        assert_eq!(
+            admitted_by(
+                &machine,
+                Ok(&kept),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
+            0
+        );
         assert!(matches!(
             admission_standing(&machine, Some("lab")).expect("read"),
             Admission::Admitted(_)
         ));
         let short = member(&[3]);
-        assert_eq!(admitted_by(&machine, Ok(&short), &Moved::new()), 1);
+        assert_eq!(
+            admitted_by(
+                &machine,
+                Ok(&short),
+                &Moved::new(),
+                &mut Recording::default()
+            ),
+            1
+        );
         assert_eq!(
             short.asked.borrow().last(),
             Some(&(Expected::Holding(b"1".to_vec()), Then::Delete))
@@ -970,6 +1267,7 @@ mod tests {
             wait_for_the_clock: never_waited,
             tpm: atomos_cryptography::tpm::Device::Emulator { port: 1 },
             trigger: None,
+            floor_read: crate::program::read_the_tpm,
         };
         assert_eq!(renewal(&context), 0);
     }

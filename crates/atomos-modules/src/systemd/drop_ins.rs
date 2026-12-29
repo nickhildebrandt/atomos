@@ -292,6 +292,14 @@ pub struct BootCheck<'a> {
     /// What it needs before it starts and its own unit does not order it
     /// after; none for a check whose unit is ordered on all it needs.
     pub prerequisites: &'a [Prerequisite],
+    /// The file its program leaves on its passing verdict alone, and takes
+    /// away before it judges, which `boot-complete.target` asserts
+    /// (`AssertPathExists=`): for a check alone in a PID namespace of its
+    /// own, whose unit systemd 257 may count as done while its program
+    /// still runs (roadmap M9.101) -- the version marked good on the
+    /// check's own pass, never on its unit's state. None for a check whose
+    /// unit's result is its verdict.
+    pub passed: Option<&'a str>,
 }
 
 /// What a check of the boot's assessment needs before it starts, which
@@ -341,6 +349,15 @@ impl Prerequisite {
 /// version on trial whose check fails falls back at once, rather than wait
 /// for a fault that does not pass.
 ///
+/// Where the check says a file of its own is its pass
+/// ([`BootCheck::passed`]), a drop-in of the target's has it asserted
+/// there, `passed_at`: an assertion PID 1 judges itself as it starts the
+/// target, which fails the target's start where the file is not there --
+/// `systemd-bless-boot` then marks nothing, and the version on trial is
+/// started again by its fallback's deadline. A pass that is no absolute
+/// path, or that a unit file would not say as it is -- a line's end, a
+/// space, a specifier's `%` -- is refused.
+///
 /// For the units that something the configuration names cannot do without,
 /// each said by the module that runs it, where it enables it -- the updates
 /// module's page lists them.
@@ -384,7 +401,32 @@ pub fn boot_check(
             contents: check.drop_in(failed),
             because: format!("{unit}, a check boot-complete.target is ordered after"),
         },
+    )?;
+    let Some(passed) = check.passed else {
+        return Ok(());
+    };
+    if !passed.starts_with('/') || !sayable_value(passed) || passed.contains([' ', '%']) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!(
+                "the pass of {unit}, {passed:?}, is no absolute path a unit says as it is"
+            ),
+        });
+    }
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: passed_at(unit),
+            contents: format!("[Unit]\nAssertPathExists={passed}\n"),
+            because: format!("boot-complete.target, reached on the pass {unit} leaves alone"),
+        },
     )
+}
+
+/// The drop-in of `boot-complete.target` that asserts the pass of the check
+/// `unit` ([`BootCheck::passed`]).
+fn passed_at(unit: &str) -> String {
+    format!("{DIRECTORY}/boot-complete.target.d/{unit}.conf")
 }
 
 impl BootCheck<'_> {
@@ -409,16 +451,24 @@ impl BootCheck<'_> {
     }
 }
 
-/// What [`boot_check`] writes for `unit`: the link that makes
-/// `boot-complete.target` require it, its drop-in and the preset's line
-/// that enables it -- what a step that makes a check says it writes.
+/// What [`boot_check`] writes for `check`: the link that makes
+/// `boot-complete.target` require it, its drop-in, the target's drop-in
+/// that asserts its pass where it has one, and the preset's line that
+/// enables it -- what a step that makes a check says it writes.
 #[must_use]
-pub fn made_a_boot_check(unit: &str) -> Vec<Place> {
-    vec![
-        Place::path(format!("{DIRECTORY}/boot-complete.target.requires/{unit}")),
-        Place::path(format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}")),
-        Place::path(super::presets::PRESET),
+pub fn made_a_boot_check(check: &BootCheck<'_>) -> Vec<Place> {
+    let unit = check.unit;
+    [
+        Some(Place::path(format!(
+            "{DIRECTORY}/boot-complete.target.requires/{unit}"
+        ))),
+        Some(Place::path(format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}"))),
+        check.passed.map(|_| Place::path(passed_at(unit))),
+        Some(Place::path(super::presets::PRESET)),
     ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 /// What a check of the boot's assessment that failed -- for good, as its
@@ -1614,7 +1664,62 @@ mod tests {
     const NFTABLES: BootCheck<'static> = BootCheck {
         unit: "nftables.service",
         prerequisites: &[],
+        passed: None,
     };
+
+    /// Requirement: roadmap M9.101 -- a check whose pass is a file of its
+    /// own has `boot-complete.target` assert it, by a drop-in of the
+    /// target's named for the check, which the step names among what it
+    /// writes; a check without one asserts nothing; a pass that is no
+    /// absolute path a unit says is refused. Technique: equivalence
+    /// partitioning over the pass (none, a path, a relative path, a path
+    /// with a space, one with a specifier's `%`, a line's end). Oracle: systemd.unit(5)
+    /// (`AssertPathExists=`, a drop-in directory `<unit>.d/`).
+    #[test]
+    fn a_check_whose_pass_is_its_own_file_has_the_target_assert_it() {
+        let asserting = "/etc/systemd/system/boot-complete.target.d/atomos-own.service.conf";
+        let passing = BootCheck {
+            unit: "atomos-own.service",
+            prerequisites: &[],
+            passed: Some("/run/atomos-own/passed"),
+        };
+        let mut rootfs = Rootfs::new();
+        boot_check(&mut rootfs, super::ID, &passing, Failed::FallsBack).expect("made a check");
+        assert_eq!(
+            body(&rootfs, asserting),
+            "[Unit]\nAssertPathExists=/run/atomos-own/passed\n"
+        );
+        assert!(
+            super::made_a_boot_check(&passing)
+                .contains(&atomos_modulekit::effects::Place::path(asserting)),
+            "the step says it writes it"
+        );
+        let mut rootfs = Rootfs::new();
+        boot_check(&mut rootfs, super::ID, &NFTABLES, Failed::FallsBack).expect("made a check");
+        assert!(rootfs.entry(asserting).is_none());
+        assert!(
+            !super::made_a_boot_check(&NFTABLES)
+                .iter()
+                .any(|place| format!("{place:?}").contains("boot-complete.target.d")),
+            "nothing asserted, nothing said"
+        );
+        for unsaid in [
+            "run/passed",
+            "/run/a passed",
+            "/run/%n.passed",
+            "/run/passed\nAssertPathExists=/",
+        ] {
+            let check = BootCheck {
+                passed: Some(unsaid),
+                ..passing
+            };
+            let mut rootfs = Rootfs::new();
+            assert!(
+                boot_check(&mut rootfs, super::ID, &check, Failed::FallsBack).is_err(),
+                "{unsaid:?}"
+            );
+        }
+    }
 
     /// The places a test's check is required from and dropped into.
     fn places(unit: &str) -> (String, String) {
@@ -1662,6 +1767,7 @@ mod tests {
         let own = BootCheck {
             unit: "atomos-own.service",
             prerequisites: &[Prerequisite::Tpm],
+            passed: None,
         };
         boot_check(&mut rootfs, super::ID, &own, Failed::FallsBack).expect("made a check");
         let (required, dropped) = places("atomos-own.service");
@@ -1677,7 +1783,7 @@ mod tests {
             ))
         );
         assert_eq!(
-            super::made_a_boot_check("atomos-own.service"),
+            super::made_a_boot_check(&own),
             [
                 atomos_modulekit::effects::Place::path(required),
                 atomos_modulekit::effects::Place::path(dropped),
@@ -1744,6 +1850,7 @@ mod tests {
             let check = BootCheck {
                 unit: &unit,
                 prerequisites: if reads_the_tpm { &[Prerequisite::Tpm] } else { &[] },
+                passed: None,
             };
             let failed = if falls_back { Failed::FallsBack } else { Failed::Said };
             boot_check(&mut rootfs, super::ID, &check, failed).expect("made a check");
