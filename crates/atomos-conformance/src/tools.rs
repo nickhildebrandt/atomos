@@ -21,7 +21,13 @@
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
 //! hand, which `ci/host-setup.sh` installs with every row and no preflight
 //! asks for -- comma-separated, the file that starts or uses it, which the
-//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why.
+//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why;
+//! before the reason, a row whose program one crate alone starts names its
+//! owned spellings in keyed columns, `owner:`, `spellings:`, `through:` and
+//! `unreached:`, which the reader keeps, as written, for the rule over the
+//! owned spellings (C-SPELLINGS-1, [`crate::spellings`]).
+
+use atomos_tsv::declaration::{self, Column, Declaration};
 
 /// This reader's own source, as a program was built from it: the schedule's
 /// program reads a checkout's list with it, and so says whether a
@@ -141,6 +147,12 @@ pub struct Tool<S> {
     pub used_by: String,
     /// Why it is needed.
     pub why: String,
+    /// The row's line, from one.
+    pub line: usize,
+    /// The row's keyed columns, as written (`owner: atomos-testkit`): the
+    /// owned spellings' columns, the rule over them's to read
+    /// (C-SPELLINGS-1).
+    pub keyed: Vec<String>,
 }
 
 impl<S> Tool<S> {
@@ -185,43 +197,112 @@ pub struct Malformed {
     pub why: String,
 }
 
-/// The columns of a row of the list, as its header declares them.
-/// `used by` names the file that starts or uses the tool, which the lists'
-/// rule C-LISTS-3 holds to the tree (`# subjects:`); nothing here reads it.
-pub const FORM: atomos_tsv::Form<6> =
-    atomos_tsv::Form::new(["kind", "name", "version", "stages", "used by", "why"]);
+/// The columns of a row of the list, as its header declares them: `used
+/// by`, the file that starts or uses the tool, which the lists' rule
+/// C-LISTS-3 holds to the tree (`# subjects:`) and nothing here reads; and
+/// a program's spellings that one crate alone writes -- its owner, the
+/// spellings, the owner's function every other place starts it through,
+/// and why no construction reaches them --, which the rule over the owned
+/// spellings reads (C-SPELLINGS-1).
+pub const COLUMNS: [&str; 10] = [
+    "kind",
+    "name",
+    "version",
+    "stages",
+    "used by",
+    "[owner:]",
+    "[spellings:]",
+    "[through:]",
+    "[unreached:]",
+    "why",
+];
+
+/// The declaration a row of the list is read by: its [`COLUMNS`], each as
+/// `# columns:` writes it.
+fn declaration() -> Declaration {
+    Declaration {
+        kind: declaration::Kind::Data,
+        columns: COLUMNS
+            .iter()
+            .map(|column| {
+                column
+                    .strip_prefix('[')
+                    .and_then(|keyed| keyed.strip_suffix(":]"))
+                    .map_or_else(
+                        || Column::Named((*column).to_owned()),
+                        |key| Column::Keyed(key.to_owned()),
+                    )
+            })
+            .collect(),
+        whole: None,
+        // What `used by` names is the lists' rule's to resolve, never the
+        // reading of a row's.
+        subjects: Vec::new(),
+    }
+}
+
+/// Whether the list `text`'s header declares the [`COLUMNS`] a row is read
+/// by, and none other.
+///
+/// # Errors
+///
+/// [`atomos_tsv::Undeclared`]: the header is no declaration, or declares
+/// other columns.
+pub fn declared(text: &str) -> Result<(), atomos_tsv::Undeclared> {
+    atomos_tsv::list::declaration(text, &COLUMNS).map(|_| ())
+}
 
 /// How the caller reads one comma-separated word of a row's stages: the
 /// stages it names, or why it names none the caller knows.
 pub type Stages<'a, S> = &'a dyn Fn(&str) -> Result<Vec<S>, String>;
 
 /// The list's text read: its rows, in order, each word of a row's stages
-/// read by `stages` and each stage it names kept once. A line that starts
-/// with `#` and a blank line are no row.
+/// read by `stages` and each stage it names kept once, its keyed columns
+/// kept as written. A line that starts with `#` and a blank line are no
+/// row.
 ///
 /// # Errors
 ///
-/// A row out of the form: a column missing, empty or one too many, an
-/// unknown kind, setting or toolchain, a stage `stages` refuses, a cargo
-/// program or a program without a version, a toolchain or a package with
-/// one, a name twice.
+/// The first row out of the form: a column missing, empty or one too many,
+/// an unknown kind, setting or toolchain, a debt's or a grant's column, a
+/// stage `stages` refuses, a cargo program or a program without a version,
+/// a toolchain or a package with one, a name twice.
 pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<S>>, Malformed> {
+    let (rows, misread) = atomos_tsv::list::rows(text, &declaration());
+    let first_misread = misread.first().map(|(line, why)| Malformed {
+        line: *line,
+        why: atomos_error::said(why),
+    });
     let mut tools: Vec<Tool<S>> = Vec::new();
-    for row in FORM.rows(text) {
-        let row = row.map_err(|refused| Malformed {
-            line: refused.line,
-            why: atomos_error::said(&refused.misfit),
-        })?;
+    for row in rows {
+        if let Some(misread) = first_misread
+            .as_ref()
+            .filter(|misread| misread.line < row.line)
+        {
+            return Err(misread.clone());
+        }
         let wrong = |why: String| Malformed {
             line: row.line,
             why,
         };
-        let [kind, name, version, written, used_by, why] = &row.values;
+        // The declaration names five columns before the reason, so a row
+        // read by it has each.
+        let mut named = row.named();
+        let mut column = || named.next().unwrap_or_default();
+        let (kind, name, version, written, used_by) =
+            (column(), column(), column(), column(), column());
+        let why = &row.why;
         let kind = Kind::ALL
             .into_iter()
-            .find(|known| known.word() == *kind)
+            .find(|known| known.word() == kind)
             .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
-        let version = (*version != "-").then(|| (*version).to_owned());
+        if row.until.is_some() || row.ended_by.is_some() || row.granted.is_some() {
+            return Err(wrong(
+                "a tool's row is owed nothing: take its `until:`, `row:` and `granted:` off"
+                    .to_owned(),
+            ));
+        }
+        let version = (version != "-").then(|| version.to_owned());
         if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
             return Err(wrong(format!(
                 "a {} row names {}",
@@ -233,13 +314,13 @@ pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<
                 }
             )));
         }
-        if kind == Kind::Setting && !SETTINGS.contains(name) {
+        if kind == Kind::Setting && !SETTINGS.contains(&name) {
             return Err(wrong(format!("unknown setting {name:?}")));
         }
-        if kind == Kind::Memory && *name != GUESTS {
+        if kind == Kind::Memory && name != GUESTS {
             return Err(wrong(format!("unknown memory {name:?}, not {GUESTS:?}")));
         }
-        if kind == Kind::Toolchain && !TOOLCHAINS.contains(name) {
+        if kind == Kind::Toolchain && !TOOLCHAINS.contains(&name) {
             return Err(wrong(format!("unknown toolchain {name:?}")));
         }
         let mut needed: Vec<S> = Vec::new();
@@ -252,21 +333,23 @@ pub fn read<S: PartialEq>(text: &str, stages: Stages<'_, S>) -> Result<Vec<Tool<
         }
         if tools
             .iter()
-            .any(|tool| tool.kind == kind && tool.name == *name)
+            .any(|tool| tool.kind == kind && tool.name == name)
         {
             return Err(wrong(format!("{} {name} is listed twice", kind.word())));
         }
         tools.push(Tool {
             kind,
-            name: (*name).to_owned(),
+            name: name.to_owned(),
             version,
             stages: needed,
-            written: (*written).to_owned(),
-            used_by: (*used_by).to_owned(),
-            why: (*why).to_owned(),
+            written: written.to_owned(),
+            used_by: used_by.to_owned(),
+            why: why.clone(),
+            line: row.line,
+            keyed: row.keyed.clone(),
         });
     }
-    Ok(tools)
+    first_misread.map_or(Ok(tools), Err)
 }
 
 #[cfg(test)]
@@ -292,7 +375,8 @@ mod tests {
         assert_eq!(
             said_rows("package\tgit\n"),
             Err(
-                "ci/tools.tsv, line 1: has no column `version`: write it, a tab before it"
+                "ci/tools.tsv, line 1: has no column `version`, which its list declares: write it, \
+                 a tab before it"
                     .to_owned()
             )
         );
@@ -303,10 +387,41 @@ mod tests {
         assert_eq!(
             said_rows("package\t\t-\tall\tci/host-setup.sh\twhy\n"),
             Err(
-                "ci/tools.tsv, line 1: has the column `name` empty: every row writes every column"
+                "ci/tools.tsv, line 1: has an empty column: separate its columns by one tab each"
                     .to_owned()
             )
         );
+        assert_eq!(
+            said_rows("tool\tgit\t-\tall\tci/host-setup.sh\twhy\npackage\tgit\n"),
+            Err("ci/tools.tsv, line 1: unknown kind \"tool\"".to_owned()),
+            "a row's own fault before a later row out of the form"
+        );
+        assert_eq!(
+            said_rows("package\tgit\n\ntool\tgit\t-\tall\tci/host-setup.sh\twhy\n"),
+            Err(
+                "ci/tools.tsv, line 1: has no column `version`, which its list declares: write it, \
+                 a tab before it"
+                    .to_owned()
+            ),
+            "a row out of the form before a later row's own fault"
+        );
+        assert_eq!(
+            said_rows("package\tgit\t-\tall\tci/host-setup.sh\tuntil: 2027-01-01\twhy\n"),
+            Err(
+                "ci/tools.tsv, line 1: a tool's row is owed nothing: take its `until:`, `row:` \
+                 and `granted:` off"
+                    .to_owned()
+            )
+        );
+        for debt in ["row: M0.1", "granted: x"] {
+            assert!(
+                tool_rows(&format!(
+                    "package\tgit\t-\tall\tci/host-setup.sh\t{debt}\twhy\n"
+                ))
+                .is_err(),
+                "{debt}"
+            );
+        }
         assert_eq!(
             said_rows("cargo\tcargo-deny\t-\tdeps\tci/host-setup.sh\twhy\n"),
             Err("ci/tools.tsv, line 1: a cargo row names its version".to_owned())
@@ -365,6 +480,33 @@ mod tests {
         assert_eq!(tools[0].written, "lint,docs,lint");
         assert_eq!(tools[0].used_by, "ci/host-setup.sh");
         assert_eq!(tools[0].why, "the tree");
+        assert_eq!((tools[0].line, tools[0].keyed.len()), (1, 0));
+        // The owned spellings' columns are kept as written, the rule over
+        // them's to read.
+        let tools = tool_rows(
+            "# a comment\n\npackage\tfixture-tools\t-\ttests\tci/host-setup.sh\t\
+             owner: atomos-alpha\tspellings: command fixture-tool run\t\
+             through: atomos_alpha::run\tunreached: a script\tthe fixture's programs\n",
+        )
+        .expect("read");
+        assert_eq!(
+            (
+                tools[0].line,
+                tools[0].keyed.as_slice(),
+                tools[0].why.as_str()
+            ),
+            (
+                3,
+                [
+                    "owner: atomos-alpha".to_owned(),
+                    "spellings: command fixture-tool run".to_owned(),
+                    "through: atomos_alpha::run".to_owned(),
+                    "unreached: a script".to_owned(),
+                ]
+                .as_slice(),
+                "the fixture's programs"
+            )
+        );
     }
 
     /// Verifies: REQ-CI-381. Technique: exhaustive (every kind). Oracle:
