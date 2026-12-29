@@ -228,6 +228,9 @@ fn forwarded(input: &[u8]) -> Vec<u8> {
     sent(Forwarded::request(&request, &via()).unwrap_or_else(|why| panic!("{}", said(&why))))
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition, boundary.
+/// Oracle: specification.
+///
 /// RUSTSEC-2025-0037 (CVE-2025-4366, GHSA-93c7-7xqw-w357), upstream
 /// Pingora's `pingora-proxy`. Class: on a cache hit the proxy answered
 /// without draining the request's content, and read what remained of it as
@@ -305,6 +308,9 @@ fn an_answer_before_the_content_s_end_closes_or_reads_the_content_off() {
     assert!(!holds(&served.written, b"Connection: close"));
 }
 
+/// Verifies: REQ-HTTP-19, REQ-HTTP-21. Technique: state-transition, partition.
+/// Oracle: specification.
+///
 /// RUSTSEC-2026-0033 (CVE-2026-2833, GHSA-xq2h-p299-vjwv), upstream
 /// Pingora's `pingora-core`. Class: the bytes after a request offering
 /// `Upgrade` were forwarded to the next hop as the tunnel's before its
@@ -417,6 +423,8 @@ fn nothing_after_an_offer_to_switch_is_taken_before_its_101_and_a_tunnel_is_the_
     );
 }
 
+/// Verifies: REQ-HTTP-4, REQ-HTTP-8. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0034 (CVE-2026-2835, GHSA-hj7x-879w-vrp7), upstream
 /// Pingora's `pingora-core`. Class: an HTTP/1.0 request's content read to
 /// the connection's close, and a request of several `Transfer-Encoding`
@@ -456,6 +464,8 @@ fn http_1_0_and_two_codings_are_refused_and_no_request_is_read_to_the_close() {
     );
 }
 
+/// Verifies: REQ-HTTP-15. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0035 (CVE-2026-2836, GHSA-f93w-pcj3-rggc), upstream
 /// Pingora's `pingora-cache`. Class: the default cache key left out the
 /// request's `Host`, so one host's answer was served for another's --
@@ -504,6 +514,8 @@ fn every_request_names_one_canonical_authority_and_two_hosts_never_share_one() {
     }
 }
 
+/// Verifies: REQ-HTTP-15, REQ-HTTP-25. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0388 (CVE-2026-105298, GHSA-mgg9-6xw2-jfgp), upstream
 /// Pingora's `pingora-core`. Class: a request whose `:authority` and `Host`
 /// differ was judged by one and forwarded by the other -- cache poisoning
@@ -541,6 +553,8 @@ fn the_target_s_authority_wins_over_host_and_is_the_one_forwarded() {
     );
 }
 
+/// Verifies: REQ-HTTP-25, REQ-HTTP-27. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0390 (CVE-2026-105299, GHSA-vx4q-2c55-cvmg), upstream
 /// Pingora's `pingora-proxy`. Class: hop-by-hop fields, and the fields
 /// `Connection` names, forwarded to an HTTP/1 upstream -- an end-to-end
@@ -592,6 +606,8 @@ fn the_connection_s_fields_and_those_it_names_are_never_forwarded() {
     assert_eq!(passed.head().fields().text("x-backend-secret"), Some("s"));
 }
 
+/// Verifies: REQ-HTTP-8. Technique: decision-table, partition. Oracle: specification.
+///
 /// CVE-2026-73051 (GHSA-xhj4-vrgc-hr34), upstream actix-http, fixed in
 /// 3.12.1. Class: CL.TE request smuggling -- a request with both
 /// `Content-Length` and `Transfer-Encoding`, framed by one at the front
@@ -626,6 +642,8 @@ fn a_request_framed_by_both_a_length_and_chunks_is_refused() {
     assert_eq!(served.ending, Ending::Waiting);
 }
 
+/// Verifies: REQ-HTTP-12. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0446 (CVE-2026-134342), upstream actix-http, fixed in
 /// 3.20.2. Class: a malformed trailer section after the last chunk read
 /// leniently, so that a request hidden in it, or a framing field in it,
@@ -676,6 +694,8 @@ fn a_malformed_trailer_section_is_refused_and_a_trailer_never_frames() {
     assert_eq!(arrived.request.head().fields().get("X-Sum"), None);
 }
 
+/// Verifies: REQ-HTTP-1, REQ-HTTP-12. Technique: partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0552 (CVE-2026-150303), upstream actix-http, fixed in
 /// 3.21.1. Class: a line feed alone taken for a line's end in the trailer
 /// section, where another party reads on -- smuggling. atomos: a line
@@ -712,6 +732,8 @@ fn a_line_feed_alone_in_a_trailer_section_is_refused() {
     );
 }
 
+/// Verifies: REQ-HTTP-11. Technique: syntax, partition. Oracle: specification.
+///
 /// RUSTSEC-2026-0553 (CVE-2026-140392), upstream actix-http, fixed in
 /// 3.21.3. Class: a chunk extension's quoted string read as ending the
 /// chunk's line -- or as running past it -- differently from another
@@ -795,6 +817,8 @@ fn trickled(input: &[u8], limits: MessageLimits) -> Fed {
     Fed::Waiting
 }
 
+/// Verifies: REQ-HTTP-2, REQ-HTTP-17. Technique: boundary. Oracle: specification.
+///
 /// RUSTSEC-2026-0554 (CVE-2026-140393), upstream actix-http, fixed in
 /// 3.21.2. Class: a header-timeout bypass -- a head sent slowly, a byte at
 /// a time, held its connection open past the server's limit on a head's
@@ -862,6 +886,9 @@ fn a_head_is_refused_the_moment_it_outgrows_its_limit_however_slowly_it_comes() 
     );
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition, partition.
+/// Oracle: specification.
+///
 /// Kettle, "HTTP/1.1 must die" (`PortSwigger`, 2025): 0.CL. Class: an
 /// early-response gadget -- a server that answers before a request's
 /// content has come and keeps the connection, so that the content a front
@@ -912,6 +939,8 @@ fn an_answer_before_the_content_closes_the_connection_with_it() {
     assert!(!holds(&served.written, b"Connection: close"));
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-25. Technique: partition. Oracle: specification.
+///
 /// Kettle, "HTTP/1.1 must die" (`PortSwigger`, 2025): CL.0. Class: a
 /// server that takes a request of a method meant without content --
 /// `GET`, or `HEAD` and `CONNECT` as ureq-proto 0.7.2's server, adopted
@@ -959,6 +988,8 @@ fn a_content_on_a_method_meant_without_one_is_read_as_content_never_as_a_request
     kept(&pipelined, &["GET /", "GET /admin"]);
 }
 
+/// Verifies: REQ-HTTP-1, REQ-HTTP-16. Technique: partition. Oracle: specification.
+///
 /// Kettle, "HTTP/1.1 must die" (`PortSwigger`, 2025), and Akamai's
 /// CVE-2025-32094: an obfuscated `Expect`. Class: an `Expect` written so
 /// that one party reads `100-continue` and another does not -- a value
@@ -1051,6 +1082,8 @@ fn final_after_interim(
     }
 }
 
+/// Verifies: REQ-HTTP-9, REQ-HTTP-20. Technique: boundary, partition. Oracle: specification.
+///
 /// Kettle, "HTTP/1.1 must die" (`PortSwigger`, 2025): a second header
 /// block. Class: an interim answer's head carrying fields that a party
 /// takes for the final answer's -- a field the front end strips from the
@@ -1097,6 +1130,8 @@ fn an_interim_answer_s_fields_never_become_the_final_answer_s() {
     );
 }
 
+/// Verifies: REQ-HTTP-8. Technique: partition. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): `Transfer-Encoding: ,chunked`
 /// and `chunked,`. Class: a list with an empty element read as `chunked`
 /// by some parties (Azure CDN, nghttpx) and not by others -- smuggling.
@@ -1133,6 +1168,8 @@ fn a_coding_list_with_an_empty_element_is_refused_not_read_as_chunked() {
     }
 }
 
+/// Verifies: REQ-HTTP-1. Technique: partition. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): white space before a field's
 /// colon. Class: `Transfer-Encoding : chunked` read as the field by one
 /// party and as another field by the next -- smuggling (RFC 9112 section
@@ -1163,6 +1200,8 @@ fn white_space_before_a_field_s_colon_is_refused() {
     );
 }
 
+/// Verifies: REQ-HTTP-1. Technique: partition. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): a field folded over lines
 /// (`obs-fold`). Class: a value continued on a line that begins with white
 /// space, joined by one party and read as a field of its own, or dropped,
@@ -1200,6 +1239,8 @@ fn a_field_folded_over_lines_is_refused() {
     );
 }
 
+/// Verifies: REQ-HTTP-11. Technique: syntax, partition. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): a chunk's size with white
 /// space before or after it, or written `0x`. Class: a size that one
 /// party reads as hexadecimal digits with something it passes over and
@@ -1241,6 +1282,8 @@ fn a_chunk_size_with_white_space_or_a_prefix_is_refused() {
     );
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-14. Technique: boundary. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): a chunk's size that
 /// overflows. Class: a size past what the reader's integer holds, wrapped
 /// to a small one by one party -- a body ended early and its rest read as
@@ -1300,6 +1343,8 @@ fn a_chunk_size_past_sixty_four_bits_or_the_limit_is_refused() {
     kept(&chunked(&filling), &["POST /", "GET /next"]);
 }
 
+/// Verifies: REQ-HTTP-8, REQ-HTTP-14. Technique: partition, boundary. Oracle: specification.
+///
 /// The HTTP Garden (arXiv 2405.17737, 2024): a negative `Content-Length`.
 /// Class: a length that is no number of digits alone -- negative, signed,
 /// a list, past sixty-four bits -- read as some number by one party
@@ -1352,6 +1397,8 @@ fn a_length_that_is_no_number_of_digits_alone_is_refused() {
     }
 }
 
+/// Verifies: REQ-HTTP-2. Technique: boundary. Oracle: specification.
+///
 /// ureq-proto 0.6.4 (fixed upstream in 0.7.0 by
 /// ureq-proto pull request 44, no advisory): its reader of a response's head expected a field
 /// name to fit in the reader's own table and aborted the reading process
@@ -1392,4 +1439,30 @@ fn a_field_past_the_reader_s_limits_is_refused_by_name_never_aborts() {
     let (response, _) = final_after_interim(asked(), full.as_bytes())
         .unwrap_or_else(|failed| panic!("{}", said(&failed)));
     assert_eq!(response.status(), 200);
+}
+
+// Ports ureq-proto 0.7.3: chunk.rs test_dechunk_size_hidden_request
+/// Verifies: REQ-HTTP-11. Technique: partition. Oracle: specification (RFC
+/// 9112 sections 2.2 and 7.1).
+///
+/// ureq-proto issue 72 (fixed in 0.7.3, commit 074f1a9): a chunk's line
+/// ended by a line feed alone, `2;` and its line feed, makes a reader that
+/// ends the line there and one that waits for the carriage return frame
+/// different chunks: the first's chunk of `0x24` bytes holds a request the
+/// second reads as the next one. atomos: a line feed alone ends no line
+/// of the framing (`Malformed::BareLineFeed`, `400`), and nothing after it
+/// is read as a request. The breaker: the same chunks with their lines
+/// whole are content, and the request after them the next.
+#[test]
+fn a_chunk_s_line_ended_by_a_line_feed_alone_hides_no_request() {
+    refused(
+        &chunked(b"2;\nxx\r\n24\r\n0\r\n\r\nGET /b HTTP/1.1\r\nhost: evil\r\n\r\n\r\n0\r\n\r\n"),
+        server::Refused::Content(Malformed::BareLineFeed),
+        400,
+        &["POST /"],
+    );
+    kept(
+        &chunked(&[&b"2;a\r\nxx\r\n0\r\n\r\n"[..], NEXT].concat()),
+        &["POST /", "GET /next"],
+    );
 }

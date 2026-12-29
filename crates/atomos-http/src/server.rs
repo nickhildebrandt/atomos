@@ -35,11 +35,66 @@
 //! `417`, `431` or `505`, each with `Connection: close` -- and the
 //! connection closes, since what followed the refused bytes cannot be told
 //! apart from a smuggled request (API-1116).
+//!
+//! One exchange, as a driver goes through it -- a request whose chunked
+//! content waits for `100 Continue`, read in what pieces come, and an
+//! answer in chunks -- after ureq-proto 0.7.2's example of its server:
+//!
+//! ```
+//! use atomos_http::server::{After, Heard, Next, Receiving, Responded};
+//! use atomos_http::{Fields, Framing, Limits, MessageLimits, Response, Scheme, StatusLine};
+//!
+//! # fn main() -> Result<(), Box<dyn std::error::Error>> {
+//! let limits = MessageLimits {
+//!     head: Limits::STANDARD,
+//!     length: 1 << 20,
+//!     extension: 256,
+//!     trailers: 4 << 10,
+//!     interim: 4,
+//! };
+//! let input = b"POST /my-path HTTP/1.1\r\nHost: example.test\r\n\
+//!     Transfer-Encoding: chunked\r\nExpect: 100-continue\r\n\r\n";
+//! let Heard::Arrived(arrival) = Receiving::new(limits, Scheme::Https).read(input)? else {
+//!     return Err("the head is whole".into());
+//! };
+//! assert_eq!(arrival.taken, input.len());
+//! assert_eq!(arrival.request.head().target(), "/my-path");
+//! let Next::Expecting(expecting) = arrival.next else {
+//!     return Err("the request expects 100-continue".into());
+//! };
+//! let mut out = Vec::new();
+//! let mut content = expecting.go_on(&mut out);
+//! assert_eq!(out, b"HTTP/1.1 100 Continue\r\n\r\n");
+//!
+//! // The content, read as far as it has come, again and again.
+//! let mut held = b"5\r\nhello\r\n0\r\n\r\n".to_vec();
+//! let mut body = Vec::new();
+//! while !content.ended() {
+//!     let piece = content.read(&held)?;
+//!     body.extend_from_slice(&held[piece.content]);
+//!     held.drain(..piece.taken);
+//! }
+//! assert_eq!(body, b"hello");
+//!
+//! let answer = Response::new(StatusLine::new(200)?).with("Content-Type", "text/plain")?;
+//! out.clear();
+//! let responded = content.answer().respond(&answer, Framing::Chunked, &mut out)?;
+//! let Responded::Sending(mut sending) = responded else {
+//!     return Err("a chunked answer has content to send".into());
+//! };
+//! sending.write(b"hello world", &mut out)?;
+//! let done = sending.finish(&Fields::default(), &mut out)?;
+//! assert!(out.ends_with(b"\r\n\r\nb\r\nhello world\r\n0\r\n\r\n"));
+//! // The exchange ended whole: the connection carries the next request.
+//! assert!(matches!(done.next(), After::Next(_)));
+//! # Ok(())
+//! # }
+//! ```
 
 use crate::authority::{Authority, Hostless, Scheme, Target};
 use crate::content::{Decoder, Encoder, Malformed, Piece, Unwritten};
 use crate::framing::{self, Delimitation, Framing, Method, Unframed};
-use crate::grammar::Unended;
+use crate::grammar::{self, Unended};
 use crate::response::phrase;
 use crate::{Error, Fields, Head, Invalid, MessageLimits, Request, Response};
 
@@ -154,7 +209,8 @@ pub struct Inbound {
     target: Target,
     framing: Framing,
     expects: bool,
-    upgrade: bool,
+    /// The protocols it offers to switch to, as one list.
+    offer: Option<String>,
 }
 
 impl Inbound {
@@ -189,12 +245,47 @@ impl Inbound {
         self.expects
     }
 
-    /// Whether it offers to switch protocols: `Upgrade`, named in
-    /// `Connection` (RFC 9110 section 7.8).
+    /// Whether it offers to switch protocols: `Upgrade` listing protocols,
+    /// named in `Connection` (RFC 9110 section 7.8).
     #[must_use]
     pub fn upgrade(&self) -> bool {
-        self.upgrade
+        self.offer.is_some()
     }
+
+    /// The protocols it offers to switch to, every `Upgrade`'s elements
+    /// written as one list, where it offers any.
+    pub(crate) fn offer(&self) -> Option<&str> {
+        self.offer.as_deref()
+    }
+}
+
+/// The protocols `fields` offer to switch to (RFC 9110 section 7.8,
+/// `Upgrade = #protocol`): the elements of every `Upgrade` as one list,
+/// where `Connection` names `upgrade` and they are one protocol or more,
+/// each a name and perhaps a version, tokens both. None otherwise: an
+/// empty list offers nothing, and an element that is no protocol makes
+/// the offer one the server passes over, as section 7.8 lets it pass over
+/// any.
+fn offered(fields: &Fields) -> Option<String> {
+    if !fields.lists("Connection", "upgrade") {
+        return None;
+    }
+    let mut offer = String::new();
+    for element in fields.elements("Upgrade") {
+        let (name, version) = match element.iter().position(|&byte| byte == b'/') {
+            Some(slash) => (&element[..slash], Some(&element[slash + 1..])),
+            None => (element, None),
+        };
+        if !grammar::token(name) || !version.is_none_or(grammar::token) {
+            return None;
+        }
+        if !offer.is_empty() {
+            offer.push_str(", ");
+        }
+        // Tokens are ASCII, a byte a character.
+        offer.extend(element.iter().map(|&byte| char::from(byte)));
+    }
+    (!offer.is_empty()).then_some(offer)
 }
 
 /// Waiting for a request's head.
@@ -314,8 +405,8 @@ impl Receiving {
         if fields.lists("Connection", "close") {
             exchange.closing(Close::Client);
         }
-        let upgrade = fields.get("Upgrade").is_some() && fields.lists("Connection", "upgrade");
-        exchange.upgrade = upgrade;
+        let offer = offered(fields);
+        exchange.upgrade = offer.is_some();
         let next = if framing.is_empty() {
             Next::Answer(Answer {
                 exchange,
@@ -336,7 +427,7 @@ impl Receiving {
                 target,
                 framing,
                 expects: expects && !framing.is_empty(),
-                upgrade,
+                offer,
             },
             taken: whole.length,
             next,

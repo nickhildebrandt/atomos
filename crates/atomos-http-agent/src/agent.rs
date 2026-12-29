@@ -19,7 +19,7 @@
 //! Redirects are followed as the policy says, every hop held to the hosts
 //! the client reaches before its name is looked up: `301`, `302` and `303`
 //! ask the new address with `GET` -- `HEAD` stays `HEAD` -- and without the
-//! body; `307` and `308` ask it with the same method, where its body can be
+//! body or any field that describes it ([`CONTENT`]); `307` and `308` ask it with the same method, where its body can be
 //! sent again and the method is not `DELETE`, and are the answer otherwise:
 //! a deletion is carried to no address its caller did not name, the
 //! redirect handed to the caller to follow or not. A redirect's
@@ -28,7 +28,8 @@
 //! reference resolved against the address it answers, as RFC 3986 section
 //! 5.2 resolves one (decision 0405 point 7): absolute, a network path, an
 //! absolute or a relative path, a query alone; one that resolves to no
-//! HTTP address is a redirect not followed ([`Failure::Redirected`]).
+//! HTTP address is a redirect not followed ([`Failure::Redirected`]), and
+//! an empty one is none: its answer is the answer.
 
 use std::io::{Read, Write as _};
 use std::sync::{Arc, Mutex, PoisonError};
@@ -94,6 +95,47 @@ const KEPT_FOR: Duration = Duration::from_secs(15);
 /// where its policy keeps any and nothing else says.
 const KEPT_PER_HOST: usize = 3;
 const KEPT_IN_ALL: usize = 10;
+
+/// The fields of a request's credentials, which no redirect takes along.
+const CREDENTIALS: [&str; 2] = ["Authorization", "Cookie"];
+
+/// The fields that name or reach the host asked, which a redirect to
+/// another host does not take along.
+const ROUTING: [&str; 2] = ["Host", "Proxy-Authorization"];
+
+/// The fields that describe a request's content, which a redirect that
+/// makes the request a `GET` does not take along, since the `GET` has no
+/// content they could describe -- a closed list (decision 0405 point 7, as
+/// amended 2026-12-29), each for its reason:
+/// - `Content-Encoding`, `Content-Language`, `Content-Type`: the
+///   representation's codings, language and media type (RFC 9110 sections
+///   8.4, 8.5 and 8.3);
+/// - `Content-Length`: its length (section 8.6);
+/// - `Content-Location`: the address of the representation sent (section
+///   8.7);
+/// - `Last-Modified`: when the representation sent last changed (section
+///   8.8.2) -- these seven RFC 9110 section 15.4 item 5 names;
+/// - `Content-Range`: the part of a representation the content is
+///   (section 14.4);
+/// - `Content-Digest`, `Repr-Digest`, `Digest`, `Content-MD5`: digests of
+///   the content or the representation (RFC 9530; RFC 3230, which RFC 9530
+///   obsoletes; RFC 1864, which RFC 7231 took out);
+/// - `Content-Disposition`: how the content is presented and named (RFC
+///   6266, RFC 7578).
+const CONTENT: [&str; 12] = [
+    "Content-Encoding",
+    "Content-Language",
+    "Content-Type",
+    "Content-Length",
+    "Content-Location",
+    "Last-Modified",
+    "Content-Range",
+    "Content-Digest",
+    "Repr-Digest",
+    "Digest",
+    "Content-MD5",
+    "Content-Disposition",
+];
 
 /// When the steps of one request end: the whole of it by its deadline,
 /// and each step by its own time where its policy or the request gives one.
@@ -644,7 +686,12 @@ impl Agent {
             let (response, incoming) =
                 self.exchange(&address, method, &fields, &mut body, &times, bound)?;
             let status = response.status();
-            let location = response.fields().text("Location");
+            // An empty `Location` names no other place to ask: the answer is
+            // the answer, as one without a `Location` is.
+            let location = response
+                .fields()
+                .text("Location")
+                .filter(|location| !location.is_empty());
             let redirected = (300..400).contains(&status) && status != 304 && self.redirects > 0;
             let Some(location) = location.filter(|_| redirected) else {
                 return Ok(Answer::new(response, incoming, redirects, bound));
@@ -667,22 +714,14 @@ impl Agent {
             // body a `GET` in its place no longer sends.
             let elsewhere = next.host() != address.host();
             let bodiless = method == "GET" && !keeps;
+            let among = |names: &[&str], name: &str| {
+                names.iter().any(|named| name.eq_ignore_ascii_case(named))
+            };
             fields.retain(|(name, _)| {
-                let dropped: &[&str] = match (elsewhere, bodiless) {
-                    (true, true) => &[
-                        "Authorization",
-                        "Cookie",
-                        "Host",
-                        "Proxy-Authorization",
-                        "Content-Type",
-                    ],
-                    (true, false) => &["Authorization", "Cookie", "Host", "Proxy-Authorization"],
-                    (false, true) => &["Authorization", "Cookie", "Content-Type"],
-                    (false, false) => &["Authorization", "Cookie"],
-                };
-                !dropped
-                    .iter()
-                    .any(|dropped| name.eq_ignore_ascii_case(dropped))
+                let name = name.as_str();
+                !(among(&CREDENTIALS, name)
+                    || (elsewhere && among(&ROUTING, name))
+                    || (bodiless && among(&CONTENT, name)))
             });
             redirects.push(next.to_string());
             first.get_or_insert_with(|| address.host().to_owned());
