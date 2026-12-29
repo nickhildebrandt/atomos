@@ -30,6 +30,9 @@ harness = false
 name = "service"
 
 [dependencies]
+# An app's ID by its one type, which a caller's app is told by (decision
+# 0239).
+atomos-app-id = { workspace = true }
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }

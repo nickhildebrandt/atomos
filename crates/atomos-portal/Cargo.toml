@@ -21,6 +21,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The app a caller is, told by its ID's one type, and the name of an app's
+# own unit, which the tests place a caller in (decision 0239).
+atomos-app-id = { workspace = true }
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }

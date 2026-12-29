@@ -320,7 +320,7 @@ pub(crate) fn the_starts_measured(port: u16, (key, root): (&Path, &Path)) {
         said.push_str(&as_root(port, root, &starts("systemctl", &unit, &start)));
     }
     for app in MEASURED_APPS {
-        let unit = atomos_peer::unit::app_unit(app);
+        let unit = atomos_app_id::app_unit(app);
         let start = format!(
             "systemctl --user stop {unit} && {}",
             super::desktop_apps::activations(&[app])
