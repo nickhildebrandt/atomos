@@ -75,7 +75,9 @@
 //!   goes, which holds no GObject of the app's, strong or weak;
 //! - [`journal`]: a line for the journal, as every atomos program says one;
 //! - [`credentials`]: who sent a message on the bus, as the bus says --
-//!   the user and a pidfd of the process --, asked through GDBus.
+//!   the user and a pidfd of the process --, asked through GDBus;
+//! - [`watchdog`]: the watchdog of the app's main loop, which says what the
+//!   loop was doing where it did not answer for a quarter of a second.
 //!
 //! What they carry out is the rulebook's §23, "Interaction patterns".
 //!
@@ -84,8 +86,11 @@
 //! 0103); of this project it depends on `atomos-version`,
 //! `atomos-journal`, `atomos-error`, `atomos-gettext`, whose [`Message`]
 //! names every message of the desktop, `atomos-textdomain`, the motion's
-//! and the label colours' models, and `atomos-dbus`, whose answer of who a
-//! sender is [`credentials`] reads into the same type.
+//! and the label colours' models, `atomos-dbus`, whose answer of who a
+//! sender is [`credentials`] reads into the same type, `atomos-syscall` (the
+//! watchdog's reading of its main thread: its thread ID, and the names of
+//! the system calls it waits in) and `atomos-syscall-process` (the main
+//! thread's `Pid`, by which the watchdog reads it in `/proc`).
 //!
 //! [`Message`]: atomos_gettext::Message
 
@@ -119,6 +124,7 @@ pub mod tabs;
 pub mod toast;
 pub mod translation;
 pub mod utility_pane;
+pub mod watchdog;
 pub mod worker;
 
 mod application;

@@ -35,10 +35,12 @@
 //! not at rest (M22.426). And a file made in the person's home found by
 //! the shell's search provider (decision 0205, roadmap M22.48). In the
 //! person's session, a change of the machine's zone followed by the Clocks
-//! and their alarm service (decision 0331). And a person's earlier versions
-//! of their files, read from their home's snapshots and restored in Files
-//! (roadmap M22.23). And the desktop at rest holding no more than GNOME on
-//! the same machine (measurement 0389).
+//! and their alarm service (decision 0331); and an app that hangs, said in
+//! the journal by the compositor and by the app's own watchdog (roadmap
+//! M7.81). And a person's earlier versions of their files, read from their
+//! home's snapshots and restored in Files (roadmap M22.23). And the
+//! desktop at rest holding no more than GNOME on the same machine
+//! (measurement 0389).
 //! And the Archive Manager extracting beneath a folder of the person's
 //! under its own unit, which leaves `RestrictSUIDSGID=` out for the
 //! `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
@@ -1736,6 +1738,25 @@ fn a_vulkan_client_in_fifo_mode_waits_for_barriers_and_runs_to_its_end_covered()
         machine, port, key, ..
     } = acceptance::pacing::a_desktop_machine_with_the_cube(&at).session();
     acceptance::pacing::a_cube_in_fifo_mode_runs_to_its_end_shown_and_covered(&machine, port, &key);
+}
+
+/// Verifies: R16.4, R16.5. Technique: scenario. Oracle: observation.
+#[test]
+fn an_app_that_hangs_is_recorded() {
+    // Roadmap M7.81, the desktop's rulebook R16.4 and R16.5: an app of the
+    // kit, alone in ada's session, stopped while a key reaches it, is said
+    // by the compositor not to have answered yet at the quarter second,
+    // and, continued a second later, to have answered late, as a warning,
+    // with no title, contents or key; held to a hundredth of the processor
+    // and maximised, its own watchdog says what its main loop was doing and
+    // where its main thread waited; stopped again and killed, the
+    // compositor says it never answered.
+    let at = workspace();
+    let DesktopMachine {
+        machine, port, key, ..
+    } = a_desktop_machine(&at).session();
+    let root = at.join("keys/ssh-root");
+    acceptance::hangs::an_app_that_hangs_is_recorded(&machine, port, (&key, &root));
 }
 
 /// The most the host's processors may have been wanted, in per cent of the

@@ -74,6 +74,7 @@ pub mod place;
 mod pointer;
 mod popup;
 mod prompt;
+pub mod responsiveness;
 mod restore;
 mod sandbox;
 mod shell;
@@ -2631,7 +2632,7 @@ impl XdgShellHandler for Desktop {
             }
             self.window_gone(&gone, toplevel.parent().as_ref());
         }
-        self.forget_gone_clients();
+        self.forget_gone_clients(self.dispatched_us);
     }
 }
 
