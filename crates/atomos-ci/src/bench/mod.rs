@@ -82,6 +82,7 @@
 
 pub mod archive;
 pub mod bounds;
+pub mod command;
 pub mod host;
 pub mod instructions;
 pub mod operator;
@@ -111,6 +112,8 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
        cargo xtask bench --synthetic <scale> --into <directory>
        cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
        cargo xtask bench --count-validate <checkout> --into <directory>
+       cargo xtask bench command --into <directory> --least <percent> [--rounds <n>]
+                         [--name <name>] [--input <file>] --a <word>... --b <word>...
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
                           the programs a release ships, built as a release builds them
@@ -141,9 +144,22 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           directory, counted by Valgrind's callgrind and judged by the
                           checkout's ci/budgets.tsv, validate-instructions-reference
 
+  command                 two commands of any program compared, A the one compared with
+                          and B the one measured, their runs in turn (A B, B A, ...) after
+                          one run of each unmeasured, judged by their processor time
+  --a <word>, --b <word>  the next word of command A's, or B's, program and arguments: as
+                          many as it has, in their order, never a shell's line; a variable
+                          is set by env(1) as the program
+  --least <percent>       the least change that counts, a whole percentage fixed before
+                          measuring: 3 for a speed's, 1 for a hardening's (roadmap M24.55)
+  --rounds <n>            runs of each command, an even count from 6 to 50 (default 12)
+  --name <name>           the comparison's name in the record (default command)
+  --input <file>          the file each command reads on its standard input, else none
+
 exit: 0 none slower, 1 slower twice in the time its row judges, a candidate's run failed or
 more instructions than the row of the count allows, 2 none slower and a scenario not
-compared (left-out.tsv says why), 3 usage
+compared (left-out.tsv says why), 3 usage;
+command: 0 B not slower, 1 B slower, a run failed or none could be made, 3 usage
 ";
 
 /// The confidence of every interval.
@@ -210,6 +226,8 @@ pub enum Command {
         /// The directory it is written into.
         into: PathBuf,
     },
+    /// Two commands of any program compared ([`command`]).
+    Commands(command::Asked),
 }
 
 /// What a comparison was asked for.
@@ -272,6 +290,24 @@ pub enum Misused {
     /// A room that is no whole number of gibibytes up to a tebibyte.
     #[error("--seed-room takes a whole number of gibibytes from 0 to 1024, not {0}")]
     Room(String),
+    /// A least change that is no whole percentage from 1 to 99.
+    #[error("--least takes a whole percentage from 1 to 99, not {0}")]
+    Least(String),
+    /// A name that is no word of letters, digits, `.`, `_` and `-`.
+    #[error("--name takes a word of letters, digits, '.', '_' and '-', not {0:?}")]
+    Name(String),
+    /// A command's word holding a tab or a line's end, which the record's
+    /// tab-separated rows cannot hold.
+    #[error("{option} takes a word without a tab or a line's end, not {word:?}")]
+    Word {
+        /// `--a` or `--b`.
+        option: String,
+        /// The word.
+        word: String,
+    },
+    /// A comparison of commands without what it needs.
+    #[error("command takes --into, --least, --a and --b, each named")]
+    Commands,
 }
 
 /// The bench's command line read.
@@ -280,6 +316,12 @@ pub enum Misused {
 ///
 /// A usage error, named.
 pub fn read(arguments: &[String]) -> Result<Command, Misused> {
+    if let Some(("command", words)) = arguments
+        .split_first()
+        .map(|(first, words)| (first.as_str(), words))
+    {
+        return command::read(words).map(Command::Commands);
+    }
     let (mut before, mut candidate, mut into) = (None, None, None);
     let mut base = None;
     let (mut rounds, mut warm_rounds) = (DEFAULT_ROUNDS, DEFAULT_WARM_ROUNDS);
@@ -455,20 +497,30 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
             }
         }
         Ok(Command::Run(asked)) => {
-            // Noted, as the driver notes them, so that a run asked to end
-            // ends its runs' groups first; where the kernel would not take
-            // the handlers, a signal ends the bench as it ends any program
-            // (task.rs, `noted`).
-            let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
-            match compare(&asked, output, valgrind) {
-                Ok(code) => code,
-                Err(error) => {
-                    output.error(&atomos_error::said(&error));
-                    ExitCode::FAILURE
-                }
-            }
+            noted();
+            ended(compare(&asked, output, valgrind), output)
+        }
+        Ok(Command::Commands(asked)) => {
+            noted();
+            ended(command::compare(&asked, output), output)
         }
     }
+}
+
+/// The signals that end the bench noted, as the driver notes them, so that
+/// a run asked to end ends its runs' groups first; where the kernel would
+/// not take the handlers, a signal ends the bench as it ends any program
+/// (task.rs, `noted`).
+fn noted() {
+    let _ = atomos_syscall_process::process::note_signals(&crate::reaper::HANDED_ON);
+}
+
+/// A comparison's status, or its error said and a failure.
+fn ended(compared: Result<ExitCode, Error>, output: &Output) -> ExitCode {
+    compared.unwrap_or_else(|error| {
+        output.error(&atomos_error::said(&error));
+        ExitCode::FAILURE
+    })
 }
 
 /// The scenarios, a line each: name, project, what it starts from, what
@@ -561,6 +613,9 @@ pub enum Error {
     /// A program could not be started or waited for.
     #[error(transparent)]
     Program(#[from] process::Error),
+    /// The input named for two commands is no file.
+    #[error("{} is no file: the input is a file each command reads on its standard input", .0.display())]
+    Input(PathBuf),
     /// The directory asked for holds something already.
     #[error("{} holds something already: the bench writes into a directory of its own", .0.display())]
     Occupied(PathBuf),
@@ -592,8 +647,8 @@ pub enum Error {
     },
     /// The kernel's accounts a run's load is measured by could not be read.
     #[error(
-        "the kernel's accounts -- /proc/self/stat, /proc/stat, /proc/loadavg -- do not read as \
-         proc(5) writes them"
+        "the kernel's accounts -- a run's resource usage as wait4(2) reaps it, /proc/stat, \
+         /proc/loadavg -- do not read as wait4(2) and proc(5) say them"
     )]
     Unaccounted,
     /// The kernel's randomness, which the run's passphrase is drawn from,
@@ -797,6 +852,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
         .collect();
     let planned = planned(&chosen, asked)?;
     emptied(asked, seeds(&runnable) * arms.len())?;
+    let facts = host::facts()?;
     let store = asked.into.join("archive");
     let archive = archive::Archive::served(&store)?;
     let passphrase = drawn()?;
@@ -806,7 +862,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
     }
     output.note(&format!(
         "the machine: {}; {}",
-        host::machine()?,
+        facts.said(),
         if asked.before == asked.candidate {
             "the same version twice: the bench's own noise"
         } else {
@@ -832,6 +888,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
     };
     let mut came = Vec::new();
     let mut rows = Rows::default();
+    rows.host(&facts);
     for plan in &planned {
         let (scenario, bound) = match plan {
             Planned::Waiting(scenario, outstanding) => {
@@ -866,9 +923,19 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
          was kept"
     ));
     drop(archive);
-    // The seeds and the archive's copy, gigabytes each, are the runs'
-    // alone, and the administrators' keys the run's; the runs' logs and
-    // timelines stay.
+    cleared(&arms, store)?;
+    // The candidate's own work, which needs no version before: counted
+    // whenever every scenario is compared.
+    if asked.scenarios.is_empty() {
+        came.push(counted_candidate(asked, output, valgrind)?);
+    }
+    Ok(status(&came))
+}
+
+/// The seeds and the archive's copy at `store`, gigabytes each, are the
+/// runs' alone, and the administrators' keys the run's: removed once the
+/// bench is done. The runs' logs and timelines stay.
+fn cleared(arms: &[Arm; 2], store: PathBuf) -> Result<(), Error> {
     for place in [
         arms[0].work.join("seeds"),
         arms[1].work.join("seeds"),
@@ -880,12 +947,7 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
             std::fs::remove_dir_all(&place).map_err(file(&place, "removed"))?;
         }
     }
-    // The candidate's own work, which needs no version before: counted
-    // whenever every scenario is compared.
-    if asked.scenarios.is_empty() {
-        came.push(counted_candidate(asked, output, valgrind)?);
-    }
-    Ok(status(&came))
+    Ok(())
 }
 
 /// The instructions the candidate's `atomos validate` executes over its
@@ -1044,15 +1106,22 @@ fn room(into: &Path) -> Result<u64, Error> {
 /// The directory `asked` names made, and found empty and with room for
 /// `seeds` seeds, before anything is written into it.
 fn emptied(asked: &Asked, seeds: usize) -> Result<(), Error> {
-    std::fs::create_dir_all(&asked.into).map_err(file(&asked.into, "made"))?;
-    if std::fs::read_dir(&asked.into)
-        .map_err(file(&asked.into, "read"))?
+    vacant(&asked.into)?;
+    roomy(&asked.into, (room(&asked.into)?, asked.seed_room), seeds)
+}
+
+/// The directory `into` made, and found empty, before anything is written
+/// into it: a bench writes into a directory of its own.
+fn vacant(into: &Path) -> Result<(), Error> {
+    std::fs::create_dir_all(into).map_err(file(into, "made"))?;
+    if std::fs::read_dir(into)
+        .map_err(file(into, "read"))?
         .next()
         .is_some()
     {
-        return Err(Error::Occupied(asked.into.clone()));
+        return Err(Error::Occupied(into.to_owned()));
     }
-    roomy(&asked.into, (room(&asked.into)?, asked.seed_room), seeds)
+    Ok(())
 }
 
 /// Whether the room on the file system of `into`, `room` bytes, holds
@@ -1462,27 +1531,7 @@ fn ran(
     if lock == Lock::Taken && scenario.sizes() {
         images_cleared(&project)?;
     }
-    let before = host::now().ok_or(Error::Unaccounted)?;
-    let mut started = program.start(&log, None)?;
-    let finished = started.finished(deadline, None);
-    // To its end, however late the look that learnt it.
-    let took = started.elapsed();
-    let after = host::now().ok_or(Error::Unaccounted)?;
-    let own = started.account().and_then(host::own_of);
-    // A run past its deadline is its version's failure; anything else
-    // that kept it from running, the bench's.
-    let exit = match finished {
-        Err(error @ process::Error::Overran { .. }) => Err(atomos_error::said(&error)),
-        other => Ok(other?),
-    };
-    // Its own account, read before it was reaped: what it took of the
-    // processors, and its children; a run that overran was ended, and
-    // took what it took.
-    let cpu = if exit.is_ok() {
-        own.ok_or(Error::Unaccounted)?
-    } else {
-        own.unwrap_or_default()
-    };
+    let Took { wall, host, exit } = took(&program, &log, deadline)?;
     // None where the version knows no timeline yet: its runs are timed
     // whole.
     let text = match std::fs::read_to_string(&timings) {
@@ -1512,8 +1561,8 @@ fn ran(
     } = afterwards((scenario, lock, ended), (&consoles, &project))?;
     Ok((
         Measurement {
-            wall: took.as_secs_f64(),
-            host: host::shared(before, after, took, cpu),
+            wall,
+            host,
             phases: timeline::by_phase(&timed),
             timed,
             machine,
@@ -1521,6 +1570,49 @@ fn ran(
         },
         ended,
     ))
+}
+
+/// One run of a program, timed: its wall time, what it took of the machine
+/// and shared it with, and how it ended -- an error said where it ran past
+/// its deadline, which is its own failure.
+struct Took {
+    /// Its wall time, in seconds: to its end, however late the look that
+    /// learnt it.
+    wall: f64,
+    /// What it took of the machine, and shared it with.
+    host: host::Shared,
+    /// How it ended, or why it was ended.
+    exit: Result<process::Exit, String>,
+}
+
+/// `program` run to its end, what it says written to `log`, and ended at
+/// `deadline`: what it took. Its processor time is what the kernel hands
+/// the bench as it reaps it (`wait4(2)`): its own and that of every
+/// program it waited for, to the microsecond -- a run that overran was
+/// ended, and took what it took.
+///
+/// # Errors
+///
+/// What kept it from running -- the bench's, not the run's: it could not
+/// be started or waited for, or the kernel's accounts did not read.
+fn took(program: &Program, log: &File, deadline: Duration) -> Result<Took, Error> {
+    let before = host::now().ok_or(Error::Unaccounted)?;
+    let mut started = program.start(log, None)?;
+    let finished = started.finished(deadline, None);
+    let wall = started.elapsed();
+    let after = host::now().ok_or(Error::Unaccounted)?;
+    // A run past its deadline is its own failure; anything else that kept
+    // it from running, the bench's.
+    let exit = match finished {
+        Err(error @ process::Error::Overran { .. }) => Err(atomos_error::said(&error)),
+        other => Ok(other?),
+    };
+    let cpu = started.processor().ok_or(Error::Unaccounted)?;
+    Ok(Took {
+        wall: wall.as_secs_f64(),
+        host: host::shared(before, after, wall, cpu.as_secs_f64()),
+        exit,
+    })
 }
 
 /// What names the directory `atomos test` keeps its machines' consoles in
@@ -1741,6 +1833,9 @@ struct Rows {
     /// `outstanding.tsv`: a scenario not measured a line, with the row of
     /// the roadmap it waits for.
     outstanding: String,
+    /// `host.tsv`: a fact of the machine the runs ran on a line
+    /// ([`host::Facts`]).
+    host: String,
 }
 
 impl Rows {
@@ -1774,11 +1869,19 @@ impl Rows {
                 "scenario\tcarrier\twhy\n",
                 &self.outstanding,
             ),
+            ("host.tsv", "fact\tvalue\n", &self.host),
         ] {
             let path = into.join(name);
             std::fs::write(&path, format!("{header}{body}")).map_err(file(&path, "written"))?;
         }
         Ok(())
+    }
+
+    /// The machine the runs ran on, a fact a line.
+    fn host(&mut self, facts: &host::Facts) {
+        for (fact, value) in facts.rows() {
+            let _ = writeln!(self.host, "{fact}\t{}", tsv(&value));
+        }
     }
 
     /// A scenario not compared, and why.
@@ -1804,10 +1907,12 @@ impl Rows {
         ended: &Ended,
     ) {
         // The cache's hit rate (decision 0059's stage 3): the steps of the
-        // build's plan, and those of them whose result the cache held.
+        // build's plan, and those of them whose result the cache held. The
+        // times to the microsecond, as the kernel and the clock give them,
+        // so that the rows hold what was judged.
         let _ = writeln!(
             self.runs,
-            "{scenario}\t{arm}\t{round}\t{:.3}\t{:.2}\t{:.2}\t{:.2}\t{}\t{}\t{}",
+            "{scenario}\t{arm}\t{round}\t{:.6}\t{:.6}\t{:.2}\t{:.2}\t{}\t{}\t{}",
             run.wall,
             run.host.cpu,
             run.host.others,
@@ -1997,7 +2102,7 @@ fn measured_scenario(
         return Ok(came);
     }
     Ok(judged(
-        scenario,
+        Subject::of(scenario),
         (&runs, claimed),
         (bound, pass),
         (output, rows),
@@ -2041,6 +2146,30 @@ fn unjudged(
         at.display()
     ));
     Some(Came::LeftOut(CACHE_DIFFERED.to_owned()))
+}
+
+/// What a comparison's runs are of, as its verdicts and its summary name
+/// it: a scenario of atomos's, or two commands of any program
+/// ([`command`]).
+#[derive(Debug, Clone, Copy)]
+struct Subject<'a> {
+    /// Its name, the first column of every row it writes.
+    name: &'a str,
+    /// Whether its runs test a machine, whose start they say.
+    tests: bool,
+    /// Whether its runs write a timeline, whose phases are said.
+    timed: bool,
+}
+
+impl<'a> Subject<'a> {
+    /// A scenario's: its runs atomos's, which write a timeline.
+    fn of(scenario: &'a Scenario) -> Self {
+        Self {
+            name: scenario.name,
+            tests: scenario.tests(),
+            timed: true,
+        }
+    }
 }
 
 /// The unit a measure is said in.
@@ -2160,7 +2289,7 @@ impl Measure {
 /// processor time and clock once every claim was answered, and its units'
 /// memory; and for a cold build each image's bytes, said.
 fn measures(
-    scenario: &Scenario,
+    subject: Subject<'_>,
     (runs, claimed): (&[Vec<Measurement>; 2], bool),
     bound: &bounds::Bounded,
 ) -> Vec<Measure> {
@@ -2196,7 +2325,7 @@ fn measures(
             )
         },
     ];
-    if scenario.tests() {
+    if subject.tests {
         let said = (false, MACHINE_LEAST);
         measures.extend([
             of(
@@ -2259,19 +2388,19 @@ fn measures(
 /// others' load far beyond what a change shows), a machine's moment and
 /// memory, an image's bytes.
 fn judged(
-    scenario: &Scenario,
+    subject: Subject<'_>,
     (runs, claimed): (&[Vec<Measurement>; 2], bool),
     (bound, pass): (&bounds::Bounded, Pass),
     (output, rows): (&Output, &mut Rows),
 ) -> Came {
     let mut summary = Summary::new(match pass {
-        Pass::First => format!("Bench {}", scenario.name),
-        Pass::Again => format!("Bench {}, measured again", scenario.name),
+        Pass::First => format!("Bench {}", subject.name),
+        Pass::Again => format!("Bench {}, measured again", subject.name),
     });
     let mut came = Came::Held;
     let mut used = None;
     let mut table = summary.table(["Measure", "Before", "Candidate", "Change"]);
-    for measure in measures(scenario, (runs, claimed), bound) {
+    for measure in measures(subject, (runs, claimed), bound) {
         // Every run's value, or none: a measure some run did not say is
         // said as such, never compared on the runs that did.
         let shift = measure.shift();
@@ -2300,13 +2429,13 @@ fn judged(
             }
             (true, ..) => "held",
         };
-        said((scenario, pass), &measure, gate, (rows, &mut table));
+        said((subject, pass), &measure, gate, (rows, &mut table));
     }
     if let Some(accepted) = used.filter(|_| came == Came::Held) {
         output.note(&format!(
             "{}: slower than its own shift of {:.0} %, and held within the {:.0} % ci/budgets.tsv \
              accepts for this release by {}: {}",
-            scenario.name,
+            subject.name,
             bound.least * 100.0,
             accepted.least * 100.0,
             accepted.justified,
@@ -2327,7 +2456,9 @@ fn judged(
             median(&loads)
         ),
     ]);
-    phases_said(runs, &mut summary);
+    if subject.timed {
+        phases_said(runs, &mut summary);
+    }
     output.summary(&summary);
     came
 }
@@ -2335,7 +2466,7 @@ fn judged(
 /// One measure of a scenario's runs said: its row of `verdicts.tsv` and
 /// of the scenario's summary, its gate's word `gate`.
 fn said(
-    (scenario, pass): (&Scenario, Pass),
+    (subject, pass): (Subject<'_>, Pass),
     measure: &Measure,
     gate: &str,
     (rows, table): (&mut Rows, &mut Table<'_, 4>),
@@ -2356,7 +2487,7 @@ fn said(
     let _ = writeln!(
         rows.verdicts,
         "{}\t{}\t{}\t{}\t{}\t{}\t{interval}\t{:.2}\t{word}\t{gate}",
-        scenario.name,
+        subject.name,
         pass.word(),
         measure.name,
         measure.unit.word(),
