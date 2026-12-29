@@ -12,7 +12,7 @@ mod common;
 
 use std::collections::BTreeSet;
 
-use atomos_modules::systemd::Service;
+use atomos_modules::systemd::{Halted, Service};
 use atomos_program_manifest::{
     BASELINE, Capability, ClockAccess, Device, Directories, Exception, Failing, GroupAccess,
     Helpers, Kind, Limits, Mounting, Network, Patience, ProgramManifest, Restart, Root, Stopped,
@@ -93,7 +93,13 @@ fn a_unit_written_from_a_manifest_says_its_every_wall_in_order() {
             .into_iter()
             .filter(|line| !line.starts_with('#'))
             .collect();
-        let unit = unit_of(&Service::declared(program));
+        let mut service = Service::declared(program);
+        // A unit whose failure halts the machine says where the machine
+        // says why: on its consoles, here (decision 0269 point 3).
+        if service.program.failing == Failing::Halts {
+            service.halted = Some(Halted::OnItsConsoles);
+        }
+        let unit = unit_of(&service);
         in_order(&unit, &lines).unwrap_or_else(|why| panic!("{why}\n{unit}"));
     }
 }

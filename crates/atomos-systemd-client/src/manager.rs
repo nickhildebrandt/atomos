@@ -348,6 +348,18 @@ pub fn virtualisation() -> Result<Call<String>, Error> {
     call::get(PATH, MANAGER.word(), "Virtualization", unit::text)
 }
 
+/// The manager's `SystemState`: `initializing`, `starting`, `running`,
+/// `degraded`, `maintenance`, `stopping`, `offline` or `unknown`, as
+/// `systemctl is-system-running` says it -- `stopping` from the moment a
+/// job of `shutdown.target` is queued.
+///
+/// # Errors
+///
+/// [`Error::Message`] where the message cannot be made.
+pub fn system_state() -> Result<Call<String>, Error> {
+    call::get(PATH, MANAGER.word(), "SystemState", unit::text)
+}
+
 /// The rule of every `JobRemoved` the manager broadcasts.
 ///
 /// # Errors

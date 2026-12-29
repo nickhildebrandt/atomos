@@ -1099,8 +1099,16 @@ pub const CONSOLES_DROP_IN: &str = "20-atomos-consoles";
 /// ([`Root::Consoles`]), what it says on the console as well, and none of
 /// systemd's default dependencies -- emergency mode, which runs where the
 /// boot's own units failed, starts it all the same. What starts it is a
-/// failure: emergency and rescue mode ([`RESCUE_UNITS`]) and the session
-/// once it failed for good.
+/// failure: emergency and rescue mode ([`RESCUE_UNITS`]), the session
+/// once it failed for good, and every unit whose failure halts the machine
+/// ([`systemd::Halted`]). A shutdown waits for it rather than ends it
+/// ([`systemd::AtShutdown::Awaited`]): such a unit's halt is a shutdown,
+/// queued after the start it asks of this unit, and would cancel it. So
+/// that a shutdown begun otherwise -- a power-off, which a session that
+/// outlives its stop time fails in -- puts nothing on the screen, the
+/// program asks systemd's manager on its private socket, its one local
+/// socket, whether the machine stops for a failure, and leaves the
+/// consoles off the screen where it does not.
 #[must_use]
 pub fn consoles() -> Service {
     let mut service = Service::declared(ProgramManifest {
@@ -1114,8 +1122,10 @@ pub fn consoles() -> Service {
             "Put every console back on the screen",
         )
         .program(&atomos_programs::INIT, &[CONSOLES_WORD])
+        .reaching(Network::Unix)
     });
     service.early = true;
+    service.at_shutdown = systemd::AtShutdown::Awaited;
     service
 }
 

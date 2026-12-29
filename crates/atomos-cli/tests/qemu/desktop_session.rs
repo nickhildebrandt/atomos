@@ -125,6 +125,49 @@ fn a_desktop_machine_keeps_the_firmware_s_logo_until_its_session_fades_in_throug
 }
 
 #[test]
+fn a_desktop_machine_powered_off_puts_no_console_on_its_screen_past_a_session_s_stop_time() {
+    // Decision 0269 point 3, as amended 2026-12-28, and the coordinator's
+    // ruling on the review of roadmap M22.726: the consoles' unit, which a
+    // shutdown waits for once its start is queued, is started by no
+    // ordinary power-off -- the power button pressed with the person's
+    // session running -- and where that session is made to outlive its
+    // stop time, killed and failed, which starts the consoles' unit as it
+    // fails (`OnFailure=`), the unit asks systemd's manager and leaves the
+    // consoles off the screen: nothing is printed on the way.
+    use crate::acceptance::desktop::a_desktop_built;
+    use crate::acceptance::powered_off::a_desktop_powered_off;
+
+    let at = workspace();
+    let key = a_desktop_built(&at);
+    a_desktop_powered_off(&at, &key, false).put_no_consoles_on_the_screen();
+    a_desktop_powered_off(&at, &key, true).put_no_consoles_on_the_screen();
+}
+
+#[test]
+fn a_desktop_machine_a_failed_unit_halts_puts_the_consoles_back_before_it_stops() {
+    // Decision 0269 point 3, as amended 2026-12-28: a unit whose failure
+    // halts the machine puts the consoles back on the screen before it
+    // stops. A desktop machine on an encrypted pool, handed a passphrase
+    // that does not open its vault: the early key's unit fails at the first
+    // start and halts it (Q-399, `FailureAction=halt`), and the consoles,
+    // their text on them, take the screen from the firmware's logo before
+    // the kernel says it halted. Then the breaker: the same
+    // machine, every start of the consoles' unit skipped by a drop-in over
+    // it, halts with the logo on the screen. Which unit starts the consoles
+    // the unit builder's tests hold, and every example's units with them.
+    use crate::acceptance::halted::{
+        a_desktop_on_an_encrypted_pool, halted_by_its_early_key, without_the_consoles,
+    };
+
+    let at = workspace();
+    let configuration = a_desktop_on_an_encrypted_pool(&at);
+    halted_by_its_early_key(&at, &configuration, &[], "halted")
+        .the_consoles_shown_before_the_halt();
+    halted_by_its_early_key(&at, &configuration, &[without_the_consoles()], "logo-kept")
+        .the_logo_kept_to_the_halt();
+}
+
+#[test]
 fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // The same from power-on on a virtio GPU (`virtio-vga`), whose mode
     // set scans out the compositor's own buffer and clears nothing: not one

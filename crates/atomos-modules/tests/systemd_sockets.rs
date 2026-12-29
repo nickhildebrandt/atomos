@@ -162,15 +162,18 @@ fn a_service_started_by_its_socket_whose_errors_reach_the_console_says_so_once()
             "a word that has to leave it",
         ),
         (
-            listening_with(
-                ProgramManifest {
-                    failing: Failing::Halts,
-                    ..plain()
-                },
-                "/run/thing/socket",
-                0o666,
-                Framing::Records,
-            ),
+            Service {
+                halted: Some(atomos_modules::systemd::Halted::OnItsConsoles),
+                ..listening_with(
+                    ProgramManifest {
+                        failing: Failing::Halts,
+                        ..plain()
+                    },
+                    "/run/thing/socket",
+                    0o666,
+                    Framing::Records,
+                )
+            },
             "the reason it halts",
         ),
     ] {
