@@ -1191,6 +1191,11 @@ size and state is no setting there at all: the compositor keeps it
     catalogue with `atomos_desktop_testkit::translations::compiled` and
     binding the domain to it.
   - It binds the domain back afterwards.
+
+  | Source | Status | Quality | Level | Verified by |
+  | --- | --- | --- | --- | --- |
+  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | maintainability.testability | minor | test: scenario |
+
 - **R9.7 Pseudo-locales** *(extends §7; decision 0259, roadmap M0.141)*.
   Every app's main window is drawn in two pseudo-locales, whose catalogues
   `atomos_gettext::Pseudolocale` makes from the app's template -- the
@@ -1228,7 +1233,7 @@ size and state is no setting there at all: the compositor keeps it
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | CONTRIBUTING §7; [0104](../decisions/0104-gtk-4-and-libadwaita-through-gtk-rs.md), amended 2026-12-22 | in force | maintainability.testability | minor | test: scenario |
+  | CONTRIBUTING §7; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | in force | localisation | major | test: scenario |
 
 ## 10. Stylesheets and icons
 
