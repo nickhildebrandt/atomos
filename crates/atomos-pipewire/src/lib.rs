@@ -9,24 +9,29 @@
 //! object's properties ([`properties`]); the parameters a session policy
 //! reads and sets -- a device's profiles and routes, a node's volumes and
 //! ports, its commands ([`param`]); a client's permissions
-//! ([`permissions`]); a client's view of the registry ([`registry`]); and
-//! a synchronous client on the caller's thread ([`connection`]) that reads
-//! the registry, reads and sets a client's permissions, makes objects in
-//! the daemon through its factories and destroys them, enumerates and
-//! sets an object's parameters, sends a node its commands and sets the
-//! keys of a metadata object.
+//! ([`permissions`]); a client's view of the registry ([`registry`]); a
+//! client on the caller's thread ([`connection`]) that reads the registry,
+//! reads and sets a client's permissions, makes objects in the daemon
+//! through its factories and destroys them, enumerates and sets an
+//! object's parameters, sends a node its commands and sets the keys of a
+//! metadata object -- waiting for each answer, or posting its calls
+//! without a wait; and the person's sound as the settings daemon reads
+//! and changes it ([`sound`], decision 0241 as amended 2026-12-29; the
+//! Settings in 03-pipewirestream).
 //!
 //! ## Why it is a crate of its own
 //!
 //! Setting another client's permissions on the daemon's objects --
 //! `Client::UpdatePermissions` -- exists in PipeWire's native protocol
-//! alone: PipeWire's `PulseAudio` server, which the Settings and the
-//! shell's volume speak through `atomos-pulseaudio` (decision 0241), has
-//! no such thing. The access agent that holds a confined app's sight of
-//! the camera and the microphone to the person's grant (decision 0274) is
+//! alone: PipeWire's `PulseAudio` server has no such thing. The access
+//! agent that holds a confined app's sight of the camera and the
+//! microphone to the person's grant (decision 0274) is
 //! a client of this protocol, and so the one client of it atomos has: no
 //! binding to `libpipewire-0.3` (a C library, which comes in by the
-//! owner's decision alone), and no second client beside this one.
+//! owner's decision alone), and no second client beside this one: the
+//! settings daemon reads and sets the person's sound through it too, not
+//! through PipeWire's `PulseAudio` server, and the Settings move onto it
+//! in 03-pipewirestream (the owner, 2026-12-29: one client to PipeWire).
 //!
 //! A session policy -- which devices the daemon hosts, with which profile
 //! and route, which stream is linked to which sink, which sink is the
@@ -34,10 +39,11 @@
 //! the device plugins itself (`spa-device-factory`), so that the policy
 //! loads no plugin of PipeWire's and needs no binding to it.
 //!
-//! It depends on nothing of this project but the kernel's interface; the
+//! It depends on nothing of this project but the kernel's interface and
+//! the one JSON, which the `default` metadata's values are written in; the
 //! codec -- [`pod`], [`message`], [`protocol`], [`properties`], [`param`]
-//! -- is pure,
-//! and only [`connection`] makes a system call.
+//! -- is pure, and so is [`sound`]'s model, and only [`connection`] makes a
+//! system call.
 //!
 //! ## The standard
 //!
@@ -58,3 +64,4 @@ pub mod pod;
 pub mod properties;
 pub mod protocol;
 pub mod registry;
+pub mod sound;

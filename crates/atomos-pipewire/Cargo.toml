@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332)"
+description = "PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, a client on one thread that waits for each answer or posts its calls without a wait, and the person's sound as the settings daemon reads and changes it (decisions 0332, 0241)"
 
 [package.metadata.atomos]
 domain = "desktop/libraries"
@@ -15,6 +15,9 @@ domain = "desktop/libraries"
 kind = "own"
 
 [dependencies]
+# The `default` metadata's values, `{"name": ...}`, read and written by
+# the one JSON (decision 0007).
+atomos-json = { workspace = true }
 # The connection's socket, the descriptors that come beside its bytes
 # (SCM_RIGHTS), the waits on it and the runtime directory it is reached
 # through (decision 0125).
@@ -28,8 +31,6 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# `pw-dump`'s listing, the oracle the registry is held to.
-atomos-json = { workspace = true }
 # The timeouts a test waits by (§5d rule 35), the daemon's shallow runtime
 # directory (§5d rule 31) and the programs it runs.
 atomos-testkit = { workspace = true }
