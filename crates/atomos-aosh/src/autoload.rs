@@ -1,6 +1,23 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-//! The classes responsible for autoloading functions and completions.
+//! Autoloading: finding the file that defines a function or a completion
+//! the Shell has not seen yet, from the directories of a path variable
+//! (`$fish_function_path`, `$fish_complete_path`) and then from the
+//! Shell's data directory, where fish embedded its own files.
+//!
+//! A file of a path directory is checked again for a change after 15
+//! seconds; a file of the data directory is the image's and
+//! never changes under a running Shell, so it is found once and never
+//! checked again, as fish's embedded files were never stale.
+
+use std::collections::{HashMap, HashSet};
+use std::num::NonZeroUsize;
+use std::os::unix::ffi::OsStrExt as _;
+use std::time::{Duration, Instant};
+
+use atomos_aosh_common::{ScopeGuard, escape};
+use atomos_aosh_widestring::{L, WString, bytes2wcstring, wstr};
+use lru::LruCache;
 
 use crate::{
     env::Environment,
@@ -9,56 +26,47 @@ use crate::{
     parser::Parser,
     wutil::{FileId, file_id_for_path},
 };
-use atomos_aosh_common::{ScopeGuard, escape};
-use atomos_aosh_widestring::{L, WString, bytes2wcstring, wstr};
-use lru::LruCache;
-use std::collections::{HashMap, HashSet};
-use std::num::NonZeroUsize;
-use std::os::unix::ffi::OsStrExt as _;
-use std::time;
 
-/// autoload_t is a class that knows how to autoload .fish files from a list of directories. This
-/// is used by autoloading functions and completions. It maintains a file cache, which is
-/// responsible for potentially cached accesses of files, and then a list of files that have
-/// actually been autoloaded. A client may request a file to autoload given a command name, and may
-/// be returned a path which it is expected to source.
-/// autoload_t does not have any internal locks; it is the responsibility of the caller to lock
+/// Knows how to autoload `.fish` files from a list of directories, for
+/// functions and for completions alike.
+///
+/// It keeps a cache of the files it looked for and a record of the files
+/// it handed out to be loaded. A caller asks for a command's file and is
+/// given a path to source. It holds no lock of its own: its caller locks
 /// it.
-#[derive(Default)]
+#[derive(Debug, Default)]
 pub struct Autoload {
-    /// The environment variable whose paths we observe.
+    /// The variable whose list of directories is searched.
     env_var_name: &'static wstr,
 
-    /// A map from command to the files we have autoloaded.
-    autoloaded_files: HashMap<WString, Option<FileId>>,
+    /// The file each command was autoloaded from, by command.
+    autoloaded_files: HashMap<WString, FileId>,
 
-    /// The list of commands that we are currently autoloading.
+    /// The commands whose files are being loaded right now.
     current_autoloading: HashSet<WString>,
 
-    /// The autoload cache.
+    /// The cache of the files looked for.
     cache: AutoloadFileCache,
 }
 
+/// What [`Autoload::resolve_command`] found for a command.
 #[derive(Debug)]
 pub enum AutoloadResult {
+    /// The file to source now; the command counts as being loaded until
+    /// [`Autoload::mark_autoload_finished`] is called.
     Path(WString),
+    /// The command's file was loaded before and has not changed since.
     Loaded,
+    /// The command's file is being loaded right now, further up the stack.
     Pending,
+    /// No file defines the command.
     None,
 }
 
-#[cfg(test)]
-impl AutoloadResult {
-    fn is_none(&self) -> bool {
-        matches!(self, AutoloadResult::None)
-    }
-    fn is_some(&self) -> bool {
-        !self.is_none()
-    }
-}
-
 impl Autoload {
-    /// Construct an autoloader that loads from the paths given by `env_var_name`.
+    /// Makes an autoloader that searches the directories of the list
+    /// variable `env_var_name`.
+    #[must_use]
     pub fn new(env_var_name: &'static wstr) -> Self {
         Self {
             env_var_name,
@@ -66,22 +74,20 @@ impl Autoload {
         }
     }
 
-    /// Given a command, get a path to autoload.
-    /// For example, if the environment variable is 'fish_function_path' and the command is 'foo',
-    /// this will look for a file 'foo.fish' in one of the directories given by fish_function_path.
-    /// If there is no such file, OR if the file has been previously resolved and is now unchanged,
-    /// this will return none. But if the file is either new or changed, this will return the path.
-    /// After returning a path, the command is marked in-progress until the caller calls
-    /// mark_autoload_finished() with the same command. Note this does not actually execute any
-    /// code; it is the caller's responsibility to load the file.
+    /// Finds the file to autoload for `cmd`.
+    ///
+    /// For the variable `fish_function_path` and the command `foo` it looks
+    /// for `foo.fish` in each of the variable's directories, then in the
+    /// data directory's `functions`. Where no file exists, or the file was
+    /// loaded before and has not changed, it answers so; where a file is
+    /// new or changed, it answers its path, and the command counts as being
+    /// loaded until [`Self::mark_autoload_finished`] is called with it. It
+    /// runs no code: the caller sources the file.
     pub fn resolve_command(&mut self, cmd: &wstr, env: &dyn Environment) -> AutoloadResult {
-        let result = self.resolve_command_impl(
-            cmd,
-            env.get(self.env_var_name)
-                .as_ref()
-                .map(|var| var.as_list())
-                .unwrap_or_default(),
-        );
+        let directories = env
+            .get(self.env_var_name)
+            .map_or_else(Vec::new, |var| var.as_list().to_vec());
+        let result = self.resolve_command_impl(cmd, &directories);
         if let AutoloadResult::Path(ref path) = result {
             flogf!(
                 autoload,
@@ -94,276 +100,260 @@ impl Autoload {
         result
     }
 
-    /// Helper to actually perform an autoload.
-    /// This is a static function because it executes fish script, and so must be called without
-    /// holding any particular locks.
+    /// Sources the file at `path` in `parser`, keeping the parser's last
+    /// statuses as they were.
+    ///
+    /// It runs script code, so it is called with no lock held.
     pub fn perform_autoload(path: &wstr, parser: &mut Parser) {
-        // We do the useful part of what exec_subshell does ourselves
-        // - we source the file.
-        // We don't create a buffer or check ifs or create a read_limit
+        // Only what matters of a command substitution: the file is sourced,
+        // with no buffer, no splitting and no read limit.
         let prev_statuses = parser.last_statuses();
         let mut parser = ScopeGuard::new(parser, |parser| parser.set_last_statuses(prev_statuses));
         let script_source = L!("source ").to_owned() + &escape(path)[..];
         parser.eval(&script_source, &IoChain::new());
     }
 
-    /// Mark that a command previously returned from path_to_autoload is finished autoloading.
+    /// Marks the loading of a file [`Self::resolve_command`] handed out for
+    /// `cmd` as finished.
+    ///
+    /// # Panics
+    ///
+    /// Panics if `cmd` is not being loaded: a caller that finishes what it
+    /// never started has lost track of its loads.
     pub fn mark_autoload_finished(&mut self, cmd: &wstr) {
         let removed = self.current_autoloading.remove(cmd);
-        assert!(removed, "cmd was not being autoloaded");
+        assert!(
+            removed,
+            "a command's autoload is finished only after it was handed out"
+        );
     }
 
-    /// Return whether a command is currently being autoloaded.
+    /// Whether `cmd`'s file is being loaded right now.
+    #[must_use]
     pub fn autoload_in_progress(&self, cmd: &wstr) -> bool {
         self.current_autoloading.contains(cmd)
     }
 
-    /// Return whether a command could potentially be autoloaded.
-    /// This does not actually mark the command as being autoloaded.
+    /// Whether a file for `cmd` exists, a cached answer taken however old.
+    /// It does not count `cmd` as being loaded.
     pub fn can_autoload(&mut self, cmd: &wstr) -> bool {
-        self.cache
-            .check(self.env_var_name, cmd, true /* allow stale */)
-            .is_some()
+        self.cache.check(self.env_var_name, cmd, true).is_some()
     }
 
-    /// Return whether autoloading has been attempted for a command.
+    /// Whether a file for `cmd` was looked for, found or not.
+    #[must_use]
     pub fn has_attempted_autoload(&self, cmd: &wstr) -> bool {
         self.cache.is_cached(cmd)
     }
 
-    /// Return the names of all commands that have been autoloaded. Note this includes "in-flight"
-    /// commands.
+    /// The commands autoloaded so far, those being loaded among them,
+    /// sorted.
+    #[must_use]
     pub fn get_autoloaded_commands(&self) -> Vec<WString> {
-        let mut result = Vec::with_capacity(self.autoloaded_files.len());
-        for k in self.autoloaded_files.keys() {
-            result.push(k.to_owned());
-        }
-        // Sort the output to make it easier to test.
+        let mut result: Vec<WString> = self.autoloaded_files.keys().cloned().collect();
         result.sort();
         result
     }
 
-    /// Mark that all autoloaded files have been forgotten.
-    /// Future calls to path_to_autoload() will return previously-returned paths.
+    /// Forgets which files were autoloaded, so that each is handed out
+    /// again. The cache of the files looked for stays.
     pub fn clear(&mut self) {
-        // Note there is no reason to invalidate the cache here.
         self.autoloaded_files.clear();
     }
 
-    /// Invalidate any underlying cache.
-    #[cfg(test)]
-    fn invalidate_cache(&mut self) {
-        self.cache = AutoloadFileCache::with_dirs(self.cache.dirs().to_owned());
-    }
-
-    /// Like resolve_autoload(), but accepts the paths directly.
-    /// This is exposed for testing.
+    /// [`Self::resolve_command`] over the directories `paths`.
     fn resolve_command_impl(&mut self, cmd: &wstr, paths: &[WString]) -> AutoloadResult {
-        // Are we currently in the process of autoloading this?
         if self.current_autoloading.contains(cmd) {
             return AutoloadResult::Pending;
         }
 
-        // Check to see if our paths have changed. If so, replace our cache.
-        // Note we don't have to modify autoloadable_files_. We'll naturally detect if those have
-        // changed when we query the cache.
+        // Other directories than the cache's: a new cache. Whether a file
+        // already loaded changed shows when the cache is asked.
         if paths != self.cache.dirs() {
             self.cache = AutoloadFileCache::with_dirs(paths.to_owned());
         }
 
-        // Do we have an entry to load?
         let Some(file) = self.cache.check(self.env_var_name, cmd, false) else {
             return AutoloadResult::None;
         };
 
-        // Is this file the same as what we previously autoloaded?
-        if let Some(loaded_file) = self.autoloaded_files.get(cmd) {
-            if loaded_file.as_ref() == Some(&file.file_id) {
-                // The file has been autoloaded and is unchanged.
-                return AutoloadResult::Loaded;
-            }
+        if self.autoloaded_files.get(cmd) == Some(&file.file_id) {
+            return AutoloadResult::Loaded;
         }
 
-        // We're going to (tell our caller to) autoload this command.
         self.current_autoloading.insert(cmd.to_owned());
-        self.autoloaded_files
-            .insert(cmd.to_owned(), Some(file.file_id));
+        self.autoloaded_files.insert(cmd.to_owned(), file.file_id);
         AutoloadResult::Path(file.path)
     }
 }
 
-/// The time before we'll recheck an autoloaded file.
-const AUTOLOAD_STALENESS_INTERVALL: u64 = 15;
+/// How long a file of a path directory, or its absence, is taken as found
+/// before it is looked for again.
+const AUTOLOAD_STALENESS: Duration = Duration::from_secs(15);
 
-/// Represents a file that we might want to autoload.
-#[derive(Clone)]
+/// How many commands found nowhere are remembered.
+const MISSES_KEPT: NonZeroUsize = match NonZeroUsize::new(1024) {
+    Some(kept) => kept,
+    None => NonZeroUsize::MIN,
+};
+
+/// Where an autoloadable file was found.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// A directory of the path variable: it may change while the Shell
+    /// runs.
+    Path,
+    /// The Shell's data directory: the image's, unchanged while it runs.
+    Data,
+}
+
+/// A file that may be autoloaded.
+#[derive(Debug, Clone)]
 struct AutoloadableFileInfo {
+    /// The file's path.
     path: WString,
+    /// The file's identity when it was found.
     file_id: FileId,
+    /// Where it was found.
+    origin: Origin,
 }
 
-// A timestamp is a monotonic point in time.
-type Timestamp = time::Instant;
-type MissesLruCache = LruCache<WString, Timestamp>;
-
+/// A file found, and when it was looked for.
+#[derive(Debug)]
 struct KnownFile {
+    /// The file.
     file: AutoloadableFileInfo,
-    last_checked: Timestamp,
+    /// When it was looked for.
+    last_checked: Instant,
 }
 
-/// Class representing a cache of files that may be autoloaded.
-/// This is responsible for performing cached accesses to a set of paths.
+/// A cache of the files that may be autoloaded from a list of directories.
+#[derive(Debug)]
 struct AutoloadFileCache {
-    /// The directories from which to load.
+    /// The directories searched, in their order.
     dirs: Vec<WString>,
 
-    /// Our LRU cache of checks that were misses.
-    /// The key is the command, the  value is the time of the check.
-    misses_cache: MissesLruCache,
+    /// The commands found nowhere, by command, with when they were looked
+    /// for; the least recently asked are forgotten first.
+    misses_cache: LruCache<WString, Instant>,
 
-    /// The set of files that we have returned to the caller, along with the time of the check.
-    /// The key is the command (not the path).
+    /// The files found, by command (not by path).
     known_files: HashMap<WString, KnownFile>,
 }
 
 impl Default for AutoloadFileCache {
     fn default() -> Self {
-        Self::new()
+        Self::with_dirs(vec![])
     }
 }
 
 impl AutoloadFileCache {
-    /// Initialize with a set of directories.
+    /// A cache over the directories `dirs`.
     fn with_dirs(dirs: Vec<WString>) -> Self {
         Self {
             dirs,
-            misses_cache: MissesLruCache::new(NonZeroUsize::new(1024).unwrap()),
+            misses_cache: LruCache::new(MISSES_KEPT),
             known_files: HashMap::new(),
         }
     }
 
-    /// Initialize with empty directories.
-    fn new() -> Self {
-        Self::with_dirs(vec![])
-    }
-
-    /// Return the directories.
+    /// The directories searched.
     fn dirs(&self) -> &[WString] {
         &self.dirs
     }
 
-    /// Check if a command `cmd` can be loaded.
-    /// If `allow_stale` is true, allow stale entries; otherwise discard them.
-    /// This returns an autoloadable file, or none() if there is no such file.
+    /// The file `cmd` may be loaded from, or none; an answer cached too
+    /// long ago is looked for again unless `allow_stale`.
     fn check(
         &mut self,
         env_var_name: &wstr,
         cmd: &wstr,
         allow_stale: bool,
     ) -> Option<AutoloadableFileInfo> {
-        // Check hits.
+        self.check_at(env_var_name, cmd, allow_stale, Instant::now())
+    }
+
+    /// [`Self::check`] at the moment `now`.
+    fn check_at(
+        &mut self,
+        env_var_name: &wstr,
+        cmd: &wstr,
+        allow_stale: bool,
+        now: Instant,
+    ) -> Option<AutoloadableFileInfo> {
         if let Some(value) = self.known_files.get(cmd) {
-            if allow_stale || Self::is_fresh(value.last_checked, Self::current_timestamp()) {
-                // Re-use this cached hit.
+            if allow_stale
+                || value.file.origin == Origin::Data
+                || Self::is_fresh(value.last_checked, now)
+            {
                 return Some(value.file.clone());
             }
-            // The file is stale, remove it.
             self.known_files.remove(cmd);
         }
 
-        // Check misses.
         if let Some(miss) = self.misses_cache.get(cmd) {
-            if allow_stale || Self::is_fresh(*miss, Self::current_timestamp()) {
-                // Re-use this cached miss.
+            if allow_stale || Self::is_fresh(*miss, now) {
                 return None;
             }
-            // The miss is stale, remove it.
             self.misses_cache.pop(cmd);
         }
 
-        // We couldn't satisfy this request from the cache. Hit the disk: the
-        // path's directories first, then the language's own files.
+        // Not answered by the cache: the path's directories first, then the
+        // Shell's own files. Neither map holds `cmd` any more, so each
+        // insertion below is its first.
         let file = self
             .locate_file(cmd)
             .or_else(|| Self::locate_data(cmd, data_subdirectory(env_var_name)?));
         if let Some(file) = file.as_ref() {
-            let old_value = self.known_files.insert(
+            self.known_files.insert(
                 cmd.to_owned(),
                 KnownFile {
                     file: file.clone(),
-                    last_checked: Self::current_timestamp(),
+                    last_checked: now,
                 },
             );
-            assert!(
-                old_value.is_none(),
-                "Known files cache should not have contained this cmd"
-            );
         } else {
-            let old_value = self
-                .misses_cache
-                .put(cmd.to_owned(), Self::current_timestamp());
-            assert!(
-                old_value.is_none(),
-                "Misses cache should not have contained this cmd",
-            );
+            self.misses_cache.put(cmd.to_owned(), now);
         }
         file
     }
 
-    /// Return true if a command is cached (either as a hit or miss).
+    /// Whether `cmd` was looked for, found or not.
     fn is_cached(&self, cmd: &wstr) -> bool {
         self.known_files.contains_key(cmd) || self.misses_cache.contains(cmd)
     }
 
-    /// Return the current timestamp.
-    fn current_timestamp() -> Timestamp {
-        Timestamp::now()
+    /// Whether an answer of the moment `then` still holds at `now`.
+    fn is_fresh(then: Instant, now: Instant) -> bool {
+        now.saturating_duration_since(then) < AUTOLOAD_STALENESS
     }
 
-    /// Return whether a timestamp is fresh enough to use.
-    fn is_fresh(then: Timestamp, now: Timestamp) -> bool {
-        let seconds = now.duration_since(then).as_secs();
-        seconds < AUTOLOAD_STALENESS_INTERVALL
-    }
-
-    /// Attempt to find an autoloadable file by searching our path list for a given command.
-    /// Return the file, or none() if none.
+    /// The first `cmd.fish` of the directories, or none.
     fn locate_file(&self, cmd: &wstr) -> Option<AutoloadableFileInfo> {
-        // If the command is empty or starts with NULL (i.e. is empty as a path)
-        // we'd try to source the *directory*, which exists.
-        // So instead ignore these here.
-        if cmd.is_empty() {
+        // An empty name, or one ending at a NUL, would name the directory
+        // itself, which exists.
+        if cmd.as_char_slice().first().is_none_or(|&c| c == '\0') {
             return None;
         }
-        if cmd.as_char_slice()[0] == '\0' {
-            return None;
-        }
-        // Re-use the storage for path.
-        let mut path;
-        for dir in self.dirs() {
-            // Construct the path as dir/cmd.fish
-            path = dir.to_owned();
+        self.dirs.iter().find_map(|dir| {
+            let mut path = dir.to_owned();
             path.push('/');
             path.push_utfstr(cmd);
             path.push_str(".fish");
-
-            if let Ok(file_id) = file_id_for_path(&path) {
-                // Found it.
-                return Some(AutoloadableFileInfo { path, file_id });
-            }
-        }
-        None
+            let file_id = file_id_for_path(&path).ok()?;
+            Some(AutoloadableFileInfo {
+                path,
+                file_id,
+                origin: Origin::Path,
+            })
+        })
     }
 
-    /// The language's own file for `cmd` in `subdirectory` of its data
-    /// directory, where upstream had embedded it: a plain name only.
+    /// The Shell's own file for `cmd` in `subdirectory` of its data
+    /// directory, where fish had embedded it: for a plain name only, so
+    /// that no name reaches outside the directory.
     fn locate_data(cmd: &wstr, subdirectory: &str) -> Option<AutoloadableFileInfo> {
-        // As upstream's embedded files: none in the crate's tests, where
-        // loading them hangs for reasons of the tests'.
-        if cfg!(test) {
-            return None;
-        }
-        if cmd.is_empty() || cmd.as_char_slice().iter().any(|&c| c == '/' || c == '\0') {
+        if cmd.is_empty() || cmd.chars().any(|c| c == '/' || c == '\0') {
             return None;
         }
         let data = crate::env::config_paths::language_data()?;
@@ -374,12 +364,17 @@ impl AutoloadFileCache {
         path.push_utfstr(cmd);
         path.push_str(".fish");
         let file_id = file_id_for_path(&path).ok()?;
-        Some(AutoloadableFileInfo { path, file_id })
+        Some(AutoloadableFileInfo {
+            path,
+            file_id,
+            origin: Origin::Data,
+        })
     }
 }
 
-/// The directory of the language's data a variable's autoloads fall back
-/// to, as upstream fell back to the files it embedded.
+/// The directory of the data directory a variable's autoloads fall back
+/// to, as fish fell back to the files it embedded; none for any other
+/// variable.
 fn data_subdirectory(env_var_name: &wstr) -> Option<&'static str> {
     if env_var_name == "fish_function_path" {
         Some("functions")
@@ -392,123 +387,284 @@ fn data_subdirectory(env_var_name: &wstr) -> Option<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Autoload, AutoloadResult};
-    use crate::prelude::*;
-    use crate::tests::prelude::*;
+    use std::path::Path;
+    use std::time::{Duration, Instant};
 
+    use atomos_aosh_tempfile::TempDir;
+    use atomos_aosh_widestring::{L, WString, wstr};
+
+    use super::{AUTOLOAD_STALENESS, Autoload, AutoloadFileCache, AutoloadResult, Origin};
+    use crate::tests::prelude::{TestEnvironment, serial};
+    use crate::trace::tests::logged;
+
+    /// The sources' `share`, the data directory of a Shell run from its
+    /// build directory, as a test binary is.
+    fn sources_share(subdirectory: &str, name: &str) -> WString {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("share")
+            .join(subdirectory)
+            .join(name);
+        WString::from(path.to_str().unwrap())
+    }
+
+    /// A new directory, and its path as the Shell writes it.
+    fn directory() -> (TempDir, WString) {
+        let directory = atomos_aosh_tempfile::new_dir().unwrap();
+        let path = WString::from(directory.path().to_str().unwrap());
+        (directory, path)
+    }
+
+    /// Writes the file `name` into `directory`.
+    fn write(directory: &wstr, name: &str, contents: &str) {
+        std::fs::write(Path::new(&directory.to_string()).join(name), contents).unwrap();
+    }
+
+    /// The path `resolve_command_impl` hands out, or what it said instead.
+    fn handed_out(autoload: &mut Autoload, cmd: &wstr, paths: &[WString]) -> WString {
+        match autoload.resolve_command_impl(cmd, paths) {
+            AutoloadResult::Path(path) => path,
+            other => panic!("expected a path for {cmd}, got {other:?}"),
+        }
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
     #[test]
-    fn test_autoload() {
-        let _serial = serial();
-        test_init();
-        use crate::fds::wopen_cloexec;
-        use atomos_aosh_widestring::wcs2zstring;
-        use nix::fcntl::OFlag;
+    fn a_function_of_a_path_directory_shadows_the_data_directory_s() {
+        let (_first, first) = directory();
+        let (_second, second) = directory();
+        write(&second, "ls.fish", "function ls; end");
+        let paths = [first.clone(), second.clone()];
 
-        macro_rules! run {
-            ( $fmt:expr $(, $arg:expr )* $(,)? ) => {
-                let cmd = wcs2zstring(&sprintf!($fmt $(, $arg)*));
-                let status = unsafe { libc::system(cmd.as_ptr()) };
-                assert_eq!(status, 0);
-            };
-        }
-
-        fn touch_file(path: &wstr) {
-            use nix::sys::stat::Mode;
-            use std::io::Write as _;
-
-            let mut file = wopen_cloexec(
-                path,
-                OFlag::O_RDWR | OFlag::O_CREAT,
-                Mode::from_bits_truncate(0o666),
-            )
-            .unwrap();
-            file.write_all(b"Hello").unwrap();
-        }
-
-        let p1 = atomos_aosh_tempfile::new_dir().unwrap();
-        let p1 = WString::from(p1.path().to_str().unwrap());
-        let p2 = atomos_aosh_tempfile::new_dir().unwrap();
-        let p2 = WString::from(p2.path().to_str().unwrap());
-
-        let paths = &[p1.clone(), p2.clone()];
-        let mut autoload = Autoload::new(L!("test_var"));
-        assert!(autoload.resolve_command_impl(L!("file1"), paths).is_none());
-        assert!(
-            autoload
-                .resolve_command_impl(L!("nothing"), paths)
-                .is_none()
+        let mut autoload = Autoload::new(L!("fish_function_path"));
+        assert_eq!(
+            handed_out(&mut autoload, L!("ls"), &paths),
+            second.clone() + L!("/ls.fish")
         );
-        assert!(autoload.get_autoloaded_commands().is_empty());
 
-        run!("touch %s/file1.fish", p1);
-        run!("touch %s/file2.fish", p2);
-        autoload.invalidate_cache();
+        write(&first, "ls.fish", "function ls; end");
+        let mut autoload = Autoload::new(L!("fish_function_path"));
+        assert_eq!(
+            handed_out(&mut autoload, L!("ls"), &paths),
+            first + L!("/ls.fish")
+        );
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_data_directory_answers_where_no_path_directory_has_the_file() {
+        let (_empty, empty) = directory();
+        let mut functions = Autoload::new(L!("fish_function_path"));
+        assert_eq!(
+            handed_out(&mut functions, L!("ls"), std::slice::from_ref(&empty)),
+            sources_share("functions", "ls.fish")
+        );
+        let mut completions = Autoload::new(L!("fish_complete_path"));
+        assert_eq!(
+            handed_out(&mut completions, L!("ls"), &[]),
+            sources_share("completions", "ls.fish")
+        );
+        let mut neither = Autoload::new(L!("some_other_path"));
+        assert!(matches!(
+            neither.resolve_command_impl(L!("ls"), &[]),
+            AutoloadResult::None
+        ));
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_empty_name_or_one_with_a_nul_loads_nothing() {
+        let (_directory, directory) = directory();
+        // The files the names would reach were NUL the end of a name.
+        write(&directory, ".fish", "");
+        write(&directory, "ls.fish", "");
+        let mut autoload = Autoload::new(L!("fish_function_path"));
+        for name in [L!(""), L!("\0ls"), L!("ls\0")] {
+            assert!(
+                matches!(
+                    autoload.resolve_command_impl(name, std::slice::from_ref(&directory)),
+                    AutoloadResult::None
+                ),
+                "{name:?} loaded a file"
+            );
+        }
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_path_directory_looks_a_name_with_a_slash_up_but_the_data_directory_does_not() {
+        let (_empty, empty) = directory();
+        let (_directory, directory) = directory();
+        std::fs::create_dir(Path::new(&directory.to_string()).join("sub")).unwrap();
+        write(&directory, "sub/x.fish", "");
+        let mut autoload = Autoload::new(L!("fish_function_path"));
+        // A path directory's file is looked up as fish does, the name a
+        // fragment of the path.
+        assert_eq!(
+            handed_out(&mut autoload, L!("sub/x"), std::slice::from_ref(&directory)),
+            WString::from(format!("{directory}/sub/x.fish"))
+        );
+        // The data directory's own ls.fish, which `../functions/ls` names
+        // from its functions directory, is not handed out for that name.
+        let reached = sources_share("functions", "../functions/ls.fish");
+        assert!(Path::new(&reached.to_string()).is_file(), "{reached}");
+        assert!(matches!(
+            autoload.resolve_command_impl(L!("../functions/ls"), std::slice::from_ref(&empty)),
+            AutoloadResult::None
+        ));
+    }
+
+    /// Verifies: REQ-SHELL-56. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn a_data_directory_file_is_never_looked_for_again() {
+        let mut cache = AutoloadFileCache::default();
+        let start = Instant::now();
+        let found = cache.check_at(L!("fish_function_path"), L!("ls"), false, start);
+        assert_eq!(found.map(|file| file.origin), Some(Origin::Data));
+        // Long after any staleness, the entry is the one found first: the
+        // file is not looked for (a moment it could not be checked at,
+        // since the cache's entry would be replaced).
+        let much_later = start + AUTOLOAD_STALENESS * 1000;
+        let again = cache.check_at(L!("fish_function_path"), L!("ls"), false, much_later);
+        assert_eq!(cache.known_files[L!("ls")].last_checked, start);
+        assert_eq!(again.map(|file| file.origin), Some(Origin::Data));
+    }
+
+    /// Verifies: REQ-SHELL-56. Technique: boundary, state-transition. Oracle: specification.
+    #[test]
+    fn a_path_directory_file_is_looked_for_again_after_fifteen_seconds() {
+        let (_directory, directory) = directory();
+        write(&directory, "gone.fish", "");
+        let mut cache = AutoloadFileCache::with_dirs(vec![directory.clone()]);
+        let start = Instant::now();
+        let found = cache.check_at(L!("fish_function_path"), L!("gone"), false, start);
+        assert_eq!(found.map(|file| file.origin), Some(Origin::Path));
+        std::fs::remove_file(format!("{directory}/gone.fish")).unwrap();
+
+        let before = start + Duration::from_millis(14_999);
+        let cached = cache.check_at(L!("fish_function_path"), L!("gone"), false, before);
+        assert!(cached.is_some(), "an answer younger than 15 s is kept");
+        let stale = cache.check_at(
+            L!("fish_function_path"),
+            L!("gone"),
+            true,
+            start + Duration::from_secs(15),
+        );
+        assert!(
+            stale.is_some(),
+            "a stale answer is kept where one is allowed"
+        );
+        let at = start + Duration::from_secs(15);
+        let checked = cache.check_at(L!("fish_function_path"), L!("gone"), false, at);
+        assert!(checked.is_none(), "an answer 15 s old is looked for again");
+
+        // The miss is kept as long, then looked for again.
+        write(&directory, "gone.fish", "");
+        let missed = cache.check_at(
+            L!("fish_function_path"),
+            L!("gone"),
+            false,
+            at + Duration::from_millis(14_999),
+        );
+        assert!(missed.is_none(), "a miss younger than 15 s is kept");
+        let refound = cache.check_at(
+            L!("fish_function_path"),
+            L!("gone"),
+            false,
+            at + Duration::from_secs(15),
+        );
+        assert!(refound.is_some(), "a miss 15 s old is looked for again");
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: state-transition. Oracle: specification.
+    #[test]
+    fn an_autoload_moves_from_pending_to_loaded_and_back_on_a_change() {
+        let (_first, first) = directory();
+        let (_second, second) = directory();
+        let paths = [first.clone(), second.clone()];
+        let mut autoload = Autoload::new(L!("test_var"));
+        assert!(matches!(
+            autoload.resolve_command_impl(L!("file1"), &paths),
+            AutoloadResult::None
+        ));
+        assert!(autoload.has_attempted_autoload(L!("file1")));
+        assert!(!autoload.has_attempted_autoload(L!("file2")));
+        assert_eq!(autoload.get_autoloaded_commands(), Vec::<WString>::new());
+
+        write(&first, "file1.fish", "");
+        write(&second, "file2.fish", "");
+        // A new list of directories is a new cache: the misses are gone.
+        let paths = [second.clone(), first.clone()];
 
         assert!(!autoload.autoload_in_progress(L!("file1")));
+        handed_out(&mut autoload, L!("file1"), &paths);
         assert!(matches!(
-            autoload.resolve_command_impl(L!("file1"), paths),
-            AutoloadResult::Path(_)
-        ));
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file1"), paths),
+            autoload.resolve_command_impl(L!("file1"), &paths),
             AutoloadResult::Pending
         ));
         assert!(autoload.autoload_in_progress(L!("file1")));
         assert_eq!(autoload.get_autoloaded_commands(), vec![L!("file1")]);
         autoload.mark_autoload_finished(L!("file1"));
         assert!(!autoload.autoload_in_progress(L!("file1")));
-        assert_eq!(autoload.get_autoloaded_commands(), vec![L!("file1")]);
+        assert!(matches!(
+            autoload.resolve_command_impl(L!("file1"), &paths),
+            AutoloadResult::Loaded
+        ));
 
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file1"), paths),
-            AutoloadResult::Loaded
-        ));
-        assert!(
-            autoload
-                .resolve_command_impl(L!("nothing"), paths)
-                .is_none()
-        );
-        assert!(autoload.resolve_command_impl(L!("file2"), paths).is_some());
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file2"), paths),
-            AutoloadResult::Pending
-        ));
+        handed_out(&mut autoload, L!("file2"), &paths);
         autoload.mark_autoload_finished(L!("file2"));
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file2"), paths),
-            AutoloadResult::Loaded
-        ));
         assert_eq!(
             autoload.get_autoloaded_commands(),
             vec![L!("file1"), L!("file2")]
         );
+        assert!(autoload.can_autoload(L!("file2")));
+        assert!(!autoload.can_autoload(L!("nothing")));
 
+        // Forgotten loads are handed out again.
         autoload.clear();
-        assert!(autoload.resolve_command_impl(L!("file1"), paths).is_some());
+        handed_out(&mut autoload, L!("file1"), &paths);
         autoload.mark_autoload_finished(L!("file1"));
         assert!(matches!(
-            autoload.resolve_command_impl(L!("file1"), paths),
+            autoload.resolve_command_impl(L!("file1"), &paths),
             AutoloadResult::Loaded
         ));
-        assert!(
-            autoload
-                .resolve_command_impl(L!("nothing"), paths)
-                .is_none()
-        );
-        assert!(autoload.resolve_command_impl(L!("file2"), paths).is_some());
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file2"), paths),
-            AutoloadResult::Pending
-        ));
-        autoload.mark_autoload_finished(L!("file2"));
 
-        assert!(matches!(
-            autoload.resolve_command_impl(L!("file1"), paths),
-            AutoloadResult::Loaded
-        ));
-        touch_file(&sprintf!("%s/file1.fish", p1));
-        autoload.invalidate_cache();
-        assert!(autoload.resolve_command_impl(L!("file1"), paths).is_some());
+        // A changed file is handed out again once the cache looks anew.
+        write(&first, "file1.fish", "changed");
+        let paths = [first, second];
+        handed_out(&mut autoload, L!("file1"), &paths);
         autoload.mark_autoload_finished(L!("file1"));
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_file_handed_out_is_logged_with_its_variable_and_path() {
+        let _serial = serial();
+        let (_directory, directory) = directory();
+        write(&directory, "m5_logged.fish", "");
+        let mut vars = TestEnvironment::default();
+        vars.vars
+            .insert(L!("fish_function_path").to_owned(), directory.clone());
+        let mut autoload = Autoload::new(L!("fish_function_path"));
+        let log = logged("autoload", || {
+            assert!(matches!(
+                autoload.resolve_command(L!("m5_logged"), &vars),
+                AutoloadResult::Path(_)
+            ));
+            assert!(matches!(
+                autoload.resolve_command(L!("m5_logged"), &vars),
+                AutoloadResult::Pending
+            ));
+        });
+        let expected = format!(
+            "autoload: Loading m5_logged from var fish_function_path from path {directory}/m5_logged.fish\n"
+        );
+        assert_eq!(log.matches(&expected).count(), 1, "{log}");
+    }
+
+    /// Verifies: REQ-SHELL-55. Technique: state-transition. Oracle: specification.
+    #[test]
+    #[should_panic(expected = "only after it was handed out")]
+    fn finishing_an_autoload_never_started_is_refused() {
+        Autoload::new(L!("test_var")).mark_autoload_finished(L!("never"));
     }
 }

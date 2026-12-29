@@ -15,7 +15,8 @@ domain = "commands/shell"
 kind = "own"
 
 [dependencies]
-# The C library's calls of the line editor (the Shell's block M3).
+# The C library's calls that no safe call of std or nix makes: the line
+# editor's (the Shell's block M3) and the account database's walk (M5).
 libc = { workspace = true }
 # The terminal's settings of the line editor, through nix's `tcgetattr` and
 # `tcsetattr`, which keep the settings' fields and their structure as one.
