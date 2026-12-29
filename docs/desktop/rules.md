@@ -3182,7 +3182,20 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   daemon's authentication succeeded (SE-20 to SE-24). *Amended
   2026-12-23 (decision 0303, the owner's choice of 2026-12-22):* the
   empty clipboard is literal: the clipboard and the primary selection are
-  emptied when the lock engages, and none is set while locked.
+  emptied when the lock engages, and none is set while locked. *Amended
+  2026-12-29 (the coordinator, on block lockwiring's review; decision
+  0297 point 3):* only the login daemon's word that the person is
+  authenticated, given through the protected dialog, unlocks: the
+  compositor holds every lock as its own as well and ends that hold on
+  the word alone (`Session::person_authenticated`, whose caller the
+  dialog's block 10-loginforms brings); a lock client's unlock ends its
+  own lock alone. The lock screen of 06-lockclient1, once the daemon
+  said yes to it, unlocks its own lock (`unlock_and_destroy`) and ends,
+  and waits for nothing more: the screen unlocks once no hold is left,
+  and the lock role is granted only in the train that carries the dialog
+  too, so that no image locks without its unlock. While any hold is
+  there the session is locked to the compositor's policy and to logind:
+  `LockedHint` stays true until the last hold is gone.
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
