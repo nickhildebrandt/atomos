@@ -305,7 +305,7 @@ fn a_source_that_climbs_out_of_the_configuration_directory_is_rejected() {
         expect_invalid("files:\n  - from: ../../etc/shadow\n    to: /etc/motd.d/office\n");
     assert_eq!(invalid.field, "files.from");
     assert!(
-        invalid.remedy.contains("travel together"),
+        invalid.remedy.contains("no file from the build machine"),
         "{}",
         invalid.remedy
     );
@@ -503,38 +503,37 @@ fn an_absent_mode_stays_absent_rather_than_defaulting() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-84. Technique: partition -- a mode written,
+/// none, a tree.
 #[test]
-fn an_absolute_source_without_a_mode_is_refused() {
-    // Git's rule rests on Git holding the file, and Git holds nothing outside
-    // the project: a token kept at 0600 on the build machine would reach the
-    // image as 0644 without a word.
-    for recursive in ["", "    recursive: true\n    dot_files: false\n"] {
+fn an_absolute_source_is_refused_with_a_mode_or_without() {
+    // A configuration takes no file from the build machine
+    // (D-20261224-1424-2): a token kept at /etc/app/token on one
+    // administrator's computer would make the image differ by who built it,
+    // and would pass by the vault's rules. The refusal says both ways: the
+    // project for a file, the vault for a secret.
+    for rest in [
+        "",
+        "    mode: \"0600\"\n",
+        "    recursive: true\n    dot_files: false\n",
+    ] {
         let invalid = expect_invalid(&format!(
-            "files:\n  - to: /etc/app/token\n    from: /etc/app/token\n{recursive}"
+            "files:\n  - to: /etc/app/token\n    from: /etc/app/token\n{rest}"
         ));
-        assert_eq!(invalid.field, "files.mode");
+        assert_eq!(invalid.field, "files.from", "{rest}");
         assert_eq!(
             invalid.problem,
-            "an absolute source without a declared mode"
+            "a source on the build machine, outside the project"
         );
-        assert_eq!(
-            (invalid.location.line, invalid.location.column),
-            (3, 11),
-            "at the source, since the mode is not there to point at"
-        );
-        assert_eq!(invalid.found, "from: \"/etc/app/token\" and no `mode`");
+        assert_eq!((invalid.location.line, invalid.location.column), (3, 11));
+        assert_eq!(invalid.found, "\"/etc/app/token\"");
         assert!(
-            invalid.remedy.ends_with("Write the mode you mean"),
+            invalid.remedy.contains("put the file into the project")
+                && invalid.remedy.contains("it belongs in the vault"),
             "{}",
             invalid.remedy
         );
     }
-
-    // Written, it is the configuration's, and accepted.
-    let config =
-        alone("files:\n  - from: /etc/app/token\n    to: /etc/app/token\n    mode: \"0600\"\n")
-            .expect("a declared mode");
-    assert_eq!(config.files[0].declared_mode(), Some(0o600));
 }
 
 #[test]
@@ -635,8 +634,11 @@ fn a_copy_s_security_documents_are_sources_each_named_once() {
     );
     let empty = expect_invalid(&copy("[\"\"]"));
     assert_eq!(empty.problem, "no source path");
-    alone(&copy(
-        "[./a.cdx.json, vendor/b.openvex.json, /srv/vendor/c.cdx.json]",
-    ))
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let machine = expect_invalid(&copy("[/srv/vendor/c.cdx.json]"));
+    assert_eq!(
+        machine.problem,
+        "a source on the build machine, outside the project"
+    );
+    alone(&copy("[./a.cdx.json, vendor/b.openvex.json]"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }

@@ -554,6 +554,7 @@ mod tests {
         projects: BTreeMap<String, Vec<u8>>,
         contributions: Vec<Resource>,
         pins: BTreeMap<String, [u8; 32]>,
+        cached: BTreeMap<String, Vec<u8>>,
         source_date: u64,
     }
 
@@ -588,6 +589,10 @@ mod tests {
 
         fn pin(&mut self, download: &Name) -> Option<[u8; 32]> {
             self.pins.get(download.text()).copied()
+        }
+
+        fn download(&mut self, download: &Name) -> Option<Vec<u8>> {
+            self.cached.get(download.text()).cloned()
         }
 
         fn source_date(&mut self) -> u64 {
@@ -739,6 +744,25 @@ mod tests {
             }
         }
         resolved
+    }
+
+    /// Verifies: REQ-BUILD-727, REQ-RESOURCE-80. Technique: metamorphic --
+    /// the bytes the cache hands over for a download changed, its pin kept.
+    /// Oracle: decision 0275 point 7 and Q-307 (the cache is addressed by
+    /// content, so a download's bytes are what its pin names): a file of a
+    /// download's is keyed by the pin, and realised from bytes held to it.
+    #[test]
+    fn a_download_s_file_is_keyed_by_its_pin_never_by_the_cache_s_bytes() {
+        let resource = file(Content::Download(name("zfs")));
+        let mut cached = world();
+        cached.cached.insert("zfs".to_owned(), b"one".to_vec());
+        let before = keyed(&resource, &[7; 32], &FactsRead::new(), &mut cached).expect("keyed");
+        cached.cached.insert("zfs".to_owned(), b"another".to_vec());
+        assert_eq!(
+            keyed(&resource, &[7; 32], &FactsRead::new(), &mut cached).expect("keyed"),
+            before
+        );
+        assert_eq!(cached.download(&name("zfs")), Some(b"another".to_vec()));
     }
 
     /// Verifies: REQ-BUILD-727. Technique: combinatorial, metamorphic --

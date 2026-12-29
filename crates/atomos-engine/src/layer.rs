@@ -583,9 +583,7 @@ fn read(mut reader: Reader<impl Read>) -> Result<Said, Error> {
         if marked & BY_THE_UNIT_BUILDER != 0 {
             // What the builder places: a file or a link, in systemd's
             // directories -- asked now, so that nothing is put back first.
-            if !matches!(kind, FILE | SYMLINK)
-                || !atomos_config::schema::in_systemd_s_directories(&path)
-            {
+            if !matches!(kind, FILE | SYMLINK) || !atomos_objects::in_systemd_s_directories(&path) {
                 return Err(Error::Unusable {
                     path,
                     why: "marked as the unit builder's, and no file or link in systemd's \
