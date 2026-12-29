@@ -199,6 +199,7 @@ Every entry of the journal that matters to whoever reads it afterwards -- a pers
 | [`compositor-input-method-late`](#compositor-input-method-late) | `atomos-compositor` | The input method answered a key late, and the keys went to the field without it |
 | [`compositor-input-method-passed-over`](#compositor-input-method-passed-over) | `atomos-compositor` | The input method missed keys in a row and is passed over |
 | [`compositor-input-method-back`](#compositor-input-method-back) | `atomos-compositor` | The input method answers again and takes keys again |
+| [`compositor-keys-counted`](#compositor-keys-counted) | `atomos-compositor` | The keys read and handed on, counted for a test |
 | [`compositor-virtual-keymap-refused`](#compositor-virtual-keymap-refused) | `atomos-compositor` | A virtual keyboard's keymap was refused |
 | [`compositor-starts-unlocked`](#compositor-starts-unlocked) | `atomos-compositor` | The session starts unlocked |
 | [`compositor-starts-locked`](#compositor-starts-locked) | `atomos-compositor` | The session starts locked |
@@ -3276,6 +3277,18 @@ The input method the compositor had passed over answered again, and the keys go 
 ### What to do
 
 Nothing: the input method is back.
+
+## compositor-keys-counted
+
+**The keys read and handed on, counted for a test.** · Said by `atomos-compositor` · Kind: [operational](../README.md#four-kinds) -- recorded in the journal and shown, never acknowledged · `MESSAGE_ID=0969fe92248341428c7e16f4ffb79782`
+
+### What it says
+
+Where its command line asks for it (--count-keys), which a test image's drop-in alone gives, the compositor counts every press and release of a key it read from the seat's keyboards and every one it handed on to the client with the keyboard's focus or to the input method that holds the keyboard since it started, and says both counts as fields of their own after each turn of its loop that changed them: how far the keys a test typed came. It never says which key, and no shipped unit asks for it.
+
+### What to do
+
+Nothing: it is a test's tool, and a compositor started without the argument says no count.
 
 ## compositor-virtual-keymap-refused
 
