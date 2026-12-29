@@ -1,0 +1,1 @@
+{"tree":"0000000000000000000000000000000000000000","functions":[{"path":"crates/a/src/lib.rs","name":"first","compiled":true}],"tests":[{"identity":"atomos-a/lib/atomos_a/tests::first","seconds":0.25,"whole":true,"property":false,"ran":[0]}],"unlisted":["atomos-a/test/whole"]}
