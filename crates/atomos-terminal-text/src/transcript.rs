@@ -2,7 +2,8 @@
 
 //! A transcript as a terminal showed it to the person who ran it: the
 //! documentation's notation, read once, and its one rendering for readers
-//! (CONTRIBUTING.md §8, decision 0087 as amended 2026-12-28).
+//! (CONTRIBUTING.md §8, decision 0087 as amended 2026-12-28 and
+//! 2026-12-29).
 //!
 //! A transcript is written in trycmd's notation, which the tests hold to
 //! what each command printed (`atomos_testkit::transcript`, decision 0072):
@@ -12,7 +13,9 @@
 //! line of its own for lines left out and [`FIELD`] for one field of a line
 //! that moves with every run. The source of a page keeps that notation, so
 //! that its tests can hold it; nobody reads it there. What a reader is shown
-//! is [`rendered`]: what the terminal showed, without the notation.
+//! is [`rendered`]: what the terminal showed, without the notation -- on
+//! every page built for a person, the manual's, a finding's and the
+//! website's terminals alike.
 //!
 //! - **The command line** as it is written.
 //! - **The status line** is left out where the command's output, as the
@@ -20,16 +23,19 @@
 //!   nothing the page shows says so -- a write to a full disk that ends in
 //!   silence, or an error among lines the page leaves out -- the output
 //!   ends with `(exit status <n>)`, or `(failed)` where the page holds no
-//!   number: the reader learns that the run failed either way.
+//!   number ([`is_status_said`]): the reader learns that the run failed
+//!   either way.
 //! - **A step's time** (`[1/6] Read configuration ... 0.4 s`) is left
 //!   out, said or left open (as `[..] s`, or as the one [`FIELD`] at the
 //!   step's end that a test writes of a time, CONTRIBUTING.md §8 as
 //!   amended 2026-12-29): it is one run's on one machine, and no test
-//!   holds it; a failed step's `failed after <time>` is `failed`.
+//!   holds it; a step's `failed after <time>` is `failed`, and its
+//!   `no answer after <time>` is `no answer`.
 //! - **Any other field** is shown as an ellipsis; one with two spaces or
 //!   more after it keeps its column, so that a table or a box's side stays
 //!   where the page aligned it.
-//! - **A line of [`LINES_LEFT_OUT`]** is shown as an ellipsis; a command
+//! - **A line of [`LINES_LEFT_OUT`]** is shown as an ellipsis at the
+//!   line's indentation, where the lines it stands for stood; a command
 //!   whose whole output is left out is shown as the command alone, as the
 //!   page says nothing of what it prints.
 //!
@@ -59,6 +65,23 @@ pub const ERROR: &str = "error";
 
 /// The mark before a step that ended.
 const DONE: &str = "\u{2713}";
+
+/// What a step's line says before `after` and its time where the step
+/// did not end done (`atomos_output::StepOutcome`): it could not do its
+/// work, or it got no answer it could use.
+const ENDED_AFTER: [&str; 2] = [" failed", " no answer"];
+
+/// What the output of a command that fails ends with where nothing the
+/// page shows says so and the source holds no number.
+const FAILED: &str = "(failed)";
+
+/// What the output of a command that exits with a status ends with, before
+/// the status and [`EXIT_STATUS_END`], where nothing the page shows says
+/// it failed.
+const EXIT_STATUS: &str = "(exit status ";
+
+/// What ends the line [`EXIT_STATUS`] begins.
+const EXIT_STATUS_END: &str = ")";
 
 /// The status a transcript says a command exits with.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -160,8 +183,10 @@ impl<'a> Transcript<'a> {
             }
             match command.status {
                 Status::Succeeds | Status::Exits(0) => {}
-                Status::Fails => shown.push("(failed)".to_owned()),
-                Status::Exits(status) => shown.push(format!("(exit status {status})")),
+                Status::Fails => shown.push(FAILED.to_owned()),
+                Status::Exits(status) => {
+                    shown.push(format!("{EXIT_STATUS}{status}{EXIT_STATUS_END}"));
+                }
             }
         }
         if shown.is_empty() {
@@ -187,6 +212,21 @@ pub fn is_left_out(line: &str) -> bool {
     line.trim() == LINES_LEFT_OUT
 }
 
+/// Whether `line`, a line of a [`rendered`] transcript, is one the
+/// rendering writes at the end of a command's output to say its status,
+/// where nothing the page shows says that it failed: `(failed)`, or
+/// `(exit status <n>)` of a status other than 0. Judged by the line's text
+/// alone: a line a command printed in these words reads as one too.
+#[must_use]
+pub fn is_status_said(line: &str) -> bool {
+    line == FAILED
+        || line
+            .strip_prefix(EXIT_STATUS)
+            .and_then(|rest| rest.strip_suffix(EXIT_STATUS_END))
+            .and_then(|status| status.parse::<i32>().ok())
+            .is_some_and(|status| status != 0)
+}
+
 /// `line` with the time it ends in -- a step's `0.4 s` or `3 min 07 s`,
 /// `failed after 0.4 s` -- and the gap before it as one [`FIELD`] after one
 /// space: how a test that holds a program's output to its transcript or
@@ -204,7 +244,8 @@ pub fn time_as_field(line: &str) -> String {
 /// One line of a command's output as its reader is shown it.
 fn line_shown(line: &str) -> String {
     if is_left_out(line) {
-        return ELLIPSIS.to_owned();
+        let indentation = &line[..line.len() - line.trim_start().len()];
+        return format!("{indentation}{ELLIPSIS}");
     }
     let line = line.trim_end();
     let line = untimed(line).unwrap_or(line);
@@ -226,7 +267,8 @@ fn line_shown(line: &str) -> String {
 }
 
 /// `line` without its time where it is a step's line that ends in one:
-/// the time left out, and `failed after <time>` said as `failed`.
+/// the time left out, and `failed after <time>` and `no answer after
+/// <time>` said as `failed` and `no answer` ([`ENDED_AFTER`]).
 fn untimed(line: &str) -> Option<&str> {
     if !is_step(line) {
         return None;
@@ -235,7 +277,7 @@ fn untimed(line: &str) -> Option<&str> {
     Some(
         before
             .strip_suffix(" after")
-            .filter(|failed| failed.ends_with(" failed"))
+            .filter(|ended| ENDED_AFTER.iter().any(|ending| ended.ends_with(ending)))
             .unwrap_or(before),
     )
 }
@@ -294,7 +336,9 @@ fn is_amount(text: &str) -> bool {
 mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
-    use super::{Command, FIELD, LINES_LEFT_OUT, PROMPT, Status, Transcript, rendered};
+    use super::{
+        Command, FIELD, LINES_LEFT_OUT, PROMPT, Status, Transcript, is_status_said, rendered,
+    };
 
     /// The rules of the rendering, a row each: what it says, a source and
     /// what its reader is shown.
@@ -387,6 +431,11 @@ mod tests {
             "   [2/6] Check schema and coherence        failed\n",
         ),
         (
+            "a step that got no answer says it",
+            "   [2/2] Ask the resolver        no answer after [..] s\n",
+            "   [2/2] Ask the resolver        no answer\n",
+        ),
+        (
             "a step's words that end in `s` are no time",
             " \u{2713} [6/6] Wait  ages s\n",
             " \u{2713} [6/6] Wait  ages s\n",
@@ -422,6 +471,11 @@ mod tests {
             "a line left out is an ellipsis",
             "$ atomos validate\nValidate x\n...\nerror: refused\n",
             "$ atomos validate\nValidate x\n\u{2026}\nerror: refused\n",
+        ),
+        (
+            "a line left out keeps its indentation",
+            "Test gw.efi\n \u{2713} [1/4] Start  6.0 s\n     ...\n ...  \n",
+            "Test gw.efi\n \u{2713} [1/4] Start\n     \u{2026}\n \u{2026}\n",
         ),
         (
             "a command whose whole output is left out is the command alone",
@@ -469,6 +523,26 @@ mod tests {
             "a failed step's time left open as one field",
             "   [2/6] Check   failed after [..]",
             "   [2/6] Check   failed",
+        ),
+        (
+            "an unanswered step's time left open as one field",
+            "   [10/10] Ask   no answer after [..]",
+            "   [10/10] Ask   no answer",
+        ),
+        (
+            "a field before a step's time left open is an ellipsis",
+            " \u{2713} [ 7/10] Open build cache in [..] [..]",
+            " \u{2713} [ 7/10] Open build cache in \u{2026}",
+        ),
+        (
+            "a step's time left open after a field and a column's gap",
+            "   [ 9/10] Lay it in [..]  [..]  ",
+            "   [ 9/10] Lay it in \u{2026}",
+        ),
+        (
+            "words padded off a step's that are no time stay",
+            " \u{2713} [5/6] Took  a while",
+            " \u{2713} [5/6] Took  a while",
         ),
         (
             "words that end in `after` are no failure",
@@ -617,6 +691,39 @@ mod tests {
             ["? 2"],
             "one status line"
         );
+    }
+
+    /// Verifies: REQ-DOCS-271. Technique: partition (the status said with
+    /// a number and without; lines that differ from it in one of its
+    /// parts, and the status of success). Oracle: specification (the
+    /// module's rule of the status line): the line the rendering ends a
+    /// failed run's output with is told from the other lines it shows, so
+    /// that a page can show it as a failure.
+    #[test]
+    fn the_status_said_at_a_command_s_end_is_told_from_what_it_prints() {
+        for source in [
+            "$ atomos test x.img\n? failed\nwarning: slow\n",
+            "$ atomos installer write x.img\n? 141\n",
+        ] {
+            let shown = rendered(source);
+            let said: Vec<&str> = shown.lines().filter(|line| is_status_said(line)).collect();
+            assert_eq!(
+                said,
+                shown.lines().last().into_iter().collect::<Vec<_>>(),
+                "{shown}"
+            );
+        }
+        for line in [
+            "(exit status x)",
+            "(exit status 2",
+            "exit status 2)",
+            "(exit status 0)",
+            "(failed) ",
+            "failed",
+            "$ atomos test x.img",
+        ] {
+            assert!(!is_status_said(line), "{line}");
+        }
     }
 
     proptest! {
