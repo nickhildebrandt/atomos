@@ -254,7 +254,7 @@ cargo xtask base show  exits 0 1 3
 cargo xtask budget
 
 cargo xtask budget verify  exits 0 1 3
-    ROW (validate-instructions-reference|synthetic-processor-exponent)
+    ROW (validate-instructions-reference|synthetic-processor-exponent|engine-instructions-firewall|engine-instructions-networkmanager|engine-instructions-site-page)
     --candidate=PATH (path)
     --atomos=PROGRAM (path)
     --into=DIRECTORY (path)
@@ -702,6 +702,13 @@ cargo xtask __deadlines  hidden  exits 0 1 3
     one of --floor
     one of --unmeasured
     one of --counted
+
+cargo xtask __engine  hidden
+
+cargo xtask __engine render  exits 0 1 3
+    --template=TEMPLATE (firewall|networkmanager|site-page)
+    --times=COUNT (number)  default 1
+    one of --template
 
 cargo xtask __flakes  hidden
 

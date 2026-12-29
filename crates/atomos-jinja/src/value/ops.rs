@@ -11,7 +11,6 @@
 use crate::bounds::{MAX_ITEMS, MAX_TEXT, collect_bounded, too_long, too_many};
 use crate::error::{Error, ErrorKind};
 use crate::escaping::markup_joined;
-use crate::macros::{ok, some};
 use crate::numeric;
 use crate::value::merge_object::MergeSeq;
 use crate::value::{DynObject, ObjectRepr, Value, ValueKind, ValueRepr};
@@ -77,14 +76,14 @@ pub(crate) fn coerce<'x>(a: &'x Value, b: &'x Value) -> Option<CoerceResult<'x>>
         (ValueRepr::F64(a), ValueRepr::F64(b)) => Some(CoerceResult::F64(*a, *b)),
 
         // are floats involved?
-        (ValueRepr::F64(a), _) => Some(CoerceResult::F64(*a, some!(as_f64(b)))),
-        (_, ValueRepr::F64(b)) => Some(CoerceResult::F64(some!(as_f64(a)), *b)),
+        (ValueRepr::F64(a), _) => Some(CoerceResult::F64(*a, as_f64(b)?)),
+        (_, ValueRepr::F64(b)) => Some(CoerceResult::F64(as_f64(a)?, *b)),
 
         // everything else goes up to i128, or does not go: an integer past it
         // is not calculated with, rather than taken as the one it wraps to
         _ => Some(CoerceResult::I128(
-            some!(i128::try_from(a.clone()).ok()),
-            some!(i128::try_from(b.clone()).ok()),
+            i128::try_from(a.clone()).ok()?,
+            i128::try_from(b.clone()).ok()?,
         )),
     }
 }
@@ -152,17 +151,17 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
     let start = if start.is_none() {
         None
     } else {
-        Some(ok!(start.try_into()))
+        Some(start.try_into()?)
     };
     let end = if end.is_none() {
         None
     } else {
-        Some(ok!(i64::try_from(end)))
+        Some(i64::try_from(end)?)
     };
     let step = if step.is_none() {
         1i64
     } else {
-        ok!(i64::try_from(step))
+        i64::try_from(step)?
     };
     if step == 0 {
         return Err(Error::new(
@@ -204,7 +203,7 @@ pub(crate) fn slice(value: Value, start: Value, end: Value, step: Value) -> Resu
             // Otherwise gathered first, bounded as a list is, and sliced as
             // long as it is: backward, or forward over a sequence that does
             // not say its length -- one way for both.
-            let items = ok!(collect_bounded(iter));
+            let items = collect_bounded(iter)?;
             Ok(Value::from(match usize::try_from(step) {
                 Ok(step) => {
                     let (start, len) = forward(start, end, || items.len());
@@ -358,8 +357,8 @@ fn seq_concat_len(lhs: &Value, rhs: &Value) -> Option<usize> {
 
 fn materialise_seq_concat(lhs: &Value, rhs: &Value, len: usize) -> Result<Value, Error> {
     let mut rv = Vec::with_capacity(len);
-    rv.extend(ok!(lhs.try_iter()));
-    rv.extend(ok!(rhs.try_iter()));
+    rv.extend(lhs.try_iter()?);
+    rv.extend(rhs.try_iter()?);
     Ok(Value::from(rv))
 }
 
@@ -442,7 +441,7 @@ pub(crate) fn mul(lhs: &Value, rhs: &Value) -> Result<Value, Error> {
         .map(|s| (lhs, s, rhs))
         .or_else(|| rhs.as_str().map(|s| (rhs, s, lhs)))
     {
-        let n = ok!(repeat_count(n, "strings"));
+        let n = repeat_count(n, "strings")?;
         if !matches!(s.len().checked_mul(n), Some(len) if len <= MAX_TEXT) {
             return Err(too_long());
         }
@@ -495,22 +494,22 @@ pub(crate) fn repeat_count(n: &Value, what: &str) -> Result<usize, Error> {
 /// A sequence repeated `n` times, as Python's `[1, 2] * 2`: a list,
 /// compared, ordered and printed as one, of at most [`MAX_ITEMS`].
 fn repeat_iterable(n: &Value, seq: &DynObject) -> Result<Value, Error> {
-    let n = ok!(repeat_count(n, "sequences and iterables"));
+    let n = repeat_count(n, "sequences and iterables")?;
     if seq.enumerator_len().is_none() {
         return Err(Error::new(
             ErrorKind::InvalidOperation,
             "cannot repeat unsized iterables",
         ));
     }
-    let items = ok!(collect_bounded(seq.try_iter().into_iter().flatten()));
+    let items = collect_bounded(seq.try_iter().into_iter().flatten())?;
     // Counted before a list is made: unchecked it was a panic where
     // overflow is checked and a wrong length where it is not. An empty
     // sequence repeated is empty, whatever `n`.
-    let total = ok!(items
+    let total = items
         .len()
         .checked_mul(n)
         .filter(|&total| total <= MAX_ITEMS)
-        .ok_or_else(too_many));
+        .ok_or_else(too_many)?;
     Ok(Value::from(
         items
             .iter()
@@ -630,7 +629,7 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
                 ));
             }
             ObjectRepr::Map => {
-                ok!(super::assert_hashable(value));
+                super::assert_hashable(value)?;
                 obj.get_value(value).is_some()
             }
             // Item by item until one equals, as Python looks: an undefined
@@ -638,7 +637,7 @@ pub(crate) fn contains(container: &Value, value: &Value) -> Result<Value, Error>
             ObjectRepr::Seq | ObjectRepr::Iterable => {
                 let mut found = false;
                 for item in obj.try_iter().into_iter().flatten() {
-                    if ok!(super::equal(&item, value)) {
+                    if super::equal(&item, value)? {
                         found = true;
                         break;
                     }

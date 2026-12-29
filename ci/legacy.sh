@@ -3383,7 +3383,7 @@ stage_bench() {
     # (decision 0424: a skip has its own code).
     case "$status" in
         0|4) note "bench: the candidate $candidate compared with the base $commit (status $status; $(rel "$run") holds every run)" ;;
-        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
+        *) fail "bench: the candidate $candidate is slower than the base $commit in processor time, measured twice, executes more instructions in atomos validate than ci/budgets.tsv's validate-instructions-reference allows or in its template engine than an engine-instructions-* row allows, or a run of it failed, or the bench could not run (status $status; above, and $(rel "$run") holds every run)" ;;
     esac
 }
 
