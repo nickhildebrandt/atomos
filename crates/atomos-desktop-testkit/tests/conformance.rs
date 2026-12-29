@@ -274,6 +274,7 @@ static LINE: atomos_arguments::Program = atomos_arguments::Program {
 
 /// The conforming app's program, in its command line's tree.
 static ROOT: atomos_arguments::Command = atomos_arguments::Command {
+    flags: &[&atomos_arguments::APP_SERVICE],
     exits: &[
         &atomos_arguments::SUCCESS,
         &atomos_arguments::FAILURE,
