@@ -741,14 +741,17 @@ pub(crate) fn only_the_flagship_s_attacks_not_asked(said: &str) {
 
 /// The claims the run `said` tells as not asked, in its summary's "Not
 /// asked" table, each by its id with the rest of its row after it, its
-/// wrapped lines joined: its origin, and why it was not asked.
+/// wrapped lines joined: its origin, and why it was not asked. The table's
+/// first line names its columns, and is no claim.
 pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String> {
     let mut rows = std::collections::BTreeMap::<String, String>::new();
     let mut within = false;
+    let mut header = false;
     let mut last: Option<String> = None;
     for line in said.lines() {
         if line.starts_with("\u{251c}\u{2500} Not asked ") {
             within = true;
+            header = true;
             continue;
         }
         if !within {
@@ -759,6 +762,15 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
             continue;
         };
         let text = row.trim_end_matches([' ', '\u{2502}']);
+        if std::mem::take(&mut header)
+            && text
+                .split("  ")
+                .map(str::trim)
+                .filter(|cell| !cell.is_empty())
+                .eq(["Claim", "Derived from", "Why"])
+        {
+            continue;
+        }
         // A row's later lines go on where its reason began, and begin with
         // a space.
         match text.split_once(' ') {
