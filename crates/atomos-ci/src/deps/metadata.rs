@@ -353,14 +353,7 @@ fn answer<T: serde::de::DeserializeOwned>(
 ) -> Result<T, Error> {
     let said = cargo
         .clone()
-        .args([
-            "metadata",
-            "--format-version",
-            "1",
-            asked,
-            "--locked",
-            "--offline",
-        ])
+        .args(["metadata", "--format-version", "1", asked, "--offline"])
         .args(
             platform
                 .into_iter()

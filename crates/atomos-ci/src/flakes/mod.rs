@@ -1043,7 +1043,6 @@ pub fn built(
     let workspace = workspace(root)?;
     let built = cargo
         .arg("test")
-        .arg("--locked")
         .args(selection(root, scope, &workspace))
         // The compiler's own diagnostics rendered on the errors, which a
         // failed build says; cargo's messages of what it built on the output.

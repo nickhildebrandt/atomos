@@ -741,7 +741,7 @@ const ROWS: &[Row] = &[
 /// beside their code too, where a program a module writes is run by its
 /// tests -- the settings', the acceptance tests'.
 fn sources() -> String {
-    // Each by its path, which ci/affected.py reads (M0.27).
+    // Each by its path, which the affected selection reads (M0.27).
     let here = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut found = String::new();
     for directory in [

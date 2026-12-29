@@ -13,7 +13,7 @@
 
 /// The prober's two numbers, data of its own that it compiles in, read where
 /// they are so that a change to them alone selects this test
-/// (ci/affected.py) and rebuilds it.
+/// (`atomos_ci::affected`) and rebuilds it.
 const PROBE: [(&str, &str); 2] = [
     (
         "data/ssh-per-minute",

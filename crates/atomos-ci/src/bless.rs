@@ -65,13 +65,7 @@ impl Test {
     #[must_use]
     pub fn program(&self, root: &Path, blessed: bool) -> Program {
         let mut program = Program::cargo()
-            .args([
-                "test",
-                "--locked",
-                "--package",
-                &self.package,
-                "--all-features",
-            ])
+            .args(["test", "--package", &self.package, "--all-features"])
             .current_dir(root);
         if blessed {
             program = program.env("ATOMOS_BLESS", "1");
@@ -545,7 +539,7 @@ mod tests {
         };
         assert_eq!(
             said(&oracle, false),
-            " test --locked --package atomos-places --all-features --test oracle -- --ignored \
+            " test --package atomos-places --all-features --test oracle -- --ignored \
              the_table"
         );
         let units = Test {
@@ -556,7 +550,7 @@ mod tests {
         };
         assert_eq!(
             said(&units, true),
-            " test --locked --package atomos-ci --all-features --lib"
+            " test --package atomos-ci --all-features --lib"
         );
         assert_eq!(
             read_command(&words("--verify target/bless/written.tsv")),

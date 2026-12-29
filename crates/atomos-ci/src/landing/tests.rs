@@ -323,7 +323,7 @@ fn a_tree_changed_during_a_run_is_a_red() {
 #[test]
 fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
     let ending = |outcome: &'static str| {
-        move |job: &str| (job == "affected/legacy").then(|| outcome.to_owned())
+        move |job: &str| (job == "affected/tests").then(|| outcome.to_owned())
     };
     let held = judged(
         &[ran(
@@ -338,11 +338,11 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
     assert_eq!(reds(&held), Vec::<&str>::new());
     assert_eq!(
         held.classified,
-        ["run: affected/legacy: atomos-a t: failed 2 of 5 runs"]
+        ["run: affected/tests: atomos-a t: failed 2 of 5 runs"]
     );
     assert_eq!(held.status(), CLASSIFIED);
     assert!(said(&held, &ENDS).ends_with(
-        "classified: run: affected/legacy: atomos-a t: failed 2 of 5 runs\nthe runs prove the \
+        "classified: run: affected/tests: atomos-a t: failed 2 of 5 runs\nthe runs prove the \
          tree for the feature tier, every failure classified as said above: it lands\n"
     ));
     let failed = judged(
@@ -359,7 +359,7 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
         reds(&failed),
         [
             "run: the run exited 1: it failed as a whole, as its summary says",
-            "run: affected/legacy failed: it ended with status 1"
+            "run: affected/tests failed: it ended with status 1"
         ]
     );
     assert_eq!(failed.status(), 1);
@@ -376,7 +376,7 @@ fn a_classified_failure_gives_two_and_an_unclassified_one_or_a_skip_fails() {
     assert_eq!(
         reds(&skipped),
         [
-            "run: affected/legacy skipped: no vale: a check that did not run proves nothing of the tree"
+            "run: affected/tests skipped: no vale: a check that did not run proves nothing of the tree"
         ]
     );
     assert_eq!((skipped.skips.len(), skipped.status()), (0, 1));
@@ -410,7 +410,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     );
     assert_eq!(reds(&verdict), Vec::<&str>::new());
     assert_eq!(verdict.status(), CLASSIFIED);
-    assert_eq!(verdict.classified, ["held: affected/legacy: atomos-a t"]);
+    assert_eq!(verdict.classified, ["held: affected/tests: atomos-a t"]);
     let verdict = judged(
         &[
             passed("run", &whole()),
@@ -422,8 +422,8 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
         reds(&verdict),
         [
             "red: the run exited 1: it failed as a whole, as its summary says",
-            "red: affected/legacy failed: status 1",
-            "affected/legacy: its runs disagree: passed in run, failed in red"
+            "red: affected/tests failed: status 1",
+            "affected/tests: its runs disagree: passed in run, failed in red"
         ]
     );
     let verdict = judged(
@@ -441,9 +441,9 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     assert_eq!(
         reds(&verdict),
         [
-            "short: affected/legacy skipped: no vale: a check that did not run proves nothing of \
+            "short: affected/tests skipped: no vale: a check that did not run proves nothing of \
              the tree",
-            "affected/legacy: its runs disagree: passed in run, quarantined in held, skipped in \
+            "affected/tests: its runs disagree: passed in run, quarantined in held, skipped in \
              short"
         ]
     );
@@ -461,7 +461,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
         });
     assert_eq!(
         reds(&judged(&[passed("run", &whole()), cut], TREE)),
-        ["cut: affected/legacy started and never ended: the run was cut short"]
+        ["cut: affected/tests started and never ended: the run was cut short"]
     );
     // A failure classified unnamed is no accepted end.
     let verdict = judged(
@@ -473,7 +473,7 @@ fn two_runs_of_one_job_agree_where_both_land_it_or_neither() {
     );
     assert!(
         reds(&verdict)
-            .contains(&"affected/legacy: its runs disagree: passed in run, quarantined in unnamed"),
+            .contains(&"affected/tests: its runs disagree: passed in run, quarantined in unnamed"),
         "{verdict:?}"
     );
 }
@@ -867,7 +867,7 @@ fn the_verdict_is_asked_in_the_repository_the_tree_lands_in() {
             "held",
             &on,
             &|job| {
-                (job == "affected/legacy")
+                (job == "affected/tests")
                     .then(|| r#""outcome":"quarantined","classified":["atomos-a t"]"#.to_owned())
             },
             &Closing::Tree(TREE.to_owned()),
