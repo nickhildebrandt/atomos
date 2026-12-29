@@ -40,9 +40,10 @@
 
 use std::path::Path;
 
+use atomos_app_id::AppId;
 use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::Message;
-use atomos_peer::unit::{self, AppId};
+use atomos_peer::unit;
 use atomos_peer::{PersonService, Refusal, Roots, Rule};
 
 /// Who may ask the portal, of the person it serves: any process of theirs
@@ -190,8 +191,8 @@ fn identified(
 mod tests {
     use std::path::{Path, PathBuf};
 
+    use atomos_app_id::AppId;
     use atomos_dbus::connection::Credentials;
-    use atomos_peer::unit::AppId;
 
     use super::{App, Caller, Error, Refusal, identified};
 

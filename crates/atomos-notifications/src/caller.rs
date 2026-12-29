@@ -34,10 +34,11 @@
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_app_id::AppId;
 use atomos_dbus::connection::{self, Connection, Credentials};
 use atomos_journal::Priority;
 use atomos_journal::message::notifications::NOTIFICATION_REFUSED;
-use atomos_peer::unit::{self, AppId};
+use atomos_peer::unit;
 use atomos_peer::{PersonService, Refusal, Roots, Rule};
 
 /// Who may send a notification, of the person the daemon serves: any

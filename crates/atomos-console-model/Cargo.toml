@@ -44,6 +44,9 @@ atomos-uri = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The Console's app ID read by the one grammar of an app's ID (decision
+# 0239).
+atomos-app-id = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The configuration every property test runs by, its failing cases kept
