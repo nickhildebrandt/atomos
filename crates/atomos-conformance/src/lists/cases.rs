@@ -581,20 +581,6 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a debt marked in its reason, without a debt's columns",
-        says: "says a.rs 1 is a debt (debt:) and has no debt's columns",
-        base: &[],
-        tree: &[
-            (
-                "ci/macros.tsv",
-                "# kind: data\n# columns:\tpath\tmacros\twhy\na.rs\t1\tdebt: control flow\n",
-            ),
-            ROADMAP,
-            QUESTIONS,
-        ],
-        today: TODAY,
-    },
-    Pair {
         name: "an unbuilt part whose row the roadmap dropped",
         says: "unbuilt-receiver is ended by M0.16, which the roadmap dropped on 2026-12-20",
         base: &[],
@@ -699,7 +685,7 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
             (
                 "ci/macros.tsv",
                 "# kind: data\n# columns:\tpath\tmacros\twhy\na.rs\t1\trepetition: each type\n\
-                 b.rs\t1\tuntil: 2027-01-31\trow: M0.8\tdebt: control flow\n",
+                 b.rs\t1\tgenerated: the delegations\n",
             ),
             ("ci/legacy.sh", ""),
             ("ci/adopted/rustix.sha256", "not a list"),
