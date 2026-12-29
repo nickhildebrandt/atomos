@@ -8396,7 +8396,7 @@ Nothing, at every start after the first. Where the test expected the indices def
 
 ### What it says
 
-On a test machine that takes updates, the stand-in for atomos Setup defined atomos's NV indices in the TPM through the one call Setup makes: the minimum counted to the installed version's day, and the record of the last version marked good written with it. The entry names both counts, and whether it finished a definition a restart cut off.
+On a test machine that takes updates, the stand-in for atomos Setup defined atomos's NV indices in the TPM through the one call Setup makes: the minimum counted to the installed version's day, and the record of the last version marked good written with it. The entry names both counts, and whether it finished a definition cut off before its end.
 
 ### What to do
 

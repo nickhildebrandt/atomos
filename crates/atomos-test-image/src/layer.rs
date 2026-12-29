@@ -1014,8 +1014,9 @@ fn provisioning_parts(installed: u64) -> Vec<(String, u32, Content)> {
 /// record written under the policy of this start's PCR 7, which a test
 /// machine, enrolling nothing, keeps -- where the TPM holds no index at any
 /// of atomos's handles, and lays nothing on a machine installed already,
-/// whatever a test took away since -- but finishes a lay this unit's
-/// `SIGKILL` cut off, every index there and the record never written. After every unit of
+/// whatever a test took away since -- but finishes a lay cut off before its
+/// end, by this unit's `SIGKILL` or refused, every index there and the
+/// record never written. After every unit of
 /// systemd's that measures into a PCR or makes the storage key before
 /// `sysinit.target`, as the seal's stand-in, and before it: the seal's
 /// success starts the machine again (`SuccessAction=reboot`), which would

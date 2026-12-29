@@ -95,6 +95,23 @@ pub enum Error {
         /// PCR 7 now, hexadecimal.
         now: String,
     },
+    /// PCR 7 -- the machine's measured Secure Boot state -- holds another
+    /// value than the one the record of the last version marked good was to
+    /// be written under: measured since it was read, it is never followed,
+    /// and nothing is written.
+    #[error(
+        "PCR 7 held {held} as {index} was to be written under it, and holds {now} now: the \
+         machine's measured Secure Boot state changed during the write, and nothing is written \
+         under another"
+    )]
+    SecureBootChanged {
+        /// The record.
+        index: atomos_tpm_model::NvIndex,
+        /// PCR 7 as it was read, hexadecimal.
+        held: String,
+        /// PCR 7 now, hexadecimal.
+        now: String,
+    },
     /// The policy worked out without a TPM is not the one the TPM works out
     /// for the same steps: nothing is sealed to a policy that might never
     /// open.

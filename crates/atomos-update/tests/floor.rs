@@ -238,15 +238,8 @@ fn the_minimum_and_the_record_are_read_raised_and_written_as_the_units_ask() {
     // A record of a later day: never written lower.
     {
         let (mut tpm, parent) = opened(&emulator);
-        nv::write(
-            &mut tpm,
-            &parent,
-            Record::Proven,
-            &policy,
-            &NvWriter::Policy(&nv::proven_by_the_machine()),
-            at + 3,
-        )
-        .expect("written under the record's policy");
+        nv::proven_written(&mut tpm, &parent, &pcr_7(&emulator), at + 3)
+            .expect("written under the record's policy");
     }
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert_eq!(

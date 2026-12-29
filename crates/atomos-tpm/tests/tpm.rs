@@ -693,11 +693,15 @@ fn a_session_a_measurement_broke_is_started_again_and_after_30_refused_said() {
     interposed.answering(|code| (code == TPM_CC_SIGN).then_some(TPM_RC_PCR_CHANGED));
     let refused = signed_on(&mut tpm, &machine, &blob, message);
     assert_eq!(interposed.asked(TPM_CC_SIGN), 30);
-    assert_eq!(refused, Err(Error::Tpm(tpm::Error::PcrsChanged(30))));
+    assert_eq!(
+        refused,
+        Err(Error::Tpm(tpm::Error::PcrsChanged("TPM2_Sign", 30)))
+    );
     assert_eq!(
         refused.map_err(|error| error.to_string()),
         Err(
-            "a PCR was measured during each of 30 attempts to sign; the TPM was too busy to ask"
+            "a PCR was measured during each of 30 attempts at TPM2_Sign, each in a session of its \
+             own; the TPM was too busy to ask"
                 .to_owned()
         )
     );

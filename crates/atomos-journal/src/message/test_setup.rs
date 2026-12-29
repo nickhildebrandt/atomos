@@ -126,8 +126,8 @@ messages! {
                       through the one call Setup makes: the minimum counted to \
                       the installed version's day, and the record of the last \
                       version marked good written with it. The entry names \
-                      both counts, and whether it finished a definition a \
-                      restart cut off.",
+                      both counts, and whether it finished a definition cut \
+                      off before its end.",
         remedy: "Nothing.",
         finding: None,
     };

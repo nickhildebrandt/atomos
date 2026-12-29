@@ -238,6 +238,56 @@ pub fn proven_by_the_machine() -> Vec<Step> {
     vec![Step::Pcrs(vec![7])]
 }
 
+/// `count` written into the record of the last version proven under its
+/// write policy, PCR 7 holding `pcr_7` ([`proven_policy`],
+/// [`proven_by_the_machine`]): the one write of it, which atomos Setup's
+/// act ([`provision`]), the raise's record at run time and `atomos test`'s
+/// stand-in for Setup each make. A PCR measured while its policy session
+/// is open -- the kernel measuring a module it loads beside the write --
+/// fails the session (`TPM_RC_PCR_CHANGED`), and the write is asked again
+/// in a new one, as boundedly as a signature is
+/// (`atomos_cryptography::tpm::Tpm::nv_write`). Each new session reads PCR
+/// 7 again, and the record's own policy holds it to `pcr_7`, the value it
+/// was defined with: a PCR 7 measured since is refused by the TPM, never
+/// followed -- and said as such, the Secure Boot state changed during the
+/// write, where PCR 7 now holds another value.
+///
+/// # Errors
+///
+/// [`Error::SecureBootChanged`] as above; [`Error::Missing`],
+/// [`Error::Foreign`] and [`Error::Tpm`] as [`write()`], among it
+/// [`binding::Error::PcrsChanged`] where a PCR was measured during every
+/// session asked.
+pub fn proven_written(
+    tpm: &mut Tpm,
+    parent: &StorageParent,
+    pcr_7: &[u8; 32],
+    count: u64,
+) -> Result<(), Error> {
+    let written = write(
+        tpm,
+        parent,
+        Record::Proven,
+        &proven_policy(pcr_7),
+        &NvWriter::Policy(&proven_by_the_machine()),
+        count,
+    );
+    match written {
+        Err(Error::Tpm(binding::Error::PolicyRefused(refused))) => {
+            match tpm.pcrs(&[7]).map(|now| now.first().copied()) {
+                Ok(Some(now)) if now != *pcr_7 => Err(Error::SecureBootChanged {
+                    index: NvIndex::Proven,
+                    held: hex::encode(pcr_7),
+                    now: hex::encode(now),
+                }),
+                // PCR 7 as it was, or unread: the TPM's refusal is the cause.
+                _ => Err(Error::Tpm(binding::Error::PolicyRefused(refused))),
+            }
+        }
+        written => written,
+    }
+}
+
 /// The counter `counter` counted up to `target`, as [`held`] reads it
 /// before each count -- so that a count whose answer was lost is read, not
 /// counted again, and the counter never passes `target` but where its first
@@ -290,8 +340,9 @@ pub struct Provisioned {
 /// version proven written with it under the policy of PCR 7 holding
 /// `pcr_7` ([`proven_policy`]) -- which the TPM lets it write only where
 /// PCR 7 holds that now: a start of the machine's own, as the test's
-/// stand-in for Setup is. A record that holds a later day is left as it
-/// is. The ledger
+/// stand-in for Setup is ([`proven_written`]: a session a PCR measured
+/// beside it failed asked again in a new one, boundedly). A record that
+/// holds a later day is left as it is. The ledger
 /// anchor and the record of its begin are defined and left unwritten: the
 /// velocity brake begins the anchor once its ledger asks for it (decision
 /// 0097), by its own authorization. Nothing at run time defines an index.
@@ -312,8 +363,8 @@ pub struct Provisioned {
 ///
 /// # Errors
 ///
-/// What [`define`], [`raised`] and [`write()`] refuse, a TPM busy as above
-/// among it.
+/// What [`define`], [`raised`] and [`proven_written`] refuse, a TPM busy as
+/// above among it.
 pub fn provision(
     tpm: &mut Tpm,
     parent: &StorageParent,
@@ -324,7 +375,7 @@ pub fn provision(
     let policy = proven_policy(pcr_7);
     let mut waited = None;
     loop {
-        match provisioned(tpm, parent, installed, &policy) {
+        match provisioned(tpm, parent, installed, pcr_7) {
             Err(busy @ Error::Tpm(binding::Error::Busy { .. })) => {
                 // What the act came to, and the TPM's own time before it
                 // takes another NV write (TPM 2.0 Part 2,
@@ -397,24 +448,18 @@ fn provisioned(
     tpm: &mut Tpm,
     parent: &StorageParent,
     installed: u64,
-    policy: &[u8; 32],
+    pcr_7: &[u8; 32],
 ) -> Result<Provisioned, Error> {
+    let policy = proven_policy(pcr_7);
     for index in NvIndex::ALL {
-        let policy: &[u8] = if index.policed() { policy } else { &[] };
+        let policy: &[u8] = if index.policed() { &policy } else { &[] };
         define(tpm, parent, index, policy)?;
     }
     let minimum = raised(tpm, parent, Counter::Minimum, installed)?;
-    let proven = match held(tpm, parent, NvIndex::Proven, policy)? {
+    let proven = match held(tpm, parent, NvIndex::Proven, &policy)? {
         Held::Written(count) if count >= installed => count,
         _ => {
-            write(
-                tpm,
-                parent,
-                Record::Proven,
-                policy,
-                &NvWriter::Policy(&proven_by_the_machine()),
-                installed,
-            )?;
+            proven_written(tpm, parent, pcr_7, installed)?;
             installed
         }
     };

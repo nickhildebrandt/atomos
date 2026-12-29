@@ -19,7 +19,8 @@ use atomos_cryptography::tpm::{self as binding, Device, NvWriter, Step, Tpm, Tri
 use atomos_monotonic::{Clock, Moved};
 use atomos_testkit::tpm::{
     Emulator, Interposed, TPM_CC_GET_CAPABILITY, TPM_CC_NV_INCREMENT, TPM_CC_NV_READ_PUBLIC,
-    TPM_CC_NV_WRITE, TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY, TPM_RC_TESTING,
+    TPM_CC_NV_WRITE, TPM_CC_PCR_EXTEND, TPM_RC_FAILURE, TPM_RC_NV_RATE, TPM_RC_RETRY,
+    TPM_RC_TESTING,
 };
 use atomos_tpm::Error;
 use atomos_tpm::nv::{self, Held};
@@ -412,32 +413,21 @@ fn setup_provisions_every_index_once_and_the_record_is_written_where_pcr_7_holds
     }
     // With PCR 7 atomos's, and without the owner's authorization: written.
     tpm.owner(b"").expect("forgotten");
-    nv::write(
-        &mut tpm,
-        &parent,
-        Record::Proven,
-        &policy,
-        &NvWriter::Policy(&nv::proven_by_the_machine()),
-        361,
-    )
-    .expect("the machine writes it");
+    nv::proven_written(&mut tpm, &parent, &pcr_7, 361).expect("the machine writes it");
     // Another authority in PCR 7, a boot atomos's Secure Boot did not make:
-    // the write refused by the TPM, and the index -- of atomos's
-    // shape under the policy of another PCR 7 -- read as unbound, nothing
-    // taken away, nothing undefined without the owner.
+    // the write refused by the TPM, said as PCR 7 changed, and the index
+    // -- of atomos's shape under the policy of another PCR 7 -- read as
+    // unbound, nothing taken away, nothing undefined without the owner.
     emulator.extend(7, b"another authority in db");
-    assert!(matches!(
-        nv::write(
-            &mut tpm,
-            &parent,
-            Record::Proven,
-            &policy,
-            &NvWriter::Policy(&nv::proven_by_the_machine()),
-            1,
-        ),
-        Err(Error::Tpm(binding::Error::PolicyRefused(_)))
-    ));
     let now = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    assert_eq!(
+        nv::proven_written(&mut tpm, &parent, &pcr_7, 1),
+        Err(Error::SecureBootChanged {
+            index: NvIndex::Proven,
+            held: hex::encode(pcr_7),
+            now: hex::encode(now),
+        })
+    );
     assert_eq!(
         nv::held(&mut tpm, &parent, NvIndex::Proven, &nv::proven_policy(&now)).expect("read"),
         Held::Unbound
@@ -621,17 +611,11 @@ fn a_counter_the_tpm_cannot_count_for_now_is_said_busy() {
     );
     // A write under the record's policy is busy as a counter is, not a
     // policy that does not hold.
-    let policy = pcr7_policy(&mut tpm);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    let policy = nv::proven_policy(&pcr_7);
     nv::define(&mut tpm, &parent, NvIndex::Proven, &policy).expect("defined");
     interposed.answering(|code| (code == TPM_CC_NV_WRITE).then_some(TPM_RC_NV_RATE));
-    match nv::write(
-        &mut tpm,
-        &parent,
-        Record::Proven,
-        &policy,
-        &NvWriter::Policy(&nv::proven_by_the_machine()),
-        first,
-    ) {
+    match nv::proven_written(&mut tpm, &parent, &pcr_7, first) {
         Err(Error::Tpm(binding::Error::Busy { command, .. })) => {
             assert_eq!(command, "TPM2_NV_Write");
         }
@@ -777,4 +761,166 @@ fn a_tpm_busy_whose_progress_or_time_does_not_read_is_said_busy() {
     assert!(answer.contains("TPM failure"), "{answer}");
     interposed.answering(|_| None);
     assert!(!tpm.owner_authorization_set().expect("read"));
+}
+
+/// `TPM_CC_PolicyPCR` (TPM 2.0 Part 2, §6.5.2).
+const TPM_CC_POLICY_PCR: u32 = 0x0000_017f;
+
+/// `TPM_RC_POLICY_FAIL`: a policy check failed (TPM 2.0 Part 2, §6.6.3).
+const TPM_RC_POLICY_FAIL: u32 = 0x0000_009d;
+
+/// How many PCRs the stand-in in `interposed` extended itself so far, each
+/// extension held to the TPM's answer: done (`TPM_RC_SUCCESS`).
+fn extended_beside(interposed: &Interposed) -> usize {
+    let extended = interposed.heard(TPM_CC_PCR_EXTEND);
+    for answer in &extended {
+        assert_eq!(answer.get(6..10), Some(&[0, 0, 0, 0][..]), "{answer:?}");
+    }
+    extended.len()
+}
+
+/// The record defined on a TPM of its own in `directory`, behind a
+/// stand-in, under the policy of PCR 7 as it is: the stand-in, the TPM, its
+/// parent, and PCR 7.
+fn with_the_record(directory: &Path) -> (Emulator, Interposed, Tpm, StorageParent, [u8; 32]) {
+    let emulator = machine(directory);
+    let (interposed, mut tpm, parent) = behind_a_stand_in(&emulator);
+    let pcr_7 = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    nv::define(
+        &mut tpm,
+        &parent,
+        NvIndex::Proven,
+        &nv::proven_policy(&pcr_7),
+    )
+    .expect("defined");
+    (emulator, interposed, tpm, parent, pcr_7)
+}
+
+/// Verifies: REQ-TPM-22, REQ-TPM-6. Technique: fault injection -- PCR 10
+/// extended between the policy's step and the record's write, as the
+/// kernel measures a module it loads at the first start (IMA): before the
+/// first write, then before every write. Oracle: specification (TPM 2.0
+/// Part 1, §19.7.11 and Part 3, `TPM2_PolicyPCR`: a PCR extended while a
+/// policy session holds a PCR's step fails the session's command,
+/// `TPM_RC_PCR_CHANGED`): the write is asked again in a new session, each
+/// walked through the policy anew, and written in the second; measured
+/// into at every attempt, it is refused after the 30 a signature is asked
+/// in, said with that count and the command, and nothing is written.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_record_s_write_a_pcr_measured_beside_fails_is_asked_again_in_a_new_session() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-measured").expect("a directory");
+    let (_emulator, interposed, mut tpm, parent, pcr_7) = with_the_record(directory.path());
+    let policy = nv::proven_policy(&pcr_7);
+    let pcr_10 = tpm.pcrs(&[10]).expect("PCR 10")[0];
+    let mut first = true;
+    interposed.measuring(move |code| {
+        (code == TPM_CC_NV_WRITE && std::mem::take(&mut first)).then_some(10)
+    });
+    let _forgotten = interposed.asked(TPM_CC_NV_WRITE);
+    nv::proven_written(&mut tpm, &parent, &pcr_7, 5).expect("written in the next session");
+    assert_eq!(
+        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
+        [2, 2]
+    );
+    assert_eq!(extended_beside(&interposed), 1);
+    assert_ne!(tpm.pcrs(&[10]).expect("PCR 10")[0], pcr_10, "measured");
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(5)
+    );
+    // Measured into during every session: refused after the bound.
+    interposed.measuring(|code| (code == TPM_CC_NV_WRITE).then_some(10));
+    let refused = nv::proven_written(&mut tpm, &parent, &pcr_7, 6);
+    interposed.measuring(|_| None);
+    assert_eq!(
+        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
+        [30, 30]
+    );
+    assert_eq!(extended_beside(&interposed), 31);
+    assert_eq!(
+        refused,
+        Err(Error::Tpm(binding::Error::PcrsChanged("TPM2_NV_Write", 30)))
+    );
+    assert_eq!(
+        refused.map_err(|error| error.to_string()),
+        Err(
+            "a PCR was measured during each of 30 attempts at TPM2_NV_Write, each in a session \
+             of its own; the TPM was too busy to ask"
+                .to_owned()
+        )
+    );
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(5),
+        "nothing written"
+    );
+}
+
+/// Verifies: REQ-TPM-22. Technique: fault injection -- PCR 7 extended
+/// between the policy's step and the record's write, as a Secure Boot
+/// state changed under it; and the write refused by the TPM's policy check
+/// with PCR 7 as it was. Oracle: specification (TPM 2.0 Part 3,
+/// `TPM2_PolicyPCR`, and `TPM_RC_POLICY_FAIL` where a session's digest is
+/// not the index's policy): the session started anew reads PCR 7 again,
+/// and the record's policy, PCR 7 at the value it was defined with,
+/// refuses the write -- never made under the new value, and said as PCR 7
+/// changed with both values; a refusal while PCR 7 holds as read is the
+/// TPM's, said as it is.
+#[test]
+#[ignore = "an oracle: needs swtpm and tpm2-tools, and the mechanism stage runs it"]
+fn a_pcr_7_measured_during_the_record_s_write_is_refused_and_never_followed() {
+    let directory = atomos_testkit::shallow::directory("tpm-nv-pcr-7").expect("a directory");
+    let (_emulator, interposed, mut tpm, parent, pcr_7) = with_the_record(directory.path());
+    let policy = nv::proven_policy(&pcr_7);
+    // The TPM's own refusal of the write, PCR 7 as it was read: said as
+    // the TPM's.
+    interposed.answering(|code| (code == TPM_CC_NV_WRITE).then_some(TPM_RC_POLICY_FAIL));
+    match nv::proven_written(&mut tpm, &parent, &pcr_7, 5) {
+        Err(Error::Tpm(binding::Error::PolicyRefused(said))) => {
+            assert!(said.starts_with("TPM2_NV_Write: "), "{said}");
+        }
+        other => panic!("the TPM's refusal: {other:?}"),
+    }
+    interposed.answering(|_| None);
+    let _forgotten = interposed.asked(TPM_CC_NV_WRITE);
+    let mut first = true;
+    interposed.measuring(move |code| {
+        (code == TPM_CC_NV_WRITE && std::mem::take(&mut first)).then_some(7)
+    });
+    let refused = nv::proven_written(&mut tpm, &parent, &pcr_7, 5);
+    let now = tpm.pcrs(&[7]).expect("PCR 7")[0];
+    assert_ne!(now, pcr_7, "measured");
+    assert_eq!(
+        refused,
+        Err(Error::SecureBootChanged {
+            index: NvIndex::Proven,
+            held: hex::encode(pcr_7),
+            now: hex::encode(now),
+        })
+    );
+    // Asked twice: the first session failed by the measurement, the
+    // second, which read PCR 7 anew, refused by the record's policy.
+    assert_eq!(
+        interposed.asked_each([TPM_CC_NV_WRITE, TPM_CC_POLICY_PCR]),
+        [2, 2]
+    );
+    assert_eq!(extended_beside(&interposed), 1);
+    match tpm.nv_write(
+        parent.handle(),
+        NvIndex::Proven.handle(),
+        &NvIndex::Proven.name(&policy, false),
+        &5_u64.to_be_bytes(),
+        &NvWriter::Policy(&nv::proven_by_the_machine()),
+    ) {
+        Err(binding::Error::PolicyRefused(said)) => {
+            assert!(said.starts_with("TPM2_NV_Write: "), "{said}");
+        }
+        other => panic!("the policy refused: {other:?}"),
+    }
+    assert_eq!(interposed.asked(TPM_CC_NV_WRITE), 1, "one session, refused");
+    assert_eq!(
+        nv::held(&mut tpm, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Unwritten
+    );
 }

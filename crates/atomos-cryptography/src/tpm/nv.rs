@@ -151,14 +151,19 @@ impl Tpm {
     }
 
     /// `data` written at the start of the index at `handle`, named `name`,
-    /// authorised as `writer` says, in a session salted by `parent`.
+    /// authorised as `writer` says, in a session salted by `parent`. A PCR
+    /// measured while a policy session is open fails it, and a new session
+    /// is started and walked through the policy again, as [`Self::sign`]
+    /// does.
     ///
     /// # Errors
     ///
     /// [`Error::Empty`] where the TPM holds no index there;
     /// [`Error::Renamed`] where the one there is named otherwise;
     /// [`Error::PolicyRefused`] where a policy does not hold;
-    /// [`Error::Refused`] or [`Error::Busy`] where the TPM refused.
+    /// [`Error::PcrsChanged`] where a PCR was measured during each of the
+    /// sessions; [`Error::Refused`] or [`Error::Busy`] where the TPM
+    /// refused.
     pub fn nv_write(
         &mut self,
         parent: u32,
@@ -177,18 +182,22 @@ impl Tpm {
             NvWriter::Own => SessionType::Hmac,
             NvWriter::Policy(_) => SessionType::Policy,
         };
-        self.nv_act(parent, handle, name, kind, |tpm, index, session| {
-            if let NvWriter::Policy(steps) = writer {
-                tpm.walked(session, steps)?;
-            }
-            let written = tpm.context.nv_write(NvAuth::NvIndex(index), index, data, 0);
-            match (writer, written) {
-                // Under a policy, a refusal says whether the policy held.
-                (NvWriter::Policy(_), Err(why)) if !busy(why) => {
-                    Err(refused_in_policy("TPM2_NV_Write", why))
+        super::policy::attempted(self, |tpm| {
+            tpm.nv_act(parent, handle, name, kind, |tpm, index, session| {
+                if let NvWriter::Policy(steps) = writer {
+                    tpm.walked(session, steps)?;
                 }
-                (_, written) => esys("TPM2_NV_Write", written),
-            }
+                let written = tpm
+                    .context
+                    .nv_write(NvAuth::NvIndex(index), index, data.clone(), 0);
+                match (writer, written) {
+                    // Under a policy, a refusal says whether the policy held.
+                    (NvWriter::Policy(_), Err(why)) if !busy(why) => {
+                        Err(refused_in_policy("TPM2_NV_Write", why))
+                    }
+                    (_, written) => esys("TPM2_NV_Write", written),
+                }
+            })
         })
     }
 

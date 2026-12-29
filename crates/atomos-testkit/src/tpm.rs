@@ -317,6 +317,8 @@ pub const TPM_CC_NV_WRITE: u32 = 0x0000_0137;
 pub const TPM_CC_NV_READ_PUBLIC: u32 = 0x0000_0169;
 /// `TPM_CC_GetCapability`.
 pub const TPM_CC_GET_CAPABILITY: u32 = 0x0000_017a;
+/// `TPM_CC_PCR_Extend`.
+pub const TPM_CC_PCR_EXTEND: u32 = 0x0000_0182;
 /// `TPM_RC_FAILURE`: the TPM is in failure mode (TPM 2.0 Part 2, §6.6.3).
 pub const TPM_RC_FAILURE: u32 = 0x0000_0101;
 /// `TPM_RC_TESTING`: the TPM is testing itself and cannot do the command
@@ -333,6 +335,10 @@ pub const TPM_RC_RETRY: u32 = 0x0000_0922;
 /// code it refuses it with, or nothing, where the emulator answers.
 type Answering = Box<dyn FnMut(u32) -> Option<u32> + Send>;
 
+/// What [`Interposed`] measures itself: for a command's code, the PCR it
+/// extends before it hands the command on, or none.
+type Measuring = Box<dyn FnMut(u32) -> Option<u8> + Send>;
+
 /// Every answer the TPM behind an [`Interposed`] gave, by its command's
 /// code, in order.
 type Heard = Mutex<Vec<(u32, Vec<u8>)>>;
@@ -345,6 +351,9 @@ type Heard = Mutex<Vec<(u32, Vec<u8>)>>;
 /// size and the code): the fault a sound emulator never answers, where the
 /// program asks (fault injection). A refusal carries no session, so a
 /// salted session's answers, which the emulator signs, are never forged.
+/// And a PCR it extends itself before a command [`Self::measuring`] names,
+/// as a kernel measuring beside the program does: the TPM itself then
+/// answers the command as one measured into during its session does.
 pub struct Interposed {
     /// The port of its commands; its control channel is at the next.
     port: u16,
@@ -354,6 +363,8 @@ pub struct Interposed {
     heard: Arc<Heard>,
     /// What it answers itself.
     answering: Arc<Mutex<Answering>>,
+    /// What it measures itself.
+    measuring: Arc<Mutex<Measuring>>,
 }
 
 impl Interposed {
@@ -370,17 +381,25 @@ impl Interposed {
         let asked = Arc::new(Mutex::new(Vec::new()));
         let heard = Arc::new(Mutex::new(Vec::new()));
         let answering: Arc<Mutex<Answering>> = Arc::new(Mutex::new(Box::new(|_| None)));
-        let (said, answers, logged) = (
+        let measuring: Arc<Mutex<Measuring>> = Arc::new(Mutex::new(Box::new(|_| None)));
+        let (said, answers, measures, logged) = (
             Arc::clone(&asked),
             Arc::clone(&answering),
+            Arc::clone(&measuring),
             Arc::clone(&heard),
         );
         std::thread::spawn(move || {
             for client in commands.incoming().map_while(Result::ok) {
                 let tpm = connected(behind);
-                let (said, answers, logged) =
-                    (Arc::clone(&said), Arc::clone(&answers), Arc::clone(&logged));
-                std::thread::spawn(move || handed_on(client, tpm, &answers, (&said, &logged)));
+                let (said, answers, measures, logged) = (
+                    Arc::clone(&said),
+                    Arc::clone(&answers),
+                    Arc::clone(&measures),
+                    Arc::clone(&logged),
+                );
+                std::thread::spawn(move || {
+                    handed_on(client, tpm, (&answers, &measures), (&said, &logged));
+                });
             }
         });
         std::thread::spawn(move || {
@@ -393,6 +412,7 @@ impl Interposed {
             asked,
             heard,
             answering,
+            measuring,
         }
     }
 
@@ -411,6 +431,21 @@ impl Interposed {
     /// Where a thread handing a command on panicked.
     pub fn answering(&self, answer: impl FnMut(u32) -> Option<u32> + Send + 'static) {
         *self.answering.lock().expect("held") = Box::new(answer);
+    }
+
+    /// From now on, `measure` decides before which commands it extends a
+    /// PCR itself, as a kernel measuring a module it loads beside the
+    /// program does: for each command's code it hands on, in the order they
+    /// are sent, the PCR to extend first -- on the TPM's channel the command
+    /// then goes, with the SHA-256 of an event of its own, by the PCR's empty
+    /// authorization --, or none. Each extension's answer is heard as
+    /// [`TPM_CC_PCR_EXTEND`]'s ([`Self::heard`]).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::answering`].
+    pub fn measuring(&self, measure: impl FnMut(u32) -> Option<u8> + Send + 'static) {
+        *self.measuring.lock().expect("held") = Box::new(measure);
     }
 
     /// Every answer the TPM behind it gave to a command of `code`, as the
@@ -486,12 +521,13 @@ pub fn message(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
 }
 
 /// Each command `client` sends, handed on to `tpm` and its answer back, or
-/// answered as `answering` says -- each answer of the TPM's kept in
-/// `heard`; ends where either side does.
+/// answered as `answering` says -- a PCR extended first where `measuring`
+/// names one, each answer of the TPM's kept in `heard`; ends where either
+/// side does.
 fn handed_on(
     mut client: TcpStream,
     tpm: TcpStream,
-    answering: &Mutex<Answering>,
+    (answering, measuring): (&Mutex<Answering>, &Mutex<Measuring>),
     (asked, heard): (&Mutex<Vec<u32>>, &Heard),
 ) {
     let mut tpm = Uninterrupted::new(tpm, Timeout::Answer.duration());
@@ -502,6 +538,18 @@ fn handed_on(
         let answer = if let Some(code) = refused {
             Some(refusal(code))
         } else {
+            if let Some(pcr) = (measuring.lock().expect("held"))(code) {
+                let extended = tpm
+                    .write_all(&extension(pcr))
+                    .ok()
+                    .and_then(|()| message(&mut tpm));
+                if let Some(extended) = extended {
+                    heard
+                        .lock()
+                        .expect("held")
+                        .push((TPM_CC_PCR_EXTEND, extended));
+                }
+            }
             let answer = tpm
                 .write_all(&command)
                 .ok()
@@ -514,6 +562,33 @@ fn handed_on(
         let answered = answer.and_then(|answer| client.write_all(&answer).ok());
         let Some(()) = answered else { break };
     }
+}
+
+/// `TPM2_PCR_Extend` of `pcr` in the SHA-256 bank with the digest of an
+/// event of the stand-in's own, as TPM 2.0 Part 3, §22.2 has it: a command
+/// with one session -- the password session (`TPM_RS_PW`), the PCR's
+/// authorization empty, as every PCR's is -- of 65 bytes.
+fn extension(pcr: u8) -> Vec<u8> {
+    let digest = atomos_cryptography::digest::standard(
+        atomos_cryptography::digest::Standard::TcgPcClientEvent,
+        b"a module the kernel loaded beside the command",
+    );
+    [
+        &[0x80, 0x02][..],
+        &65_u32.to_be_bytes(),
+        &TPM_CC_PCR_EXTEND.to_be_bytes(),
+        &u32::from(pcr).to_be_bytes(),
+        // The authorization area: nine bytes, TPM_RS_PW, no nonce, no
+        // attributes, an empty password.
+        &9_u32.to_be_bytes(),
+        &0x4000_0009_u32.to_be_bytes(),
+        &[0, 0, 0, 0, 0],
+        // TPML_DIGEST_VALUES: one digest, TPM_ALG_SHA256.
+        &1_u32.to_be_bytes(),
+        &[0x00, 0x0b],
+        &digest[..],
+    ]
+    .concat()
 }
 
 /// A TPM's refusal with `code`: `TPM_ST_NO_SESSIONS`, a size of ten bytes,

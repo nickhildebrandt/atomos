@@ -154,21 +154,22 @@ impl Kept {
     }
 
     /// The record of the last version marked good written as `day`'s count,
-    /// under its write policy: PCR 7 as this start measured
-    /// it.
+    /// under its write policy: PCR 7 as this start measured it
+    /// ([`nv::proven_written`], the one write of it: asked again in a new
+    /// session where a PCR measured beside it failed one, PCR 7 held to the
+    /// value read here).
     ///
     /// # Errors
     ///
     /// [`Unkept::Tpm`] where the TPM refused: PCR 7 not the one the record
-    /// was defined for, the index missing or another's.
+    /// was defined for, or changed during the write, the index missing or
+    /// another's, a PCR measured during every session.
     pub fn record(&mut self, day: Day) -> Result<(), Unkept> {
         let pcr_7 = self.pcr_7()?;
-        nv::write(
+        nv::proven_written(
             &mut self.tpm,
             &self.parent,
-            Record::Proven,
-            &nv::proven_policy(&pcr_7),
-            &NvWriter::Policy(&nv::proven_by_the_machine()),
+            &pcr_7,
             atomos_image::floor::count(day.number()),
         )?;
         Ok(())

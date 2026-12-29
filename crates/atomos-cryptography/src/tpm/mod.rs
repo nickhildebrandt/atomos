@@ -90,9 +90,14 @@ pub enum Error {
     PolicyRefused(String),
     /// A PCR was measured while the policy session was open, which fails
     /// the session whatever the PCR (`TPM_RC_PCR_CHANGED`), each of the
-    /// times a signature was asked for.
-    #[error("a PCR was measured during each of {0} attempts to sign; the TPM was too busy to ask")]
-    PcrsChanged(usize),
+    /// times the command authorised by it was asked, each time in a new
+    /// session: the command, by its name in TPM 2.0 Part 3, and how many
+    /// times.
+    #[error(
+        "a PCR was measured during each of {1} attempts at {0}, each in a session of its own; \
+         the TPM was too busy to ask"
+    )]
+    PcrsChanged(&'static str, usize),
     /// Nothing is at a persistent handle, or an NV index's, the command
     /// named.
     #[error("nothing is kept at the TPM's handle {0:#010x}")]
@@ -167,7 +172,7 @@ fn refused_in_policy(command: &'static str, error: tss_esapi::Error) -> Error {
             Error::PolicyRefused(format!("{command}: {}", atomos_error::said(&error)))
         }
         tss_esapi::Error::Tss2Error(code) if code.kind() == Some(Answered::PcrChanged) => {
-            Error::PcrsChanged(1)
+            Error::PcrsChanged(command, 1)
         }
         _ => refused(command, error),
     }
@@ -199,8 +204,8 @@ mod tests {
         }
         // TPM_RC_PCR_CHANGED.
         assert_eq!(
-            refused_in_policy("TPM2_Sign", answered(0x128)),
-            Error::PcrsChanged(1)
+            refused_in_policy("TPM2_NV_Write", answered(0x128)),
+            Error::PcrsChanged("TPM2_NV_Write", 1)
         );
         // TPM_RC_HANDLE of handle 1, and an error of the binding's own.
         for error in [

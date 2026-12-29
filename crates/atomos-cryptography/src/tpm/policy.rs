@@ -103,29 +103,29 @@ fn checking_key(modulus: &[u8]) -> Result<Public, tss_esapi::Error> {
         .build()
 }
 
-/// How many sessions a signature is asked in before the TPM is taken for
-/// too busy: a PCR measured while a session is open fails it
-/// (`TPM_RC_PCR_CHANGED`), and in the moment systemd's early units measure
-/// beside the caller -- systemd 257 starts an opening again up to 30 times
-/// for it (`RETRY_UNSEAL_MAX`), and so does this.
+/// How many sessions a signature, an opening or an NV write under a policy
+/// is asked in: a PCR measured while a session is open fails it
+/// (`TPM_RC_PCR_CHANGED`), as systemd's units or the kernel loading a module
+/// measure beside the caller -- systemd 257 opens again up to 30 times.
 const ATTEMPTS: usize = 30;
 
-/// `once` asked of `state` until it is not refused for a PCR measured
-/// during its session, [`ATTEMPTS`] times at most: [`Error::PcrsChanged`]
-/// with the count where each was.
+/// `once` asked of `state` until no PCR measured fails it, [`ATTEMPTS`]
+/// times at most: [`Error::PcrsChanged`] with its command and that count.
 pub(super) fn attempted<S, T>(
     state: &mut S,
     mut once: impl FnMut(&mut S) -> Result<T, Error>,
 ) -> Result<T, Error> {
-    let mut answered = Err(Error::PcrsChanged(0));
-    for attempt in 1..=ATTEMPTS {
-        answered = once(state);
-        if !matches!(answered, Err(Error::PcrsChanged(_))) {
+    let mut answered = once(state);
+    for _ in 1..ATTEMPTS {
+        if !matches!(answered, Err(Error::PcrsChanged(..))) {
             break;
         }
-        answered = Err(Error::PcrsChanged(attempt));
+        answered = once(state);
     }
-    answered
+    match answered {
+        Err(Error::PcrsChanged(command, _)) => Err(Error::PcrsChanged(command, ATTEMPTS)),
+        answered => answered,
+    }
 }
 
 /// `session` as the policy session it was started as.
@@ -447,13 +447,10 @@ mod tests {
         let mut asked = 0;
         let answered = attempted(&mut asked, |asked| {
             *asked += 1;
-            Err::<(), _>(Error::PcrsChanged(1))
+            Err::<(), _>(Error::PcrsChanged("TPM2_NV_Write", 1))
         });
         assert_eq!(asked, ATTEMPTS);
-        assert!(
-            matches!(answered, Err(Error::PcrsChanged(30))),
-            "{answered:?}"
-        );
+        assert_eq!(answered, Err(Error::PcrsChanged("TPM2_NV_Write", 30)));
     }
 
     /// Verifies: REQ-TPM-6. Technique: partition. Oracle: specification.
@@ -464,7 +461,7 @@ mod tests {
         let answered = attempted(&mut asked, |asked| {
             *asked += 1;
             if *asked < 3 {
-                Err(Error::PcrsChanged(1))
+                Err(Error::PcrsChanged("TPM2_Sign", 1))
             } else {
                 Ok(*asked)
             }

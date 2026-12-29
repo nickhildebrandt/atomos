@@ -42,9 +42,10 @@
 //! PCR 7 of this start makes, which a test machine, enrolling nothing,
 //! keeps -- where the TPM holds no index at any of atomos's handles: on a
 //! machine installed already, it lays nothing, as Setup installs once and
-//! nothing at run time defines an index. A lay a restart at the first start
-//! cut off -- every index there, the record, which it writes last, never
-//! written -- it finishes, as Setup's act asked again does.
+//! nothing at run time defines an index. A lay cut off before its end -- by
+//! a restart at the first start, or refused -- that left every index there
+//! and the record, which it writes last, never written, it finishes, as
+//! Setup's act asked again does.
 //!
 //! And, for the breaker of the claim `updates:recorded`,
 //! `atomos-test-setup nv lower <kept>` and `atomos-test-setup nv restore
@@ -314,7 +315,7 @@ pub const OWN: &str = atomos_test_world::SETUP_NV_OWN;
 /// `atomos-test-setup nv <count>`: atomos's NV indices laid in the TPM on
 /// `device` as Setup lays them ([`atomos_tpm::nv::lay`]), the minimum
 /// counted to `count`, where the TPM holds no index at any of atomos's
-/// handles -- or finished where a lay a restart cut off left them
+/// handles -- or finished where a lay cut off before its end left them
 /// ([`cut_off`]); said.
 fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result<(), Failure> {
     let installed: u64 = count
@@ -361,7 +362,7 @@ fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result
             "atomos's NV indices are defined as Setup defines them{}: the minimum counted to \
              {}, the record of the last version marked good at {}",
             if finished {
-                ", a lay a restart cut off finished"
+                ", a lay cut off before its end finished"
             } else {
                 ""
             },
@@ -375,7 +376,9 @@ fn provisioned(device: Device, count: &str, journal: &mut dyn Journal) -> Result
 /// Whether atomos's indices on the TPM on `device`, every one of them
 /// there, are as a lay cut off after its definitions leaves them -- the
 /// stand-in is stopped by `SIGKILL` alone, which a restart at the first
-/// start sends while it counts the minimum -- and so are finished as
+/// start sends while it counts the minimum; or the TPM refused the record's
+/// write, as one whose PCRs were measured into during every session it was
+/// asked in does -- and so are finished as
 /// Setup's own act, asked again, finishes them
 /// ([`atomos_tpm::nv::provision`]: it reads before it writes): the record
 /// of the last version marked good never written, which the lay writes
@@ -405,19 +408,13 @@ fn opened(device: Device) -> Result<(Tpm, atomos_tpm::parent::StorageParent, [u8
 }
 
 /// `count` written into the record of the last version marked good under
-/// its write policy, PCR 7 of this start.
+/// its write policy, PCR 7 of this start: the one write of it Setup's act
+/// and the machine's make ([`atomos_tpm::nv::proven_written`]).
 fn written(
     (tpm, parent, pcr_7): &mut (Tpm, atomos_tpm::parent::StorageParent, [u8; 32]),
     count: u64,
 ) -> Result<(), Failure> {
-    atomos_tpm::nv::write(
-        tpm,
-        parent,
-        Record::Proven,
-        &atomos_tpm::nv::proven_policy(pcr_7),
-        &NvWriter::Policy(&atomos_tpm::nv::proven_by_the_machine()),
-        count,
-    )?;
+    atomos_tpm::nv::proven_written(tpm, parent, pcr_7, count)?;
     Ok(())
 }
 

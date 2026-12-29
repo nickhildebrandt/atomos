@@ -16,17 +16,19 @@
 use std::path::{Path, PathBuf};
 
 use atomos_cryptography::password::Cost;
-use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_cryptography::tpm::{self as binding, Device, Tpm};
 use atomos_journal::message::test_setup::{
-    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FOREIGN_INDEX, TEST_SETUP_INDEX_RESTORED,
-    TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND, TEST_SETUP_INSTALLED,
-    TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
+    TEST_SETUP_ESCROWED_NOWHERE, TEST_SETUP_FAILED, TEST_SETUP_FOREIGN_INDEX,
+    TEST_SETUP_INDEX_RESTORED, TEST_SETUP_INDICES_DEFINED, TEST_SETUP_INDICES_FOUND,
+    TEST_SETUP_INSTALLED, TEST_SETUP_KEPT_UNWRITTEN, TEST_SETUP_KEPT_WRITTEN, TEST_SETUP_KEY_MADE,
     TEST_SETUP_RECORD_LOWERED, TEST_SETUP_RECORD_RESTORED, TEST_SETUP_RECORD_UNWRITTEN,
 };
 use atomos_journal::{Priority, Recording};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_setup::{Failure, run};
-use atomos_testkit::tpm::{Emulator, PARENTS, PolicyKey as PolicyKeyFile};
+use atomos_testkit::tpm::{
+    Emulator, Interposed, PARENTS, PolicyKey as PolicyKeyFile, TPM_CC_NV_WRITE,
+};
 use atomos_tpm::device::Kept;
 use atomos_tpm::nv::Held;
 use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy, policy_pcr};
@@ -804,7 +806,7 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
         vec![(
             Priority::Info,
             TEST_SETUP_INDICES_DEFINED.name,
-            "atomos's NV indices are defined as Setup defines them, a lay a restart cut off \
+            "atomos's NV indices are defined as Setup defines them, a lay cut off before its end \
              finished: the minimum counted to 5, the record of the last version marked good at 5"
                 .to_owned()
         )]
@@ -833,6 +835,84 @@ fn a_lay_a_restart_cut_off_is_finished_at_the_next_start() {
                 NvIndex::Minimum
             )
         )]
+    );
+}
+
+/// Verifies: REQ-TPM-22, REQ-TPM-23. Technique: state transition, fault
+/// injection -- PCR 10 measured beside the record's write in every session
+/// it is asked in, as the kernel measures the modules it loads at a first
+/// start: the lay refused, every index defined and the minimum counted, the
+/// record never written; then a start that measures nothing beside it.
+/// Oracle: specification: the refusal is said with its count and command,
+/// and the next run finishes the lay -- the record written at the
+/// installed day -- and says so.
+#[test]
+#[ignore = "an oracle: needs swtpm, tpm2-tools and openssl, and the mechanism stage runs it"]
+fn a_lay_refused_at_the_record_s_write_is_finished_at_the_next_start() {
+    let directory = atomos_testkit::shallow::directory("test-setup-measured").expect("a directory");
+    let tpm = machine(directory.path());
+    let interposed = Interposed::before(&tpm);
+    interposed.measuring(|code| (code == TPM_CC_NV_WRITE).then_some(10));
+    let words = ["nv".to_owned(), "5".to_owned()];
+    let mut said = Recording::default();
+    let refused = run(
+        Device::Emulator {
+            port: interposed.port(),
+        },
+        &words,
+        &mut said,
+    );
+    assert!(
+        matches!(
+            &refused,
+            Err(Failure::Tpm(atomos_tpm::Error::Tpm(
+                binding::Error::PcrsChanged("TPM2_NV_Write", 30)
+            )))
+        ),
+        "{refused:?}"
+    );
+    assert_eq!(interposed.asked(TPM_CC_NV_WRITE), 30);
+    let _failed = atomos_test_setup::ended(refused, &mut said);
+    assert_eq!(
+        entries(&said),
+        vec![(
+            Priority::Error,
+            TEST_SETUP_FAILED.name,
+            "a PCR was measured during each of 30 attempts at TPM2_NV_Write, each in a session \
+             of its own; the TPM was too busy to ask"
+                .to_owned()
+        )]
+    );
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    let pcr_7 = opened.pcrs(&[7]).expect("PCR 7")[0];
+    let policy = atomos_tpm::nv::proven_policy(&pcr_7);
+    assert_eq!(
+        atomos_tpm::nv::held(&mut opened, &parent, NvIndex::Minimum, &[]).expect("read"),
+        Held::Written(5)
+    );
+    assert_eq!(
+        atomos_tpm::nv::held(&mut opened, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Unwritten
+    );
+    drop(opened);
+    let mut next = Recording::default();
+    run(Device::Emulator { port: tpm.port() }, &words, &mut next).expect("finished");
+    assert_eq!(
+        entries(&next),
+        vec![(
+            Priority::Info,
+            TEST_SETUP_INDICES_DEFINED.name,
+            "atomos's NV indices are defined as Setup defines them, a lay cut off before its end \
+             finished: the minimum counted to 5, the record of the last version marked good at 5"
+                .to_owned()
+        )]
+    );
+    let mut opened = Tpm::open(Device::Emulator { port: tpm.port() }).expect("the TPM");
+    let parent = atomos_tpm::parent::take(&mut opened).expect("the parent");
+    assert_eq!(
+        atomos_tpm::nv::held(&mut opened, &parent, NvIndex::Proven, &policy).expect("read"),
+        Held::Written(5)
     );
 }
 
