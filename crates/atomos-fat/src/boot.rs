@@ -714,6 +714,72 @@ impl Passed {
     }
 }
 
+/// Which chain each cluster of a volume was given to first: the one record
+/// of whose a cluster is, the check's ([`crate::check`]) and the reader's
+/// walk of a tree ([`crate::read::Reader::files`]). The first walk that
+/// reaches a cluster owns it; one that reaches it after is told whose it
+/// is -- another chain's, or its own where it comes back -- and goes no
+/// further, so that no cluster is walked or read for two chains.
+///
+/// It holds a place for each cluster within the bytes the volume was
+/// opened in ([`Geometry::within`]) and none past them: as many as the
+/// device holds, never as many as a boot sector merely says. Its places
+/// are noughts the allocator hands over untouched, so a walk that gives
+/// out few clusters touches little more of it than their own pages.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Owners(Vec<u32>);
+
+impl Owners {
+    /// The clusters of `geometry`'s volume, none of them given yet.
+    #[must_use]
+    pub fn of(geometry: &Geometry) -> Self {
+        Self(vec![0; usize::try_from(geometry.within).unwrap_or(0)])
+    }
+
+    /// `cluster` given to `owner`, where it was nobody's. A number that is
+    /// no cluster within the volume has no place to give: each walk that
+    /// gives clusters -- the check's, the reader's -- refuses one as outside
+    /// the volume before it gives it, by the same count of clusters this
+    /// record is made of, so none is asked for; a build with debug
+    /// assertions holds that, and one without leaves it nobody's.
+    ///
+    /// # Errors
+    ///
+    /// The owner it has already: another, or `owner` itself where its own
+    /// chain comes back to it.
+    pub fn give(&mut self, cluster: u32, owner: usize) -> Result<(), usize> {
+        let place = cluster
+            .checked_sub(FIRST_CLUSTER)
+            .and_then(|index| self.0.get_mut(usize::try_from(index).ok()?));
+        debug_assert!(
+            place.is_some(),
+            "cluster {cluster} given, which no walk gives: it is outside the volume"
+        );
+        let Some(place) = place else {
+            return Ok(());
+        };
+        match *place {
+            0 => {
+                // Nought is nobody: an owner is kept as itself plus one.
+                *place = u32::try_from(owner.saturating_add(1)).unwrap_or(u32::MAX);
+                Ok(())
+            }
+            had => Err(had as usize - 1),
+        }
+    }
+
+    /// Whose `cluster` is: none where it was given to nobody, or is no
+    /// cluster within the volume.
+    #[must_use]
+    pub fn owner(&self, cluster: u32) -> Option<usize> {
+        cluster
+            .checked_sub(FIRST_CLUSTER)
+            .and_then(|index| self.0.get(usize::try_from(index).ok()?))
+            .filter(|had| **had != 0)
+            .map(|had| *had as usize - 1)
+    }
+}
+
 /// The state byte's bit a read-write mount sets and a clean unmount clears.
 const HELD_FOR_WRITING: u8 = 0x01;
 
@@ -773,8 +839,8 @@ impl State {
 #[cfg(test)]
 mod tests {
     use super::{
-        Broken, Directory, FAT16_FEWEST, FAT32_FEWEST, FEW, Geometry, Kind, Link, Sector, State,
-        Unusable, walk,
+        Broken, Directory, FAT16_FEWEST, FAT32_FEWEST, FEW, FIRST_CLUSTER, Geometry, Kind, Link,
+        Owners, Sector, State, Unusable, walk,
     };
 
     /// Verifies: REQ-BOOT-241. Technique: boundary. Oracle: specification.
@@ -1197,5 +1263,37 @@ mod tests {
         assert_eq!((most.clusters.len(), most.further), (10, true));
         let none = walk((Kind::Fat32, clusters), 0, usize::MAX, chain(100, None)).expect("none");
         assert_eq!((none.clusters.len(), none.further), (0, false));
+    }
+
+    /// Verifies: REQ-BOOT-242, REQ-BOOT-243. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_cluster_is_its_first_owner_s_and_the_record_is_as_large_as_the_device() {
+        // A volume that says some 19,800 clusters, opened in the bytes of
+        // 100 of them past its tables: the record has a place for those 100.
+        let laid = Geometry::of(&fat16(), 20_000 * 512).expect("FAT16");
+        let geometry =
+            Geometry::of(&fat16(), laid.data_at + 100 * u64::from(laid.cluster)).expect("FAT16");
+        assert!(geometry.clusters > 19_000);
+        assert_eq!(geometry.within, 100);
+        let mut owners = Owners::of(&geometry);
+        assert_eq!(owners.0.len(), 100);
+        assert_eq!(owners.give(FIRST_CLUSTER, 0), Ok(()));
+        assert_eq!(owners.give(101, 7), Ok(()));
+        // Its owner's again, or another's: the owner it has, either way.
+        assert_eq!(owners.give(FIRST_CLUSTER, 0), Err(0));
+        assert_eq!(owners.give(101, 3), Err(7));
+        assert_eq!(
+            (
+                owners.owner(FIRST_CLUSTER),
+                owners.owner(101),
+                owners.owner(50)
+            ),
+            (Some(0), Some(7), None)
+        );
+        // Past the volume's bytes, and below its first cluster: no place,
+        // and nobody's.
+        for outside in [0, 1, 102, u32::MAX] {
+            assert_eq!(owners.owner(outside), None);
+        }
     }
 }

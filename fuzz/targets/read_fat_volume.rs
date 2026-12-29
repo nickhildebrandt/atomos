@@ -8,7 +8,10 @@
 //! holds, the reading ends in the files or an error -- never a panic, a
 //! walk without end through a loop or a directory that holds its own
 //! parent, a recursion as deep as the tree, nor an allocation the volume
-//! asked for.
+//! asked for. Reading every file reads no more of the volume's clusters
+//! than its bound, counted: each cluster once at most for its directories,
+//! and at most the bytes its clusters hold for its files, however its
+//! directories' chains run into one another.
 //!
 //! The input is the front of a volume of [`VOLUME`] bytes, noughts past it.
 //! One that begins with `D` is laid instead, past the `D`, over a volume
@@ -28,7 +31,9 @@
 //! every piece of the name, a mismatch dropping the long name, recomputed by
 //! `named`.
 
-use atomos_fat::boot::{Directory, FIRST_CLUSTER, Kind, Sector};
+use std::cell::Cell;
+
+use atomos_fat::boot::{Directory, FIRST_CLUSTER, Geometry, Kind, Sector};
 use atomos_fat::medium::Source;
 use atomos_fat::read::Reader;
 use atomos_fat::{entry, names, write};
@@ -177,6 +182,48 @@ fn named(data: &[u8]) -> Vec<u8> {
     named
 }
 
+/// A source read through, the bytes of each read at or past where the
+/// volume's clusters begin counted.
+struct Counted<'s> {
+    source: &'s dyn Source,
+    clusters_at: u64,
+    read: Cell<u64>,
+}
+
+impl Source for Counted<'_> {
+    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        if at >= self.clusters_at {
+            self.read.set(self.read.get().saturating_add(bytes.len() as u64));
+        }
+        self.source.load(bytes, at)
+    }
+}
+
+/// Every file of the volume of `bytes` in `source`, whose numbers are
+/// `geometry`, read, and what that read of its clusters counted: its
+/// directories' clusters, each once at most, and its files' bytes, the
+/// bytes its clusters hold at most -- twice those bytes together, however
+/// the volume is laid out. A walk that read a directory's clusters for each
+/// chain run into them would read past that.
+fn every_file_within_its_bound(source: &dyn Source, bytes: u64, geometry: &Geometry) {
+    let counted = Counted {
+        source,
+        clusters_at: geometry.data_at,
+        read: Cell::new(0),
+    };
+    let Ok(reader) = Reader::open(&counted, 0, bytes) else {
+        return;
+    };
+    let _ = reader.files();
+    let held = u64::from(geometry.within) * u64::from(geometry.cluster);
+    assert!(
+        counted.read.get() <= 2 * held,
+        "{} bytes of clusters read for every file, past twice the {held} the volume's clusters \
+         hold",
+        counted.read.get()
+    );
+}
+
 /// One run on the bytes as they are, and one with their long names'
 /// checksums taken anew.
 fn exercise(deep: &Deep, data: &[u8]) {
@@ -201,7 +248,7 @@ fn read(source: &dyn Source, bytes: u64) {
         return;
     };
     let _ = reader.state();
-    let _ = reader.files();
+    every_file_within_its_bound(source, bytes, reader.geometry());
     let _ = reader.file("EFI/BOOT/BOOTX64.EFI", MOST);
     let _ = reader.directory("DEEP/DEEP/DEEP");
     let Ok(listed) = reader.listed(reader.root()) else {
