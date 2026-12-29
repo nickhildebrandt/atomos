@@ -70,7 +70,7 @@ pub use context::{
     Shortfall, TextureTarget,
 };
 pub use cursor::{CursorBuffer, CursorDevice, Granted};
-pub use display::Display;
+pub use display::{DeviceFiles, Display, Nodeless};
 pub use dmabuf::{Dmabuf, DmabufPlane, Importer, MOST_PLANES};
 pub use error::{Error, Operation};
 pub use format::Format;

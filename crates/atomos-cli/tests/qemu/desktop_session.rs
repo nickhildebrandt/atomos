@@ -5,7 +5,9 @@
 //! firmware's logo held on the screen through the kernel until the
 //! compositor takes it with the same picture and reveals the session
 //! through it, on QEMU's standard VGA, whose mode set clears its memory,
-//! and on a virtio GPU, which clears nothing; and a session that fails for
+//! and on a virtio GPU, which clears nothing, where the compositor started
+//! headless names the GPU's render node a software rasteriser draws on and
+//! tells its clients none (roadmap M22.467); and a session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
 //! killed coming back as its lock's record says --; a timer of the Clocks' alarm
 //! service waking the suspended machine at its end (decision 0138,
@@ -89,6 +91,7 @@ use crate::acceptance::graphics_device::{
     the_undriven_graphics_rule_reads_in_udev,
 };
 use crate::acceptance::help::the_manual_and_its_browser_answered;
+use crate::acceptance::login::logged_in_as;
 use crate::acceptance::portal::only_the_portal_takes_a_picture;
 use crate::acceptance::settings::the_settings_show_the_sound_card;
 use crate::acceptance::transfer::text_passes_between_two_apps;
@@ -150,6 +153,9 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // at the card's open, or at its stop once the session ended for good,
     // when the console comes back. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
+    // And the compositor started headless there names the GPU's render
+    // node, which a software rasteriser draws on, and tells its clients
+    // none (roadmap M22.467).
     let at = workspace();
     let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -179,10 +185,85 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
         port,
         &at.join("keys/ssh-root"),
     );
+    the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
+        port,
+        &at.join("keys/ssh-root"),
+    );
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));
 }
+
+/// What root runs to start the compositor headless as a unit of its own,
+/// which systemd counts started once the compositor told it it serves
+/// (`Type=notify`), and to read what it said -- the journal synchronised
+/// first, so that every line it said before is there -- before it is
+/// stopped.
+const HEADLESS: &str = "systemd-run --quiet --collect --unit=atomos-test-headless \
+    --property=Type=notify --property=RuntimeDirectory=atomos-test-headless \
+    /usr/lib/atomos/atomos-compositor --headless; journalctl --sync; \
+    journalctl --boot --output=cat --no-pager --unit=atomos-test-headless; \
+    systemctl stop atomos-test-headless";
+
+/// That the compositor started headless on `port`'s machine, whose virtio
+/// GPU without 3D has a render node Mesa has no driver for -- so Mesa's
+/// surfaceless platform draws on it with its software rasteriser
+/// (`kms_swrast`) -- names that render node and tells its clients none
+/// (decision 0113's GR-21, roadmap M22.467): its line names the node and
+/// the software rasteriser on it, and its DMA-BUF buffers are served at the
+/// version without feedback, on no DRM device. Root runs it, by `root`'s
+/// key.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(port: u16, root: &Path) {
+    let (_, said) = logged_in_as("root", port, root, HEADLESS);
+    let drawn = said
+        .lines()
+        .find(|line| line.starts_with("the headless screen is drawn by "))
+        .unwrap_or_else(|| {
+            panic!(
+                "the headless compositor did not say what draws it:\n{}",
+                tail(&said)
+            )
+        });
+    println!("the headless compositor said: {drawn}");
+    assert!(
+        drawn.contains(" on /dev/dri/renderD128")
+            && drawn.contains(
+                ", and names its clients no render node: the display's render node is drawn on by "
+            )
+            && drawn.ends_with(", a software rasteriser"),
+        "{drawn}"
+    );
+    let dmabuf = headless_dmabuf_line(&said);
+    assert!(
+        dmabuf.starts_with("DMA-BUF buffers are served (zwp_linux_dmabuf_v1 version 3): ")
+            && dmabuf.ends_with(", on no DRM device, so clients draw in software"),
+        "{dmabuf}"
+    );
+}
+
+/// What the headless compositor's unit's lines `said` say of DMA-BUF
+/// buffers: the line from [`HEADLESS_DMABUF`] on, what it serves clients'
+/// buffers of and on which device.
+fn headless_dmabuf_line(said: &str) -> String {
+    said.lines()
+        .find_map(|line| line.split_once(HEADLESS_DMABUF))
+        .map_or_else(
+            || {
+                panic!(
+                    "the headless compositor said nothing of DMA-BUF buffers\n{}",
+                    tail(said)
+                )
+            },
+            |(_, rest)| format!("{HEADLESS_DMABUF}{rest}"),
+        )
+}
+
+/// How the compositor's line of DMA-BUF buffers begins, served or not.
+const HEADLESS_DMABUF: &str = "DMA-BUF buffers are";
 
 /// That the machine claimed no virtual console on its screen
 /// (`desktop:screen/console`), read from what it `told` of its claims: the
