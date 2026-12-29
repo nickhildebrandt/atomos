@@ -4,7 +4,11 @@
 //! batch of blocks is folded with, and the merge drivers Git hands a file,
 //! declared for the tree; the driver runs them (`atomos_ci::fold`).
 
-use atomos_arguments::{Argument, Arity, Command, Example, Flag, Kind, Operand, Relation};
+use std::ffi::OsStr;
+
+use atomos_arguments::{
+    Argument, Arity, Command, Example, Flag, FromArgument, Kind, Operand, Relation, Unreadable,
+};
 
 use crate::bench::BASE;
 use crate::grammar::{ONTO, TASK_EXITS};
@@ -63,8 +67,10 @@ pub static VALIDATE_FOLD: Command = Command {
                   repository's rules over the result and the stack before it, and the compile. \
                   With --base, the commit named is a pin, and every message its base \
                   translated is held translated at the pin, where its template holds it: the \
-                  fold's last step before a train's generated files are made anew.",
-    flags: &[&ONTO, &BASE],
+                  fold's last step before a train's generated files are made anew; and each \
+                  commit of the pin --laid-from names is judged as its twin's pick, every sentence \
+                  of its tables' cells standing whole in the base's, ours's or theirs' table.",
+    flags: &[&ONTO, &BASE, &TWIN],
     operands: &[Operand::new(
         Argument::new("COMMIT", Kind::Text).read_as::<String>(),
         Arity::One,
@@ -73,6 +79,8 @@ pub static VALIDATE_FOLD: Command = Command {
     relations: &[
         Relation::AtLeastOne(&[&ONTO, &BASE]),
         Relation::Conflicts(&ONTO, &BASE),
+        // A pick has no twins: a pin's commits have.
+        Relation::Requires(&TWIN, &BASE),
     ],
     examples: &[
         Example {
@@ -84,6 +92,12 @@ pub static VALIDATE_FOLD: Command = Command {
             line: "cargo xtask validate fold --base develop refs/qa/d",
             says: "every translation of develop's still translated at the pin refs/qa/d",
         },
+        Example {
+            line: "cargo xtask validate fold --base develop refs/qa/d \
+                   --laid-from refs/qa/d~1=block",
+            says: "the same, and the pin's commit before its last judged as the pick of the tip \
+                   of the branch block",
+        },
     ],
     exits: TASK_EXITS,
     ..Command::named(
@@ -91,6 +105,45 @@ pub static VALIDATE_FOLD: Command = Command {
         "Hold the stack to its checks after a block's commit is picked",
     )
 };
+
+/// `--laid-from`: a commit of the pin and the commit it was picked as
+/// (`validate fold --base`); named again, each.
+pub static TWIN: Flag = Flag::long(
+    "laid-from",
+    "a commit of the pin and the commit it was picked as, judged as that commit's pick; named \
+     again, each",
+)
+.takes(Argument::new("COMMIT=TWIN", Kind::Text).read_as::<Twin>())
+.repeated();
+
+/// A commit of a pin and the commit it was picked as: its twin, as
+/// `--laid-from` names them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Twin {
+    /// The pin's commit, as named.
+    pub commit: String,
+    /// Its twin, as named.
+    pub twin: String,
+}
+
+/// A twin as `--laid-from` names it: `<commit>=<twin>`, neither of them empty.
+impl FromArgument for Twin {
+    fn from_argument(word: &OsStr) -> Result<Self, Unreadable> {
+        word.to_str()
+            .and_then(|word| word.split_once('='))
+            .filter(|(commit, twin)| !commit.is_empty() && !twin.is_empty())
+            .map(|(commit, twin)| Self {
+                commit: commit.to_owned(),
+                twin: twin.to_owned(),
+            })
+            .ok_or_else(|| {
+                Unreadable::because(
+                    "a twin is <commit>=<twin>: a commit of the pin, and the commit it was \
+                     picked as",
+                )
+            })
+    }
+}
 
 /// The noun `fold`.
 pub static FOLD: Command = Command {
