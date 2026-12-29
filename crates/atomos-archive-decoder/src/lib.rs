@@ -52,6 +52,8 @@ mod brotli;
 mod library;
 #[cfg(feature = "lzw")]
 mod lzw;
+#[cfg(feature = "zstd")]
+mod zstandard;
 
 use std::fmt;
 use std::io::{self, Read};
@@ -86,10 +88,6 @@ const PIECE: usize = 64 << 10;
 
 /// The smallest window Zstandard has, 1 KiB (RFC 8878, 3.1.1.1.2).
 const ZSTD_SMALLEST_WINDOW: u64 = 1 << 10;
-
-/// The largest window libzstd decodes on a 64-bit machine: 2^31 bytes.
-#[cfg(feature = "zstd")]
-const ZSTD_LARGEST_WINDOW_LOG: u32 = 31;
 
 /// How a stream is compressed, as what is said of it names it; and, as a
 /// [`Format`], the format of a stream known only when it runs.
@@ -193,9 +191,9 @@ pub struct Bounds {
     /// names: liblzma's memory limit for xz and lzma, which counts the
     /// dictionary and the decoder's state; for Zstandard, the largest
     /// window, a power of two, it holds -- the decoder's own buffers and
-    /// context come on top; a Zstandard frame that names its size and fits
-    /// whole in the room it is read into is decoded there at once, taking
-    /// no window, and is not refused for the window it names; for Brotli,
+    /// context come on top --, every frame refused at its header for the
+    /// window it names, however it is read: a frame of one segment names
+    /// its content size as its window (RFC 8878, 3.1.1.1.2); for Brotli,
     /// every allocation of its decoder, counted as it takes it; for LZW, its
     /// table. Deflate's framings, bzip2 and Zstandard have a least the
     /// format always takes -- a window of 32 KiB, blocks of at most 900 kB,
@@ -225,18 +223,27 @@ pub enum Error {
         /// The bound it asked past.
         limit: u64,
     },
-    /// The stream is not one of its format: its library refuses it.
+    /// The stream is not one of its format: its library refuses it, or for
+    /// Zstandard the crate's reading of its frames.
     #[error("the {encoding} stream does not decode")]
     Damaged {
         /// How it is compressed.
         encoding: Encoding,
-        /// What the library said.
+        /// What the library, or the reading of the frames, said.
         #[source]
         why: Arc<io::Error>,
     },
     /// Bytes follow the end of a stream that ends by itself, read whole.
     #[error("the {encoding} stream is followed by bytes that are none of it")]
     Trailing {
+        /// How it is compressed.
+        encoding: Encoding,
+    },
+    /// The stream is in a format of its kind from before the format's
+    /// standard, which is not read: a Zstandard frame of versions 0.1 to
+    /// 0.7, from before RFC 8878.
+    #[error("the {encoding} stream is in a format older than its standard")]
+    Predating {
         /// How it is compressed.
         encoding: Encoding,
     },
@@ -291,7 +298,8 @@ impl From<Error> for io::Error {
             Error::Expanded { .. }
             | Error::Memory { .. }
             | Error::Damaged { .. }
-            | Error::Trailing { .. } => io::ErrorKind::InvalidData,
+            | Error::Trailing { .. }
+            | Error::Predating { .. } => io::ErrorKind::InvalidData,
         };
         Self::new(kind, error)
     }
@@ -350,7 +358,9 @@ pub struct Xz;
 pub struct Lzma;
 
 /// Zstandard (RFC 8878), by libzstd: every frame of the file, skippable
-/// ones skipped.
+/// ones skipped, one at least; each held to the window and the content size
+/// its header names, whatever the pieces it is read in, and a frame of
+/// Zstandard's versions before RFC 8878 refused.
 #[cfg(feature = "zstd")]
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Zstd;
@@ -405,17 +415,14 @@ impl Format for Brotli {}
 #[cfg(feature = "lzw")]
 impl Format for Lzw {}
 
-/// The largest window log of Zstandard within `memory`: the largest power
-/// of two at most it, no larger than libzstd decodes.
-#[cfg(feature = "zstd")]
-fn window_log(memory: u64) -> u32 {
-    (u64::BITS - 1 - memory.leading_zeros()).min(ZSTD_LARGEST_WINDOW_LOG)
-}
-
 /// What `error`, a library's own, says of a stream of `encoding` held to
-/// `bounds`, where the library said `want` of memory: a limit of memory it
-/// met; memory it could not take; otherwise a stream it refuses.
+/// `bounds`, where the library said `want` of memory: the refusal the
+/// crate's own reading of the stream said, where it said one; a limit of
+/// memory it met; memory it could not take; otherwise a stream it refuses.
 fn refusal(encoding: Encoding, bounds: Bounds, want: Option<Want>, error: io::Error) -> Error {
+    if let Some(said) = Error::of(&error) {
+        return said.clone();
+    }
     match want {
         Some(Want::Bounded) => Error::Memory {
             encoding,
