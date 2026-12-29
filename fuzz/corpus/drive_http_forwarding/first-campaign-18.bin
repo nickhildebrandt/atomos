@@ -1,0 +1,11 @@
+GET http://a.test/x HTTP/1.1
+Host: a.test
+Upgrade: webNNYZ	"	HX          K/1esocket
+Connection: upgrade
+Via: 1.0 first
+
+ÿHTTP/1.1 101 Switching Protocols
+mmmrade:  chunked
+Proxy-Authorization:websocket
+Connection: upgrade
+

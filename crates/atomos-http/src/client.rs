@@ -4,8 +4,9 @@
 // whose notice is in this crate's ATTRIBUTION.md: the states, each a type
 // consumed by its transition, the wait for `100 Continue` and the reasons a
 // connection closes are theirs; interim responses bounded, a switch only
-// when asked, bytes past an answer closing the connection, and HTTP/1.1
-// alone are atomos's own, and the redirects are not taken.
+// when asked and after the `100` a request expected, bytes past an answer
+// closing the connection, and HTTP/1.1 alone are atomos's own, and the
+// redirects are not taken.
 
 //! A client's side of HTTP/1.1 (RFC 9112 section 9), one exchange at a
 //! time on one connection, as a machine of states each a type of its own:
@@ -54,6 +55,11 @@ pub enum Failed {
     /// A `101` to a request that offered no switch.
     #[error("the server switched protocols where the request offered no switch")]
     Unoffered,
+    /// A `101` to a request that expected `100-continue`, before its `100`:
+    /// a server that switches after `Expect: 100-continue` sends the `100`
+    /// first (RFC 9110 section 7.8).
+    #[error("the server switched protocols before the 100 Continue the request expected")]
+    Uncontinued,
 }
 
 /// Why a client's connection closes after an exchange.
@@ -86,6 +92,8 @@ struct Exchange {
     method: Method,
     close: Option<Close>,
     upgrade: bool,
+    /// Whether the request expected `100-continue` and no `100` has come.
+    continuing: bool,
     interim: usize,
 }
 
@@ -142,6 +150,7 @@ impl Idle {
                 method: Method::of(request.method()),
                 close: None,
                 upgrade: false,
+                continuing: false,
                 interim: 0,
             },
             request,
@@ -228,6 +237,7 @@ impl Requesting {
         }
         out.extend_from_slice(b"\r\n");
         exchange.upgrade = self.upgrade.is_some();
+        exchange.continuing = self.expect;
         if self.framing.is_empty() {
             Sent::Receiving(Receiving { exchange })
         } else if self.expect {
@@ -305,6 +315,7 @@ impl Awaiting {
             framing::response(whole.head.fields(), status, exchange.method, 0)
                 .map_err(Failed::Unframed)?;
             if status == 100 {
+                exchange.continuing = false;
                 return Ok(Awaited::Continue {
                     uploading: Uploading {
                         exchange,
@@ -431,12 +442,14 @@ pub enum Downloaded {
 
 impl Receiving {
     /// The answer that begins `input`: interim ones passed over, up to the
-    /// limit, a `101` taken only for an offer to switch.
+    /// limit, a `101` taken only for an offer to switch, and only after the
+    /// `100` a request that expected `100-continue` is owed.
     ///
     /// # Errors
     ///
     /// [`Failed`]: the head does not read, nor its framing, or the server
-    /// sent too many interim answers or switched unasked.
+    /// sent too many interim answers, switched unasked or switched before
+    /// the `100` it owed.
     pub fn read(self, input: &[u8]) -> Result<Heard, Failed> {
         let mut exchange = self.exchange;
         if exchange.unended.waits(input, &exchange.limits.head) {
@@ -464,6 +477,11 @@ impl Receiving {
             if !exchange.upgrade {
                 return Err(Failed::Unoffered);
             }
+            // Whether the client waited for the `100` or sent the content
+            // without it, the server owed it before the switch.
+            if exchange.continuing {
+                return Err(Failed::Uncontinued);
+            }
             return Ok(Heard::Switched {
                 response,
                 taken: whole.length,
@@ -475,6 +493,9 @@ impl Receiving {
                 return Err(Failed::Interim {
                     most: exchange.limits.interim,
                 });
+            }
+            if status == 100 {
+                exchange.continuing = false;
             }
             return Ok(Heard::Waiting {
                 receiving: Self { exchange },

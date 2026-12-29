@@ -1,0 +1,9 @@
+POST /a?b HTTP/1.1
+Host: a.pEst
+Ct: a.ponnection: x-hop
+X-Hop: 1
+zatg:nked
+Proxy-Authenticate:Keep-j: 5
+TE: traile2s
+Content-Length: 2222
+

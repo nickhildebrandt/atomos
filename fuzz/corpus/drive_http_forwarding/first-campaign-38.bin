@@ -1,0 +1,9 @@
+PUT /u HTTP/1.1
+Host: x-hop
+X-Hop:est
+Proxy-Authenticate: Bas
+Transfer-Encoding: chunked
+Proxy-Authorization: Basic x
+
+0
+ÿ

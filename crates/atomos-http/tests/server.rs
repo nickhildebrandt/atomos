@@ -198,6 +198,7 @@ fn drained(content: &mut Content, input: &[u8]) -> (usize, Vec<u8>) {
 // --- ureq-proto 0.7.2's server, ported ------------------------------------
 
 // Ports ureq-proto 0.7.2: server/mod.rs get_simple
+/// Verifies: REQ-HTTP-3, REQ-HTTP-10. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_get_is_read_and_answered_with_the_framing_its_caller_states() {
     // State transition: Receiving -> Answer -> Sending, the bytes exact.
@@ -226,6 +227,7 @@ fn a_get_is_read_and_answered_with_the_framing_its_caller_states() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs post_with_100_continue, server/test/state_send_100.rs accept_100_continue
+/// Verifies: REQ-HTTP-16, REQ-HTTP-8. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_expectation_is_met_with_100_continue_and_the_chunks_are_read() {
     // State transition: Receiving -> Expecting -> Content, `100 Continue`
@@ -257,6 +259,7 @@ fn an_expectation_is_met_with_100_continue_and_the_chunks_are_read() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs post_with_content_length, server/test/state_recv_body.rs read_content_length_body
+/// Verifies: REQ-HTTP-8, REQ-HTTP-18. Technique: partition. Oracle: specification.
 #[test]
 fn a_length_s_content_is_read_whole_and_ends_there() {
     let input = b"POST /data HTTP/1.1\r\nhost: test.local\r\ncontent-length: 11\r\n\r\n";
@@ -276,6 +279,7 @@ fn a_length_s_content_is_read_whole_and_ends_there() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs head_response_with_representation_length
+/// Verifies: REQ-HTTP-9, REQ-HTTP-3. Technique: partition. Oracle: specification.
 #[test]
 fn a_head_s_answer_says_the_length_it_would_have_and_sends_none() {
     let input = b"HEAD /status HTTP/1.1\r\nhost: test.local\r\n\r\n";
@@ -290,6 +294,7 @@ fn a_head_s_answer_says_the_length_it_would_have_and_sends_none() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs post_streaming, post_streaming_after_end, server/test/state_recv_body.rs read_chunked_body, read_after_end
+/// Verifies: REQ-HTTP-8, REQ-HTTP-11. Technique: partition. Oracle: specification.
 #[test]
 fn chunks_are_read_to_the_last_and_nothing_after_it() {
     let input = b"POST /upload HTTP/1.1\r\nhost: test.local\r\ntransfer-encoding: chunked\r\n\r\n";
@@ -312,6 +317,7 @@ fn chunks_are_read_to_the_last_and_nothing_after_it() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs post_small_input, server/test/state_recv_request.rs incomplete_request, cannot_proceed_without_request
+/// Verifies: REQ-HTTP-2. Technique: state-transition. Oracle: specification.
 #[test]
 fn every_beginning_of_a_head_is_waited_for_and_read_once_whole() {
     // State transition: a head not ended keeps the machine Receiving, the
@@ -341,6 +347,7 @@ fn every_beginning_of_a_head_is_waited_for_and_read_once_whole() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs post_with_short_content_length, post_streaming_too_much, post_with_short_body_input
+/// Verifies: REQ-HTTP-8, REQ-HTTP-13. Technique: boundary. Oracle: specification.
 #[test]
 fn a_length_s_content_takes_its_length_and_no_byte_more() {
     // Boundary: input past the length is the next request's, never taken.
@@ -372,6 +379,7 @@ fn a_length_s_content_takes_its_length_and_no_byte_more() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs non_standard_method_is_ok
+/// Verifies: REQ-HTTP-1, REQ-HTTP-3. Technique: partition. Oracle: specification.
 #[test]
 fn an_extension_method_is_read_and_answered() {
     let input = b"FNORD /page HTTP/1.1\r\nhost: test.local\r\n\r\n";
@@ -383,6 +391,8 @@ fn an_extension_method_is_read_and_answered() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs connect
+/// Verifies: REQ-HTTP-5, REQ-HTTP-15, REQ-HTTP-19. Technique: partition, state-transition.
+/// Oracle: specification.
 #[test]
 fn a_2xx_to_connect_is_written_bare_and_makes_the_connection_a_tunnel() {
     // ureq-proto takes `CONNECT example.com`, a target without the port
@@ -416,6 +426,7 @@ fn a_2xx_to_connect_is_written_bare_and_makes_the_connection_a_tunnel() {
 }
 
 // Ports ureq-proto 0.7.2: server/mod.rs connect_send_body_fails
+/// Verifies: REQ-HTTP-18, REQ-HTTP-17, REQ-HTTP-9. Technique: partition. Oracle: specification.
 #[test]
 fn a_connect_with_content_is_refused_and_its_2xx_frames_none() {
     // ureq-proto ignores a CONNECT's Content-Length; atomos refuses a
@@ -450,6 +461,7 @@ fn a_connect_with_content_is_refused_and_its_2xx_frames_none() {
 }
 
 // Ports ureq-proto 0.7.2: server/amended.rs response_rejects_content_length_with_listed_chunked, server/test/state_provide_response.rs representation_headers_reject_content_length_and_transfer_encoding_together
+/// Verifies: REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn a_response_that_frames_itself_twice_is_refused() {
     // A caller states one framing; fields that say another are the
@@ -476,6 +488,7 @@ fn a_response_that_frames_itself_twice_is_refused() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs parse_request, malformed_request
+/// Verifies: REQ-HTTP-1, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_request_head_is_read_with_the_bytes_it_took_or_refused() {
     let Arrival { request, taken, .. } =
@@ -491,6 +504,8 @@ fn a_request_head_is_read_with_the_bytes_it_took_or_refused() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs proceed_to_send_100, proceed_to_recv_body, proceed_to_provide_response, proceed_to_provide_response_with_zero_length, proceed_to_recv_body_with_get, proceed_to_send_100_with_get_chunked
+/// Verifies: REQ-HTTP-18, REQ-HTTP-16. Technique: partition, state-transition.
+/// Oracle: specification.
 #[test]
 fn the_framing_and_the_expectation_choose_the_state_after_a_head() {
     // Partition: no content, content, content expected; the framing alone
@@ -519,6 +534,7 @@ fn the_framing_and_the_expectation_choose_the_state_after_a_head() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs proceed_to_provide_response_with_head_expect, unframed_request_with_expect_skips_100_continue
+/// Verifies: REQ-HTTP-16. Technique: partition. Oracle: specification.
 #[test]
 fn an_expectation_without_content_is_answered_straight_away() {
     // No content is to come, so no `100 Continue` is owed.
@@ -534,6 +550,7 @@ fn an_expectation_without_content_is_answered_straight_away() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs duplicate_differing_content_length_is_rejected, content_length_with_sign_is_rejected, content_length_list_with_differing_values_is_rejected, empty_content_length_is_rejected
+/// Verifies: REQ-HTTP-8, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_length_other_than_one_number_is_refused_with_400() {
     for fields in [
@@ -550,6 +567,8 @@ fn a_length_other_than_one_number_is_refused_with_400() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs unframed_requests_have_no_body
+/// Verifies: REQ-HTTP-8, REQ-HTTP-34, REQ-HTTP-4. Technique: partition, state-transition.
+/// Oracle: specification.
 #[test]
 fn a_request_without_framing_has_no_content_and_the_next_request_follows() {
     // ureq-proto reads HTTP/1.0 and HTTP/1.1 alike here; atomos refuses
@@ -571,6 +590,7 @@ fn a_request_without_framing_has_no_content_and_the_next_request_follows() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs request_with_non_chunked_transfer_encoding_is_rejected, strict_request_transfer_encoding, unsupported_request_transfer_coding, unsupported_coding_with_quoted_comma, malformed_unsupported_coding_is_bad_header
+/// Verifies: REQ-HTTP-8, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_coding_other_than_chunked_alone_is_refused_with_400() {
     // ureq-proto tells a coding it does not take from a malformed one;
@@ -609,6 +629,7 @@ fn a_coding_other_than_chunked_alone_is_refused_with_400() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs request_with_transfer_encoding_and_content_length_is_rejected, head_and_connect_reject_conflicting_body_headers, transfer_encoding_and_content_length_conflict_even_for_invalid_codings
+/// Verifies: REQ-HTTP-8, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_coding_beside_a_length_is_refused_whatever_either_says() {
     let mut cases = vec![
@@ -652,6 +673,7 @@ fn a_coding_beside_a_length_is_refused_whatever_either_says() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_request.rs chunked_request_transfer_encoding
+/// Verifies: REQ-HTTP-8. Technique: partition. Oracle: specification.
 #[test]
 fn chunked_in_any_case_frames_a_request_and_a_list_around_it_is_refused() {
     // ureq-proto passes over a list's empty elements (RFC 9110 section
@@ -679,6 +701,8 @@ fn chunked_in_any_case_frames_a_request_and_a_list_around_it_is_refused() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_send_100.rs reject_100_continue, server/test/state_provide_response.rs provide_response_after_reject_100, provide_final_non_error_response_after_reject_100
+/// Verifies: REQ-HTTP-16, REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition.
+/// Oracle: specification.
 #[test]
 fn an_expectation_answered_first_closes_after_any_final_answer() {
     // State transition: Expecting -> Answer, the content never let come;
@@ -713,6 +737,7 @@ fn an_expectation_answered_first_closes_after_any_final_answer() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_provide_response.rs error_when_providing_informational_after_reject_100, forbidden_status_body_headers_still_rejected
+/// Verifies: REQ-HTTP-9. Technique: partition. Oracle: specification.
 #[test]
 fn an_interim_status_and_a_204_with_content_are_refused_as_answers() {
     let expect = b"POST /path HTTP/1.1\r\nHost: a.test\r\nExpect: 100-continue\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -747,6 +772,7 @@ fn an_interim_status_and_a_204_with_content_are_refused_as_answers() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_provide_response.rs provide_successful_response, provide_error_response, provide_response_with_content_length, provide_response_with_chunked_encoding
+/// Verifies: REQ-HTTP-3, REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn an_answer_is_written_with_its_status_its_fields_and_its_framing() {
     for (status, framing, said, phrase) in [
@@ -773,6 +799,7 @@ fn an_answer_is_written_with_its_status_its_fields_and_its_framing() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_provide_response.rs provide_response_with_signed_content_length_is_rejected, provide_response_with_content_length_list_is_rejected
+/// Verifies: REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn a_length_given_as_a_caller_s_field_is_refused_whatever_its_value() {
     // A length is stated as a framing, a number: one that is no number
@@ -795,6 +822,7 @@ fn a_length_given_as_a_caller_s_field_is_refused_whatever_its_value() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_provide_response.rs representation_headers_without_body, server/test/state_send_response.rs proceed_to_cleanup
+/// Verifies: REQ-HTTP-9, REQ-HTTP-3. Technique: partition. Oracle: specification.
 #[test]
 fn head_and_304_write_the_framing_they_speak_of_and_end_the_exchange() {
     for (request, status, phrase) in [(HEAD, 200, "OK"), (GET, 304, "Not Modified")] {
@@ -812,6 +840,8 @@ fn head_and_304_write_the_framing_they_speak_of_and_end_the_exchange() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_provide_response.rs zero_length_response_skips_send_body, server/test/state_cleanup.rs reuse_connection
+/// Verifies: REQ-HTTP-3, REQ-HTTP-34. Technique: partition, state-transition.
+/// Oracle: specification.
 #[test]
 fn a_zero_length_answer_ends_the_exchange_and_keeps_the_connection() {
     let delete = b"DELETE / HTTP/1.1\r\nHost: a.test\r\n\r\n";
@@ -830,6 +860,7 @@ fn a_zero_length_answer_ends_the_exchange_and_keeps_the_connection() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_send_response.rs write_response, proceed_to_send_body
+/// Verifies: REQ-HTTP-3. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_answer_s_head_is_written_whole_and_its_content_follows() {
     let (out, responded) = written(
@@ -849,6 +880,7 @@ fn an_answer_s_head_is_written_whole_and_its_content_follows() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_body.rs read_chunked_body_in_parts
+/// Verifies: REQ-HTTP-11, REQ-HTTP-13. Technique: partition. Oracle: specification.
 #[test]
 fn chunks_fed_in_parts_are_each_read_in_order() {
     // ureq-proto stops at each chunk's end when asked; atomos's reader stops
@@ -867,6 +899,7 @@ fn chunks_fed_in_parts_are_each_read_in_order() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_body.rs proceed_to_provide_response, proceed_before_body_ended, abandon_completed_body_allows_reuse
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_answer_after_the_content_keeps_the_connection_and_before_it_closes() {
     // State transition: Content -> Answer, ended or not. ureq-proto panics
@@ -888,6 +921,7 @@ fn an_answer_after_the_content_keeps_the_connection_and_before_it_closes() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_recv_body.rs abandon_unread_body
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: partition. Oracle: specification.
 #[test]
 fn content_left_unread_closes_the_connection_however_it_is_framed() {
     // Partition: a length or chunks, expected or not, partly read or not.
@@ -928,6 +962,7 @@ fn content_left_unread_closes_the_connection_however_it_is_framed() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_send_body.rs write_response_body, proceed_to_cleanup
+/// Verifies: REQ-HTTP-8, REQ-HTTP-34. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_length_s_content_is_written_as_it_is_and_then_the_exchange_ends() {
     let (_, responded) = written(
@@ -949,6 +984,7 @@ fn a_length_s_content_is_written_as_it_is_and_then_the_exchange_ends() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_send_body.rs write_chunked_response_body, chunked_finish_waits_for_output_capacity
+/// Verifies: REQ-HTTP-11, REQ-HTTP-13. Technique: syntax. Oracle: specification.
 #[test]
 fn chunks_are_written_in_lower_case_hexadecimal_and_ended_once() {
     let (_, responded) = written(
@@ -973,6 +1009,7 @@ fn chunks_are_written_in_lower_case_hexadecimal_and_ended_once() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_send_body.rs proceed_before_finished_panics, error_writing_after_finished, error_writing_more_than_content_length
+/// Verifies: REQ-HTTP-8. Technique: boundary. Oracle: specification.
 #[test]
 fn a_length_s_content_is_held_to_its_length_both_ways() {
     // Boundary: short of the length, at it, past it. ureq-proto panics on
@@ -1010,6 +1047,7 @@ fn a_length_s_content_is_held_to_its_length_both_ways() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_cleanup.rs close_due_to_client_connection_close, close_due_to_client_connection_close_capitalized, close_due_to_client_connection_close_in_list
+/// Verifies: REQ-HTTP-34, REQ-HTTP-7. Technique: partition. Oracle: specification.
 #[test]
 fn a_client_s_close_in_any_case_or_list_closes_after_the_answer() {
     for value in ["close", "Close", "keep-alive, close"] {
@@ -1024,6 +1062,7 @@ fn a_client_s_close_in_any_case_or_list_closes_after_the_answer() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/state_cleanup.rs close_due_to_server_connection_close, close_due_to_server_connection_close_token
+/// Verifies: REQ-HTTP-10, REQ-HTTP-34. Technique: partition. Oracle: specification.
 #[test]
 fn a_server_closes_by_asking_the_machine_and_never_by_a_field() {
     // ureq-proto reads `Connection: close` off the caller's response;
@@ -1054,6 +1093,7 @@ fn a_server_closes_by_asking_the_machine_and_never_by_a_field() {
 }
 
 // Ports ureq-proto 0.7.2: server/test/http10.rs http11_without_length_is_still_chunked
+/// Verifies: REQ-HTTP-3, REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn an_answer_without_content_says_its_length_and_chunks_only_when_told() {
     // ureq-proto chunks an HTTP/1.1 answer it is told no length of; atomos
@@ -1189,6 +1229,8 @@ fn judged(rows: &[(&str, Vec<u8>, Made)]) {
     }
 }
 
+/// Verifies: REQ-HTTP-1, REQ-HTTP-17. Technique: syntax, partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_line_rules_are_held_strictly_by_the_server() {
     // H-01 to H-07: where hyper skips empty lines without end and takes a
@@ -1262,6 +1304,8 @@ fn hyper_s_line_rules_are_held_strictly_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-4, REQ-HTTP-5, REQ-HTTP-17. Technique: syntax, partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_target_and_version_rules_are_held_strictly_by_the_server() {
     // H-08 to H-13. A target holds the characters a URI holds
@@ -1332,6 +1376,8 @@ fn hyper_s_target_and_version_rules_are_held_strictly_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-1, REQ-HTTP-7. Technique: syntax, partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_field_rules_are_held_strictly_by_the_server() {
     // H-19 to H-26: a field's name a token directly before its colon, no
@@ -1376,6 +1422,8 @@ fn hyper_s_field_rules_are_held_strictly_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-2, REQ-HTTP-14, REQ-HTTP-17. Technique: boundary.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_limits_are_held_by_the_server_with_431_and_an_empty_line_waited_on() {
     // H-27 to H-31, at the tests' limits: 100 fields, a line of 8 KiB, a
@@ -1413,6 +1461,8 @@ fn hyper_s_limits_are_held_by_the_server_with_431_and_an_empty_line_waited_on() 
     ]);
 }
 
+/// Verifies: REQ-HTTP-8, REQ-HTTP-14, REQ-HTTP-17. Technique: partition, boundary.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_length_rules_are_held_strictly_by_the_server() {
     // H-32 to H-38: one field of one number; a list of equal lengths and
@@ -1479,6 +1529,8 @@ fn hyper_s_length_rules_are_held_strictly_by_the_server() {
     judged(&rows);
 }
 
+/// Verifies: REQ-HTTP-8, REQ-HTTP-4, REQ-HTTP-17. Technique: partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_coding_rules_are_held_strictly_by_the_server() {
     // H-39 to H-44: one field of `chunked` alone, never beside a length,
@@ -1524,6 +1576,8 @@ fn hyper_s_coding_rules_are_held_strictly_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-16, REQ-HTTP-17, REQ-HTTP-19. Technique: partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_expectation_and_upgrade_rules_are_held_strictly_by_the_server() {
     // H-46 to H-50: `100-continue` in any case, once; any other
@@ -1578,6 +1632,7 @@ fn hyper_s_expectation_and_upgrade_rules_are_held_strictly_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-15, REQ-HTTP-5. Technique: partition. Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_host_and_form_rules_are_held_strictly_by_the_server() {
     // H-51 and H-52: where hyper checks no Host and ties no target's form
@@ -1669,6 +1724,7 @@ const LENGTH: Invalid = Invalid::Framing {
     name: "Content-Length",
 };
 
+/// Verifies: REQ-HTTP-9, REQ-HTTP-19. Technique: partition. Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_rules_for_an_interim_a_tunnel_and_a_204_are_held_by_the_server() {
     // H-80 to H-82: an interim status is no answer; a tunnel's 2xx and a
@@ -1752,6 +1808,7 @@ fn hyper_s_rules_for_an_interim_a_tunnel_and_a_204_are_held_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-10, REQ-HTTP-3. Technique: partition. Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_rules_for_a_caller_s_framing_are_held_by_the_server() {
     // H-83 to H-88: a caller states the framing and never writes its
@@ -1817,6 +1874,8 @@ fn hyper_s_rules_for_a_caller_s_framing_are_held_by_the_server() {
     ]);
 }
 
+/// Verifies: REQ-HTTP-34, REQ-HTTP-10, REQ-HTTP-3. Technique: partition.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_rules_for_the_connection_and_the_status_line_are_held_by_the_server() {
     // H-45, H-89, H-90 and H-95: a client's close sticks and is answered
@@ -1871,6 +1930,8 @@ type ContentRow<'row> = (
     Result<&'row str, Unwritten>,
 );
 
+/// Verifies: REQ-HTTP-12, REQ-HTTP-13. Technique: partition, boundary.
+/// Oracle: specification (hyper's table).
 #[test]
 fn hyper_s_rules_for_an_answer_s_content_are_held_by_the_server() {
     // H-91, H-93 and H-94: trailers written as given, sizes in lower-case
@@ -1934,6 +1995,7 @@ fn hyper_s_rules_for_an_answer_s_content_are_held_by_the_server() {
 
 // --- atomos's own rules of the machine ------------------------------------
 
+/// Verifies: REQ-HTTP-15, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_host_missing_repeated_or_naming_a_user_is_refused_with_400() {
     // Partition of RFC 9112 section 3.2's Host, the absolute form needing
@@ -1964,6 +2026,7 @@ fn a_host_missing_repeated_or_naming_a_user_is_refused_with_400() {
     }
 }
 
+/// Verifies: REQ-HTTP-15. Technique: partition. Oracle: specification.
 #[test]
 fn the_absolute_form_s_authority_wins_over_host_and_both_are_canonical() {
     // Equivalence classes of one authority: case, a trailing dot, the
@@ -2011,6 +2074,7 @@ fn the_absolute_form_s_authority_wins_over_host_and_both_are_canonical() {
     assert_eq!(arrival(GET).request.target(), &Target::Origin);
 }
 
+/// Verifies: REQ-HTTP-5, REQ-HTTP-15. Technique: partition. Oracle: specification.
 #[test]
 fn connect_takes_the_authority_form_with_its_port_and_nothing_else_does() {
     // Partition of RFC 9110 section 9.3.6's `host:port` against the other
@@ -2041,6 +2105,7 @@ fn connect_takes_the_authority_form_with_its_port_and_nothing_else_does() {
     );
 }
 
+/// Verifies: REQ-HTTP-5, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn the_asterisk_is_taken_with_options_alone_and_a_fragment_never() {
     let Arrival { request, next, .. } = arrival(b"OPTIONS * HTTP/1.1\r\nHost: a.test\r\n\r\n");
@@ -2075,6 +2140,7 @@ fn the_asterisk_is_taken_with_options_alone_and_a_fragment_never() {
     }
 }
 
+/// Verifies: REQ-HTTP-16, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn an_expectation_other_than_100_continue_is_refused_with_417() {
     // Partition: another expectation, one listed beside 100-continue, two
@@ -2096,6 +2162,7 @@ fn an_expectation_other_than_100_continue_is_refused_with_417() {
     }
 }
 
+/// Verifies: REQ-HTTP-16. Technique: state-transition. Oracle: specification.
 #[test]
 fn going_on_writes_exactly_100_continue_after_what_the_driver_holds() {
     let input =
@@ -2118,6 +2185,7 @@ fn going_on_writes_exactly_100_continue_after_what_the_driver_holds() {
     assert_eq!(then(done_of(responded)), Then::Next);
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_early_answer_reads_the_rest_off_and_keeps_the_connection() {
     // State transition: Content -> Answer -> Done -> Discarding ->
@@ -2157,6 +2225,7 @@ fn an_early_answer_reads_the_rest_off_and_keeps_the_connection() {
     assert_eq!(after.request.head().target(), "/next");
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-11. Technique: partition. Oracle: specification.
 #[test]
 fn an_early_answer_s_chunks_are_read_off_whole_or_refused() {
     let chunked = b"POST / HTTP/1.1\r\nHost: a.test\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -2184,6 +2253,7 @@ fn an_early_answer_s_chunks_are_read_off_whole_or_refused() {
     );
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition. Oracle: specification.
 #[test]
 fn an_early_answer_after_the_end_or_to_a_closing_client_reads_nothing_off() {
     let input = b"POST / HTTP/1.1\r\nHost: a.test\r\nContent-Length: 2\r\n\r\nhi";
@@ -2200,6 +2270,7 @@ fn an_early_answer_after_the_end_or_to_a_closing_client_reads_nothing_off() {
     assert_eq!(then(done_of(responded)), Then::Close(Close::Client));
 }
 
+/// Verifies: REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn every_refusal_is_answered_with_its_status_and_a_close() {
     // Partition of Refused::status's arms, each answer's bytes exact.
@@ -2276,6 +2347,8 @@ fn every_refusal_is_answered_with_its_status_and_a_close() {
     }
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-14, REQ-HTTP-17. Technique: partition, boundary.
+/// Oracle: specification.
 #[test]
 fn a_content_that_does_not_read_is_refused_and_its_status_says_why() {
     let chunked = b"POST / HTTP/1.1\r\nHost: a.test\r\nTransfer-Encoding: chunked\r\n\r\n";
@@ -2293,6 +2366,7 @@ fn a_content_that_does_not_read_is_refused_and_its_status_says_why() {
     );
 }
 
+/// Verifies: REQ-HTTP-31. Technique: partition. Oracle: specification.
 #[test]
 fn every_refusal_says_what_is_refused_and_its_cause() {
     for (refused, caused) in [
@@ -2308,6 +2382,7 @@ fn every_refusal_says_what_is_refused_and_its_cause() {
     }
 }
 
+/// Verifies: REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn respond_refuses_every_field_the_machine_writes_itself() {
     // Partition of the machine's own fields, each named in any case.
@@ -2325,6 +2400,7 @@ fn respond_refuses_every_field_the_machine_writes_itself() {
     }
 }
 
+/// Verifies: REQ-HTTP-19, REQ-HTTP-34. Technique: partition, boundary. Oracle: specification.
 #[test]
 fn a_2xx_to_connect_makes_a_tunnel_and_any_other_answer_keeps_the_connection() {
     // Partition: the 2xx boundaries, a 3xx and a 4xx; framing refused on a
@@ -2347,6 +2423,7 @@ fn a_2xx_to_connect_makes_a_tunnel_and_any_other_answer_keeps_the_connection() {
     }
 }
 
+/// Verifies: REQ-HTTP-34, REQ-HTTP-10. Technique: partition. Oracle: specification.
 #[test]
 fn the_first_reason_to_close_is_kept_and_connection_close_written_once() {
     let (out, follows) = exchange(CLOSING, &response(200, &[]), Framing::Empty);
@@ -2376,6 +2453,7 @@ fn the_first_reason_to_close_is_kept_and_connection_close_written_once() {
 const OFFER: &[u8] =
     b"GET /chat HTTP/1.1\r\nHost: a.test\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n\r\n";
 
+/// Verifies: REQ-HTTP-19, REQ-HTTP-10. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_switch_writes_101_with_the_protocol_and_hands_the_connection_on() {
     let Arrival { request, next, .. } = arrival(OFFER);
@@ -2413,6 +2491,7 @@ fn a_switch_writes_101_with_the_protocol_and_hands_the_connection_on() {
     assert_eq!(switched.map(|done| done.close()), Ok(Some(Close::Switched)));
 }
 
+/// Verifies: REQ-HTTP-19, REQ-HTTP-10, REQ-HTTP-3. Technique: partition. Oracle: specification.
 #[test]
 fn a_switch_is_refused_without_an_offer_a_101_a_protocol_or_the_whole_content() {
     // Partition of switch's refusals, one condition broken at a time.
@@ -2435,6 +2514,24 @@ fn a_switch_is_refused_without_an_offer_a_101_a_protocol_or_the_whole_content() 
         switch(answer_of(arrival(unoffered).next), 101, &[], "websocket"),
         Err(Invalid::Status)
     );
+    // An `Upgrade` that lists no protocol, or something that is none, is no
+    // offer however `Connection` names it (RFC 9110 section 7.8, `Upgrade
+    // = #protocol`): the server passes over it.
+    for upgrade in ["", ",", " , ", "web socket", "websocket/", "/13", "a/b/c"] {
+        let listless = format!(
+            "GET / HTTP/1.1\r\nHost: a.test\r\nUpgrade: {upgrade}\r\nConnection: upgrade\r\n\r\n"
+        );
+        let Arrival { request, next, .. } = arrival(listless.as_bytes());
+        assert!(!request.upgrade(), "{upgrade:?}");
+        assert_eq!(
+            switch(answer_of(next), 101, &[], "websocket"),
+            Err(Invalid::Status),
+            "{upgrade:?}"
+        );
+    }
+    let versioned =
+        b"GET / HTTP/1.1\r\nHost: a.test\r\nUpgrade: , websocket/13\r\nConnection: upgrade\r\n\r\n";
+    assert!(arrival(versioned).request.upgrade());
     let posted = b"POST / HTTP/1.1\r\nHost: a.test\r\nUpgrade: h2c\r\nConnection: upgrade\r\nContent-Length: 2\r\n\r\n";
     let early = content_of(arrival(posted).next).answer_early();
     assert_eq!(switch(early, 101, &[], "h2c"), Err(Invalid::Status));
@@ -2449,6 +2546,7 @@ fn a_switch_is_refused_without_an_offer_a_101_a_protocol_or_the_whole_content() 
     }
 }
 
+/// Verifies: REQ-HTTP-19, REQ-HTTP-34. Technique: state-transition. Oracle: specification.
 #[test]
 fn a_declined_offer_keeps_the_connection_and_the_next_request_offers_nothing() {
     // State transition: an offer answered with 200 leaves the next
@@ -2469,6 +2567,7 @@ fn a_declined_offer_keeps_the_connection_and_the_next_request_offers_nothing() {
     );
 }
 
+/// Verifies: REQ-HTTP-12, REQ-HTTP-13. Technique: partition. Oracle: specification.
 #[test]
 fn sending_writes_chunks_and_trailers_and_holds_a_length_to_no_trailers() {
     let (_, responded) = written(
@@ -2507,6 +2606,7 @@ fn sending_writes_chunks_and_trailers_and_holds_a_length_to_no_trailers() {
     );
 }
 
+/// Verifies: REQ-HTTP-34, REQ-HTTP-18. Technique: state-transition. Oracle: specification.
 #[test]
 fn pipelined_requests_in_one_buffer_are_read_in_order_each_on_its_own() {
     // State transition: Receiving -> ... -> Done -> Receiving, thrice; a
@@ -2559,6 +2659,7 @@ fn pipelined_requests_in_one_buffer_are_read_in_order_each_on_its_own() {
     assert_eq!(at, input.len());
 }
 
+/// Verifies: REQ-HTTP-11, REQ-HTTP-12, REQ-HTTP-13. Technique: partition. Oracle: specification.
 #[test]
 fn a_request_s_content_is_named_by_ranges_of_the_driver_s_input() {
     // Zero copy: each piece names where its content lies in the input it
@@ -2586,6 +2687,7 @@ fn a_request_s_content_is_named_by_ranges_of_the_driver_s_input() {
     assert_eq!(content.trailers().text("x-sum"), Some("1"));
 }
 
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: partition. Oracle: specification.
 #[test]
 fn a_get_or_head_with_a_length_has_its_content_read_never_taken_as_a_request() {
     // ureq-proto 0.7.2's server takes a HEAD's Content-Length as no content
@@ -2623,6 +2725,7 @@ fn a_get_or_head_with_a_length_has_its_content_read_never_taken_as_a_request() {
 
 // --- found by these tests, and mended (2026-12-26) ----------------------------
 
+/// Verifies: REQ-HTTP-2, REQ-HTTP-17. Technique: partition. Oracle: specification.
 #[test]
 fn a_request_line_past_its_limit_after_an_empty_line_is_answered_414() {
     // The request line is line 2 after the one empty line passed over; it
@@ -2636,6 +2739,7 @@ fn a_request_line_past_its_limit_after_an_empty_line_is_answered_414() {
     assert_eq!(refused.status(), 414, "{}", said(&refused));
 }
 
+/// Verifies: REQ-HTTP-5, REQ-HTTP-15. Technique: partition. Oracle: specification.
 #[test]
 fn connect_refuses_an_ip_literal_without_its_port() {
     // RFC 9110 section 9.3.6 requires the port; a colon inside the
@@ -2646,6 +2750,7 @@ fn connect_refuses_an_ip_literal_without_its_port() {
     assert_eq!(refused, Err(Refused::Hostless(Hostless::Form)));
 }
 
+/// Verifies: REQ-HTTP-9, REQ-HTTP-31. Technique: partition. Oracle: specification.
 #[test]
 fn chunks_where_no_content_may_be_are_refused_by_the_field_they_would_write() {
     // `Invalid::Framing` names the field that would have been written:
@@ -2666,6 +2771,7 @@ fn chunks_where_no_content_may_be_are_refused_by_the_field_they_would_write() {
     }
 }
 
+/// Verifies: REQ-HTTP-12. Technique: partition. Oracle: specification.
 #[test]
 fn a_framing_field_among_the_trailers_is_refused() {
     // Hyper's H-92: RFC 9110 section 6.5.1 forbids a sender a trailer
@@ -2687,5 +2793,112 @@ fn a_framing_field_among_the_trailers_is_refused() {
             text(&out)
         );
         assert_eq!(out, b"");
+    }
+}
+
+// --- ureq-proto 0.7.3's server, ported ------------------------------------
+
+/// A request that looks like a second one, 31 bytes: the content a request
+/// carries in upstream's case of a content its method passes over.
+const HIDDEN: &[u8] = b"GET /b HTTP/1.1\r\nhost: evil\r\n\r\n";
+
+// Ports ureq-proto 0.7.3: server/test/state_cleanup.rs reuse_connection_after_forced_head_body, reuse_connection_after_method_without_body
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition, partition.
+/// Oracle: specification (RFC 9112 section 6.3, decision 0395 point 3).
+///
+/// A `HEAD`'s content is framed like any method's: read to its end, it
+/// leaves the connection fit for the next request, which upstream reaches
+/// only by forcing its server to read it. A `HEAD` and a `CONNECT` without
+/// content -- no framing, or a length of nought -- keep it too (the
+/// `CONNECT` answered `404`, which opens no tunnel); a length written as a
+/// list, `00, 0`, which upstream merges, is refused here (`400`).
+#[test]
+fn a_head_s_content_is_read_like_any_and_a_request_without_content_keeps_its_connection() {
+    let input = b"HEAD /path HTTP/1.1\r\nHost: example.com\r\nContent-Length: 5\r\n\r\nhello";
+    let Arrival { taken, next, .. } = arrival(input);
+    let mut content = content_of(next);
+    assert_eq!(
+        drained(&mut content, &input[taken..]),
+        (5, b"hello".to_vec())
+    );
+    assert!(content.ended());
+    let (_, responded) = written(content.answer(), &response(404, &[]), Framing::Empty);
+    assert_eq!(then(done_of(responded)), Then::Next);
+    for target in ["HEAD /a", "CONNECT a:443"] {
+        for field in ["", "Content-Length: 0\r\n"] {
+            let request = format!("{target} HTTP/1.1\r\nHost: a\r\n{field}\r\n");
+            let (_, then) = exchange(request.as_bytes(), &response(404, &[]), Framing::Empty);
+            assert_eq!(then, Then::Next, "{target} {field:?}");
+        }
+        let listed = format!("{target} HTTP/1.1\r\nHost: a\r\nContent-Length: 00, 0\r\n\r\n");
+        let refused = refusal(listed.as_bytes());
+        assert_eq!(refused, Refused::Unframed(Unframed::Length), "{target}");
+        assert_eq!(refused.status(), 400, "{target}");
+    }
+}
+
+// Ports ureq-proto 0.7.3: server/test/state_cleanup.rs close_due_to_body_ignored_by_method
+/// Verifies: REQ-HTTP-18, REQ-HTTP-34. Technique: state-transition, partition.
+/// Oracle: specification (RFC 9110 section 9.3.6, decision 0395 points 3 and 5).
+///
+/// Upstream's server passes over a `HEAD`'s and a `CONNECT`'s content and
+/// since 0.7.3 closes the connection after it, so that the bytes it left
+/// are not read as a request. atomos reads such bytes as what they are:
+/// a `HEAD`'s length or chunks frame its content -- read, it is the content
+/// and never a request; answered before it is read, the connection closes
+/// or the rest is read off -- and a `CONNECT` with content is refused
+/// (`400`), as is a length written as a list.
+#[test]
+fn a_content_on_head_is_never_read_as_the_next_request_and_one_on_connect_is_refused() {
+    assert_eq!(HIDDEN.len(), 31);
+    let lengthy = [
+        b"HEAD /a HTTP/1.1\r\nHost: a\r\nContent-Length: 31\r\n\r\n".as_slice(),
+        HIDDEN,
+    ]
+    .concat();
+    let Arrival { taken, next, .. } = arrival(&lengthy);
+    let mut content = content_of(next);
+    assert_eq!(
+        drained(&mut content, &lengthy[taken..]),
+        (31, HIDDEN.to_vec())
+    );
+    let (_, responded) = written(content.answer(), &response(404, &[]), Framing::Empty);
+    assert_eq!(then(done_of(responded)), Then::Next);
+    let unread = content_of(arrival(&lengthy).next).answer();
+    let (_, responded) = written(unread, &response(404, &[]), Framing::Empty);
+    assert_eq!(then(done_of(responded)), Then::Close(Close::Unread));
+    let early = content_of(arrival(&lengthy).next).answer_early();
+    let (_, responded) = written(early, &response(404, &[]), Framing::Empty);
+    assert_eq!(then(done_of(responded)), Then::Discarding);
+    // In chunks, the hidden request is no chunk's line: refused as content.
+    let chunked = [
+        b"HEAD /a HTTP/1.1\r\nHost: a\r\nTransfer-Encoding: chunked\r\n\r\n".as_slice(),
+        HIDDEN,
+    ]
+    .concat();
+    let Arrival { taken, next, .. } = arrival(&chunked);
+    assert_eq!(
+        content_of(next).read(&chunked[taken..]).err(),
+        Some(Refused::Content(Malformed::ChunkLine))
+    );
+    let listed = [
+        b"HEAD /a HTTP/1.1\r\nHost: a\r\nContent-Length: 031, 31\r\n\r\n".as_slice(),
+        HIDDEN,
+    ]
+    .concat();
+    assert_eq!(refusal(&listed), Refused::Unframed(Unframed::Length));
+    for (field, why) in [
+        ("Content-Length: 31", Unframed::Contentless),
+        ("Content-Length: 031, 31", Unframed::Length),
+        ("Transfer-Encoding: chunked", Unframed::Contentless),
+    ] {
+        let request = [
+            format!("CONNECT a:443 HTTP/1.1\r\nHost: a\r\n{field}\r\n\r\n").as_bytes(),
+            HIDDEN,
+        ]
+        .concat();
+        let refused = refusal(&request);
+        assert_eq!(refused, Refused::Unframed(why), "{field}");
+        assert_eq!(refused.status(), 400, "{field}");
     }
 }

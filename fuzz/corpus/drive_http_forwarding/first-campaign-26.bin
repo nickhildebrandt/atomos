@@ -1,0 +1,14 @@
+pOST /a?b HTTP/1.1
+Host: a.test
+Connection: x-hop
+X-Hop: 1
+Keep-Alive: 5
+TE: tr chunked
+Proxy-Authenticate: aiHost: a.telers
+Content-Length: 2
+
+hiÿHTTP/1.1 200 OK
+Connection: close
+Via: 1.1 up
+Content-Length: 2
+
