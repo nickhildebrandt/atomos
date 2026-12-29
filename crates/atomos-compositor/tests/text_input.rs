@@ -1537,7 +1537,9 @@ fn an_input_method_passed_over_takes_keys_again_where_it_answers_late() {
     typing.until_told(|told| told.contains(&Told::Key(KEY_C, false)), "C let go");
     let start = Instant::now();
     let mut said = Vec::new();
-    while !said.iter().any(|(priority, _, _)| *priority == Priority::Info)
+    while !said
+        .iter()
+        .any(|(priority, _, _)| *priority == Priority::Info)
         && start.elapsed() < PATIENCE
     {
         typing.settle();
@@ -1577,7 +1579,9 @@ fn an_input_method_passed_over_takes_keys_again_where_it_takes_the_keyboard_anew
     // anew: it has its chance again.
     let start = Instant::now();
     let mut said = Vec::new();
-    while !said.iter().any(|(priority, _, _)| *priority == Priority::Info)
+    while !said
+        .iter()
+        .any(|(priority, _, _)| *priority == Priority::Info)
         && start.elapsed() < PATIENCE
     {
         typing.settle();

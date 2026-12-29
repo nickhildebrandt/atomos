@@ -98,8 +98,8 @@
 
 use atomos_journal::Priority;
 use atomos_journal::message::compositor::{
-    COMPOSITOR_INPUT_METHOD_BACK, COMPOSITOR_INPUT_METHOD_LATE, COMPOSITOR_INPUT_METHOD_PASSED_OVER,
-    COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
+    COMPOSITOR_INPUT_METHOD_BACK, COMPOSITOR_INPUT_METHOD_LATE,
+    COMPOSITOR_INPUT_METHOD_PASSED_OVER, COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
 };
 use atomos_wayland::access;
 use atomos_wayland::input_method::InputMethodHandler;

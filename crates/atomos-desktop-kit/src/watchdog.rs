@@ -582,10 +582,7 @@ impl Hang<'_> {
         } else {
             Priority::Notice
         };
-        journal.record(
-            &Entry::new(priority, &MAIN_LOOP_DID_NOT_ANSWER, &message)
-                .with(&borrowed),
-        );
+        journal.record(&Entry::new(priority, &MAIN_LOOP_DID_NOT_ANSWER, &message).with(&borrowed));
     }
 
     /// Its message and fields after `unanswered`, `answered` or not.

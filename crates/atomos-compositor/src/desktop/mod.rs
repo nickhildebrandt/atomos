@@ -105,8 +105,8 @@ use atomos_wayland::activation::ActivationState;
 use atomos_wayland::alpha_modifier;
 use atomos_wayland::clients::connections::Holder;
 use atomos_wayland::compositor::{
-    Attached, BufferAssignment, CompositorHandler, Damage, Operation, Role,
-    SurfaceState, buffer_size, layers, role, surface_tree, with_state,
+    Attached, BufferAssignment, CompositorHandler, Damage, Operation, Role, SurfaceState,
+    buffer_size, layers, role, surface_tree, with_state,
 };
 use atomos_wayland::fractional_scale;
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
@@ -115,9 +115,7 @@ use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, For
 use atomos_wayland::motion::{MotionHandler, MotionState};
 use atomos_wayland::output::Output;
 use atomos_wayland::retained::{Retained, RetainedHandler};
-use atomos_wayland::seat::{
-    CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState,
-};
+use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
 use atomos_wayland::security_context::{SecurityContext, SecurityContextState};
 use atomos_wayland::serial::{Serial, SerialCounter};
 use atomos_wayland::session_lock::SessionLockState;

@@ -1387,7 +1387,10 @@ fn a_stalled_client_is_recorded_and_marked_from_the_same_wait() {
     let _earlier = world.session.take_said();
     let mut lines = Vec::new();
     let mut detail = Recording::default();
-    world.session.say_said(&mut |entry: &Entry<'_>| lines.push(entry.text()), &mut detail);
+    world.session.say_said(
+        &mut |entry: &Entry<'_>| lines.push(entry.text()),
+        &mut detail,
+    );
     assert!(lines.is_empty(), "{lines:?}");
     assert_eq!(overdue(&mut world), [], "said to the journal, taken");
 }

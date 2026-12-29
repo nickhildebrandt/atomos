@@ -2005,7 +2005,10 @@ fn the_grant_is_where_and_as_the_configuration_claims_it() {
         REALTIME_BUS_NAME, REALTIME_CANARY_UNHEARD, REALTIME_OBJECT, realtime,
     };
 
-    assert_eq!(REALTIME_CANARY_UNHEARD, atomos_realtime::canary::UNHEARD_WORDS);
+    assert_eq!(
+        REALTIME_CANARY_UNHEARD,
+        atomos_realtime::canary::UNHEARD_WORDS
+    );
     assert_eq!(REALTIME_BUS_NAME, atomos_realtime::service::NAME);
     assert_eq!(
         REALTIME_BUS_NAME,

@@ -1127,7 +1127,10 @@ fn no_journal_entry_names_a_person_s_file() {
     assert!(
         journal.entries.iter().all(|entry| {
             !entry.text.contains("xylophonic")
-                && entry.fields.iter().all(|(_, value)| !value.contains("xylophonic"))
+                && entry
+                    .fields
+                    .iter()
+                    .all(|(_, value)| !value.contains("xylophonic"))
         }),
         "{journal:?}"
     );

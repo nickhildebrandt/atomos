@@ -623,14 +623,8 @@ fn document<R: Resolver>(
         let refused = |why| places.refused(before, why);
         match construct {
             Token::Start { name, empty } => {
-                tree.opened(
-                    name,
-                    tokens.attributes(),
-                    places.at(before),
-                    bounds,
-                    naming,
-                )
-                .map_err(refused)?;
+                tree.opened(name, tokens.attributes(), places.at(before), bounds, naming)
+                    .map_err(refused)?;
                 if empty {
                     tree.closed();
                 }

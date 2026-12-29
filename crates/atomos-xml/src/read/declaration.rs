@@ -274,7 +274,9 @@ fn expect(rest: &mut Rest<'_>, expected: &str) -> Result<(), Invalid> {
 /// the first `--` in it ends it (production 15).
 fn subset_comment(rest: &mut Rest<'_>) -> Result<(), Invalid> {
     let Some(end) = memchr::memmem::find(rest.0.as_bytes(), b"--") else {
-        return Err(Invalid::Syntax(Malformed::Unclosed(Construct::DocumentType)));
+        return Err(Invalid::Syntax(Malformed::Unclosed(
+            Construct::DocumentType,
+        )));
     };
     if rest.0.as_bytes().get(end + 2) != Some(&b'>') {
         return Err(Invalid::Syntax(Malformed::Written(Construct::Comment)));
@@ -654,7 +656,10 @@ mod tests {
             " a [<!-- c -- d -->]>",
         ] {
             assert!(
-                matches!(document_type(malformed), Err(Invalid::Syntax(Malformed::Written(_)))),
+                matches!(
+                    document_type(malformed),
+                    Err(Invalid::Syntax(Malformed::Written(_)))
+                ),
                 "{malformed:?}"
             );
         }
