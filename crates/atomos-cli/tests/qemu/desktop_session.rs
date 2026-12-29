@@ -713,14 +713,18 @@ fn what_wakes_and_draws_with_every_app_open_measured() {
 
 #[test]
 fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
-    // Decision 0242: ada keeps a secret with secret-tool, libsecret's, and
-    // reads it back, while a capture of her session bus records it all;
-    // the secret is in none of it, and its attribute is (the control).
-    use acceptance::alarms::a_desktop_to_log_in_to;
-    use acceptance::secrets::a_secret_is_kept_and_read_and_never_seen_on_the_bus;
+    // Decision 0242: ada keeps a secret with secret-tool, libsecret's, laid
+    // on this test's machine alone, and reads it back, while a capture of
+    // her session bus records it all; the secret is in none of it, and its
+    // attribute is (the control).
+    use acceptance::secrets::{
+        a_desktop_with_a_client_of_its_secrets, a_secret_is_kept_and_read_and_never_seen_on_the_bus,
+    };
 
     let at = workspace();
-    a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+    a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_with_a_client_of_its_secrets(
+        &at,
+    ));
 }
 
 /// Verifies: R22.37. Technique: scenario. Oracle: observation.
