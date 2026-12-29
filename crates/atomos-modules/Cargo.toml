@@ -349,8 +349,13 @@ atomos-serving = { workspace = true }
 # The one definition of a median the measured layings of an environment
 # are said in (decision 0343).
 atomos-statistics = { workspace = true }
+# The IPv6 oracle's neighbour: a packet socket on its end of the wire,
+# which sends the frames a neighbour, a router or a forger would.
+atomos-syscall = { workspace = true }
 # The machine's memory, read by the one parser of /proc/meminfo, which the
-# bounds a unit's memory takes are shares of (§5d rule 28).
+# bounds a unit's memory takes are shares of (§5d rule 28); and the IPv6
+# oracle's wires by their numbers, as the neighbour's packet socket names
+# the end it sends from.
 atomos-syscall-process = { workspace = true }
 # The one test harness the targets that start this program again as a
 # sandbox's inside run their tests on, reading libtest's words (M3.224).
