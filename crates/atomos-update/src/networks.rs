@@ -676,89 +676,68 @@ pub fn failing(faulted: &[&str]) -> String {
     )
 }
 
-/// What is said of `network`, found `found`, and at which priority.
+/// What is said of `network`, found `found`, and at which priority: the
+/// message by what was found, each named once (C-WARNINGS-2), then its
+/// text.
 fn said(
     network: &str,
     found: &Found,
     patience: Duration,
-) -> (Priority, &'static atomos_journal::message::Message, String) {
+) -> (Priority, &'static atomos_catalogue::Entry, String) {
+    let (priority, message): (Priority, &'static atomos_catalogue::Entry) = match found {
+        Found::Activated => (Priority::Info, &UPDATE_NETWORK_UP),
+        Found::Activating(_) => (Priority::Info, &UPDATE_NETWORK_COMING_UP),
+        Found::Absent => (Priority::Critical, &UPDATE_NETWORK_ABSENT),
+        Found::Unloaded(_) | Found::Misconfigured(_) | Found::Idle | Found::Unmanaged => {
+            (Priority::Error, &UPDATE_NETWORK_FAULTED)
+        }
+        Found::Unlinked | Found::Unanswered(_) => (Priority::Warning, &UPDATE_NETWORK_UNREACHED),
+    };
+    (priority, message, text(network, found, patience))
+}
+
+/// The text said of `network`, found `found`, waited on for `patience`.
+fn text(network: &str, found: &Found, patience: Duration) -> String {
     let within = patience.as_secs();
     match found {
-        Found::Activated => (
-            Priority::Info,
-            &UPDATE_NETWORK_UP,
-            format!("NetworkManager brought up {network}'s profile on its card"),
+        Found::Activated => format!("NetworkManager brought up {network}'s profile on its card"),
+        Found::Activating(state) => format!(
+            "NetworkManager is bringing up {network}'s profile on its card (state {state}) and \
+             has not finished within {within} s -- waiting for an answer on the network, no \
+             fault of this version's"
         ),
-        Found::Activating(state) => (
-            Priority::Info,
-            &UPDATE_NETWORK_COMING_UP,
-            format!(
-                "NetworkManager is bringing up {network}'s profile on its card (state \
-                 {state}) and has not finished within {within} s -- waiting for an answer on \
-                 the network, no fault of this version's"
-            ),
+        Found::Unloaded(why) => format!(
+            "NetworkManager has no profile of {network}'s loaded: {why} -- a fault of this \
+             version or its configuration"
         ),
-        Found::Unloaded(why) => (
-            Priority::Error,
-            &UPDATE_NETWORK_FAULTED,
-            format!(
-                "NetworkManager has no profile of {network}'s loaded: {why} -- a fault of this \
-                 version or its configuration"
-            ),
+        Found::Absent => format!(
+            "{}: NetworkManager knows no device {network} within {within} s -- a fault of the \
+             machine's hardware or its wiring, which no restart mends and no other version \
+             would; the version is not faulted for it",
+            absent(network)
         ),
-        Found::Absent => (
-            Priority::Critical,
-            &UPDATE_NETWORK_ABSENT,
-            format!(
-                "{}: NetworkManager knows no device {network} within {within} s -- a fault of \
-                 the machine's hardware or its wiring, which no restart mends and no other \
-                 version would; the version is not faulted for it",
-                absent(network)
-            ),
+        Found::Misconfigured(configuration) => format!(
+            "NetworkManager failed {network}'s profile on its card for a reason of the \
+             configuration's, {} ({}) -- a fault of this version or its configuration",
+            configuration.word(),
+            *configuration as u32
         ),
-        Found::Misconfigured(configuration) => (
-            Priority::Error,
-            &UPDATE_NETWORK_FAULTED,
-            format!(
-                "NetworkManager failed {network}'s profile on its card for a reason of the \
-                 configuration's, {} ({}) -- a fault of this version or its configuration",
-                configuration.word(),
-                *configuration as u32
-            ),
+        Found::Idle => format!(
+            "NetworkManager has not brought up {network}'s profile on its card, which has its \
+             link, within {within} s, and failed it for no reason of the network's: the \
+             profile is none for its card -- a fault of this version or its configuration"
         ),
-        Found::Idle => (
-            Priority::Error,
-            &UPDATE_NETWORK_FAULTED,
-            format!(
-                "NetworkManager has not brought up {network}'s profile on its card, which has \
-                 its link, within {within} s, and failed it for no reason of the network's: \
-                 the profile is none for its card -- a fault of this version or its \
-                 configuration"
-            ),
+        Found::Unmanaged => format!(
+            "NetworkManager leaves {network}'s card alone -- a fault of this version or its \
+             configuration"
         ),
-        Found::Unmanaged => (
-            Priority::Error,
-            &UPDATE_NETWORK_FAULTED,
-            format!(
-                "NetworkManager leaves {network}'s card alone -- a fault of this version or its \
-                 configuration"
-            ),
+        Found::Unlinked => format!(
+            "{network}'s card has no link -- its cable out, the other end off, or no access \
+             point of it in range: no fault of this version's"
         ),
-        Found::Unlinked => (
-            Priority::Warning,
-            &UPDATE_NETWORK_UNREACHED,
-            format!(
-                "{network}'s card has no link -- its cable out, the other end off, or no access \
-                 point of it in range: no fault of this version's"
-            ),
-        ),
-        Found::Unanswered(reason) => (
-            Priority::Warning,
-            &UPDATE_NETWORK_UNREACHED,
-            format!(
-                "NetworkManager has not brought up {network} for a reason of the network's \
-                 ({reason}), and asks again: no fault of this version's"
-            ),
+        Found::Unanswered(reason) => format!(
+            "NetworkManager has not brought up {network} for a reason of the network's \
+             ({reason}), and asks again: no fault of this version's"
         ),
     }
 }
@@ -767,7 +746,7 @@ fn said(
 fn say(
     journal: &mut dyn Journal,
     priority: Priority,
-    message: &'static atomos_journal::message::Message,
+    message: &'static atomos_catalogue::Entry,
     text: &str,
 ) {
     journal.record(&Entry::new(priority, message, text));

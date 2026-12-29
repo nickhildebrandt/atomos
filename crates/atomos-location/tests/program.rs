@@ -20,7 +20,6 @@ use std::thread::JoinHandle;
 use std::time::{Duration, Instant, SystemTime};
 
 use atomos_error::said;
-use atomos_journal::message::Message;
 use atomos_journal::message::journal::{ACCEPTING_AGAIN, CONNECTION_NOT_ACCEPTED};
 use atomos_journal::message::location::{
     LOCATION_CALLER_REFUSED, LOCATION_LOOKUP_FAILED, LOCATION_LOOKUP_WITHOUT_SERVICE,
@@ -120,7 +119,11 @@ fn offset() -> Offset {
 /// The texts of the entries of `message` that `said` holds, in order, each
 /// asserted said at `priority`: what a test reads of an entry besides its
 /// identity is the data its text carries.
-fn texts<'a>(said: &'a Recording, message: &Message, priority: Priority) -> Vec<&'a str> {
+fn texts<'a>(
+    said: &'a Recording,
+    message: &atomos_catalogue::Entry,
+    priority: Priority,
+) -> Vec<&'a str> {
     said.of(message)
         .into_iter()
         .map(|entry| {
@@ -592,7 +595,7 @@ fn a_caller_that_is_no_process_of_a_logged_in_person_s_caller_is_refused_as_it_c
         assert_eq!(code, 0, "{said:?}");
         // The refusal alone was said, with its count and its reason: no
         // session opened.
-        assert_eq!(said.said(), [LOCATION_CALLER_REFUSED.name], "{said:?}");
+        assert_eq!(said.said(), [LOCATION_CALLER_REFUSED.id], "{said:?}");
         let refused = texts(&said, &LOCATION_CALLER_REFUSED, Priority::Warning);
         assert!(
             refused[0].ends_with(&format!(" 1 so far: {refusal}")),
@@ -815,14 +818,14 @@ fn a_connection_that_cannot_be_accepted_is_waited_out_and_said() {
     // text, which names the socket: the first failure a warning -- a socket
     // that does not listen wants nothing of the machine's -- and the run's
     // end said.
-    let failed = format!("<4>[{}] {SOCKET}: ", CONNECTION_NOT_ACCEPTED.name);
+    let failed = format!("<4>[{}] {SOCKET}: ", CONNECTION_NOT_ACCEPTED.id);
     assert!(
         said.lines()
             .next()
             .is_some_and(|line| line.starts_with(&failed)),
         "{said}"
     );
-    let again = format!("<6>[{}] {SOCKET}: ", ACCEPTING_AGAIN.name);
+    let again = format!("<6>[{}] {SOCKET}: ", ACCEPTING_AGAIN.id);
     assert!(said.lines().any(|line| line.starts_with(&again)), "{said}");
 }
 
@@ -1028,7 +1031,7 @@ fn the_offset_is_moved_on_to_the_hour_and_kept_or_the_loop_ends() {
     let served = Served::start(Service::new(stale), None, Some(nowhere));
     let (code, said, _directory) = served.ended();
     assert_eq!(code, 1);
-    assert_eq!(said.said(), [LOCATION_SERVICE_STOPPED.name], "{said:?}");
+    assert_eq!(said.said(), [LOCATION_SERVICE_STOPPED.id], "{said:?}");
     let stopped = texts(&said, &LOCATION_SERVICE_STOPPED, Priority::Error);
     // Its cause: the offset not moved on, as the loop's error says it.
     assert!(
@@ -1087,7 +1090,7 @@ fn why_not_started(said: &Recording) -> &str {
     assert_eq!(refused.len(), 1, "{said:?}");
     assert_eq!(
         said.said().last(),
-        Some(&LOCATION_SERVICE_NOT_STARTED.name),
+        Some(&LOCATION_SERVICE_NOT_STARTED.id),
         "{said:?}"
     );
     refused[0]
@@ -1101,7 +1104,7 @@ fn the_program_starts_with_its_settings_key_and_offset_or_says_why_not() {
     assert_eq!(machine.settings, PathBuf::from("/etc/atomos/location"));
     assert_eq!(machine.peers, Roots::machine());
     assert_eq!(run(None, &machine, IDLE, &mut journal), 1);
-    assert_eq!(journal.said(), [LOCATION_SERVICE_NOT_STARTED.name]);
+    assert_eq!(journal.said(), [LOCATION_SERVICE_NOT_STARTED.id]);
     // Free of a key: its start said with what the settings told it.
     let beacondb = places(
         directory.path(),
@@ -1241,7 +1244,7 @@ fn the_offset_is_kept_across_starts_and_drawn_afresh_only_where_none_reads() {
     std::fs::write(&path, "north 1\n").expect("broken");
     let fresh = kept_offset(&path, 104, &mut journal).expect("drawn afresh");
     assert_eq!(fresh.hour(), 104);
-    assert_eq!(journal.said(), [LOCATION_OFFSET_DRAWN_AFRESH.name]);
+    assert_eq!(journal.said(), [LOCATION_OFFSET_DRAWN_AFRESH.id]);
     assert_eq!(
         texts(&journal, &LOCATION_OFFSET_DRAWN_AFRESH, Priority::Warning).len(),
         1

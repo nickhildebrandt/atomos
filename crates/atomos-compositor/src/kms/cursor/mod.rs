@@ -1286,7 +1286,7 @@ mod tests {
     fn said(kms: &Screen) -> Vec<(Priority, &'static str, String)> {
         kms.said
             .iter()
-            .map(|(priority, message, text)| (*priority, message.name, text.clone()))
+            .map(|(priority, message, text)| (*priority, message.id, text.clone()))
             .collect()
     }
 
@@ -1403,7 +1403,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(
                     "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
                 )
@@ -1653,7 +1653,7 @@ mod tests {
             said(&kms).get(1),
             Some(&(
                 Priority::Warning,
-                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                 warned
             ))
         );
@@ -1680,7 +1680,7 @@ mod tests {
             said(&kms).get(1),
             Some(&(
                 Priority::Warning,
-                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                 warned
             ))
         );
@@ -1757,7 +1757,7 @@ mod tests {
             said(&kms).first(),
             Some(&(
                 Priority::Warning,
-                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                 warned
             ))
         );
@@ -1797,7 +1797,7 @@ mod tests {
                 said(&kms),
                 [(
                     Priority::Warning,
-                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                     warned
                 )]
             );
@@ -1823,7 +1823,7 @@ mod tests {
             said(&kms).get(1),
             Some(&(
                 Priority::Warning,
-                COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                 warned
             ))
         );
@@ -1850,7 +1850,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(larger)
             )]
         );
@@ -1878,7 +1878,7 @@ mod tests {
         set(&mut kms);
         let said_set = said(&kms);
         assert_eq!(said_set.len(), 1);
-        assert_eq!(said_set[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert_eq!(said_set[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.id);
         assert!(said_set[0].2.starts_with(&why), "{said_set:?}");
         let (mut unset, script) = screen([true, true]);
         unset.pointer = Pointer::new(beyond, beyond);
@@ -1888,7 +1888,7 @@ mod tests {
         let said_placed = said(&unset);
         assert_eq!(said_placed.len(), 2, "the planes, then their giving up");
         assert_eq!(said_placed[1].0, Priority::Warning);
-        assert_eq!(said_placed[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert_eq!(said_placed[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.id);
         assert!(said_placed[1].2.starts_with(&why), "{said_placed:?}");
         assert_eq!(commits(&script), []);
     }
@@ -1910,7 +1910,7 @@ mod tests {
         let said = said(&kms);
         assert_eq!(
             (said[1].0, said[1].1),
-            (Priority::Warning, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name)
+            (Priority::Warning, COMPOSITOR_POINTER_PLANES_GIVEN_UP.id)
         );
         assert!(
             said[1]
@@ -1974,7 +1974,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(lacking)
             )]
         );
@@ -2006,7 +2006,7 @@ mod tests {
             said(&none),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(lacking)
             )]
         );
@@ -2044,12 +2044,12 @@ mod tests {
             [
                 (
                     Priority::Info,
-                    COMPOSITOR_POINTER_PLANES.name,
+                    COMPOSITOR_POINTER_PLANES.id,
                     String::from(lacking)
                 ),
                 (
                     Priority::Warning,
-                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.name,
+                    COMPOSITOR_POINTER_PLANES_GIVEN_UP.id,
                     warned
                 )
             ]
@@ -2116,7 +2116,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(lacking)
             )]
         );
@@ -2217,7 +2217,7 @@ mod tests {
         script.borrow_mut().no_framebuffer = Some((1, Errno::INVAL));
         set(&mut kms);
         assert_eq!(script.borrow().framebuffers.len(), 1, "the first made");
-        assert_eq!(said(&kms)[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert_eq!(said(&kms)[0].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.id);
         assert_eq!(script.borrow().removed, [], "held by the plane");
         kms.let_go_of_cursors();
         let removed: Vec<u64> = script
@@ -2409,7 +2409,7 @@ mod tests {
         assert!(!desktop.is_cursor_on_plane_of(views[1].origin));
         assert!(
             said(&kms).iter().any(
-                |(_, message, line)| *message == COMPOSITOR_POINTER_PLANES.name
+                |(_, message, line)| *message == COMPOSITOR_POINTER_PLANES.id
                     && line.ends_with("larger than the cursor planes' 12x12")
             ),
             "{:?}",
@@ -2474,7 +2474,7 @@ mod tests {
             said(&kms),
             [(
                 Priority::Info,
-                COMPOSITOR_POINTER_PLANES.name,
+                COMPOSITOR_POINTER_PLANES.id,
                 String::from(
                     "the pointer is shown on the heads' cursor planes, in buffers of 64x64"
                 )
@@ -2682,7 +2682,7 @@ mod tests {
         assert!(kms.pointer.given_up);
         let warned = said(&kms);
         assert_eq!(warned.len(), 2, "{warned:?}");
-        assert_eq!(warned[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.name);
+        assert_eq!(warned[1].1, COMPOSITOR_POINTER_PLANES_GIVEN_UP.id);
         assert!(
             warned[1].2.starts_with(&format!(
                 "{GIVEN_UP}its buffers of another size cannot be had: "
@@ -2856,7 +2856,7 @@ mod tests {
         assert!(kms.pointer.given_up);
         assert!(
             said(&kms).last().is_some_and(|(_, message, line)| *message
-                == COMPOSITOR_POINTER_PLANES_GIVEN_UP.name
+                == COMPOSITOR_POINTER_PLANES_GIVEN_UP.id
                 && line.starts_with(&format!(
                     "{GIVEN_UP}its buffers of another size cannot be had: "
                 ))),

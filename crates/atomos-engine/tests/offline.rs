@@ -30,7 +30,6 @@ use atomos_engine::sandbox::Sandbox;
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::Asked;
 use atomos_engine::{deliver, material, outputs};
-use atomos_journal::message::Message;
 use atomos_journal::message::build::{
     IMAGE_FILES_WRITTEN, IMAGE_PACKED, STEP_WEIGHED, STEPS_DONE, STEPS_TAKEN_FROM_THE_CACHE,
 };
@@ -569,8 +568,9 @@ fn every_stage_began_and_ended(outcome: &Outcome) {
 /// steps went, what was packed and what was written.
 fn the_log_said(log: &Heard, built: &Built) {
     let logged = log.heard();
-    let line =
-        |message: &Message, start: &str| log.of(message).iter().any(|line| line.starts_with(start));
+    let line = |message: &atomos_catalogue::Entry, start: &str| {
+        log.of(message).iter().any(|line| line.starts_with(start))
+    };
     assert!(
         line(
             &STEP_WEIGHED,

@@ -9,7 +9,6 @@
 
 use adw::prelude::*;
 use atomos_journal::Priority;
-use atomos_journal::message::system_settings::SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED;
 use atomos_system_settings_model::sound::{self, Speaker, actions, messages};
 
 use crate::page::Page;
@@ -43,9 +42,9 @@ pub fn dialog(page: &Page, sink: &str, speakers: &[Speaker]) -> adw::Dialog {
         button.connect_clicked(move |_| {
             if let Err(error) = shown.activate_action(actions::SPEAKER, Some(&target)) {
                 // The page's actions are gone while its connection is.
-                atomos_journal::say(
+                crate::journal::speaker_test_not_played(
+                    &mut atomos_journal::Process,
                     Priority::Notice,
-                    &SYSTEM_SETTINGS_SPEAKER_TEST_NOT_PLAYED,
                     format_args!(
                         "the speaker test's sound could not be played: {}",
                         atomos_error::said(&error)

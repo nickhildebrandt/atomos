@@ -16,7 +16,6 @@ use std::os::unix::net::UnixDatagram;
 use std::process::Stdio;
 
 use atomos_cryptography::tls::Uninterrupted;
-use atomos_journal::message::Message;
 use atomos_journal::message::reflect::{
     REFLECTOR_CARD_ABSENT, REFLECTOR_NOT_STARTED, REFLECTOR_WORDS_REFUSED,
 };
@@ -64,8 +63,8 @@ fn heads(said: &[u8]) -> Vec<String> {
 
 /// The head of a line of `message` at the priority `level`, as [`heads`]
 /// reads it.
-fn head(level: u8, message: &Message) -> String {
-    format!("<{level}>[{}", message.name)
+fn head(level: u8, message: &atomos_catalogue::Entry) -> String {
+    format!("<{level}>[{}", message.id)
 }
 
 fn run(arguments: &[&str]) -> std::process::Output {

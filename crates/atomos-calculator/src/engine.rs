@@ -31,7 +31,6 @@ use atomos_calculator_model::text::Text;
 use atomos_calculator_model::units::value::Notation;
 use atomos_journal::Priority;
 use atomos_journal::message::calculator::CALCULATOR_RANDOMNESS_NOT_DRAWN;
-use atomos_journal::message::desktop::APP_WORK_PANICKED;
 use atomos_syscall_process::Errno;
 
 use crate::equation::{Answer, NumberMode};
@@ -521,9 +520,8 @@ impl Editor {
         match outcome {
             Ok(outcome) => self.solved(outcome),
             Err(error) => {
-                atomos_journal::say(
-                    Priority::Error,
-                    &APP_WORK_PANICKED,
+                atomos_journal::desktop::work_panicked(
+                    &mut atomos_journal::Process,
                     format_args!("a solve failed: {}", atomos_error::said(&error)),
                 );
                 self.clear();
@@ -619,9 +617,8 @@ impl Editor {
             Ok(Ok(value)) => self.display_mut().set_number(&value),
             Ok(Err(error)) => self.set_failure(error.text),
             Err(error) => {
-                atomos_journal::say(
-                    Priority::Error,
-                    &APP_WORK_PANICKED,
+                atomos_journal::desktop::work_panicked(
+                    &mut atomos_journal::Process,
                     format_args!(
                         "a financial calculation failed: {}",
                         atomos_error::said(&error)
