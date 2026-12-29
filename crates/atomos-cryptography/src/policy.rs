@@ -17,8 +17,9 @@
 //! its last day and the roadmap row whose work ends it, and the owner's
 //! grant where one widened it. This crate's tests write the planned rows
 //! into `ci/cryptography-planned.tsv`, a list of exceptions the lists'
-//! rules hold (CONTRIBUTING §10): a debt past its day, or whose roadmap row
-//! is built or closed unbuilt, fails C-LISTS-1; a row the base commit's list
+//! rules hold (CONTRIBUTING §10): a debt whose roadmap row is built or
+//! closed unbuilt fails C-LISTS-1, and one past its day the landing and the
+//! release refuse (decision 0412 point 6); a row the base commit's list
 //! has not, a later day or another roadmap row fails C-LISTS-2 but by the
 //! owner's grant -- so the gap only shrinks, and a built row ends its
 //! debt.
@@ -140,8 +141,9 @@ pub enum Status {
         /// What the code does today, where anything of atomos's does it
         /// through this crate.
         today: Option<Profile>,
-        /// The debt's last day, `YYYY-MM-DD`: no more than 92 days ahead,
-        /// and moved later only by the owner's grant.
+        /// The debt's last day, `YYYY-MM-DD`: no more than three calendar
+        /// months after the day of the commit that writes it, and moved later only by
+        /// the owner's grant.
         until: &'static str,
         /// The roadmap row whose work ends the debt, `M<milestone>.<item>`:
         /// the row of `item` -- of the last of its items in the plan's
