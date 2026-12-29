@@ -5,7 +5,9 @@
 //! firmware's logo held on the screen through the kernel until the
 //! compositor takes it with the same picture and reveals the session
 //! through it, on QEMU's standard VGA, whose mode set clears its memory,
-//! and on a virtio GPU, which clears nothing; and a session that fails for
+//! and on a virtio GPU, which clears nothing, where the compositor started
+//! headless names the GPU's render node a software rasteriser draws on and
+//! tells its clients none (roadmap M22.467); and a session that fails for
 //! good giving the screen to the consoles, and one whose compositor was
 //! killed coming back as its lock's record says --; a timer of the Clocks' alarm
 //! service waking the suspended machine at its end (decision 0138,
@@ -151,6 +153,9 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     // at the card's open, or at its stop once the session ended for good,
     // when the console comes back. The
     // laptop's i915, a real GPU's mode set, is stage 3's (decision 0269).
+    // And the compositor started headless there names the GPU's render
+    // node, which a software rasteriser draws on, and tells its clients
+    // none (roadmap M22.467).
     let at = workspace();
     let powered_on = a_desktop_machine_showing(&at, Display::VirtioVga);
     let watched = from_power_on(powered_on.watched(), powered_on.powered_on(), &at);
@@ -177,6 +182,10 @@ fn on_a_gpu_that_keeps_its_buffer_the_handover_shows_no_black_picture_at_all() {
     a_stopped_session_leaves_its_handover_frame(&machine, port, (&key, &root));
     acceptance::desktop_shell::the_drawing_unit_lets_go_at_the_card_s_open_or_at_its_stop(
         &machine,
+        port,
+        &at.join("keys/ssh-root"),
+    );
+    crate::headless_node::the_headless_compositor_tells_no_node_a_software_rasteriser_draws_on(
         port,
         &at.join("keys/ssh-root"),
     );
