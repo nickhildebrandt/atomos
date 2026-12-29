@@ -16,7 +16,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_server::ClientId;
 use atomos_wayland_server::{Client, DataInit, Dispatch, DisplayHandle, Resource};
 
-use super::{Inner, SeatHandler, SeatState, of_client};
+use super::{Inner, SeatHandler, SeatState, constraints, of_client};
 use crate::compositor::{Role, give_role};
 use crate::geometry::{Logical, Point};
 use crate::locking::locked;
@@ -94,7 +94,7 @@ fn enter(pointer: &WlPointer, surface: &WlSurface, at: (f64, f64), serial: Seria
 }
 
 /// The end of a group of events, from version 5.
-fn frame(pointer: &WlPointer) {
+pub(super) fn frame(pointer: &WlPointer) {
     if pointer.version() >= wl_pointer::EVENT_FRAME_SINCE {
         pointer.frame();
     }
@@ -173,39 +173,54 @@ impl SeatState {
                 frame(pointer);
             }
         }
-        let Some((surface, x, y)) = focus else {
-            return;
-        };
-        let serial = self.next_serial();
-        inner.pointer = super::PointerFocus {
-            surface: Some(surface.clone()),
-            x,
-            y,
-            entered: Some(serial),
-        };
-        let surface_id = surface.id();
-        for pointer in inner
-            .pointers
-            .iter()
-            .filter(|pointer| pointer.id().same_client_as(&surface_id))
-        {
-            enter(pointer, surface, (x, y), serial);
+        if let Some((surface, x, y)) = focus {
+            let serial = self.next_serial();
+            inner.pointer = super::PointerFocus {
+                surface: Some(surface.clone()),
+                x,
+                y,
+                entered: Some(serial),
+            };
+            let surface_id = surface.id();
+            for pointer in inner
+                .pointers
+                .iter()
+                .filter(|pointer| pointer.id().same_client_as(&surface_id))
+            {
+                enter(pointer, surface, (x, y), serial);
+            }
         }
+        // A constraint ends with its surface's focus, and the surface's
+        // own may hold now that it has it.
+        constraints::reconsider(&mut inner);
     }
 
     /// The pointer moved to `x`, `y` of the focused surface at `time`, in
-    /// milliseconds.
+    /// milliseconds, a device's motion begun with it told in its frame
+    /// ([`SeatState::relative_motion`]). While a lock holds the pointer, the
+    /// pointer moves not at all, and nobody is told: its place on its
+    /// surface changes only as the surface moves, which is kept
+    /// (`super::constraints`).
     pub fn pointer_motion(&self, time: u32, x: f64, y: f64) {
         let mut inner = locked(&self.inner);
         inner.pointer.x = x;
         inner.pointer.y = y;
-        let Some(client) = pointer_client(&inner) else {
-            return;
-        };
-        for pointer in of_client(&inner.pointers, &client) {
-            pointer.motion(time, x, y);
-            frame(pointer);
+        if !constraints::locks(&inner)
+            && let Some(client) = pointer_client(&inner)
+        {
+            for pointer in of_client(&inner.pointers, &client) {
+                pointer.motion(time, x, y);
+            }
+            if let Some(motion) = inner.relative_pending.take() {
+                super::relative::tell(&inner, &client, motion);
+            }
+            for pointer in of_client(&inner.pointers, &client) {
+                frame(pointer);
+            }
         }
+        // Moved into its region, the constraint of the surface may hold;
+        // moved out of a region applied since, a confinement ends.
+        constraints::reconsider(&mut inner);
     }
 
     /// The button `button` -- the kernel's code, `BTN_LEFT` and the rest --
@@ -256,7 +271,7 @@ impl SeatState {
 }
 
 /// The client of the surface with the pointer's focus, where it is alive.
-fn pointer_client(inner: &Inner) -> Option<ClientId> {
+pub(super) fn pointer_client(inner: &Inner) -> Option<ClientId> {
     inner
         .pointer
         .surface
