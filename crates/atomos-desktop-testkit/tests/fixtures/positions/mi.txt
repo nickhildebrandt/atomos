@@ -1,0 +1,349 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `mi`:
+# 344 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%2$d ngā tāuru o te taumahi “%1$s”
+360,800	%d %B %Y
+360,890	%d kōnae kua nukuhia ki te ipupara
+360,890	%d kōnae kua wetekina te whetū
+360,980	%d papamuri kua tangohia
+360,980	%d%%
+360	%d-piti
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360,870	%s hāora ki mua
+360,870	%s hāora ki muri
+360,1050	%s, %s
+360,870	15 meneti
+360,980	AM / _PM
+360,980	Ahokore
+360,720,800,870,890,980,1050	Ahuwhānui
+360,980	Aratau Hiko
+360,720,800	Arlewatyerre Tuhoro-Bell\nTe Rōpū Whakamāori GNOME
+360,800,870	Arlewatyerre Tuhoro-Bell\nTe Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi
+360,800,890,980,1050	Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\nTe Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi
+360	Aroha mai, kāore i tutuki. Tēnā, ngana anō.
+360,800	Aunoa
+360,980	Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;Papamuri;Pepapātū;Mata;Papamahi;Kāhua;Mārama;Pōuri;Āhua;
+360,980	Bluetooth
+360,980	Card;Microphone;Volume;Fade;Balance;Bluetooth;Headset;Audio;Output;Input;Kāri;Hopuoro;Kahaoro;Muhani;Whārite;Bluetooth;Maupane;Oro;Tāputa;Tāuru;
+360,980	Clock;Timezone;Location;Karaka;Rohe wā;Tauwāhi;
+360	E hiahiatia ana te motuhēhēnga
+360,890	Haere Whakamua
+360,800	Hahaka
+360,980	Hanganga Pūnaha Whakahaere
+360,980	He arowhānui te mahinga me te whakamahinga hiko
+360,980	He teitei te mahinga me te whakamahinga hiko
+360,890	Hoki
+360,890	Hoki Whakamuri
+360,980	Hoki ki te paewhiri tōmua
+360,800	Horekau
+360,1050	Huarere
+360,980	Hurihia ngā pokatata papapātuhi, ā, tautuhia ō manakohanga patopato, ō tahora papapātuhi me ō pūtake tāuru
+360,980	Hurihia ngā taumata oro, ngā tāuru, ngā tāputa, me ngā oro matohi
+360,980	Hurihia tō whakaahua papamuri, ngā tae rānei o te atanga kaiwhakamahi
+360,1050	I whakahōutia %d haora i mua.
+360,1050	I whakahōutia %d marama i mua.
+360,1050	I whakahōutia %d meneti i mua.
+360,1050	I whakahōutia %d rā i mua.
+360,1050	I whakahōutia %d wiki i mua.
+360,1050	Inaianei
+360	Inakuanei
+360,870	Inanahi
+360,800,870,890	Ingoa
+360,980	Ingoa Pūnaha Whakahaere
+360	Ingoa kōnae
+360,890	Ipupara
+360,890	Ka whakatuwhera tēnei i %d matapihi motuhake.
+360,890	Ka whakatuwhera tēnei i %d ripa me te matapihi motuhake.
+360,890	Ka whakatuwhera tēnei i %d ripa motuhake.
+360,980	Kahaoro
+360,980	Kahaoro Tā_uru
+360	Kaiwhakahaere
+360,800	Kaiwhakamahi
+360,720,800,870,980,1050	Kati Matapihi
+360,890	Kati Matapihi, Ripa rānei
+360,720	Kati Matapihi?
+360,720,800,870,890,980,1050	Kati Ripa
+360,720	Kati Ripa?
+360,890	Kati i Ē_rā Atu Ripa
+360,890	Kei te muku i %'d kōnae
+360,890	Kei te nuku i %'d kōnae ki te ipupara
+360,890	Kei te nuku i %'d kōnae ki “%s”
+360,720	Kei te rere tonu tētahi tono. Mā te kati i tēnei matapihi ka mate te tono, ā, tērā pea ka puta he hua ohorere
+360,720	Kei te rere tonu tētahi tono. Mā te kati i tēnei ripa ka mate te tono, ā, tērā pea ka puta he hua ohorere
+360,890	Kei te tārua i %'d kōnae ki “%s”
+360,720	Kimi
+360,980	Ko Settings te atanga matua mō te whirihora i tō pūnaha.
+360,980	Kua Weto te Bluetooth
+360,800	Kua Whakamahia
+360,980	Kua kitea kei runga i ngā hūhā te pūrere: kāore e wātea rangitahi te aratau mahinga. Nekehia te pūrere ki tētahi mata pūmau hei whakahoki.
+360,980	Kua monokia
+360,980	Kua monokia rangitahitia te aratau mahinga
+360,980	Kua monokia rangitahitia te aratau mahinga nā te teitei o te pāmahana mahi
+360,980	Kua rahua te tūhononga
+360,980	Kua tangohia te papamuri
+360,980	Kua tūhono
+360,980	Kua unuhia te taura
+360,980	Kua whakahekea te mahinga me te whakamahinga hiko
+360,980	Kua whakahikotia katoatia
+360,980	Kua whakahohea te aratau Pūtiaki Hiko e “%s”
+360,980	Kua whakahohea te aratau mahinga e “%s”
+360,980	Kua whakahohea te pūtiaki hiko nā te iti o te pūhiko. Ka whakahokia te aratau tōmua ina whakahikotia te pūhiko.
+360,890	Kua whakakētia
+360,870,1050	Kua whakanuia te matapihi
+360	Kupuhuna
+360,980	Kāhua
+360,890	Kāinga
+360,800	Kāmera
+360,980	Kāore he Bluetooth i Kitea
+360,980	Kāore he Oro e Purei ana
+360,980	Kāore he Pūrere Tāputa
+360,980	Kāore he Pūrere Tāuru
+360,870,890	Kāore i kitea.
+360,980	Kāore i te whakahiko
+360,800,870	Kāti
+360,800	Kāti Rangitahi %d Tukanga Kua Tīpakohia?
+360,800	Kāti Rangitahi te Tukanga Kua Tīpakohia?
+360,800	Kāti te Hopu
+360,890	Kōmaka
+360,890	Kōpaki Hōu
+360,890	Kōpaki _Hōu
+360,800	Kōwhiringa
+360,980	Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;Takiuru;Ingoa;Tapukara;Atahanga;Waitohu;Kanohi;Kupuhuna;Mātua;Herenga;Whakamahinga;Tamaiti;Tamariki;
+360,890	Mahi anō
+360,800	Manakohanga
+360,800	Manakē
+360,720	Mata Katoa
+360,720	Matapihi
+360,720,890	Matapihi Hōu
+360,720,890	Matapihi _Hōu
+360,800	Momo
+360,720	Momotuhi
+360,980	Monoa mai he pūāpiti hei whakamahi i te Bluetooth
+360	Motuhēhē
+360,980	Muhani
+360,870	Muku
+360,890	Muku Pūmau i %'d Tūemi Kua Tīpakohia?
+360,980	Mō
+360,980	Mōhiohio Pūmanawa
+360,980	Network;IP;LAN;Proxy;WAN;Broadband;Modem;Bluetooth;vpn;DNS;Whatunga;Takawaenga;Aunui;Pouwhanga;
+360,980	Network;Wireless;Wi-Fi;Wifi;IP;LAN;Broadband;DNS;Hotspot;Whatunga;Waeakore;Ahokore;Aunui;Wāhiwera;
+360	Ngā Kōwhiringa Rapu
+360,890	Ngā Mahi
+360,980	Ngā Paewhiri
+360,890	Ngā Pokatata
+360,720,800,870,980,1050	Ngā Pokatata Papapātuhi
+360,720,800,870,890,980	Ngā Pokatata _Papapātuhi
+360,980	Ngā Pūtake Tāuru
+360,800	Ngā Rauemi
+360,800	Ngā Taipitopito
+360	Ngā Tatauranga
+360,980	Ngā Taumata Kahaoro
+360,980	Ngā kaiwhakamahi
+360,980	Ngā pokatata papapātuhi
+360,980	Ngā pūrere
+360,720	Ngā ripa
+360,980	Ngā taipitopito pūmārō me ngā putanga pūmanawa
+360,980	Ngā tautuhinga rohe wā me te karaka
+360,980	Ngā whakaaturanga
+360,800	Ngā Ā_huatanga
+360,800	Ngā āhuatanga
+360,890	Nō tata
+360,980	Papamuri
+360,980	Papapātuhi
+360,980	Power;Sleep;Suspend;Hibernate;Battery;Brightness;Dim;Blank;Monitor;DPMS;Idle;Energy;Hiko;Moe;Whakamoe;Moehōtoke;Pūhiko;Tīahoaho;Hina;Kaupane;DPMS;Tautauā;Pūngao;
+360,980	Preferences;Settings;Manakohanga;Tautuhinga;
+360,800	Pēhanga
+360,980	Pūhiko
+360,980	Pūnaha
+360,800	Pūrere
+360,980	Pūrere Tāputa
+360,980	Pūrere tāuru
+360,980	R_ohe Wā
+360,890	Rahi
+360,800,890,980	Rapu
+360,890	Rapu ana…
+360,980	Rapu i te aho
+360,890	Raupapa kōmaka taunoa
+360,720	Ripa Hou
+360,720,890	Ripa Hōu
+360,890	Ripa Tuwhera
+360,890	Ripa _Hōu
+360	Roanga
+360,980	Rā me te Wā
+360,980	Rā me te Wā _Aunoa
+360,980	Rā me te _Wā
+360	Rōrahi
+360,980	Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;Hotkey;Compose;Character;Pokatata;Mokowāmahi;Matapihi;Hurirahi;Topa;Taumira;Tāuru;Pūtake;Maukati;Kahaoro;Pāpokatata;Tito;Pūāhua;
+360,980	Subwoofer
+360,720	TAITARA
+360,720	TONO
+360,720,800,870,890,980,1050	Tahua Matua
+360	Tango
+360,980	Tango Papamuri
+360,890	Tapahi
+360,800	Tapeke
+360	Tata ki %u tau ki muri
+360,870	Tatari
+360,980	Taumata Pūhiko
+360,720	Taupānga
+360,980	Taurite
+360,870	Tautuhi anō
+360,980	Tautuhinga
+360,980	Te paewhiri hei whakaatu
+360,980	Te pūtautohu o te paewhiri Tautuhinga i whakatuwheratia whakamutunga
+360,800	Tiaki hei
+360,800	Tiketike
+360,890	Tiro
+360,890	Tiro Rārangi
+360,980	Tirohia ngā mōhiohio mō tō pūnaha
+360,980	Tirohia te tūnga o tō pūhiko, hurihia hoki ngā tautuhinga penapena hiko
+360	Topa atu
+360	Topa ki tata
+360	Topa mai
+360	Tuakiri
+360,870	Tukurua
+360,720,800,870,890,1050	Tā i ngā mōhiohio putanga, ka puta
+360,800,1050	Tāmata
+360,980	Tāputa
+360,720,890	Tārua
+360,720	Tārua i te Wāhitau _Hono
+360,800	Tārua ki te Papatopenga
+360,980	Tāuru
+360,980	Tē mōhiotia
+360,870	Tīmata
+360,800	Tīmata ki te Hopu Ataata
+360,980	Tīpako Tukuoro
+360,890	Tīpako Tukupū
+360,980	Tīpako Whakaahua
+360,720,890	Tīpako _Tukupū
+360,890	Tīpakohia
+360,980	Tō Pūkete
+360,980	Tūhono ana
+360,800	Tūnga
+360,980	Tūnga tē mōhiotia
+360,800	Uruhi kia Kāti %d Tukanga Kua Tīpakohia?
+360,800	Uruhi kia Kāti te Tukanga Kua Tīpakohia?
+360,890	Uta ana…
+360,890	Waihanga Kōpaki
+360,890	Wete
+360,980	Whaiaho
+360,980	Whakaatu i te nama putanga
+360,720,800,870,890,1050	Whakaatu Āwhina
+360,980	Whakaatu āwhina
+360,980	Whakahaerehia te āhua o tō hono ki ngā whatunga ahokore
+360,980	Whakahaerehia te āhua o tō hono ki te Ipurangi
+360,980	Whakahiko ana
+360,890	Whakai_ngoa Anō
+360,890	Whakaingoa Anō
+360,800,890,980	Whakakore
+360,980	Whakakore i te rapu
+360,980	Whakakāngia, whakawetohia hoki te Bluetooth, ā, honoa ō pūrere
+360,890	Whakakētanga _Whakamutunga
+360,890	Whakamua
+360,720,800,870,890,980,1050	Whakamutu
+360,800	Whakamutu i %d Tukanga Kua Tīpakohia?
+360,800	Whakamutu i te Tukanga Kua Tīpakohia?
+360,980	Whakamā_tau
+360,980	Whakamātau Tukuoro
+360,870	Whakamātauria tētahi rapu rerekē
+360,980	Whakangū
+360,980	Whakaoro
+360,980	Whakapau hiko ana
+360,890	Whakapiako I_pupara
+360,720,890	Whakapiri
+360,980	Whakarārangi i ngā ingoa paewhiri e taea ana, ka puta
+360,890	Whakaterenga
+360	Whakatika
+360,890	Whakatuwhera
+360,800	Whakatuwhera Hono
+360,890	Whakatuwhera ki te Matapihi Hōu
+360,890	Whakatuwhera ki te Matapihi _Hōu
+360,890	Whakatuwhera ki te Ripa Hōu
+360,890	Whakatuwhera ki te Ripa _Hōu
+360,720,800	Whanonga
+360,800,980	Whatunga
+360,980	Whi_rihoranga
+360,870	Wā
+360,980	Wāhi
+360,800	Wātea
+360,980	_24-haora
+360	_Aunoa
+360,800	_Horekau
+360,980	_Hōputu Wā
+360,1050	_Ia rā
+360,980	_Ingoa
+360,890	_Ingoa Kōpaki
+360,980	_Kahaoro Tāputa
+360,800	_Karapa
+360,720,800,890	_Kati
+360,870	_Kua oti
+360,800	_Kuputuhi
+360,800	_Kāti
+360,890	_Mahi Anō i te Nuku o %d tūemi
+360,890	_Mahi anō
+360,890	_Mahi anō i te Tārite i %d tūemi
+360,890	_Mahi anō i te Tāruatanga o %d tūemi
+360,980	_Mahinga
+360,720,800,890	_Manakohanga
+360,720	_Mata katoa
+360,890	_Momo
+360,980	_Muhani
+360,890	_Muku
+360,980	_Mō
+360,980	_Mō Settings
+360,980	_Ngā kaiwhakamahi
+360,800	_Ngā rauemi
+360,980	_Pōuri
+360,980	_Pūrere Tāputa
+360,980	_Pūrere tāuru
+360,980	_Pūtiaki Hiko
+360,890	_Rahi
+360,800	_Ritenga
+360,980	_Subwoofer
+360,890	_Tapahi
+360,890	_Tapaina anō
+360,800,870	_Tatari
+360,980	_Taunoa
+360,980	_Taurite
+360,800	_Tiaki
+360	_Tina
+360	_Tā
+360,800	_Tāmata
+360,870	_Tāpiri
+360,980	_Tāpiri Whakaahua…
+360,720,890	_Tārua
+360,800	_Tīmata Anō
+360,800	_Uruhi kia Kāti
+360,890	_Waihanga
+360,890,980	_Wete
+360,890	_Wete i te Nuku o %d tūemi
+360,890	_Wete i te Tārite i %d tūemi
+360,890	_Wete i te Tāruatanga o %d tūemi
+360,800	_Whakaahua
+360,720	_Whakaatu i ngā Kōnae
+360,800	_Whakakapi
+360,720,800,870,890	_Whakakore
+360,870	_Whakamutua
+360,720,890	_Whakapiri
+360,890	_Whakatuwhera
+360,720	_Whakatuwhera Hono
+360,890	_Whakatuwhera te Katoa
+360,980	_Whirihoranga
+360,980	_Whārite
+360,980	device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;pūrere;pūnaha;mōhiohio;taipitopito;ingoa taurima;pūmahara;pūtukatuka;putanga;pūmanawa;pūnaha whakahaere;tauira;reo;rohe;whenua;hōputu;tau;wae;karaka;rohe wā;rā;tauwāhi;tawhiti;papamahi;rdp;vnc;ssh;
+360,980	device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;pūrere;pūnaha;mōhiohio;ingoa pūtaurima;pūmahara;pūtukatuka;putanga;taunoa;taupānga;manakohia;cd;dvd;usb;oro;ataata;kōpae;ka taea te tango;pāpāho;whakahaere aunoa;winver;
+360,800	kore wātea
+360,800	kōnae
+360,980	share;sharing;bluetooth;obex;tiri;tiritiri;
+360	Ā_kiri
+360,800,870,890,980	Ā_whina
+360,980	Āhua
+360,870	Āpōpō
+360,800	Āwhina
+360,800	Ētahi Atu Mahi
+360	Ūkui
+360	Ūkuia te _katoa

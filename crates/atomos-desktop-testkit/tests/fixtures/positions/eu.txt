@@ -1,0 +1,2031 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `eu`:
+# 2026 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	"%s" betiko ezabatu?
+360,780	"%s" ezabatuta
+360,890	"%s” izarra kendu zaio
+360,980	%% %d
+360,890	%'d fitxategi ezabatzen
+360,890	%'d fitxategi zakarrontzira botatzen
+360,890	%'d fitxategi “%s”(e)n kopiatzen
+360,890	%'d fitxategi “%s”(e)ra eramaten
+360	%A, %Y %B %e
+360	%N/%Q orrialdea
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%V. astea
+360	%Y %B %-d
+360,800	%Y %b %d
+360,980	%Y/%B/%e, %R
+360,980	%Y/%B/%e, %l:%M %p
+360	%a %b %-e_%R
+360	%a %b %-e_%R:%S
+360	%a %b %-e_%l:%M %p
+360	%a %b %-e_%l:%M:%S %p
+360,800	%a %l∶%M %p
+360	%a, %R
+360	%a, %R∶%S
+360	%a, %l:%M %p
+360	%a, %l:%M:%S %p
+360,1024	%b %-e_%R
+360	%b %-e_%R:%S
+360	%b %-e_%l:%M %p
+360	%b %-e_%l:%M:%S %p
+360,1050	%b/%e
+360	%d
+360,800	%d %b %l∶%M %p
+360,980	%d atzeko plano kendu dira
+360	%d bit
+360,800	%d dpi
+360,800	%d dpi (bereizmen altua)
+360,800	%d dpi (lehenetsia)
+360,800	%d dpi (zirriborroa)
+360,890	%d fitxategi zakarrontzira eraman dira
+360,890	%d fitxategiri izarra kendu zaie
+360,780	%d grabatzen
+360,800	%d.PUZ
+360,870	%i itzulia
+360,720	%i. fitxa
+360	%l:%M %p%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Testu-editorea
+360,800	%s (PIDa: %u)
+360	%s (administratzailea)
+360	%s (berria)
+360,1050	%s / %s
+360,870	%s alarma galdu da
+360,800	%s cachea
+360,870	%s egun
+360,870	%s minutu
+360,870	%s ordu
+360,870	%s ordu geroago
+360,870	%s ordu lehenago
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Geroratu une honetara arte: %s
+360	%u / %u
+360	%u lerr., %u zut.
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%uast.%ueg.
+360,800	%ueg.%02uord.
+360,960	'%s'(e)n badago fitxategia lehendik.  Hura ordeztean bere edukia gainidazten da.
+360	-
+360	0 edo 1 oinarria duen logaritmoa ez dago definituta
+360	06
+360,870	1 h
+360,870	1 m
+360,870	10 minutu
+360	10 oinarriko esponentziala
+360,800	10s
+360,870	15 m
+360,870	15 minutu
+360	16 bit
+360,870	2 m
+360	2 oinarriko esponentziala
+360,870	20 minutu
+360,870	3 m
+360,870	30 m
+360,870	30 minutu
+360	32 bit
+360,800	3s
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutu
+360	64 bit
+360	8 bit
+360,720	<b>Huts egin du abioak</b> — %s
+360,720	<b>Irakurtzeko soilik</b> — Komandoa amaitu da
+360,720	<b>Irakurtzeko soilik</b> — Komandoa amaitu da %i kodea emanda
+360	=
+360,870	A
+360,800	AEBetako gutuna
+360,800	AEBetako le_gala
+360	AEBko galoiak
+360	AEBko laurdenak
+360	AEBko pintak
+360,980	AM / _PM
+360,960	ARTXIBOA
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,890	A_zkena aldatuak
+360	Abiadura
+360,800	Abisatu prozesuak amaitu edo _gelditzea behartu aurretik
+360	Adierazpen erre_gularrak
+360,720	Administratzaile modura exekutatzen den komando bat itsasten ari zara
+360	Administratzailea
+360	Akreak
+360,980	Aktibatu eta desaktibatu Bluetootha eta konektatu gailuak
+360	Aktibo baten denboraldi jakin bateko amortizazio-esleipen aritmetikoki beherakorra kalkulatzen du.
+360	Aktibo baten denboraldi jakin baterako amortizazio-esleipena kalkulatzen du, urteen digituen baturaren metodoa erabiliz. Amortizazio-metodo honek amortizazio-tasa azeleratzen du, amortizazio-gastu handiagoa aplikatzeko hasierako denboraldietan amaierakoetan baino. Bizitza erabilgarria aktibo bat amortizatzeko denboraldien kopurua da (normalean urteetan zehazten da).
+360,870	Ala_rmak
+360,870	Alarma
+360,870	Alarma berria
+360,870	Alarma ezarri da %s(e)rako oraindik aurrera
+360,870	Alarma galdu da
+360,870	Alarma jotzea
+360,870	Alarmaren soinua
+360,960	Albo-barra bistaratuko den edo ez.
+360	Aldagai ezezaguna: ”%s”
+360	Aldagai-izena ezin da digitu batekin hasi
+360	Aldagai-izenak digituak, letrak eta azpimarrak soilik eduki ditzake
+360	Aldagaiak eta konstanteak
+360	Aldagaiaren izena
+360,720	Aldatu 1-9. fitxara
+360,720	Aldatu 10. fitxara
+360,890	Aldatu _izena
+360	Aldatu _kodeketa
+360,980	Aldatu atzeko planoko irudia edo interfazearen koloreak
+360	Aldatu bitarrera
+360	Aldatu dokumentu mota
+360,890	Aldatu fitxategiaren izena
+360	Aldatu hamartarrera
+360	Aldatu hamaseitarrera
+360	Aldatu hitz-tamaina
+360	Aldatu ikurra
+360,780,890,960	Aldatu izena
+360,960	Aldatu izena artxibo bateko fitxategiari edo karpetari
+360,800	Aldatu kamera
+360,890	Aldatu karpetaren izena
+360	Aldatu kodeketa
+360	Aldatu oinarria
+360,980	Aldatu soinuaren bolumena, sarrerak, irteerak eta eta alerten soinuak
+360,980	Aldatu teklatuko lasterbideak eta ezarri idazte-hobespenak, teklatu-diseinuak eta sarrerako iturburuak
+360	Aldatu zortzitarrera
+360,890,960	Aldatze-data
+360,800	Alderantzikatu
+360	Alderantzikatu [Ctrl+I]
+360,890	Alderantzikatu leiho berrien ordena
+360	Alderantzizko aldatzailea [Shift]
+360	Alderantzizko kosinu hiperbolikoa
+360	Alderantzizko kosinua
+360	Alderantzizko sinu hiperbolikoa
+360	Alderantzizko sinua
+360	Alderantzizko tangente hiperbolikoa
+360	Alderantzizko tangentea
+360	Alderantzizko tangentea ez dago definituta i eta -i balioetarako
+360	Alderantzizkoa(⁻¹)
+360,800	Altua
+360	Amaierako _zeroak
+360,800	Amaitu %s?
+360,800	Amaitu hautatutako %d prozesu?
+360,800	Amaitu hautatutako prozesua?
+360	Amaitu saioa…
+360	Amortizazio lineala
+360	Angelu-unitatea: %s
+360	Angelua
+360,870	Apartsua
+360,1050	Aplikazio txiki bat da, zure herriko edo munduko beste leku bateko uneko eguraldiaren berri ematen dizuna.
+360,720	Aplikazioa
+360	Arakatu dokumentu berria irekitzeko
+360,800	Arbelean kopiatu da
+360	Area
+360,800	Argazkia sortu aurreko atzera-kontaketaren iraupena, segundotan
+360,800	Argazkiaren data: {date}
+360	Argi-abiadura
+360	Argi-urteak
+360,980	Argindarra;Lo egin;Eseki;Hibernatu;Bateria;Distira;Itzali;Belztu;Monitorea;DPMS;Inaktibo;Energia;
+360	Argumentu konplexua
+360	Argumentua ez dago definituta zero zenbakiarentzako
+360,720	Argumentua falta da --command komandorako
+360	Arku kosinu hiperbolikoa ez dago definituta 1en baino txikiagoak diren balioentzat
+360	Arku kosinua ez dago definituta [-1, 1] bitartetik kanpoko balioentzat
+360	Arku sinua ez dago definituta [-1, 1] bitartetik kanpoko balioentzat
+360	Arku tangente hiperbolikoa ez dago definituta [-1, 1] bitartetik kanpoko balioentzat
+360,1050	Arratsaldea
+360,800,960	Arrunta
+360,960	Artxibo berria
+360,960	Artxibo guztiak
+360,960	Artxibo mota ez da ezagutzen.
+360,960	Artxibo mota hau ezin da eraldatu
+360,960	Artxibo-izen bat zehaztu behar duzu.
+360,960	Artxibo-kudeatzailea
+360,960	Artxiboa
+360,960	Asier Sarasua Garmendia
+360,890,980	Asier Sarasua Garmendia <asiersarasua@ni.eus>
+360	Asier Saratsua Garmendia
+360,800	Asier Saratsua Garmendia <asiersarasua@ni.eus>
+360	Asteak
+360,870	Asteartero
+360,870	Asteazkenero
+360,870	Asteburuak
+360,870	Astegunero
+360,870	Astelehenero
+360,800	At_zerapena segundotan
+360	Atmosfera estandarra,atmosfera estandarra,Atm,atm
+360	Atmosfera estandarrak
+360	Atomikoa eta nuklearra
+360	Atrakagarria
+360,980	Atzeko plano %d kendu da
+360,980	Atzeko planoa
+360,980	Atzeko planoa kendu da
+360,980	Atzeko planoa;Horma-papera;Pantaila;Mahaigaina;Estiloa;Argia;Iluna;Itxura;
+360,890,960	Atzera
+360,800	Atzera-kontaketa
+360,800	Atzera-kontaketaren tenporizadorea
+360	Atzera-tekla
+360,890	Atzitu eta antolatu fitxategiak
+360,780,870	Atzo
+360,800	Atzo %l∶%M %p
+360,780	Audioa;Aplikazioa;Grabaketa;
+360,780	Audioaren kanala
+360	Aurkezpen orokorra
+360,720	Aurkitu
+360	Aurkitu fitxategi-ezarpenak
+360	Aurreko ekuazioa
+360,720	Aurreko fitxa
+360	Aurreko hila
+360,720	Aurreko parekatzea
+360,890,960	Aurrera
+360	Autentifikatu
+360,1024	Autentifikazio-errorea
+360	Autentifikazioa behar da
+360,800	Automatikoa
+360	Automatikoki koskatu lerro berriak, aurreko lerroaren koskatzea kopiatuta.
+360	Avogadroren zenbakia
+360,960	Azken aldaketa
+360	Azken aldiko dokumentuak
+360,890	Azken aldikoa
+360,780	Azken astea
+360,890	Azken fitxategiak
+360,780	Azken hilabetea
+360,780	Azken urtea
+360	Azpiindizeen modua [Alt]
+360,800	Ba_ztertu aldaketak
+360,960	Badago izen bereko beste fitxategi bat “%s”(e)n.
+360,870	Balantzatzea
+360,980	Balantzea
+360,800	Baliabideak
+360,800	Baliabideen grafikoen eginbideak ordenagailuan zer gertatzen ari den buruzko ikuspegi orokor azkar bat erakutsiko dizu, sarearen, memoriaren eta prozesadorearen azken erabilera bistaratuz.
+360	Balio absolutua
+360	Balio absolutua [||]
+360	Balio maximoa
+360	Balio maximoa zenbaki errealetarako soilik dago definituta
+360	Balio minimoa
+360	Balio minimoa zenbaki errealetarako soilik dago definituta
+360,800	Banderak
+360	Bar,bar
+360	Barneko doitasuna
+360	Barrak
+360,800	Bat ere ez
+360	Bat etorri hitz o_soarekin soilik
+360,980	Bateria
+360,980	Bateria-maila
+360	Batez bestekoa
+360	Batuketa
+360,800	Baxua
+360	Baztertu _dena
+360	Baztertu “%s” fitxategiaren aldaketak?
+360,800	Be_hartu gelditzea
+360,800	Be_rrordenatu orrialdeak
+360,800	Behartu %s gelditzera?
+360,800	Behartu hautatutako %d prozesu gelditzera?
+360,800	Behartu hautatutako prozesua gelditzera?
+360	Behartu irtetera
+360,870	Beheko sua
+360,800	Bereizmena irudiak eskaneatzeko
+360,800	Bereizmena testuak eskaneatzeko
+360,1024	Berrabiarazi
+360	Berrabiarazi…
+360,890	Berregin
+360	Berregin aurreko komandoa
+360	Berretzailea [^ edo **]
+360	Berretzailea handiegia da
+360	Berretze modularra
+360	Berretze modularra handiegia da
+360,870	Berrezarri
+360,720	Berrezarri tamaina
+360	Berrezarri zooma
+360,870	Berrogeita bost minutu
+360	Berrordenatu aurreko fitxaren aurretik
+360	Berrordenatu hurrengo fitxaren ondoren
+360,800	Berrordenatu orrialdeak
+360,890	Bertan behera utzita
+360	Beste dokumentu motak
+360	Bestelakoak
+360,890	Betiko ezabatutako elementuak ezin dira leheneratu
+360,870	Bi minutu
+360,800	Bidali amaitzeko (prozesua bukatzeko) seinalea
+360,800	Bidali gelditzeko (pausatzeko) seinalea
+360,800	Bidali hiltzeko (gelditzea behartzeko) seinalea
+360,800	Bidali jarraitzeko (berrekiteko) seinalea
+360,800	Bidalitakoak guztira
+360,800	Bidaltzen
+360,800	Bideoa grabatzean audioa ere grabatuko den ala ez
+360,800	Bideoaren grabazioa
+360	Biderkatu (×)
+360	Biderkatu [*]
+360,870	Bihar
+360	Bihurketa
+360	Bihurketa ezezaguna
+360	Bihurtu:
+360,980	Bilaketa-ezarpenak
+360	Bilaketaren aukerak
+360,870	Bilaketaren emaitzak hemen agertuko dira
+360,800,870,890,960,980	Bilatu
+360,780	Bilatu 10 atzerantz
+360,780	Bilatu 10 aurrerantz
+360,780	Bilatu atzerantz
+360,780	Bilatu aurrerantz
+360	Bilatu dokumentua izenaren arabera
+360	Bilatu dokumentuak
+360	Bilatu dokumentuaren barruan
+360	Bilatu eta ordeztu
+360	Bilatu eta ordeztu dokumentuaren barruan
+360,1050	Bilatu hiria
+360,1050	Bilatu hiria edo herrialdea
+360,870	Bilatu hiriak
+360,980	Bilatu katea
+360	Bilatu kodeketak
+360,800	Bilatu prozesuak eta erabiltzaileak
+360,720	Bilatu terminalean
+360,720	Bilatu testua
+360,890	Bilatu uneko karpetan
+360	Bilatu/ordeztu
+360,890	Bilatzen…
+360	Biltegi digitala
+360,870	Bip-bip
+360,800	Biratu eskuinera (erlojuaren noranzkoan)
+360,800	Biratu ezkerrera (erlojuaren kontrako noranzkoan)
+360,800	Biratu orrialdea eskuinera (erlojuaren noranzkoan)
+360,800	Biratu orrialdea ezkerrera (erlojuaren kontrako noranzkoan)
+360	Biren osagarria
+360	Biren osagarria negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Biribila
+360	Biribildua [[]]
+360	Biribiltzea
+360	Biribiltzea zenbaki errealetarako soilik dago definituta
+360	Bistaratu _lerro-zenbakiak
+360,960	Bistaratu artxibo baten edukia fitxategien zerrenda gisa
+360,960	Bistaratu artxibo baten edukia karpeten egitura gisa
+360,960	Bistaratu artxiboen propietateak
+360,960	Bistaratu bide-izena
+360,960	Bistaratu bide-izenen zutabea leiho nagusian.
+360,960	Bistaratu denbora
+360,960	Bistaratu denboren zutabea leiho nagusian.
+360	Bistaratu eta editatu testu-fitxategiak
+360	Bistaratu ikuspegi orokorraren _mapa
+360,960	Bistaratu karpeten zuhaitz-bista alboko panelean
+360,960	Bistaratu mota
+360,960	Bistaratu moten zutabea leiho nagusian.
+360,960	Bistaratu tamaina
+360,960	Bistaratu tamainen zutabea leiho nagusian.
+360	Bistaratzeko balioan zenbaki-puntuaren ondoren amaierako zerorik erakutsi behar den edo ez zehazten du.
+360	Bit mailako AND
+360	Bit mailako AND negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako NAND
+360	Bit mailako NAND negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako NOR
+360	Bit mailako NOR esklusiboa
+360	Bit mailako NOR negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako NOT negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako OR
+360	Bit mailako OR esklusiboa
+360	Bit mailako OR negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako XNOR negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bit mailako XOR negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Bitak
+360	Bitarra
+360	Bitwise NOR
+360	Bizitza
+360,980	Bluetooth
+360,980	Bluetootha itzalita
+360	Boltzmannen konstantea
+360,980	Bolumen-mailak
+360,980	Bolumena
+360,870	Bost minutu
+360,890	Bota zakarrontzira
+360,870	Boudoir
+360	Brazak
+360	Byteak
+360	Celsius
+360,720	Ctrl-klik irekitzeko:\n%s
+360	Ctrm
+360,720	DIRIZENA
+360,980	Data eta _ordua
+360,980	Data eta ordua
+360,800	Datu-puntuen denbora-tartea baliabideen grafikoetan
+360	Ddb
+360	Definitutako aldagaiak
+360	Definitutako funtzioak
+360,870	Denbora amaitu da!
+360	Denboraldi bateko amortizazio lineala kalkulatzen du. Amortizazio linealaren metodoak zati berdinetan zatitzen du kostu amortizagarria aktibo baten bizitza erabilgarrian zehar. Bizitza erabilgarria aktibo bat amortizatzeko denboraldien kopurua da (normalean urteetan zehazten da).
+360	Denboraldi kopurua
+360,960	Desautatu dena
+360,780,890	Desegin
+360	Desegin aurreko komandoa
+360	Desegin eta berregin
+360,980	Desgaituta
+360,980	Deskargatzen
+360	Desplazamendua osoko zenbakientzat soilik dago definituta
+360,870	Diferentzia
+360,870	Digitonua
+360	Digitu-taldeak
+360	Digituak falta dira koma dezimalaren ondoren
+360	Digituak falta dira minus ikurraren ondoren
+360,890	Direktorio hori badago lehendik ere
+360,800	Direktorioa
+360,800	Disko-ikuspegiko zutabeak
+360,800	Diskoa
+360,800	Diskoan idatzita
+360,800	Diskoan idatzita guztira
+360,800	Diskoaren idazketaren grafikoaren kolore lehenetsia
+360,800	Diskoaren irakurketaren grafikoaren kolore lehenetsia
+360,800	Diskoen ikuspegi-ordena zutabea
+360,800	Diskoen ikuspegiaren ordena
+360,800	Diskotik irakurrita
+360,800	Diskotik irakurrita guztira
+360	Distira
+360	Dokumentu berria
+360	Dokumentu irekiek gorde gabeko aldaketak dituzte. Gorde ez diren aldaketak betiko galduko dira.
+360	Dokumentu mota
+360,800	Dokumentu-elikagailua hutsik dago
+360	Dokumentua berrezarri da
+360,800	Dokumentua gorde da
+360	Dokumentuak
+360	Dokumentuan gode gabe zeuden aldaketak berrezarri egin dira.
+360,800	Dokumentuaren eraldaketa
+360	Dokumentuaren propietateak
+360,800	Dokumentuen eskanerra
+360,800	Dokumentuen eskanerrari _buruz
+360,800	Dokumentuen kudeaketa
+360,780	Duela %d aste
+360,1050	Duela %d aste eguneratua.
+360,780	Duela %d egun
+360,1050	Duela %d egun eguneratua.
+360,780	Duela %d hilabete
+360,1050	Duela %d hilabete eguneratua.
+360,1050	Duela %d minutu eguneratua.
+360,1050	Duela %d ordu eguneratua.
+360,780	Duela %d urte
+360	Duela %u urte inguru
+360,780	Duela aste %d
+360,1050	Duela aste %d eguneratua.
+360,780	Duela egun %d
+360,1050	Duela egun %d eguneratua.
+360,780	Duela hilabete %d
+360,1050	Duela hilabete %d eguneratua.
+360,1050	Duela minutu %d eguneratua.
+360,1050	Duela ordu %d eguneratua.
+360	Duela ordubete
+360,780	Duela urte %d
+360	Duela urte %u inguru
+360	Duela urtebete
+360,980	E_rabiltzaileak
+360,980	E_rrendimendua
+360,800	E_skaneatu
+360,890	Ebaki
+360	Ebaki hautatutako testua arbelera
+360	Ebatzi emandako ekuazioa
+360	Editatu
+360,870	Editatu alarma
+360	Editatu testu-fitxategiak
+360	Editoreak tabuladoreen ordez zuriuneak sartu behar dituen ala ez.
+360	Editorean erabiliko den letra-tipo pertsonalizatua.
+360	Editorean marraztuko diren zuriune motak.
+360	Editorearen eskuinean marjinako lerro bat bistaratuko den ala ez.
+360	Edizioa
+360,890	Eduki-ikuspegia
+360,800	Edukia
+360,890	Eeeepaaa! Zerbait gaizki irten da.
+360,890	Egia bada, leiho berrietako fitxategiak alderantzizko ordenan erakutsiko dira. Adibidez, izenaren arabera ordenatuta badaude, “a” -> “z” ordena erabili ordez “z” -> “a” ordena erabiliko dute;  tamainaren arabera ordenatuta badaude, handienetik txikienera ordenatuko dira.
+360,800	Egiaztatu zure eskanerra konektatuta eta piztuta dagoela
+360	Egin kalkulu aritmetikoak, zientifikoak edo finantzarioak
+360,800	Egin zure argazkien eta dokumentuen kopia digital bat
+360	Egitura meheko konstantea
+360,800	Egoera
+360,980	Egoera ezezaguna
+360	Egunak
+360,870	Eguneko ametsa
+360,870	Egunero
+360,1050	Eguneroko iragarpena
+360,870	Egunsentia
+360,1050	Eguraldia
+360,1050	Eguraldia;Iragarpena;
+360	Ehunekoa [%]
+360,800	Ekintza gehiago
+360	Ekintza hau ezin da desegin
+360,890	Ekintzak
+360	Ekuazioa
+360	Elektroi-masa
+360	Elektromagnetismoa
+360	Elektronvoltak
+360	Emaitza luzeegia da formatu finkoan erakusteko. Saiatu beste formaturen batekin
+360	Emaitzaren formatua
+360	Endian balioa trukatzea osoko zenbakientzat soilik dago definituta
+360,980	Energia
+360,980	Energia aurrezteko modua aktibatuta: “%s”
+360,980	Energia aurrezteko modua gaitu da bateria gutxi dagoelako. Bateria kargatuta dagoenean aurreko modua leheneratuko da.
+360,980	Energiaren _aurrezpena
+360,980	Energiaren modua
+360	Epe finantzarioa
+360	Epealdia
+360,980	Erabat kargatuta
+360,960	Erabil ezazu beste izen bat.
+360,800	Erabilera
+360,1024	Erabilerraztasuna
+360,800	Erabilgarri
+360,780	Erabili <b>Grabatu</b> botoia soinuak grabatzeko
+360,960	Erabili jakinarazpenen sistema eragiketa osatzean jakinarazteko
+360,720	Erabili sistemaren _lehenespena
+360	Erabili sistemaren letra-tipoa
+360,960	Erabili “all-files" (fitxategi denak) artxiboko fitxategi guztiak zerrenda bakar batean ikusteko. Erabili “as-folder” (karpeta gisa) artxiboa karpeta baten antzera arakatzeko.
+360,800	Erabilita
+360,800	Erabilitako azken kamera ordezkatzen duen ID bat
+360,800	Erabilitako azken kameraren IDa
+360,1024	Erabiltzaile-izena
+360,800	Erabiltzailea
+360,980	Erabiltzaileak
+360,800	Erakutsi PUZaren diagrama metatutako areen diagrama gisa
+360,800	Erakutsi PUZaren, memoriaren, sarearen eta diskoaren diagramak grafiko leun gisa Bezier kurbak erabilita
+360,720	Erakutsi _Fitxategiak aplikazioan
+360,800	Erakutsi _mendekotasunak
+360,800	Erakutsi abisuko elkarrizketa-koadroa prozesuak hiltzean
+360,890	Erakutsi alboko barra
+360	Erakutsi amaierako zeroak
+360,800	Erakutsi argitaratze-bertsioa
+360,800	Erakutsi baliabideen fitxa
+360,980	Erakutsi bertsio-zenbakia
+360,960	Erakutsi bertsioa
+360,720,780,800,870,1050	Erakutsi bertsioaren informazioa eta irten
+360	Erakutsi e_skuineko marjina
+360,1050	Erakutsi eguraldiaren egoera eta iragarpena
+360	Erakutsi eskuineko marjina
+360,890	Erakutsi fit_xa guztiak
+360,720	Erakutsi fitxa g_uztiak
+360,720,890	Erakutsi fitxa guztiak
+360,890	Erakutsi fitxategi _ezkutuak
+360,800	Erakutsi fitxategi-sistema g_uztiak
+360,800	Erakutsi fitxategi-sistemen fitxa
+360,720,780,800,870,890,960,980,1050	Erakutsi hobespenak
+360	Erakutsi ikuspegi orokorra
+360,800	Erakutsi konposizio-gidalerroak
+360,720,780,800,870,890,960,980,1050	Erakutsi laguntza
+360	Erakutsi laster-teklak
+360,800	Erakutsi lasterbideak
+360	Erakutsi lerro-zenbakiak
+360,800	Erakutsi memoria IEC moduan
+360,800	Erakutsi memoria eskala logaritmikoan
+360,800	Erakutsi memorian eta trukatze-espazioa IECn
+360,870	Erakutsi munduko hiri desberdinen ordua
+360,890	Erakutsi programaren bertsioa.
+360,800	Erakutsi prozesuaren mendekotasunak zuhaitz eran
+360,800	Erakutsi prozesuen fitxa
+360,800	Erakutsi sareko _guztizkoak bitetan
+360,800	Erakutsi sareko guztizkoak bitetan
+360,800	Erakutsi sareko trafikoa bitetan
+360,800	Erakutsi/Ezkutatu konposizio-gidalerroak
+360,890	Erakutsi/ezkutatu alboko barra
+360,890	Erakutsi/ezkutatu ezkutuko fitxategiak
+360	Eraman dokumentua leiho berrira
+360,720,890	Eraman fitxa eskuinera
+360,720,890	Eraman fitxa ezkerrera
+360,800	Eraman orrialdea eskuinera
+360,800	Eraman orrialdea ezkerrera
+360	Eraman uneko edo hautatutako lerroa beherantz
+360	Eraman uneko edo hautatutako lerroa gorantz
+360,980	Eramangarria detektatu da: errendimendu modua ez dago erabilgarri momentu honetan. Eraman gailua gainazal egonkor batera hura leheneratzeko.
+360,960	Erauzi
+360,960	Erauzi artxiboak helburuko karpeta eskatuz eta programatik irten
+360,960	Erauzi artxiboak zehaztutako karpetara eta programatik irten
+360,960	Erauzi artxiboen edukia artxiboaren karpetan eta programatik irten
+360,960	Erauzi fitxategiak
+360,960	Erauzi fitxategiak artxibotik
+360,960	Erauzketa ongi burutu da
+360,960	Erauztea ez da burutu
+360	Ergak
+360,980	Erlojua;Ordu-zona;Kokalekua;
+360,980	Errendimendu eta energiaren erabilera altua
+360,980	Errendimendu eta energiaren erabilera estandarr
+360,980	Errendimendu eta energiaren erabilera murritza
+360,980	Errendimendu modua aktibatuta: “%s”
+360,980	Errendimendu modua desgaitu egin da aldi batez
+360,980	Errendimendu modua desgaitu egin da aldi batez laneko tenperatura asko igo delako
+360,870	Errepikatu
+360,870	Errepikatzeak
+360,780	Erreproduzitu
+360,780	Erreproduzitu / pausarazi / berrabiarazi
+360,720	Erreproduzitu _soinua
+360,800	Erreproduzitu obturadorearen soinua
+360	Erro karratua
+360	Erro karratua (√)
+360	Erro karratua [Ctrl+R]
+360	Erro karratuen batuketa
+360	Erroa handiegia da
+360	Errore bat gertatu da kodeketa bihurtzean, eta ordezko karaktere bat erabili behar izan da.
+360,800	Errorea eskanerrarekin komunikatzean
+360,890	Errorea ezabatzean.
+360,890	Errorea fitxategiak zakarrontzira botatzean.
+360,960	Errorea gertatu da artxiboa probatzean.
+360,960	Errorea gertatu da artxibotik fitxategiak ezabatzean.
+360,890	Errorea gertatu da direktorioa sortzean “%s”(e)n.
+360,890	Errorea gertatu da fitxategia “%s”(e)n kopiatzean.
+360,890	Errorea gertatu da fitxategia “%s”(e)ra eramatean.
+360,960	Errorea gertatu da fitxategiak erauztean.
+360,960	Errorea gertatu da.
+360,890	Errorea kopiatzean.
+360,890	Errorea lekuz aldatzean.
+360,890	Errorea “%s” direktorioa sortzean.
+360	Errorea: denboraldien kopurua positiboa izan behar du
+360	Eseki
+360,800	Eskaneatu _aldeak
+360,800	Eskaneatu dokumentuen elikagailuko orrialde guztiak
+360,800	Eskaneatu jarraian eskaner lautik
+360,800	Eskaneatu orrialde anitz
+360,800	Eskaneatu orrialde bakarra
+360,800	Eskaneatuko den aldea
+360,800	Eskaneatuko den dokumentu-mota
+360,800	Eskaneatuko den orrialdea.
+360,800	Eskaneatutako dokumentuak
+360,800	Eskaneatutako paperaren altuera milimetro hamarrenetan (edo 0 paperaren detekzio automatikorako).
+360,800	Eskaneatutako paperaren zabalera milimetro hamarrenetan (edo 0 paperaren detekzio automatikorako).
+360,800	Eskaneatze-aukerak
+360,800	Eskaneatze-gailua
+360,800	Eskaneatzea
+360,800	Eskaneatzeko prest
+360,800	Eskanerrak bilatzen…
+360,870	Eskolako kanpaia
+360	Eskuineko Shift [>>]
+360	Eskuineko marjina zein karaktere-posiziotan bistaratu beharko litzatekeen.
+360	Eskuineko marjinaren kokalekua
+360	Esponentzial naturala
+360,780,800	Esportatu
+360,780	Esportatu grabazioa
+360	Estatistikak
+360,780	Estereoa
+360,980	Estiloa
+360,980	Eten mututasuna
+360,800	Etenik gabekoa
+360	Etorkizuneko balioa
+360	Euler-en zenbakia
+360	Exabitak
+360	Exabyteak
+360	Exbibitak
+360	Exbibyteak
+360,720	Exekutatu aukera honen argumentua terminalaren barruan
+360	Exekutatu testu-editorearen beste instantzia bat (--ignore-session inplikatzen du)
+360,800	Exekutatzen
+360	Ez berrezarri saioa abioan
+360,980	Ez da Bluetoothik aurkitu
+360,960	Ez da artxiboa aurkitu.
+360,960	Ez da artxiborik ireki
+360,870,890	Ez da emaitzarik aurkitu
+360,800	Ez da eskanerrik detektatu
+360,890	Ez da eskatutako fitxategia aurkitu. Egiaztatu ortografia eta saiatu berriro.
+360,800	Ez da kamerarik aurkitu
+360,720	Ez da letra-tiporik ezarri
+360,890	Ez da “%s” aurkitu. Egiaztatu ortografia eta saiatu berriro.
+360,890	Ez dago aplikaziorik instalatuta “%s” fitxategientzako
+360	Ez dago azken aldiko dokumenturik
+360,890	Ez dago azken aldiko fitxategirik
+360	Ez dago desegiteko historiarik
+360	Ez dago emaitzarik
+360,980	Ez dago erabilgarri
+360,980	Ez dago irteerako gailurik
+360,890	Ez dago izardun fitxategirik
+360,980	Ez dago sarrerako gailurik
+360,980	Ez dago soinurik erreproduzitzen
+360	Ez dago zentzuzko baliorik biltegiratzeko
+360,890	Ez dirudi kokaleku hau karpeta bat denik.
+360,960	Ez dituzu baimen egokiak.
+360	Ez du funtzionatu. Saiatu berriro.
+360,960	Ez duzu baimenik karpeta honetan artxibo bat sortzeko
+360,890	Ez duzu behar adina baimenik “%s”(r)i izena aldatzeko.
+360,890	Ez duzu eskatutako kokalekua atzitzeko baimenik.
+360,960	Ez gainidatzi fitxategi berriagoak
+360	Ez gogaitu
+360,960	Ez ordeztu _ezer
+360,1024	Ez zaude zerrendan?
+360,890,960	Ez_abatu
+360	Ezabaketak
+360,780,870,960	Ezabatu
+360,960	Ezabatu artxibo bateko fitxategiak edo karpetak
+360,780	Ezabatu grabazioa
+360,800	Ezabatu hautatutako orrialdea
+360	Ezabatu kurtsoretik hitzaren amaierara
+360	Ezabatu kurtsoretik hitzaren hasierara
+360	Ezabatu kurtsoretik paragrafoaren amaierara
+360	Ezabatu kurtsoretik paragrafoaren hasierara
+360,800	Ezabatu orrialdea
+360	Ezabatu uneko lerroa
+360,870	Ezagutu denboraren igarotzea
+360,980	Ezarpenak
+360	Ezarpenak aplikatzeko, erabili lerro-moduak, editore-konfigurazioa edo zentzuzko lehenespenak
+360,980	Ezarpenak aplikazioari _buruz
+360,980	Ezarpenak zure sistema konfiguratzeko interfaze nagusia da.
+360,870	Ezarri alarma zu esnatzeko
+360,720	Ezarri laneko direktorioa
+360,720	Ezarri leihoaren hasierako izenburua
+360,870	Ezarri tenporizadorea
+360,870	Ezarri tenporizadorea zure janaria egokiro prestatzeko
+360,980	Ezezaguna
+360,800	Ezin da %i. orria kodetu
+360,720	Ezin da aldi berean --command eta posizioko parametroak erabili
+360,800	Ezin da argazkia egin
+360,800	Ezin da bideoa grabatu
+360,890	Ezin da elementua zakarrontzitik berreskuratu
+360,800	Ezin da eskanerra abiarazi
+360,800	Ezin da eskanerrarekin konektatu
+360,720	Ezin da esteka ireki
+360	Ezin da fitxategia ireki
+360,890	Ezin da honelako helbiderik kudeatu.
+360,800	Ezin da kameraren korrontea erreproduzitu
+360,720	Ezin da karpeta ireki
+360,800	Ezin da prozesua hil
+360,720	Ezin da testua itsatsi
+360,890	Ezin da “%s” atzitu
+360,960	Ezin diozu artxibo bat bere buruari gehitu.
+360	Ezin dira aldagai edo konstante definituen izenak erabili
+360	Ezin dira aldagai edo konstante integratuen izenak erabili
+360,890	Ezin dira fitxategiak itsatsi azken aldikoetan
+360,890	Ezin dira fitxategiak itsatsi izardunetan
+360,890	Ezin dira fitxategiak itsatsi zakarrontzian
+360	Ezin dira funtzio edo eragile definituen izenak erabili
+360	Ezin dira funtzio integratuen edo eragileen izenak erabili
+360,960	Ezin izan da artxiboa sortu
+360,890	Ezin izan da elementua berrizendatu.
+360,960	Ezin izan da eragiketa burutu
+360,800	Ezin izan da eskaneatu
+360,960	Ezin izan da fitxategia izenez aldatu
+360,960	Ezin izan da karpeta izenez aldatu
+360,890	Ezin izan da “%s” bistaratu
+360,960	Ezin izan da “%s” helburu karpeta sortu.
+360,890	Ezin izan da “%s” izenaren ordez “%s” ipini: %s
+360,890	Ezin izan da “%s”(r)en jatorrizko kokalekua zehaztu\u{20}
+360,960	Ezin izan da ”%s” artxiboa gorde
+360,960	Ezin izan da ”%s” ireki:
+360,960	Ezin izan dira fitxategiak artxiboari gehitu
+360	Ezkerreko Shift [<<]
+360,800	FD
+360,780	FLAC
+360	Fahrenheit
+360	Faktore bikoitzeko amortizazio beherakorra
+360	Faktoriala [!]
+360	Faktoriala ez dago definituta osoko zenbaki negatiboetarako
+360	Faktoriala handiegia da
+360	Faktorizatu
+360	Faktorizatu [Ctrl+F]
+360	Finantzarioa
+360,720,890	Fitxa berria
+360,720	Fitxak
+360,890	Fitxategi %'d ezabatzen
+360,890	Fitxategi %'d zakarrontzira botatzen
+360,890	Fitxategi %'d “%s”(e)n kopiatzen
+360,890	Fitxategi %'d “%s”(e)ra eramaten
+360,890	Fitxategi %d zakarrontzira eraman da
+360,890	Fitxategi %di izarra kendu zaio
+360,960	Fitxategi _denak
+360	Fitxategi _huts berria
+360,960	Fitxategi denak
+360,960	Fitxategi kopurua
+360,890	Fitxategi-izen berria
+360	Fitxategi-izena
+360,890	Fitxategi-izena luzeegia da
+360,890	Fitxategi-izenak ezin du '/' karaktererik eduki
+360,800	Fitxategi-sistema guztiei buruzko informazioa bistaratu ala ez (“autofs” eta “procfs” motak bezalakoak barne). Erabilgarria unean muntatuta dauden fitxategi-sistema guztiak zerrendatzeko.
+360,800	Fitxategi-sistema guztiei buruzko informazioa bistaratu behar den ala ez
+360,800	Fitxategi-sistemak
+360,960	Fitxategi-zerrenda lortzen
+360,800,960	Fitxategia
+360	Fitxategia beste programa batek aldatu du.
+360	Fitxategia diskoan aldatu da
+360,890	Fitxategia ezin da  “.” edo  “..” gisa izendatu
+360	Fitxategia: %s
+360,890	Fitxategiak
+360,960	Fitxategiak artxiboari gehitzean erabiliko den konpresio-maila. Balio erabilgarriak: very-fast (oso-azkar), fast (azkar), normal (arrunta), maximum (gehienekoa).
+360,800	Fitxategiak gordeko diren direktorioa. Ez bada ezer ezartzen, balio lehenetsia dokumentuen direktorioa da.
+360,800	Fitxategiak gordetzeko direktorioa
+360,960	Fitxategiak ”%s”(e)tik erauzten
+360,960	Fitxategiak ”%s”(r)i gehitzen
+360,890	Fitxategiei _buruz
+360,960	Fokuratu kokalekua
+360,780	Formatu hobetsia
+360,800,960,1050	Freskatu
+360,800	Freskatu gailuen zerrenda
+360,890	Freskatu ikuspegia
+360	Funtzio gehigarriak
+360	Funtzio-izena ezin da digitu batekin hasi
+360	Funtzio-izenak digituak, letrak eta azpimarrak soilik eduki ditzake
+360	Funtzioaren izena
+360	Fv
+360,870	G_ehitu
+360,800	Gailua
+360,980	Gailuak
+360,800	Gailuen zerrendaren eguneratzeko tartearen denbora (milisegundotan)
+360	Gainezkatze negatiboaren errorea
+360	Gainezkatzea. Saiatu hitz-tamaina handiago batekin
+360	Gainezkatzearen errorea
+360	Gaitu GtkSourceView-rekin erregistratutako kode-zatiak editorearen barruan.
+360,870	Gaitu alarma
+360,800	Gaitu audioaren grabazioa
+360,800	Gaitu freskatze _leuna
+360	Gaitu kode-zatiak
+360,800	Gaitu/desgaitu freskatze leuna
+360	Gaituta badago, fitxategiaren ikuspegi orokorra bistaratuko da editorearen alboan.
+360	Gaituta badago, testu-editoreak lerro-moduetatik, editore-konfiguraziotik edo hizkuntzen lehenespenetik saiatuko da fitxategi-ezarpenak aurkitzen.
+360	Gaituta badago, uneko lerroa nabarmenduko da.
+360	Gaitutako osatzeak
+360,800	Galeria
+360	Galoi britainiarrak
+360	Garbitu _denak
+360	Garbitu fitxategi-historia?
+360	Garbitu historia
+360	Garbitu pantaila
+360	Garbitu pantaila [Ihes]
+360	Garbitu sarrera
+360	Gas molarraren konstantea
+360,1050	Gaua
+360,800	Gaur %l∶%M %p
+360,870	Ge_roratu
+360,960	Gehitu
+360	Gehitu [+]
+360,870	Gehitu alarma
+360,960	Gehitu fitxategiak
+360,960	Gehitu fitxategiak artxiboaren izena eskatuz eta programatik irten
+360,960	Gehitu fitxategiak artxiboari
+360,960	Gehitu fitxategiak zehaztutako artxibora eta programatik irten
+360	Gehitu funtzioa
+360,780	Gehitu grabazioak
+360,870	Gehitu munduko ordulari bat
+360,800,870	Gelditu
+360,800	Gelditu %s aldi baterako?
+360,800	Gelditu abian dagoen eskaneatzea
+360,780	Gelditu grabatzea
+360,800	Gelditu grabazioa
+360,800	Gelditu hautatutako prozesua aldi baterako?
+360,800	Geldituta
+360,870	Geroratu
+360,870	Geroratu une honetara arte: %s
+360,870	Geroratze-iraupena
+360	Gibibitak
+360	Gibibyteak
+360	Gigabitak
+360	Gigabyteak
+360	Gigahertzak
+360,870	Gitarra
+360	Goi-indizeen modua [Ctrl]
+360	Goiko barra
+360,1050	Goiza
+360,960	Gora
+360,960	Gorantz edo beherantz ordenatuko den. Balio erabilgarriak: ascending (gorantz), descending (beherantz).
+360,780,960	Gorde
+360,960	Gorde _honela
+360	Gorde aldaketak “%s” fitxategian?
+360	Gorde aldaketak?
+360	Gorde balioa existitzen edo berria den aldagaian
+360,960	Gorde beste izen batekin
+360,800	Gorde dokumentua irten baino lehen?
+360,800	Gorde eskaneatutako dokumentua
+360	Gorde gabeko aldaketak betiko galduko dira.
+360	Gorde gabeko dokumentua leheneratu da.
+360	Gorde gabeko dokumentuak daude
+360,800	Gorde honela
+360,800	Gorde unean fitxan ikusten dena
+360,800	Gorde uneko dokumentua?
+360	Gordetze automatikoaren atzerapena
+360	Gordetzeko azken direktorioa
+360	Gordetzeko elkarrizketa-koadro batean erabili den azken direktorioa.
+360,800	Gordetzen ez baduzu, aldaketak betiko galduko dira.
+360	Gpm
+360,780	Grabatu
+360,780	Grabatu soinua mikrofonoarekin eta erreproduzitu.
+360,800	Grabatzeko modua
+360,780	Grabatzen
+360,800	Grabazioaren data: {date}
+360	Grabitazio-konstantea
+360	Grabitazioa
+360	Gradianak
+360	Gradua (°)
+360	Graduak
+360	Graduak (D°M′S″)
+360	Graduak (dezimalak)
+360	Graduak, minutuak, segundoak
+360,800	Grafikoak eguneratzeko denbora-tartea (milisegundotan)
+360	Gramoak
+360,800	Gutxieneko tamaina
+360,800	Guztira
+360,870	Hamabost minutu
+360	Hamarkadak
+360	Hamartarra
+360	Hamaseitarra
+360	Handiagotu
+360,720	Handiagotu testua
+360	Handiagotu zenbakia kurtsorean
+360,980	Hardwarearen xehetasunak eta softwarearen bertsioak
+360,980	Hariduna
+360	Harria
+360,870	Hasi
+360,800	Hasi dokumentu berria
+360	Hasi emandako ekuazioarekin
+360,800	Hasi grabazioa
+360,870	Hasiera azkarra
+360,800	Hasita
+360,1050	Hasteko, hautatu kokaleku bat.
+360	Hautapenak
+360,890	Hautatu
+360,890	Hautatu _dena
+360	Hautatu argumentu kopurua
+360,980	Hautatu bozgorailua
+360,890,960	Hautatu dena
+360,980	Hautatu irudia
+360,800	Hautatu kamera
+360	Hautatu uneko lerroa
+360,800	Hautatu ”%s”(r)en kolorea
+360	Hautatutako letra-tiporako erabiliko den lerro-altuera.
+360	Hazbeteak
+360	Hektareak
+360	Hektopascala,hektopaskala,hPa
+360	Hektopascalak
+360,890	Helburuko karpeta iturburuaren barruan kokatuta dago.
+360,960	Helburuko “%s” karpeta ez dago.\n\nSortu nahi duzu?
+360	Hertzak
+360	Hilabeteak
+360,800	Hiltzeak huts egin du %i(e)n: %s
+360,870	Hiru minutu
+360	Hitzak
+360,800	Hobespenak
+360,980	Hobespenak;Ezarpenak;
+360,870	Hogeita hamar minutu
+360	Hondatutako adierazpena
+360,890	Honek %d leiho irekiko ditu.
+360,890	Honek bereiztutako %d fitxa irekiko ditu.
+360,890	Honek bereiztutako fitxa %d irekiko du.
+360,890	Honek leiho %d irekiko du.
+360,980	Honi _buruz
+360,980	Honi buruz
+360,890	Horrek bereiztutako %d fitxa eta leiho irekiko ditu.
+360,890	Horrek bereiztutako fitxa eta leiho %d irekiko du.
+360	Hurrengo ekuazioa
+360,720	Hurrengo fitxa
+360	Hurrengo hila
+360,720	Hurrengo parekatzea
+360,890	Hustu _zakarrontzia
+360,890	Hustu zakarrontzia?
+360	Huts egin du '%s' abiarazteak
+360	Huts egin du dokumentua gordetzeak
+360,800	Huts egin du fitxategia gordetzeak
+360,1024	Huts egin du. Saiatu berriro.
+360	Hutsaren inpedantzia
+360	Hutsaren iragazkortasuna
+360	Hutsaren permitibitatea
+360,870	I
+360,800	IDa
+360,800	IPv4 sareko konexioa
+360,800	IPv6 sareko konexioa
+360,980	I_rteerako bolumena
+360	Idatzi bilatzeko
+360,800	Idatzita guztira
+360,800	Idaztea
+360	Identitatea
+360,870	Igandero
+360	Ikurra
+360,890,960	Ikusi
+360,960	Ikusi _fitxategi guztiak
+360,960	Ikusi _karpeta bezala
+360,960	Ikusi alboko barra
+360,980	Ikusi bateriaren egoera eta aldatu energia aurrezteko ezarpenak
+360,800	Ikusi eta kudeatu sistemaren baliabideak
+360,980	Ikusi sistemari buruzko informazioa
+360,800	Ikusi uneko prozesuak eta monitorizatu sistemaren egoera
+360,800	Ikuspegiak
+360,890	Ikusteko aukerak
+360,870	Ilunabarra
+360,1050	Iluntzea
+360	Inbertsio baten etorkizuneko balioa kalkulatzen du, interes-tasa periodikoko ordainketa erregularretan oinarrituta epealdiko ordainketa-denboraldietan zehar.
+360	Inbertsio baten uneko balioa kalkulatzen du, interes-tasa periodikoko ordainketa erregularretan oinarrituta epealdiko ordainketa-denboraldietan zehar.
+360	Indentazio a_utomatikoa
+360,800	Informazio-eremuak
+360,800	Inodoa
+360	Integratutako gako-hitzak
+360	Interes-tasa periodikoa
+360,870	Inurriak
+360	Irabazi gordinaren marjina
+360,800	Irakurrita guztira
+360,800	Irakurtzea
+360,980	Irau_ngi
+360,800	Irauli orrialde bakoitiak goitik behera
+360,800	Irauli orrialde bikoitiak goitik behera
+360,980	Iraungi
+360	Iraupena
+360,890,960	Ireki
+360	Ireki _administrazaile gisa
+360,890	Ireki _fitxa berrian
+360,800	Ireki _fitxategiak
+360,960	Ireki _honekin
+360,890	Ireki _leiho berrian
+360,960	Ireki artxibo bat edo sortu berria
+360,960	Ireki artxiboa
+360	Ireki dokumentu berria
+360	Ireki dokumentua
+360	Ireki dokumentuaren propietateak
+360,960	Ireki elementuaren _kokalekua
+360	Ireki emandako fitxategiak leiho berrian
+360,800	Ireki esteka
+360,890	Ireki fitxa
+360,890	Ireki fitxa berrian
+360	Ireki fitxategi-kudeatzailearekin
+360,800	Ireki fitxategiak
+360,800	Ireki hobespenak
+360,890	Ireki karpeta pertsonala
+360,720	Ireki kontsolan
+360,890	Ireki laster-menua
+360	Ireki leiho berria
+360,890	Ireki leiho berrian
+360,780,800,870	Ireki menua
+360,890	Ireki zakarrontzia
+360,960	Ireki, aldatu eta sortu konprimatutako artxiboak
+360,980	Irekiko den ezarpenen azken panelaren identifikatzailea
+360,980	Irteera
+360,980	Irteerako gailua
+360,720,780,800,870,890,960,980,1050	Irten
+360	Irten aplikaziotik
+360	Irten pantaila osotik
+360,800	Irudi-fitxategiak gordetzeko erabiliko den fitxategi-formatua
+360,800	Irudiak ala bideoak sortuko diren
+360,800	Irudiak eskaneatzen erabiliko den bereizmena (puntuak hazbeteko).
+360,800	Irudiak png ala jpeg gisa gordeko diren
+360,800	Irudiaren formatua
+360,800	Irudien modua
+360,870	Isilik
+360,720,800,890,960	It_xi
+360	Itsas miliak
+360,720,890	Itsatsi
+360	Itsatsi testua arbeletik
+360	Itxaron
+360,800	Itxaron kanala
+360,890	Itxi _beste fitxak
+360	Itxi bilaketa
+360	Itxi dokumentua
+360,720,780,800,870,890,960,980,1050	Itxi fitxa
+360,720	Itxi fitxa?
+360,720,780,800,870,960,980,1050	Itxi leihoa
+360,890	Itxi leihoa edo fitxa
+360,720	Itxi leihoa?
+360,980	Itxura
+360,1024	Itzali
+360,1024	Itzali menua
+360	Itzali…
+360,980	Itzuli aurreko panelera
+360	Itzuli aurreko saiora testu-editorea abiarazten denean
+360,890	Izardun fitxategiak
+360,890	Izarduna
+360,960	Izen berria hutsik dago, idatzi izen bat.
+360,960	Izen berria zaharraren berdina da, idatzi bestelako izena.
+360,890	Izen hori duen fitxategia badago lehendik ere
+360,800,870,890,960	Izena
+360,960	Izena zutabearen zabalera
+360,960	Izena zutabearen zabalera lehenetsia fitxategien zerrendan.
+360,890	Izenaren hasieran "." duten fitxategiak ezkutuan daude
+360,890	Izenaren hasieran "." duten karpetak ezkutuan daude
+360,800	JPEG (konprimatua)
+360,870	Jadanik alarma bat duzu ordu honetarako
+360	Jarduerak
+360,780	Jarraitu grabatzen
+360,800	Jasotakoak guztira
+360,800	Jasotzen
+360	Joan
+360,870	Joan 'Alarmak' atalera
+360,870	Joan 'Kronometroa' atalera
+360,870	Joan 'Mundua' atalera
+360,870	Joan 'Tenporizadorea' atalera
+360,890	Joan atzera
+360,870	Joan aurreko atalera
+360,890	Joan aurreko fitxara
+360	Joan aurreko paragrafoaren hasierara
+360,890	Joan aurrera
+360,800	Joan baliabideetara
+360	Joan dokumentuaren amaierara
+360	Joan dokumentuaren hasierara
+360,800	Joan fitxategi-sistemetara
+360,890	Joan gora
+360,870	Joan hurrengo atalera
+360,890	Joan hurrengo fitxara
+360	Joan hurrengo paragrafoaren amaierara
+360,890	Joan karpeta nagusira
+360	Joan lerrora
+360,800	Joan prozesuetara
+360,870	Jostailuak
+360	Joulea,J,joule,jouleak
+360	Jouleak
+360,960	KARPETA
+360	KJ,kilojouleak,kilojoulea
+360,720	KOMANDOA
+360	K_odeketa
+360,980	Kablea deskonektatuta
+360	Kableak
+360,800	Kalitatea
+360,800	Kalitatearen balioa, JPEG konpresioan erabiltzeko
+360,800	Kalitatearen balioa, JPEG konpresioan erabiltzeko.
+360	Kalkulagailu aurreratuak eragiketa mota ugari onartzen ditu: logaritmoak, faktorialak, funtzio trigonometrikoak eta hiperbolikoak, zatiketen moduluak, zenbaki konplexuak, ausazko zenbakien sortzailea eta zenbaki lehenen faktorizazioa.
+360	Kalkulagailua
+360	Kalkulagailua matematikako ekuazioak ebazteko aplikazio bat da. Kalkulagailu xume bat (oinarrizko eragiketa aritmetikoekin) dirudien arren, modu aurreratua, finantzarioa edo programaziokoa ere baditu. Ahalmen multzo harrigarria aurkituko duzu modu horietan.
+360	Kalkulagailuari _buruz
+360	Kalkulatu emaitza
+360	Kalkulatzen
+360	Kaloriak
+360,800	Kamera
+360,800	Kamera aplikazioari _buruz
+360,800	Kamera erabiltzean konposizio-gidalerroak erabiliko diren ala ez
+360,800	Kamera-baimenak falta dira
+360,780	Kanal erabilgarriak
+360	Kapitalizazio-denboraldi kopuru batean zehar inbertsio bat etorkizuneko baliora heltzeko aplikatu beharreko interes-tasa periodikoa kalkulatzen du.
+360	Kapitalizazio-epealdia
+360,800	Kaptura modua
+360	Karaktere baliogabeak detektatu dira
+360	Karaktere guztiak
+360	Karakterea
+360	Karaktereak, zuriunerik ez
+360	Karga elementala
+360,980	Kargarik ez
+360,980	Kargatzen
+360,890	Kargatzen…
+360,960	Karpeta
+360,890	Karpeta bat bisitatzen denean, ikustaile hau erabiliko da. Balio erabilgarriak: “list-view” eta “icon-view”.
+360,890	Karpeta bat ezin da karpeta beraren barruan kopiatu.
+360,890	Karpeta bat ezin da karpeta beraren barrura eraman.
+360,890	Karpeta berria
+360,890	Karpeta ezin da  “.” edo  “..” gisa izendatu
+360,890	Karpeta hutsik dago
+360,960	Karpeta lehenetsia, “--add” eta “--extract” komandoekin erabiltzeko
+360,890,960	Karpeta nagusia
+360,890	Karpeta-ikustaile lehenetsia
+360,890	Karpeta-izenak ezin du '/' karaktererik eduki
+360,960	Karpetak
+360,890	Karpetaren izena luzeegia da
+360	Karratua (²)
+360	Karratua [Ctrl+2]
+360	Kelvin
+360	Kendu
+360	Kendu [-]
+360,980	Kendu atzeko planoa
+360	Kibibitak
+360	Kibibyteak
+360	Kilobitak
+360	Kilobyteak
+360	Kilogramoak
+360	Kilohertzak
+360	Kilojouleak
+360	Kilokaloriak
+360	Kilometro karratuak
+360	Kilometroak
+360	Kilometroak orduko
+360	Kilopascala,kilopascala,kPa
+360	Kilopascalak
+360	Kilowatt-orduak
+360,870	Klaseko onena
+360,890	Koadro txikian sartzeko irudiaren gehieneko tamaina
+360,800	Kodea detektatu da
+360,1050	Kokaleku automatikoa
+360,890	Kokaleku-barra erroarekin
+360,890	Kokaleku-barra karpeta nagusiarekin
+360,960,980	Kokalekua
+360,720	Komando bat exekutatzen ari da oraindik, fitxa hau ixten bada hil egingo da eta espero gabeko emaitzak egon daitezke
+360,720	Komando bat exekutatzen ari da oraindik, leiho hau ixten bada hil egingo da eta espero gabeko emaitzak egon daitezke
+360,800	Komando-lerroa
+360,980	Kon_figurazioa
+360,800	Konbinatu aldeak
+360,800	Konbinatu aldeak (alderantziz)
+360	Konbinazioa
+360	Konbinazioa ez dago definituta n balioa r balioa baino txikiagoa bada
+360	Konbinazioa negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360,800	Konektatu kamera-gailu batekin
+360,980	Konektatu lokailua Bluetootha erabiltzeko
+360,980	Konektatuta
+360,980	Konektatzen
+360,980	Konexioak huts egin du
+360,1050	Konfiguratutako herriak (haien eguraldia erakusteko)
+360,870	Konfiguratutako munduko ordulariak
+360	Konjugatu konplexua
+360	Konparazioa (Kronecker Delta)
+360	Konplexua
+360,800	Konposizio-_gidalerroak
+360,960	Konpresio-maila
+360,960	Konpresio-tasa
+360,800	Konpresioa
+360,960	Konprimatutako tamaina
+360	Konstanteak
+360,1024	Kontraste handia
+360,800	Kontrol taldea
+360,720	Kontrolatu alertak nola adierazten diren
+360,980	Kontrolatu haririk gabeko sareetara nola konektatuko zaren
+360,980	Kontrolatu nola konektatzen zaren Internetera
+360,720	Kontsola
+360,720	Kontsola aplikazioari b_uruz
+360	Kopa metrikoak
+360,890	Kopia
+360,720,890	Kopiatu
+360,890	Kopiatu %zu
+360,720	Kopiatu _estekaren helbidea
+360,800	Kopiatu arbelean
+360	Kopiatu dena arbelean
+360	Kopiatu eta itsatsi
+360	Kopiatu hautatutako testua arbelean
+360	Korapiloak
+360,720	Korritu marrak at_zerantz
+360	Kosinu hiperbolikoa
+360	Kosinua
+360	Koska bakoitzean erabiliko den zuriune kopurua edo -1 tabulazio-zabalera erabiltzeko.
+360	Koska-zabalera
+360	Koskak
+360	Koskatze automatikoa
+360	Koskatze-estiloa
+360	Kostua
+360,870	Kristalezko ontzia
+360,870	Kronometroa
+360,980	Kudeatu gabea
+360,890	Kudeatu gabeko errorea: %s
+360,870	L
+360	Laginaren bariantza
+360	Laginaren desbideratze estandarra
+360,800	Laguntza
+360,870	Larunbatero
+360,720,780,800,870,890,960,980	Las_ter-teklak
+360,720,780,800,870,960,980,1050	Laster-teklak
+360,980	Lasterbidea;Laneko area;Leihoa;Tamaina aldatzea;Zooma;Kontrastea;Sarrera;Iturburua;Blokeatu;Bolumena;Laster-tekla;Compose;
+360,890	Lasterbideak
+360	Leheneratu aurretik itxitako fitxa
+360,890	Leheneratu itxitako fitxa
+360	Leheneratu saioa
+360,800	Lehentasuna
+360,890	Leiho _berria
+360,720,890	Leiho berria
+360,1050	Leiho nagusiaren altuera.
+360,1050	Leiho nagusiaren zabalera.
+360,720	Leihoa
+360,870,1050	Leihoa maximizatuta
+360,1050	Leihoa maximizatuta dagoen ala ez.
+360,870	Leihoa maximizatuta dagoen edo ez.
+360	Leihoak
+360,890	Leihoak eta fitxak
+360,1050	Lekuak
+360	Lerr.
+360	Lerro bakoitzaren ondoan lerro-zenbakiak erakutsiko diren ala ez.
+360	Lerro-altuera
+360	Lerro-egokitzea
+360	Lerroak
+360,720	Letra-tipo _pertsonalizatua
+360	Letra-tipo pertsonalizatua
+360,720	Letra-tipoa
+360	Liberak
+360	Librak hazbete karratuko
+360	Librak hazbete karratuko,librak hazbete karratuko,psi
+360,800	Librea
+360	Litroak
+360	Logaritmo arrunta
+360	Logaritmo bitarra
+360	Logaritmo nepertarra
+360	Logaritmoa
+360,800	Lotan
+360	Lurraren azelerazioa
+360,960	Luzapena
+360	Luzera
+360,800	MB amaiera
+360,800	MB desplazamendua
+360,800	MB hasiera
+360,800	MB tamaina
+360	MJ,megajouleak,megajoulea
+360,780	MP3
+360	MPFR liburutegiarekin erabilitako barneko doitasuna
+360	Mac OS Classic (CR)
+360	Mailegu baten aldizkako ordainketaren zenbatekoa kalkulatzen du, ordainketak ordainketa-denboraldi bakoitzaren amaieran egiten direla kontuan izanda.
+360	Maiztasuna
+360	Marjina
+360,800	Marraztu diagramak grafiko _leun gisa
+360	Marraztu zuriuneak
+360	Masa
+360	Masa atomikoaren unitatea
+360	Matematikak
+360	Mebibitak
+360	Mebibyteak
+360	Mediana
+360	Mediana zenbaki errealetarako soilik dago definituta
+360	Megabitak
+360	Megabyteak
+360	Megahertzak
+360	Megajouleak
+360,800	Memoria
+360,800	Memoria birtuala
+360,800	Memoria egoiliarra
+360,800	Memoria eta trukatze-espazioa
+360,800	Memoria idazgarria
+360,800	Memoria partekatua
+360,800	Memoria-mapak
+360,800	Memoriaren grafikoaren kolore lehenetsia
+360	Mendeak
+360,800	Mendekotasunak
+360,720,800,870,890,960,980,1050	Menu nagusia
+360	Merkurio hazbetea,merkurio hazbetea,inHg
+360	Merkurio hazbeteak
+360	Merkurio milimetroa,merkurio-milimetroa,mmHg
+360	Merkurio milimetroak
+360	Metro karratuak
+360	Metro kubikoak
+360	Metroak
+360	Metroak segundoko
+360	Mikrofonoa
+360	Mikrogramoak
+360	Mikrolitroak
+360	Mikrometroak
+360	Mikrosegundoak
+360	Milia karratuak
+360	Miliak
+360	Miliak orduko
+360	Miligramoak
+360	Mililitroak
+360	Milimetro karratuak
+360	Milimetroak
+360	Milisegundoak
+360,870	Minutu 1
+360,870	Minutu bat
+360,870	Minutuak
+360	Minutuen ikurra (′) falta da
+360,870	Misterioa
+360	Modu finantzarioak hainbat kalkulu onartzen ditu, beste batzuen artean: interes-tasa periodikoa, egungo eta etorkizuneko balioa, faktore bikoitzeko amortizazio beherakorra eta amortizazio lineala.
+360	Moduluaren zatiketa
+360	Moduluen zatiketa zenbaki errealetarako soilik dago definituta
+360,800	Monitorea;Sistema;Prozesua;PUZ;Memoria;Sarea;Historia;Erabilera;Errendimendua;Zeregina;Ataza;Kudeatzailea;Jarduera;
+360,780	Monoa
+360,800,960	Mota
+360,800	Moztu hautatutako orrialdea
+360	Mugimenduak
+360,780	Multimedia motak kodetzaileak aurrezarritako izenetara mapatzen ditu.
+360,780	Multimedia motak kodetzaileak aurrezarritako izenetara mapatzen ditu. Mapaketaren ezarpenik ez badago, kodetzaile lehenetsiaren ezarpenak erabiliko dira.
+360	Multiplo komun txikiena
+360	Multiplo komun txikiena osoko zenbakientzat bakarrik dago definituta
+360,1050	Munduaren ikuspegia
+360,870	Munduko ordulariak
+360,870	Munduko ordularien zerrenda erakusteko.
+360,980	Mututu
+360	Nabarmendu bat datozen parentesiak
+360	Nabarmendu bat datozen parentesiak eta giltzak
+360	Nabarmendu uneko lerroa
+360,890	Nabigazio-leihoa lehenespenez maximizatu behar den edo ez.
+360,890	Nabigazio-leihoa maximizatu behar den edo ez
+360,890	Nabigazioa
+360	Nagusia
+360	Nanometroak
+360	Nanosegundoak
+360,870	Neurtu igarotako denbora kronometro zehatzarekin
+360	Ngarren erroa
+360	Nibbleak
+360,960	Nola ordenatu fitxategiak
+360,870	O
+360,800	Objektua
+360,800	Obturadorearen soinu bat entzungo den ala ez irudiak sortzean
+360	Oin karratuak
+360	Oin-librak
+360	Oinak
+360	Oinak segundoko
+360	Oinarrizkoa
+360,800	Onartu kameraren erabilera ezarpenetan
+360,780	Onartutako audio-formatuak:
+360,1050	Ongi etorri Eguraldia aplikaziora
+360	Ontzak
+360,780	Opus
+360,1050	Orain
+360,1050	Orain bertan eguneratua.
+360	Ordainketa periodikoa
+360,890	Ordena lehenetsia
+360,890	Ordenatu
+360,960	Ordenatze mota
+360	Ordeztu
+360,960	Ordeztu _denak
+360,960	Ordeztu “%s” fitxategia?
+360,870	Ordu %s geroago
+360,870	Ordu %s lehenago
+360,980	Ordu-_zona
+360,980	Ordu-zonaren eta ordulariaren ezarpenak
+360,870	Ordua
+360,870	Orduak
+360,980	Orduaren _formatua
+360,870	Ordubete
+360,870	Ordularia
+360,870	Ordulariak
+360,870	Ordulariak aplikazioari _buruz
+360,870	Ordulariak munduko orduetarako, gehi alarmak, kronometroa eta tenporizadorea
+360,870	Ordularien aplikazio xume eta dotorea. Munduko ordulariak, alarmak, kronometroa eta tenporizadoreak ditu.
+360,1050	Orduroko iragarpena
+360,720,780,800,870,890,960,980,1050	Orokorra
+360,800	Orrialde _bakarra
+360,800	Orrialde anitz eskaneatzeko tartea
+360,800	Orrien arteko atzerapena (milisegundotan)
+360	Osatze automatikoko zerrendan erakutsiko diren osatze-proposamenak.
+360,800	Oso altua
+360,800	Oso baxu
+360	Osoko zatia
+360	Osoko zenbaki bat behar da faktorizatzeko
+360,870	Ostegunero
+360,870	Ostiralero
+360,800	PDF (orrialde anitzeko dokumentua)
+360,800	PNG (galerarik gabea)
+360,800	PUZ denbora
+360,800	PUZa
+360,800	PUZen koloreak
+360,980	Panela bistaratzeko
+360,980	Panelak
+360,870	Panelaren egoera
+360,720	Pantaila osoa
+360,980	Pantailak
+360,800	Paperaren altuera mm hamarrenetan
+360,800	Paperaren zabalera mm hamarrenetan
+360	Parsecak
+360,800	Partekatua garbia
+360,800	Partekatua zikina
+360,1024	Pasahitza
+360	Pascala,pascala,Pa
+360	Pascalak
+360,800,870	Pau_satu
+360,780	Pausarazi
+360,870	Pausatu
+360,870	Pausatu dena
+360,780	Pausatu grabatzea
+360	Pebibitak
+360	Pebibyteak
+360	Periodo kopurua
+360	Periodoa
+360	Permutazioa
+360	Permutazioa ez dago definituta n balioa r balioa baino txikiagoa bada
+360	Permutazioa handiegia da
+360	Permutazioa negatiboak ez diren osoko zenbakientzat soilik dago definituta
+360	Petabitak
+360	Petabyteak
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Ping ping
+360	Pinta britainiarrak
+360	Pixka bat itxaron dezakezu ea jarraitzen duen edo aplikazioaren amaiera behartu dezakezu
+360	Plancken konstantea
+360	Pmt
+360	Populazioaren bariantza
+360	Populazioaren desbideratze estandarra
+360,720,800	Portaera
+360	PostScript puntuak
+360,870	Pozik
+360	Presioa
+360,800	Pribatua garbia
+360,800	Pribatua zikina
+360,960	Probaren emaitza
+360,980	Probatu bozgorailuak
+360	Produktu bat birsaltzeko prezioa kalkulatzen du, produktuaren kostuan eta eta lortu nahi den irabazi gordinaren marjinan oinarrituta.
+360	Programazio-modua
+360	Programazio-moduak oinarri arruntenak (bitarra, zortzitarra, hamartarra eta hamaseitarra) onartzen ditu kalkuluetarako, baita algebra lineala, biren osagarria, karakterez karaktereko kode bihurketa eta beste hainbat eragiketa ere.
+360	Programazioa
+360,800,960	Propietateak
+360	Protoi-masa
+360,800	Prozesu _aktiboak
+360,800	Prozesu _guztiak
+360,800	Prozesu-ikuspegiko zutabeak
+360,800	Prozesuak
+360,800	Prozesuak amaitzen badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake
+360,800	Prozesuak gelditzea behartzen bada, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake
+360,800	Prozesuak gelditzen (pausatzen) badira, datuak galdu daitezke, kraskadurak izan daitezke eta sistemak huts egin dezake
+360,800	Prozesuaren IDa
+360,800	Prozesuen ikuspegi-ordena zutabea
+360,800	Prozesuen ikuspegia eguneratzeko tartearen denbora (milisegundotan)
+360,800	Prozesuen ikuspegiaren ordena
+360,800	Prozesuen ikustaile eta sistema monitore bat da erabilera errazeko interfaze itxuroso batekin.
+360,720	Prozesuen zerrenda
+360	Pv
+360,800	QR kodeak eskaneatzeko modua
+360	Rack unitateak
+360	Radianak
+360	Rankine
+360,980	S_arrerako bolumena
+360	Sabaia
+360	Sabaia (⌈⌉)
+360	Sabaia [Ctrl+[]]
+360	Sabaia zenbaki errealetarako soilik dago definituta
+360,870	Saiatu bestelako bilaketa bat
+360,980	Saio-hasiera;Izena;Hatz-marka;Avatarra;Logotipoa;Aurpegia;Pasahitza;Guraso-kontrolak;Mugak;Erabilera;Gaztea;Haurra;
+360,1024	Saio-hasierako leihoa
+360	Salbamendua
+360,800,980	Sarea
+360,980	Sarea;Haririk gabea;Wi-Fia;Wifia;IPa;LANa;Bandazabala;DNSa;Wifigunea;
+360,980	Sarea;IPa;LANa;Proxya;WANa;Bandazabala;Modema;Bluetootha;VPNa;DNSa;
+360,800	Sareko irteerako grafikoaren kolore lehenetsia
+360,800	Sareko sarrerako grafikoaren kolore lehenetsia
+360,890	Sareta-ikuspegia
+360,980	Sarrera
+360	Sarrera estandarra hainbat aldiz eskatu da. Eskariari ez ikusiarena egiten.
+360,980	Sarrerako gailua
+360,980	Sarrerako iturburuak
+360,890	Sartu kokalekua
+360	Sartu minus ikurra goi-indize moduan
+360	Sartu zenbakiak azpiindize moduan
+360	Sartu zenbakiak formatu zientifikoan
+360	Sartu zenbakiak goi-indize moduan
+360,870	Segundoak
+360	Segundoen ikurra (″) falta da
+360,800	Segurtasun testuingurua
+360,1050	Sentsazio termikoa: %.0f°
+360	Sinatu gabeko eskuineko Shift [>>>]
+360	Sinu hiperbolikoa
+360	Sinua
+360,980	Sistema
+360,890	Sistema eragilea
+360,980	Sistema eragilearen eraikuntza
+360,980	Sistema eragilearen izena
+360,800	Sistemaren monitorea
+360	Sistemaren tarte bakarreko letra-tipo lehenetsia erabiliko den ala ez.
+360,800	Sitemaren monitoreari _buruz
+360	Sln
+360,980	Softwarearen informazioa
+360,780	Soinu grabatzailea
+360,780	Soinu grabatzaileak automatikoki gordetzeko prozesua kudeatzen duenez, ez duzu kezkatu beharrik aurreko grabazioa ezuste batean baztertuz gero.
+360	Soinu-irteera
+360	Soinu-sarrera
+360,980	Soinua
+360,800	Solaris moduaren PUZ ehunekoa
+360,870	Sonarra
+360,960	Sortu _karpeta
+360,960	Sortu artxibo berria
+360,960	Sortu berriro artxiboan gordetako karpetak
+360	Sortu dokumentu berri bat (Ctrl+N) edo ireki lehendik dagoen bat (Ctrol+O)
+360,960	Sortu eta aldatu artxibo bat
+360,960	Sortu helburuko karpeta berrespenik eskatu gabe
+360,800	Sortu irudia
+360,800	Sortu irudia edo hasi grabatzen
+360,800	Sortu irudiak eta bideoak
+360,800	Sortu irudiak eta bideoak zure ordenagailuan, tabletan edo telefonoan.
+360,890	Sortu karpeta
+360	Stefan-Boltzmannen konstantea
+360,980	Subwoofer-a
+360,800	Swap-aren grafikoaren kolore lehenetsia
+360	Syd
+360,720	TITULUA
+360,800	TRUE (egia) bada, sistemaren monitorea ”Solaris moduan” funtzionatuko du, non atazen PUZ erabilera PUZ kopuru osoaren artean zatituko den. Bestela ”Irix moduan” funtziona dezake.
+360,800	TRUE (egia) bada, sistemaren monitoreak PUZaren diagrama metatutako areen diagrama gisa erakutsiko du, marren diagrama baten ordez.
+360,800	TRUE (egia) bada, sistemaren monitoreak PUZaren, memoriaren, sarearen eta diskoaren diagramak leundutako grafiko gisa erakutsiko du, bestela marren diagrama modura.
+360	Tab
+360	Tabulazio batek ordezkatzen duen zuriune kopurua.
+360	Tabulazio-zabalera
+360	Taldea [()]
+360,890,960	Tamaina
+360,890	Tamaina hau baina handiagoak diren irudiak (megabyte-etan) ez dira koadro txikietan bihurtuko. Ezarpen honen xedea da irudi handien koadro txikiak saihestea, denbora edo memoria asko behar baitezakete kargatzeko.
+360	Tangente hiperbolikoa
+360	Tangentea
+360	Tangentea ez dago definituta π∕2 (90°)ren π (180°)(r)en multiploak diren angeluentzat
+360	Tasa
+360	Tau
+360	Tebibitak
+360	Tebibyteak
+360,980	Teklatua
+360	Teklatuaren sarrera
+360	Tenperatura
+360,870	Tenporizadore berria
+360,870	Tenporizadorea
+360,870	Tenporizadorearen atzekoz aurrerako zenbatzea amaitu da
+360	Terabitak
+360	Terabyteak
+360	Terahertzak
+360,720	Terminala
+360,720	Terminalaren emuladore sinple eta erraza GNOME mahaigainerako.
+360,720	Terminalaren emulatzailea
+360,720	Terminalaren soinua
+360	Termodinamika
+360,1024	Testu handia
+360	Testu soila
+360	Testu-editorea
+360	Testu-editorea exekutatzen ari denean, leheneratu aurreko saioa.
+360	Testu-editorean erabiliko diren laster-teklak.
+360	Testu-editoreari b_uruz
+360	Testu-egokitzea
+360	Testua egokituko den ala ez.
+360,800	Testua eskaneatzen erabiliko den bereizmena (puntuak hazbeteko).
+360	Tonak
+360,870	Trenbide-pasagunea
+360	Trigonometria
+360	Troy ontzak
+360	Trukatu bihurketako unitateak
+360	Trukatu endian balioa
+360,800	Trukatze-espazioa
+360	Txandakatu gainidaztea
+360	Txandakatu testu-egokitzea
+360	Txandakatu txertatze-kurtsorearen ikusgaitasuna
+360,980	Txartela;Mikrofonoa;Bolumena;Iraungi;Balantzea;Bluetootha;Entzungailua;Audioa;Irteera;Sarrera;
+360	Txertatu emojia dokumentuan
+360	Txertatu karaktere-kodea
+360	Txikiagotu
+360,720	Txikiagotu testua
+360	Txikiagotu zenbakia kurtsorean
+360,870	Txioak
+360,870	Txirrinaren iraupena
+360,870	Txoria
+360	U
+360	UTF-16 kodeketa
+360	UTF-8 kodeketa
+360	Uneko balioa
+360	Uneko balioko inbertsio bat etorkizuneko baliora heltzeko zenbat kapitalizazio-denboraldi beharko diren kalkulatzen du, interes-tasa finkoa aplikatuz kapitalizazio-denboraldi bakoitzeko.
+360,870	Uneko ordu-zona
+360,870	Uneko ordulariaren panela.
+360	Unicode kode-puntua
+360	Unitate astronomikoak
+360	Unitate irudikaria
+360	Unitate termiko britainiarrak
+360	Unix/Linux (LF)
+360,870	Urrats isilak
+360	Urrezko zenbakia
+360	Urteak
+360	Urtealdi arrunt batean, interes-tasa periodiko bat aplikatuz, etorkizuneko balio jakin bat metatzeko zenbat ordainketa-denboraldi behar diren kalkulatzen du.
+360	Urteen digituen baturaren amortizazioa
+360,800,890,980,1024	Utzi
+360,720	Utzi _pantaila osoan
+360,980	Utzi bilaketa
+360,780	Vorbis
+360,980	Wifia
+360	Windows (CR+LF)
+360,870	Xarmangarria
+360,800	Xehetasun guztiak
+360,800	Xehetasunak
+360	Yardak
+360	Yobibitak
+360	Yobibyteak
+360	Yottabitak
+360	Yottabyteak
+360,890	Zakarrontzia
+360,890	Zakarrontzia husten
+360,890	Zakarrontzia hutsik dago
+360,890	Zakarrontziko elementu guztiak betiko ezabatuko dira
+360	Zati erreala
+360	Zati frakzionala
+360	Zati irudikaria
+360	Zati zero egitea ez dago definituta
+360	Zatitu (÷)
+360	Zatitu [/]
+360	Zatitzaile komun handiena
+360	Zatitzaile komun handiena osoko zenbakientzat bakarrik dago definituta
+360	Zebibitak
+360	Zebibyteak
+360	Zehaztasun-balioa
+360,720	Zenbait komando exekutatzen ari dira oraindik, fitxa ixten bada hil egingo dira eta espero gabeko emaitzak egon daitezke
+360,720	Zenbait komando exekutatzen ari dira oraindik, leihoa ixten bada hil egingo dira eta espero gabeko emaitzak egon daitezke
+360	Zenbaki baten 'erro zero' ez dago definituta
+360	Zenbaki handietako digituak taldekatuko diren ala ez adierazten du.
+360	Zenbaki konplexuen faktorialak ez dira onartzen
+360	Zenbaki-oinarria
+360	Zenbaki-puntuaren ondoren bistaratuko den digitu kopurua
+360	Zenbakiak bistaratzeko formatua
+360	Zenbakien formatua
+360	Zentimetro karratuak
+360	Zentimetroak
+360,960	Zer irizpide erabili fitxategiak antolatzeko. Balio erabilgarriak: name (izena), size (tamaina), type (mota), time (denbora), path (bide-izena).
+360,800	Zer prozesu erakutsi zehazten du.
+360	Zero ber zero ez dago definituta
+360	Zeroren berretura ez dago definituta berretzaile negatibo batentzat
+360	Zeroren logaritmoa ez dago definituta
+360,960	Zerrenda modua
+360,890	Zerrenda-ikuspegia
+360,980	Zerrendatu panel posibleen izenak eta irten
+360	Zettabitak
+360	Zettabyteak
+360	Zirriborro bat automatikoki gorde ondoren itxarongo den denbora, segundotan.
+360	Zirriborro-aldaketak leheneratu dira
+360	Zirriborroa
+360	Zirriborroa: %s
+360,890	Ziur zaude fitxategi denak irekitzea nahi duzula?
+360,890	Ziur zaude hautatutako %'d elementuak betiko ezabatu nahi dituzula?
+360,890	Ziur zaude hautatutako elementu %'d betiko ezabatu nahi duzula?
+360,720	Ziurtatu badakizula komandoak zer egiten duen:\n%s
+360,800	Zonbia
+360	Zooma
+360	Zortzitarra
+360	Zorua
+360	Zorua (⌊⌋)
+360	Zorua [Alt+[]]
+360	Zorua zenbaki errealetarako soilik dago definituta
+360,980	Zure kontua
+360	Zuriunea
+360	Zuriuneak _indentazioko
+360	Zuriuneak _tabulazioko
+360	Zut.
+360	[FITXATEGIAK…]
+360,890	[URIa…]
+360,960	[irakurtzeko soilik]
+360,980	_24 ordu
+360,890	_A-Z
+360,890,960	_Aldatu izena
+360,800	_Amaitu
+360,800	_Amaitu prozesua
+360,960	_Artxibo berria
+360	_Aurkitu dokumentu-ezarpenak
+360	_Automatikoa
+360,980	_Balantzea
+360,800	_Baliabideak
+360,800	_Bat ere ez
+360	_Baztertu
+360	_Baztertu aldaketak eta birkargatu
+360,890	_Berregin
+360,890	_Berregin %d elementu bikoiztea
+360,890	_Berregin %d elementu kopiatzea
+360,890	_Berregin %d elementu lekuz aldatzea
+360,890	_Berregin bikoiztea
+360,890	_Berregin elementu %d bikoiztea
+360,890	_Berregin elementu %d kopiatzea
+360,890	_Berregin elementu %d lekuz aldatzea
+360,890	_Berregin izena aldatzea
+360,890	_Berregin karpeta sortzea
+360,890	_Berregin kopiatzea
+360,890	_Berregin lekuz aldatzea
+360,890	_Berregin zakarrontzira
+360,870	_Berrekin
+360,890	_Berreskuratu zakarrontzitik
+360	_Bilatu/ordeztu
+360,800	_Biratu mozketa
+360,890	_Bota zakarrontzira
+360,980	_Data eta ordu automatikoa
+360,980	_Data eta ordua
+360,890,980	_Desegin
+360,890	_Desegin %d elementu bikoiztea
+360,890	_Desegin %d elementu kopiatzea
+360,890	_Desegin %d elementu lekuz aldatzea
+360,890	_Desegin bikoiztea
+360,890	_Desegin elementu %d bikoiztea
+360,890	_Desegin elementu %d kopiatzea
+360,890	_Desegin elementu %d lekuz aldatzea
+360,890	_Desegin izena aldatzea
+360,890	_Desegin karpeta sortzea
+360,890	_Desegin kopiatzea
+360,890	_Desegin lekuz aldatzea
+360,890	_Desegin zakarrontzia
+360	_Dezimalen kopurua
+360,800	_Diagramaren datu-puntuak
+360	_Digitu-taldeak
+360	_Dokumentu mota
+360,890	_Ebaki
+360,870	_Eginda
+360	_Egokitu lerroak automatikoki (Alt+W)
+360,800	_Eguneratze-tartea segundotan:
+360,1050	_Egunero
+360,1050	_Eguraldia aplikazioari buruz
+360,800	_Elikagailuko orri guztiak
+360,960	_Erakutsi fitxategiak
+360,800	_Erakutsi sareko abiadura bitetan
+360,890	_Eraman leiho berrira
+360,960	_Erauzi
+360,780	_Esportatu
+360,960	_Ez gainidatzi fitxategi berriagoak
+360,890	_Ezabatu behin betiko
+360	_Finkoa
+360,890	_Fitxa berria
+360,960	_Fitxategi berriaren izena:
+360,800	_Fitxategi-sistema
+360,960	_Fitxategiak:
+360,800	_Freskatu
+360,870	_Garbitu
+360	_Garbitu historia
+360,870	_Gehitu alarma
+360,980	_Gehitu irudia…
+360,870	_Gehitu munduko ordularia
+360,800,870	_Gelditu
+360,800	_Gorde
+360,800	_Grabatu audioa
+360,800	_Hainbat orri eskaner lautik
+360,870	_Hasiera
+360,720	_Hautatu denak
+360,960	_Hautatutako fitxategiak
+360,720,800,890	_Hobespenak
+360,720	_Ikusizko efektuak
+360,980	_Iluna
+360	_Ingeniaritza
+360	_Inprimatu
+360,890,960	_Ireki
+360,960	_Ireki artxiboa
+360,890	_Ireki dena
+360,720	_Ireki esteka
+360,980	_Irteerako gailua
+360,800	_Irten gorde gabe
+360,800	_Irudi-bereizmena
+360,800	_Irudia
+360,720,890	_Itsatsi
+360,870	_Itzulia
+360,980	_Izena
+360,800	_Jarraitu
+360	_Kalkulatu
+360	_Karakterea
+360,890	_Karpeta berria
+360,960	_Karpeta berriaren izena:
+360,890	_Karpetaren izena
+360,870	_Kendu alarma
+360,980	_Konfigurazioa
+360,720,890	_Kopiatu
+360,870	_Kronometroa
+360,800,870,890,960,980	_Laguntza
+360,890	_Lehena aldatuak
+360	_Leheneratu saioa
+360,980	_Lehenetsia
+360,720	_Leiho berria
+360	_Lerro-jauzia
+360	_Maiuskula/minuskula
+360,960	_Mantendu direktorioaren egitura
+360	_Marjinaren kokalekua
+360,800	_Marraztu PUZaren diagrama metatutako areen diagrama gisa
+360,800	_Memoriaren mapak
+360,890	_Mota
+360,720	_Mugarik gabeko korritzea
+360,870	_Mundua
+360	_Nabarmendu uneko lerroa
+360,800	_Nire prozesuak
+360,800	_Obturadorearen soinua
+360,800,960	_Ordeztu
+360,1050	_Orduero
+360,980	_Orekatua
+360,800	_Orrialde-tamaina
+360,720	_Pantaila osoa
+360,800	_Pertsonalizatu
+360,980	_Probatu
+360,960	_Probatu osotasuna
+360,800,960	_Propietateak
+360,800	_Prozesuak
+360	_Saiatu berriro
+360,960	_Saltatu
+360,980	_Sarrerako gailua
+360,890,960	_Sortu
+360,980	_Subwoofer-a
+360,890	_Tamaina
+360,870	_Tenporizadorea
+360,800	_Testu-bereizmena
+360,800	_Testua
+360	_Txertatu
+360,720,800,870,890,960	_Utzi
+360,890	_Z-A
+360,800	_Zatitu PUZaren erabilera PUZ kopuruarekin
+360	_Zientifikoa
+360	akre,akreak
+360	argi-urte,argi-urteak,a.u.
+360	astea,asteak
+360	bit, b
+360	braza,brazak,ftm
+360	btu,BTU
+360	byte,B
+360	cm²
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360,870	egun %s
+360	egun,egunak
+360	elektronvolta,elektronvoltak,ev
+360	ergak,erga
+360	exabit,Eb
+360	exabyte,EB
+360	exbibit,Eib
+360	exbibyte,EiB
+360,800	ez dago erabilgarri
+360,800	fitxategia
+360	fps,oina segundoko,feetps
+360	ft²
+360,980	gailua;sistema;informazioa;ostalari-izena;memoria;prozesadorea;bertsioa;lehenetsia;aplikazioa;hobetsia;cd;dvd;usb;audioa;bideoa;diskoa;aldagarria;euskarria;auto-exekuzioa;winver;
+360,980	gailua;sistema;informazioa;xehetasunak;ostalari-izena;memoria;prozesadorea;bertsioa;softwarea;eragilea;se;modeloa;hizkuntza;eskualdea;herrialdea;formatuak;zenbakiak;unitateak;erlojua;ordu-zona;data;kokalekua;urrunekoa;mahaigaina;rdp;vnc;ssh;
+360	galoi,galoiak,gal
+360	galoi_inp,gal_inp
+360	gibibit,Gib
+360	gibibyte,GiB
+360	gigabit,Gb
+360	gigabyte,GB
+360	gigahertz,GHz
+360	gradian,gradianak,grad
+360	gradu,graduak
+360	gramo,gramoak,g
+360,960	gzip artxiboak (.tar.gz, .tgz)
+360	hamarkada,hamarkadak
+360	harria,st,harriak
+360	hazbete,hazbeteak,in
+360	hektarea,hektareak,ha
+360	hemen
+360	hertz,Hz
+360	hilabetea,hilabeteak
+360	idatzi;notepad;
+360,800	irudia;argazkiak;kamera;web-kamera;kaptura;
+360	k,K,Kelvin,kelvin
+360	kable,kableak,cb
+360	kalkulua;aritmetikoa;zientifikoa;finantzarioa;
+360	kaloriak,kaloria,cal
+360,800	kanalizazioa
+360	kibibit,Kib
+360	kibibyte,KiB
+360	kilobit,kb,Kb
+360	kilobyte,kB,KB
+360	kilogramo,kilogramoak,kg
+360	kilohertz,kHz
+360	kilokaloriak,kilokaloria,kcal
+360	kilometro,kilometroak,km
+360	kilometroak orduko,kmph,kmh,kph
+360	km²
+360,720	komandoa;gonbitea;cmd;komando-lerroa;exekutatu;shell-a;terminala;kgx;kings cross;
+360	kopa,kopak,cp
+360	kt,kn,nd,korapiloa,korapiloak
+360	kwh,kWh,kilowatt-ordua,kilowat-orduak
+360	laurdena,laurdenak,qt
+360	libera,liberak,lb,lbs
+360	litro,litroak,l
+360	mebibit,Mib
+360	mebibyte,MiB
+360	megabit,Mb
+360	megabyte,MB
+360	megahertz,MHz
+360	mendea,mendeak
+360	metro,metroak,m
+360	metroak segundoko, mps
+360	mikrogramoa,mikrogramoak,μg,ug
+360	mikrometro,mikrometroak,um
+360	mikrosegundo,mikrosegundoak,us,μs
+360	milia,miliak,mi
+360	miliakorduko,miliak orduko,mi/h,miph,mph
+360	mililitro,mililitroak,mL,cm³
+360	milimetro,milimetroak,mm
+360	milisegundo,milisegundoak,ms
+360	milligramoa,milligramoak,mg
+360,870	minutu %s
+360	minutu,minutuak,min
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360,800	mota ezezaguna
+360	m²
+360	m³
+360	nanometro,nanometroak,nm
+360	nibble
+360	nmi
+360	nonosegundo,nanosegundoak,ns
+360	oin,oinak,ft
+360	oin-libra,oin-librak
+360	ontza,ontzak,oz
+360,870	ordu %s
+360	ordu,orduak,o
+360,870	ordua;tenporizadorea;alarma;munduko ordulariak;kronometroa;ordu-zona;
+360	parsec,parsecak,pc
+360,980	partekatu;partekatzea;bluetootha;obex;
+360	pebibit,Pib
+360	pebibyte,PiB
+360	petabit,Pb
+360	petabyte,PB
+360	pinta,pintak,pt
+360	pinta_inp, pt_inp
+360	puntua,pt,puntuak,pts
+360	radian,radianak,rad
+360	segundo,segundoak,s
+360,800	socket lokala
+360	tebibit,Tib
+360	tebibyte,TiB
+360	terabit,Tb
+360	terabyte,TB
+360	terahertz,THz
+360	tona,tonak
+360,720,780,800,870,1050	translator-credits
+360	troy ontza,troy ontzak,ozt
+360	ua
+360	urte,urteak
+360	x
+360,960	xz artxiboak (.tar.xz)
+360	yarda,yardak,yd
+360	yobibit,Yib
+360	yobibyte,YiB
+360	yottabit,Yb
+360	yottabyte,YB
+360	zebibit,Zib
+360	zebibyte,ZiB
+360	zentimetro,zentimetroak,cm
+360	zettabit,Zb
+360	zettabyte,ZB
+360,960	zip artxiboak (.zip)
+360,960	zip;tar;erauzi;deskonprimatu;
+360	“%s” aplikazioak ez du erantzuten
+360,890	“%s” ez da baliozko izena. Erabili beste izen bat.
+360,890	“%s” ez dago kokaleku honetan. Agian ezabatu edo lekuz aldatu da?
+360,890	“%s” ezabatzen
+360,890	“%s” ezin da izenez aldatu prozesu bat hura erabiltzen ari delako. Beste aplikazio batean dago irekita, itxi aplikazio hori izenez aldatu baino lehen.
+360	“%s” funtzioak %d argumentu hartzen ditu
+360	“%s” funtzioak 1 edo 2 argumentu hartzen ditu
+360	“%s” funtzioak argumentu %d hartzen du
+360	“%s” funtzioak argumentu 1 hartzen du
+360	“%s” funtzioak argumentuak falta ditu
+360	“%s” funtzioak gutxienez 2 argumentu hartzen ditu
+360,960	“%s” gordetzen
+360,890	“%s” helbideak ez daude onartuta.
+360,890	“%s” hemen kopiatzen: “%s”
+360,890	“%s” hona eramaten: “%s”
+360,890	“%s” izena jadanik erabiltzen ari da kokaleku honetan. Erabili beste izen bat.
+360,890	“%s” izena luzeegia da. Erabili beste izen bat.
+360,960	“%s” izeneko fitxategia badago lehendik ere.\n\n%s
+360,800,960	“%s” izeneko fitxategia badago lehendik ere.  Hura ordeztu nahi duzu?
+360,960	“%s” kargatzen
+360	“%s” unitate ezezaguna
+360,890	“%s” zakarrontzira botatzen
+360,890	“%s” zakarrontzira eraman da
+360	”%s” funtzioa ez dago definituta
+360,960	”%s” izena baliogabea da, gutxienez honako karaktereetariko bat duelako: %s. Idatzi beste izen bat.
+360,960	”%s” izeneko karpeta badago lehendik.\n\n%s
+360,960	”%s” ongi sortu da
+360,960	”%s” probatzen
+360,960	”%s” sortzen
+360,960	”%s”(e)ko fitxategien izenak aldatzen
+360,960	”%s”(e)tik fitxategiak ezabatzen

@@ -1,0 +1,203 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `fy`:
+# 198 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A %B %e %Y
+360	%B %-d %Y
+360	%OB
+360	%OB %Y
+360	%d
+360,1050	%d dagen lyn bywurke
+360,1050	%d dei lyn bywurke
+360,1050	%d minuten lyn bywurke
+360,1050	%d minút lyn bywurke
+360,1050	%d moanne lyn bywurke
+360,1050	%d moannen lyn bywurke
+360,1050	%d oere lyn bywurke
+360,1050	%d oeren lyn bywurke
+360,1050	%d wike lyn bywurke
+360,1050	%d wiken lyn bywurke
+360,1050	%e %b
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minút
+360,870	10 minúten
+360,870	15 m
+360,870	15 minúten
+360,870	2 m
+360,870	20 minúten
+360,870	3 m
+360,870	30 m
+360,870	30 minúten
+360,870	45 m
+360,870	5 m
+360,870	5 minúten
+360,960	ARGYF
+360	Administrator
+360	Aktiviteiten
+360,870	Aktyf klok paniel.
+360,870	Alarm
+360,870	Alarm Fuortsmit_e
+360,870	Alarm Oanpasse
+360,870,890,960,1050	Algemien
+360,960	Alle archyfen
+360,960	Alle triemmen
+360,960	Archyftype wurdt net stipe.
+360,1050	Automatyske lokaasje
+360	Boppeste Balke
+360,1024	Brûkersnamme
+360,870	De tiid is om!
+360,960	De triemmen koenen net oan it archyf taheakke wurde.
+360,870	Deistich
+360,1050	Deistiche Waarfoarsizzing
+360,960	Der koe gjin archyf oanmakke wurde
+360,960	Doeltriemtafel, %s, koe net makke wurde.
+360,870	Doer fan it rinkeljen
+360,870	Doer fan it slomjen
+360,870	Dûze
+360,870	F
+360,1050	Ferfarskje
+360	Ferifiearje
+360	Ferifikaasje Nedich
+360	Ferline moanne
+360,870	Ferskil
+360,870,890,960,1050	Ferzje ynformaasje sjen litte en ôfslute
+360,1050	Fielt lykas %.0f°
+360	Finsters
+360,960	Foarmje in triemûnthâld
+360,870	Freed
+360,870	Fuortsmite
+360,960	Graach in oare namme brûke.
+360,890,960	Grutte
+360,1024	Grutte Tekst
+360,1024	Heech Kontrast
+360	Helderheid
+360,870	Hjoeddeistiche tiidsône
+360	Identiteit
+360,890	Iepenje
+360,1050	In lytse applikaasje dy't de hjoeddeistiche waarsomstannicheden byhâld foar jo stêd, of earne oars op'e wrâld.
+360,890	Jiskefet
+360,890	Jiskefet oan it Leegje
+360,960	Jo moatte de namme fan it archyf jaan.
+360,870	Juster
+360,1050	Jûn
+360,870	Klear mei ôftellen
+360,870	Klokken
+360,870	Klokken foar wrâld tiiden, alarms, stopwatches en in timer
+360	Koe “%s” net iepenje
+360,1050	Krekt bywurke.
+360,890	Launchpad Contributions:\n  Dooitze de Jong https://launchpad.net/~dooitze-de-jong\n  ElWeeVII https://launchpad.net/~lieuwestra\n  Peter Hoogsteen https://launchpad.net/~p.hoogsteen\n  Sense Hofstede https://launchpad.net/~sense\n  Sietse https://launchpad.net/~sietse-van-der-molen\n  berend https://launchpad.net/~berendy
+360,960	Launchpad Contributions:\n  Peter Hoogsteen\n  Sense Hofstede
+360,870	List fan wrâldklokken om sjen te litten
+360,960	Lit Alle Triemen Sjen
+360,890	Lit Fer_hoalen Triemen Sjen
+360,960	Lit Sjen As Map
+360,870	Lit it tiidsferskil sjen tusken ferskillende wrâldstêden
+360,890,960	Lokaasje
+360,870	M
+360,960	MAP
+360,960	Map
+360,960	Mappen
+360,960	Meitsje _Triemtafel
+360	Mikrofoan
+360,870	Mjit de ferstrutsen tiid mei in akkurate stopwatch
+360,870	Moandei
+360,870,1050	Moarn
+360,1050	Nacht
+360,870,890,960	Namme
+360,890	Nei Jiskefet Ferpleatse
+360,1050	Neimiddei
+360	Net Steure
+360,1024	Net yn de list?
+360,870	Nij Alarm
+360,890	Nij Finster
+360,890	Nije Ljepper
+360,870	Nije Timer
+360	Oankommende moanne
+360,960	Oanm_eitsje
+360,1050	Oerlikse Waarfoarsizzing
+360	Oersjoch
+360,1050	Om te begjinne selektearje jo in lokaasje.
+360,870	Ophâlde
+360,1024	Opnij Starte
+360	Opnij Starte…
+360,1050	Plakken
+360,870	Rûntsje %i
+360,870	S
+360,890	Selektearje _Alles
+360,870	Sinne-opgong
+360,870	Sinne-ûndergong
+360,870	Skoftsje
+360,890	Slute
+360,870	Snein
+360,870	Sneon
+360,1024	Sorry, dat wurke net. Probearje it noch ris.
+360,890	Standert mapwerjefter
+360,890	Standert sortearfolchoarder
+360,870	Starte
+360	Stasjon
+360,870	Steat fan it paniel
+360,870	Stel in alarm yn om jo wekker te meitsjen
+360,870	Stel timers yn om jo iten goed te sieden
+360,870	Stopwatch
+360,890	Sykje
+360,1050	Sykje om in stêd
+360,1050	Sykje om in stêd of lân
+360	Systeem
+360,870	T
+360,1024	Tagonklikheid
+360,870	Tiid
+360,870	Tiisdei
+360	Tikje om te sykjen
+360,870	Timer
+360,870,1050	Tjipke van der Heide
+360,870	Toetseboerd _Koartkaaien
+360,870	Tongersdei
+360,960	Triemûnthâldbehear
+360,960	Type
+360,870	W
+360,1050	Waar
+360,1050	Waaromstannicheden en waarfoarsizzingen sjen litte
+360	Wachtsje
+360,1024	Wachtwurd
+360,1050	Weather;Waar;Forecast;Waarfoarsizzing;
+360,870	Werhellingen
+360,890	Werom
+360,870	Weromsette
+360	Wike %V
+360,890	Wiske
+360,960	Wiskje
+360,870	Woansdei
+360,1050	Wolkom by Waar!
+360,1050	Wrâld oersjoch
+360,870	Wrâldklok\u{20}
+360,870	Wrâldklokken
+360,870	Wykdagen
+360,870	Wykeins
+360,1024	Ynlog Finster
+360,1050	Ynstelde stêden om it waar foar sjen te litten
+360,870	Ynstelde wrâldklokken
+360,960	_Alle triemmen
+360,870,890,960	_Help
+360,960	_Keazen triemmen
+360,870	_Oer Klokken
+360,1050	_Oer Waar
+360,870	_Ofbrekke
+360,870	_Tafoegje
+360,960	_Triemmen
+360,870	time;tiid;timer;alarm;world clock;wrâldklok;stopwatch;time zone;tiidsône;
+360,870	yn
+360,890,1024	Ôfbrekke
+360,870,890,960,1024,1050	Ôfslute
+360	Ôfsluten forsearje
+360	Útlogge…
+360,1024	Útskeakelje
+360	Útskeakelje…
+360,890	Ûngedien meitsje
+360,960	Ûtpakk_e
+360,960	Ûtpakken hat gjin stal krigen

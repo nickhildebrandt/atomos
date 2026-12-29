@@ -151,3 +151,17 @@ libadwaita-1-0
 libglib2.0-data
 libgtksourceview-5-common
 libgweather-4-common
+# The desktop image's faces and the schema its interface's font is asked
+# by (roadmap M22.462): the Pango positions of atomos-desktop-testkit lay
+# the desktop's strings out with these packages' files alone -- the faces
+# of atomos_modules::desktop::PACKAGES and fontconfig's configuration --
+# and never with the faces the machine the tests run on has installed --
+# and fontconfig's fc-match and fc-list, which say what they resolve.
+# fonts-dejavu-core and fontconfig are named though another package above
+# pulls each in today (decision 0077).
+fonts-cantarell
+fonts-dejavu-core
+fonts-noto-core
+fonts-noto-cjk
+fontconfig
+gsettings-desktop-schemas

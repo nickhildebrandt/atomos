@@ -1,0 +1,1227 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `kab`:
+# 1222 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,980	\u{20} tasutlelli17 https://launchpad.net/~tafziri13\n  ButterflyOfFire
+360,960	"%s" yettwarna akken iwata
+360	%-d %B %Y
+360	%A %e %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %b %-e_%R
+360	%a %b %-e_%R:%S
+360	%a %b %-e_%l:%M %p
+360	%a %b %-e_%l:%M:%S %p
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%a %l∶%M %p
+360,1024	%b %-e_%R
+360	%b %-e_%R:%S
+360	%b %-e_%l:%M %p
+360	%b %-e_%l:%M:%S %p
+360,800	%b %d %Y
+360,800	%b %d %l∶%M %p
+360	%d
+360,980	%d %%
+360,800	%d dpi
+360,800	%d dpi (amezwer)
+360,800	%d dpi (arewway)
+360,800	%d dpi (tafrayt tafellayt)
+360,1050	%d n ddurt aya seg mi yettlaqqem.
+360,1050	%d n imalasen aya seg mi yettlaqqem.
+360,1050	%d n tesdidin aya seg mi yettlaqqem.
+360,1050	%d n tesdidt aya seg mi yettlaqqem.
+360,890	%d n ufaylu yettwasmutti ɣer tqecwalt
+360,980	%d n ugilal yettwakkes
+360,1050	%d n wass aya seg mi yettlaqqem.
+360,1050	%d n wesrag aya seg mi yettlaqqem.
+360,1050	%d n wussan aya seg mi yettlaqqem.
+360,890	%d n yifuyla ttwasmuttin ɣer tqecwalt
+360,1050	%d n yisragen aya seg mi yettlaqqem.
+360,980	%d yigilalen ttwakksen
+360	%d-bit
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%e %b
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) - Amaẓrag n Weḍris
+360	%s (Anedbal)
+360,800	%s (PID %u)
+360	%s (amaynut)
+360,1050	%s / %s
+360,870	%s n isragen
+360,870	%s n tesdidin
+360,870	%s n tesdidt
+360,870	%s n usrag
+360,870	%s n wass
+360,870	%s n wussan
+360,870	%s srg n ugellel
+360,870	%s srg yuẓan
+360,870	%s srgn n ugellel
+360,870	%s srgn yuẓan
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Tgen alamma %s
+360	%u ɣef %u
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02usrg
+360,800	%uw%uass
+360	06
+360,870	1 n tesdat
+360,870	1 srg
+360,870	1 tsd
+360,870	10 n tesdatin
+360,870	15 n tesdatin
+360,870	15 tsd
+360	16-ibiten
+360,870	2 tsd
+360,870	20 n tisdatin
+360,870	3 tsd
+360,870	30 n tesdatin
+360,870	30tsd
+360	32-ibiten
+360,870	45 tsd
+360,800	4×6
+360,870	5 n tesdatin
+360,870	5 tsd
+360	64-ibiten
+360	8-ibiten
+360,720	<b>Yecceḍ usenkar</b> — %s
+360,720	<b>Γeṛ kan</b> — Taladna ifukken
+360,720	<b>Γeṛ kan</b> — Taladna ifukken s tengalt %i
+360	=
+360,960	AKARAM
+360,720	AZWEL
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_f-d/Semselsi
+360,800	A_kk akala
+360,890	A_les asisleg n %d n iferdisen
+360,890	A_les asisleg n %d n uferdis
+360,890	A_les asuken n %d n iferdisen
+360,890	A_les asuken n %d n uferdis
+360,980	A_wliwal
+360,980	Ableɣ
+360,960	Abrid n uskan
+360,870	Ac
+360,960	Acu n usefran ara yettwasqedcen deg usesmel n yifuyla. Azal i izemren ad ilin: isem, teɣzi, anaw, akud, abrid.
+360,800	Addad
+360,980	Addad arusin
+360,870	Addad n ugalis
+360,960,980	Adig
+360,720	Af
+360,720	Af aḍris
+360,960	Af-d
+360	Af-d isemliyen s yisem
+360	Af-d/Semselsi
+360	Afalu amay_nut ilem
+360,960	Afaylu
+360	Afaylu ibeddel ɣef uḍebsi
+360,960	Afaylu niḍen s yisem-a yella yakan deg "%s".
+360,800,960	Afaylu s yisem “%s” yella yakan. Tebɣiḍ ad t-tsemselsiḍ?
+360,960	Afaylu yella yakan deg "%s".  Asemselsi ad yerreẓ igburen-nsen.
+360	Afaylu-a yettubeddel s usnas-nniḍen.
+360	Afaylu: %s
+360	Afeggag n ufella
+360	Afmiḍi [%]
+360,980	Agalis i uskan
+360,870	Agalis n temrilin timiranin.
+360,980	Agatu yettwakkes
+360,800	Agazen n yisefka n udlif (_C)
+360	Agdil aččuran
+360,890,960	Agejdan
+360,960	Aggay n tebdart n ifuyla
+360,980	Agilal
+360,980	Agilal yettwakkes
+360,960	Agmuḍ n usekyed
+360,800	Agraw n usenqed
+360	Agzul
+360,870	Ah
+360,800	Akala
+360,800	Akala I_nu
+360,800	Akala n unadi d yiseqdacen
+360,800,960	Akaram
+360,890	Akaram amaynut
+360,890	Akaram amaynut (_F)
+360,960	Akaram amezwer ara yettwasqedcen i tiludna “--add” akked “--extract”
+360	Akaram aneggaru n usekles
+360,800	Akaram anida ara ttwaskelsen yifuyla
+360,800	Akaram anida ara ttwaskelsen yifuyla. Imezwura ɣer ukaram n yisemliyen ma yella ur yettusbadu ara.
+360,890	Akaram aɣerwaḍ atan deg ukaram aɣbalu.
+360,890	Akaram d ilem
+360	Akaram i yettusqedcen yakan deg udiwenni n usekles neɣ deg usekles am.
+360,960	Akaram n wawwaḍ “%s” ulac-it.\n\nTebɣiḍ ad t-id-tesnulfuḍ ?
+360,960	Akk ifuyla
+360,800	Akk isebtar seg usalay (_F)
+360	Akk isekkilen
+360,960	Akk iɣbaṛen
+360,800	Akk talqayt
+360,870	Akrunumetr
+360,870	Akrunumetr (_S)
+360	Aktum
+360,870	Akud
+360,800	Akud CPU
+360,960	Akud n uskan
+360,800	Akud s miliseconds gar yileqman n tebdart n yibenkan
+360,800	Akud s miliseconds gar yileqman n teskant n ukala
+360,800	Akud s miliseconds gar yileqman n yidlifen
+360,870	Ales
+360,1024	Ales asekker
+360	Ales asekker…
+360,800	Ales asmizwer n yisebtar
+360,800	Ales asmizwer n yisebtar (_R)
+360,890	Ales asmutti n %d n ife_rdisen
+360,890	Ales asmutti n %d n ufe_rdis
+360,960	Ales asnulfu n yikaramen yettwaḥerzen deg uɣbar
+360	Ales awennez n usimɣeṛ
+360,870	Alluy n yiṭij
+360,1050	Ama meqqer usfaylu neɣ ala.
+360,800	Amagnu
+360,870	Amakud
+360,870	Amakud (_T)
+360,870	Amakud amaynut
+360	Amalas wis %V
+360	Amasal i uskan n wuṭṭunen deg
+360	Amasal n ugmuḍ
+360	Amasal n wuṭṭun
+360,800	Amasal n yifuyla i yettwasqedcen i usekles n yifuyla n tugniwin
+360,720,800,870,890,960,980,1050	Amatu
+360,870	Amaḍal (_W)
+360	Amaẓrag n Weḍris
+360,960	Amek akk ad tṣeggmeḍ ifuyla
+360,870	Amessiḍan d akessar ifukk
+360,980	Amezwer (_D)
+360,870	Amgired
+360,870	Amh
+360,800	Amizwer n teskant n uḍebsi
+360,800	Amizwer n tgejda n teskant n uḍebsi
+360,800	Amizwer n tgejda n uskan n ukala
+360,800	Amizwer n uskan n ukala
+360,980	Amiḍan-inek·inem
+360,800	Ammus uslig
+360	Amrawan
+360,720	Amsaḍa uḍfir
+360,960	Amsefrak n uɣbar
+360,800	Amuddir
+360,1024	Amyeẓli afellay
+360,960	Amḍan n yifuyla
+360,720	Amṣada udfir
+360	Amṣada uzwir
+360,960,980	Anadi
+360	Anadi deg yisemli
+360	Anadi n isemliyen
+360,800	Anadi ɣef yinafraḍen…
+360,800	Anafraḍ n yisemli
+360,980	Anagraw
+360,890	Anagraw n wammud
+360,980	Anasiw
+360,800,960	Anaw
+360,890	Anaw (_T)
+360,960	Anaw n umizwer
+360,960	Anaw n uskan
+360,960	Anaw n uɣbar ur yettusefrak ara.
+360	Anaw n yisemli
+360,800	Anaw n yisemli yettwaḍummen
+360,960	Anaw-a n uɣbar ur yezmir ara ad yettwasenfel
+360,800	Anayen
+360	Anaẓraf
+360	Anedbal
+360,980	Anekcum
+360	Anekcum n unasiw
+360	Annig
+360,1050	Ansuf ɣer Tignewt !
+360,890	Anɣal "%s" ɣer "%s"
+360,890	Anɣal n %'d ifuyla ɣer “%s”
+360,890	Anɣal n %'d ufaylu ɣer “%s”
+360	Ar
+360,870	Ara
+360	Arewway
+360	Arewway: %s
+360,870	Ari
+360,800	Armas
+360,960	Arraten
+360	Aru iwakken ad tnadiḍ
+360	Arured
+360	Arured n tafat
+360,980	Arussin
+360	Arwes
+360,1050	As tettḥussuḍ am akken %.0f°
+360	As_ettengel
+360,800	Asalay n yisemli d ilem
+360,960	Asali n “%s”
+360,800	Asatel n tɣellist
+360	Asawaḍ
+360,960	Asawen
+360,800	Asebtar asuf (_S)
+360	Asebter wis %N ɣef %Q
+360,800	Aseddu
+360,800	Asefrak n unagraw
+360,800	Asefrak n unagraw d amsenqad n ukala, d amsefrak daɣen n unagraw s ugrudem ijebbden, fessusen i useqdec.
+360,800	Asefrak;Anagraw;Akala;CPU;Takatut;Azeṭṭa;Azray;Aseqdec;Tamellit;Tamsektit;Amsefrak;Armud;
+360,800	Asefrek n yisemli
+360	Asefsex akked tririt
+360	Asekkil
+360,960	Asekles n “%s”
+360,960	Asekyed n “%s”
+360	Asemɣer
+360,960	Asenfel n yisem n yifuyla deg "%s"
+360,870	Asenkar arurad
+360,800	Aseqdac
+360,800	Aseqdec
+360	Asesteb
+360,720	Asfaylu amay_nut
+360,720,890	Asfaylu amaynut
+360,890	Asfaylu amaynut (_W)
+360,870,1050	Asfaylu meqqren
+360,1024	Asfaylu n usesteb
+360,800	Asfaḍ uslig
+360	Asihel
+360	Asinus
+360,960	Asiɣzef
+360	Asiḍen
+360,800	Asiḍen yettadren
+360	Asiẓreg
+360,800	Askar Solaris i ufmiḍi n CPU
+360,960	Askar n tebdart
+360,980	Askar n tnezmert
+360	Askar n usihel
+360,800	Askussem
+360,890	Asmimmeḍ n %'d n ufaylu ar “%s”
+360,890	Asmimmeḍ n %'d n yifuyla ar “%s”
+360,890	Asmiri n tqecwalt
+360,890	Asmutti seg “%s” ɣer “%s”
+360,720	Asnas
+360,1050	Asnas ameẓẓyan i yessirigen ɣer usefrek n tewtilin n tegnawt timiranin n yiɣrem-ik, neɣ kra n temnaḍt deg umaḍal.
+360,870	Asnas n termilt afessas, i icebḥen. Deg-s tirmilin n umaḍal, tingedwiyin, akrunumetr akked yimakuden.
+360,890	Asni_fel amezwaru
+360,960	Asnifel aneggaru
+360,890	Asnifel aneggaru (_M)
+360,960	Asnulfu n “%s”
+360,800	Ass-a %l∶%M %p
+360,800	Asulay
+360,800	Asulay ID n ukala
+360,960	Aswir n ukussem yettwaseqdac deg tmerna n yifuyla ɣer kra n uɣbar. Azalen i izemren ad ilin: uzrib-aṭas, uzrib, alemmas, afellay.
+360,960	Aswir n uskussem
+360,980	Aswir n weẓru
+360	Asḍisamrawan
+360	Atamḍan
+360,1024	Awal n uɛeddi
+360	Awalen
+360,980	Awliwal
+360,800	Awurman
+360,890	Aya ad yeldi %d n yiccaren akked yisfuylaiman-nnsen.
+360,890	Aya ad yeldi %d n yiccer akked usfaylu iman-is
+360,890	Ayagi ad yeldi %d n isfuyla iman-nsen.
+360,890	Ayagi ad yeldi %d n usfaylu iman-is.
+360,890	Ayagi ad yeldi %d n yiccaren iman-nnsen.
+360,890	Ayagi ad yeldi %d n yiccer iman-is.
+360	Ayyur d-itteddun
+360	Ayyur yezrin
+360	Ayyuren
+360	Azadur
+360,1050	Azal
+360,800	Azal aɣaran ara yettusqedcen i uskussem n JPEG
+360,800	Azal aɣaran ara yettusqedcen i uskussem n JPEG.
+360	Azal n %u n iseggasen aya
+360	Azal n %u useggas aya
+360	Azal n useggas aya
+360,870	Azekka
+360,980	Azemz & Akud
+360,980	Azemz &amp; wakkud (T)
+360,980	Azemz akked wakku_d
+360,800	Azilal i uḍummu n waṭas n yisebtar
+360,800	Azilal n lqem s tsinin (_U)
+360,960	AƔBAR
+360,980	Aɣanib
+360,960	Aɣbar
+360,960	Aɣbaṛ amaynut
+360,960	Aɣbaṛ amaynut (_N)
+360,960	Aɣbaṛ ur yettwaf ara
+360,870	Aɣelluy n yiṭij
+360,800	Aɣrid n tɣuri n uḍebsi
+360,800	Aɣrud
+360,800	Aɣrud n tira ɣef uḍebsi
+360,800	Aɣrud n urmas
+360,800	Aɣrud yettwaznen
+360,800	Aɣrud yettwaɣran
+360,800	Aɣrud yettwuran
+360,800	Aḍebsi
+360,800	Aḍris (_T)
+360,1024	Aḍris ahrawan
+360	Aḍris amsari
+360,800	Aḍummu
+360,800	Aṛaǧu n ubadu
+360,800	Aṭas n yisebtar seg Flatbed (_M)
+360	Aẓar uzmir (²)
+360,800,980	Aẓeṭṭa
+360,980	Aẓru
+360,870	Bdu
+360,870	Bdu (_A)
+360,800	Bdu asekles
+360,890,960	Beddel isem
+360,890,960	Beddel isem (_R)
+360,960	Beddel isem n ufaylu neɣ n ukaram deg uɣbar
+360,800	Beddel takamiṛat
+360,800	Beddu n VM
+360,980	Bluetooth
+360,980	Bluetooth yensa
+360,800	ButterflyOfFire\ntasutlelli
+360	Bḍu (÷)
+360	Bḍu [/]
+360,800	Bḍu aseqdec n CPU s umḍan n CPU (_D)
+360,720	COMMAND
+360,800	CPU
+360,800	CPU %d
+360	Celsius
+360,720	Ctrl-click akken ad yeldi:\n%s
+360	Ctrm
+360,800	D awezɣi ad yeqqen ɣer unafraḍ
+360,800	D awezɣi asettengel n usebter %i
+360,890	D awezɣi tiririt n uferdis si tqecwalt
+360,800	D awezεi ad yebdu uḍummu
+360,800	D ilelli
+360,720	DIRNAME
+360,980	Dayen yeččur
+360	Ddb
+360	Ddu
+360,890	Ddu d asawen
+360,870	Ddu ɣer tefrant n ukrunumetr
+360,870	Ddu ɣer tefrant n umakud
+360,870	Ddu ɣer tefrant n umaḍal
+360,870	Ddu ɣer tefrant tudfirt
+360,870	Ddu ɣer tefrayt n tengedwiyin
+360,870	Ddu ɣer tefrayt tefrant
+360,890	Ddu ɣer ukaram agejdan
+360,890	Ddu ɣer yiccer uḍfir
+360,890	Ddu ɣer yiccer yezrin
+360	Ddu ɣer yizirig
+360,800	Di sin
+360,890	E_rr-d
+360,890	E_rr-d abeddel n yisem
+360,890	E_rr-d asisleg
+360,890	E_rr-d asmutti
+360,890	E_rr-d asnulfu n ukaram
+360,890	E_rr-d tasukkint
+360,800	Eg anɣal umḍin n tewlafin-ik d yisemliyen
+360,720	Emulator n Terminal
+360,720	Emulator n Terminal afessas i tnarit GNOME.
+360	Er_r-d tiɣimit
+360	Err isemli ɣer usfaylu amaynut
+360,890	Err-d
+360,980	Err-d (_U)
+360,890	Err-d iccer yettwamedlen
+360,890	Err-d seg iḍu_mman
+360	Err-d tiɣimit
+360	Eǧǧ-it (_D)
+360,800	FD
+360,720,800,870,890,960,980,1050	Ffeɣ
+360	Ffeɣ seg ugdil aččuran
+360	Ffeɣ seg usnas
+360,800	Ffeɣ war asekles (_Q)
+360	Ffeɣ…
+360,890	Fren
+360,800	Fren ini i "%s"
+360	Fren izirig amiran
+360,800	Fren takamiṛat
+360,980	Fren tugna
+360,890	Fren-iten a_kk
+360,890,960	Fren-iten akk
+360,720	Fren-iten akk (_S)
+360	Fru-d tagda-nni d-yettunefken
+360	Fv
+360	Ger (_I)
+360,960	Gguman ad ttwarnun ifuyla ɣer uɣbar
+360	Gigahertz
+360	Gpm
+360,890	Gzem
+360,890	Gzem (_T)
+360,800	Gzem asebter i yettwafernen
+360	Gzem aḍris i yettwafernen ɣer tecfawt
+360	Hertz
+360,1050	I wakken ad tebduḍ, fren adeg.
+360,960	I_fuyla:
+360,800	Ibenk
+360,800	Ibenk ansi ara d-tḍummeḍ
+360,980	Ibenkan
+360,980	Ibeqqiḍen
+360	Ibiten
+360,800	Icbaḥ
+360,720	Iccaren
+360,720	Iccer %i
+360,890	Iccer amaynu_t
+360,720,890	Iccer amaynut
+360,720	Iccer uzwir
+360,720	Iccer uḍfir
+360	Idebbuzen
+360	Ideg n tama tayeffust
+360,800	Idis n usebter ara yettwaḍummen
+360,800	Idis n usebter ara yettwaḍummen.
+360,870	Ifukk wakud!
+360,890	Ifuyla
+360,960	Ifuyla i yettwafernen (_S)
+360,890	Ifuyla n melmi kan
+360,890	Ifuyla s yitran
+360,890	Ifuyla yesɛan “.” di tazwara n yisem-nsen ttwafren.
+360,980	Igalisen
+360	Igramen
+360,960	Ikaramen
+360,890	Ikaramen yeɛan “.” di tazwara n yisem-nsen ttwafren
+360	Ikilumitren
+360	Ikilumitren deg usrag
+360,960	Ilaq ad tferneḍ isem n uɣbar.
+360	Illaq usesteb
+360,980	Im_semɣer n imesli azuran
+360,870	Imalasen
+360,800	Imenyafen (_P)
+360,980	Imesli
+360	Imesli n tuffɣa
+360	Imesli n unekcum
+360,1050	Imeḍqan
+360	Imilimigramen
+360	Imilimitren
+360	Imisin
+360,870	Immed (_D)
+360,980	Imsemɣer n imesli  azuran
+360	Imuttiyen yettubadun
+360	Imwines
+360,800	Inagrawen n yifuyla
+360,890	Inegzumen
+360,720,800,870,960,980,1050	Inegzumen n unasiw
+360,720,800,870,890,960,980	Inegzumen n unasiw (_K)
+360,800	Ini n tira ɣef uḍebsi udlif amezwer
+360,800	Ini n tkatut tudlift amezwer
+360,800	Ini n tɣuri n uḍebsi udlif amezwer
+360,800	Ini n usefrak udlif amezwer
+360,800	Ini n usiweḍ n uzeṭṭa i d-ikecmen seg udlif amezwer
+360,800	Ini n usiweḍ n uzeṭṭa i yeffɣen seg udlif amezwer
+360	Inig i ulday n yisemli
+360,800	Initen CPU
+360,800	Inode
+360,980	Iqqen
+360,960	Iraten (_P)
+360	Iraten n isemli
+360	Irem
+360,1050	Iriden s usrag
+360,1050	Iriden s wass
+360	Irmuden
+360	Iseggasen
+360	Isekkilen, War tallunin
+360,800,870,890,960	Isem
+360,960	Isem "%s" d arameɣtu acku deg-s ma drus yiwen seg yisekkilen-a: %s, ttxil-k aru wayeḍ.
+360,980	Isem (_N)
+360,960	Isem amaynut am uqbur-nni kan, ttxil-k senfel wayeḍ.
+360,960	Isem amaynut d yir isem, ttxil-k aru wayeḍ.
+360,890	Isem amaynut n ufaylu
+360,960	Isem amaynut n ukaram: (_N)
+360,800	Isem n ufaylu
+360,960	Isem n ufaylu amay_nut:
+360,890	Isem n ufaylu ɣezzif aṭas
+360,890	Isem n uferdis ur izmir ara ad ittusnifel.
+360,890	Isem n ukaram (_F)
+360	Isem n umutti
+360,1024	Isem n useqdac
+360	Isemenyifen
+360	Isemli amaynut
+360	Isemli ur yettwaskelsen ara yettwarr-d.
+360	Isemli yettwarr-d
+360,800	Isemli yettwaḍummen
+360	Isemliyen
+360	Isenfal n urewway ttwarren-d
+360	Isenfal ur yettuskelsen ara ad ruḥen i lebda.
+360	Isenfal ur yettwaskelsen ara ɣef yisemli ttwarren-d.
+360,980	Iseqdacen
+360,980	Iseqdacen (_U)
+360	Isfuyla
+360,890	Isfuyla akked wacccaren
+360,890	Ismawen n ifuyla ur zmiren ara ad gebren “/”
+360,890	Ismawen n ukaram ur zmiren ara ad gebren “/”
+360,720,800,890	Ismenyafen (_P)
+360,800	Ismenyifen
+360,980	Ismenyifen;Iɣewwaṛen;
+360	Isragen
+360,800	Izirig n inezḍayen
+360	Izirigen
+360,870	Izḍi usrig amiran
+360,980	Iɣbula n usekcem
+360,980	Iɣewwaren
+360,980	Iɣewwaren d agrudem agejdan i usesteb n unagraw-ik⋅im.
+360,980	Iɣewwaṛen n unadi
+360,1050	Iḍ
+360,870	Iḍelli
+360,800	Iḍelli %l:%M %p
+360,890	Iḍumman
+360	Iṣeggem (_F)
+360,800	JPEG (yettwaḍummen)
+360,890	Kcem udiɣ suddes ifuyla
+360,800	Keffu n VM
+360	Kelvin
+360	Kilohertz
+360,870	Kk_es tangedwit
+360,870,960	Kkes
+360,890,960	Kkes (_D)
+360,960	Kkes afran i meṛṛa
+360,980	Kkes agilal
+360,800	Kkes asebter i yettwafernen
+360	Kkes asgugem
+360,890	Kkes i leb_da
+360,960	Kkes ifuyla neɣ ikaramen seg uɣbar
+360	Kkes izirig amiran
+360	Kkes seg teḥnaccaḍt ɣer taggara n tseddart
+360	Kkes seg teḥnaccaḍt ɣer taggara n wawal
+360	Kkes seg teḥnaccaḍt ɣer tazwara n tseddart
+360	Kkes seg teḥnaccaḍt ɣer tazwara n wawal
+360	Kles _am
+360,720	Kra n tiludna mazal-itent sselkament, amdal n usfaylu-a ad tt-isseḥbes, yerna yezmer ad d-yeglu s wayen ur nettuṛaǧu ara
+360,720	Kra n tiludna mazal-itent sselkament, amdal n yiccer-a ad tt-isseḥbes, yerna yezmer ad d-yeglu s wayen ur nettuṛaǧu ara
+360	Kusinus
+360,980	La yettɛammiṛ
+360,890	Launchpad Contributions:\n  Slimane Selyan AMIRI https://launchpad.net/~slimaneamiri\n  atlantis103 https://launchpad.net/~atlantis103-hotmail\n  ButterflyOfFire https://l10n.gnome.org/users/ButterflyOfFire/
+360	Launchpad Contributions:\n  Yacine Bouklif https://launchpad.net/~yacine-bouklif\n  tasutlelli17 https://launchpad.net/~tafziri13\n  ButterflyOfFire
+360,870	Launchpad Contributions:\n  tasutlelli17 https://launchpad.net/~tafziri13\n  ButterflyOfFire
+360,890,960	Ldi
+360,960	Ldi (_O)
+360	Ldi _am unedbal
+360,890	Ldi accer
+360,960	Ldi adig n yiferdisen (_I)
+360,890	Ldi akaram anagbar
+360,720	Ldi aseɣwen (_O)
+360,960	Ldi aɣbar
+360,960	Ldi aɣbar (_O)
+360,960	Ldi aɣbar neɣ rnu yiwen n umaynut.
+360,890	Ldi deg iccer amaynu_t
+360,890	Ldi deg iccer amaynut
+360,720	Ldi deg tdiwent
+360,890	Ldi deg usfaylu amaynut
+360,890	Ldi deg usfaylu amaynut (_W)
+360,800	Ldi ifuyla
+360	Ldi isemli amaynut
+360	Ldi isemliyen ideg llan isenfal ur yettwaskelsen ara. Isenfal ur yettwaskelsen ara ad ruḥen i lebda.
+360,800	Ldi ismenyifen
+360,960	Ldi s (_O)
+360	Ldi s umsefrak n ifuyla
+360,890	Ldi taqecwalt
+360,870	Ldi umuɣ
+360,890	Ldi umuɣ n twennaṭ
+360,960	Ldi, senfel syen rnu ifuyla n uɣbar yekkusmen
+360	Ldi-d isemli
+360,890	Ldi-iten akk (_O)
+360,800	MA yella TRUE, system-monitor tetteddu deg "uskar Solaris" anida aseqdec n ukala n temsekrit tebḍa ɣef umḍan asemday n CPUs. Neɣ, iteddu ɣef "uskar Irix".
+360,960	Ma ulac uɣilif seqdec isem-nniḍen.
+360,800	Ma yella TRUE, system-monitor yeskanay adlif CPU am udlis n temnaḍt yersen d tibursatin deg wadeg n udlif imzireg.
+360,800	Ma yella TRUE, system-monitor yeskanay idlifen n CPU, n tkatut, n uzeṭṭa akked uḍebsi am yidlifen yemzin, neɣ s talɣa n yidlifen imzirigen.
+360,960	Ma yella ad yettwaskan ufeggag adisan.
+360,960	Ma yella amyizwer s tnila igemmen neɣ tanila tamnusruyt. Azal i izemren ad ilin: gemmu, anusruy.
+360,870	Ma yella asfaylu meqqer.
+360,800	Ma yella talɣut ɣef meṛṛa inagrawen n yifuyla ilaq ad tettwaskan
+360,800	Ma yella ur teskelseḍ ara, isenfal ad ruḥen i lebda.
+360	Mac OS Classic (CR)
+360,720	Mde_l
+360,720,800,890,960	Mdel (_C)
+360,890	Mdel accaren-nniḍen (_O)
+360	Mdel anadi
+360,960	Mdel asfaylu
+360,720	Mdel asfaylu ?
+360,890	Mdel asfaylu neɣ iccer
+360,720,800,870,890,960,980,1050	Mdel iccer
+360,720	Mdel iccer ?
+360	Mdel isemli
+360	Megahertz
+360,890	Melmi kan
+360	Militsinin
+360,800	Mutti iqerra n yisebtar iryuganen d akessar
+360,800	Mutti iqerra n yisebtar iyuganen d akessar
+360,800,890	Nadi
+360	Nadi & Semselsi
+360,720	Nadi deg Terminal
+360,890	Nadi deg ukaram amiran
+360,1050	Nadi kra n tiɣremt
+360,1050	Nadi tamdint neɣ tamurt
+360,980	Nadi ɣef uzrir
+360	Nadi, tesmelsiḍ deg yisemli
+360	Nanutasinin
+360,720	Nnaqus n Terminal
+360,870	Nnuba tis %i
+360,720,890	Nɣel
+360,890	Nɣel %zu
+360,720,890	Nɣel (_C)
+360	Nɣel aḍris i yettwafernen ɣer tecfawt
+360	Nɣel rnu tsentḍeḍ
+360	Nɣel-ten akk ɣer tecfawt
+360,800	PDF (isemli s waṭas n yisebtar)
+360,800	PNG (war asruḥu)
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360	Pmt
+360	Pv
+360,870	Qqim teṭṭafareḍ akud
+360,960	Ratio n ukussem
+360	Rmed aseqdec n yiwzilen yettwaskelsen s GtkSourceView seg umaẓrag.
+360,800	Rmed asesmeḍ n umzay (_S)
+360,800	Rmed/Sens asmiren n umzay
+360,960	Rnu
+360,870	Rnu (_A)
+360	Rnu [+]
+360,960	Rnu akaram (_F)
+360,960	Rnu aɣbar tamaynut
+360,960	Rnu ifuyla
+360,960	Rnu ifuyla yessuturen isem n uɣbar syen ffeɣ seg wahil
+360,960	Rnu ifuyla ɣer uɣbar
+360,960	Rnu ifuyla ɣer uɣbar i yettwafernen syen ffeɣ seg wahil
+360,960	Rnu neɣ senfel aɣbar
+360,870	Rnu tamrilt n umaḍal
+360,870	Rnu tamrilt n umaḍal (_A)
+360,870	Rnu tamrint (_L)
+360,870	Rnu tangedwit
+360,960	Rnu taniɣert n ukaram war assuter n usentem
+360	Rǧu
+360,980	S ugatu
+360,890	S yitran
+360,890	S_mutti ɣer tqecwalt
+360,800	Sagen (_C)
+360,720	Sagen _Tasefsit
+360,720	Sbadu akaram n umahil
+360,870	Sbadu amakud
+360,720	Sbadu azwel n usfaylu amezwaru
+360,870	Sbadu imakuden i usewwi iwatan n tgelliwin
+360,870	Sbadu tingedwiyin ara k-id-issakin
+360	Sd
+360,800	Sdat
+360,960	Sdiken ɣef wadig
+360,800	Sdukkel idisan
+360,800	Sdukkel idisan (amettay)
+360,890	Se_fsex abeddel n yisem
+360,890	Se_fsex asmutti ɣer tqecwalt
+360,890	Se_fsex timerna n ukaram
+360,870	Sed
+360,800,890,1024	Sefsex
+360,720,800,870,960	Sefsex (_C)
+360,890	Sefsex (_U)
+360,890	Sefsex anɣe_l n %d n uferdis
+360,890	Sefsex anɣe_l n %d n yiferdisen
+360,890	Sefsex anɣel (_U)
+360,890	Sefsex asla_g
+360,890	Sefsex asla_g n %d n uferdis
+360,890	Sefsex asla_g n %d n yiferdisen
+360,890	Sefsex asm_utti
+360,890	Sefsex asm_utti n %d n iferdisen
+360,890	Sefsex asm_utti n %d n uferdis
+360	Sefsex taladna tudfirt
+360,890	Sekcem adig
+360	Sekcem tangalt n usekkil
+360,960	Sekles
+360,800	Sekles am
+360	Sekles ibeddilen ɣer “%s”?
+360	Sekles ibeddilen?
+360,800	Sekles isemli amiran?
+360,800	Sekles isemli send tuffɣa?
+360,960	Sekles s yisem niḍen
+360,980	Sekyed (_T)
+360,960	Sekyed timmad (_T)
+360,720	Selkem afukel i textiṛt-a deg Terminal
+360	Selkem tummant tamaynut n umaẓrag n yiḍrisen (selkem --ignore-session)
+360,870	Sem
+360,890,980	Semmet
+360,890	Semmet (_C)
+360,980	Semmet anadi
+360	Semselsi
+360,800,960	Semselsi (_R)
+360,960	Semselsi afaylu "%s"?
+360,960	Semselsi-iten _akk
+360	Semɣer
+360,720	Semɣer aḍris
+360	Semẓi
+360,720	Semẓiyy aḍris
+360,800	Semẓẓi teɣzi
+360	Senfel tiddi n wawal
+360	Senkez izirigen imiranen neɣ i yettwafarnen d akessar
+360	Senkez izirigen imiranen neɣ i yettwafarnen d asawen
+360,720	Senteḍ
+360,720,890	Senteḍ (_P)
+360	Senteḍ aḍris seg tecfawt
+360,890	Senṭeḍ
+360,960	Seqdec "akk-ifuyla" i uskan n meṛṛa ifuyla deg uɣbar deg yiwet n tebdart, seqdec "am-ukaram" i tunigin deg uɣbar am ukaram.
+360,720	Seqdec _Anagraw amezwer
+360,960	Seqdec anagraw n uselɣu i wakken ad telɣuḍ asmad n temhelt
+360	Seqdec tasefsit n unagraw
+360,980	Sermed imesli
+360,1024	Sexsi
+360	Sexsi…
+360,800	Sezzi anegzum (_R)
+360,800,870	Seḥbes
+360,800	Seḥbes (_S)
+360,870	Seḥbes kullec
+360	Sfeḍ amazray (_C)
+360	Sfeḍ amazray n ufaylu?
+360	Sfeḍ anekcam
+360	Sfeḍ askan
+360	Sfeḍ askan [Escape]
+360	Sfeḍ azray
+360	Sfeḍ azray (_C)
+360	Sfeḍ-iten akk (_C)
+360,870	Sgen
+360	Sget (x)
+360	Sget [*]
+360,980	Sgugem
+360,800	Sifeḍ
+360	Siggez (_P)
+360	Siggez lqem aneggaru syen ffeɣ
+360,720,800,870,1050	Siggez talɣut n lqem syen ffeɣ
+360	Signum
+360	Siḍen
+360,960	Sken
+360,800	Sken _Akk inagrawen n yifuyla
+360,800	Sken _Isemdayen n uzeṭṭa s yibiten
+360,800	Sken _Iḍaraεen
+360,800	Sken adiwenni n wulɣu mi ara yettmettat ukala
+360,800	Sken adlef n CPU am udlef n temnaḍt yersen d tibursatin
+360,960	Sken afeggag adisan
+360,890	Sken afeggag n yidis
+360,960	Sken agbur n uɣbar am tebdart n yifuyla
+360,960	Sken agbur n uɣbar am tɣessa n ukaram
+360,720	Sken akk iccaren
+360,960	Sken akk ifuyla (_F)
+360,870	Sken akud deg meṛṛa timdinin n umaḍal
+360,960	Sken am Ukaram (_o)
+360,980	Sken amḍan n lqem
+360,960	Sken arraten n uɣbar
+360,800	Sken asiweḍ n uzeṭṭa s yibiten
+360,800	Sken iccer n ukala
+360,800	Sken iccer n yinagrawen n yifuyla
+360,800	Sken iccer n yiɣbula
+360,800	Sken idlifen n CPU, n tkatut, n uzeṭṭa akked uḍebsi am yidlifen n umzay s useqdec n uzlig n Bezier
+360,890	Sken ifuyla yeffren (_H)
+360,800	Sken inegzumen
+360,800	Sken isemdayen n uzeṭṭa s yibiten
+360,800	Sken iḍariεen n ukala deg talɣa n useklu
+360,960	Sken lqem
+360,800	Sken lqem aneggaru
+360,800	Sken takatut d uskar deg IEC
+360,800	Sken takatut deg IEC
+360,800	Sken takatut deg tfesna alguritmik
+360,800	Sken takatut deg tfesna n talugaritmit
+360,960	Sken tallalt
+360	Sken taskant n tkarḍa
+360,960	Sken taskant n useklu n yikaramen deg ugalas adisan
+360,960	Sken tigejdit n teɣzi deg usfaylu agejdan.
+360,960	Sken tigejdit n ubrid deg usfaylu agejdan.
+360,960	Sken tigejdit n wakud deg usfaylu agejdan.
+360,960	Sken tigejdit n wanaw deg usfaylu agejdan.
+360,1050	Sken tiwtilin d yiriden n tegnawt
+360	Sken uṭṭunen n yizirigen
+360	Sken-d Inegzumen n unasiw
+360,720,800,870,890,960,980,1050	Sken-d ismenyifen
+360,720,800,870,890,980,1050	Sken-d tallalt
+360,890	Sken-d tasenfelt n wahil.
+360,890	Sken-d/Ffer ifuyla yettwaffren
+360,890	Sken-d/ffer afeggag n yidis
+360,720	Sken-it-id deg yifuyla
+360,870	Sket akud i iεeddan s ukrunumetr usdid
+360	Sln
+360	Sm
+360,890	Smimmeḍ iccer ɣer tama tayeffust
+360,890	Smimmeḍ iccer ɣer tama tazelmaḍt
+360,890	Smimmeḍ ɣer tqecwalt
+360,890	Smir _taqecwalt
+360,890	Smir taq_ecwalt
+360,890	Smir taqecwalt?
+360,960,1050	Smiren
+360,800	Smiren tabdart n yibenkan
+360,890	Smizzwer
+360,720	Smutti iccer ɣer yeffus
+360,720	Smutti iccer ɣer zelmaḍ
+360	Snes iɣewwaren s yiskaren, editorconfig neɣ s wazalen s wudem amezwer
+360,890	Snifel ise_m
+360,890	Snulfu-d (_C)
+360,960	Snulfu-d (_R)
+360,890	Snulfu-d akaram
+360,960	Ss_ef
+360,960	Ssef
+360,960	Ssef (_S)
+360,960	Ssef ifuyla
+360,960	Ssef ifuyla seg uɣbar
+360,960	Ssef igburen n yiɣbaren deg ukaram n uɣbar syen ffeɣ seg wahil
+360,960	Ssef iɣbaren yessuturen tanila ɣer ukaram i yettwafernen syen ffeɣ seg wahil
+360,960	Ssef iɣbaren ɣer ukaram i yettwafernen syen ffeɣ seg wahil
+360	Ssqef
+360,800	Suneɣ adlif CPU am udlif n temnaḍt yersen d tibursatin (_D)
+360,800	Suneɣ idlifen am yidlifen n umzay (_m)
+360	Suneɣ tallunin
+360,1024	Surfaɣ, aya ur yeddi ara. Ttxil-k·mm ɛreḍ tikkelt-nniḍen.
+360,800	Swap
+360,1050	Swel timdinin iwumi ara tettwaskan tegnawt
+360	Syd
+360,960	TEgguma ad tettwag temhelt
+360,800	Ta_ggara
+360,980	Ta_llalt
+360,870	Tabdart n temrilin n umaḍal ara yettwaskanen.
+360,800	Tabratt (_L)
+360,980	Tadart n yismawen n yigalisen i izemren ad ilin d tuffɣa
+360,720	Tadiwent
+360	Tafesna n teẓɣelt
+360,800	Tafrayt i yislaḍen n uḍris
+360,800	Tafrayt n tugna (_I)
+360,800	Tafrayt s wagaz i udebbuz ara yettwasqedcen deg uḍummu n uḍris.
+360,800	Tafrayt wagazen deg udebbuz yettwasqedcen lawan n uḍummu n uḍris.
+360,1050	Tagnawt;Iriden;
+360,800	Taguni
+360,800	Takamiṛat
+360,800	Takatut
+360,800	Takatut d Usefrak
+360,800	Takatut tamezdaɣt
+360,800	Takatut tudhimt
+360,800	Takatut tuffirt %s
+360,800	Takatut yettwabeddalen
+360,800	Takatut yettwabḍan
+360,800	Talla_lt
+360,870,890	Tallalt (_H)
+360,800,960	Tallelt (_H)
+360	Tallunt
+360,800	Talqayt
+360,980	Talqayt n warrum d ileqman n yiseɣẓanen
+360,980	Talɣut n useɣẓan
+360	Tama
+360	Tamagit
+360,800	Tamahilt n yidlifen iɣbula teskanay taskant tuzribt n wayen iḍerrun d uselkim-k, s uskan n useqdec n melmi kan n uzeṭṭa, n tkatut akked ukala.
+360,1050	Tameddit
+360	Tamennaḍt
+360,980	Tamennaḍt tasragant (_O)
+360,870	Tamrilt %s txuṣṣ
+360,870	Tamrilt tamaynut
+360,870	Tamrint
+360	Tamsiḍent
+360,890	Tamuɣli
+360,890	Tamuɣli n ugbur
+360,890	Tamuɣli s tebdart
+360,1050	Tamuɣli tamaḍlant
+360,980	Tanezmert
+360,870	Tangedwit
+360	Tanzagt
+360,800	Tanzagt deg tasinin (_D)
+360,870	Tanzagt n tguni
+360	Tanzagt n uraǧu s tsinin send asekles awurman n urewway.
+360	Tanzagt n usekles awurman
+360,870	Tanzagt n uṣuni
+360,800	Tanzagt s militsinin gar yisebtar
+360,890	Taqecwalt d tilemt
+360	Tase_fsit tudmawant
+360,720	Tasefsit
+360	Tasefsit tudmawant
+360	Tasefsit tudmawant ara yettusqedcen deg umaẓrag.
+360,800	Tasenfelt n yisemli
+360	Tasinin
+360,720	Taskant n ukala
+360,800	Tasmekta n wakud n wagazen n yisefka deg yidlifen iɣbula
+360	Tasutlelli\nAthmane MOKRAOUI
+360,980	Tawila (_C)
+360,980	Tawila (_f)
+360	Tawuri tamaynut
+360	Tawuri tuḍfiṛt
+360	Tazmert
+360,800	Tazwart
+360,800	Taɣara
+360,800	Taɣuri
+360,800	Taɣuri n uḍebsi
+360,870	Taṣanit n tengedwit
+360,1050	Taṣebḥit
+360,890	Tebɣiḍ ad tmedleḍ akk ifuyla?
+360,960	Tegguma ad tettwarnu tniɣert n ukaram: %s.
+360,800	Tehri n lkaɣeḍ s εecra imilimitren
+360,800	Tehri n lkaɣeḍ s εecra imilimitren (neɣ 0 i lkaɣeḍ yettwafen s wudem awurman).
+360,960	Tehri n tgejdit n yisem
+360,1050	Tehri n usfaylu agejdan.
+360,960	Tehri tamezwert n tgejdit n yisem deg tebdart n ufaylu.
+360,720	Tella tladna mazal tesselkam, amdal n usfaylu-a ad tt-isseḥbes, yerna yezmer ad d-yeglu s wayen ur nettuṛaǧu ara
+360,720	Tella tladna mazal tesselkam, amdal n yiccer-a ad tt-isseḥbes, yerna yezmer ad d-yeglu s wayen ur nettuṛaǧu ara
+360,960	Tella-d tuccḍa lawan n tukksa n yifuyla seg uɣbar.
+360,960	Tella-d tuccḍa lawan n tussfa n yifuyla.
+360,960	Tella-d tuccḍa lawan n usekyed n uɣbar.
+360	Terahertz
+360,720	Tesnetḍeḍ taladna isselkamen am unedbal
+360,870	Tettales
+360,870	Tettusbadu temrilt i %s seg tura
+360,1050	Tettwaleqqem %d n wayyur aya.
+360,1050	Tettwaleqqem %d n wayyuren aya.
+360,960	Teɣzi
+360,800	Teɣzi n VM
+360,800	Teɣzi n lkaɣeḍ s εecra imilimitren
+360,800	Teɣzi n lkaɣeḍ s εecra imilimitren (neɣ 0 i lkaɣeḍ yettwafen s wudem awurman).
+360,800	Teɣzi n usebter (_P)
+360,1050	Teɣzi n usfaylu agejdan.
+360,960	Teɣzi n uskan
+360,960	Teɣzi tekussem
+360,960	Teɣzi yekkes-a ukussem
+360,960	Teḍra-d tuccḍa.
+360,870	Tgen alamma %s
+360	Tidaddanin
+360,890	Tiddi
+360,890	Tiddi (_S)
+360	Tiddin
+360	Tifawit
+360	Tifrayin
+360,980	Tifsit
+360	Tig
+360,890	Tigawin
+360,800	Tigejdit n umizwer n teskant n ukala
+360,800	Tigejdit n umizwer n teskant n uḍebsi
+360,1050	Tignewt
+360,800	Tikarḍiwin n tkatut
+360,800	Tikli
+360,960	Timerna n yifuyla ɣer “%s”
+360,980	Timeẓri
+360,870	Timrilin
+360,870	Timrilin i yimakuden n umaḍal, tingedwiyin, akrunumetr akked umakud
+360,870	Timrilin n umaḍal
+360,870	Timrilin n umaḍal yettusbadun
+360	Tinefrunin n unadi
+360,870	Tingedwiyin (_R)
+360,800	Tira
+360,800	Tira ɣef uḍebsi
+360	Tiseddidin
+360	Tiwuriwin i yettusbadun
+360,800	Tixtiṛiyin n uḍummu
+360,800	Tiɣbula
+360	Tiɣmert
+360,800	Tti
+360,800	Ttxil-k senqed anafraḍ-ik ma yella yeqqen akked ma yella yecεel
+360,800	Tuccḍa deg teywalt akked unafraḍ
+360,890	Tuccḍa deg unɣal.
+360,890	Tuccḍa deg usenkez ifuyla ar idumman.
+360,890	Tuccḍa deg usenkez.
+360,1024	Tuccḍa deg usesteb
+360,890	Tuccḍa di tukksa.
+360	Tudert
+360,1024	Tuffart
+360,980	Tuffɣa
+360,800	Tugna (_I)
+360	Tukksa
+360,890	Tukksa n %'d n ifuyla
+360,890	Tukksa n %'d n ufaylu
+360,960	Tukksa n ifuyla seg “%s”
+360,890	Tukksa “%s”
+360,890	Tunigin
+360,980	Tuqna ur teddi yara
+360,980	Tuqqna ɣer
+360,800	Tuqqna ɣer uzeṭṭa IPv4
+360,800	Tuqqna ɣer uzeṭṭa IPv6
+360,1050	Tura
+360	Tura kan
+360,1050	Tura kan i yettwaleqqem.
+360,960	Tussfa n yifuyla si “%s”
+360,960	Tussfa temmed akken iwata
+360,960	Tussfa ur tettwag ara
+360,800	Tuzna
+360,800	Tuzzya ɣer azlmaḍ (mgal tamrilt)
+360,800	Tuzzya ɣer yeffus (mgal tamrilt)
+360,890	Tuɣalin
+360,870	Tɛedda temrilt
+360,800	Tɣawsa
+360,980	Ub_rik
+360,960	Ucrik
+360,800	Ugar n tigawin
+360,800	Ulac
+360,800	Ulac (_N)
+360,980	Ulac Bluetooth yettwafen
+360,960	Ulac aɣbar i yeldin
+360,890	Ulac ifuyla imiranen
+360,890	Ulac ifuyla yeɛan itran
+360,890	Ulac igmad i yettwafen
+360	Ulac igmaḍ
+360,800	Ulac inafraḍen yettwafen
+360	Ulac isemliyen imiranen
+360,720	Ulac tasefsit yettusbadun
+360,980	Ulac-it
+360,960	Ulamek abeddel n yisem n ukaram-a
+360,960	Ulamek asnulfu n uɣbaṛ-nni
+360,720,800,870,890,960,980,1050	Umuɣ agejdan
+360,1024	Umuɣ n usexsi
+360	Unix/Linux (LF)
+360	Ur d-ttarra ara tiɣimit lawan n usekker
+360,1024	Ur d-yettwabder ara?
+360,960	Ur izmir ara ad isnifel isem n ufaylu
+360	Ur izmir ara ad yekker “%s”
+360,960	Ur semselsay acemma (_N)
+360,960	Ur ssefxas ara ifula imaynuten akk
+360,960	Ur tesεiḍ ara tasiregt i tmerna n uɣbar deg ukaram-a
+360,960	Ur tesεiḍ ara tisirag i ilaqen.
+360,890	Ur tezmireḍ ara ad neɣleḍ akaram ar yiman-is.
+360,890	Ur tezmireḍ ara ad tawiḍ akaram ar yiman-is.
+360,960	Ur tezmireḍ ara ad ternuḍ aɣbar ɣer yiman-is.
+360	Ur ttcewwil ara
+360,960	Ur ttruẓu ara ifuyla n melmi kan (_o)
+360,980	Ur yettacar ara
+360,980	Ur yettusefrak ara
+360,960	Ur yezmir ara ad issekles aɣbar "%s"
+360,720	Ur yezmir ara ad isseqdec ɣef tikkelt --iɣewwaren n tladna akked uselfu
+360,800	Urtiyen n telɣut
+360	Ussan
+360,870	Ussan n sed
+360,870	Ussan n sem
+360,870	Ussan n umalas
+360,870	Ussan n wacer
+360,870	Ussan n wahad
+360,870	Ussan n wamhad
+360,870	Ussan n waram
+360,870	Ussan n warim
+360	Ussnan (_S)
+360,800	Usḍif (_g)
+360,960	Uɣal
+360	Uɣal ɣer taggara n tseddart tuḍfirt
+360	Uɣal ɣer taggara n yisemli
+360	Uɣal ɣer tazwara n tseddart tuzwirt
+360	Uɣal ɣer tazwara n yisemli
+360	Uɣal ɣer tɣimit-ik·im yezrin mi ara yebdu umaẓrag n yiḍrisen
+360,980	Uɣal ɣer ugalis uzwir
+360,720	Uɣal ɣer yiccer 1-9
+360,720	Uɣal ɣer yiccer 10
+360	Uɣal ɣer yiccer uzwir
+360	Uɣal ɣer yiccer uḍfir
+360,800	VM Offset
+360,800	Wali akal n melmi kan akked waddad n unagraw n usefrak
+360	Wali rnu ẓreg ifuyla n yiḍrisen
+360,890	Wali tixtiṛiyin
+360,800	Wali, tesferkeḍ tiɣbula n unagraw
+360,800	War anegzum
+360,960	Welleh
+360,870	Wennez
+360,720	Wennez teɣzi
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360,1050	Yal asrag (_H)
+360,870	Yal ass
+360,1050	Yal ass (_D)
+360,800	Yebda
+360,800	Yecceḍ usekles n ufaylu
+360	Yecceḍ usekles n yisemli
+360,800	Yeccḍ uḍummu
+360,960	Yegguma ad yeldi "%s"
+360	Yegguma ad yeldi ufaylu
+360,960	Yella yakan ufaylu s yisem “%s”.\n\n%s
+360,960	Yella yakan ukaram s yisem “%s”.\n\n%s
+360,800	Yemmal ma yella ilaq ad tettwskan telɣut ɣef meṛṛa inagrawen n yifuyla (rnu ɣer-s ula d anawen am "autofs" d "procfs"). Laqen i wawway n tebdart n meṛṛa inagrawen n yifuyla yettusbedden melmi kan.
+360,980	Yensa
+360,800	Yesguccul anwa akala ara yettwaskanen.
+360,800	Yesseklas iccer yettwaskanen akka tura
+360,890	Yettnadi…
+360,890,960	Yettwabeddel
+360,890	Yettwasemmet
+360,800	Yettwaseqdec
+360,800	Yettwaḥbes
+360,890	Yettɛebbi-d…
+360,800	Yewjed
+360,800	Yewjed i uḍummu
+360	Yiwen usrag aya
+360,800	Yuder
+360,800	Yuder aṭas
+360,960	Zgel (_S)
+360	[IFUYLA…]
+360,890	[URI…]
+360,960	[taɣuri kan]
+360,980	_24 n yesragen
+360,890	_A-Z
+360,800	_Akala
+360,960	_Akk ifuyla
+360	_Asfaylu amaynut
+360	_Awurman
+360,800	_Ikala urmiden
+360,800	_Inagrawen n yifuyla
+360,800	_Iraten
+360,720	_Isemda ibanen
+360,800	_Kemmel
+360,890	_Ldi
+360,800	_Mdel
+360,800	_Sefsex
+360,800	_Sefsex ibeddilen
+360,800	_Sekles
+360,960	_Sekles am
+360,800	_Sismeḍ
+360,720	_Sken akk iccaren
+360,800	_Sken arured n uzeṭṭa s yibiten
+360,960	_Sken-d ifuyla
+360,800	_Taggara n ukala
+360,800	_Tikarḍiwin n tkatut
+360,800	_Tiɣbula
+360,890	_Z-A
+360,720	_Γef tdiwent
+360,800	_Ḥettem ahbas
+360,800	_Ḥettem ahbas n %s?
+360,800	afaylu
+360,800	agrudem adigan
+360,870	akud;amakud;tamrilt n umaḍal;akrunumetr;izḍi usrid;
+360	amalas,imalasen
+360,720,960,1050	amsuqqel-isemdan
+360,800	anaw arussin
+360	asrag,isragen
+360	ass,ussan
+360	btu,BTU
+360	cm²
+360	deg
+360	ergs,erg
+360	gigahertz,GHz
+360	hertz,Hz
+360,960	iɣbaren gzip (.tar.gz, .tgz)
+360,960	iɣbaren xz (.tar.xz)
+360,960	iɣbaren zip (.zip)
+360	k,K,Kelvin,kelvin
+360	kilohertz,kHz
+360	km²
+360	megahertz,MHz
+360	mm²
+360	m²
+360	m³
+360,800	tafrayt n uḍris (_T)
+360,800	tagmamt
+360,720	taladna;nced;cmd;izirig n tladan;selkem;shell;terminal;kgx;ticreḍt n yigelliden;
+360	terahertz,THz
+360,800	ulac
+360	x
+360,960	zip;tar;ssef;sefruri;
+360	Ɛ_reḍ tikkelt-nniḍen
+360,800	Ɛlay
+360	Ɛreḍ anadi-nniḍen
+360,980	Ɣe_f
+360,980	Ɣef
+360,890	Ɣef Ifuyla (_A)
+360,980	Ɣef Iɣewwaṛen
+360	Ɣef Tamsiḍent
+360,1050	Ɣef Tignewt
+360,870	Ɣef Timrilin (_A)
+360	Ɣef Umaẓrag n Weḍris
+360,800	Ɣef takamiṛat
+360,800	Ɣef tmellit n unagraw
+360,890	Ɣer sdat
+360	ɣer
+360,800	Γef unafraḍ n yisemli (_A)
+360,720	Γeṛ-d _Imesli
+360,800	Ԑlay aṭas
+360,720	Ḍmen teẓriḍ d acu i txeddem tladna:\n%s
+360,800	Ḍumm (_S)
+360,800	Ḍumm asebter asuf
+360,800	Ḍumm aṭas n isebtar
+360,800	Ḍumm idisan (_S)
+360,800	Ḥbes asekles
+360	Ḥbes di leεḍil
+360	Ḥettem tuffɣa
+360	Ḥrez azal deg umutti i yellan neɣ amaynut
+360	Ḥseb agmuḍ
+360,980	Ṭṭef t_awlaft…
+360,800	Ṭṭef tawlaft
+360,960	Ṭṭef taɣessa n ukaram (_K)
+360	Ẓreg
+360	Ẓreg ifuyla n uḍris
+360,890	Ẓreg isem n ufaylu
+360,890	Ẓreg isem n ukaram
+360,870	Ẓreg tangedwit
+360	“%s” ur d-yettara ara
+360,890	“%s” yettwasmutti ɣer tqecwalt
