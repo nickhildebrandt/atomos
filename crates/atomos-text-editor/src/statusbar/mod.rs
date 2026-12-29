@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-statusbar.c`; ported to Rust, the position empty
+//! while the document loads.
+//!
 //! The status bar the window shows under its pages while Vim's keys are on
-//! (GNOME Text Editor 51.0's `EditorStatusbar`, `src/editor-statusbar.c`):
+//! (GNOME Text Editor's `EditorStatusbar`, `src/editor-statusbar.c`):
 //! Vim's command line and the keys of the command being typed, how much is
 //! selected, and the cursor's line and column.
 //!

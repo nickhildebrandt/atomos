@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/utils.rs`, `src/widgets/qr_bottom_sheet.rs`,
+//! `data/resources/ui/shortcuts.ui`; ported to Rust, each message the desktop's one message
+//! type, the port's own messages beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as GNOME
 //! Camera wrote it (`src/widgets/*.rs`, `data/resources/ui/shortcuts.ui`)
 //! or as the port adds it, and the one way a message is translated: looked

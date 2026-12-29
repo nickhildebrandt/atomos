@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Calculator 51.1's src/ui/math-preferences.blp.
+<!-- Converted from GNOME Calculator's src/ui/math-preferences.blp.
      The Result Format row is the atomos Desktop's: upstream's primary menu
      chose the format with radio items, which a primary menu has none of
      (the rulebook, R23.2). Its title and items are upstream's menu

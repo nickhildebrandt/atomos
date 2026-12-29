@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/autosave-manager.vala`; ported to Rust, the draft kept as the pages
+//! the scanner sent, written on one worker thread in the order asked and read back without a
+//! question.
+//!
 //! The draft kept on disk (rulebook R22.13), in the one store of unsaved
 //! work (`atomos-drafts`): the document as one draft, [`DOCUMENT`], whose
 //! parts are its record ([`draft::RECORD`], the model's

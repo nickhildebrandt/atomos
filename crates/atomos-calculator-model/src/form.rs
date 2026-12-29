@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The forms a result is shown in, and the result as it is shown: the
 //! owner's decision of 2026-12-20 (QUESTIONS Q-601) -- an exact result is
 //! switched between a decimal, an improper fraction and a mixed number

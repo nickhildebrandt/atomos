@@ -1,8 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME Document Scanner's data/org.gnome.SimpleScan.gschema.xml (main at
-     8c65342): the keys the port uses, upstream's names and defaults; the window's size
-     is the compositor's (decision 0361). Brightness, contrast and the post-processing script are not kept
+<!-- Ported from GNOME Document Scanner's data/org.gnome.SimpleScan.gschema.xml: the keys
+     the port uses, upstream's names and defaults; the window's size is the compositor's (decision 0361). Brightness, contrast and the post-processing script are not kept
      (src/settings.rs says why). The delay between pages defaults to three seconds, the
      shortest delay but none the preferences offer: upstream's one second is none of its
      own choices. The document type decides the resolution and the colours alone. -->

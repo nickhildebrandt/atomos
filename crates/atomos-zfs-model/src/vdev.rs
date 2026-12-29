@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `cmd/zpool/zpool_vdev.c`, `include/libzfs.h`; read and
+//! written anew, no line translated: the tree built from what atomos
+//! knows, never from a command line.
+//!
 //! A pool's layout as `zpool_create()` (`<libzfs.h>`, OpenZFS 2.4.5) takes
 //! it: the vdev tree, a list whose root is of type `root` and whose
 //! children are the top-level vdevs -- a mirror or a RAIDZ of partitions,

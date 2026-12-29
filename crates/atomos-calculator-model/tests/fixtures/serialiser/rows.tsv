@@ -1,4 +1,4 @@
-# test-serializer.vala of GNOME Calculator 51.1: a serialiser of nine trailing digits, separators "," every 3 shown, radix ".".
+# test-serializer.vala of GNOME Calculator: a serialiser of nine trailing digits, separators "," every 3 shown, radix ".".
 # line	format	number	base	representation_base	expected ("-": the number is not read)
 43	fixed	123456789012345678901234	10	10	123,456,789,012,345,678,901,234
 44	fixed	0.1234567890123456789012	10	10	0.123456789

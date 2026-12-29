@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later
-     From GNOME Calculator 51.1, data/icons/hicolor/scalable/apps/org.gnome.Calculator.svg. -->
+     From GNOME Calculator, data/icons/hicolor/scalable/apps/org.gnome.Calculator.svg. -->
 <svg height="128px" viewBox="0 0 128 128" width="128px" xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink">
     <linearGradient id="a" gradientTransform="matrix(0.192351 0 0 0.25 22.005213 57.000031)" gradientUnits="userSpaceOnUse" x1="10.276156" x2="426.276215" y1="259.999878" y2="259.999878">
         <stop offset="0" stop-color="#9a9996"/>

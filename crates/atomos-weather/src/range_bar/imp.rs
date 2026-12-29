@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/thermometer.ts`; ported to Rust, its colours the stylesheet's.
+//!
 //! The range bar's subclass: its two fractions, its style nodes and its
 //! drawing.
 

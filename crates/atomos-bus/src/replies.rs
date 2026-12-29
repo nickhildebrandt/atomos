@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The replies a bus waits for: each method call forwarded that expects one,
 //! bound to the three that make it -- the caller, the call's serial and the
 //! callee.

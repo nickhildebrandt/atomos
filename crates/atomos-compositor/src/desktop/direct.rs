@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the desktop tells direct scanout ([`crate::kms::scanout`]): what each
 //! thing a frame draws is to it -- a client's buffer of DMA-BUFs, one the
 //! compositor copied, a single pixel of opaque black, or the compositor's

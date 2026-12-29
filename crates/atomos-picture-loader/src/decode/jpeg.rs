@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A JPEG decoded by the one JPEG decoder, `atomos-jpeg`, strictly: for a
 //! screen, at the smallest scale of its inverse DCT that still holds the
 //! frame asked for, or whole.

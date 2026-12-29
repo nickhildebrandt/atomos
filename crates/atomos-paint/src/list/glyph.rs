@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A run of glyphs: each glyph's outline from its font handle, where it
 //! stands, the text it stands for and its box -- so that text extraction,
 //! search, selection and accessibility read the same list the page is

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-process.c`, `src/fr-command.c`; ported to Rust as to
+//! cancelling and progress alone, shared by a control, with limits an archive cannot make the
+//! engine exceed.
+//!
 //! What bounds an operation: the cancel flag and progress a [`Control`]
 //! shares between the thread that works and the window that waits, and the
 //! [`Limits`] an archive cannot make the engine exceed (the rulebook, R4.6).

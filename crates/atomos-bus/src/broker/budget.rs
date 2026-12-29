@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `dbus-broker`: `src/bus/user.c`; its `user_charge` reckoning read and rewritten, no line
+//! translated, the budgets, their numbers and the end of a reader that leaves the bus's own
+//! messages unread atomos's own.
+//!
 //! What each connection may hold of the bus: its budget (decision 0240).
 //!
 //! A connection's outbox, match rules, pending replies and owned names each
@@ -40,8 +44,8 @@
 //! meets them, and each is said with its reason below. They were held to a
 //! desktop's session bus measured over ten days (measurement 0171), to the
 //! connections each user held on a desktop's two buses (measurement 0171's
-//! addendum of 2026-12-26), and to the two references: `dbus-daemon` 1.16's
-//! system bus and `dbus-broker` 37's launcher. The system bus's
+//! addendum of 2026-12-26), and to the two references: `dbus-daemon`'s
+//! system bus and `dbus-broker`'s launcher. The system bus's
 //! ([`Limits::default`]) and the session bus's ([`Limits::session`]) differ
 //! where the session bus's clients hold more -- match rules, and the
 //! connections of its one user -- and in the longest message each takes.

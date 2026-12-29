@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-settings.h`, `src/kgx-settings.c`; ported to Rust, a scale a
+//! whole number of tenths.
+//!
 //! The terminal's zoom: the scale its font is drawn at, from half to four
 //! times its size in steps of a tenth (upstream's `font-scale`,
 //! `KGX_FONT_SCALE_MIN`, `_MAX` and `_DEFAULT` in `kgx-settings.h`, and the

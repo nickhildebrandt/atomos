@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's live items, which the shell shows in its top bar
 //! (decision 0262): every alarm that rings, every timer that runs or is
 //! paused, and the next alarm, in that order, said whole after every change

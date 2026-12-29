@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/memmaps.cpp`, `src/openfiles.cpp`; ported to Rust, the
+//! banner that says why a process's files are unread atomos's own.
+//!
 //! What a process's three dialogs -- its properties, memory maps and open
 //! files -- share: the process named in their subtitle as upstream names
 //! it, and why its files could not be read, said in a sentence in their

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The service's interface on the session bus: its name, object and
 //! methods, and the options of [`OPEN`]. The errors it answers with are the
 //! D-Bus specification's own, which the host names by `atomos-dbus`'s

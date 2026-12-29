@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-control-center`: `panels/system/datetime/cc-datetime-page.c`,
+//! `panels/system/datetime/cc-datetime-page.blp`; ported to Rust, the zone and the time read
+//! only and the automatic time a line of the clock's synchronisation.
+//!
 //! The Date & Time page: GNOME Settings'
 //! `panels/system/datetime/cc-datetime-page.blp`, made of what systemd's
 //! `org.freedesktop.timedate1` says of the machine's time zone and of the

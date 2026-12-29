@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/swipeTracker.js`; the fingers of a swipe the desktop takes, and a
+//! pinch and a hold never the desktop's.
+//!
 //! Input: keys, pointer motion, buttons, scrolling and a touchpad's
 //! gestures, from whatever reads the devices -- libinput on a seat
 //! ([`libinput`]), or a test -- to the desktop and its clients: the part of

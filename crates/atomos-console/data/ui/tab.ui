@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Converted from GNOME Console 51.0's src/kgx-tab.ui and
+<!-- Converted from GNOME Console's src/kgx-tab.ui and
      src/kgx-terminal.ui. The terminal is VTE's widget itself, configured in
      code (src/terminal.rs), rather than upstream's KgxTerminal subclass; the
      message of an ended command is libadwaita's banner rather than

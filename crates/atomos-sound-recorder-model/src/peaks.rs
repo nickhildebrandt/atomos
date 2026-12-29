@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorder.ts`, `src/recording.ts`; ported to Rust, the cache a binary
+//! file of atomos's own held to its recording.
+//!
 //! A recording's waveform: the peaks `GStreamer`'s `level` element measures,
 //! one every tenth of a second, and the cache file they are kept in so that
 //! a recording is decoded once.

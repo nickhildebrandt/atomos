@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `zfs`: `lib/libzfs/libzfs_sendrecv.c`; read and written anew, no
+//! line translated: the token held to its bounds before libzfs reads it.
+//!
 //! A receive's resume token, as a sender takes it from a receiver on the
 //! inter-site copy path alone (roadmap M10.40; M10.24: "no resumable
 //! receive" on the hub's pull and the restore, "a token is one more input

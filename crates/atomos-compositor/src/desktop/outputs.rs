@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-outputs.c`; read in behaviour, written anew on
+//! `atomos-wayland`.
+//!
 //! The outputs the desktop spans: each a `wl_output` global and an area of
 //! the logical space -- its mode at its scale -- laid side by side, the
 //! primary first: Mutter's `MetaLogicalMonitor`s.

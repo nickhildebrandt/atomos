@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The one way the agent's messages are translated: looked up in the
 //! program's domain. Every message is the model's
 //! ([`atomos_polkit_agent_model::text`]), GNOME Shell's words or the

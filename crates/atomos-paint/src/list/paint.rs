@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! What fills or strokes an item (ISO 32000-2 §8.7): a colour, a gradient
 //! the rasteriser draws natively, a shading the producer evaluates, or a
 //! tiling pattern whose cell is a list of its own.

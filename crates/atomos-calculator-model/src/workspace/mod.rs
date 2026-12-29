@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A workspace: what one tab of the Calculator holds, in one scope (the
 //! owner's decisions Q5 and Q6 of 2026-12-20; the research
 //! `calculator-mathematics` §7; roadmap M12.54).

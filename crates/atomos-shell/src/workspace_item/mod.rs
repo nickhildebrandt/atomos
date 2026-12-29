@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A workspace as the Activities button's dots and the overview's strip
 //! show it: its index, its name, and whether it is the active one.
 

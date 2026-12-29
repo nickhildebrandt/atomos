@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The archive reader's confinement and its work, a library so that the
 //! probe of its tests (`tests/confined.rs`) lays the same layers with the
 //! same limits and list and does the same work (§5d rule 4). The program

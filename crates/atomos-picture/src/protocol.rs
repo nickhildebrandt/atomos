@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glycin`: `glycin-common/src/memory_format.rs`; GDK's memory formats read and rewritten,
+//! no line translated, carried in fixed binary messages rather than over D-Bus.
+//!
 //! The protocol a program speaks with the decode helper (decision 0247):
 //! fixed binary messages on the one framed channel of the desktop's
 //! helpers (`atomos_confinement::channel`, decision 0350), each one

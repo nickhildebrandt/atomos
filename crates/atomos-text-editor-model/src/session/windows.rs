@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-session.c`, `src/editor-document.c`; ported to
+//! Rust, without a window's size and maximised state, which the compositor keeps.
+//!
 //! The windows a session holds, and their pages: what
 //! `add_window_state` (src/editor-session.c:196) wrote of each window and
 //! each page, and `editor_session_restore_v1` (src/editor-session.c:1782)

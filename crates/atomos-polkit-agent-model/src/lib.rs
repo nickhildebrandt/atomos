@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The polkit authentication agent's model, without a screen: what GNOME
-//! Shell's agent (`js/ui/components/polkitAgent.js`, `main`) and polkit's
+//! Shell's agent (`js/ui/components/polkitAgent.js`) and polkit's
 //! agent library (`src/polkitagent/polkitagentsession.c`, polkit 128)
 //! decide without GTK, GLib or a bus, ported to Rust (decision 0244).
 //!

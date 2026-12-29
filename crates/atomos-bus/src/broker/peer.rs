@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! One connection to the bus: where it is in its life, the bytes and
 //! descriptors that came and are not yet a whole message, and what waits
 //! to be written to it.

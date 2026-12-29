@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Each frame's record, said at debug priority (decision 0256, amended
 //! 2026-12-25; roadmap M22.401): so that a frame lost in a passage can be
 //! told apart -- drawn too late, dispatched too late, shown late after a

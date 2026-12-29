@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The draft: a photo's edit kept between runs, until it is saved
 //! (rulebook R22.13; the research's §7.3).
 //!

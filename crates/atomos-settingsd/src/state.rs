@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-settings-daemon`: `plugins/power/gsd-power-manager.c`; `gnome-shell`:
+//! `js/misc/brightnessManager.js`; ported to Rust as pure reactions, the lid closed locking at
+//! once, the panel's level read again before each use.
+//!
 //! The settings daemon's state (decision 0215): what it knows of the
 //! session, the machine's power and the panel, and what each event that
 //! reaches it makes it do -- pure, so that every reaction is a test; the

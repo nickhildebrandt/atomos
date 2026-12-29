@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/wayland/meta-wayland-popup.c`, `src/wayland/meta-wayland-xdg-shell.c`,
+//! `src/wayland/meta-window-wayland.c`, `src/core/constraints.c`; read in behaviour and written
+//! anew, a popup dismissed once its parent is no longer shown.
+//!
 //! Popups: menus, popovers and tooltips, placed against their parent as
 //! their positioner says and kept on the output, and the grab a menu holds
 //! -- Mutter's `MetaWaylandPopup`, its grab, and the constraints of

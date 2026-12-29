@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/mem-map.c`, `src/memmaps.cpp`; ported to Rust, read
+//! from `smaps` by the model's parser in place of libgtop.
+//!
 //! `/proc/<pid>/smaps` (`proc_pid_smaps(5)`): a process's memory maps, each
 //! its range of addresses, permissions, offset, device, inode and file,
 //! followed by what of it is resident, private or shared, clean or dirty --

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! One archive reader, as the engine holds it: the helper started on the
 //! archive by the parent's side of the desktop's helpers (decision 0350),
 //! each request sent and each message of answers waited for, and the

@@ -1,5 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `glycin`: `glycin-core/src/api/loader.rs`, `glycin-utils/src/memory/shared.rs`; a
+//! frame held to its header before a pixel is read and its memory sealed against every change,
+//! read and rewritten, no line translated, the helper confined and its frames sent as fixed
+//! binary messages rather than over D-Bus.
+//!
 //! The parent's side of the decode helper (decision 0247), on the parent's
 //! side of the desktop's helpers (decision 0350): the helper started, asked
 //! for frames, waited for with a deadline and ended.

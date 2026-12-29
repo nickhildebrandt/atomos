@@ -7,8 +7,8 @@
 
 This crate, atomos's own YAML reader (decision 0126), takes the place of
 the two readers atomos read its YAML with until 2026-12-20: **serde-saphyr**
-1.3.0 (repository <https://github.com/bourumir-wyngs/serde-saphyr>), which
-read a text into typed values through serde, and **granit-parser** 1.3.0
+(repository <https://github.com/bourumir-wyngs/serde-saphyr>), which
+read a text into typed values through serde, and **granit-parser**
 (repository <https://github.com/bourumir-wyngs/granit-parser>), the parser
 under it, whose events the configuration editor and the template placed
 values by.
@@ -18,7 +18,7 @@ of either is translated:
 
 - serde-saphyr's readings: every YAML file of the repository, as its text
   is frozen in `tests/fixtures/corpus/readings.json`, is read by this crate
-  to the value serde-saphyr 1.3.0 read it to, or refused by design, held by
+  to the value serde-saphyr read it to, or refused by design, held by
   the differential test `tests/corpus.rs` against the readings frozen
   beside the texts. Its YAML 1.1
   habits under a 1.2 name -- `yes`, `on` and `True` as true, `0x10` and

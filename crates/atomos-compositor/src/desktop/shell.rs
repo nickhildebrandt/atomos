@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the shell's components are told of the desktop, and what they may
 //! ask of it: the windows by their numbers, the focus, the workspaces, the
 //! overview, and the switcher's entries -- the state `atomos_desktop_shell_v1`

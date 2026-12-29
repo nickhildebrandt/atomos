@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The kernel's text under `/proc`, read by pure parsers: one module a
 //! file, each `read` taking the bytes the kernel wrote and giving a value or
 //! [`Error::Malformed`], never a panic.

@@ -3,7 +3,9 @@
 //! C-ORIGIN-1's breakers and passers: a workspace of an own crate, a ported
 //! one and two crates that adopt one upstream between them, one of crates
 //! that adopt Git upstreams with a line in every section of the template,
-//! and each way the record can disagree with itself or with the crate.
+//! and each way the record can disagree with itself or with the crate;
+//! and the crates of ported apps and a studied one, each file stating its
+//! origin, one app at one point.
 
 use crate::Case;
 
@@ -77,6 +79,8 @@ macro_rules! adopting {
             OWN,
             PORTED,
             PORTED_ATTRIBUTION,
+            PORTED_SOURCES[0],
+            PORTED_SOURCES[1],
             FIRST,
             ("crates/atomos-a/ATTRIBUTION.md", $attribution),
             ("crates/atomos-a/src/lib.rs", $lib),
@@ -108,10 +112,58 @@ const PORTED: (&str, &str) = (
     "[package]\nname = \"atomos-port\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"48.7\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-shell\"\nsource = \"git+https://git.example/GNOME/gnome-shell\"\nversion = \"48.7\"\n",
 );
 
-/// Its attribution, the head the manifest's.
+/// Its attribution, the head the manifest's, its file list total over its
+/// `src/`.
 const PORTED_ATTRIBUTION: (&str, &str) = (
     "crates/atomos-port/ATTRIBUTION.md",
-    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-shell | git+https://git.example/GNOME/gnome-shell | 48.7 | 48.7 | GPL-2.0-or-later |\n\nA port.\n",
+    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-shell | git+https://git.example/GNOME/gnome-shell | 48.7 | 48.7 | GPL-2.0-or-later |\n\nA port.\n\n## Licence\n\nGPL-2.0-or-later, upstream's notice.\n\n## What atomos changed\n\nThe model alone, without a toolkit.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `gnome-shell:js/ui/panel.js` -> `src/lib.rs` -- the panel's model, its drawing left out: no toolkit\n- `gnome-shell:js/ui/panelMenu.js` -> `src/lib.rs` -- its menus' model: as the panel's\n- own -> `src/tests.rs`\n",
+);
+
+/// Its sources, each opening with its origin.
+const PORTED_SOURCES: [(&str, &str); 2] = [
+    (
+        "crates/atomos-port/src/lib.rs",
+        "// SPDX-License-Identifier: GPL-3.0-or-later\n\n//! Follows `gnome-shell`: `js/ui/panel.js`,\n//! `js/ui/panelMenu.js`; the model alone, ported to Rust.\n//!\n//! The panel.\n\nmod tests;\n",
+    ),
+    ("crates/atomos-port/src/tests.rs", "//! atomos's own.\n"),
+];
+
+/// The app's crate, porting GNOME Clocks.
+const ONE: &str = "[package]\nname = \"atomos-one\"\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/one\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"51.0\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-clocks\"\nsource = \"git+https://git.example/GNOME/gnome-clocks\"\nversion = \"51.0\"\n";
+
+/// The app's model, of the same domain and upstream.
+const ONE_MODEL: &str = "[package]\nname = \"atomos-one-model\"\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/one\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"51.0\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-clocks\"\nsource = \"git+https://git.example/GNOME/gnome-clocks\"\nversion = \"51.0\"\n";
+
+/// The two crates of one app, both at one point, each file stating its
+/// origin.
+const ONE_APP: &[(&str, &str)] = &[
+    ("crates/atomos-one/Cargo.toml", ONE),
+    (
+        "crates/atomos-one/ATTRIBUTION.md",
+        "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-clocks | git+https://git.example/GNOME/gnome-clocks | 51.0 | 51.0 | GPL-2.0-or-later |\n\n## Licence\n\nGPL-2.0-or-later, upstream's notice.\n\n## What atomos changed\n\nThe model alone, without a toolkit.\n\n## Not taken\n\nNone.\n\n## Files\n\n- own -> `src/lib.rs`\n",
+    ),
+    ("crates/atomos-one/src/lib.rs", "//! atomos's own.\n"),
+    ("crates/atomos-one-model/Cargo.toml", ONE_MODEL),
+    (
+        "crates/atomos-one-model/ATTRIBUTION.md",
+        "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-clocks | git+https://git.example/GNOME/gnome-clocks | 51.0 | 51.0 | GPL-2.0-or-later |\n\n## Licence\n\nGPL-2.0-or-later, upstream's notice.\n\n## What atomos changed\n\nThe model alone, without a toolkit.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `gnome-clocks:src/alarm-item.vala` -> `src/lib.rs` -- the alarm's model: no toolkit\n",
+    ),
+    (
+        "crates/atomos-one-model/src/lib.rs",
+        "//! Follows `gnome-clocks`: `src/alarm-item.vala`; the model, ported to Rust.\n",
+    ),
+];
+
+/// A studied crate's manifest.
+const STUDIED: (&str, &str) = (
+    "crates/atomos-study/Cargo.toml",
+    "[package]\nname = \"atomos-study\"\n\n[package.metadata.atomos.origin]\nkind = \"studied\"\n\n[[package.metadata.atomos.origin.upstream]]\nlicence = \"GPL-2.0-or-later\"\nname = \"dbus\"\nsource = \"git+https://git.example/dbus/dbus\"\nversion = \"1.16.0\"\n",
+);
+
+/// Its attribution, the head alone.
+const STUDIED_ATTRIBUTION: (&str, &str) = (
+    "crates/atomos-study/ATTRIBUTION.md",
+    "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| dbus | git+https://git.example/dbus/dbus | 1.16.0 | - | GPL-2.0-or-later |\n\nStudied.\n",
 );
 
 /// The first adopting crate's manifest.
@@ -175,6 +227,8 @@ const WHOLE: &[(&str, &str)] = &[
     OWN,
     PORTED,
     PORTED_ATTRIBUTION,
+    PORTED_SOURCES[0],
+    PORTED_SOURCES[1],
     FIRST,
     FIRST_ATTRIBUTION,
     FIRST_SOURCES[0],
@@ -319,6 +373,32 @@ pub(super) const PASSERS: &[Case] = &[
     Case {
         name: "a manifest that is no TOML, which the table of crates (§5) finds",
         files: &[("crates/atomos-own/Cargo.toml", "[package\n")],
+        links: &[],
+    },
+    Case {
+        name: "the two crates of one ported app at one point, each file stating its origin",
+        files: ONE_APP,
+        links: &[],
+    },
+    Case {
+        name: "a studied crate's files, one atomos's own, one following its upstream",
+        files: &[
+            STUDIED,
+            STUDIED_ATTRIBUTION,
+            (
+                "crates/atomos-study/src/lib.rs",
+                "//! atomos's own.\n\nmod policy;\n",
+            ),
+            (
+                "crates/atomos-study/src/policy.rs",
+                "// SPDX-License-Identifier: Apache-2.0\n\n//! Follows `dbus`: `bus/policy.c`; its rules\n//! read anew, none of its code.\n",
+            ),
+            // A file of src/ that is no Rust: no origin line asked of it.
+            (
+                "crates/atomos-study/src/policy.proptest-regressions",
+                "# Seeds for failure cases proptest has generated in the past.\n",
+            ),
+        ],
         links: &[],
     },
 ];
@@ -1189,6 +1269,110 @@ pub(super) const BREAKERS: &[Case] = &[
                 "ci/adopted/wayland.units",
                 "protocol/wayland.dtd\nprotocol/wayland.xml\nsrc/scanner.c\n",
             ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate's file of src/ in no line of its list",
+        files: &[
+            PORTED,
+            PORTED_ATTRIBUTION,
+            PORTED_SOURCES[0],
+            PORTED_SOURCES[1],
+            ("crates/atomos-port/src/new.rs", "//! atomos's own.\n"),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported crate without a file list",
+        files: &[
+            PORTED,
+            (
+                "crates/atomos-port/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-shell | git+https://git.example/GNOME/gnome-shell | 48.7 | 48.7 | GPL-2.0-or-later |\n\nA port.\n\n## Licence\n\nGPL-2.0-or-later, upstream's notice.\n\n## What atomos changed\n\nThe model alone, without a toolkit.\n\n## Not taken\n\nNone.\n",
+            ),
+            PORTED_SOURCES[1],
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported file that names one of the two upstream files its lines derive",
+        files: &[
+            PORTED,
+            PORTED_ATTRIBUTION,
+            PORTED_SOURCES[1],
+            (
+                "crates/atomos-port/src/lib.rs",
+                "//! Follows `gnome-shell`: `js/ui/panel.js`; the model.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported file that follows upstream files and says nothing of what atomos changed",
+        files: &[
+            PORTED,
+            PORTED_ATTRIBUTION,
+            PORTED_SOURCES[1],
+            (
+                "crates/atomos-port/src/lib.rs",
+                "//! Follows `gnome-shell`: `js/ui/panel.js`, `js/ui/panelMenu.js`.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a ported file of atomos's own whose documentation says where upstream's code is",
+        files: &[
+            PORTED,
+            PORTED_ATTRIBUTION,
+            PORTED_SOURCES[0],
+            (
+                "crates/atomos-port/src/tests.rs",
+                "//! The tests of GNOME Shell 48.7's panel.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a studied crate's file that opens with no origin",
+        files: &[
+            STUDIED,
+            STUDIED_ATTRIBUTION,
+            (
+                "crates/atomos-study/src/lib.rs",
+                "//! The policy of dbus 1.16.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a studied crate's file that follows an upstream its manifest does not declare",
+        files: &[
+            STUDIED,
+            STUDIED_ATTRIBUTION,
+            (
+                "crates/atomos-study/src/lib.rs",
+                "//! Follows `dbus-broker`: `src/bus/policy.c`; read anew.\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "two crates of one app that follow one upstream at two points",
+        files: &[
+            ONE_APP[0],
+            ONE_APP[1],
+            ONE_APP[2],
+            (
+                "crates/atomos-one-model/Cargo.toml",
+                "[package]\nname = \"atomos-one-model\"\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/one\"\n\n[package.metadata.atomos.origin]\nkind = \"ported\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"52.0\"\nlicence = \"GPL-2.0-or-later\"\nname = \"gnome-clocks\"\nsource = \"git+https://git.example/GNOME/gnome-clocks\"\nversion = \"52.0\"\n",
+            ),
+            (
+                "crates/atomos-one-model/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| gnome-clocks | git+https://git.example/GNOME/gnome-clocks | 52.0 | 52.0 | GPL-2.0-or-later |\n\n## Licence\n\nGPL-2.0-or-later, upstream's notice.\n\n## What atomos changed\n\nThe model alone, without a toolkit.\n\n## Not taken\n\nNone.\n\n## Files\n\n- `gnome-clocks:src/alarm-item.vala` -> `src/lib.rs` -- the alarm's model: no toolkit\n",
+            ),
+            ONE_APP[5],
         ],
         links: &[],
     },

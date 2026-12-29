@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/utils.vala`; ported to Rust, a number outside 1 to 7 refused.
+//!
 //! The days an alarm repeats on: `Utils.Weekdays` of
 //! `src/utils.vala:234-452`.
 //!

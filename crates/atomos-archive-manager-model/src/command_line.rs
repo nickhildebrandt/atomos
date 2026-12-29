@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Archive Manager's command line, GNOME File Roller's
 //! (`src/fr-application.c`, `README_COMMANDLINE`): the archives to open,
 //! or the batch options that add files to an archive or extract archives

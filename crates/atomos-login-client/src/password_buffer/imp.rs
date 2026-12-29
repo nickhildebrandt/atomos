@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The password buffer's subclass: GTK's entry buffer, whose own storage
 //! holds the mask while the text is hidden, and the text kept beside it.
 //!

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! Follows `hayro`: `hayro/src/mask.rs`, `hayro/src/tiling.rs`; soft masks and tiling patterns
+//! drawn as hayro draws them, read and rewritten, no line translated, every region drawn as blocks
+//! of one fixed grid.
+//!
 //! A block drawn: the list walked item by item into a `vello_cpu` context of
 //! the block's size, the list's space taken to the block by the request's
 //! transform and the block's place.

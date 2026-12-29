@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The decode helper's command line, `atomos-picture-loader`: no word of
 //! its own, read by its tree in `atomos-arguments`' model before anything
 //! else -- before it takes its descriptors and confines itself -- (the

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The frame record's tests: its counts, drops and causes, the periods
 //! it says, and each frame's record while detail is asked for.
 

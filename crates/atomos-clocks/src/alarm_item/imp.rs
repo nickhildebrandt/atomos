@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/alarm-item.vala`; ported to Rust as gtk-rs's subclass, the
+//! state machine the model's.
+//!
 //! The alarm item's subclass.
 
 use std::cell::{Cell, OnceCell, RefCell};

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Clocks' command line, GNOME Clocks': the program alone, with
 //! `--help` and `--version` -- its tree in `atomos-arguments`' model (the
 //! owner, 2026-12-23, D-20261223-0659-4). Upstream's `-v` goes: the

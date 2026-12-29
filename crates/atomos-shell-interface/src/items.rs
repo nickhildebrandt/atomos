@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A provider's items as `GVariant`s and back: an `a{sv}` an item, an
 //! `aa{sv}` a list -- the form they take on the bus -- and the
 //! descriptions `org.gnome.Shell.SearchProvider2`'s `GetResultMetas`

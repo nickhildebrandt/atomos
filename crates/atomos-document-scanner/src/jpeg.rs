@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `simple-scan`: `src/book.vala`; `compress_jpeg` alone, ported to Rust, encoding only the
+//! app's own pixels decoded by memory-safe decoders.
+//!
 //! JPEG encoded as upstream encodes it (`compress_jpeg`, `src/book.vala`):
 //! by `GdkPixbuf`'s saver, Debian's libjpeg-turbo, which GTK links already.
 //! What it encodes are the app's own pixels, decoded by memory-safe

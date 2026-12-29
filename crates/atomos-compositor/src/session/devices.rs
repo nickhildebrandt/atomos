@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the seat's devices brought, read and handed on: where a turn of the
 //! loop reads them ([`Session::read_devices`]), and where a change of the
 //! session asks them first -- to let go of them or to resume them -- and

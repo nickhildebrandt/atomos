@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-buttons.vala`; ported to Rust, a panel's own actions
+//! in a group of its own.
+//!
 //! The keys' actions every panel shares, the group `cal` on the panels'
-//! stack (GNOME Calculator 51.1's `MathButtons`, `src/math-buttons.vala`).
+//! stack (GNOME Calculator's `MathButtons`, `src/math-buttons.vala`).
 //! A panel adds its own actions in a `cal` group of its own, which GTK
 //! looks in first.
 

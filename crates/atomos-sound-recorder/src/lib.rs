@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Sound Recorder of the atomos Desktop: GNOME Sound Recorder's window,
 //! recorder, list of recordings, waveforms, settings and translations,
 //! ported to Rust on GTK 4, libadwaita and `GStreamer`. What it decides

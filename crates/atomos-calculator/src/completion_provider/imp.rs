@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-display.vala`; ported to Rust, one type of three kinds
+//! where upstream had a class each.
+//!
 //! The completion provider's subclass.
 
 use std::cell::{Cell, OnceCell};

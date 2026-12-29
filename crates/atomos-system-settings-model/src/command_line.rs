@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Settings' command line, GNOME Settings' (`shell/cc-application.c`)
 //! less what the port has no use for: the panel to show, a search, or the
 //! panels' words listed, declared as its tree in `atomos-arguments`' model

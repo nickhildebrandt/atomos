@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `CLOCK_MONOTONIC` in microseconds: the unit a page flip's timestamp,
 //! the frame clock and Wayland's frame callbacks count in.
 //!

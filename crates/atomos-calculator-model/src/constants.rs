@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation-parser.vala`; ported to Rust, computed at the
+//! evaluation's precision, no static.
+//!
 //! The constants an expression may name: lib/equation-parser.vala's
 //! `CONSTANTS` and `CONSTANT_CATEGORIES`.
 //!

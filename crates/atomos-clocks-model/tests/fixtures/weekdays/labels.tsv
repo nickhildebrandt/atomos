@@ -1,4 +1,4 @@
-# Weekdays.get_label of GNOME Clocks 51.0, src/utils.vala:389-423, in the C locale's English (abbreviations Mon to Sun).
+# Weekdays.get_label of GNOME Clocks, src/utils.vala:389-423, in the C locale's English (abbreviations Mon to Sun).
 # days are ISO 8601 numbers, '-' for none; first is the locale's first weekday (cutils.c:140-185); expected '-' for no label.
 # line	days	first	expected
 403	-	7	-

@@ -1,7 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/ui/help-overlay.ui`, `src/fr-error.c`; ported to
+//! Rust, every message in one place and filled the desktop's one way, the
+//! port's new messages beside upstream's.
+//!
 //! Every message the program's own code shows, untranslated, as File Roller
-//! 44.8 wrote it (`src/*.c`, `src/ui/help-overlay.ui`) or as the port adds
+//! wrote it (`src/*.c`, `src/ui/help-overlay.ui`) or as the port adds
 //! it, and the one way a message is translated: looked up in the program's
 //! domain, then filled.
 //!

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/math-equation.vala`; ported to Rust, without GTK.
+//!
 //! What the buttons and the keys upstream handled itself write and delete:
 //! lib/math-equation.vala's `insert` and its kin (:884-1251),
 //! `backspace`, `delete_next`, `clear`, `remove_trailing_spaces` and the

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Copy and paste and drag and drop between programs: what the desktop
 //! decides of them -- which input a selection or a drag may be asked for
 //! with, where a drag goes, and its icon drawn at the pointer. The

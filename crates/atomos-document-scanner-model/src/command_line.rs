@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Document Scanner's command line, GNOME Document Scanner's without
 //! what the scan service makes needless: the program alone, with `--help`
 //! and `--version` -- its tree in `atomos-arguments`' model (the owner,

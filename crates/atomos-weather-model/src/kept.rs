@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/shared/world.ts`; ported to Rust, the places identifiers of the
+//! table, more than the limit refused rather than cut.
+//!
 //! The places a person keeps: the setting `places`, an array of place
 //! identifiers (`atomos-places`), most recent first, beside
 //! `automatic-location` -- GNOME Weather's `WorldModel`

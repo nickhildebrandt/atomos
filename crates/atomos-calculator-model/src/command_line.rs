@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Calculator's command line, GNOME Calculator's
 //! (`src/gnome-calculator.vala`): a view and an equation to open a tab
 //! with, or an equation to answer without a window, declared as its tree

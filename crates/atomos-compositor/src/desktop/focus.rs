@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/core/window.c`, `src/core/stack.c`, `src/core/display.c`,
+//! `src/wayland/meta-wayland-keyboard.c`, `src/wayland/meta-wayland-pointer.c`,
+//! `src/wayland/meta-wayland-seat.c`; read in behaviour and written anew, no code of Mutter's.
+//!
 //! Which window has the focus, and the order windows are stacked and were
 //! used in: Mutter's `meta_window_activate`, `meta_window_raise`, its MRU
 //! list and `focus_ancestor_or_mru_window`.

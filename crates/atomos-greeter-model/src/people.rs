@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/gdm/loginDialog.js`; ported to Rust, the list sorted by the name
+//! shown and then by account instead of by `AccountsService`'s count of logins.
+//!
 //! The persons the login daemon lists (`ListPeople`), as the login screen
 //! shows them.
 //!

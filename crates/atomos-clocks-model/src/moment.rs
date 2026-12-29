@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A moment as both of the machine's clocks say it, which is what a
 //! stopwatch that runs and a timer that counts down are kept by across a
 //! restart (decision 0138; the porting record's D22 and D26).

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The desktop's part of the attribution of frames ([`crate::attribution`]):
 //! each commit counted by its surface, named by its client and its role,
 //! and each frame of a head attributed, while the attribution is switched

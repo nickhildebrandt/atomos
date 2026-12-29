@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/notificationDaemon.js`; ported to Rust without GJS, each sender
+//! reaching its own notifications alone and the shell's interface answered to the shell alone.
+//!
 //! The daemon's three interfaces on the session bus, as calls answered and
 //! what follows from them: the messages to send.
 //!

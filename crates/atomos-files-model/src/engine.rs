@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A folder searched as GNOME Files 52 searches one
+//! Follows `nautilus`: `src/nautilus-search-engine.c`; ported to Rust, the person's search
+//! service asked where its index holds the folder, the walk where it does not.
+//!
+//! A folder searched as GNOME Files searches one
 //! (`src/nautilus-search-engine.c`), through the person's search service
 //! where its index holds the folder, as upstream asks Tracker for a
 //! location Tracker indexes, and walked where it does not (roadmap M22.54).

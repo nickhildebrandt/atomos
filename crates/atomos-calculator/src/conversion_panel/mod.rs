@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/buttons-conversion.vala`; ported to Rust, the exchange
+//! rates' details not ported, with the currencies.
+//!
 //! The keys of the conversion mode, which edit the converter (GNOME
-//! Calculator 51.1's `ConversionButtonPanel`,
+//! Calculator's `ConversionButtonPanel`,
 //! `src/buttons-conversion.vala`). The exchange rates' details are not
 //! ported, with the currencies.
 

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-application.c`, `src/shortcuts-dialog.ui`; ported to Rust, one
+//! table the kit sets the accelerators and builds the dialog from, every key in it.
+//!
 //! The Console's keys: one table of the kit's [`Shortcut`]s -- what each
 //! does, the keys it takes, and the section and title the shortcuts
 //! dialog shows it under (upstream's accelerators in

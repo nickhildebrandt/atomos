@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/math-window.vala`; ported to Rust, tabs of workspaces, the
+//! view picker, and the history in the kit's utility pane.
+//!
 //! The Calculator's window: tabs, each a workspace ([`Sheet`]), the view
 //! picker of the selected tab in the header, and the history pane of the
-//! selected tab beside them (GNOME Calculator 51.1's `MathWindow`,
+//! selected tab beside them (GNOME Calculator's `MathWindow`,
 //! `src/math-window.vala`; the tabs and the picker are the roadmap's M12.53
 //! and M12.54).
 //!
@@ -35,9 +38,10 @@
 //! session (upstream's Ctrl+W closed the window); the last tab closed in
 //! the overview leaves it open, to open a tab anew. Shift+Ctrl+T opens the
 //! window's last closed tab again, of the [`MOST_CLOSED_TABS`] newest it
-//! keeps by the kit's one policy for every tabbed app. Each window and its tabs are kept in the [`Session`], which
-//! holds at most [`MOST_TABS`] of them: a tab past them is not opened, the
-//! window says why, and the overview offers no new tab.
+//! keeps by the kit's one policy for every tabbed app. Each window and its
+//! tabs are kept in the [`Session`], which holds at most [`MOST_TABS`] of
+//! them: a tab past them is not opened, the window says why, and the
+//! overview offers no new tab.
 //!
 //! Copy, Paste, Undo and Redo, the window's actions, are a text entry's
 //! own while one has the focus -- the history's search, a popover's name:

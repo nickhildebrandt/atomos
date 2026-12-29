@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/defaults/editor-page-defaults.c`; ported to Rust, its
+//! values typed.
+//!
 //! The settings a language has by default: src/defaults/editor-page-defaults.c
-//! of GNOME Text Editor 51.0, whose table [`DEFAULTS`] holds row for row,
+//! of GNOME Text Editor, whose table [`DEFAULTS`] holds row for row,
 //! each with the comment that names its style guide.
 //!
 //! A row answers the right margin where its column is above nought, the tab

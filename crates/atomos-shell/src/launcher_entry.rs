@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The dock's ear on the session bus: every
 //! `com.canonical.Unity.LauncherEntry.Update` signal, its `(s a{sv})` read
 //! into the engine's values and merged by the state as that sender's

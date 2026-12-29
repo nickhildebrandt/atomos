@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/application.vala`, `src/window.vala`,
+//! `data/ui/shortcuts-dialog.ui`; ported to Rust as one table in the kit's type, Escape listed
+//! under the face that does it.
+//!
 //! The Clocks' keys: one table of what each does, the keys it takes, and
-//! the section and title the shortcuts dialog shows it under (GNOME Clocks
-//! 51.0's accelerators in `src/application.vala` and `src/window.vala`, and
+//! the section and title the shortcuts dialog shows it under (GNOME Clocks'
+//! accelerators in `src/application.vala` and `src/window.vala`, and
 //! `data/ui/shortcuts-dialog.ui`), in the kit's type. The kit sets the
 //! application's accelerators from it and builds the shortcuts dialog from
 //! it, so that neither can name a key the other does not (the rulebook,

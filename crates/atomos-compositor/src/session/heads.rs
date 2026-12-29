@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The heads of a screen as the session drives them: laid side by side,
 //! each with its clock, the outputs clients are told of, and the logical
 //! space they make together.

@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The machine's keyboard layout, as the `keyboard` module wrote it into
 //! `/etc/default/keyboard`: the file Debian's `console-setup` reads for the
 //! console and systemd reads as `/etc/vconsole.conf`, so that the console

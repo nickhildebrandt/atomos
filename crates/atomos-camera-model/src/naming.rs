@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/utils.rs`; ported to Rust, a translation used only where it can be
+//! a file's name, a name taken numbered.
+//!
 //! The names of the files a capture writes (GNOME Camera's
 //! `picture_file_name` and `video_file_name`, `src/utils.rs:14-48`).
 //!

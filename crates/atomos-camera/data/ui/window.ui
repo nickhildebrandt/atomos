@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- Ported from GNOME Camera's data/resources/ui/window.ui, camera.ui, camera_controls.ui
-     and qr_bottom_sheet.ui (Snapshot, main at 6a81ba8): the viewfinder with the mode
+     and qr_bottom_sheet.ui (Snapshot): the viewfinder with the mode
      toggles above the gallery, the shutter and the camera's switch, the countdown's menu
      and the main menu in the header bar, the recording's time, the countdown and the
      composition guidelines over the viewfinder, the sheet of a code read, and a status

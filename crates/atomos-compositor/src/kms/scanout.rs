@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! Direct scanout of a full-screen client planned without the device
 //! (roadmap M22.70): which element of a frame, if any, its head's primary
 //! plane can show from the client's own buffer -- no copy into the

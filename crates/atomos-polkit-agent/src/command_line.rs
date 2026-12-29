@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The polkit agent's command line, `atomos-polkit-agent`: no word of its
 //! own, read by its tree in `atomos-arguments`' model before anything
 //! starts, GTK among it (the owner, 2026-12-23, D-20261223-0659-4), so

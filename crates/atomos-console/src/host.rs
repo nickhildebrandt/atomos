@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The app's side of the host's service (`atomos-console-host`): the
 //! Console is confined like every app of the desktop, and a shell started
 //! inside its sandbox would be confined with it. The person's shell is the

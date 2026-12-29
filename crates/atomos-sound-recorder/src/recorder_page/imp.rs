@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recorderWidget.ts`; ported to Rust as a GTK 4 subclass.
+//!
 //! The recorder page's subclass: its template's children.
 
 #![expect(

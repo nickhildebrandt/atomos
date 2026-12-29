@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-depot.c`; ported to Rust, the shell a transient unit of the
+//! person's service manager, outside the app's sandbox.
+//!
 //! A shell's unit: what the Console asked for ([`Request`]), and the
 //! transient unit the service asks the person's service manager to start
 //! for it ([`start_unit`]).

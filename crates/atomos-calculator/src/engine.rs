@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The program's one door to the engine: its session and editor, and the
 //! person's names they solve with, said in what the equation asks of them.
 //!

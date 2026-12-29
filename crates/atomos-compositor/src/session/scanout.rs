@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! What the session does with a frame its screen showed from a client's
 //! buffer as it is ([`crate::kms::scanout`]): the surface's presentation
 //! feedback told no copy was made (`zero_copy`) apart from the rest, and a

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-weather`: `src/app/window.ts`, `data/window.ui`, `src/app/city.ts`,
+//! `data/city.ui`, `data/weather-widget.ui`; ported to Rust as the template's subclass, its
+//! forecasts asked of the forecast service.
+//!
 //! The window's subclass.
 
 #![expect(

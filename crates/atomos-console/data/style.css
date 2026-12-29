@@ -1,5 +1,5 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later */
-/* From GNOME Console 51.0's src/style.css. Upstream tints the header in
+/* From GNOME Console's src/style.css. Upstream tints the header in
    OKLCH, relative to the accent colour, under a dark-scheme media query;
    GTK 4.18 has no media queries in a stylesheet, so the tint is the accent
    mixed into the window's own background, which is light in the light

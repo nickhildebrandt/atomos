@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/application.rs`, `src/main.rs`, `src/widgets/window.rs`; ported to
+//! Rust, the actions, the primary menu and the about dialog the kit's.
+//!
 //! The application: what the Camera is, its command line and its window
 //! (upstream's `Application`, `src/application.rs`). Its actions are the
 //! kit's: `app.quit`, `app.about`, `app.shortcuts`, `app.help` and
