@@ -547,7 +547,7 @@ mod tests {
         use atomos_qemu::machine::Display;
         use atomos_qemu::reservation::needed;
 
-        use crate::admission::ledger::{Free, Ledger};
+        use crate::admission::ledger::{Beside, Free, Ledger};
 
         let at = tempfile::tempdir().expect("a directory of the test's own");
         let groups = at.path().join("groups");
@@ -594,7 +594,7 @@ mod tests {
         for (account, ticket) in (0..15).zip(0..) {
             ledger.admit(account, 1);
             ledger
-                .ask(account, ticket, machine)
+                .ask(account, ticket, (machine, Beside::Held))
                 .expect("within the room");
         }
         let free = Free {

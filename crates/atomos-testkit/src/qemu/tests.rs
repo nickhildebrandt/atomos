@@ -526,7 +526,12 @@ fn having_said(workspace: &std::path::Path, said: &str, guest: std::process::Chi
     Machine {
         _held: (
             atomos_qemu::directory::Directory::open(workspace).expect("its directory"),
-            atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+            atomos_qemu::reservation::Reservation::taken(
+                (0, atomos_qemu::reservation::Beside::Held),
+                None,
+                None,
+            )
+            .expect("nothing asked"),
         ),
         guest,
         serial,
@@ -2600,7 +2605,12 @@ mod quitting {
             monitors: None,
             _held: (
                 Directory::open(directory.path()).expect("its directory"),
-                atomos_qemu::reservation::Reservation::taken(0, None, None).expect("nothing asked"),
+                atomos_qemu::reservation::Reservation::taken(
+                    (0, atomos_qemu::reservation::Beside::Held),
+                    None,
+                    None,
+                )
+                .expect("nothing asked"),
             ),
         };
         (directory, machine, monitor)
