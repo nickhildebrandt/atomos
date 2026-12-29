@@ -158,6 +158,21 @@ pub enum Error {
         stopped: crate::layer::Error,
     },
 
+    /// Another machine of the run failed first, and the run starts nothing
+    /// more ([`crate::actions`]).
+    #[error(
+        "step {position} of {total}, {summary:?}, was not started: another machine this run \
+         builds failed first, and a run starts nothing after a failure"
+    )]
+    Stopped {
+        /// Which step, counting from one.
+        position: usize,
+        /// How many there are.
+        total: usize,
+        /// What it would have done, in the module's own words.
+        summary: String,
+    },
+
     /// A module failed.
     #[error("step {position} of {total}, {summary:?}{}", crate::plan::declared_as(.declared.as_deref()))]
     Step {
@@ -262,6 +277,32 @@ impl Report {
             self.built.push(built);
         }
         self.implied.extend(image.take_implied());
+    }
+
+    /// A step whose result came from the cache: what its module wrote, and
+    /// what it noted in the image. Its time is the one its line says, by its
+    /// key (REQ-BUILD-17): a step from the cache runs no program, and costs
+    /// nothing else.
+    fn restored(&mut self, summary: &str, by_module: BTreeSet<String>, image: &mut Rootfs) {
+        self.wrote.push(by_module);
+        self.noted(image);
+        self.reused.push(summary.to_owned());
+        self.outcomes.push(Outcome::FromTheCache);
+        self.costs.push(None);
+    }
+
+    /// A step that ran, for the reason `miss`, at the `cost` measured: what
+    /// its module wrote.
+    fn ran_step(
+        &mut self,
+        summary: &str,
+        (miss, cost): (Miss, crate::accounting::Cost),
+        by_module: BTreeSet<String>,
+    ) {
+        self.ran.push(summary.to_owned());
+        self.outcomes.push(Outcome::Ran(miss));
+        self.costs.push(Some(cost));
+        self.wrote.push(by_module);
     }
 }
 
@@ -1243,6 +1284,47 @@ pub fn watched(
     (cache, accounting): (&Cache, &crate::accounting::Accounting),
     progress: &dyn Progress,
 ) -> Result<Report, Error> {
+    stepped(
+        plan,
+        registry,
+        image,
+        sources,
+        (sandbox, supplies),
+        (cache, accounting),
+        (progress, None),
+    )
+}
+
+/// One machine of a run that builds several at once ([`crate::actions`]):
+/// its seat, and what each of its steps is expected to cost.
+#[derive(Debug, Clone, Copy)]
+pub struct Beside<'a> {
+    /// Where the machine says its steps and asks for each one's turn.
+    pub seat: &'a crate::actions::Seat<'a>,
+    /// What each step of its plan is expected to cost.
+    pub expected: &'a crate::actions::Expectations,
+}
+
+/// [`watched`], and for one machine of a run that builds several at once,
+/// `beside` the others, whose actions [`said`] said to the run before the
+/// first of them: each step taken in its turn -- run where the run's list
+/// gives it to this machine, taken from the cache where another machine ran
+/// it, and none started once a step anywhere in the run failed
+/// ([`crate::actions`]).
+///
+/// # Errors
+///
+/// As [`run`], and [`Error::Stopped`] for the first step the run did not
+/// start.
+pub fn stepped(
+    plan: &Plan,
+    registry: &Registry,
+    image: &mut Rootfs,
+    sources: &Sources,
+    (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
+    (cache, accounting): (&Cache, &crate::accounting::Accounting),
+    (progress, beside): (&dyn Progress, Option<Beside<'_>>),
+) -> Result<Report, Error> {
     let total = plan.len();
     let mut report = Report::default();
 
@@ -1264,7 +1346,6 @@ pub fn watched(
     let mut installed_afresh = false;
     for (index, planned) in plan.steps.iter().enumerate() {
         let position = index + 1;
-        progress.began(index);
         let Planned {
             step,
             module,
@@ -1286,11 +1367,20 @@ pub fn watched(
         };
         let stored = stored_at(cache, key, past_packages, implementation, supplies);
 
+        // A result another machine made in this run on the same tree is
+        // taken from the cache even after a package step of this machine's
+        // ran afresh -- and where a package step had run afresh on that
+        // machine's tree, this one's is that tree from here on.
+        let (lease, landed) = turned(beside, index, (position, total, &step.summary))?;
+        // Begun once it is its turn: the time a step waits for others' is
+        // no time of its own, and its limit counts none of it.
+        progress.began(index);
+
         // Asked before the module is, because a step whose result is known is
         // a step whose module is never called at all.
-        let restored = match &stored {
-            Some(stored) if !installed_afresh => {
-                cache
+        let restored =
+            match &stored {
+                Some(stored) if !installed_afresh || landed.is_some() => cache
                     .restore(stored, image)
                     .map_err(|stopped| Error::Restore {
                         position,
@@ -1298,46 +1388,39 @@ pub fn watched(
                         summary: step.summary.clone(),
                         declared: step.declared.clone().map(Box::new),
                         stopped,
-                    })?
-            }
-            _ => None,
-        };
+                    })?,
+                _ => None,
+            };
         if let Some(by_module) = restored {
+            installed_afresh |= landed.unwrap_or(false);
             // Recorded as the step would have recorded it, so that whether a
             // second writer is refused does not depend on what was in the
             // cache: the layer marks which of its paths the module wrote
             // itself, whether or not the step also ran the sandbox.
             one_writer(step, module, &by_module, image, &written)?;
             written.wrote(module, &by_module);
-            report.wrote.push(by_module);
-            report.noted(image);
             let summary = &step.summary;
             tracing::info!("step {position} of {total}, {summary:?}: from the cache");
             tracing::debug!("step {position}: {key}");
-            report.reused.push(step.summary.clone());
-            report.outcomes.push(Outcome::FromTheCache);
-            // Its time is the one its line says, by its key (REQ-BUILD-17):
-            // a step from the cache runs no program, and costs nothing else.
-            report.costs.push(None);
+            report.restored(summary, by_module, image);
             let key = key.to_string();
             progress.ended(index, Ended::FromTheCache { key });
+            if let Some(lease) = lease {
+                lease.ended(installed_afresh);
+            }
             continue;
         }
 
         let miss = why_it_ran(cache, installed_afresh, stored.is_some());
         // Its programs, from here to its result kept, in a group of its own.
         let begun = accounting.begin();
-        // What the step uses while it runs is what its result is made of:
-        // kept beside it, so that it stays as long as the result does.
-        let scope = cache.scope();
-        let (changed, by_module) = match ran(
+        let (changed, by_module, references) = match ran_in_its_scope(
             implementation,
             planned,
             (position, total),
-            image,
-            sources,
+            (image, sources),
             (sandbox, supplies),
-            &written,
+            (cache, &written),
         ) {
             Ok(ran) => ran,
             Err(error) => {
@@ -1346,7 +1429,6 @@ pub fn watched(
                 return Err(error);
             }
         };
-        let references = scope.ended();
         installed_afresh |= *installs;
         written.wrote(module, &by_module);
         let kept = stored.map_or(Err(crate::store::Error::Unstated), |stored| {
@@ -1370,15 +1452,171 @@ pub fn watched(
                 why: error.to_string(),
             });
         }
-        report.ran.push(step.summary.clone());
-        report.outcomes.push(Outcome::Ran(miss));
-        report.costs.push(Some(cost));
-        report.wrote.push(by_module);
+        report.ran_step(&step.summary, (miss, cost), by_module);
         let key = key.to_string();
         progress.ended(index, Ended::Ran { key });
+        // Kept, or not: a machine waiting for it takes it from the cache
+        // where it is there, and makes it where it is not.
+        if let Some(lease) = lease {
+            lease.ended(installed_afresh);
+        }
     }
     report.unmeasured = accounting.unmeasured();
     Ok(report)
+}
+
+/// Every action of a machine that is one of several `beside` each other,
+/// said to the run before the first of them ([`crate::actions::Said`]):
+/// each step of `plan` by the key its result is kept and served under --
+/// none where the cache will not serve it -- the steps before `first`,
+/// which the cache holds, as nothing but their restoring; then each phase
+/// of `after`, the image's actions, the machine's own, the one at `packed`
+/// its packing, whose end lets its tree go.
+///
+/// What each is expected to cost is what it cost when it last ran, and a
+/// step that runs a program at least its room, which its tmpfs holds in
+/// memory (Q-308); the tree, what the build before held when it packed, or
+/// where nothing says, every step's room together -- what they may write
+/// at most.
+pub fn said(
+    beside: Beside<'_>,
+    plan: &Plan,
+    registry: &Registry,
+    (cache, supplies): (&Cache, Option<&Supplies<'_>>),
+    (first, after, packed): (usize, &[&str], Option<usize>),
+) {
+    let taken = (first, after, packed);
+    let said = saying(beside.expected, plan, registry, (cache, supplies), taken);
+    beside.seat.said(said);
+}
+
+/// What [`said`] says to the run, by what each action is `expected` to
+/// cost.
+#[must_use]
+pub fn saying(
+    expected: &crate::actions::Expectations,
+    plan: &Plan,
+    registry: &Registry,
+    (cache, supplies): (&Cache, Option<&Supplies<'_>>),
+    (first, after, packed): (usize, &[&str], Option<usize>),
+) -> crate::actions::Said {
+    let roomed = |planned: &Planned| {
+        planned
+            .step
+            .room
+            .map_or(0, atomos_modulekit::room::Room::bytes)
+    };
+    let mut past_packages = false;
+    let steps = (plan.steps.iter().enumerate()).map(|(index, planned)| {
+        past_packages |= planned.installs;
+        // Under the key its result is kept and served under, as the run
+        // takes it; none where the cache will not serve it.
+        let stored = (registry.get(planned.module))
+            .filter(|_| cache.serves())
+            .and_then(|module| stored_at(cache, &planned.key, past_packages, module, supplies));
+        let ran = expected.of(planned.module.word(), &planned.step.summary);
+        let cost = if index < first {
+            crate::actions::Expected {
+                memory_bytes: 0,
+                ..crate::actions::UNKNOWN
+            }
+        } else {
+            crate::actions::Expected {
+                memory_bytes: ran.memory_bytes.max(roomed(planned)),
+                ..ran
+            }
+        };
+        (stored.map(|stored| stored.to_string()), cost)
+    });
+    let image = (after.iter()).map(|phase| (None, expected.of_phase(phase)));
+    let tree_bytes = (expected.tree_bytes())
+        .unwrap_or_else(|| (plan.steps.iter()).map(roomed).fold(0, u64::saturating_add));
+    crate::actions::Said {
+        actions: steps.chain(image).collect(),
+        tree_bytes,
+        packed: packed.map(|at| plan.len() + at),
+    }
+}
+
+/// The turn of the action at `index` -- `position` of `total`, by its
+/// `summary` -- where the machine is one of several `beside` each other:
+/// the lease of an action its own to run, or, where another machine ran it
+/// and kept its result, whether a package step had run afresh on that
+/// machine's tree ([`crate::actions::Turn::Landed`]); neither for a machine
+/// built alone.
+///
+/// # Errors
+///
+/// [`Error::Stopped`], where a step anywhere in the run failed first.
+pub fn turned<'a>(
+    beside: Option<Beside<'a>>,
+    index: usize,
+    (position, total, summary): (usize, usize, &str),
+) -> Result<(Option<crate::actions::Lease<'a>>, Option<bool>), Error> {
+    match beside.map(|beside| beside.seat.turn(index)) {
+        Some(crate::actions::Turn::Stopped) => Err(Error::Stopped {
+            position,
+            total,
+            summary: summary.to_owned(),
+        }),
+        Some(crate::actions::Turn::Take(lease)) => Ok((Some(lease), None)),
+        Some(crate::actions::Turn::Landed { afresh }) => Ok((None, Some(afresh))),
+        None => Ok((None, None)),
+    }
+}
+
+/// What a step that ran changed, what its module wrote itself, and what it
+/// used ([`ran_in_its_scope`]).
+type Ran = (
+    BTreeSet<String>,
+    BTreeSet<String>,
+    BTreeSet<atomos_cache::usage::Reference>,
+);
+
+/// [`ran`], in a scope of the step's own: what the step uses while it runs
+/// is what its result is made of, kept beside it so that it stays as long as
+/// the result does -- noted through the step's own handle, given to it
+/// alone, so that nothing another step uses at the same time joins it
+/// ([`atomos_cache::usage`]). Answers what it changed, what its module wrote
+/// itself, and what it used.
+fn ran_in_its_scope(
+    implementation: &dyn atomos_modulekit::module::Module,
+    planned: &Planned,
+    (position, total): (usize, usize),
+    (image, sources): (&mut Rootfs, &Sources),
+    (sandbox, supplies): (&dyn Sandbox, Option<&Supplies<'_>>),
+    (cache, written): (&Cache, &Written),
+) -> Result<Ran, Error> {
+    let scope = cache.scope();
+    // Each store the step is given, noting through the step's handle: the
+    // recipes' and the downloads' caches may be others than the run's.
+    let (recipes, downloads) = (
+        supplies.and_then(|supplies| supplies.recipes),
+        supplies.and_then(|supplies| supplies.downloads),
+    );
+    let noting = (
+        recipes.map(|recipes| recipes.cache.noting_through(scope.usage())),
+        downloads.map(|downloads| downloads.cache.noting_through(scope.usage())),
+    );
+    let recipes = (recipes.zip(noting.0.as_ref())).map(|(recipes, cache)| recipes.noting_in(cache));
+    let downloads =
+        (downloads.zip(noting.1.as_ref())).map(|(downloads, cache)| downloads.noting_in(cache));
+    let own = supplies.map(|supplies| Supplies {
+        recipes: recipes.as_ref(),
+        downloads: downloads.as_ref(),
+        usage: scope.usage(),
+        ..*supplies
+    });
+    let (changed, by_module) = ran(
+        implementation,
+        planned,
+        (position, total),
+        image,
+        sources,
+        (sandbox, own.as_ref()),
+        written,
+    )?;
+    Ok((changed, by_module, scope.ended()))
 }
 
 #[cfg(test)]
