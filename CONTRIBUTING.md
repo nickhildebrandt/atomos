@@ -1064,8 +1064,10 @@ two tables -- what a member of the workspace links, and what serves
 development alone -- with what the lock and the metadata say of each
 counted, never written by hand: its version, its licence, the crates of
 ours that use it, the packages it alone brings into the lock's graph and
-those beneath it. The licences are Cargo's to say, so stage 2 holds the
-page to its writing, as every generated file of `ci/generated.tsv` is.
+those beneath it. The licences are Cargo's to say, so the `deps` stage's
+job of the derived files, which asks Cargo, holds the page to its writing
+in stage 1, and stage 2 again, as every generated file of
+`ci/generated.tsv` is (the coordinator, 2026-12-29).
 
 **No Git library (C-DEPS-2, class S).** atomos's own code depends on no
 library of Git's (Q-491, 2026-12-16; Q-423 as amended 2026-12-20): what
