@@ -579,7 +579,7 @@ fn seal(descriptor: &mut [u8], identifier: u16, location: u32, length: usize) {
     // Version 2: ECMA-167's second edition, which NSR02 names.
     descriptor[2..4].copy_from_slice(&2u16.to_le_bytes());
     let body = sixteen(length - 16);
-    let sum = atomos_crc::ITU_T.checksum(&descriptor[16..length]);
+    let sum = atomos_checksum::ITU_T.checksum(&descriptor[16..length]);
     descriptor[8..10].copy_from_slice(&sum.to_le_bytes());
     descriptor[10..12].copy_from_slice(&body.to_le_bytes());
     descriptor[12..16].copy_from_slice(&location.to_le_bytes());
@@ -717,7 +717,7 @@ mod tests {
         assert_eq!(checksum(tag), tag[4], "the checksum at byte {at}");
         let length = index(number(tag, 10, 2));
         assert_eq!(
-            u64::from(atomos_crc::ITU_T.checksum(&bytes[at + 16..at + 16 + length])),
+            u64::from(atomos_checksum::ITU_T.checksum(&bytes[at + 16..at + 16 + length])),
             number(tag, 8, 2),
             "the CRC at byte {at}"
         );
@@ -806,7 +806,7 @@ mod tests {
     #[test]
     fn the_tag_s_checksum_leaves_out_its_own_byte() {
         // ECMA-167 3/7.2.3: the sum of bytes 0 to 3 and 5 to 15, modulo
-        // 256. The tag's CRC is atomos-crc's, held there to ECMA-167's
+        // 256. The tag's CRC is atomos-checksum's, held there to ECMA-167's
         // worked example.
         assert_eq!(checksum(&[1, 2, 3, 4, 200, 5]), 15);
     }

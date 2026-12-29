@@ -27,7 +27,7 @@ atomos-archive-decoder = { workspace = true }
 atomos-archive-encoder = { workspace = true }
 # The name of a root's file, FNV-1a of 128 bits, by the workspace's one
 # FNV-1a (roadmap M0.296): a leaf on nothing.
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # The SHA-256 a root knows the file it is anchored at by (decision 0091).
 atomos-cryptography = { workspace = true }
 # The filesystem a cache is on, whose locks a lease relies on, and the
