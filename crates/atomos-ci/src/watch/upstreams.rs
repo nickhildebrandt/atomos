@@ -2,7 +2,8 @@
 
 //! Where the watch reads upstreams from: what it asks of a source
 //! ([`Upstreams`]), and the network's answer to it ([`Network`]) --
-//! crates.io's sparse index and its downloads fetched with `curl`, as the
+//! crates.io's sparse index and its downloads, and the browsers' projects'
+//! answers ([`super::browsers`]), fetched with `curl`, as the
 //! toolchain's snapshot fetches Rust's manifests, a repository kept as a
 //! bare clone of Git's own between runs, an archive unpacked by `tar`, and
 //! every file's SHA-256 atomos's one, taken in the driver
@@ -126,6 +127,15 @@ pub trait Upstreams {
     ///
     /// [`Unread`]: it did not answer.
     fn answers_at(&self, url: &str) -> Result<String, Unread>;
+
+    /// The document at `url` -- an answer of a browser's project's
+    /// interface ([`super::browsers`]) -- no larger than a feed, or none
+    /// where the server says it holds nothing there (404, 410).
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: it did not answer, or answered another status.
+    fn document(&self, url: &str) -> Result<Option<Vec<u8>>, Unread>;
 }
 
 /// Whether the file `path` of an upstream is one `units` takes: beneath a
@@ -438,6 +448,14 @@ impl Upstreams for Network {
         git(Some(&place), &arguments, &[], CLONE, &what)?;
         let into = self.unpacked(&archive, &name, &what)?;
         Self::files(&into, &what)
+    }
+
+    fn document(&self, url: &str) -> Result<Option<Vec<u8>>, Unread> {
+        let to = self.scratch("document");
+        if !Self::get(url, &to)? {
+            return Ok(None);
+        }
+        std::fs::read(&to).map(Some).map_err(unread_by(url))
     }
 
     fn answers_at(&self, url: &str) -> Result<String, Unread> {
@@ -919,11 +937,11 @@ mod tests {
         assert_eq!(again.tree(&url, "bare", &[]).expect("read"), Files::new());
     }
 
-    /// Verifies: REQ-DEP-272, REQ-DEP-274.
+    /// Verifies: REQ-DEP-272, REQ-DEP-274, REQ-DEP-281.
     /// Technique: partition -- a page that moved answers from where it
-    /// moved to, its page kept nowhere; a server that does not answer,
-    /// unread; a place for the
-    /// repositories that cannot be made, refused.
+    /// moved to, its page kept nowhere; a document read as served, and
+    /// none where the server holds none; a server that does not answer,
+    /// unread; a place for the repositories that cannot be made, refused.
     #[test]
     fn where_a_page_answers_from_is_followed_through_its_moves() {
         let scratch = tempfile::tempdir().expect("a directory of the test's own");
@@ -948,11 +966,18 @@ mod tests {
                 .count(),
             0
         );
+        // A document is read as served; none where the server holds none.
+        assert_eq!(
+            network.document(&format!("{address}/new")),
+            Ok(Some(b"here".to_vec()))
+        );
+        assert_eq!(network.document(&format!("{address}/gone")), Ok(None));
         // A port held bound and never listening: it refuses for as long as
         // it is held.
         let (_held, refusing) = atomos_testkit::listening::refusing();
         let nobody = format!("http://{refusing}/");
         assert!(network.answers_at(&nobody).is_err());
+        assert!(network.document(&nobody).is_err());
         assert!(network.index("lib").is_ok());
         let unread = Network::new(&nobody, &nobody, &scratch.path().join("r2")).expect("ready");
         assert!(unread.index("lib").is_err());
