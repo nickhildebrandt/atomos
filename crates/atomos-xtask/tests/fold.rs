@@ -1155,6 +1155,155 @@ fn a_pin_keeps_every_translation_its_base_holds() {
     assert!(said.all().contains("git rev-parse --verify"), "{said:?}");
 }
 
+/// The roadmap's row M1 of a repository's README: its first sentence, and
+/// each of `appended` after it.
+fn appended(appended: &[&str]) -> String {
+    let cell = std::iter::once("The first.")
+        .chain(appended.iter().copied())
+        .collect::<Vec<_>>()
+        .join(" ");
+    table(&[("M1", &cell)])
+}
+
+/// The sentence ours appends, and theirs'.
+const OURS_SAID: &str = "And ours, read once.";
+const THEIRS_SAID: &str = "And theirs, read twice.";
+
+/// The two appended sentences' words glued as a merge by words glues them.
+const GLUED: [&str; 2] = ["And ours, read twice.", "And theirs, read."];
+
+/// Verifies: REQ-CI-6184. Technique: scenario -- a real cherry-pick both
+/// sides appended a sentence to one cell for, resolved by hand with words
+/// of the two glued, and then with both sentences whole. Oracle:
+/// specification (every sentence or item of a cell no side holds as it is
+/// stands whole in the base, ours or theirs).
+#[test]
+fn a_cell_a_pick_glued_from_both_sides_words_is_found_and_both_sentences_whole_pass() {
+    let fixture = Repository::new(&[("README.md", &appended(&[]))]);
+    let (picked, applied) = fixture.pick(
+        &[("README.md", &appended(&[OURS_SAID]))],
+        &[("README.md", &appended(&[THEIRS_SAID]))],
+    );
+    assert!(!applied, "both changed the row");
+    fixture.write("README.md", &appended(&GLUED));
+    fixture.git(&["add", "README.md"]);
+    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD", &picked], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    for found in [
+        "        README.md: the row M1, cell 2: \"And ours, read twice.\" stands whole in no side; \
+         the nearest a side holds is ours's \"And ours, read once.\"",
+        "        README.md: the row M1, cell 2: \"And theirs, read.\" stands whole in no side; the \
+         nearest a side holds is theirs's \"And theirs, read twice.\"",
+    ] {
+        assert!(said.all().contains(found), "{found}: {said:?}");
+    }
+    fixture.write("README.md", &appended(&[OURS_SAID, THEIRS_SAID]));
+    fixture.git(&["add", "README.md"]);
+    let said = fixture.xtask(&["fold", "check", "--onto", "HEAD", &picked], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(
+            "every sentence or item of a cell no side holds as it is stands whole in the base, \
+             ours or theirs"
+        ),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-CI-6184, M3.355. Technique: scenario -- a pin whose fold
+/// glued a cell, judged against the block's commit as its twin by the
+/// pin's own table of merges while the work tree names none, without a
+/// twin, against a twin of a clean fold; and twins that pair nothing.
+/// Oracle: specification (each commit a twin is named for is judged as
+/// that twin's pick, by the pin's table; one with none is said as not
+/// judged, and nothing judged is not asked; no twin is guessed).
+#[test]
+fn a_pin_s_commit_is_judged_as_its_twin_s_pick_and_one_without_a_twin_is_said() {
+    let fixture = Repository::new(&[("README.md", &appended(&[]))]);
+    fixture.commit(&RECORDS, "the records");
+    let base = fixture.git(&["rev-parse", "HEAD"]).trim().to_owned();
+    fixture.git(&["checkout", "-q", "-b", "block"]);
+    let twin = fixture.commit(&[("README.md", &appended(&[THEIRS_SAID]))], "the block");
+    fixture.git(&["checkout", "-q", "-B", "main", &base]);
+    let stack = fixture.commit(&[("README.md", &appended(&[OURS_SAID]))], "the stack");
+    let glued = fixture.commit(&[("README.md", &appended(&GLUED))], "the block");
+    let paired = format!("{glued}={twin}");
+    // The work tree's table names no merge; the pin's is read.
+    fixture.write(".gitattributes", "");
+    let said = fixture.xtask(
+        &["fold", "check", "--base", &stack, &glued, "--twin", &paired],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all().contains(&format!(
+            "        {} as the pick of {}: README.md: the row M1, cell 2: \"And ours, read \
+             twice.\" stands whole in no side",
+            &glued[..12],
+            &twin[..12]
+        )) && said.all().contains("(1 commit(s) judged)")
+            && said.all().contains("2 finding(s)"),
+        "{said:?}"
+    );
+    fixture.write(".gitattributes", ATTRIBUTES);
+    // No twin named, nothing judged: said, not asked, and no finding.
+    let said = fixture.xtask(&["fold", "check", "--base", &stack, &glued], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all().contains(&format!(
+            "1 commit(s) of the pin not judged, no twin named for them:\n        {}\n",
+            &glued[..12]
+        )) && said.all().contains("(0 commit(s) judged)")
+            && said
+                .all()
+                .contains("no commit of the pin has a twin named: --twin <commit>=<twin> asks it"),
+        "{said:?}"
+    );
+    // A clean fold of the same block passes.
+    fixture.git(&["checkout", "-q", "-B", "main", &stack]);
+    let clean = fixture.commit(
+        &[("README.md", &appended(&[OURS_SAID, THEIRS_SAID]))],
+        "the block",
+    );
+    let said = fixture.xtask(
+        &[
+            "fold",
+            "check",
+            "--base",
+            &stack,
+            &clean,
+            "--twin",
+            &format!("{clean}={twin}"),
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{said:?}");
+    // A twin of a commit the pin does not hold, named twice, or one of
+    // the pin's own line pairs nothing.
+    for (twins, why) in [
+        (
+            vec![format!("{clean}={clean}")],
+            "its twin is a commit of the pin's own line",
+        ),
+        (
+            vec![format!("{twin}={clean}")],
+            "the pin holds no such commit after its base, along its first parents",
+        ),
+        (
+            vec![format!("{clean}={twin}"), format!("HEAD={twin}")],
+            "its commit is named with a twin already",
+        ),
+    ] {
+        let mut arguments = vec!["fold", "check", "--base", stack.as_str(), clean.as_str()];
+        for named in &twins {
+            arguments.extend(["--twin", named.as_str()]);
+        }
+        let said = fixture.xtask(&arguments, &[]);
+        assert_eq!(said.code, Some(1), "{said:?}");
+        assert!(said.all().contains(why), "{why}: {said:?}");
+    }
+}
+
 /// `[toolchain]` pinned to `release`.
 fn pin(release: &str) -> String {
     format!("[toolchain]\nchannel = \"{release}\"\n")
@@ -2141,7 +2290,7 @@ fn the_tasks_are_named_in_the_usage() {
     assert!(
         usage.contains(
             "fold rows|locks|numbers|derived <path>..., fold check --onto <stack> <commit>"
-        ) && usage.contains("fold check --base <base> <pin>")
+        ) && usage.contains("fold check --base <base> <pin> [--twin <commit>=<twin>]...")
             && usage.contains("derive [--check]")
             && usage.contains(
                 "bless [--ignored] <package> <test> [<filter>...], bless --verify <list>"
