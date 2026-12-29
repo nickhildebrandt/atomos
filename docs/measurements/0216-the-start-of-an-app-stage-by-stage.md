@@ -122,7 +122,7 @@ person's programs (roadmap M22.238, 12-appunits), and the only unit this
 record times. Three things of it are this harness's, not the image's:
 
 - the unit file is laid in `/run/systemd/system` by root, named as
-  12-appunits names it (`atomos_peer::unit::app_unit_for`), with the
+  12-appunits names it (`atomos_app_id::app_unit_for`), with the
   image unit's confinement lines and the session's environment, and
   started by `systemctl start` -- the launcher's request and its
   authorisation are not timed;

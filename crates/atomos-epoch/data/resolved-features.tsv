@@ -22,6 +22,8 @@ workspace	atomos-access 0.1.0	-
 workspace	atomos-accounts 0.1.0	-
 workspace	atomos-acme 0.1.0	-
 workspace	atomos-activation 0.1.0	-
+workspace	atomos-app-id 0.1.0	-
+workspace	atomos-app-profile 0.1.0	-
 workspace	atomos-append 0.1.0	-
 workspace	atomos-archive 0.1.0	-
 workspace	atomos-archive-decoder 0.1.0	bzip2
@@ -678,6 +680,8 @@ workspace-tests	atomos-access 0.1.0	-
 workspace-tests	atomos-accounts 0.1.0	-
 workspace-tests	atomos-acme 0.1.0	-
 workspace-tests	atomos-activation 0.1.0	-
+workspace-tests	atomos-app-id 0.1.0	-
+workspace-tests	atomos-app-profile 0.1.0	-
 workspace-tests	atomos-append 0.1.0	-
 workspace-tests	atomos-archive 0.1.0	-
 workspace-tests	atomos-archive-decoder 0.1.0	bzip2
@@ -1340,6 +1344,8 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-app-id 0.1.0	-
+release	atomos-app-profile 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	bzip2
 release	atomos-archive-encoder 0.1.0	-
@@ -1844,6 +1850,8 @@ atomos-cli	aho-corasick 1.1.5	perf-literal,std
 atomos-cli	anstyle 1.0.14	default,std
 atomos-cli	anyhow 1.0.104	default,std
 atomos-cli	atomos-accounts 0.1.0	-
+atomos-cli	atomos-app-id 0.1.0	-
+atomos-cli	atomos-app-profile 0.1.0	-
 atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-archive-decoder 0.1.0	bzip2
 atomos-cli	atomos-archive-encoder 0.1.0	-
@@ -2090,6 +2098,8 @@ atomos-manual-build	anstyle 1.0.14	default,std
 atomos-manual-build	anyhow 1.0.104	default,std
 atomos-manual-build	ar_archive_writer 0.5.5	-
 atomos-manual-build	atomos-accounts 0.1.0	-
+atomos-manual-build	atomos-app-id 0.1.0	-
+atomos-manual-build	atomos-app-profile 0.1.0	-
 atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-archive-decoder 0.1.0	bzip2
 atomos-manual-build	atomos-archive-encoder 0.1.0	-

@@ -648,7 +648,7 @@ impl Warnings {
         let stamps = |said: &str| -> Vec<u64> { said.lines().filter_map(monotonic).collect() };
         let camera = atomos_programs::CAMERA.identifier.map_or_else(
             || panic!("the Camera has no app ID"),
-            |identifier| atomos_peer::unit::app_unit(identifier.word()),
+            |identifier| atomos_app_id::app_unit(identifier.word()),
         );
         let warnings = entries::instances(
             &as_root(port, root, &entries::command("-b -p warning..warning", &[])),

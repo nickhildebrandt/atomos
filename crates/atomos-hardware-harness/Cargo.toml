@@ -31,6 +31,9 @@ path = "src/main.rs"
 # Whose account is a person's, by systemd's rule as decision 0122 counts
 # one, written once (§5d rule 28).
 atomos-accounts = { workspace = true }
+# An app's unit named by the one function that names it (decision 0239),
+# for `app-memory` to start each app as its desktop entry does.
+atomos-app-id = { workspace = true }
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }
@@ -100,10 +103,11 @@ atomos-node = { workspace = true }
 # The one vocabulary of outcomes a person reads (docs/cli/standard.md,
 # "Outcomes"): a claim's verdict said in a record's evidence in its word.
 atomos-output = { workspace = true }
-# An app's unit named by the one function that names it (decision 0239),
-# for `app-memory` to start each app as its desktop entry does; and the app
-# slice (decision 0227): the apps that run while the `power` claim leaves
-# the machine alone, which an idle machine runs none of (rulebook R22.63).
+# The group a process is in, its `/proc/<pid>/cgroup` read by the one
+# reader of that file (decisions 0216, 0227), for the memory measures; and
+# the app slice (decision 0227): the apps that run while the `power` claim
+# leaves the machine alone, which an idle machine runs none of (rulebook
+# R22.63).
 atomos-peer = { workspace = true }
 # The kit's apps, their programs and identifiers, from atomos's one table
 # of programs, for `app-memory`.

@@ -134,7 +134,7 @@ pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         .identifier
         .expect("the Calculator's application id")
         .word();
-    let unit = atomos_peer::unit::app_unit(identifier);
+    let unit = atomos_app_id::app_unit(identifier);
     let refused_before = refused_grabs(port, root);
     // Opened by its name on the session bus, as a launcher opens it.
     opened(port, key, &[identifier]);
