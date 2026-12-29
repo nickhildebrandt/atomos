@@ -730,7 +730,7 @@ mod tests {
         // the questions asked and what was refused.
         use atomos_installer::contents::Holds;
         use atomos_installer::installation::FrontEnd as _;
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         for (device, holds, yes, typed, asked, confirms) in [
             (true, Holds::Nothing, false, "gw", false, true),
             (true, Holds::Partitions, false, "S1", true, true),
@@ -864,7 +864,7 @@ mod tests {
         let file = directory.path().join("a file");
         std::fs::write(&file, b"").expect("written");
         let cache = file.join("cache");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let mut front = super::Command {
             yes: true,
             cache: Some(&cache),
@@ -999,7 +999,7 @@ mod tests {
             image: None,
             sector_size: None,
         };
-        let refused = super::command(&asked, true, &atomos_output::Output::new(false))
+        let refused = super::command(&asked, true, &atomos_output::Output::kept(false).0)
             .expect_err("no machine");
         assert!(
             refused.to_string().ends_with(
@@ -1020,7 +1020,7 @@ mod tests {
         };
         *config = Some(at.join("gw.atomos.yaml"));
         let refused = atomos_error::said(
-            super::command(&asked, true, &atomos_output::Output::new(false))
+            super::command(&asked, true, &atomos_output::Output::kept(false).0)
                 .expect_err("a virtual machine")
                 .as_ref(),
         );
@@ -1048,7 +1048,7 @@ mod tests {
             .expect("a machine");
             atomos_config::recommended::write(at).expect("its choices written");
             let refused = atomos_error::said(
-                super::command(&asked, true, &atomos_output::Output::new(false))
+                super::command(&asked, true, &atomos_output::Output::kept(false).0)
                     .expect_err("a vault that opens at boot")
                     .as_ref(),
             );
@@ -1067,7 +1067,7 @@ mod tests {
         let other = crate::command_line::arguments::Command::Completion {
             shell: crate::command_line::arguments::ShellName::Bash,
         };
-        assert!(super::command(&other, true, &atomos_output::Output::new(false)).is_err());
+        assert!(super::command(&other, true, &atomos_output::Output::kept(false).0).is_err());
     }
 
     #[test]
@@ -1100,8 +1100,8 @@ mod tests {
             image: None,
             sector_size: None,
         };
-        let refused =
-            super::command(&asked, true, &atomos_output::Output::new(false)).expect_err("no disk");
+        let refused = super::command(&asked, true, &atomos_output::Output::kept(false).0)
+            .expect_err("no disk");
         assert!(
             refused.to_string().contains("is not there"),
             "{}",
@@ -1177,7 +1177,7 @@ mod tests {
                     sector_size: None,
                 }
             };
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let installed = |name: &str, image, disks| {
             super::command(&asked(name, image, disks), true, &output)
                 .map_err(|error| atomos_error::said(error.as_ref()))
@@ -1300,7 +1300,7 @@ mod tests {
             image: Some(gw.to_path_buf()),
             sector_size: None,
         };
-        super::command(&asked, true, &atomos_output::Output::new(false))
+        super::command(&asked, true, &atomos_output::Output::kept(false).0)
             .map_err(|error| atomos_error::said(error.as_ref()))
     }
 
@@ -1540,6 +1540,7 @@ mod tests {
              does not have does not come up. `atomos doctor` on gw says whether it carries the \
              image; installed on gw itself, the selection is detected"
         );
+        let for_another = format!("warning[{}]: {}\n", warning.entry.id, warning.text);
         // On a machine without them -- the build PC -- said, naming those
         // not there, even for disks fixed in it.
         let elsewhere = directory.path().join("build-pc");
@@ -1577,7 +1578,7 @@ mod tests {
                 .is_none()
         );
         // Said where it is, and only there.
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         assert!(super::selection_said(&output, &settings, &another, root));
         assert!(!super::selection_said(
             &output,
@@ -1585,6 +1586,7 @@ mod tests {
             &super::Destination::This,
             root
         ));
+        assert_eq!(kept.status(), for_another, "said once, for another machine");
         // A machine's root that has no interfaces to read, and an interface
         // whose address cannot be read.
         assert!(super::sockets_here(&directory.path().join("nothing")).is_empty());
