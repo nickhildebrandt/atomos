@@ -63,6 +63,7 @@
 pub mod capture;
 pub mod combined;
 pub mod compare;
+pub mod headless;
 pub mod record;
 pub mod remote;
 
@@ -113,6 +114,11 @@ commands:
                      (raised to the candidate's own noise, from a second trend of its
                      image, --again): better, equal within noise, worse or undecided;
                      a figure one trend lacks is said not comparable
+  headless --machine <user@host> [--known-hosts <file>] [--trend <file>]
+                     the compositor started headless on the machine, a unit of root's
+                     until it serves: held where it names the GPU's render node it draws
+                     on and serves DMA-BUF buffers at version 5 on that node; then stopped,
+                     and its record kept in the trend
   help               this
 
 claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
@@ -520,13 +526,15 @@ pub enum Task {
     Capture(capture::Capture),
     /// Two trends compared.
     Compare(compare::Comparison),
+    /// The compositor started headless names the render node it draws on.
+    Headless(headless::Headless),
 }
 
 /// Why a command line does not read: a usage error.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
     /// No command.
-    #[error("hardware names no command (run, reboot, capture, compare or help)")]
+    #[error("hardware names no command (run, reboot, capture, compare, headless or help)")]
     NoCommand,
     /// A command that is none.
     #[error("unknown hardware command: {0}")]
@@ -693,6 +701,7 @@ pub fn read(arguments: &[String]) -> Result<Task, Error> {
         "reboot" => read_reboot(rest).map(Task::Reboot),
         "capture" => capture::read(rest).map(Task::Capture),
         "compare" => compare::read(rest).map(Task::Compare),
+        "headless" => headless::read(rest).map(Task::Headless),
         other => Err(Error::Command(other.to_owned())),
     }
 }
@@ -1883,6 +1892,7 @@ pub fn main(arguments: &[String], output: &Output) -> ExitCode {
         Ok(Task::Reboot(reboot)) => rebooted(&reboot, output),
         Ok(Task::Capture(capture)) => capture::made(&capture, output),
         Ok(Task::Compare(comparison)) => compare::made(&comparison, output),
+        Ok(Task::Headless(headless)) => headless::made(&headless, output),
         Err(error) => {
             output.error(&atomos_error::said(&error));
             output.relayed(USAGE);
