@@ -66,6 +66,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_system_settings_model::command_line::COMMAND_LINE,
 };
 
 /// Runs the Settings with the process's arguments, and returns its exit

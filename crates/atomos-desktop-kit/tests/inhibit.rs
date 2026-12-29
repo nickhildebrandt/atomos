@@ -10,6 +10,9 @@
 //! bus (`session::Services`). GTK asks it for an inhibition synchronously
 //! and gives the cookie back asynchronously, so a drop is awaited seen.
 
+#[path = "common/line.rs"]
+mod line;
+
 use std::panic::AssertUnwindSafe;
 use std::process::ExitCode;
 
@@ -43,6 +46,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// A program the tests make an app of and never register.
