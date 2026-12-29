@@ -1024,7 +1024,7 @@ struct Cell {
 /// reading only where the ledger is asked for nothing, or at its last
 /// reading.
 ///
-/// Verifies: REQ-CI-6162, REQ-UPDATE-107. Technique: state-transition.
+/// Verifies: REQ-CI-6162, REQ-UPDATE-107, REQ-UPDATE-108. Technique: state-transition.
 /// Oracle: specification.
 #[test]
 #[expect(
