@@ -50,7 +50,7 @@ fn pseudonyms(byte: u8) -> Pseudonyms {
 fn expected(byte: u8, what: &str, value: &str) -> String {
     let key = atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&snapshot_key(byte)))
         .expect("a key");
-    let mac = key
+    let mac: [u8; 32] = key
         .sign(&[what.as_bytes(), &[0], value.as_bytes()].concat())
         .expect("a MAC");
     format!("{what}-{}", hex::encode(&mac[..8]))
