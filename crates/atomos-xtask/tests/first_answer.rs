@@ -235,7 +235,7 @@ impl FourCrates {
     /// requirement its trace names -- committed as the base every answer is
     /// given, the proof's commit the one before it.
     fn held(&mut self) {
-        let today = atomos_ci::verdict::today();
+        let today = atomos_ci::clock::today();
         let row = format!(
             "mid/lib/mid/tests::the_crate_is_tested\t{}\tfailed: 2\truns: 40\tcondition: stage 2 \
              coverage\tcaptured: {} a.log b.log\towner: 00-firstanswer\tentered: {today}\tuntil: \
