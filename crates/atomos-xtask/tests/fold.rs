@@ -1477,7 +1477,7 @@ fn generate_writes_the_page_hands_the_product_its_part_and_runs_each_test_once()
         ("ci/generated.tsv", REGISTRY),
         (
             "ci/tools.tsv",
-            "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\n\
+            "# kind: data\n# columns:\tkind\tname\tversion\tstages\t[owner:]\t[spellings:]\t[through:]\t[unreached:]\twhy\n\
              device\t/dev/null\t-\tall\tthe one need\n",
         ),
         ("tests/golden/answer.txt", "old\n"),

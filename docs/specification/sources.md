@@ -274,7 +274,7 @@ entered by the block that adds it.
 | [0388](../decisions/0388-atomos-identity-s-directory-model.md) | - | in force | REQ-BUILD-716, REQ-IDENTITY-312, REQ-IDENTITY-313, REQ-IDENTITY-314, REQ-IDENTITY-315, REQ-IDENTITY-316, REQ-IDENTITY-317, REQ-IDENTITY-318, REQ-IDENTITY-319, REQ-IDENTITY-320, REQ-IDENTITY-321 |
 | [0363](../decisions/0363-the-scheduled-pppoe-renewal-s-moment.md) | - | in force | REQ-NET-801, REQ-NET-802, REQ-NET-806 |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
-| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
+| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109, REQ-CI-6179 |
 
 ## Settled questions
 

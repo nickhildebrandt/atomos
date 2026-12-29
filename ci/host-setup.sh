@@ -54,7 +54,7 @@ fi
 declare -A wanted=()
 if [ "$#" -eq 0 ]; then
     while IFS= read -r name; do wanted[$name]=1; done \
-        < <(awk -F '\t' '!/^#/ && NF == 5 { print $2 }' "$here/tools.tsv")
+        < <(awk -F '\t' '!/^#/ && NF >= 5 { print $2 }' "$here/tools.tsv")
 else
     for name in "$@"; do
         if ! awk -F '\t' -v name="$name" '!/^#/ && $2 == name { found = 1 } END { exit !found }' \

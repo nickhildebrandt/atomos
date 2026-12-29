@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A helper two places need is written once (§5d rules 8, 28 and 32, and
-//! §7's one verifier of units), and nothing else writes what it writes.
+//! A helper two places need is written once (§5d rules 8, 28 and 32), and
+//! nothing else writes what it writes.
 //!
 //! Each helper is the construction; each rule here holds the rest of the
 //! code to it, so that a second copy cannot come back:
@@ -13,21 +13,12 @@
 //!   `hex` crate (decision 0053) -- a string that is one byte as two digits
 //!   and nothing else, `{byte:02x}`, or a table of the sixteen digits, is a
 //!   copy of it, in tests too; a byte inside a wider format (a hardware
-//!   address, `%XX`, `\xNN`) is that format's -- and the kernel's mount
-//!   table is named by atomos-mounts alone.
+//!   address, `%XX`, `\xNN`) is that format's.
 //! - [`RECORD`], §5d rule 32: a build's record has one writer, atomos-engine's
 //!   manifest module -- a key only the record has, written as a JSON key in
 //!   a string or before a `json!`'s colon anywhere else, is a record written
 //!   by hand, which stage 3 at 0dd5b3f5 found saying nothing of what its
 //!   image needs.
-//! - [`VERIFIER`], §7: systemd's verifier is asked through atomos-testkit's
-//!   `systemd::verify`, which looks units up where an image has them and
-//!   never in the machine's own configuration, whose foreign units --
-//!   Defender's socket on the build VMs -- failed three oracle tests
-//!   (2026-12-18). Elsewhere, the program named by a string -- its name or a
-//!   path ending in it -- with a string `"verify"` in the same statement, or
-//!   a string that runs it so, is a verifier that reads the machine's units
-//!   again.
 //!
 //! A Rust file is read by the compiler's lexer, its comments and its
 //! documentation gone and each literal one token, read by its value; the
@@ -37,9 +28,14 @@
 //! closed), and so is one whose groups nest deeper than every rule reads
 //! (`syntax::DEEPEST`); an attribute longer than a rule reads in a row is
 //! read as no test's, its item as the product's code.
-//! What the rules cannot see, said: a name held in a constant first -- the
-//! verifier's -- and a copy written another way than these, which review
-//! holds.
+//! What the rules cannot see, said: a copy written another way than these,
+//! which review holds.
+//!
+//! The kernel's mount table named by atomos-mounts alone (§5d rule 28) and
+//! systemd's verifier started through atomos-testkit's `systemd::verify`
+//! alone (§7, C-HELPERS-5) are owned spellings, rows of `ci/formats.tsv`
+//! and `ci/tools.tsv` that the rule over them holds
+//! ([`crate::spellings`]).
 //!
 //! §5d rule 27 (C-HELPERS-2), a journal entry an instance of a message of
 //! the journal's catalogue said through atomos-journal, is a construction
@@ -65,9 +61,6 @@ const WRITTEN_ONCE_ID: &str = "C-HELPERS-3";
 /// The id of [`RECORD`] (decision 0279).
 const RECORD_ID: &str = "C-HELPERS-4";
 
-/// The id of [`VERIFIER`] (decision 0279).
-const VERIFIER_ID: &str = "C-HELPERS-5";
-
 /// The places the rules that read every Rust file read: the crates and
 /// the fuzz targets.
 const SOURCES: &[&str] = &["crates/", "fuzz/targets/"];
@@ -78,9 +71,6 @@ const CRATES: &[&str] = &["crates/"];
 
 /// This file, whose cases write what its rules find.
 const OWN_SOURCE: &str = "crates/atomos-conformance/src/helpers.rs";
-
-/// The one reader of the kernel's mount table.
-const MOUNTS: &str = "crates/atomos-mounts/src/";
 
 /// The one writer of a build's record.
 const RECORD_WRITER: &str = "crates/atomos-engine/src/manifest.rs";
@@ -96,12 +86,6 @@ const RECORD_KEYS: &[&str] = &[
     "tooling",
 ];
 
-/// The one place that starts systemd's verifier.
-const UNIT_VERIFIER: &str = "crates/atomos-testkit/src/systemd.rs";
-
-/// The verifier's program.
-const ANALYSER: &str = "systemd-analyze";
-
 /// What a lexeme is, as the rules here and the hardening rules read it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Kind {
@@ -111,9 +95,9 @@ pub(crate) enum Kind {
     Name(String),
     /// A punctuation character, and whether it joins the next one.
     Punct(char, bool),
-    /// Where a group opens or closes: the lexemes on either side of it are
-    /// no neighbours.
-    Edge,
+    /// Where a group opens or closes, by its bracket -- a space for a group
+    /// of no brackets: the lexemes on either side of it are no neighbours.
+    Edge(char),
 }
 
 /// A lexeme of a file, at its place, in the order of the text.
@@ -295,9 +279,10 @@ fn flatten(
                 if depth + 1 >= DEEPEST {
                     return Err((line, column));
                 }
-                lexemes.push(at(Kind::Edge));
+                let (opens, closes) = brackets(group.delimiter());
+                lexemes.push(at(Kind::Edge(opens)));
                 flatten(group.stream(), production, depth + 1, lexemes)?;
-                lexemes.push(at(Kind::Edge));
+                lexemes.push(at(Kind::Edge(closes)));
             }
             TokenTree::Ident(word) => {
                 lexemes.push(at(Kind::Name(word.to_string())));
@@ -354,6 +339,17 @@ pub(crate) fn every_lexeme(
             .map_err(nested)
     })
     .map(|every| Rc::clone(&every.0))
+}
+
+/// The brackets a group of `delimiter` opens and closes with: a space for
+/// a group of none, which a macro's expansion makes and a file does not.
+fn brackets(delimiter: Delimiter) -> (char, char) {
+    match delimiter {
+        Delimiter::Parenthesis => ('(', ')'),
+        Delimiter::Bracket => ('[', ']'),
+        Delimiter::Brace => ('{', '}'),
+        Delimiter::None => (' ', ' '),
+    }
 }
 
 /// The lexemes of the code of the file at `path` outside its tests -- an
@@ -436,23 +432,7 @@ fn is_hexadecimal_by_hand(text: &str) -> bool {
             })
 }
 
-/// Whether `text` is the path of the kernel's mount table: a process's
-/// `mountinfo` or `mounts`, or `/proc/mounts`.
-fn is_mount_table(text: &str) -> bool {
-    text == "/proc/mounts"
-        || text
-            .strip_prefix("/proc/")
-            .and_then(|rest| rest.split_once('/'))
-            .is_some_and(|(process, file)| {
-                (process == "self"
-                    || process == "thread-self"
-                    || (!process.is_empty() && process.bytes().all(|byte| byte.is_ascii_digit())))
-                    && (file == "mountinfo" || file == "mounts")
-            })
-}
-
-/// §5d rule 28: every string that writes bytes as hexadecimal by hand, and
-/// every one outside atomos-mounts that names the kernel's mount table.
+/// §5d rule 28: every string that writes bytes as hexadecimal by hand.
 fn written_once(tree: &Tree) -> Vec<Finding> {
     every_source(tree, WRITTEN_ONCE_ID, |path, lexemes| {
         let mut findings = Vec::new();
@@ -468,17 +448,6 @@ fn written_once(tree: &Tree) -> Vec<Finding> {
                     format!(
                         "writes bytes as hexadecimal by hand, \"{text}\": hex::encode, or \
                          hex::encode_upper -- the hex crate is the one place (decision 0053)"
-                    ),
-                ));
-            }
-            if !path.starts_with(MOUNTS) && is_mount_table(text) {
-                findings.push(at(
-                    path,
-                    lexeme,
-                    WRITTEN_ONCE_ID,
-                    format!(
-                        "names the kernel's mount table, {text}, outside atomos-mounts: read it \
-                         with atomos_mounts::table(), or a table in hand with atomos_mounts::read"
                     ),
                 ));
             }
@@ -597,104 +566,6 @@ fn record(tree: &Tree) -> Vec<Finding> {
     })
 }
 
-/// Whether `text` is the verifier's program: its name, or a path that ends
-/// in it.
-fn is_analyser(text: &str) -> bool {
-    text.strip_suffix(ANALYSER).is_some_and(|before| {
-        before.is_empty() || (before.ends_with('/') && !before.contains(char::is_whitespace))
-    })
-}
-
-/// Whether `rest`, what follows the verifier's name in a script, is a
-/// space, its options and `verify`, and a space.
-fn verifies(rest: &str) -> bool {
-    if !rest.starts_with(char::is_whitespace) {
-        return false;
-    }
-    let mut rest = rest.trim_start();
-    while let Some(end) = rest.find(char::is_whitespace) {
-        let word = &rest[..end];
-        if word == "verify" {
-            return true;
-        }
-        if !word.starts_with('-') || word.len() < 2 {
-            return false;
-        }
-        rest = rest[end..].trim_start();
-    }
-    false
-}
-
-/// Whether `text` is a script that runs the verifier: its name after the
-/// script's start, a space or a shell's separator, then `verify`.
-fn runs_verifier(text: &str) -> bool {
-    text.match_indices(ANALYSER).any(|(start, _)| {
-        text[..start]
-            .chars()
-            .next_back()
-            .is_none_or(|before| before.is_whitespace() || ";&|('\"/".contains(before))
-            && verifies(&text[start + ANALYSER.len()..])
-    })
-}
-
-/// For each of `lexemes`, whether a string `"verify"` follows it in its
-/// statement, before the next `;`: read in one pass from the end, so that
-/// a file of many names and no `;` is read once, not once for each.
-fn verified_later(lexemes: &[Lexeme]) -> Vec<bool> {
-    let mut ahead = false;
-    let mut verified: Vec<bool> = lexemes
-        .iter()
-        .rev()
-        .map(|lexeme| {
-            let later = ahead;
-            match &lexeme.kind {
-                Kind::Punct(';', _) => ahead = false,
-                Kind::Text(text) if text == "verify" => ahead = true,
-                _ => {}
-            }
-            later
-        })
-        .collect();
-    verified.reverse();
-    verified
-}
-
-/// §7: outside the testkit's `systemd::verify`, every string that names
-/// the verifier with a string `"verify"` in its statement, and every one
-/// that runs it so.
-fn verifier(tree: &Tree) -> Vec<Finding> {
-    every_source(tree, VERIFIER_ID, |path, lexemes| {
-        if path == UNIT_VERIFIER {
-            return Vec::new();
-        }
-        let verified = verified_later(lexemes);
-        let mut findings = Vec::new();
-        for (lexeme, verified) in lexemes.iter().zip(verified) {
-            let Kind::Text(text) = &lexeme.kind else {
-                continue;
-            };
-            let started = if is_analyser(text) {
-                verified
-            } else {
-                runs_verifier(text)
-            };
-            if started {
-                findings.push(at(
-                    path,
-                    lexeme,
-                    VERIFIER_ID,
-                    format!(
-                        "starts {ANALYSER} verify itself, which reads the machine's own units: \
-                         start the command line atomos_testkit::systemd::verify makes -- the \
-                         units looked up where an image has them"
-                    ),
-                ));
-            }
-        }
-        findings
-    })
-}
-
 /// §5d rule 8.
 pub(crate) const BUILD_SCRIPTS: Rule = Rule {
     id: BUILD_SCRIPTS_ID,
@@ -764,10 +635,9 @@ pub(crate) const BUILD_SCRIPTS: Rule = Rule {
 pub(crate) const WRITTEN_ONCE: Rule = Rule {
     id: WRITTEN_ONCE_ID,
     paragraph: "\u{a7}5d rule 28",
-    holds: "bytes become hexadecimal through the hex crate, and the kernel's mount table is \
-            named by atomos-mounts alone",
-    // A construction (decision 0279): the hex crate and atomos-mounts are
-    // the one place of each, and this holds every other source to them.
+    holds: "bytes become hexadecimal through the hex crate",
+    // A construction (decision 0279): the hex crate is the one place, and
+    // this holds every other source to it.
     // Measurement 0182: a literal's copy has no construction; its positive
     // form is review's.
     class: Class::Construction,
@@ -796,22 +666,6 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
             links: &[],
         },
         Case {
-            name: "the mount table named in a fuzz target, a process's own",
-            files: &[(
-                "fuzz/targets/read_mounts.rs",
-                "const TABLE: &str = \"/proc/1/mountinfo\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "the mount table named in a crate's code",
-            files: &[(
-                "crates/atomos-alpha/src/lib.rs",
-                "fn f() { let _ = std::fs::read(c\"/proc/mounts\"); }\n",
-            )],
-            links: &[],
-        },
-        Case {
             name: "a source the lexer refuses",
             files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
             links: &[],
@@ -823,25 +677,16 @@ pub(crate) const WRITTEN_ONCE: Rule = Rule {
         },
     ],
     passers: &[Case {
-        name: "bytes inside wider formats, the mount table's reader, and documentation",
+        name: "bytes inside wider formats, and documentation",
         files: &[
             (
                 "crates/atomos-alpha/src/lib.rs",
-                "/// \"{byte:02x}\" by hand, and /proc/self/mountinfo.\n\
+                "/// \"{byte:02x}\" by hand.\n\
                  fn f(a: u8, b: u8) -> String { format!(\"{a:02x}:{b:02x}%{a:02X}\\\\x{b:02x}\") }\n\
                  const W: &str = \"{byte:04x}\";\nconst X: &str = \"{byte-x:02x}\";\n\
-                 const Y: &str = \"0123456789abcdefg\";\nconst Z: &str = \"/proc/self/mountinfo2\";\n\
-                 const P: &str = \"/proc//mounts\";\nconst Q: &str = \"/proc/x1/mounts\";\n\
-                 const N: u8 = 0x0f;\n",
+                 const Y: &str = \"0123456789abcdefg\";\nconst N: u8 = 0x0f;\n",
             ),
-            (
-                "crates/atomos-mounts/src/lib.rs",
-                "pub const MOUNTINFO: &str = \"/proc/self/mountinfo\";\n",
-            ),
-            (
-                "fuzz/targets/a.rs",
-                "const A: &str = \"/proc/thread-self/x\";\n",
-            ),
+            ("fuzz/targets/a.rs", "const A: &str = \"x\";\n"),
         ],
         links: &[],
     }],
@@ -914,91 +759,16 @@ pub(crate) const RECORD: Rule = Rule {
     }],
 };
 
-/// §7, the one verifier of units.
-pub(crate) const VERIFIER: Rule = Rule {
-    id: VERIFIER_ID,
-    paragraph: "\u{a7}7 unit verifier",
-    holds: "systemd's verifier is started through atomos_testkit::systemd::verify alone",
-    // A construction (decision 0279): the testkit's systemd::verify is the
-    // one way, and this holds every other source to it. Measurement 0182:
-    // "systemd::verify in the testkit"; the program is named by a string,
-    // which no lint refuses, so the name and its verb are found here.
-    class: Class::Construction,
-    set: Set::Lint,
-    reach: Reach::File {
-        kinds: &["rs"],
-        context: &[],
-    },
-    places: SOURCES,
-    check: verifier,
-    breakers: &[
-        Case {
-            name: "the verifier by name, and verify in the same statement",
-            files: &[(
-                "crates/atomos-modules/tests/units.rs",
-                "fn f(unit: &str) {\n    \
-                 let _ = atomos_testkit::run::command(\"systemd-analyze\")\n        \
-                 .args([\"--man=no\", \"verify\", unit]);\n}\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "the verifier by its path",
-            files: &[(
-                "crates/atomos-alpha/src/lib.rs",
-                "fn f() { g(\"/usr/bin/systemd-analyze\", h(\"verify\")); }\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a script that runs it with options",
-            files: &[(
-                "fuzz/targets/a.rs",
-                "const SCRIPT: &str = \"set -e;systemd-analyze --no-pager -q verify /a.service\";\n",
-            )],
-            links: &[],
-        },
-        Case {
-            name: "a source the lexer refuses",
-            files: &[("crates/atomos-alpha/src/lib.rs", "fn f() { \"open }")],
-            links: &[],
-        },
-    ],
-    passers: &[Case {
-        name: "the testkit's verify, other statements and verbs, and a name held first",
-        files: &[
-            (
-                "crates/atomos-testkit/src/systemd.rs",
-                "fn verify() { command(\"systemd-analyze\").arg(\"verify\"); }\n",
-            ),
-            (
-                "crates/atomos-alpha/src/lib.rs",
-                "/// systemd-analyze verify a.service\n\
-                 const ANALYZE: &str = \"systemd-analyze\";\n\
-                 fn f() { command(ANALYZE).arg(\"verify\"); }\n\
-                 fn g() { let _ = \"/usr/bin/systemd-analyze\"; h(\"verify\"); }\n\
-                 const A: &str = \"systemd-analyze verify: failed\";\n\
-                 const B: &str = \"systemd-analyze security a.service\";\n\
-                 const C: &str = \"my-systemd-analyze verify a\";\n\
-                 const D: &str = \"a b/systemd-analyze\";\nfn i() { j(D, \"verify\"); }\n\
-                 const E: &str = \"systemd-analyze - verify a\";\n\
-                 const F: &str = \"systemd-analyze verify\";\n\
-                 const G: &str = \"systemd-analyzeverify a\";\n",
-            ),
-        ],
-        links: &[],
-    }],
-};
-
 #[cfg(test)]
 mod tests {
     use std::time::Instant;
 
     use atomos_testkit::timeout::Timeout;
+    use proc_macro2::Delimiter;
 
     use super::{
-        BUILD_SCRIPTS, Kind, RECORD, VERIFIER, WRITTEN_ONCE, every_lexeme, is_hexadecimal_by_hand,
-        is_mount_table, production_lexemes, record_keys, runs_verifier,
+        BUILD_SCRIPTS, Kind, RECORD, WRITTEN_ONCE, brackets, every_lexeme, is_hexadecimal_by_hand,
+        production_lexemes, record_keys,
     };
     use crate::syntax::DEEPEST;
     use crate::{Finding, Rule, Tree};
@@ -1007,6 +777,23 @@ mod tests {
     /// shows it.
     fn said(rule: &Rule, tree: &Tree) -> Vec<String> {
         (rule.check)(tree).iter().map(Finding::to_string).collect()
+    }
+
+    /// Verifies: REQ-CI-6179. Technique: partition (each delimiter of
+    /// proc-macro2's). Oracle: specification (Rust's three brackets).
+    /// A group's edges say its brackets, and a group of none a space.
+    #[test]
+    fn a_group_s_edges_are_its_brackets() {
+        assert_eq!(
+            [
+                Delimiter::Parenthesis,
+                Delimiter::Bracket,
+                Delimiter::Brace,
+                Delimiter::None,
+            ]
+            .map(brackets),
+            [('(', ')'), ('[', ']'), ('{', '}'), (' ', ' ')]
+        );
     }
 
     /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
@@ -1037,30 +824,6 @@ mod tests {
     }
 
     /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
-    /// The mount table is a process's mountinfo or mounts, or /proc/mounts.
-    #[test]
-    fn the_mount_table_is_each_process_s_and_the_kernel_s_own() {
-        for table in [
-            "/proc/mounts",
-            "/proc/self/mountinfo",
-            "/proc/thread-self/mounts",
-            "/proc/42/mountinfo",
-        ] {
-            assert!(is_mount_table(table), "{table}");
-        }
-        for other in [
-            "/proc/self/mountstats",
-            "/proc//mountinfo",
-            "/proc/4a/mounts",
-            "/proc/self/mountinfo/x",
-            "/proc/mountinfo",
-            "/sys/self/mounts",
-        ] {
-            assert!(!is_mount_table(other), "{other}");
-        }
-    }
-
-    /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
     /// A record's key is found where it is quoted and a colon follows,
     /// spaces between; a key's word alone, or a longer word, is not one.
     #[test]
@@ -1073,33 +836,6 @@ mod tests {
         assert_eq!(record_keys("{\"stepsx\": 1}"), Vec::<&str>::new());
         assert_eq!(record_keys("hardware_warnings: 1"), Vec::<&str>::new());
         assert_eq!(record_keys("\"hardware_warnings\":"), ["hardware_warnings"]);
-    }
-
-    /// Verifies: REQ-CI-55. Technique: boundary. Oracle: specification.
-    /// A script runs the verifier where its name starts a command and
-    /// `verify` follows its options, a space after it.
-    #[test]
-    fn a_script_runs_the_verifier_by_its_name_options_and_verb() {
-        for script in [
-            "systemd-analyze verify a.service",
-            "x && /usr/bin/systemd-analyze  --root=/r -q verify a",
-            "(systemd-analyze verify\ta)",
-            "'systemd-analyze verify a'",
-        ] {
-            assert!(runs_verifier(script), "{script}");
-        }
-        for other in [
-            "systemd-analyze verify",
-            "systemd-analyze verify: a",
-            "systemd-analyze - verify a",
-            "systemd-analyze security verify a",
-            "systemd-analyzeverify a",
-            "xsystemd-analyze verify a",
-            "systemd-analyze",
-            "systemd-analyze --no-pager",
-        ] {
-            assert!(!runs_verifier(other), "{other}");
-        }
     }
 
     /// Verifies: REQ-CI-55. Technique: partition. Oracle: specification.
@@ -1124,9 +860,9 @@ mod tests {
                 name("A"),
                 Kind::Punct(':', false),
                 Kind::Punct('&', false),
-                Kind::Edge,
+                Kind::Edge('['),
                 name("u8"),
-                Kind::Edge,
+                Kind::Edge(']'),
                 Kind::Punct('=', false),
                 Kind::Text("x\\n".to_owned()),
                 Kind::Punct(';', false),
@@ -1139,10 +875,10 @@ mod tests {
                 Kind::Punct('#', false),
                 name("fn"),
                 name("f"),
-                Kind::Edge,
-                Kind::Edge,
-                Kind::Edge,
-                Kind::Edge,
+                Kind::Edge('('),
+                Kind::Edge(')'),
+                Kind::Edge('{'),
+                Kind::Edge('}'),
             ]
         );
     }
@@ -1204,15 +940,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[2].tree()),
-            [
-                "fuzz/targets/read_mounts.rs:1:21: names the kernel's mount table, \
-                 /proc/1/mountinfo, outside atomos-mounts: read it with atomos_mounts::table(), \
-                 or a table in hand with atomos_mounts::read (C-HELPERS-3, \u{a7}5d rule 28)"
-            ]
-        );
-        assert_eq!(
-            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[5].tree()),
+            said(&WRITTEN_ONCE, &WRITTEN_ONCE.breakers[3].tree()),
             [
                 "crates/:0:0: holds no Rust file, nor do the fuzz targets: the rule reads every \
                  one, and has none to read (C-HELPERS-3, \u{a7}5d rule 28)"
@@ -1238,15 +966,6 @@ mod tests {
                 .map(|finding| (finding.line, finding.column))
                 .collect::<Vec<_>>(),
             [(1, 38)]
-        );
-        assert_eq!(
-            said(&VERIFIER, &VERIFIER.breakers[1].tree()),
-            [
-                "crates/atomos-alpha/src/lib.rs:1:12: starts systemd-analyze verify itself, \
-                 which reads the machine's own units: start the command line \
-                 atomos_testkit::systemd::verify makes -- the units looked up where an image \
-                 has them (C-HELPERS-5, \u{a7}7 unit verifier)"
-            ]
         );
     }
 
@@ -1326,26 +1045,5 @@ mod tests {
             "!".repeat(400)
         );
         assert_eq!(texts(&read), Vec::<String>::new());
-    }
-
-    /// Verifies: REQ-CI-55. Technique: stress. Oracle: specification.
-    /// A statement is read once for all of its names of the verifier: 50,000
-    /// of them before one `"verify"` and no `;` are each found within a
-    /// bound, and a `;` ends what a name's statement holds.
-    #[test]
-    fn a_statement_is_read_once_for_all_its_names_of_the_verifier() {
-        let mut tree = Tree::new();
-        tree.insert(
-            "crates/atomos-alpha/src/lib.rs",
-            format!(
-                "fn f() {{ g({}\"verify\"); \"systemd-analyze\"; h(\"verify\"); }}",
-                "\"systemd-analyze\", ".repeat(50_000)
-            ),
-        );
-        let started = Instant::now();
-        let found = (VERIFIER.check)(&tree);
-        assert!(started.elapsed() < Timeout::Answer.duration());
-        assert_eq!(found.len(), 50_000);
-        assert!(found.iter().all(|finding| finding.line == 1));
     }
 }

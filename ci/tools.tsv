@@ -15,8 +15,15 @@
 # mechanism, coverage, flakes, budgets and mutation, whose baseline and
 # mutants run them, and sanitizers), `by-hand` for none: a tool of a
 # measurement done by hand, which ci/host-setup.sh run for every row
-# installs and no preflight asks for -- comma-separated, and why.
-# Tab-separated.
+# installs and no preflight asks for -- comma-separated --; where one crate
+# alone starts a program of the row in a way, the owned spellings of
+# atomos-conformance's rule C-SPELLINGS-1 (CONTRIBUTING §7a rule 19): its
+# `owner:`, the crate; its `spellings:`, comma-separated, each `command
+# <program> <verb>`, as Rust code or a data file's script starts it, which
+# the module of `through:` alone writes; `through:`, the owner's public
+# function, by its path, that every other place starts it through
+# (C-SPELLINGS-2); and `unreached:`, why no construction reaches the
+# spelling -- and why. Tab-separated.
 #
 # The base: what reads the tree and runs the script's stages. Before the list,
 # a machine has Git, a C compiler and linker and rustup, which `cargo xtask`
@@ -25,7 +32,7 @@
 # run of them checks it; README's build and package, `--for package`.
 # Data: each row is a tool a machine needs and the stages that need it.
 # kind: data
-# columns:	kind	name	version	stages	why
+# columns:	kind	name	version	stages	[owner:]	[spellings:]	[through:]	[unreached:]	why
 package	git	-	all	the tree, its index and its history are read through Git
 package	python3	-	all	the stages not yet ported run their checks in Python (ci/*.py)
 package	curl	-	all	Vale and the toolchain's release are fetched with it, and the mechanism stage's sources of the lists of compromised passwords where its cache lacks them (decision 0270)
@@ -70,7 +77,7 @@ package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run 
 package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9); and glibc's locale sources, /usr/share/i18n/locales, which the host's localedef compiles in atomos-textdomain's tests/conventions.rs
-package	systemd	-	tests	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
+package	systemd	-	tests	owner: atomos-testkit	spellings: command systemd-analyze verify	through: atomos_testkit::systemd::verify	unreached: a program is started by its name and its verb, strings no type of atomos's reaches; the testkit's command line looks units up where an image has them, never in the machine's own configuration, whose foreign units -- Defender's socket on the build VMs -- failed three oracle tests (2026-12-18)	the service manager's own programs -- systemd in test mode, systemd-analyze, systemd-tmpfiles, systemd-sysusers, systemd-escape, systemd-creds, systemd-measure, journald, journalctl, busctl and varlinkctl -- which the units, journals, credentials and interfaces atomos writes are held to; of priority important, which a minimal Debian 13 does not hold
 package	systemd-boot-efi	-	tests	systemd's own UEFI stub, /usr/lib/systemd/boot/efi/linuxx64.efi.stub, the PE image GNU objdump reads beside the one PE reader -- Debian's stub, a UKI made on it and that UKI signed (ci/oracles.tsv, atomos-image)
 package	nftables	-	tests	nft --check, the oracle of the rulesets atomos writes; of priority important
 package	gpgv	-	tests	gpgv, one of the two verifiers that check the archive's signature elsewhere, which atomos-engine's own check is held to beside sqv (Q-083); of priority important

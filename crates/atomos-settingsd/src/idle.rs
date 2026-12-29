@@ -39,8 +39,9 @@
 //! settings write -- says "never". GNOME's `idle-delay` of 0 and its
 //! `lock-enabled` false have no value here to be read into: a delay is a
 //! [`LockDelay`], made only within the bound ([`LockDelay::nearest`]), and
-//! the lint's repository rule R22.61 fails a string of this crate's code
-//! that names `lock-enabled` or `disable-lock-screen`. The suspend, by
+//! the lint's rule over the owned spellings (C-SPELLINGS-1, R22.61) fails a
+//! string of this crate's code that names `lock-enabled` or
+//! `disable-lock-screen`, keys `docs/desktop/settings.tsv` refuses. The suspend, by
 //! contrast, may be off: its delays stay optional.
 //!
 //! **What holds a phase back**, as in GNOME: a session that is not the
