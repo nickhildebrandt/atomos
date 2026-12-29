@@ -981,6 +981,8 @@ mod tests {
     use atomos_dbus::connection::{self, REPLY_TIMEOUT};
     use atomos_dbus::message::Message;
     use atomos_error::said;
+    use atomos_syscall::fs::Unsealed;
+    use atomos_syscall_process::Errno;
     use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{
@@ -1188,7 +1190,7 @@ mod tests {
                 FAILED,
             ),
             (
-                Unanswered::Handed(Unanswerable::Sealed(std::io::Error::other("no memory"))),
+                Unanswered::Handed(Unanswerable::Sealed(Unsealed::Made(Errno::NOMEM))),
                 FAILED,
             ),
         ];
@@ -1196,10 +1198,13 @@ mod tests {
             assert_eq!(unanswered.error_name(), name, "{}", said(&unanswered));
         }
         assert_eq!(
-            said(&Unanswered::Handed(Unanswerable::Sealed(
-                std::io::Error::other("no memory")
-            ))),
-            "the picture's memory file could not be made: no memory"
+            said(&Unanswered::Handed(Unanswerable::Sealed(Unsealed::Made(
+                Errno::NOMEM
+            )))),
+            format!(
+                "the picture could not be handed over in sealed memory: no memory file was made: {}",
+                said(&Errno::NOMEM)
+            )
         );
     }
 
