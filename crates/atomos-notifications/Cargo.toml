@@ -36,6 +36,9 @@ harness = false
 name = "program"
 
 [dependencies]
+# The app a notification's sender is, told by its ID's one type (decision
+# 0239).
+atomos-app-id = { workspace = true }
 # The session bus, through atomos's own client: the daemon links no GLib
 # (decision 0150).
 atomos-dbus = { workspace = true }
