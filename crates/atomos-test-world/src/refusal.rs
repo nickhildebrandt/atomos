@@ -692,14 +692,37 @@ impl Console {
     /// nothing fails.
     #[must_use]
     pub fn failures(&self) -> Vec<String> {
+        self.failures_provoked(None, &[])
+    }
+
+    /// [`Self::failures`], where the test provokes the refusals of the
+    /// profile `provoked` names -- a profile made to refuse its own
+    /// service: each of them excused, and none of them at all a failure,
+    /// as the provocation did not happen -- and may provoke each refusal
+    /// `excused` declares, which is excused where it came and wanted
+    /// nowhere: the kernel's record of a start systemd refuses for want of
+    /// its profile, which it does not make every time. Every other refusal
+    /// fails as ever.
+    #[must_use]
+    pub fn failures_provoked(&self, provoked: Option<&str>, excused: &[Provoked]) -> Vec<String> {
         let mut refusals = Vec::new();
         let mut failures = Vec::new();
+        let mut wanted = 0_usize;
         for record in &self.records {
             match record.refusal() {
+                Ok(Some(refusal)) if excused.iter().any(|declared| refusal.is(declared)) => {}
+                Ok(Some(refusal)) if Some(refusal.profile()) == provoked => wanted += 1,
                 Ok(Some(refusal)) => refusals.push(refusal),
                 Ok(None) => {}
                 Err(why) => failures.push(format!("a record is unreadable: {why}")),
             }
+        }
+        if let Some(profile) = provoked
+            && wanted == 0
+        {
+            failures.push(format!(
+                "no refusal of the profile {profile}, which the test provokes, is on the console"
+            ));
         }
         if !refusals.is_empty() {
             failures.insert(
@@ -1496,6 +1519,60 @@ mod tests {
         ]
         .concat();
         assert_eq!(shown(&forwarded).records.len(), 27);
+    }
+
+    /// Verifies: M4.9 (a profile made to refuse its own service).
+    /// Technique: partition (the provoked profile's refusal; another's
+    /// beside it; none of the provoked's). Oracle: the record's `profile`.
+    #[test]
+    fn a_provoked_profile_s_refusals_are_excused_and_its_silence_fails() {
+        use super::Console;
+        let booted = "[ 0.0] Linux version 6.12\n[ 1.0] audit: type=2000 audit(1.000:1): x=1\n";
+        let refusal = |serial: u32, profile: &str| {
+            format!(
+                "[ 2.0] audit: type=1400 audit(1.000:{serial}): apparmor=\"DENIED\" \
+                 operation=\"open\" profile=\"{profile}\" name=\"/etc/x\" pid=7 comm=\"x\" \
+                 requested_mask=\"r\" denied_mask=\"r\"\n"
+            )
+        };
+        let provoked = Console::read(&format!("{booted}{}", refusal(2, "atomos-zfs-arc")));
+        assert_eq!(
+            provoked.failures_provoked(Some("atomos-zfs-arc"), &[]),
+            Vec::<String>::new()
+        );
+        assert_eq!(provoked.failures().len(), 1);
+        let beside = Console::read(&format!(
+            "{booted}{}{}",
+            refusal(2, "atomos-zfs-arc"),
+            refusal(3, "unbound")
+        ));
+        let failures = beside.failures_provoked(Some("atomos-zfs-arc"), &[]);
+        assert_eq!(failures.len(), 1, "{failures:?}");
+        assert!(
+            failures
+                .iter()
+                .all(|line| line.contains("profile unbound") && !line.contains("atomos-zfs-arc")),
+            "{failures:?}"
+        );
+        // A refusal declared excused: where it came, and where it did not.
+        let gone = super::Provoked::of("unconfined", "open", "/etc/x");
+        let unconfined = Console::read(&format!("{booted}{}", refusal(2, "unconfined")));
+        assert_eq!(
+            unconfined.failures_provoked(None, std::slice::from_ref(&gone)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            Console::read(booted).failures_provoked(None, std::slice::from_ref(&gone)),
+            Vec::<String>::new()
+        );
+        assert_eq!(
+            Console::read(booted).failures_provoked(Some("atomos-zfs-arc"), &[]),
+            vec![
+                "no refusal of the profile atomos-zfs-arc, which the test provokes, is on the \
+                 console"
+                    .to_owned()
+            ]
+        );
     }
 
     proptest! {

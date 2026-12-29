@@ -17,8 +17,8 @@ profile "atomos-keyring" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-keyring mr,
   # RuntimeDirectory=atomos-keyring
-  /run/atomos-keyring/ rwk,
-  /run/atomos-keyring/** rwk,
+  /run/atomos-keyring/ rwkl,
+  /run/atomos-keyring/** rwkl,
   # BindReadOnlyPaths (its own /run)=/run/systemd/tpm2-pcr-public-key.pem /run/systemd/tpm2-pcr-signature.json
   /run/systemd/tpm2-pcr-public-key.pem r,
   /run/systemd/tpm2-pcr-public-key.pem/ r,
@@ -31,11 +31,11 @@ profile "atomos-keyring" {
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # DeviceAllow=/dev/tpmrm0 rw
   /dev/tpmrm0 rw,
   # Other processes under /proc, which its unit shows it (ProtectProc= left out).
@@ -80,11 +80,11 @@ profile "atomos-vault-opened" {
   /usr/lib/atomos/atomos-keyring mr,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=none

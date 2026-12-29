@@ -625,6 +625,9 @@ fn check(check: &Check) -> Vec<String> {
         ),
         Check::CommandRefused { argv, needle } => listed("command-refused", Some(needle), argv),
         Check::NothingDenied => vec!["nothing-denied".to_owned()],
+        Check::ProfileEnforced { profile } => {
+            vec!["profile-enforced".to_owned(), profile.clone()]
+        }
         Check::PortReachableFrom { network, on, port } => {
             three("port-open", network, &port.written(), on)
         }

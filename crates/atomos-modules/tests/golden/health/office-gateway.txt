@@ -17,18 +17,18 @@ profile "atomos-node-health" {
   # Its program and every command its manager runs under the profile (ExecStart= and the others).
   /usr/lib/atomos/atomos-node-health mr,
   # RuntimeDirectory=atomos-node-health
-  /run/atomos-node-health/ rwk,
-  /run/atomos-node-health/** rwk,
+  /run/private/atomos-node-health/ rwkl,
+  /run/private/atomos-node-health/** rwkl,
   # It tells its manager it is ready, or hands it what it keeps, over sd_notify (Type=notify, FileDescriptorStoreMax=).
   /run/systemd/notify w,
   network unix dgram,
   # Its own temporary file systems (PrivateTmp=disconnected, TemporaryFileSystem=/dev/shm).
   /tmp/ r,
-  owner /tmp/** rwk,
+  owner /tmp/** rwkl,
   /var/tmp/ r,
-  owner /var/tmp/** rwk,
+  owner /var/tmp/** rwkl,
   /dev/shm/ r,
-  owner /dev/shm/** rwk,
+  owner /dev/shm/** rwkl,
   # Its own processes under /proc (ProtectProc=invisible, ProcSubset=pid).
   owner /proc/[0-9]*/** r,
   # RestrictAddressFamilies=AF_UNIX AF_NETLINK

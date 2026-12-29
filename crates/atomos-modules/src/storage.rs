@@ -136,8 +136,8 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
 use atomos_program_manifest::{
-    AddressFamily, Capability, Device, Exception, Failing, Kind, Network, Output, ProgramManifest,
-    Restart, Root, Stopped, User,
+    AddressFamily, Capability, Device, Enforcement, Exception, Failing, Kind, Network, Output,
+    ProgramManifest, Restart, Root, Stopped, User,
 };
 use atomos_vault::CREDENTIAL_TABLES;
 
@@ -462,6 +462,7 @@ fn with_the_daemons(mut step: Step) -> Step {
     }
     step = step
         .writes(systemd::profile_beside(ARC_UNIT))
+        .writes(systemd::profile_loader_beside(ARC_UNIT))
         .writes(Place::path(systemd::presets::PRESET));
     for read in [ZED, ZFS_TARGET]
         .iter()
@@ -1223,6 +1224,9 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
     // than the unit failing before it as it sets up what it may write.
     program.writable = vec![format!("-{ARC_PARAMETER}")];
     program.limits.time = Some(ARC_LIMIT.to_owned());
+    // Its profile's trace is whole -- the share it reads -- and it writes
+    // the one parameter its unit lets it (roadmap M4.9).
+    program.apparmor = Enforcement::Enforced;
     let mut service = Service::declared(program).in_layer(Layer::Storage).at_boot(
         Stage::LocalFileSystems,
         "the ARC is held to its share before any pool is read",
