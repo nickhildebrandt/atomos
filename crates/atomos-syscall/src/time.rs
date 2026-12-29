@@ -926,6 +926,8 @@ mod tests {
                 told.send(crate::thread::gettid().expect("own"))
                     .expect("sent");
                 let mut spun = 0_u64;
+                // Ordering: Relaxed -- a stop flag the worker only polls; what follows
+                // reads nothing the other thread wrote before setting it.
                 while !stop.load(std::sync::atomic::Ordering::Relaxed) {
                     spun = std::hint::black_box(spun + 1);
                 }
@@ -939,6 +941,8 @@ mod tests {
             while read(clock).saturating_sub(start) < Duration::from_millis(1) {
                 std::hint::spin_loop();
             }
+            // Ordering: Relaxed -- the flag publishes nothing; `join` orders the
+            // worker's count before it is read.
             stop.store(true, std::sync::atomic::Ordering::Relaxed);
             assert!(worker.join().expect("worked") > 0);
             (worker_id, named)

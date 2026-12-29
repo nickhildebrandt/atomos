@@ -1656,6 +1656,8 @@ fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
             states.len() > first
         })
         .expect("a beat");
+    // Ordering: Relaxed -- a count of the daemon's rounds whose own value is all that is read; it
+    // publishes no other data.
     let (rounds, beats) = (
         machine.rounds.load(std::sync::atomic::Ordering::Relaxed),
         told(),
@@ -1666,6 +1668,8 @@ fn the_daemon_idle_with_the_sound_followed_wakes_for_its_watchdog_alone() {
             states.len() >= beats + 5
         })
         .expect("five beats more");
+    // Ordering: Relaxed -- a count of the daemon's rounds whose own value is all that is read; it
+    // publishes no other data.
     let woke = machine.rounds.load(std::sync::atomic::Ordering::Relaxed) - rounds;
     let beaten = told() - beats;
     assert!(woke <= beaten + 1, "{woke} rounds for {beaten} beats");
