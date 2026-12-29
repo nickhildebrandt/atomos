@@ -28,7 +28,8 @@
 //!   its [`code`];
 //! - what the gallery's button shows of the last capture: its
 //!   [`thumbnail`], the frame's middle at the button's size;
-//! - what a person reads: the [`text`] of every message, untranslated.
+//! - what a person reads: the [`text`] of every message, untranslated;
+//! - what the program is started with: its [`command_line`].
 //!
 //! The crate translates nothing: every message is upstream's untranslated
 //! `msgid`, which the program looks up in the catalogues it inherits.
@@ -38,6 +39,7 @@
 pub mod camera;
 pub mod capture;
 pub mod code;
+pub mod command_line;
 pub mod countdown;
 pub mod mode;
 pub mod naming;
