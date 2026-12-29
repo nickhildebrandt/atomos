@@ -59,6 +59,10 @@ atomos-compliance = { workspace = true }
 # What each part of a machine adds to what its image needs of the hardware,
 # which the manual's requirements page ends with (Q-318).
 atomos-config = { workspace = true }
+# The pinned corpora the tests read, laid before them (decision 0442):
+# the one store of them, which the public test collections and the PDF
+# engine's corpus are laid in.
+atomos-corpora = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
@@ -102,8 +106,8 @@ atomos-oci = { workspace = true }
 atomos-oscal = { workspace = true }
 # How the task shows what it does, as every atomos tool does (§6b).
 atomos-output = { workspace = true }
-# The PDF engine's corpus: its tables, its survey and its store (decision
-# 0254 section 8, roadmap M22.193).
+# The PDF engine's corpus: its tables and its survey (decision 0254
+# section 8, roadmap M22.193).
 atomos-pdf-lab = { workspace = true }
 # The site's and the manual's pictures read and written as PNG -- a
 # screenshot, a window's golden picture, the preview card, the icon -- by
@@ -123,6 +127,9 @@ atomos-roadmap = { workspace = true }
 # The S3 operations' code generated from AWS's pinned model (roadmap
 # M23.1, decision 0348).
 atomos-s3-generator = { workspace = true }
+# The public test collections the lay lays, and where a host keeps the
+# one store of the pinned corpora (decision 0442).
+atomos-suites = { workspace = true }
 # A laid-out tree moved into its name, the one way
 # (atomos_syscall_process::replacement::moved); and the workspace's one
 # seeded stream, which a test's picture of noise is drawn from

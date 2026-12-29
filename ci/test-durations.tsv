@@ -1111,6 +1111,21 @@ crates/atomos-ci/src/budgets/record.rs	Duration::from_secs(60)	how long before t
 crates/atomos-ci/src/schedule.rs	Duration::from_hours(1)	how long before the check the last run of the budgets step ended, as the daily job says it
 crates/atomos-xtask/tests/schedule.rs	Duration::from_secs(1)	a second: the step's runs in the record each end at a second of their own, and a run takes it
 crates/atomos-ci/src/history.rs	Duration::from_secs(1)	a second, the unit a row's end is written in, either side of the epoch
+crates/atomos-corpora/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
+crates/atomos-corpora/src/store.rs	Duration::from_nanos(1)	the shortest period of the lay's notes, the subject: a period of zero is taken as one nanosecond, and the next note is reckoned past many such periods at once
+crates/atomos-corpora/src/store.rs	Duration::from_secs(1)	a lay's bound, the subject: a period of zero beneath it is taken as one nanosecond
+crates/atomos-corpora/src/store.rs	Duration::from_secs(119)	a moment of a lay's clock just before its second note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(120)	a moment of a lay's clock when its second note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(150)	a lay's bound, the subject: the notes stop at it
+crates/atomos-corpora/src/store.rs	Duration::from_secs(30)	the wait a lay's notes reckon from the second period's end to the bound, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(3600)	a lay's bound of an hour, the subject: the notes reckoned beneath it
+crates/atomos-corpora/src/store.rs	Duration::from_secs(59)	a moment of a lay's clock just before its first note's period ends, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(60)	the period of a lay's notes, and a lay's bound in the definition of its progress, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(600)	a moment of a lay's clock many periods past its last note, the subject
+crates/atomos-corpora/src/store.rs	Duration::from_secs(61)	a moment of a lay's clock just past its first note's period, the subject
+crates/atomos-corpora/tests/laid.rs	Duration::from_millis(200)	the period of a slow lay's notes, the subject: said several times over two seconds
+crates/atomos-manual-build/src/corpora.rs	Duration::from_millis(500)	the period of a slow lay's notes, the subject: said where it stands while ten bytes come at five a second
+crates/atomos-manual-build/src/corpora.rs	Duration::from_mins(1)	the period of a lay's notes, the subject: the minute a person waits between them
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status's retryAfterSeconds asks for, read as it is written
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal
@@ -1153,9 +1168,6 @@ crates/atomos-tui/src/lib.rs	Duration::from_millis(50)	how long a question waits
 crates/atomos-tui/src/lib.rs	Duration::from_mins(30)	a question's time, which its words say in minutes
 crates/atomos-tui/src/lib.rs	Duration::from_secs(61)	a question's time a second past a minute, which its words say rounded up
 crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970, which the time a question waits until is not read from
-crates/atomos-pdf-lab/src/store.rs	Duration::from_millis(400)	the period a lay is handed, at which it says where it stands, and the bound one passes before its first note: the notes a two-second lay says, and the bound it overruns, are the subject
-crates/atomos-pdf-lab/src/store.rs	Duration::from_nanos(1)	the least period a lay's notes are reckoned at, a nanosecond: the next note reckoned at once past it is the subject
-crates/atomos-manual-build/src/pdf_lab.rs	Duration::from_millis(400)	the period the lay task is handed, at which it says where it stands: the note a two-second lay says is the subject
 crates/atomos-power/tests/gauge.rs	Duration::from_secs(10_350)	the time to empty the gauge says of 28.75 Wh above the power-off's 2.5 % at 10 W, worked out by hand
 crates/atomos-power/tests/gauge.rs	Duration::from_secs(8_625)	the time to empty the gauge says of 28.75 Wh at 1 A and 12 V, 12 W, worked out by hand
 crates/atomos-power/tests/gauge.rs	Duration::from_mins(116)	the time to empty the gauge says of 2.9 Ah above the power-off's 2.5 % at 1.5 A, worked out by hand

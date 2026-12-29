@@ -1,0 +1,40 @@
+[package]
+name = "atomos-suites"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The public test collections atomos is held to (decision 0442), a row each of one table: publisher, terms and whether the files may be committed, the version pinned, its archive's URL, SHA-256 and size, how its newest version is found and the tests of ours it judges; read by the store that lays them, the tests that read them and the upstream watch that proposes each newer version; never shipped"
+
+[package.metadata.atomos]
+# Read by the CI's driver (the upstream watch) and by the tests' store
+# alike: a leaf beneath both (decision 0200).
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# The table's rows by the columns its reader declares once (roadmap
+# M0.296).
+atomos-tsv = { workspace = true }
+# An origin's and a source's URL read by the one reader of RFC 3986, its
+# scheme and authority judged on the reference (decision 0405 point 7).
+atomos-uri = { workspace = true }
+# A digest written as hexadecimal digits: the one place (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The order of versions and the reader held over generated rows (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

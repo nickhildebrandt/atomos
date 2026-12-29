@@ -8,8 +8,8 @@
 use std::collections::BTreeSet;
 
 use atomos_pdf_lab::manifest::{
-    Digest, Entry, Error, Gate, Listing, Manifest, PARSE_SAMPLE, Packing, Reach, SEED_CORPUS,
-    SEED_PREFIX, Table, Why,
+    Digest, Entry, Error, Gate, Listing, Manifest, PARSE_SAMPLE, Reach, SEED_CORPUS, SEED_PREFIX,
+    Table, Why,
 };
 
 /// A terms table of one redistributed and one other set of terms.
@@ -584,16 +584,10 @@ fn each_listing_and_an_http_origin_read() {
 }
 
 /// Verifies: REQ-PDF-26. Technique: equivalence partitioning.
-/// Oracle: the packings the lab reads, by a URL's end, in any case; a
-/// row written by its one writer read back as the same file, and the
-/// reader's reason for a file the table cannot hold.
+/// Oracle: a row written by its one writer read back as the same file,
+/// and the reader's reason for a file the table cannot hold.
 #[test]
-fn an_archive_s_packing_and_a_row_read_back() {
-    assert_eq!(Packing::of("https://e.org/a.ZIP"), Some(Packing::Zip));
-    assert_eq!(Packing::of("https://e.org/a.tar.gz"), Some(Packing::TarGz));
-    assert_eq!(Packing::of("https://e.org/a.tgz"), Some(Packing::TarGz));
-    assert_eq!(Packing::of("https://e.org/a.gz"), None);
-    assert_eq!(Packing::of("https://e.org/a"), None);
+fn a_row_read_back() {
     let manifest = Manifest::read(TERMS, SOURCES, &corpus()).expect("a manifest");
     for entry in manifest.entries() {
         assert_eq!(manifest.admits(entry), Ok(()));

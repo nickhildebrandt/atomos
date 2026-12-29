@@ -105,8 +105,9 @@ pub enum Invalid {
     /// 2.8: a declaration is the first thing a document holds).
     #[error("the document declares itself XML other than at its start")]
     Placed,
-    /// An XML declaration of a version other than 1.0.
-    #[error("the document declares XML version `{0}`, and only 1.0 is read")]
+    /// An XML declaration of a version that is no 1.x (XML 1.0, section
+    /// 2.8, production 26).
+    #[error("the document declares XML version `{0}`, which is no version 1.x")]
     Version(String),
     /// A comment holding `--` (XML 1.0, section 2.5).
     #[error("the document holds a comment with `--` inside it, which XML forbids")]

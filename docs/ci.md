@@ -45,6 +45,7 @@ cargo xtask stage-one <history>...  # stage 1's processor figure over the runs k
 cargo xtask keep <history> <tier> <tree> <seconds> <result> <name>  # a run the shell script timed, kept as a row of the history
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
+cargo xtask corpora lay --tier release  # the pinned corpora -- the public test collections, the PDF gate's files of the tier -- laid in the host's store (~/.cache/atomos/corpora), its place said
 cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
 cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
 cargo xtask conservation <run>                # a coverage run's profiles settled: a function a process never left set aside, a torn profile set apart
@@ -2705,7 +2706,7 @@ otherwise (`ATOMOS_BLESS=1` writes it):
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each release's manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00/6:00:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Technology choices | `cargo xtask schedule run technology-choices`: reads the register of `docs/planning/performance.md` from the commit of the checkout it runs in and names each row last looked at more than 60 days ago, failing where one is (`ci/jobs/atomos-technology-choices.{service,timer}`); no gate refuses a row for its age, only for what a change writes (C-TECHNOLOGY-2), and the `lint` stage notes how many rows want a look | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the fuzzing loop follows it | the router's VM |
-| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it -- and every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io and the upstreams' Git hosts; `curl` and Git; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
+| Upstream watch | `cargo xtask schedule run upstream-watch`: reads every upstream the code of the checkout it runs in follows or is generated from -- a crates.io release, a Git tag or a Git commit, as the manifests declare it --, every crate `Cargo.lock` and `fuzz/Cargo.lock` pin, and every public test collection `atomos-suites` pins, a newer version of which it tries against the row's tests in a checkout of its own and proposes with their verdict (decision 0442), and keeps each newer release as a dated work item, due by the intake's rule and said once as it opens, is raised, falls overdue, closes or is withdrawn (`ci/jobs/atomos-upstream-watch.{service,timer}`, its state in `~/.local/state/atomos-watch`); a source it could not read is said with the day it was last read, stale past two days, and fails the run | every 24 hours, and at once after a start that missed one (`OnCalendar=*-*-* 00:00:00`, cron `0 */24 * * *`) | the network to crates.io, the upstreams' Git hosts and the test collections' publishers; `curl`, Git and the toolchain's Cargo; a checkout of `develop` at `~/atomos-develop/atomos`, which the unit brings to the newest `develop` of `~/atomos.bundle` before each run, as the technology choices' job does | the router's VM |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
@@ -2864,6 +2865,50 @@ within its bounds, and unpacks neither (roadmap M24.101); what it reads
 it digests in its own process, by `atomos-cryptography`'s SHA-256
 (decision 0200's amendment of 2026-12-29), nothing of an archive written
 to disk.
+
+The same job reads every public test collection of `atomos-suites`' table
+for a newer version ([decision 0442](decisions/0442-public-test-collections-pinned-laid-and-watched.md);
+`crates/atomos-ci/src/watch/suites.rs`), by the way its row names: the
+releases a page lists by the archive's name, a repository's tags of its
+prefix, or its default branch's last commit. A newer version is fetched
+and digested, and tried in a worktree of the job's checkout of its own
+(`~/.local/state/atomos-watch/suites/checkout`, with its own target and
+store beside it): the table there pins it, `cargo xtask corpora lay` lays
+it and each test the row names runs against it. The table so pinned is
+kept beside it as the proposal (`suites/<name>-<version>.tsv`), and a work
+item of the crates the tests are in is opened, due the day it is found --
+no software runs from a collection, so the intake's week has nothing to
+guard --, its work the pin and the tests' verdict: a red is a finding to
+mend in the crate or to set aside in the test by the clause that lets a
+processor differ, and goes overdue after 14 days like any item. It closes
+when the table pins that version or a later one. A collection whose page
+or repository cannot be read is a source not read, said and failing the
+run. A run's trials share ninety minutes, each step bounded by what is
+left (`suites::WITHIN`): one past them is a source not read, tried the
+next run. A trial is made again each day its item stays open, on that
+day's commit of the job's checkout, so that its verdict follows a mend.
+
+The pinned version is what every gate runs. A crate whose tests read the
+pinned corpora -- whose tests take `atomos-corpora`, as Cargo says its
+manifest: a collection's tests, and the PDF engine's corpus gates -- has
+its step of the network's suite handed the one store: the driver lays it
+as it lists the suite's targets (`cargo xtask suites network`,
+`crates/atomos-ci/src/corpora.rs`), once and only where a crate listed
+reads it -- by the workspace's `corpora lay`, on the machine's network,
+the PDF gate's files of the run's tier among it, within the lay's hour
+and the job's deadline of an hour and three quarters, its notes said as
+they come and its time kept in the run's history as `corpora` -- and
+names its place on that crate's line, which the stage passes as
+`ATOMOS_CORPORA`; the step itself runs in a network
+of its own, so that a read past the laid store fails. Where the store
+cannot be laid the driver says why, the lay naming the source, and each
+reading crate's line says so (`!`): its step fails, never a skip, and the
+other crates' steps run all the same.
+The store is one a host keeps across checkouts (`~/.cache/atomos/corpora`),
+each file checked by its hash when read: a publisher's outage reaches
+only a file the store lacks, and the lay names it as the source's, not
+the tree's. Stage 3 runs every reading crate's tests whole; stage 2 the reading
+crates a change reaches, as for every step of the suite.
 
 A schedule is written as systemd writes it (`OnCalendar=`) and as cron
 does, so that either kind of scheduler takes it as it is.

@@ -905,19 +905,19 @@ fn bashed(body: &str, place: &std::path::Path, environment: &[(&str, String)]) -
     String::from_utf8_lossy(&ran.stdout).into_owned()
 }
 
-/// Verifies: REQ-PDF-247. Technique: scenario, on `network_steps` and
-/// `pdf_corpus_laid` as they stand, beside a driver of the test's own: its
-/// network suite one target of a crate that reads the PDF corpus and one
-/// of a crate that does not, its readers said or refused, its lay
-/// answering a store. Oracle: the suite's definition (CONTRIBUTING §5d
-/// rule 33; review corpuslaid 6) -- where the driver cannot say the
-/// corpus's readers the suite fails, saying so, and runs nothing, never a
-/// reader on the machine's network without its corpus; where it can, the
-/// corpus is laid once by the driver's job, told the history, the tier it
-/// is kept under and the run's tier, and only the reader's step is handed
-/// its place, in a network of its own.
+/// Verifies: REQ-PDF-247, REQ-CI-6180. Technique: scenario, on
+/// `network_steps` as it stands, beside a driver of the test's own: its
+/// network suite one target of a crate that reads the pinned corpora, its
+/// line naming the store the driver laid, and one of a crate that does
+/// not, or its listing refused. Oracle: the suite's definition
+/// (CONTRIBUTING §5d rule 33; decision 0442; review corpuslaid 6) -- where
+/// the driver cannot say the targets, their readers or the store the suite
+/// fails, saying so, and runs nothing, never a reader on the machine's
+/// network without its corpora; where it can, only the reader's step is
+/// handed the store's place, in a network of its own, and a reader whose
+/// store could not be laid fails by name.
 #[test]
-fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_unsaid() {
+fn the_network_suite_hands_its_readers_the_store_and_fails_where_it_is_unsaid() {
     let place = tempfile::Builder::new()
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory");
@@ -928,13 +928,10 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
         &driver,
         format!(
             "#!/bin/sh\n\
-             case \"$1 $2\" in\n\
-             'suites network') printf 'reads\\tnetwork\\tcorpus\\nplain\\tnetwork\\twire\\n' ;;\n\
-             'pdf-corpus readers') [ -e '{refuse}' ] && exit 1; echo reads ;;\n\
-             'pdf-corpus lay') printf '%s\\n' \"$*\" >>'{asked}'; echo '{store}' ;;\n\
-             esac\n",
+             [ -e '{refuse}' ] && exit 1\n\
+             [ \"$1 $2\" = 'suites network' ] && \
+             printf 'reads\\tnetwork\\t%s\\tcorpus\\nplain\\tnetwork\\t-\\twire\\nunlaid\\tnetwork\\t!\\tcorpus\\n' '{store}'\n",
             refuse = place.path().join("refuse").display(),
-            asked = place.path().join("asked").display(),
             store = store.display(),
         ),
         0o755,
@@ -942,16 +939,10 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
     let body = format!(
         "fail() {{ echo \"FAIL $1\"; }}\naction() {{ :; }}\nskip() {{ echo \"SKIP $1\"; }}\n\
          timeout() {{ return 0; }}\ntest_step_record() {{ echo \"STEP $*\"; }}\n\
-         PDF_CORPUS=\"\"\n{}network_steps; echo \"returned $?\"",
-        defined(&["in_list", "network_steps", "pdf_corpus_laid"])
+         {}network_steps; echo \"returned $?\"",
+        defined(&["network_steps"])
     );
-    let environment = [
-        ("ATOMOS_CI_DRIVER", driver.display().to_string()),
-        ("REPO_ROOT", place.path().display().to_string()),
-        ("TIMES", "/history".to_owned()),
-        ("KEPT", "release".to_owned()),
-        ("TIER", "release".to_owned()),
-    ];
+    let environment = [("ATOMOS_CI_DRIVER", driver.display().to_string())];
     let said = bashed(&body, place.path(), &environment);
     let steps: Vec<&str> = said
         .lines()
@@ -961,7 +952,7 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
         steps,
         [
             format!(
-                "STEP 1 reads's tests over the network they ran no test env ATOMOS_PDF_CORPUS={} \
+                "STEP 1 reads's tests over the network they ran no test env ATOMOS_CORPORA={} \
                  cargo test -p reads --features network --test corpus",
                 store.display()
             ),
@@ -971,17 +962,21 @@ fn the_network_suite_lays_the_corpus_for_its_readers_and_fails_where_they_are_un
         ],
         "{said}"
     );
-    assert!(said.ends_with("returned 0\n"), "{said}");
-    assert_eq!(
-        std::fs::read_to_string(place.path().join("asked")).expect("laid"),
-        "pdf-corpus lay /history/pdf-corpus.tsv release release\n"
+    // A reader whose store the driver could not lay: its step fails,
+    // saying so, and the others run all the same.
+    assert!(
+        said.contains(
+            "FAIL unlaid's tests over the network: the pinned corpora they read could not be laid\n"
+        ),
+        "{said}"
     );
+    assert!(said.ends_with("returned 0\n"), "{said}");
     std::fs::write(place.path().join("refuse"), "").expect("written");
     let said = bashed(&body, place.path(), &environment);
     assert_eq!(
         said,
-        "FAIL the crates whose tests read the PDF corpus could not be read; the driver said why \
-         above\nreturned 1\n"
+        "FAIL the network's test targets could not be read; the driver said why above\n\
+         returned 1\n"
     );
 }
 

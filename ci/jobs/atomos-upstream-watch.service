@@ -1,10 +1,13 @@
 # SPDX-License-Identifier: Apache-2.0
 # The upstream watch (decision 0125 section 6, changed 2026-12-22; roadmap M24.9),
 # a portable job of the CI (docs/ci.md, "Scheduled jobs"), on the router's
-# VM: every upstream the code of develop follows or is generated from, and
-# every crate its locks pin, read for newer releases, each a dated work
-# item kept in ~/.local/state/atomos-watch and each change said once in
-# the journal; a source it could not read is said, and fails the unit.
+# VM: every upstream the code of develop follows or is generated from,
+# every crate its locks pin, and every public test collection
+# atomos-suites pins (decision 0442), read for newer releases, each a
+# dated work item kept in ~/.local/state/atomos-watch and each change said
+# once in the journal -- a newer collection tried first against its tests
+# in a checkout of the job's own there; a source it could not read is
+# said, and fails the unit.
 # Its user's unit, in a checkout of develop of its own
 # (~/atomos-develop/atomos), brought before each run to the newest develop
 # of ~/atomos.bundle, which QA refreshes whenever develop moves and the

@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The store filled through the workspace's one fetch scheduler from files
-//! hosted on the loopback, and read: a file fetched whole, a member of a
+//! The one store of the pinned corpora (`atomos_corpora::store`, decision
+//! 0442) filled with corpus files as the manifest pins them
+//! ([`Entry::pinned`]) through the workspace's one fetch scheduler from
+//! files hosted on the loopback, and read: a file fetched whole, a member of a
 //! ZIP archive and of a tar archive packed with gzip, each archive fetched
 //! once; a file whose bytes are not the manifest's never kept; and a file
 //! changed in its place refused when it is read. A lay of what the store
@@ -14,15 +16,17 @@ use std::collections::BTreeMap;
 use std::os::unix::fs::PermissionsExt as _;
 use std::time::Duration;
 
+use atomos_corpora::laid::Laid;
+use atomos_corpora::store::{Error, LAY, Lacking, Pinned, Progress, SAID_EVERY, Store};
 use atomos_oci::fetch::Settings;
 use atomos_pdf_lab::manifest::{Digest, Entry, Gate};
-use atomos_pdf_lab::store::{Error, LAY, Lacking, Laid, Progress, SAID_EVERY, Store, VARIABLE};
 use atomos_testkit::hosted::{Fault, Hosted};
 
 use common::{corrupted_zip, directory, gzip, scheduler, tar, zip};
 
-/// The entry of `bytes` at `path`, from `origin` and `member`.
-fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Entry {
+/// The entry of `bytes` at `path`, from `origin` and `member`, as the
+/// store pins it.
+fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Pinned {
     Entry {
         path: path.to_owned(),
         digest: Digest::of(bytes),
@@ -31,6 +35,7 @@ fn entry(path: &str, bytes: &[u8], origin: &str, member: Option<&str>) -> Entry 
         member: member.map(str::to_owned),
         gates: [Gate::Parse].into(),
     }
+    .pinned()
 }
 
 /// The paths `host` was asked for, in order.
@@ -77,11 +82,11 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
         &host.url("/a.tar.gz"),
         Some("in/t.pdf"),
     );
-    let all = [&plain, &zipped[0], &zipped[1], &tarred];
+    let all = [plain, zipped[0].clone(), zipped[1].clone(), tarred];
     let scheduler = scheduler();
     let ended = std::sync::Mutex::new(Vec::new());
     let filled = store.fill(&all, &scheduler, &|entry| {
-        ended.lock().expect("the ends").push(entry.path.clone());
+        ended.lock().expect("the ends").push(entry.name.clone());
     });
     assert_eq!((filled.present, filled.fetched), (0, 4));
     // Each file the store lacked told once, as it ended.
@@ -95,9 +100,9 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
     {
         assert!(store.holds(each));
         assert_eq!(store.read(each).expect("its bytes"), bytes);
-        let digest = each.digest.to_string();
+        let digest = hex::encode(each.sha256);
         assert_eq!(
-            store.place(&each.digest),
+            store.place(&each.sha256),
             directory
                 .path()
                 .join("sha256")
@@ -109,7 +114,7 @@ fn every_kind_of_origin_is_kept_by_its_digest() {
     paths.sort();
     assert_eq!(paths, ["/a.tar.gz", "/a.zip", "/plain.pdf"]);
     let again = store.fill(&all, &scheduler, &|entry| {
-        panic!("{} ended, which the store held", entry.path)
+        panic!("{} ended, which the store held", entry.name)
     });
     assert_eq!(
         (again.present, again.fetched, again.failed.len()),
@@ -177,8 +182,7 @@ fn what_is_not_the_manifest_s_file_is_never_kept() {
         ),
         entry("s/good.pdf", b"%PDF-good", &url("/good.pdf"), None),
     ];
-    let all: Vec<&Entry> = entries.iter().collect();
-    let filled = store.fill(&all, &scheduler(), &|_| ());
+    let filled = store.fill(&entries, &scheduler(), &|_| ());
     assert_eq!((filled.present, filled.fetched), (0, 1));
     let failed: BTreeMap<&str, &Error> = filled
         .failed
@@ -209,7 +213,7 @@ fn what_is_not_the_manifest_s_file_is_never_kept() {
         }
     }
     for each in &entries[..10] {
-        assert!(!store.holds(each), "{}", each.path);
+        assert!(!store.holds(each), "{}", each.name);
     }
     assert!(store.holds(&entries[10]));
 }
@@ -233,7 +237,7 @@ fn a_member_that_is_not_the_pinned_file_is_said_with_both_digests() {
         &host.url("/m.zip"),
         Some("m.pdf"),
     );
-    let filled = store.fill(&[&pinned], &scheduler(), &|_| ());
+    let filled = store.fill(std::slice::from_ref(&pinned), &scheduler(), &|_| ());
     let [(_, error)] = &filled.failed[..] else {
         panic!("{:?}", filled.failed);
     };
@@ -263,8 +267,13 @@ fn a_file_changed_in_its_place_is_refused_when_read() {
     let directory = directory();
     let store = Store::at(directory.path());
     let kept = entry("s/kept.pdf", b"%PDF-kept", &host.url("/kept.pdf"), None);
-    assert_eq!(store.fill(&[&kept], &scheduler(), &|_| ()).fetched, 1);
-    std::fs::write(store.place(&kept.digest), b"%PDF-KEPT").expect("changed");
+    assert_eq!(
+        store
+            .fill(std::slice::from_ref(&kept), &scheduler(), &|_| ())
+            .fetched,
+        1
+    );
+    std::fs::write(store.place(&kept.sha256), b"%PDF-KEPT").expect("changed");
     assert!(
         store.holds(&kept),
         "a file of its size is trusted where it lies"
@@ -301,7 +310,7 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     );
     let blocked = directory.path().join("a-file");
     std::fs::write(&blocked, b"not a directory").expect("a file");
-    let filled = Store::at(&blocked).fill(&[&one], &scheduler(), &|_| ());
+    let filled = Store::at(&blocked).fill(std::slice::from_ref(&one), &scheduler(), &|_| ());
     assert!(matches!(
         &filled.failed[..],
         [(
@@ -316,11 +325,11 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     // its place: the file is written beside its place and named it in one
     // step, the workspace's one replacement of a file's content.
     let store = Store::at(&directory.path().join("store"));
-    let place = store.place(&one.digest);
+    let place = store.place(&one.sha256);
     let shard = place.parent().expect("a place in a directory");
     std::fs::create_dir_all(shard).expect("a directory");
     std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o555)).expect("read-only");
-    let filled = store.fill(&[&one], &scheduler(), &|_| ());
+    let filled = store.fill(std::slice::from_ref(&one), &scheduler(), &|_| ());
     std::fs::set_permissions(shard, std::fs::Permissions::from_mode(0o755)).expect("writable");
     assert!(matches!(
         &filled.failed[..],
@@ -334,7 +343,7 @@ fn a_store_that_cannot_be_written_keeps_nothing() {
     ));
     assert!(!place.exists());
     std::fs::create_dir_all(place.join("inside")).expect("a directory");
-    let filled = store.fill(&[&one], &scheduler(), &|_| ());
+    let filled = store.fill(std::slice::from_ref(&one), &scheduler(), &|_| ());
     assert!(matches!(
         &filled.failed[..],
         [(
@@ -364,7 +373,7 @@ fn a_lay_fetches_what_the_store_lacks_and_a_quick_one_says_nothing() {
     let mut said = Vec::new();
     let laid = store
         .lay(
-            &[&one],
+            std::slice::from_ref(&one),
             &scheduler(),
             (Duration::MAX, SAID_EVERY),
             &mut |progress| {
@@ -373,10 +382,11 @@ fn a_lay_fetches_what_the_store_lacks_and_a_quick_one_says_nothing() {
         )
         .expect("laid");
     assert_eq!((laid.present, laid.fetched, laid.failed.len()), (0, 1, 0));
-    assert_eq!(store.lacking(&[&one, &two]), Lacking { files: 1, bytes: 8 });
+    let both = [one.clone(), two];
+    assert_eq!(store.lacking(&both), Lacking { files: 1, bytes: 8 });
     let laid = store
         .lay(
-            &[&one, &two],
+            &both,
             &scheduler(),
             (Duration::MAX, SAID_EVERY),
             &mut |progress| {
@@ -389,7 +399,7 @@ fn a_lay_fetches_what_the_store_lacks_and_a_quick_one_says_nothing() {
     let asked_before = asked(&host).len();
     let again = store
         .lay(
-            &[&one, &two],
+            &both,
             &scheduler(),
             (Duration::MAX, SAID_EVERY),
             &mut |progress| {
@@ -405,7 +415,7 @@ fn a_lay_fetches_what_the_store_lacks_and_a_quick_one_says_nothing() {
     host.host("/three.pdf", b"%PDF-three".to_vec(), Fault::default());
     let three = entry("s/three.pdf", b"%PDF-three", &host.url("/three.pdf"), None);
     let cut = store.lay(
-        &[&three],
+        &[three],
         &scheduler(),
         (Duration::ZERO, SAID_EVERY),
         &mut |progress| {
@@ -447,11 +457,11 @@ fn a_lay_s_bound_is_sized_from_the_bytes_it_fetches() {
     let (a, b) = (zipped("a.pdf", b"%PDF-aa"), zipped("b.pdf", b"%PDF-bbb"));
     let other = zipped("c.pdf", b"%PDF-c");
     let whole = entry("s/w.pdf", b"%PDF-whole", "https://e.org/w.pdf", None);
-    let laid = Store::at(directory.path()).place(&b.digest);
+    let laid = Store::at(directory.path()).place(&b.sha256);
     std::fs::create_dir_all(laid.parent().expect("a directory")).expect("made");
     std::fs::write(&laid, b"%PDF-bbb").expect("b laid");
     // b is held, but its archive is fetched whole for a: both counted.
-    let lacking = store.lacking(&[&a, &b, &whole]);
+    let lacking = store.lacking(&[a.clone(), b.clone(), whole.clone()]);
     assert_eq!(
         lacking,
         Lacking {
@@ -461,14 +471,14 @@ fn a_lay_s_bound_is_sized_from_the_bytes_it_fetches() {
     );
     // An archive whose every file is held is fetched for nothing.
     assert_eq!(
-        store.lacking(&[&b, &whole]),
+        store.lacking(&[b, whole]),
         Lacking {
             files: 1,
             bytes: 10
         }
     );
     assert_eq!(
-        store.lacking(&[&a, &other]),
+        store.lacking(&[a, other]),
         Lacking {
             files: 2,
             bytes: 7 + 6
@@ -505,7 +515,10 @@ fn a_laid_store_names_the_lay_for_a_file_not_there_and_refuses_one_damaged() {
         let refused = Laid::named(unnamed);
         assert!(matches!(refused, Err(Error::Unnamed)), "{refused:?}");
         let said = Error::Unnamed.to_string();
-        assert!(said.starts_with(VARIABLE) && said.contains(LAY), "{said}");
+        assert!(
+            said.starts_with("ATOMOS_CORPORA") && said.contains(LAY),
+            "{said}"
+        );
     }
     let directory = directory();
     let laid = Laid::named(Some(directory.path().as_os_str().to_owned())).expect("named");
@@ -513,30 +526,33 @@ fn a_laid_store_names_the_lay_for_a_file_not_there_and_refuses_one_damaged() {
     let one = entry("s/one.pdf", b"%PDF-one", "https://e.org/one.pdf", None);
     let unlaid = laid.read(&one);
     assert!(
-        matches!(&unlaid, Err(Error::Unlaid { path, store }) if path == "s/one.pdf" && store == directory.path()),
+        matches!(&unlaid, Err(Error::Unlaid { name, store }) if name == "s/one.pdf" && store == directory.path()),
         "{unlaid:?}"
     );
     assert!(
         unlaid
             .expect_err("not laid")
             .to_string()
-            .ends_with(&format!("`{LAY}` lays the corpus there"))
+            .ends_with(&format!("`{LAY}` lays the corpora there"))
     );
-    let place = Store::at(directory.path()).place(&one.digest);
+    let place = Store::at(directory.path()).place(&one.sha256);
     std::fs::create_dir_all(place.parent().expect("a directory")).expect("made");
     std::fs::write(&place, b"%PDF-ONE").expect("damaged in its place");
     // Damaged where it lies, of its size: a lay passes over it, so the
     // place to remove is named, and the lay that lays it again.
     let damaged = laid.read(&one).expect_err("damaged");
     assert!(
-        matches!(&damaged, Error::Damaged { place: named, source } if named == &place && matches!(**source, Error::Mismatch { .. })),
+        matches!(&damaged, Error::Damaged { place: named, size: 8, expected_size: 8, .. } if named == &place),
         "{damaged:?}"
     );
     let said = atomos_error::said(&damaged);
     assert!(
         said.starts_with(&format!(
-            "{} holds no file the manifest pins; remove it, and `{LAY}` lays it again: s/one.pdf: 8 bytes of SHA-256 ",
-            place.display()
+            "{} holds 8 bytes of SHA-256 {}, where s/one.pdf is pinned at 8 bytes of {}; remove \
+             it, and `{LAY}` lays it again",
+            place.display(),
+            Digest::of(b"%PDF-ONE"),
+            Digest::of(b"%PDF-one")
         )),
         "{said}"
     );

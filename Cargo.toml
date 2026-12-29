@@ -293,6 +293,8 @@ members = [
     "crates/atomos-pam",
     "crates/atomos-intake",
     "crates/atomos-pdf-lab",
+    "crates/atomos-suites",
+    "crates/atomos-corpora",
     "crates/atomos-desktop-entry",
     "crates/atomos-statistics",
     "crates/atomos-system-clock",
@@ -775,6 +777,8 @@ atomos-login = { path = "crates/atomos-login", version = "0.1.0" }
 atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-pdf-lab = { path = "crates/atomos-pdf-lab", version = "0.1.0" }
+atomos-suites = { path = "crates/atomos-suites", version = "0.1.0" }
+atomos-corpora = { path = "crates/atomos-corpora", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
 atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }

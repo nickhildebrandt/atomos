@@ -662,8 +662,8 @@ impl Program {
     /// Started in a group of its own, as [`Program::start`] starts it, its
     /// standard input and output closed and its standard error the
     /// caller's: a program whose notes reach whoever reads the caller's
-    /// errors as it says them -- the PDF corpus's lay, a slow one's each
-    /// minute ([`crate::pdf_corpus`]) -- and whose answer the caller knows
+    /// errors as it says them -- the pinned corpora's lay, a slow one's each
+    /// minute ([`crate::corpora`]) -- and whose answer the caller knows
     /// already.
     ///
     /// # Errors

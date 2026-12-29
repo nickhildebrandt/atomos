@@ -8,10 +8,8 @@
 //! - [`manifest`]: every corpus file by its path, SHA-256, size, origin,
 //!   source and terms, and the gates that use it; a gate's sample chosen
 //!   by a seed.
-//! - [`store`]: the files on a machine, each fetched from its origin and
-//!   kept only where it is the manifest's.
-//! - [`gate`]: the corpus gates' reading of the store the stage laid,
-//!   offline: each file chosen handed to a gate's own reading, and those
+//! - [`gate`]: the corpus gates' reading of the one store of the pinned
+//!   corpora (`atomos_corpora`, decision 0442) the stage laid, offline: each file chosen handed to a gate's own reading, and those
 //!   not laid or not the manifest's failing it naming the lay.
 //! - [`survey`]: the corpus table written from the sources table, each
 //!   source listed at its pinned version and each file's digest taken
@@ -55,6 +53,5 @@ pub mod gate;
 pub mod hostile;
 pub mod manifest;
 pub mod raster;
-pub mod store;
 pub mod survey;
 pub mod text;

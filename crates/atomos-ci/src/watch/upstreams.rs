@@ -36,6 +36,18 @@ pub const CRATES_DOWNLOADS: &str = "https://static.crates.io/crates";
 /// How long one fetch of a page or a file may take.
 const FETCH: Duration = Duration::from_mins(3);
 
+/// How long before a fetch's end curl is told to stop, so that it says why.
+const HEADROOM: Duration = Duration::from_secs(30);
+
+/// How long one fetch of a public test collection's archive may take: the
+/// largest of them, some hundreds of megabytes, at a slow line.
+const ARCHIVE: Duration = Duration::from_mins(30);
+
+/// The most bytes a public test collection's archive may have: the
+/// largest the table pins or considers is the web platform's tests, some
+/// hundreds of megabytes packed.
+pub const MOST_ARCHIVE: u64 = 1 << 30;
+
 /// How long one fetch of a repository may take: a first clone of a large
 /// one among them.
 const CLONE: Duration = Duration::from_mins(30);
@@ -129,6 +141,23 @@ pub trait Upstreams {
     ///
     /// [`Unread`]: it did not answer.
     fn answers_at(&self, url: &str) -> Result<String, Unread>;
+
+    /// The page at `url`, as text, its bytes that are no UTF-8 read as
+    /// U+FFFD: where a public test collection lists its releases.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: it could not be fetched, or holds nothing there.
+    fn page(&self, url: &str) -> Result<String, Unread>;
+
+    /// The file at `url`, of at most [`MOST_ARCHIVE`] bytes, with its
+    /// SHA-256: a public test collection's archive.
+    ///
+    /// # Errors
+    ///
+    /// [`Unread`]: it could not be fetched, holds nothing there, or is
+    /// larger.
+    fn file(&self, url: &str) -> Result<File, Unread>;
 }
 
 /// Whether the file `path` of an upstream is one `units` takes: beneath a
@@ -183,19 +212,33 @@ impl Network {
         })
     }
 
-    /// `url` fetched into `to`: whether the server held something there --
-    /// no where it says it holds nothing (404, 410).
+    /// `url` fetched into `to`, a feed's size at most: whether the server
+    /// held something there -- no where it says it holds nothing (404,
+    /// 410).
     fn get(url: &str, to: &Path) -> Result<bool, Unread> {
+        let most = u64::try_from(super::feeds::MAX_FEED).unwrap_or(u64::MAX);
+        Self::bounded(url, to, (most, FETCH))
+    }
+
+    /// `url` fetched into `to`, of at most `most` bytes within `within`:
+    /// whether the server held something there.
+    fn bounded(url: &str, to: &Path, (most, within): (u64, Duration)) -> Result<bool, Unread> {
+        // An HTTPS URL is fetched over HTTPS to its last hop: a redirect to
+        // plain HTTP is refused, so that what is vouched for by its origin
+        // is never read unvouched.
+        let held: &[&str] = if url.starts_with("https://") {
+            &["--proto", "=https", "--proto-redir", "=https"]
+        } else {
+            &[]
+        };
         let said = Program::new("curl")
-            .args([
-                "--silent",
-                "--show-error",
-                "--location",
-                "--max-time",
-                "150",
-            ])
-            // No answer larger than a feed is read at all.
-            .args(["--max-filesize", &super::feeds::MAX_FEED.to_string()])
+            .args(held)
+            .args(["--silent", "--show-error", "--location", "--max-time"])
+            // Half a minute before the program's own end, so that curl
+            // says why it stopped.
+            .arg(within.saturating_sub(HEADROOM).as_secs().to_string())
+            // No answer larger than its bound is read at all.
+            .args(["--max-filesize", &most.to_string()])
             .args([
                 "--user-agent",
                 AGENT,
@@ -205,7 +248,7 @@ impl Network {
             ])
             .arg(to)
             .arg(url)
-            .output(FETCH)
+            .output(within)
             .map_err(unread_by(url))?;
         let code = String::from_utf8_lossy(&said.output);
         match (said.exit.success(), code.trim()) {
@@ -308,6 +351,27 @@ impl Upstreams for Network {
         let contents =
             archive::read(&packed, Packing::Crate { top: &top }).map_err(unread_by(&url))?;
         Ok(digested(contents))
+    }
+
+    fn page(&self, url: &str) -> Result<String, Unread> {
+        let to = self.scratch("page");
+        if !Self::get(url, &to)? {
+            return Err(Unread::new(url, "the server holds no such page"));
+        }
+        let bytes = std::fs::read(&to).map_err(unread_by(url))?;
+        Ok(String::from_utf8_lossy(&bytes).into_owned())
+    }
+
+    fn file(&self, url: &str) -> Result<File, Unread> {
+        let to = self.scratch("archive");
+        if !Self::bounded(url, &to, (MOST_ARCHIVE, ARCHIVE))? {
+            return Err(Unread::new(url, "the server holds no such file"));
+        }
+        let bytes = std::fs::read(&to).map_err(unread_by(url))?;
+        Ok(File {
+            digest: crate::digest::of_bytes(&bytes),
+            bytes,
+        })
     }
 
     fn tags(&self, url: &str) -> Result<Vec<Tag>, Unread> {
@@ -925,5 +989,46 @@ mod tests {
         assert!(wanted("lib/x/y.c", &units));
         assert!(!wanted("src/b.rs", &units));
         assert!(!wanted("src/a.rs.orig", &units));
+    }
+
+    /// Verifies: REQ-CI-6181.
+    /// Technique: partition -- a page served and read as text, one not
+    /// served; an archive served and taken with its SHA-256, one not
+    /// served.
+    #[test]
+    fn a_page_and_an_archive_are_fetched_and_the_archive_digested() {
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let address = server(
+            [
+                (
+                    "/list/".to_owned(),
+                    (200, b"<a href=\"t1.tar.gz\">\xff</a>".to_vec()),
+                ),
+                ("/t1.tar.gz".to_owned(), (200, b"cases".to_vec())),
+            ]
+            .into(),
+        );
+        let network = Network::new(
+            "http://unused",
+            "http://unused",
+            &scratch.path().join("repositories"),
+        )
+        .expect("ready");
+        assert_eq!(
+            network.page(&format!("{address}/list/")).expect("read"),
+            "<a href=\"t1.tar.gz\">\u{fffd}</a>"
+        );
+        assert!(network.page(&format!("{address}/gone/")).is_err());
+        let archive = network
+            .file(&format!("{address}/t1.tar.gz"))
+            .expect("fetched");
+        assert_eq!(archive.bytes, b"cases");
+        // The SHA-256 of the five bytes `cases`, as a program apart from
+        // the driver says it (`printf cases | sha256sum`).
+        assert_eq!(
+            archive.digest,
+            "352b84777d8dd96ac9c0b3c170ecb2c7cca7fc2dbae41a1ec1ed4286fb2c43db"
+        );
+        assert!(network.file(&format!("{address}/gone.tar.gz")).is_err());
     }
 }

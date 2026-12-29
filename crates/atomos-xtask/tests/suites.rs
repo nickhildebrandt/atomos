@@ -246,7 +246,9 @@ fn the_stages_are_told_the_targets_of_their_suite_from_cargo_s_metadata() {
     let planted = Planted::new();
     let network = planted.suites(&["network"]);
     assert_eq!(network.code, Some(0), "{}", network.all());
-    assert_eq!(network.output, "atomos-alpha\tnetwork\tbuilt\tnames\n");
+    // No crate of the tree reads a pinned public test collection: its
+    // store is `-`, and nothing is laid (decision 0442).
+    assert_eq!(network.output, "atomos-alpha\tnetwork\t-\tbuilt\tnames\n");
     let named = planted.suites(&["network", "atomos-beta"]);
     assert_eq!((named.code, named.output.as_str()), (Some(0), ""));
     let effect = planted.suites(&["effect"]);
@@ -285,6 +287,101 @@ fn the_stages_are_told_the_targets_of_their_suite_from_cargo_s_metadata() {
             .contains("atomos-fuzz\tfuzz\tread_a\t-\tcorpus\tfeature/replay release/replay\n"),
         "{}",
         listed.output
+    );
+}
+
+/// Verifies: REQ-CI-6180, REQ-PDF-247. Technique: scenario, the network's
+/// suite of a tree one of whose crates' tests take `atomos-corpora`, run by
+/// the driver's program beside a Cargo that is the real one but for the
+/// lay, which says a note on its standard error and an answer on its
+/// standard output. Oracle: decision 0442 -- the reader's line names the
+/// host's store, in atomos's own directory of this user's cache, laid by
+/// `cargo xtask corpora lay` told it and the run's tier; the lay's notes
+/// reach the driver's errors as they are said, its answer is not the
+/// listing's, and its time is written down in the run's history.
+#[test]
+fn the_network_s_reader_is_handed_the_host_s_store_laid_first() {
+    let planted = Planted::new();
+    planted.write(
+        "Cargo.toml",
+        "[workspace]\nresolver = \"3\"\nmembers = [\"crates/atomos-alpha\", \"crates/atomos-beta\", \"crates/atomos-corpora\"]\n",
+    );
+    planted.write(
+        "crates/atomos-alpha/Cargo.toml",
+        &manifest(
+            "atomos-alpha",
+            "\n[features]\nharness = []\nnetwork = []\n\n[dev-dependencies]\natomos-corpora = { path = \"../atomos-corpora\" }\n\n[[test]]\nname = \"built\"\nharness = false\nrequired-features = [\"network\"]\n",
+        ),
+    );
+    planted.write(
+        "crates/atomos-corpora/Cargo.toml",
+        &manifest("atomos-corpora", ""),
+    );
+    planted.write("crates/atomos-corpora/src/lib.rs", "//! The store.\n");
+    let said = Run::new(CARGO)
+        .args(["generate-lockfile", "--offline"])
+        .current_dir(planted.root())
+        .timeout(Timeout::Start)
+        .output()
+        .expect("cargo ran");
+    assert!(said.status.success(), "the lock: {said:?}");
+    planted.git(&["add", "."]);
+    let here = planted.directory.path();
+    let cargo = here.join("cargo");
+    atomos_testkit::executable::write(
+        &cargo,
+        format!(
+            "#!/bin/sh\n\
+             [ \"$1\" = xtask ] || exec '{CARGO}' \"$@\"\n\
+             printf '%s\\n' \"$*\" >'{asked}'\n\
+             echo 'laying the corpora: 0 of 1 files' >&2\n\
+             echo '/the/lay/s/own/answer'\n",
+            asked = here.join("asked").display()
+        ),
+        0o755,
+    );
+    let history = here.join("history");
+    std::fs::create_dir(&history).expect("made");
+    let said = Said::from(
+        Run::new(PROGRAM)
+            .args(["suites", "network", "atomos-alpha"])
+            .current_dir(planted.root())
+            .env("CARGO", &cargo)
+            .env("CARGO_TARGET_DIR", here.join("target"))
+            .env("XDG_CACHE_HOME", here.join("cache"))
+            .env("ATOMOS_CI_HISTORY", &history)
+            .env("ATOMOS_CI_KEPT", "release")
+            .env("ATOMOS_CI_TIER", "release")
+            .timeout(Timeout::Start)
+            .output()
+            .expect("the driver ran"),
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all());
+    let store = here.join("cache/atomos/corpora");
+    assert_eq!(
+        said.output,
+        format!("atomos-alpha\tnetwork\t{}\tbuilt\tnames\n", store.display())
+    );
+    assert!(
+        said.errors.contains("laying the corpora: 0 of 1 files\n"),
+        "{}",
+        said.all()
+    );
+    let asked = std::fs::read_to_string(here.join("asked")).expect("the lay asked");
+    assert!(
+        asked.starts_with(&format!(
+            "xtask corpora lay --into {} --within 3600 --tier release",
+            store.display()
+        )),
+        "{asked}"
+    );
+    let written =
+        std::fs::read_to_string(history.join("corpora.tsv")).expect("its time written down");
+    assert!(
+        written
+            .lines()
+            .any(|row| row.split('\t').nth(5) == Some("corpora")),
+        "{written}"
     );
 }
 
