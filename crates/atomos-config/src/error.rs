@@ -20,7 +20,7 @@
 
 use std::fmt;
 
-use crate::diagnostic::{Diagnostic, Place};
+use crate::diagnostic::{At, Diagnostic, Place};
 
 /// A position in a configuration file, one-based, as a reader counts: in
 /// the file's order, line by line, then column by column.
@@ -42,7 +42,7 @@ impl fmt::Display for Location {
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// The YAML did not fit the schema.
-    #[error("{path}{}: {}{message}", Opt(*location), Field(field))]
+    #[error("{}: {}{message}", At::of(path, *location), Field(field))]
     Parse {
         /// The file the source came from.
         path: String,
@@ -378,8 +378,10 @@ impl fmt::Display for Contradiction {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(
             f,
-            "{}:{}: {}\n  {}",
-            self.path, self.primary.location, self.problem, self.primary
+            "{}: {}\n  {}",
+            At::of(&self.path, Some(self.primary.location)),
+            self.problem,
+            self.primary
         )?;
         for anchor in &self.related {
             write!(f, "\n  {anchor}")?;
@@ -399,7 +401,8 @@ impl Contradiction {
 /// A declaration that cannot be built, and what to do about it.
 #[derive(Debug, thiserror::Error)]
 #[error(
-    "{path}:{location}: {field}: {problem}\n  expected: {expected}\n  found:    {found}\n  {remedy}"
+    "{}: {field}: {problem}\n  expected: {expected}\n  found:    {found}\n  {remedy}",
+    At::of(path, Some(*location))
 )]
 pub struct Invalid {
     /// The file the source came from.
@@ -423,18 +426,6 @@ impl Invalid {
     #[must_use]
     pub fn at(self) -> Error {
         Error::Invalid(Box::new(self))
-    }
-}
-
-/// Renders an optional location as `:line:column`, or nothing.
-struct Opt(Option<Location>);
-
-impl fmt::Display for Opt {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        match self.0 {
-            Some(l) => write!(f, ":{l}"),
-            None => Ok(()),
-        }
     }
 }
 
