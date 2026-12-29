@@ -410,9 +410,9 @@ fn held_head(
 type Cut = Vec<(String, String, String, usize)>;
 
 /// The file list of the adopted crate at `directory`, `read` from its
-/// `ATTRIBUTION.md` at `path`, held to the crate's `src/` and to `origin`'s
-/// upstreams: what it lists of each upstream, and what it cut from files
-/// another crate lists.
+/// `ATTRIBUTION.md` at `path`, held to the crate's files -- total over its
+/// `src/` -- and to `origin`'s upstreams: what it lists of each upstream,
+/// and what it cut from files another crate lists.
 fn held_files(
     tree: &Tree,
     directory: &str,
@@ -446,15 +446,17 @@ fn held_files(
         .collect();
     let mut followed = BTreeSet::new();
     let mut own = BTreeMap::new();
+    // The list is total over src/, and a line may name any file of the
+    // crate's directory (rule 47): an adopted program's data and its tests
+    // beside its sources follow their upstream files too.
     for line in files {
-        if !sources.contains(&line.file) {
+        if !sources.contains(&line.file)
+            && tree.file(&format!("{directory}/{}", line.file)).is_none()
+        {
             found.push(finding(
                 path,
                 line.line,
-                format!(
-                    "names {}, which is no file of {directory}'s src/",
-                    line.file
-                ),
+                format!("names {}, which is no file of {directory}", line.file),
             ));
         }
         match &line.followed {

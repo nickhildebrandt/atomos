@@ -1141,7 +1141,12 @@ const EXPECTED: &[(&str, &str, &str)] = &[
     (
         "C-ORIGIN-1",
         "a line naming a file the crate does not have, of an upstream it does not declare",
-        "names src/gone.rs, which is no file of crates/atomos-a's src/",
+        "names src/gone.rs, which is no file of crates/atomos-a",
+    ),
+    (
+        "C-ORIGIN-1",
+        "a line naming a file beside src/ the crate does not have",
+        "names share/gone.p, which is no file of crates/atomos-a",
     ),
     (
         "C-ORIGIN-1",

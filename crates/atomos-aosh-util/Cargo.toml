@@ -1,0 +1,35 @@
+[package]
+name = "atomos-aosh-util"
+version.workspace = true
+edition.workspace = true
+license = "GPL-2.0-only"
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The atomos Shell's small helpers: the natural order of file names, the time and the seeded random numbers of `random` (adopted from fish)"
+
+[package.metadata.atomos]
+domain = "commands/shell"
+
+[package.metadata.atomos.origin]
+kind = "adopted"
+
+[[package.metadata.atomos.origin.upstream]]
+follows = "4.10.0"
+licence = "GPL-2.0-only AND LGPL-2.0-or-later AND MIT AND PSF-2.0"
+name = "fish-shell"
+source = "git+https://github.com/fish-shell/fish-shell"
+version = "4.10.0"
+
+[dependencies]
+# Its text.
+atomos-aosh-widestring = { workspace = true }
+# The C library's calls the Shell makes (gathered into its own system-call crate by the blocks that follow).
+libc = { workspace = true }
+# Safe calls into the C library (MIT).
+nix = { workspace = true }
+# The random numbers of `random` and of temporary names.
+rand = { workspace = true }
+
+[lints]
+workspace = true

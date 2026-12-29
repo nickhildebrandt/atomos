@@ -324,6 +324,19 @@ members = [
     "crates/atomos-unit-file",
     "crates/atomos-port-access",
     "crates/atomos-printer-raster",
+    "crates/atomos-aosh",
+    "crates/atomos-aosh-color",
+    "crates/atomos-aosh-common",
+    "crates/atomos-aosh-fallback",
+    "crates/atomos-aosh-feature-flags",
+    "crates/atomos-aosh-pcre2",
+    "crates/atomos-aosh-printf",
+    "crates/atomos-aosh-tempfile",
+    "crates/atomos-aosh-util",
+    "crates/atomos-aosh-wcstringutil",
+    "crates/atomos-aosh-wgetopt",
+    "crates/atomos-aosh-widecharwidth",
+    "crates/atomos-aosh-widestring",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -835,6 +848,37 @@ atomos-roadmap = { path = "crates/atomos-roadmap", version = "0.1.0" }
 atomos-zfs-model = { path = "crates/atomos-zfs-model", version = "0.1.0" }
 atomos-zfs = { path = "crates/atomos-zfs", version = "0.1.0" }
 atomos-unit-file = { path = "crates/atomos-unit-file", version = "0.1.0" }
+
+atomos-aosh-color = { path = "crates/atomos-aosh-color", version = "0.1.0" }
+atomos-aosh-common = { path = "crates/atomos-aosh-common", version = "0.1.0" }
+atomos-aosh-fallback = { path = "crates/atomos-aosh-fallback", version = "0.1.0" }
+atomos-aosh-feature-flags = { path = "crates/atomos-aosh-feature-flags", version = "0.1.0" }
+atomos-aosh-pcre2 = { path = "crates/atomos-aosh-pcre2", version = "0.1.0" }
+atomos-aosh-printf = { path = "crates/atomos-aosh-printf", version = "0.1.0" }
+atomos-aosh-tempfile = { path = "crates/atomos-aosh-tempfile", version = "0.1.0" }
+atomos-aosh-util = { path = "crates/atomos-aosh-util", version = "0.1.0" }
+atomos-aosh-wcstringutil = { path = "crates/atomos-aosh-wcstringutil", version = "0.1.0" }
+atomos-aosh-wgetopt = { path = "crates/atomos-aosh-wgetopt", version = "0.1.0" }
+atomos-aosh-widecharwidth = { path = "crates/atomos-aosh-widecharwidth", version = "0.1.0" }
+atomos-aosh-widestring = { path = "crates/atomos-aosh-widestring", version = "0.1.0" }
+# The atomos Shell's dependencies (fish's, published releases; D-20261223-0532: it links
+# nothing of atomos).
+assert_matches = "1.5.0"
+itertools = "0.15.0"
+log = "0.4.34"
+lru = "0.18.0"
+macro_rules_attribute = "0.2.2"
+nix = { version = "0.31.4", default-features = false, features = ["event", "feature", "fs", "hostname", "inotify", "mman", "process", "resource", "signal", "term", "time", "user"] }
+num-traits = "0.2.19"
+once_cell = "1.21.4"
+pkg-config = "0.3.34"
+rand = { version = "0.10.4", default-features = false, features = ["thread_rng"] }
+serial_test = { version = "3.2.0", default-features = false }
+strum_macros = "0.28.0"
+unicode-segmentation = "1.12.0"
+unicode-width = "0.2.2"
+widestring = "1.2.0"
+xterm-color = "1.0.1"
 
 # Lints live here, the one place their levels are set (§5d rule 6), so that a
 # crate cannot quietly opt out of them; a crate root carries §3's unsafe_code

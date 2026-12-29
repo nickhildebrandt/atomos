@@ -261,6 +261,30 @@ pub(super) const PASSERS: &[Case] = &[
         links: &[],
     },
     Case {
+        name: "an adopted program whose data, tests and licence beside its src/ follow upstream \
+               files",
+        files: &[
+            (
+                "crates/atomos-p/Cargo.toml",
+                "[package]\nname = \"atomos-p\"\n\n[package.metadata.atomos.origin]\nkind = \"adopted\"\n\n[[package.metadata.atomos.origin.upstream]]\nfollows = \"4.10.0\"\nlicence = \"GPL-2.0-only\"\nname = \"prog\"\nsource = \"git+https://git.example/prog/prog\"\nversion = \"4.10.0\"\n",
+            ),
+            (
+                "crates/atomos-p/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| prog | git+https://git.example/prog/prog | 4.10.0 | 4.10.0 | GPL-2.0-only |\n\n## Files\n\n- `prog:COPYING` -> `COPYING`\n- `prog:share/config.p` -> `share/config.p`\n- `prog:src/main.rs` -> `src/main.rs`\n- `prog:tests/checks/a.p` -> `tests/checks/a.p`\n",
+            ),
+            ("crates/atomos-p/COPYING", "\n"),
+            ("crates/atomos-p/share/config.p", "\n"),
+            ("crates/atomos-p/src/main.rs", "\n"),
+            ("crates/atomos-p/tests/checks/a.p", "\n"),
+            (
+                "ci/adopted/prog.sha256",
+                "0000000000000000000000000000000000000000000000000000000000000000  COPYING\n1111111111111111111111111111111111111111111111111111111111111111  share/config.p\n2222222222222222222222222222222222222222222222222222222222222222  src/main.rs\n3333333333333333333333333333333333333333333333333333333333333333  tests/checks/a.p\n",
+            ),
+            ("ci/adopted/prog.units", "COPYING\nshare/\nsrc/\ntests/\n"),
+        ],
+        links: &[],
+    },
+    Case {
         name: "a manifest that is no TOML, which the table of crates (§5) finds",
         files: &[("crates/atomos-own/Cargo.toml", "[package\n")],
         links: &[],
@@ -437,6 +461,23 @@ pub(super) const BREAKERS: &[Case] = &[
             (
                 "ci/adopted/up.sha256",
                 "0000000000000000000000000000000000000000000000000000000000000000  src/a.rs\n",
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a line naming a file beside src/ the crate does not have",
+        files: &[
+            FIRST,
+            (
+                "crates/atomos-a/ATTRIBUTION.md",
+                "# Attribution\n\n| Upstream | Source | Version | Follows | Licence |\n| --- | --- | --- | --- | --- |\n| up | crates.io | 1.0.0 | 1.0.1 | MIT |\n\n## Files\n\n- `up:src/a.rs` -> `src/a.rs`\n- `up:share/b.p` -> `share/gone.p`\n- own -> `src/lib.rs`\n",
+            ),
+            FIRST_SOURCES[0],
+            FIRST_SOURCES[1],
+            (
+                "ci/adopted/up.sha256",
+                "0000000000000000000000000000000000000000000000000000000000000000  share/b.p\n1111111111111111111111111111111111111111111111111111111111111111  src/a.rs\n",
             ),
         ],
         links: &[],
