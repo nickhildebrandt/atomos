@@ -6,10 +6,13 @@
 //! their threads (`proc_pid(5)`): the processes of a group, the threads of a
 //! process, and a thread's files -- its name (`comm`), its `stat`, where it
 //! waits (`wchan`), the system call it is in (`syscall`) and its kernel
-//! stack (`stack`) -- each as the kernel wrote it, read where `/proc` lets
+//! stack (`stack`), and a process's bytes of storage (`io`) -- each as the
+//! kernel wrote it, read where `/proc` lets
 //! the caller's own user read it and the kernel's answer said where not.
 //! The CI's test runner reads them of a program its deadline cut, before
-//! the first signal (roadmap M0.465).
+//! the first signal (roadmap M0.465); the build's watchdog reads whether
+//! the bytes of its sandbox's programs still move (decision 0051, amended
+//! 2026-12-29).
 //!
 //! Every reader takes the process tree's root, `/proc` on a machine and a
 //! directory a test lays out as one. A process that ends while it is read
@@ -142,11 +145,119 @@ pub fn thread_file(
     std::fs::read_to_string(tasks(root, pid).join(thread.to_string()).join(file.word()))
 }
 
+/// What a process's `io` (`proc_pid_io(5)`) says of its storage: the
+/// bytes it caused to be fetched from storage and sent to it -- a read
+/// counted as it is asked of the device, a write as its page is dirtied --
+/// its own, its threads' that ended, and every child's it reaped, which the
+/// kernel adds to the reaper's as it reaps it (`wait_task_zombie`, as
+/// measurement 0530 read it). ptrace's read access is needed: a process of
+/// the caller's own user, or of a user namespace the caller owns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Storage {
+    /// The bytes fetched from storage for it (`read_bytes`).
+    pub read: u64,
+    /// The bytes it sent to storage (`write_bytes`).
+    pub written: u64,
+}
+
+impl Storage {
+    /// The storage a process's `io` says: its `read_bytes:` and
+    /// `write_bytes:` lines, each one count. None where either is missing,
+    /// given twice, or no count.
+    #[must_use]
+    pub fn read(written: &str) -> Option<Self> {
+        let count = |key: &str| {
+            let mut found = written
+                .lines()
+                .filter_map(|line| line.strip_prefix(key))
+                .map(|value| value.trim().parse::<u64>().ok());
+            let first = found.next()??;
+            found.next().is_none().then_some(first)
+        };
+        Some(Self {
+            read: count("read_bytes:")?,
+            written: count("write_bytes:")?,
+        })
+    }
+
+    /// The two together: the bytes that moved between it and storage.
+    #[must_use]
+    pub const fn moved(self) -> u64 {
+        self.read.saturating_add(self.written)
+    }
+}
+
+/// The storage of the process `pid` under `root` ([`Storage::read`] of its
+/// `io`): none where the file says no such counts.
+///
+/// # Errors
+///
+/// What the kernel answered: the process ended, or `/proc` refuses the
+/// caller ptrace's read access to it.
+pub fn storage(root: &Path, pid: u32) -> Result<Option<Storage>, io::Error> {
+    std::fs::read_to_string(root.join(pid.to_string()).join("io"))
+        .map(|written| Storage::read(&written))
+}
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
 
-    use super::{Stat, ThreadFile, of_group, thread_file, threads};
+    use super::{Stat, Storage, ThreadFile, of_group, storage, thread_file, threads};
+
+    /// Verifies: REQ-SYSCALL-115. Technique: partition. Oracle:
+    /// specification (`proc_pid_io(5)`: the lines a reader takes, among
+    /// those it passes over; one missing, given twice, or no count).
+    #[test]
+    fn a_process_s_storage_is_read_from_its_read_and_write_bytes() {
+        let written = "rchar: 2012\nwchar: 1314\nsyscr: 7\nsyscw: 3\nread_bytes: 4096\n\
+            write_bytes: 268435456\ncancelled_write_bytes: 0\n";
+        let read = Storage::read(written).expect("read");
+        assert_eq!(
+            read,
+            Storage {
+                read: 4096,
+                written: 268_435_456
+            }
+        );
+        assert_eq!(read.moved(), 268_439_552);
+        for refused in [
+            "read_bytes: 1\n",
+            "write_bytes: 1\n",
+            "read_bytes: 1\nwrite_bytes: x\n",
+            "read_bytes: -1\nwrite_bytes: 1\n",
+            "read_bytes: 1\nread_bytes: 2\nwrite_bytes: 1\n",
+            "",
+        ] {
+            assert_eq!(Storage::read(refused), None, "{refused:?}");
+        }
+        let most = Storage {
+            read: u64::MAX,
+            written: 1,
+        };
+        assert_eq!(most.moved(), u64::MAX, "never past the most a count holds");
+    }
+
+    /// Verifies: REQ-SYSCALL-115. Technique: scenario. Oracle: observation
+    /// (`proc_pid_io(5)` of the kernel's own tree): this process's storage
+    /// is read; a process that is not there answers the kernel's word.
+    #[test]
+    fn the_kernel_s_tree_says_this_process_s_storage() {
+        let root = Path::new("/proc");
+        assert!(
+            storage(root, std::process::id())
+                .expect("its own")
+                .is_some()
+        );
+        let laid = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::create_dir(laid.path().join("7")).expect("a process's directory");
+        std::fs::write(laid.path().join("7").join("io"), "rchar: 1\n").expect("its io");
+        assert_eq!(storage(laid.path(), 7).expect("read"), None);
+        assert_eq!(
+            storage(laid.path(), 8).expect_err("no such process").kind(),
+            std::io::ErrorKind::NotFound
+        );
+    }
 
     /// Verifies: REQ-CI-612. Technique: syntax. Oracle: specification.
     /// `proc_pid_stat(5)`: a name with spaces and parentheses, the fields

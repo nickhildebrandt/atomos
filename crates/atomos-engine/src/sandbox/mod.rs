@@ -1038,6 +1038,12 @@ impl Sandbox {
                 .is_err_and(|error| error == atomos_syscall_process::Errno::INTR)
         }) {}
         self.running_now().remove(&helper);
+        // Its run's group looked at a last time and taken away while its
+        // id is still the helper's: once reaped, the kernel may give it to
+        // the next run's helper.
+        if let Some(accounting) = &self.accounting {
+            accounting.ended(helper);
+        }
         let status = self.reaped(ended).map_err(at)?;
         drop(told);
         let heard = listening.heard();
