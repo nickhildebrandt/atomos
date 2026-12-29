@@ -632,8 +632,8 @@ pub(crate) fn files_administered(fixture: &str) -> String {
 pub(crate) fn backed_up_administered(project: &str) -> String {
     edited(
         project,
-        "    internet: none\n\nproprietary:",
-        &format!("    internet: none\n{}\nproprietary:", ADMINISTERED.0),
+        "    internet: none\n\nretention:",
+        &format!("    internet: none\n{}\nretention:", ADMINISTERED.0),
     )
 }
 

@@ -75,16 +75,15 @@ pub fn lone(name: &str) -> Result<Project, Error> {
 
 /// The project file [`alone`] reads its machine in: the machine, called
 /// `name`, a single one, at one site of the project's own, on UTC, of one
-/// person -- whoever runs it -- taking what is proprietary and keeping its
-/// security evidence as atomos recommends: atomos's own choices for a
-/// machine of no project of a person's.
+/// person -- whoever runs it -- keeping its security evidence as atomos
+/// recommends: atomos's own choices for a machine of no project of a
+/// person's.
 #[must_use]
 pub fn alone_s(name: &str) -> String {
     let evidence = crate::schema::retention::Class::SecurityEvidence.recommended();
     format!(
         "name: {name}\nsites:\n  - name: {name}\n    timezone: UTC\n    people: 1\nmachines:\n  \
-         - name: {name}\n    instances: one\nproprietary: true\nretention:\n  security_evidence: \
-         {evidence}d\n"
+         - name: {name}\n    instances: one\nretention:\n  security_evidence: {evidence}d\n"
     )
 }
 
@@ -218,7 +217,6 @@ fn assemble_one(
         updates: machine.updates,
         threats: project.threats.clone(),
         location: project.location.clone(),
-        proprietary: chosen.proprietary,
         telemetry: project.telemetry.clone(),
         cryptographic_exceptions: project.cryptographic_exceptions.clone(),
         allowances: project.allowances.clone(),
@@ -538,7 +536,6 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         owned.push(FromTheProject { at, field, written });
     };
     take(at(&config.name), "name", "machines.name");
-    take(at(&config.proprietary), "proprietary", "proprietary");
     take(
         config.retention.security_evidence.at,
         "retention.security_evidence",
