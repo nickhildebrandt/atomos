@@ -655,10 +655,25 @@ pub(crate) fn locked(
         .write(true)
         .open(lock)
         .with_context(|| format!("opening {}", lock.display()))?;
-    match atomos_syscall_process::locked::Locked::exclusive_by(
+    let taken = atomos_syscall_process::locked::Locked::exclusive_by(
         file,
         std::time::Instant::now() + wait,
-    ) {
+    );
+    held_or_said(taken, lock, doing, wait)
+}
+
+/// What [`locked`] answers of `taken`, the kernel's answer to its taking
+/// `lock` -- `doing` what it guards -- within `wait`: the lock, held; or
+/// why it is not, another command's holding it past `wait` said with what
+/// to do about it, and a refusal of the kernel's by the lock it was asked
+/// for.
+fn held_or_said(
+    taken: Result<atomos_syscall_process::locked::Locked, atomos_syscall_process::locked::Untaken>,
+    lock: &Path,
+    doing: &str,
+    wait: std::time::Duration,
+) -> Result<atomos_syscall_process::locked::Locked, Error> {
+    match taken {
         Ok(held) => Ok(held),
         Err(atomos_syscall_process::locked::Untaken::Held(_)) => anyhow::bail!(
             "{} is held by another command {doing}, and was not let go within {} seconds: a \
@@ -688,8 +703,8 @@ mod tests {
     use atomos_engine::material::{Material, Want};
 
     use super::{
-        SECURE_BOOT_KEY, beside, forbidden_writers, given, keep, private, ready, secure_boot,
-        secure_boot_made, trusted,
+        SECURE_BOOT_KEY, beside, forbidden_writers, given, held_or_said, keep, private, ready,
+        secure_boot, secure_boot_made, trusted,
     };
 
     /// A directory of its own per test, not made yet: `keys` in a temporary
@@ -1324,6 +1339,43 @@ mod tests {
         assert!(
             unopened.starts_with(&format!("opening {}: ", lock.display())),
             "{unopened}"
+        );
+    }
+
+    /// Requirement: a lock that is not taken is said by the lock it was
+    /// asked for -- the kernel's refusal by its own words, another
+    /// command's holding it past the wait with what to do about it.
+    /// Technique: partition of the kernel's answers that are no lock.
+    /// Oracle: `locked`'s documentation.
+    #[test]
+    fn a_lock_not_taken_is_said_by_the_lock_and_why() {
+        use atomos_syscall_process::locked::Untaken;
+        let lock = std::path::Path::new("/srv/keys/.lock");
+        let wait = std::time::Duration::from_secs(3);
+        let Err(refused) = held_or_said(
+            Err(Untaken::Failed(std::io::Error::other("no lock left"))),
+            lock,
+            "writing the keys",
+            wait,
+        ) else {
+            panic!("the kernel's refusal is no lock");
+        };
+        assert_eq!(
+            format!("{refused:#}"),
+            "locking /srv/keys/.lock: no lock left"
+        );
+        let file = tempfile::tempfile().expect("a file of the test's own");
+        let Err(held) = held_or_said(Err(Untaken::Held(file)), lock, "writing the keys", wait)
+        else {
+            panic!("another command's lock is no lock of this one's");
+        };
+        let held = format!("{held:#}");
+        assert!(
+            held.starts_with(
+                "/srv/keys/.lock is held by another command writing the keys, and was not let \
+                 go within 3 seconds"
+            ),
+            "{held}"
         );
     }
 }
