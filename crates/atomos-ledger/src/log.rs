@@ -209,6 +209,29 @@ impl<S: Store> Reader<S> {
         Self::held(store, origin, trusted, bytes)
     }
 
+    /// The log in `store`, its head read and held to no key: what a reader
+    /// without the keys a log is trusted by can still check -- that every
+    /// entry and tile it reads is the tree its head names -- and never whose
+    /// the log is, nor that its head is any checkpoint a writer signed. A
+    /// reader that has the keys opens it by [`Reader::open`].
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Absent`] where the store holds no head, [`Error::Text`] and
+    /// [`Error::Head`] where the head is no checkpoint's signed note, and
+    /// [`Error::Store`].
+    pub fn unsigned(store: S) -> Result<Self, Error> {
+        let bytes = store.head()?.ok_or_else(|| Error::Absent {
+            key: HEAD.to_owned(),
+        })?;
+        let note = String::from_utf8(bytes).map_err(|_| Error::Text)?;
+        let read = note::read(&note)
+            .map_err(checkpoint::Error::Note)
+            .map_err(Error::Head)?;
+        let head = checkpoint::read(&read.text).map_err(Error::Head)?;
+        Ok(Self { store, head, note })
+    }
+
     /// The log whose head is `bytes`, held to the keys `trusted`.
     fn held(store: S, origin: &str, trusted: &[Verifier], bytes: Vec<u8>) -> Result<Self, Error> {
         let note = String::from_utf8(bytes).map_err(|_| Error::Text)?;
