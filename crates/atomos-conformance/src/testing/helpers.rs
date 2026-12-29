@@ -62,6 +62,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): each crate's tests define a name once,
     // matched against the list of the exceptions both ways.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "main",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CRATES, LIST],

@@ -411,6 +411,16 @@ pub(crate) const RULE: Rule = Rule {
     // code declares, both ways, and the stage that runs them says each test
     // ran.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "budget",
+            unreached: Some(crate::classes::OWN_ITEM),
+        },
+        crate::Spelling {
+            text: "seconds",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     // The table against the code, both ways: a row's finding rests on every
     // file a test of its name could be in.

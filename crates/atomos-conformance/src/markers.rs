@@ -76,6 +76,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): every file of a commit is a resolved
     // text, no line of it a conflict's marker.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "CONFLICT",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &[],
