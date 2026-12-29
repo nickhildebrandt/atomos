@@ -143,10 +143,11 @@ fn the_repository_breaks_none_of_its_rules() {
 
 /// The rules over a change hold on the working tree as its own base -- no
 /// list grown against itself -- on the day its earliest debt ends: every
-/// list of `ci/` declared, every debt within the horizon and its row
-/// unbuilt, every grant a settled question. The day is the tree's own, not
-/// the clock's, so that a commit passes this test whenever it is run, as on
-/// a bisection; the gate's driver holds the lists to the calendar.
+/// list of `ci/` declared, every debt's row unbuilt, every grant a settled
+/// question. The day is the tree's own, not the clock's, so that a commit
+/// passes this test whenever it is run, as on a bisection; where work lands
+/// and where a release is made, the lists are held to the calendar
+/// (decision 0412 point 6).
 /// Verifies: STD-HYG-06
 #[test]
 fn the_repository_s_lists_break_none_of_their_rules() {
@@ -181,6 +182,7 @@ fn the_repository_s_lists_break_none_of_their_rules() {
     let base = Step {
         name: "the working tree".to_owned(),
         tree,
+        day: None,
     };
     let history = History {
         start: Some(base.clone()),

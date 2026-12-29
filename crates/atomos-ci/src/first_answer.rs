@@ -838,7 +838,7 @@ fn answered(output: &Output) -> Result<Answer, Error> {
     let recording = starts.join(format!("{NAME}.recorded"));
     recorded::write(&recording, &[])?;
     let host = host(&root)?;
-    let left = crate::obsolete::left_out(&root, named.as_deref(), crate::rules::today())?;
+    let left = crate::obsolete::left_out(&root, named.as_deref(), crate::clock::today())?;
     let left_out: Vec<String> = crate::obsolete::handed(&left)
         .lines()
         .map(str::to_owned)
@@ -1032,7 +1032,7 @@ fn tested(
             log: &log,
             run: directory,
             root,
-            today: verdict::today(),
+            today: crate::clock::today(),
             stop: Arc::new(AtomicBool::new(false)),
             // The judging's share of the deadline of the step, as of a
             // stage's job.
