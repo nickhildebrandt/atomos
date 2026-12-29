@@ -1338,6 +1338,7 @@ entered by the block that adds it.
 | M3.344 | - | in force | REQ-CONFIG-712, REQ-CONFIG-713, REQ-CONFIG-714, REQ-CONFIG-725 |
 | M3.348 | - | in force | REQ-CI-6162 |
 | M3.353 | - | in force | REQ-CI-6162 |
+| M3.355 | - | in force | REQ-CI-6184 |
 | M3.364 | - | in force | REQ-CLI-284, REQ-CLI-285, REQ-CLI-286, REQ-CLI-287, REQ-CLI-288, REQ-CLI-289, REQ-CLI-292 |
 | M4.1 | - | in force | REQ-DEP-260, REQ-SIGN-1, REQ-SIGN-40 |
 | M4.2 | - | in force | REQ-DEP-261 |
