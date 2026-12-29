@@ -9,8 +9,8 @@ D-20261229-2331, the command line's tree, with D-20261229-2312-7 and
 D-20261229-2312-8, each told to the owner, who may object): the program
 clause of `atomos status`, its help's one source, and the table's rows for
 the networks and the fleet · **Amended by:**
-[0409](0409-what-a-window-can-do-a-command-can-do.md) (point 14) · **Cites:** the record
-0299, the commands list of the study corecommands (`lshardware`,
+[0409](0409-what-a-window-can-do-a-command-can-do.md) (point 14) · **Cites:**
+[0299](0299-atomos-core-commands-atomos-s-own-command-line-commands-in-rust.md), the commands list of the study corecommands (`lshardware`,
 `lsnetwork`, `atomos logs`, the Resource Monitor CLI; written by its own
 block, not yet in this tree) · **Amends:**
 [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
@@ -22,6 +22,8 @@ its top-level table changes with the grammar), and roadmap M3.19,
 M3.21, M3.113, M3.127, M7.16, M7.18, M17.14, M17.17, M17.31, M17.40 · **Beside it:** the block diagnoseout removes decision 0096's
 diagnostics principal and amends 0096 (D-20261223-0745) ·
 **Paragraphs:** §3, §6a, §6b, §7
+
+> **Amended 2026-12-28** (the owner, D-20261228-0305-7): there is no command `lshardware`; every hardware fact read reliably is shown in the Grafana dashboards, the Resource Monitor and its terminal form, from the one central library, and where this record names `lshardware` that terminal form is meant.
 
 ## Context
 
