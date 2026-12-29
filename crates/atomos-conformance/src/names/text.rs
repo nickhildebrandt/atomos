@@ -63,6 +63,16 @@ pub(crate) const RULE: Rule = Rule {
     // word or a text has it by one shared trait, 0182's construction, a
     // product-wide refactoring that is not this block's; ported as it is.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "described",
+            unreached: Some(crate::classes::NAMED),
+        },
+        crate::Spelling {
+            text: "str",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

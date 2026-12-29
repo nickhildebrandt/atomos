@@ -621,6 +621,16 @@ pub(crate) const RULE: Rule = Rule {
     // A table matched to the tree (decision 0279's classes): the list
     // against the pauses the code marks, both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "debt",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "disallowed_methods",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     reach: Reach::Tree,
     places: &["ci/pauses.tsv", "crates/"],
     set: Set::Lint,
@@ -921,6 +931,10 @@ pub(crate) const POLLS_RULE: Rule = Rule {
             work's owner, and every row its marked polls; no test's pause is marked so",
     // A table matched to the tree, as C-TEST-44's.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "disallowed_methods",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     reach: Reach::Tree,
     places: &["ci/polls.tsv", "crates/"],
     set: Set::Lint,

@@ -63,6 +63,10 @@ pub(crate) const RULE: Rule = Rule {
             that carries the one Location; each row names a type its file defines",
     // It states what each listed refusal type is, against the list.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "located",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     // The tree's: a row of the list is judged by the file it names.
     reach: Reach::Tree,

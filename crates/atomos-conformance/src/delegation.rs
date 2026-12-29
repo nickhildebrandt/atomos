@@ -244,9 +244,14 @@ pub(crate) const RULE: Rule = Rule {
     paragraph: "§5d.53",
     holds: "the compositor hands every interface to its handlers through the delegation that \
             accounts it",
-    // A construction (decision 0279): the account is the delegation's,
-    // and no code bypasses it.
-    class: Class::Construction,
+    // A debt of class R (decision 0412 point 10): it reads texts a
+    // construction reaches; its row of ci/rule-debts.tsv names the
+    // construction and the roadmap row that converts it.
+    class: Class::Scan,
+    spellings: &[crate::Spelling {
+        text: "wayland_server",
+        unreached: None,
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

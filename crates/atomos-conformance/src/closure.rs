@@ -370,6 +370,16 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): two enumerations of one closure, the
     // manifests' and the table's, held equal.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Links",
+            unreached: Some(crate::classes::PAGE),
+        },
+        crate::Spelling {
+            text: "workspace",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     reach: Reach::Tree,
     places: PLACES,

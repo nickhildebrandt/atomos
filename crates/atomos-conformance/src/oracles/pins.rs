@@ -72,6 +72,10 @@ pub(crate) const RULE: Rule = Rule {
     holds: "every package the oracles' list names is pinned in its lock list",
     // Positive (decision 0279): the list held to the lock, name by name.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "package",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

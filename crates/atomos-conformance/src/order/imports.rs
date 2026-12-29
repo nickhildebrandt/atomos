@@ -57,6 +57,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the groups are stated, and every scope's
     // imports are held to them.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "std",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

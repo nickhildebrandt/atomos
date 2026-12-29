@@ -1789,6 +1789,9 @@ mod tests {
             // upstream-watch` on the router's VM): no installed program
             // reads a checkout with another line's watch.
             "crates/atomos-ci/src/watch",
+            // The reasons a rule's spellings give, which the origin rule's
+            // spellings name (C-RULES-2's module): its rule's part.
+            "crates/atomos-conformance/src/classes",
             "crates/atomos-conformance/src/lib.rs",
             "crates/atomos-conformance/src/manifests",
             "crates/atomos-conformance/src/origin/attribution",

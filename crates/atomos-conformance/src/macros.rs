@@ -76,6 +76,16 @@ pub(crate) const RULE: Rule = Rule {
     // which no construction holds yet: cargo-deny bans crates by name, and
     // a workspace crate of procedural macros has a new one.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "proc",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "repetition",
+            unreached: Some(crate::classes::PAGE),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs", "toml"],

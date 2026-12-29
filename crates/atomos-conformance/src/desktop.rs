@@ -455,9 +455,13 @@ pub(crate) const CONFORMANCE_RULE: Rule = Rule {
     paragraph: "R15.3",
     holds: "every app on the desktop's kit is held to the rulebook by the test kit's \
             conformance calls, and Help opens the manual where a desktop session lays it",
-    // Positive (decision 0279): every app of the workspace matched to each
-    // call its tests make; two constants matched to each other.
-    class: Class::Positive,
+    // A debt of class H (decision 0412 point 10): it holds one incident's
+    // symptom; its row of ci/rule-debts.tsv names what ends it.
+    class: Class::Historical,
+    spellings: &[crate::Spelling {
+        text: "str",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["Cargo.toml", "crates/"],
@@ -576,6 +580,10 @@ pub(crate) const INSTALLED_RULE: Rule = Rule {
     // Positive (decision 0279): each program on GTK matched to the one
     // call its main makes first.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     // A program's finding rests on its manifest's dependencies as well.
     reach: Reach::Tree,
@@ -647,6 +655,10 @@ pub(crate) const SHIPPED_RULE: Rule = Rule {
     // Positive (decision 0279): each app's list of languages matched to
     // what its port document says of it.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "specification",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/", PORTS],
@@ -737,6 +749,10 @@ pub(crate) const WINDOW_STATE_RULE: Rule = Rule {
     // Positive (decision 0279): every key of each app's schema matched to
     // the keys the compositor alone keeps.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "window",
+        unreached: Some(crate::classes::FOREIGN),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &["crates/"],

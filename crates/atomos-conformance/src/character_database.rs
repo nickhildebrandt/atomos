@@ -498,6 +498,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the table is matched to what its generator
     // makes of the files the tree holds.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "xtask",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

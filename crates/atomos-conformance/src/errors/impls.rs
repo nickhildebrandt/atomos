@@ -65,6 +65,16 @@ pub(crate) const IMPLS: Rule = Rule {
     // Positive (decision 0279): the impls written by hand, read from the
     // syntax tree, matched to the list both ways.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "Error",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "ser",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

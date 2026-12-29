@@ -37,6 +37,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): each test's name is a sentence, matched
     // against the rule's measure of one.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "test",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
