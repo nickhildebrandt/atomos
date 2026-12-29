@@ -289,7 +289,7 @@ fn the_service_interface_says_what_the_service_is() {
                 "vendor": "atomos",
                 "product": "atomos-network-manager",
                 "version": atomos_version::STATED,
-                "url": env!("CARGO_PKG_REPOSITORY"),
+                "url": "https://atomos.ts13.de",
                 "interfaces": ["org.varlink.service", "de.ts13.atomos.NetworkManager"],
             })
         )

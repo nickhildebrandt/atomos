@@ -30,7 +30,7 @@ use std::fmt;
 
 use atomos_objects::{
     Aggregate, DbusName, Invalid, ModuleName, Name, Namespace, NormalPath, Object, PackageName,
-    RecipeName, RecipeVersion, TreePath, UnitName, debian_name,
+    RecipeName, RecipeVersion, TreePath, UnitName,
 };
 
 /// A node of the composition.
@@ -621,7 +621,7 @@ impl<'t> Reader<'t> {
         else {
             return Err(self.refused("a package is not name_version_architecture"));
         };
-        if !debian_name(name) {
+        if PackageName::read(name).is_err() {
             return Err(self.refused("a package's name is not in Debian Policy's characters"));
         }
         if !version.starts_with(|first: char| first.is_ascii_digit())
@@ -1461,6 +1461,22 @@ mod tests {
             );
             prop_assert_eq!(text.matches('@').count(), 1);
             prop_assert_eq!(Node::read(&text), Ok(node));
+        }
+    }
+
+    /// Technique: partition, Debian Policy's classes of a package's name.
+    /// Oracle: `atomos-objects`' package name, which reads it as
+    /// `atomos-debian` does, once: a component's package name is read by
+    /// it.
+    #[test]
+    fn a_component_s_package_name_is_read_as_a_package_name() {
+        for name in ["libc6", "g++", "0ad", "x", "Libc6", "-x", "lib.c"] {
+            let text = format!("component:debian:{name}_2.41_amd64");
+            assert_eq!(
+                Node::read(&text).is_ok(),
+                PackageName::read(name).is_ok(),
+                "{text}"
+            );
         }
     }
 }

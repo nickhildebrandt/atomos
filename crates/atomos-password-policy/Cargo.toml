@@ -15,6 +15,9 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# The name of a person's account the throttle keeps, by Debian's rule as
+# atomos writes it once (§5d rule 28).
+atomos-accounts = { workspace = true }
 # The fingerprint a password is looked up by in the list of compromised
 # passwords: SHA-256, the one place atomos chooses cryptography (decision
 # 0074).

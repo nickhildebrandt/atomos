@@ -357,6 +357,9 @@ fn the_service_interface_is_answered_and_a_call_that_wants_no_reply_is_given_non
         },
     );
     assert_eq!(info.parameters["product"], json!("atomos-location"));
+    assert_eq!(info.parameters["vendor"], json!("atomos"));
+    assert_eq!(info.parameters["version"], json!(atomos_version::STATED));
+    assert_eq!(info.parameters["url"], json!("https://atomos.ts13.de"));
     assert_eq!(
         info.parameters["interfaces"],
         json!(["org.varlink.service", INTERFACE])

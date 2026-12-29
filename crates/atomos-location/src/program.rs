@@ -388,13 +388,7 @@ impl std::fmt::Debug for Running {
 
 /// What the program says of itself to `org.varlink.service.GetInfo`.
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-location".to_owned(),
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        url: atomos_namespace::website!().to_owned(),
-        interfaces: vec![interface::DEFINITION],
-    }
+    Info::of("atomos-location", &[interface::DEFINITION])
 }
 
 /// Why the loop ended before its idle time.

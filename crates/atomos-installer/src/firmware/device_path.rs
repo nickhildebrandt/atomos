@@ -319,20 +319,12 @@ fn root_port(device: &Path) -> Result<u64, Unnamed> {
 }
 
 /// The logical unit of a SCSI device's name, `<host>:<channel>:<target>:
-/// <unit>`.
+/// <unit>`, as the one reader of the kernel's SCSI address reads it.
 fn logical_unit(name: &str) -> Result<u16, Unnamed> {
-    let fields: Vec<&str> = name.split(':').collect();
-    match fields.as_slice() {
-        [host, channel, target, unit]
-            if [host, channel, target]
-                .iter()
-                .all(|field| field.parse::<u32>().is_ok()) =>
-        {
-            unit.parse()
-                .map_err(|_| Unnamed(format!("{name} names a logical unit above sixteen bits")))
-        }
-        _ => Err(Unnamed(format!("{name} is no SCSI device's name"))),
-    }
+    let (_, _, _, unit) = sysfs::scsi_address(name)
+        .ok_or_else(|| Unnamed(format!("{name} is no SCSI device's name")))?;
+    u16::try_from(unit)
+        .map_err(|_| Unnamed(format!("{name} names a logical unit above sixteen bits")))
 }
 
 /// What `reader` reads in `file`, or why nothing.
@@ -954,10 +946,12 @@ mod tests {
                 "6:0:0:65536 names a logical unit above sixteen bits".to_owned()
             ))
         );
-        assert_eq!(
-            logical_unit("6:0:x:0"),
-            Err(Unnamed("6:0:x:0 is no SCSI device's name".to_owned()))
-        );
+        for unnamed in ["6:0:x:0", "6:0:0:+3", "6:0:0"] {
+            assert_eq!(
+                logical_unit(unnamed),
+                Err(Unnamed(format!("{unnamed} is no SCSI device's name")))
+            );
+        }
         // What a path is given needs only to name its own components.
         assert_eq!(
             super::named(Path::new("relative/pci0000:00")).map_err(|why| why.0),

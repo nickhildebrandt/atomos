@@ -18,7 +18,10 @@
 //! the C library's `compat` entries (`+`, `+@netgroup::::::`), whose ids
 //! are empty -- is refused with what is wrong with it. What a caller keeps of the entries
 //! -- a person's range of ids, the shells that refuse a login, the names an
-//! account may have -- is the caller's own rule, never the reader's.
+//! account may have -- is the caller's own choice, never the reader's. The
+//! published rules a caller chooses among are written here once, each
+//! asked by name at its call: the names an account may have ([`name`]) and
+//! whose account is a person's ([`person`]).
 //!
 //! The crate reads text and nothing else: no file is opened, so a model
 //! without a screen, the build reading an image's tree, a service on the
@@ -32,7 +35,9 @@
 #![forbid(unsafe_code)]
 
 pub mod group;
+pub mod name;
 pub mod passwd;
+pub mod person;
 pub mod sysusers;
 
 /// An entry's name and its own id: a user's uid in passwd(5), a group's

@@ -21,6 +21,9 @@
 //! their order, naming them all.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use atomos_lexical_path::lexically_normal;
 
 use super::{crate_of, sources};
 use crate::flat::{Delimiter, Stream, Token};
@@ -158,21 +161,6 @@ fn within_tests(path: &str) -> Option<&str> {
         .then_some(inside)
 }
 
-/// `path` with its `.` parts gone and each `..` taking the part before it.
-fn normal(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." if parts.last().is_some_and(|last| *last != "..") => {
-                parts.pop();
-            }
-            other => parts.push(other),
-        }
-    }
-    parts.join("/")
-}
-
 /// The files of a crate, from its root, whose test targets its `manifest`
 /// runs without the harness: each `[[test]]` whose `harness` is not
 /// `true`, by its `path`, or by its `name` under `tests/`.
@@ -197,7 +185,11 @@ fn unharnessed(manifest: &toml::Table) -> BTreeSet<String> {
         })
         .filter_map(|target| {
             named(target, "path")
-                .map(|path| normal(&path))
+                .map(|path| {
+                    lexically_normal(Path::new(&path))
+                        .to_string_lossy()
+                        .into_owned()
+                })
                 .or_else(|| named(target, "name").map(|name| format!("tests/{name}.rs")))
         })
         .collect()
@@ -360,7 +352,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{RULE, check, defined, normal, said, unharnessed};
+    use super::{RULE, check, defined, said, unharnessed};
     use crate::Tree;
     use crate::syntax::lexed;
 
@@ -474,7 +466,6 @@ mod tests {
                 .collect::<Vec<_>>(),
             ["tests/by_name.rs", "tests/by_path.rs"]
         );
-        assert_eq!(normal("../a/./b/../c.rs"), "../a/c.rs");
         assert_eq!(said(&[]), "");
         assert_eq!(said(&["a.rs"]), "a.rs");
     }

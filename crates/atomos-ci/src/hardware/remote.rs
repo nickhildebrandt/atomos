@@ -114,7 +114,8 @@ pub struct Identity {
     /// The boot, as the kernel names it: a UUID, new at every boot.
     pub boot: String,
     /// The image: the verity root hash its kernel was started with
-    /// (`roothash=`), none where it was started with none.
+    /// (`roothash=`, as PID 1 reads it: `atomos_image_names::parameter`),
+    /// none where it was started with none.
     pub image: Option<String>,
 }
 
@@ -155,9 +156,7 @@ pub fn read(said: &str) -> Result<Identity, Unidentified> {
     }
     Ok(Identity {
         boot: boot.to_owned(),
-        image: command_line
-            .split_whitespace()
-            .find_map(|word| word.strip_prefix("roothash="))
+        image: atomos_image_names::parameter(command_line, atomos_image_names::ROOT_HASH)
             .map(str::to_owned),
     })
 }
@@ -254,6 +253,11 @@ mod tests {
                 image: Some("5ad98194".to_owned()),
             })
         );
+        // Said twice, the image is the root PID 1 verified, the one said last.
+        let twice =
+            read("0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6\nroothash=00 quiet roothash=5ad98194\n")
+                .expect("read");
+        assert_eq!(twice.image.as_deref(), Some("5ad98194"));
         let plain = read("0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6\nquiet\n").expect("read");
         assert_eq!(plain.image, None);
         assert!(read("0f6e0c1a-2b3c-4d5e-8f90-a1b2c3d4e5f6").is_err());

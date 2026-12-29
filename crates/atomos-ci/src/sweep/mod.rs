@@ -72,9 +72,10 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{File, FileTimes, Metadata};
 use std::io::Read;
 use std::os::unix::fs::MetadataExt;
-use std::path::{Component, Path, PathBuf};
+use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
+use atomos_lexical_path::lexically_normal;
 use atomos_syscall_process::locked::Locked;
 
 use self::lock::{Kind, opened, tried};
@@ -303,32 +304,6 @@ fn within(path: &str, top: &str) -> bool {
     path == top || path.starts_with(&format!("{}/", top.trim_end_matches('/')))
 }
 
-/// A path with its `.` and `..` resolved by its text alone, as
-/// `os.path.normpath` does.
-fn lexical(path: &Path) -> String {
-    let mut parts: Vec<String> = Vec::new();
-    let rooted = path.has_root();
-    for component in path.components() {
-        match component {
-            Component::ParentDir => {
-                if parts.last().is_some_and(|last| last != "..") {
-                    parts.pop();
-                } else if !rooted {
-                    parts.push("..".to_owned());
-                }
-            }
-            Component::Normal(part) => parts.push(part.to_string_lossy().into_owned()),
-            Component::CurDir | Component::RootDir | Component::Prefix(_) => {}
-        }
-    }
-    let joined = parts.join("/");
-    match (rooted, joined.is_empty()) {
-        (true, _) => format!("/{joined}"),
-        (false, true) => ".".to_owned(),
-        (false, false) => joined,
-    }
-}
-
 /// A path's real place, or itself where it has none.
 fn real(path: &Path) -> String {
     std::fs::canonicalize(path)
@@ -373,7 +348,9 @@ pub fn users(repository: &Path, roots: &[PathBuf], table: &[Process]) -> Vec<Str
                     let value = each
                         .split_once('=')
                         .map_or(each.as_str(), |(_, value)| value);
-                    lexical(&directory.join(value))
+                    lexically_normal(&directory.join(value))
+                        .to_string_lossy()
+                        .into_owned()
                 }),
         );
         if paths.iter().any(|path| within(path, &top)) {
@@ -769,8 +746,8 @@ mod tests {
     use super::profile::Count;
     use super::verdicts::Reason;
     use super::{
-        Machine, Process, System, Unheld, hold, lexical, members_by, named, on_disk, processes,
-        profiles, run_lock, users, within, words,
+        Machine, Process, System, Unheld, hold, members_by, named, on_disk, processes, profiles,
+        run_lock, users, within, words,
     };
     use crate::deps::metadata;
     use crate::process::Program;
@@ -864,17 +841,13 @@ mod tests {
 
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.
     /// A path is within a directory when it is the directory or under it,
-    /// never when it only begins as the directory's name does; `.` and
-    /// `..` are resolved by the path's text.
+    /// never when it only begins as the directory's name does (its `.` and
+    /// `..` resolved by `atomos_lexical_path`, whose tests hold it).
     #[test]
-    fn a_path_is_within_its_directory_and_resolved_by_its_text() {
+    fn a_path_is_within_its_directory_only_as_a_whole_name() {
         assert!(within("/a/b", "/a/b"));
         assert!(within("/a/b/c", "/a/b/"));
         assert!(!within("/a/bc", "/a/b"));
-        assert_eq!(lexical(Path::new("/a/./b/../c")), "/a/c");
-        assert_eq!(lexical(Path::new("/../a")), "/a");
-        assert_eq!(lexical(Path::new("../a/../../b")), "../../b");
-        assert_eq!(lexical(Path::new("a/..")), ".");
     }
 
     /// Verifies: REQ-CI-34. Technique: partition. Oracle: specification.

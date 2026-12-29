@@ -136,16 +136,19 @@ pub struct Record {
 }
 
 impl Record {
-    /// The Lease as the API server answered it: its `holderIdentity` --
-    /// none, or empty, where nobody holds it, as client-go reads it -- its
-    /// `leaseTransitions`, none where none was counted yet, and its
+    /// The Lease as the API server answered it: its `holderIdentity` as
+    /// the one client of the API reads it -- none where nobody holds it,
+    /// an empty identity among them (`atomos_kubernetes::lease::Lease::holder`)
+    /// -- its `leaseTransitions`, none where none was counted yet, and its
     /// `resourceVersion`.
     ///
     /// # Errors
     ///
     /// [`Unreadable`] where the transitions are below nought, which the
-    /// admission policy never lets them be, or the version is empty, which
-    /// the API server never answers.
+    /// admission policy never lets them be, the version is empty, which
+    /// the API server never answers, or the holder is an empty identity,
+    /// which the one client of the API reads as nobody and so never hands
+    /// on.
     pub fn read(
         holder_identity: Option<&str>,
         lease_transitions: Option<i32>,
@@ -157,10 +160,11 @@ impl Record {
         if resource_version.is_empty() {
             return Err(Unreadable::Version);
         }
+        if holder_identity == Some("") {
+            return Err(Unreadable::Holder);
+        }
         Ok(Record {
-            holder: holder_identity
-                .filter(|holder| !holder.is_empty())
-                .map(str::to_owned),
+            holder: holder_identity.map(str::to_owned),
             transitions,
             version: resource_version.to_owned(),
         })
@@ -214,6 +218,10 @@ pub enum Unreadable {
     /// The Lease's `resourceVersion` was empty.
     #[error("the Lease's resourceVersion is empty")]
     Version,
+    /// The Lease's holder was handed on as an empty identity, which the
+    /// one client of the API reads as nobody.
+    #[error("the Lease's holder is an empty identity, which is nobody's")]
+    Holder,
     /// A machine answered a question about the copies twice.
     #[error("{machine} answered twice about its copy")]
     Twice {
@@ -1132,10 +1140,15 @@ mod tests {
                 in_site: 3
             }
         );
-        // An empty identity is nobody's, and transitions never counted are
-        // nought.
-        let released = Record::read(Some(""), None, "1").expect("a Lease");
+        // Nobody's, and transitions never counted are nought; an empty
+        // identity is nobody's as the API's one client reads it, never a
+        // holder handed on.
+        let released = Record::read(None, None, "1").expect("a Lease");
         assert_eq!((released.holder(), released.transitions()), (None, 0));
+        assert_eq!(
+            Record::read(Some(""), None, "1").map(|read| read.transitions()),
+            Err(Unreadable::Holder)
+        );
         assert_eq!(
             Record::read(None, Some(i32::MAX), "1").map(|read| read.transitions()),
             Ok(MOST_IN_SITE)

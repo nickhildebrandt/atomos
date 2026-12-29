@@ -23,6 +23,8 @@
 
 use std::collections::BTreeMap;
 
+use crate::provided::cut;
+
 /// The most windows held: the compositor's own bound (`TOLD_WINDOWS` of
 /// `atomos-wayland`'s `shell` module). A window past it is not held.
 pub const WINDOWS: usize = 4096;
@@ -366,8 +368,8 @@ impl Desktop {
                     && (self.windows.contains_key(&window) || self.windows.len() < WINDOWS)
                 {
                     let told = Window {
-                        app_id: cut(&app_id, APP_ID_BYTES).to_owned(),
-                        title: cut(&title, TITLE_BYTES).to_owned(),
+                        app_id: cut(&app_id, APP_ID_BYTES),
+                        title: cut(&title, TITLE_BYTES),
                         workspace,
                     };
                     self.windows.insert(window, told);
@@ -502,19 +504,10 @@ impl Client {
     }
 }
 
-/// `text` cut to at most `bytes`, at a character's boundary.
-fn cut(text: &str, bytes: usize) -> &str {
-    let mut end = text.len().min(bytes);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
-}
-
 #[cfg(test)]
 mod tests {
     use super::{APP_ID_BYTES, Area, Changes, Client, Desktop, Entry, Error, Event, PENDING};
-    use super::{TITLE_BYTES, WINDOWS, cut};
+    use super::{TITLE_BYTES, WINDOWS};
 
     fn window(window: u32, app_id: &str, title: &str, workspace: u32) -> Event {
         Event::Window {
@@ -730,7 +723,6 @@ mod tests {
         assert_eq!(windows.len(), 1);
         assert_eq!(windows[&1].app_id.len(), APP_ID_BYTES);
         assert_eq!(windows[&1].title.len(), TITLE_BYTES);
-        assert_eq!(cut("a\u{e9}", 2), "a");
     }
 
     #[test]

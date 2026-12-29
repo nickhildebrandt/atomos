@@ -204,9 +204,7 @@ fn validate_peer(path: &str, peer: &Peer) -> Result<(), Error> {
 #[must_use]
 pub fn public_key(written: &str) -> bool {
     written.len() == 44
-        && atomos_cryptography::base64::decode(written).is_ok_and(|bytes| {
-            bytes.len() == 32 && atomos_cryptography::base64::encode(&bytes) == written
-        })
+        && atomos_cryptography::base64::decode_exact(written).is_ok_and(|bytes| bytes.len() == 32)
 }
 
 /// A refusal of one field.

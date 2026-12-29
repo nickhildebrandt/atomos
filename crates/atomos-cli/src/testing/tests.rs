@@ -1753,7 +1753,7 @@ fn a_disk_around_a_uki_holds_the_system_its_build_wrote_beside_it_in_slot_a() {
     .expect("written");
     let uki = atomos_testkit::uki::of_version("20261214t0900z", "uki");
     crate::slot::tests::booted_beside(directory.path(), "gw", (&uki, &written.verity));
-    let slot = crate::slot::Slot::beside(&path, &line).expect("read");
+    let slot = crate::slot::beside(&path, &line).expect("read");
     let disk =
         super::building::around(directory.path(), "gw", &uki, (b"", slot.in_its_slot()), &[])
             .expect("written");

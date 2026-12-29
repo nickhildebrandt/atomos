@@ -1502,10 +1502,7 @@ proptest! {
         // A written lock list with a few characters put somewhere in it:
         // refused, or the same text again.
         let mut text = lock.text();
-        let mut place = at.index(text.len() + 1);
-        while !text.is_char_boundary(place) {
-            place -= 1;
-        }
+        let place = text.floor_char_boundary(at.index(text.len() + 1));
         text.insert_str(place, &noise);
         if let Ok(read) = lock::read(&text) {
             prop_assert_eq!(read.text(), text);

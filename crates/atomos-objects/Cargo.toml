@@ -15,6 +15,13 @@ domain = "foundation"
 kind = "own"
 
 [dependencies]
+# Debian Policy's package name, read once (decision 0273): a pure leaf,
+# which this crate may link (decision 0275 as amended 2026-12-28).
+atomos-debian = { workspace = true }
+# The D-Bus specification's grammar of a bus name, held once, which the
+# D-Bus client reads a name off the wire by too (§5d rule 28): a pure
+# leaf, which this crate may link (decision 0275 as amended 2026-12-28).
+atomos-namespace = { workspace = true }
 # An `https` URL read by the one reader of URI references (RFC 3986).
 atomos-uri = { workspace = true }
 # The one interface of serialisation the workspace shares (decision 0007):

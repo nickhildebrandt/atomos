@@ -117,6 +117,9 @@ fn the_program_serves_its_socket_until_it_is_shut_down() {
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(answer.reply.parameters["product"], "atomos-scand");
+    assert_eq!(answer.reply.parameters["vendor"], "atomos");
+    assert_eq!(answer.reply.parameters["version"], atomos_version::STATED);
+    assert_eq!(answer.reply.parameters["url"], "https://atomos.ts13.de");
     drop(client);
     // The first line the program says that `matches`, skipping others: a
     // run of failures is said at its 1st, 2nd, 4th... failure.
