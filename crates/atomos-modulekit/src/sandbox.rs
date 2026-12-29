@@ -66,16 +66,27 @@
 //! builders read and run what the image holds, which modules write
 //! (CONTRIBUTING §3).
 //!
+//! **What each program may write** is the grant's too, beside each command
+//! ([`Grant::writes`], decision 0326 point 12, the study `confinementwhole`'s
+//! G-23): the tree, for dpkg and its packages' scripts and for a recipe's
+//! commands, whose files are wherever their packages and builds put them;
+//! for each cache builder, the cache it makes and nothing else
+//! ([`Cache`]). A sandbox lets a program write beneath the directories
+//! that hold what it may write and nowhere else ([`writable`]), and the
+//! build's end holds the tree to what each builder may write once they
+//! have run.
+//!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
 use crate::download::Downloads;
+use crate::effects::{Place, Places};
 use crate::facility::{Facility, Recipe};
 use crate::packages::Packages;
 use crate::room::Room;
-use crate::rootfs::Rootfs;
+use crate::rootfs::{Content, Rootfs};
 
 /// dpkg, the image's own, by its path: the one program of the package
 /// module's grant (§15.5) -- never the build machine's, and never from a
@@ -154,7 +165,7 @@ const ICON_THEMES: &str = "/usr/share/icons";
 pub const LIBRARIES_AUXILIARY: &str = "/var/cache/ldconfig/aux-cache";
 
 /// How much the cache builders may write together (Q-308): what each
-/// [writes](Cache::writes), about five times over. On a Debian 13 desktop,
+/// [writes](Cache::outputs), about five times over. On a Debian 13 desktop,
 /// as measured on 2026-12-26, that is 11 MiB in 1,100 files. The MIME
 /// database is 4.2 MiB in 960 files, the font caches 6.2 MiB in 123, and the
 /// linker's cache, the schemas and the icon caches together less than a
@@ -254,27 +265,42 @@ impl Cache {
         }
     }
 
-    /// Whether `path`, as the image keys it -- no leading `/` -- is one this
-    /// builder declares it writes: the paths the tree compared before and
-    /// after may change, and no other.
+    /// What it writes in `image`: the paths the tree compared before and
+    /// after may change, and no other, and the one description its
+    /// programs' write set is made of ([`Grant::writes`], [`writable`]) --
+    /// a file by its path, each theme's icon cache among them, or a
+    /// directory of the cache and everything below it: fontconfig's, and
+    /// the MIME database, whose packages' own definitions below it it
+    /// builds from ([`Cache::source`]) and never changes.
     #[must_use]
-    pub fn writes(self, path: &str) -> bool {
-        match self {
-            Self::Libraries => path == "etc/ld.so.cache" || path == &LIBRARIES_AUXILIARY[1..],
-            Self::Fonts => path.starts_with("var/cache/fontconfig/"),
-            Self::Icons => path
-                .strip_prefix(&ICON_THEMES[1..])
-                .and_then(|rest| rest.strip_prefix('/'))
-                .and_then(|rest| rest.strip_suffix("/icon-theme.cache"))
-                .is_some_and(|theme| !theme.is_empty() && !theme.contains('/')),
-            Self::Schemas => path == "usr/share/glib-2.0/schemas/gschemas.compiled",
-            Self::GioModules => path == format!("{}/giomodule.cache", &GIO_MODULES[1..]),
-            // The database: every file but the packages' own definitions.
-            Self::MimeTypes => {
-                path.starts_with("usr/share/mime/") && !path.starts_with("usr/share/mime/packages/")
-            }
-            Self::PixbufLoaders => path == format!("{}/loaders.cache", &PIXBUF_LOADERS[1..]),
-        }
+    pub fn outputs(self, image: &Rootfs) -> Places {
+        let places: Vec<Place> = match self {
+            Self::Libraries => vec![
+                Place::path("/etc/ld.so.cache"),
+                Place::path(LIBRARIES_AUXILIARY),
+            ],
+            Self::Fonts => vec![Place::under("/var/cache/fontconfig")],
+            Self::Icons => Self::themes(image)
+                .iter()
+                .map(|theme| Place::path(format!("{theme}/icon-theme.cache")))
+                .collect(),
+            Self::Schemas => vec![Place::path("/usr/share/glib-2.0/schemas/gschemas.compiled")],
+            Self::GioModules => vec![Place::path(format!("{GIO_MODULES}/giomodule.cache"))],
+            Self::MimeTypes => vec![Place::under("/usr/share/mime")],
+            Self::PixbufLoaders => vec![Place::path(format!("{PIXBUF_LOADERS}/loaders.cache"))],
+        };
+        Places::These(places.into_iter().collect())
+    }
+
+    /// Whether `path`, as the image keys it -- no leading `/` --, is of
+    /// what it builds from ([`Cache::source`]): a builder reads its
+    /// sources and changes nothing of them but a file one of the builders
+    /// names among its [`Cache::outputs`] -- a theme's icon cache in the
+    /// theme, the compiled schemas beside the schemas -- so that the MIME
+    /// database, written below the directory its packages' definitions are
+    /// in, leaves those as they were.
+    fn builds_from(self, path: &str) -> bool {
+        Place::under(self.source()).holds(path)
     }
 
     /// The image's caches made over `image`, the finished tree, by its own
@@ -286,18 +312,23 @@ impl Cache {
     /// that what runs is the finished image's own builders. Each of the seven
     /// that [runs in](Cache::runs_in) the tree runs once, in order, with
     /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the tree
-    /// at the times it ships with ([`Grant::at_shipped_times`]), and the tree
-    /// is held to what each that ran declares it writes ([`Cache::writes`]).
-    /// Where `ldconfig` ran, its auxiliary cache ([`LIBRARIES_AUXILIARY`]) is
-    /// taken out again, as the package module empties `/var/cache/ldconfig`
-    /// after an install; a file or a link in the place of its directory stops
-    /// the build, named. Answers which ran.
+    /// at the times it ships with ([`Grant::at_shipped_times`]), each
+    /// writing beneath the directories of its own cache alone
+    /// ([`Grant::writes`]), and the tree is held to what each that ran
+    /// declares it writes ([`Cache::outputs`]). Where `ldconfig` ran, its
+    /// auxiliary cache ([`LIBRARIES_AUXILIARY`]) is taken out again, as the
+    /// package module empties `/var/cache/ldconfig` after an install; a
+    /// file or a link in the place of its directory stops the build, named.
+    /// Answers which ran.
     ///
     /// # Errors
     ///
-    /// [`Refusal`]: a builder could not run, a path changed that none of
-    /// those that ran declares (the build stops, naming it), or the
-    /// auxiliary cache could not be taken out.
+    /// [`Refusal`]: a builder could not run -- one that stopped where the
+    /// kernel refused it a write outside its cache's directories among the
+    /// ways, named by the sandbox --, a path changed that none of those that ran
+    /// declares or one a builder builds from (the build stops, naming it
+    /// and the builders that could write it), or the auxiliary cache could
+    /// not be taken out.
     pub fn made(
         sandbox: &dyn Sandbox,
         image: &mut Rootfs,
@@ -467,17 +498,23 @@ pub struct Grant {
     /// How much they may write, where whoever lends the grant has said:
     /// the room of the step it is lent for ([`Grant::within`]).
     room: Option<Room>,
+    /// What each of them may write in the tree, one for each of
+    /// `commands`, in their order ([`Grant::writes`]).
+    writes: Vec<Places>,
 }
 
 impl Grant {
     /// The build facility's, for `commands` with `variables`: for
-    /// [`crate::facility`]'s door alone.
+    /// [`crate::facility`]'s door alone. Each may write the whole tree --
+    /// in the environment a recipe's `run` and `ask` are given, or in the
+    /// places a recipe's `build` lays, which are the sandbox's.
     pub(crate) fn build_facility(
         commands: Vec<Vec<String>>,
         variables: &BTreeMap<String, String>,
     ) -> Self {
         Self {
             holder: Holder::BuildFacility,
+            writes: vec![Places::Everything; commands.len()],
             commands,
             variables: variables.clone(),
             room: None,
@@ -510,6 +547,18 @@ impl Grant {
         &self.variables
     }
 
+    /// What each of its programs may write in the tree, one for each of
+    /// [`Grant::commands`], in their order (decision 0326 point 12; the
+    /// study `confinementwhole`'s G-23): [`Places::Everything`] for dpkg
+    /// and its packages' scripts and for a recipe's commands, and for a
+    /// cache builder its cache ([`Cache::outputs`]). A sandbox lets each
+    /// write beneath the directories of the tree that hold it and nowhere
+    /// else ([`writable`]).
+    #[must_use]
+    pub fn writes(&self) -> &[Places] {
+        &self.writes
+    }
+
     /// Whether its programs see the tree at the times it ships with -- every
     /// path's time 0, as the packer stamps it -- rather than when its files
     /// were laid out: the cache builders' (§15.18), whose caches record the
@@ -535,6 +584,7 @@ impl Grant {
             commands: self.commands.clone(),
             variables,
             room: self.room,
+            writes: self.writes.clone(),
         }
     }
 
@@ -550,6 +600,7 @@ impl Grant {
             commands: self.commands.clone(),
             variables: self.variables.clone(),
             room: Some(room),
+            writes: self.writes.clone(),
         }
     }
 
@@ -773,9 +824,13 @@ impl dyn Sandbox + '_ {
         asked: &[Dpkg],
         variables: &BTreeMap<String, String>,
     ) -> Result<(), Refusal> {
+        let commands: Vec<Vec<String>> = asked.iter().map(Dpkg::command).collect();
         let grant = Grant {
             holder: Holder::PackageModule,
-            commands: asked.iter().map(Dpkg::command).collect(),
+            // dpkg and its packages' scripts write wherever the packages
+            // put their files.
+            writes: vec![Places::Everything; commands.len()],
+            commands,
             variables: variables.clone(),
             room: None,
         };
@@ -785,33 +840,44 @@ impl dyn Sandbox + '_ {
     /// Run the image's cache builders over `image`, the finished tree, once:
     /// each [`Cache`] that [runs in](Cache::runs_in) it, in order, with
     /// [`SOURCE_DATE_EPOCH`] at `epoch` where the build has one, over the
-    /// tree at the times it ships with ([`Grant::at_shipped_times`]) -- the
-    /// build's end's door, and the closed set of its grant (§15.18). The
-    /// image is what they left, as for [`Sandbox::run`], held to what each
-    /// that ran declares it writes ([`Cache::writes`]). Answers which ran;
-    /// where `ldconfig` did, its auxiliary cache is left for the step to
-    /// take out ([`LIBRARIES_AUXILIARY`]). This crate's alone: the cache
-    /// builders' step ([`Cache::made`]) calls it.
+    /// tree at the times it ships with ([`Grant::at_shipped_times`]), each
+    /// program let write what its cache is ([`Cache::outputs`]) and nothing
+    /// else ([`Grant::writes`]) -- the build's end's door, and the closed
+    /// set of its grant (§15.18). The image is what they left, as for
+    /// [`Sandbox::run`], held to what each that ran declares it writes, and
+    /// what each builds from to what it was but for the files they name in
+    /// it. Answers which ran; where `ldconfig` did, its auxiliary cache is
+    /// left for the step to take out ([`LIBRARIES_AUXILIARY`]). This crate's
+    /// alone: the cache builders' step ([`Cache::made`]) calls it.
     ///
     /// # Errors
     ///
     /// As [`Sandbox::run`]; and a path changed that none of the builders
-    /// that ran declares, named: the build stops.
+    /// that ran declares, or one a builder builds from, named with the
+    /// builders whose directories hold it: the build stops.
     pub(crate) fn caches(
         &self,
         image: &mut Rootfs,
         epoch: Option<u64>,
     ) -> Result<Vec<Cache>, Refusal> {
-        let ran: Vec<Cache> = Cache::ALL
+        let ran: Vec<(Cache, Places)> = Cache::ALL
             .into_iter()
             .filter(|cache| cache.runs_in(image))
+            .map(|cache| (cache, cache.outputs(image)))
             .collect();
         if ran.is_empty() {
-            return Ok(ran);
+            return Ok(Vec::new());
+        }
+        let (mut commands, mut writes) = (Vec::new(), Vec::new());
+        for (cache, outputs) in &ran {
+            for command in cache.commands(image) {
+                commands.push(command);
+                writes.push(outputs.clone());
+            }
         }
         let grant = Grant {
             holder: Holder::CacheBuilders,
-            commands: ran.iter().flat_map(|cache| cache.commands(image)).collect(),
+            commands,
             variables: epoch
                 .map(|epoch| (SOURCE_DATE_EPOCH.to_owned(), epoch.to_string()))
                 .into_iter()
@@ -819,23 +885,96 @@ impl dyn Sandbox + '_ {
             // The build's end is no module's step, so no engine lends this
             // grant a room. Its own door says the room.
             room: Some(CACHES_ROOM),
+            writes,
         };
+        // Where each could write, as the tree is before they run.
+        let directories: Vec<(Cache, Vec<String>)> = ran
+            .iter()
+            .map(|(cache, outputs)| (*cache, writable(outputs, image)))
+            .collect();
         let before = image.mark();
         self.run(image, &grant)?;
         let changed = image.since(before).unwrap_or_default();
+        let declared = |path: &str| ran.iter().any(|(_, outputs)| outputs.holds(path));
+        let named = |path: &str| {
+            let path = Place::Path(path.to_owned());
+            ran.iter().any(
+                |(_, outputs)| matches!(outputs, Places::These(places) if places.contains(&path)),
+            )
+        };
+        let built_from = |path: &str| ran.iter().any(|(cache, _)| cache.builds_from(path));
         if let Some(stray) = changed
             .iter()
-            .find(|path| !ran.iter().any(|cache| cache.writes(path)))
+            .find(|path| !declared(path) || (built_from(path) && !named(path)))
         {
-            let programs: Vec<&str> = ran.iter().map(|cache| cache.program()).collect();
+            let could: Vec<&str> = directories
+                .iter()
+                .filter(|(_, held)| held.iter().any(|place| Place::under(place).holds(stray)))
+                .map(|(cache, _)| cache.program())
+                .collect();
             return Err(Refusal(format!(
-                "the image's cache builders changed /{stray}, which none of those that ran \
-                 declares it writes ({}), so the build stops: {grant}",
-                programs.join(", ")
+                "the image's cache builders changed /{stray}, which {}, so the build stops; of \
+                 those that ran, {} could write there: {grant}",
+                if declared(stray) {
+                    "is what a builder that ran builds from"
+                } else {
+                    "none of those that ran declares it writes"
+                },
+                if could.is_empty() {
+                    "none".to_owned()
+                } else {
+                    could.join(", ")
+                }
             )));
         }
-        Ok(ran)
+        Ok(ran.into_iter().map(|(cache, _)| cache).collect())
     }
+}
+
+/// The directories of `image` beneath which a program that may write
+/// `places` is let write ([`Grant::writes`]): the root for
+/// [`Places::Everything`]; for a path, the directory it is in, as each
+/// cache builder writes its file beside itself and renames it over; for a
+/// directory and everything below it, the directory. Each the deepest of
+/// its way that is a directory of the image, reached through directories
+/// alone -- one not there yet, or a link, file or anything else on the
+/// way, gives the directory above it --, so that no link the tree holds
+/// widens where a program may write, and the place is there to be named
+/// when the sandbox lays it. In the order of their names, none twice,
+/// none below another; each absolute.
+#[must_use]
+pub fn writable(places: &Places, image: &Rootfs) -> Vec<String> {
+    let Places::These(places) = places else {
+        return vec!["/".to_owned()];
+    };
+    let mut directories: BTreeSet<String> = places
+        .iter()
+        .map(|place| {
+            let way = match place {
+                Place::Path(path) => path.rsplit_once('/').map_or("", |(directory, _)| directory),
+                Place::Under(directory) => directory.as_str(),
+            };
+            let mut reached = String::new();
+            for component in way.split('/').filter(|component| !component.is_empty()) {
+                let next = if reached.is_empty() {
+                    component.to_owned()
+                } else {
+                    format!("{reached}/{component}")
+                };
+                match image.entries().get(&next) {
+                    Some(entry) if entry.content == Content::Directory => reached = next,
+                    _ => break,
+                }
+            }
+            format!("/{reached}")
+        })
+        .collect();
+    let all: Vec<String> = directories.iter().cloned().collect();
+    directories.retain(|directory| {
+        !all.iter()
+            .any(|other| other != directory && Place::under(other).holds(&directory[1..]))
+    });
+    directories.into_iter().collect()
 }
 
 /// The first program of `commands`, as a refusal names it: `a program` for
@@ -885,8 +1024,9 @@ mod tests {
 
     use super::{
         CACHES_ROOM, Cache, DPKG, Dpkg, Grant, Holder, LIBRARIES_AUXILIARY, Refusal, Refusing,
-        SOURCE_DATE_EPOCH, Sandbox,
+        SOURCE_DATE_EPOCH, Sandbox, writable,
     };
+    use crate::effects::{Place, Places};
     use crate::rootfs::{Owner, Rootfs};
 
     /// A sandbox that runs everything it is given, and says nothing more of
@@ -998,6 +1138,7 @@ mod tests {
             commands: Vec::new(),
             variables: BTreeMap::new(),
             room: None,
+            writes: Vec::new(),
         };
         assert_eq!(
             package.to_string(),
@@ -1208,6 +1349,7 @@ mod tests {
             commands: Vec::new(),
             variables: BTreeMap::new(),
             room: Some(CACHES_ROOM),
+            writes: Vec::new(),
         };
         assert!(grant.at_shipped_times());
         assert_eq!(
@@ -1322,10 +1464,10 @@ mod tests {
     }
 
     /// Verifies: each builder declares the paths it writes, and no other --
-    /// the compared tree's allowance. Technique: equivalence classes and
-    /// boundaries per builder: the cache, a path beside it, a path below
-    /// the source, another theme's directory. Oracle: each program's
-    /// output as Debian's triggers name it.
+    /// the compared tree's allowance and its programs' write set. Technique:
+    /// equivalence classes and boundaries per builder: the cache, a path
+    /// beside it, a path below the source, another theme's directory.
+    /// Oracle: each program's output as Debian's triggers name it.
     #[test]
     fn each_cache_builder_declares_the_paths_it_writes_and_no_other() {
         let table: [(Cache, &[&str], &[&str]); 7] = [
@@ -1343,12 +1485,9 @@ mod tests {
                 &[
                     "var/cache/fontconfig/abc-le64.cache-9",
                     "var/cache/fontconfig/CACHEDIR.TAG",
-                ],
-                &[
                     "var/cache/fontconfig",
-                    "usr/share/fonts/a.ttf",
-                    "etc/fonts/fonts.conf",
                 ],
+                &["var/cache", "usr/share/fonts/a.ttf", "etc/fonts/fonts.conf"],
             ),
             (
                 Cache::Icons,
@@ -1360,6 +1499,7 @@ mod tests {
                     "usr/share/icons/icon-theme.cache",
                     "usr/share/icons/hicolor/index.theme",
                     "usr/share/icons/hicolor/48x48/icon-theme.cache",
+                    "usr/share/icons/no-theme/icon-theme.cache",
                 ],
             ),
             (
@@ -1375,10 +1515,7 @@ mod tests {
             (
                 Cache::MimeTypes,
                 &["usr/share/mime/mime.cache", "usr/share/mime/text/plain.xml"],
-                &[
-                    "usr/share/mime/packages/freedesktop.org.xml",
-                    "usr/share/mimeinfo",
-                ],
+                &["usr/share/mimeinfo"],
             ),
             (
                 Cache::PixbufLoaders,
@@ -1386,14 +1523,25 @@ mod tests {
                 &["usr/lib/x86_64-linux-gnu/gdk-pixbuf-2.0/2.10.0/loaders/libpixbufloader-svg.so"],
             ),
         ];
+        let image = finished();
         for (cache, written, not) in table {
+            let outputs = cache.outputs(&image);
             for path in written {
-                assert!(cache.writes(path), "{cache:?} writes {path}");
+                assert!(outputs.holds(path), "{cache:?} writes {path}");
             }
             for path in not {
-                assert!(!cache.writes(path), "{cache:?} does not write {path}");
+                assert!(!outputs.holds(path), "{cache:?} does not write {path}");
             }
         }
+        // The one directory below its own a builder writes into that it
+        // builds from: the MIME database's packages' definitions.
+        assert!(
+            Cache::MimeTypes
+                .outputs(&image)
+                .holds("usr/share/mime/packages/a.xml")
+        );
+        assert!(Cache::MimeTypes.builds_from("usr/share/mime/packages/a.xml"));
+        assert!(!Cache::MimeTypes.builds_from("usr/share/mime/mime.cache"));
     }
 
     /// Verifies: the tree is compared before and after -- what the
@@ -1435,15 +1583,43 @@ mod tests {
         let Err(Refusal(why)) = sandbox.caches(&mut finished(), None) else {
             panic!("a builder wrote /etc/passwd and the build went on");
         };
-        assert!(
-            why.starts_with(
-                "the image's cache builders changed /etc/passwd, which none of those \
-                 that ran declares it writes (/usr/sbin/ldconfig, "
-            ),
-            "{why}"
+        assert_eq!(
+            why,
+            "the image's cache builders changed /etc/passwd, which none of those that ran \
+             declares it writes, so the build stops; of those that ran, /usr/sbin/ldconfig \
+             could write there: the cache builders' grant (CONTRIBUTING §15.18)"
         );
+
+        // What a builder builds from, below the directory it writes: the
+        // MIME database's packages' definitions stay as they were.
+        let sources = Building {
+            paths: vec!["/usr/share/mime/packages/a"],
+            under: Mutex::new(None),
+        };
+        let sandbox: &dyn Sandbox = &sources;
+        let Refusal(why) = sandbox
+            .caches(&mut finished(), None)
+            .expect_err("a builder changed what it builds from and the build went on");
+        assert_eq!(
+            why,
+            "the image's cache builders changed /usr/share/mime/packages/a, which is what a \
+             builder that ran builds from, so the build stops; of those that ran, \
+             /usr/bin/update-mime-database could write there: the cache builders' grant \
+             (CONTRIBUTING §15.18)"
+        );
+
+        // A path no builder's directories hold, which the kernel refuses
+        // them all: none could.
+        let nowhere = Building {
+            paths: vec!["/home/a"],
+            under: Mutex::new(None),
+        };
+        let sandbox: &dyn Sandbox = &nowhere;
+        let Refusal(why) = sandbox
+            .caches(&mut finished(), None)
+            .expect_err("a builder wrote /home/a and the build went on");
         assert!(
-            why.ends_with("the cache builders' grant (CONTRIBUTING §15.18)"),
+            why.contains("of those that ran, none could write there"),
             "{why}"
         );
 
@@ -1457,6 +1633,160 @@ mod tests {
         };
         let sandbox: &dyn Sandbox = &fonts;
         assert!(sandbox.caches(&mut image, None).is_err());
+    }
+
+    /// A sandbox that records what each program of a grant may write.
+    #[derive(Default)]
+    struct Writing(Mutex<Vec<(Vec<String>, Places)>>);
+
+    impl Sandbox for Writing {
+        fn run(&self, _: &mut Rootfs, grant: &Grant) -> Result<(), Refusal> {
+            assert_eq!(grant.writes().len(), grant.commands().len());
+            self.0.lock().expect("nothing else holds it").extend(
+                grant
+                    .commands()
+                    .iter()
+                    .cloned()
+                    .zip(grant.writes().iter().cloned()),
+            );
+            Ok(())
+        }
+    }
+
+    /// Verifies: each program of a grant may write what its door says and
+    /// nothing else -- each cache builder its cache, both icon caches the
+    /// icons' builder for each theme; dpkg and a recipe's commands the
+    /// tree -- and a grant lent or dated keeps it. Technique: equivalence
+    /// classes, one per door, and every builder. Oracle: decision 0326
+    /// point 12; the study `confinementwhole`'s G-23 (a builder writes one
+    /// place).
+    #[test]
+    fn each_program_of_a_grant_may_write_what_its_door_says() {
+        let writing = Writing::default();
+        let sandbox: &dyn Sandbox = &writing;
+        let image = finished();
+        sandbox.caches(&mut finished(), None).expect("ran");
+        let written = writing.0.into_inner().expect("nothing else holds it");
+        let by_program = |program: &str| -> Vec<Places> {
+            written
+                .iter()
+                .filter(|(command, _)| command[0] == program)
+                .map(|(_, places)| places.clone())
+                .collect()
+        };
+        for cache in Cache::ALL {
+            let each = by_program(cache.program());
+            assert!(!each.is_empty(), "{cache:?} ran");
+            assert!(
+                each.iter().all(|places| *places == cache.outputs(&image)),
+                "{cache:?}: {each:?}"
+            );
+        }
+        assert_eq!(by_program(Cache::Icons.program()).len(), 2, "one a theme");
+        assert_eq!(
+            Cache::Icons.outputs(&image),
+            Places::These(
+                [
+                    Place::path("/usr/share/icons/Adwaita/icon-theme.cache"),
+                    Place::path("/usr/share/icons/hicolor/icon-theme.cache"),
+                ]
+                .into()
+            )
+        );
+
+        let writing = Writing::default();
+        let sandbox: &dyn Sandbox = &writing;
+        sandbox
+            .dpkg(
+                &mut Rootfs::new(),
+                &[Dpkg::Audit, Dpkg::Audit],
+                &BTreeMap::new(),
+            )
+            .expect("ran");
+        let written = writing.0.into_inner().expect("nothing else holds it");
+        assert_eq!(written.len(), 2);
+        assert!(
+            written
+                .iter()
+                .all(|(_, places)| *places == Places::Everything)
+        );
+
+        let facility = Grant::build_facility(
+            vec![
+                vec!["make".to_owned()],
+                vec!["make".to_owned(), "install".to_owned()],
+            ],
+            &BTreeMap::new(),
+        );
+        assert_eq!(facility.writes(), [Places::Everything, Places::Everything]);
+        let lent = facility
+            .within(crate::room::Room::mebibytes(8, 64))
+            .dated(1);
+        assert_eq!(lent.writes(), facility.writes());
+    }
+
+    /// Verifies: where a program that may write some places is let write
+    /// -- the root for the tree; a file's directory; a directory itself;
+    /// the deepest directory of the way that the image holds, reached
+    /// through directories alone, where one is missing, or is a link or a
+    /// file; none twice and none below another. Technique: equivalence
+    /// classes and the boundaries of the way (missing, a link, a file, the
+    /// root). Oracle: Landlock's rules, which hold beneath a directory and
+    /// are laid on the place as opened without following a link at its
+    /// end (landlock(7)).
+    #[test]
+    fn a_program_is_let_write_beneath_the_directories_that_hold_its_places() {
+        let mut image = Rootfs::new();
+        for directory in ["/etc", "/var/cache/fontconfig", "/usr/share/mime", "/opt"] {
+            image
+                .directory(directory, 0o755, Owner::ROOT)
+                .expect("made");
+        }
+        image.link("/var/run", "/run").expect("linked");
+        image.write("/opt/file", b"a file", 0o644).expect("written");
+        let these = |places: &[Place]| Places::These(places.iter().cloned().collect());
+        assert_eq!(writable(&Places::Everything, &image), ["/"]);
+        assert_eq!(writable(&Places::nothing(), &image), [] as [String; 0]);
+        assert_eq!(
+            writable(&these(&[Place::path("/etc/ld.so.cache")]), &image),
+            ["/etc"]
+        );
+        assert_eq!(
+            writable(&these(&[Place::under("/var/cache/fontconfig")]), &image),
+            ["/var/cache/fontconfig"]
+        );
+        // Not there yet: the deepest directory there is on its way.
+        assert_eq!(
+            writable(
+                &these(&[Place::path("/var/cache/ldconfig/aux-cache")]),
+                &image
+            ),
+            ["/var/cache"]
+        );
+        // A link on the way is never followed: the directory before it.
+        assert_eq!(
+            writable(&these(&[Place::path("/var/run/a/b")]), &image),
+            ["/var"]
+        );
+        // A file on the way: the directory it is in.
+        assert_eq!(
+            writable(&these(&[Place::under("/opt/file/below")]), &image),
+            ["/opt"]
+        );
+        // A file at the root's top: the root.
+        assert_eq!(writable(&these(&[Place::path("/top")]), &image), ["/"]);
+        // One below another is held by it already.
+        assert_eq!(
+            writable(
+                &these(&[
+                    Place::under("/usr/share/mime"),
+                    Place::path("/usr/share/mime/packages/a"),
+                    Place::path("/etc/a"),
+                ]),
+                &image
+            ),
+            ["/etc", "/usr/share/mime"]
+        );
     }
 
     /// Verifies: a sandbox that refuses refuses the builders too, and the
