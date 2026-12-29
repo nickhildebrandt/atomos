@@ -22,9 +22,12 @@
 //!   rule writes it and no included file fills it; its elements are those
 //!   the ruleset gives, none where it gives none. Every other set, elements
 //!   given or not, may or may not hold
-//!   a packet's address, and both ways are followed -- each path keeping
-//!   what it assumed, so that the same set asked again of the same address
-//!   answers the same.
+//!   a packet's value, and both ways are followed -- each path keeping
+//!   what it assumed, so that the same set asked again of the same value
+//!   answers the same. Where the one program that changes a set at run time
+//!   is bounded in what it may put into it ([`Additions`]), a value outside
+//!   the set's elements and that bound is known not to be held, and only
+//!   the rest is asked.
 //! - **A limit or a meter may be over or not**, under [`Load::Any`]; under
 //!   [`Load::Within`], every sender stays within every limit and every
 //!   set has room: what a property that holds "below the ceilings" asks.
@@ -43,10 +46,18 @@ use crate::space::{
 /// below it sees no connection yet, and one above it sees every packet's.
 const TRACKER: i32 = -200;
 
+/// The `ICMPv6` messages the connection tracker leaves untracked as it
+/// meets them, whole: a multicast listener's query, report and done, a
+/// router's solicitation and advertisement, a neighbour's solicitation and
+/// advertisement and an `MLDv2` report (Linux,
+/// `nf_conntrack_proto_icmpv6.c`, `noct_valid_new`). One with a bad
+/// checksum it calls invalid.
+pub const UNTRACKED_ICMPV6: [u128; 8] = [130, 131, 132, 133, 134, 135, 136, 143];
+
 /// The priority at which the kernel reassembles fragments on the
 /// prerouting hook, which the connection tracker has it do: a chain below
 /// it sees each fragment, one above it whole packets alone.
-const REASSEMBLY: i32 = -400;
+pub const REASSEMBLY: i32 = -400;
 
 /// The TCP flags whose packets the SYN proxy takes, under [`PROXIED_MASK`]:
 /// a handshake's first segment, `syn` alone, and what answers its cookie,
@@ -74,6 +85,24 @@ pub enum Included<'t> {
     /// Elements of the named sets of the table and nothing else, which it
     /// fills at run time.
     Elements(Vec<String>),
+}
+
+/// What the one program that changes a set at run time may put into it
+/// beside the elements the ruleset gives it, as the one who wrote that
+/// program says: the bound the evaluation holds the set's lookups to, where
+/// it would otherwise take the set as able to hold anything. Within the
+/// elements and the bound, whether the set holds a value is asked; outside
+/// them, it does not. A set no program adds to is declared constant, the
+/// kernel holding it to its elements, and given no bound.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Additions {
+    /// The interfaces of the links the machine joins at run time on a
+    /// network the plan does not name: of a set of interfaces' names, any
+    /// interface but the loopback and these, the plan's. The obligation of
+    /// the writer (roadmap M21.19, not built yet): it adds no interface the
+    /// plan names and never the loopback, or the proof is no proof of what
+    /// it lets in.
+    Joined(Vec<String>),
 }
 
 /// How the limits and meters of the ruleset are taken.
@@ -117,6 +146,12 @@ pub enum Unmodelled {
         what: &'static str,
         /// Its name.
         name: String,
+    },
+    /// A set said to be bounded at run time that no table declares.
+    #[error("the set {set}, said to be bounded at run time, which no table declares")]
+    Unknown {
+        /// Its name.
+        set: String,
     },
     /// A construct the evaluation does not model where it is.
     #[error("line {line}: {what}, which the evaluation does not model")]
@@ -211,7 +246,10 @@ pub struct Evaluation {
     tables: Vec<Table>,
     /// The sets filled by the ruleset alone, by table and name, with
     /// their elements.
-    fixed: BTreeMap<(usize, String), Vec<Interval>>,
+    fixed: BTreeMap<(usize, String), Values>,
+    /// The sets changed at run time within a bound, by table and name,
+    /// with their elements and what may be added to them.
+    bounded: BTreeMap<(usize, String), (Option<Values>, Additions)>,
     space: Space,
     prerouting: Vec<(usize, usize)>,
     input: Vec<(usize, usize)>,
@@ -224,17 +262,20 @@ pub struct Evaluation {
 type Path = (Class, Trail);
 
 impl Evaluation {
-    /// `ruleset`, with each file it includes as `included` says, ready to
-    /// evaluate in a space cut by its own literals and by `boundaries`.
+    /// `ruleset`, with each file it includes as `included` says and each
+    /// set `bounded` names changed at run time within its [`Additions`],
+    /// ready to evaluate in a space cut by its own literals and by
+    /// `boundaries`.
     ///
     /// # Errors
     ///
     /// [`Unmodelled`]: a file nobody said the content of, a set or limit
     /// no table declares, a construct where the evaluation does not model
-    /// it.
+    /// it, a bound on a set the ruleset itself changes or fixes.
     pub fn new(
         ruleset: &Ruleset,
         included: &[(&str, Included<'_>)],
+        bounded: &[(&str, Additions)],
         boundaries: &Boundaries,
     ) -> Result<Self, Unmodelled> {
         let said = |path: &str, line: usize| {
@@ -291,6 +332,7 @@ impl Evaluation {
         }
         let mut evaluation = Self {
             fixed: BTreeMap::new(),
+            bounded: BTreeMap::new(),
             space: Space::new(&Boundaries::default()),
             prerouting: Vec::new(),
             input: Vec::new(),
@@ -301,8 +343,18 @@ impl Evaluation {
         };
         evaluation.hooked()?;
         evaluation.checked(&filled)?;
+        evaluation.bound(bounded, &filled)?;
         let mut cut = boundaries.clone();
         evaluation.literals(&mut cut);
+        cut.intervals.extend([
+            (Dimension::Family, Interval::of(families::IPV6)),
+            (Dimension::Protocol, Interval::of(protocols::ICMPV6)),
+        ]);
+        cut.intervals.extend(
+            UNTRACKED_ICMPV6
+                .iter()
+                .map(|kind| (Dimension::IcmpType, Interval::of(*kind))),
+        );
         evaluation.space = Space::new(&cut);
         Ok(evaluation)
     }
@@ -493,9 +545,14 @@ impl Evaluation {
                     && !filled.contains(&set.name)
                     && !written.contains(set.name.as_str())
                 {
+                    let none = if set.key == Key::Interface {
+                        Values::Names(Vec::new())
+                    } else {
+                        Values::Intervals(Vec::new())
+                    };
                     fixed.insert(
                         (table, set.name.clone()),
-                        set.elements.clone().unwrap_or_default(),
+                        set.elements.clone().unwrap_or(none),
                     );
                 }
             }
@@ -504,9 +561,94 @@ impl Evaluation {
         Ok(())
     }
 
+    /// Each set `bounded` names, held to its bound: declared by a table,
+    /// and neither fixed by the ruleset -- declared constant, the kernel
+    /// lets no program change it -- nor written by a rule or filled by an
+    /// included file, which a bound of another program's would not hold.
+    fn bound(
+        &mut self,
+        bounded: &[(&str, Additions)],
+        filled: &BTreeSet<String>,
+    ) -> Result<(), Unmodelled> {
+        for (name, additions) in bounded {
+            let declared: Vec<(usize, &rules::Set)> = self
+                .tables
+                .iter()
+                .enumerate()
+                .filter_map(|(table, declared)| {
+                    declared
+                        .sets
+                        .iter()
+                        .find(|set| set.name == *name)
+                        .map(|set| (table, set))
+                })
+                .collect();
+            let refused = |line: usize, what: &str| Unmodelled::Construct {
+                line,
+                what: format!("the set {name}, bounded at run time, {what}"),
+            };
+            if declared.is_empty() {
+                return Err(Unmodelled::Unknown {
+                    set: (*name).to_owned(),
+                });
+            }
+            for (table, set) in declared {
+                let written = self.tables[table]
+                    .chains
+                    .iter()
+                    .flat_map(|chain| &chain.rules)
+                    .flat_map(|rule| &rule.terms)
+                    .any(|term| matches!(term, Term::Match(Match::Update { set: written, .. }) if written == name));
+                if set.constant {
+                    return Err(refused(set.line, "is declared constant"));
+                }
+                if written || filled.contains(*name) {
+                    return Err(refused(
+                        set.line,
+                        "is written by a rule or an included file",
+                    ));
+                }
+                if set.key != Key::Interface {
+                    return Err(refused(set.line, "is given interfaces but holds no names"));
+                }
+                self.bounded.insert(
+                    (table, set.name.clone()),
+                    (set.elements.clone(), additions.clone()),
+                );
+            }
+        }
+        Ok(())
+    }
+
+    /// The atoms of `dimension` a bounded set may hold: its elements', and
+    /// those its [`Additions`] may add -- interfaces, which only a set of
+    /// names is given ([`Self::bound`]).
+    fn may_hold(
+        &self,
+        dimension: Dimension,
+        elements: Option<&Values>,
+        additions: &Additions,
+    ) -> Atoms {
+        let size = self.space.size(dimension);
+        let atoms = match elements {
+            Some(values) => self.atoms(dimension, values),
+            None => Atoms::none(size),
+        };
+        let Additions::Joined(planned) = additions;
+        let mut taken = Atoms::only(size, NO_INTERFACE);
+        taken.insert(self.space.interface("lo"));
+        for name in planned {
+            taken = taken.or(&self.space.matching(name));
+        }
+        atoms.or(&taken.complement())
+    }
+
     /// The boundaries the ruleset's own literals cut the space at, added
     /// to `cut`.
     fn literals(&self, cut: &mut Boundaries) {
+        for (_, Additions::Joined(planned)) in self.bounded.values() {
+            cut.names.extend(planned.iter().cloned());
+        }
         for (table, declared) in self.tables.iter().enumerate() {
             for chain in &declared.chains {
                 for rule in &chain.rules {
@@ -530,8 +672,14 @@ impl Evaluation {
                 }
             }
             Term::Match(Match::Member { field, set, .. }) => {
-                if let Some(elements) = self.fixed.get(&(table, set.clone())) {
-                    cut_at(*field, &Values::Intervals(elements.clone()), cut);
+                let key = (table, set.clone());
+                let elements = self.fixed.get(&key).or_else(|| {
+                    self.bounded
+                        .get(&key)
+                        .and_then(|(elements, _)| elements.as_ref())
+                });
+                if let Some(elements) = elements {
+                    cut_at(*field, elements, cut);
                 }
             }
             // The flags are a TCP header's, which the SYN proxy reads too.
@@ -555,31 +703,68 @@ impl Evaluation {
     }
 
     /// What becomes of the packets of `class` that arrive at the machine:
-    /// every fate each of them may meet, with `load`.
+    /// every fate each of them may meet, with `load`. The connection
+    /// tracker gives each a state as it meets it: new, established, related
+    /// or invalid -- or, to an `ICMPv6` message it leaves untracked
+    /// ([`UNTRACKED_ICMPV6`]), untracked or invalid; `class`'s packets in
+    /// any other state never arrive so.
     #[must_use]
     pub fn arriving(&self, class: &Class, load: Load) -> Vec<Outcome> {
         let mut outcomes = Vec::new();
-        let initial = class.clone().narrowed(
-            Dimension::State,
-            &self.space.covering(
-                Dimension::State,
-                &[
-                    Interval::of(states::NEW),
-                    Interval::of(states::ESTABLISHED),
-                    Interval::of(states::RELATED),
-                    Interval::of(states::INVALID),
-                ],
-            ),
-        );
+        let states = |given: &[u128]| {
+            let intervals: Vec<Interval> = given.iter().map(|state| Interval::of(*state)).collect();
+            self.space.covering(Dimension::State, &intervals)
+        };
+        // What the tracker leaves untracked itself, or finds invalid; every
+        // other packet it gives a connection's state, or finds invalid.
+        let untracked = self
+            .space
+            .everything()
+            .narrowed(
+                Dimension::Family,
+                &self
+                    .space
+                    .covering(Dimension::Family, &[Interval::of(families::IPV6)]),
+            )
+            .narrowed(
+                Dimension::Protocol,
+                &self
+                    .space
+                    .covering(Dimension::Protocol, &[Interval::of(protocols::ICMPV6)]),
+            )
+            .narrowed(
+                Dimension::IcmpType,
+                &self
+                    .space
+                    .covering(Dimension::IcmpType, &UNTRACKED_ICMPV6.map(Interval::of)),
+            );
+        let initial: Vec<Path> = class
+            .without(&untracked)
+            .into_iter()
+            .map(|tracked| {
+                tracked.narrowed(
+                    Dimension::State,
+                    &states(&[
+                        states::NEW,
+                        states::ESTABLISHED,
+                        states::RELATED,
+                        states::INVALID,
+                    ]),
+                )
+            })
+            .chain(class.and(&untracked).map(|left| {
+                left.narrowed(
+                    Dimension::State,
+                    &states(&[states::UNTRACKED, states::INVALID]),
+                )
+            }))
+            .filter(|class| !class.is_empty())
+            .map(|class| (class, Trail::default()))
+            .collect();
         if initial.is_empty() {
             return outcomes;
         }
-        let routed = self.through(
-            &self.prerouting,
-            vec![(initial, Trail::default())],
-            load,
-            &mut outcomes,
-        );
+        let routed = self.through(&self.prerouting, initial, load, &mut outcomes);
         let local = self.space.covering(
             Dimension::Destination,
             &[Interval {
@@ -879,7 +1064,20 @@ impl Evaluation {
             fails.push((class, assumed.clone()));
         }
         let decided = self.decided(table, line, test, load);
+        let certain = self.certain(table, test);
+        let mut asked = Vec::new();
         for class in inside {
+            match &certain {
+                Some(known) => {
+                    if let Some(both) = class.and(known) {
+                        holds.push((both, assumed.clone()));
+                    }
+                    asked.extend(class.without(known));
+                }
+                None => asked.push(class),
+            }
+        }
+        for class in asked {
             match &decided {
                 Decided::Always => holds.push((class, assumed.clone())),
                 Decided::Never => fails.push((class, assumed.clone())),
@@ -969,15 +1167,24 @@ impl Evaluation {
                 negated,
                 set,
             } => {
-                let Some(elements) = self.fixed.get(&(table, set.clone())) else {
-                    return vec![self.implied(everything, *field)];
-                };
                 let (dimension, _) = dimension_of(*field);
-                let mut atoms = self.space.covering(dimension, elements);
-                if *negated {
-                    atoms = atoms.complement();
+                let key = (table, set.clone());
+                if let Some(elements) = self.fixed.get(&key) {
+                    let mut atoms = self.atoms(dimension, elements);
+                    if *negated {
+                        atoms = atoms.complement();
+                    }
+                    return vec![self.implied(everything.narrowed(dimension, &atoms), *field)];
                 }
-                vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+                match self.bounded.get(&key) {
+                    // In it only where it may hold the value; not in it
+                    // anywhere, some of it known ([`Self::certain`]).
+                    Some((elements, additions)) if !*negated => {
+                        let atoms = self.may_hold(dimension, elements.as_ref(), additions);
+                        vec![self.implied(everything.narrowed(dimension, &atoms), *field)]
+                    }
+                    _ => vec![self.implied(everything, *field)],
+                }
             }
             Match::Flags {
                 mask,
@@ -997,14 +1204,21 @@ impl Evaluation {
                         .narrowed(Dimension::Flags, &atoms),
                 ]
             }
-            Match::Fragment => vec![
-                self.points(Dimension::Fragment, &[1], false).narrowed(
-                    Dimension::Family,
-                    &self
-                        .space
-                        .covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-                ),
-            ],
+            Match::Fragment | Match::Ipv6Fragment => {
+                let family = if *test == Match::Fragment {
+                    families::IPV4
+                } else {
+                    families::IPV6
+                };
+                vec![
+                    self.points(Dimension::Fragment, &[1], false).narrowed(
+                        Dimension::Family,
+                        &self
+                            .space
+                            .covering(Dimension::Family, &[Interval::of(family)]),
+                    ),
+                ]
+            }
             Match::Destination {
                 per_interface,
                 negated,
@@ -1028,6 +1242,27 @@ impl Evaluation {
             Match::Update { key, .. } => vec![self.implied(everything, *key)],
             Match::Limit { .. } | Match::NamedLimit(_) | Match::Carried { .. } => vec![everything],
         }
+    }
+
+    /// The packets a test holds for whatever run time holds, where it asks
+    /// the run time of others: a set changed at run time within a bound is
+    /// known not to hold a value outside its elements and the bound, so
+    /// that a test of not being in it holds there without asking.
+    fn certain(&self, table: usize, test: &Match) -> Option<Class> {
+        let Match::Member {
+            field,
+            negated: true,
+            set,
+        } = test
+        else {
+            return None;
+        };
+        let (elements, additions) = self.bounded.get(&(table, set.clone()))?;
+        let (dimension, _) = dimension_of(*field);
+        let outside = self
+            .may_hold(dimension, elements.as_ref(), additions)
+            .complement();
+        Some(self.space.everything().narrowed(dimension, &outside))
     }
 
     /// `class` held to what reading `field` implies: an IPv4 address of
@@ -1399,6 +1634,10 @@ fn checked_term(
                 (declared.key, field),
                 (Key::Ipv4, Field::Ipv4Source | Field::Ipv4Destination)
                     | (Key::Ipv6, Field::Ipv6Source | Field::Ipv6Destination)
+                    | (
+                        Key::Interface,
+                        Field::InputInterface | Field::OutputInterface
+                    )
             );
             if !fits {
                 return Err(construct("a set asked about a field its elements are not"));
@@ -1467,9 +1706,11 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
         || base.is_some_and(|base| base.hook == Hook::Output && base.priority < TRACKER);
     let leaving = base.is_some_and(|base| matches!(base.hook, Hook::Output | Hook::Postrouting));
     let fields: &[Field] = match term {
-        Term::Match(Match::Field { field, .. } | Match::Update { key: field, .. }) => {
-            std::slice::from_ref(field)
-        }
+        Term::Match(
+            Match::Field { field, .. }
+            | Match::Update { key: field, .. }
+            | Match::Member { field, .. },
+        ) => std::slice::from_ref(field),
         Term::Match(Match::Concatenation { fields, .. }) => fields,
         _ => &[],
     };
@@ -1494,6 +1735,9 @@ fn staged(line: usize, term: &Term, base: Option<Base>) -> Result<(), Unmodelled
     match term {
         Term::Match(Match::Fragment) if !prerouting_below(REASSEMBLY) => {
             refused("a fragment's offset read where the kernel has reassembled fragments")
+        }
+        Term::Match(Match::Ipv6Fragment) if !prerouting_below(REASSEMBLY) => {
+            refused("a fragment header looked for where the kernel has reassembled fragments")
         }
         Term::Statement(Statement::Notrack) if !before_the_tracker => {
             refused("`notrack` after the connection tracker")
@@ -1560,6 +1804,7 @@ fn dimension_of(field: Field) -> (Dimension, Vec<(Dimension, Vec<Interval>)>) {
         Field::Ipv4Destination => (Dimension::Ipv4Destination, vec![family(families::IPV4)]),
         Field::Ipv6Source => (Dimension::Ipv6Source, vec![family(families::IPV6)]),
         Field::Ipv6Destination => (Dimension::Ipv6Destination, vec![family(families::IPV6)]),
+        Field::Ipv6HopLimit => (Dimension::HopLimit, vec![family(families::IPV6)]),
         // Read as a key alone, never compared: the reader refuses it there.
         Field::HardwareSource => (Dimension::Ipv4Source, Vec::new()),
         Field::TcpSourcePort => (Dimension::SourcePort, vec![protocol(protocols::TCP)]),

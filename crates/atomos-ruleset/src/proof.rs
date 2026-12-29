@@ -18,11 +18,33 @@
 //!   **whatever every set filled at run time holds**: no threat feed, list
 //!   of countries or other set the machine fills itself can cut the
 //!   administrators off, on the way in or on the way back.
+//! - **V6, the IPv6 boundary** (roadmap M21.29, M4.181; REQ-FIREWALL-158,
+//!   REQ-FIREWALL-159). Every IPv6 packet that arrives on an interface the
+//!   plan does not let IPv6 be on -- every interface but the loopback on a
+//!   machine whose plan lets it be on none, as on every machine atomos
+//!   serves, switches or routes on (Q-570) -- is dropped on the prerouting
+//!   hook before the kernel reassembles fragments, at [`REASSEMBLY`],
+//!   whatever the sets hold and however loaded the limits are: no fragment
+//!   of it is held for the rest, no input or forward chain meets it, and a
+//!   flood of it costs no entry in the tracker's table. Where the plan lets
+//!   IPv6 be on (A-6), the set of the links it is taken on is held to what
+//!   may enter it ([`Ipv6::links`]): the elements the ruleset gives it,
+//!   and, where the machine joins links at run time, those its one writer
+//!   may add -- a link on a network the plan does not name, never the
+//!   loopback, which is that writer's obligation -- and never taken as able
+//!   to hold anything; a set no program adds to is declared constant. And on an interface IPv6 may be on, IPv6 is held to
+//!   IPv4's default deny: a new IPv6 conversation to the machine is
+//!   accepted, in any state of the sets, only as one of `ICMPv6`'s
+//!   essentials the plan names ([`Essential`]: RFC 4890 4.4, from the link
+//!   alone by its hop limit), or as the same conversation over IPv4 would
+//!   be there -- on a protocol and a port a new IPv4 conversation to the
+//!   machine on that interface is accepted on, in some state (A-6's "the
+//!   firewall covers v6 like v4").
 //!
-//! Both are proved of IPv4 alone (decision 0309): the classes asked of are
-//! IPv4 packets, and what the ruleset does with IPv6 is not proved here.
-//! The ruleset must be the whole of what the kernel holds, beginning with
-//! `flush ruleset`.
+//! V1 asks of both families: a crossing of the plan is IPv4's alone, so no
+//! new IPv6 conversation crosses the machine at all. V2 asks of IPv4, the
+//! administrators' ways in being IPv4's (decision 0309). The ruleset must
+//! be the whole of what the kernel holds, beginning with `flush ruleset`.
 //!
 //! Each property is refuted with one packet of the first class that breaks
 //! it, the rule that decided its fate and what its path assumed: one
@@ -34,9 +56,11 @@
 
 use std::fmt;
 
-use crate::evaluation::{Evaluation, Fate, Included, Load, Unmodelled};
+use crate::evaluation::{
+    Additions, Evaluation, Fate, Included, Load, Outcome, REASSEMBLY, Unmodelled,
+};
 use crate::reach::{self, Answer, Question};
-use crate::rules::{Interval, Ruleset, families, protocols, states};
+use crate::rules::{Hook, Interval, Ruleset, families, protocols, states};
 use crate::space::{
     Atoms, Boundaries, Class, Dimension, Interface, NO_INTERFACE, NO_SOCKET, Space, destination,
     reverse_path,
@@ -71,7 +95,79 @@ pub struct Intent {
     pub crossings: Vec<Crossing>,
     /// The administrators' ways in.
     pub ways_in: Vec<WayIn>,
+    /// Where IPv6 may be on.
+    pub ipv6: Ipv6,
 }
+
+/// Where the plan lets IPv6 be on (Q-570, A-6): by default nowhere.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Ipv6 {
+    /// The interfaces of the networks the plan lets IPv6 be on: those the
+    /// machine joins as a client and somebody else runs.
+    pub interfaces: Vec<String>,
+    /// Whether a link the machine joins at run time on a network the plan
+    /// does not name may take IPv6 too: any interface the plan does not
+    /// name, the loopback aside.
+    pub joined: bool,
+    /// The set of the interfaces IPv6 is taken on, where the ruleset draws
+    /// the boundary by one and [`Self::joined`]: changed at run time by one
+    /// writer alone, which adds nothing to the elements the ruleset gives it
+    /// but the links joined at run time. Where the machine joins none, the
+    /// set is held to its elements by the kernel, declared constant, or it
+    /// is taken as able to hold anything.
+    pub links: Option<String>,
+    /// What a host needs of `ICMPv6` where IPv6 is on, beside the errors of
+    /// its own conversations: the messages it may take from the link.
+    pub essentials: Vec<Essential>,
+}
+
+/// `ICMPv6` messages a host takes from the link alone (RFC 4890 4.4).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Essential {
+    /// Their types' numbers.
+    pub types: Vec<u128>,
+    /// The hop limit they arrive with: 255 proves they were sent on the
+    /// link, as a router lowers it before it forwards; 1 proves nothing
+    /// alone, and is the link's only with a link-local source.
+    pub hop_limit: u8,
+    /// Whether they come from a link-local source alone, which no router
+    /// forwards (RFC 4291 2.5.6).
+    pub link_local_source: bool,
+}
+
+/// IPv6's link-local addresses, `fe80::/10` (RFC 4291 2.5.6).
+pub const LINK_LOCAL: Interval = Interval {
+    first: 0xfe80_u128 << 112,
+    last: (0xfec0_u128 << 112) - 1,
+};
+
+/// IPv4's addresses of a site rather than of the internet: the private
+/// ranges (RFC 1918), the shared address space (RFC 6598) and the
+/// link-local range (RFC 3927). An opening over IPv4 narrowed to sources
+/// among them is narrowed to its network, so the same opening over IPv6
+/// is held to the link's neighbours, [`LINK_LOCAL`].
+pub const LOCAL_SOURCES: [Interval; 5] = [
+    Interval {
+        first: 0x0a00_0000,
+        last: 0x0aff_ffff,
+    },
+    Interval {
+        first: 0x6440_0000,
+        last: 0x647f_ffff,
+    },
+    Interval {
+        first: 0xa9fe_0000,
+        last: 0xa9fe_ffff,
+    },
+    Interval {
+        first: 0xac10_0000,
+        last: 0xac1f_ffff,
+    },
+    Interval {
+        first: 0xc0a8_0000,
+        last: 0xc0a8_ffff,
+    },
+];
 
 /// One crossing the plan permits: from an interface to an interface,
 /// what it carries.
@@ -135,6 +231,8 @@ pub enum Property {
     Isolation,
     /// V2, the administrators' way in.
     WayIn,
+    /// V6, the IPv6 boundary.
+    Ipv6,
 }
 
 impl fmt::Display for Property {
@@ -142,6 +240,7 @@ impl fmt::Display for Property {
         formatter.write_str(match self {
             Self::Isolation => "V1, the isolation matrix",
             Self::WayIn => "V2, the administrators' way in",
+            Self::Ipv6 => "V6, the IPv6 boundary",
         })
     }
 }
@@ -189,6 +288,9 @@ pub struct Proven {
     pub ways_in: usize,
     /// What the ruleset answers each question asked with it, in order.
     pub answers: Vec<Answer>,
+    /// The interfaces V6 held IPv6 off, each the plan names and every one
+    /// it does not counted once.
+    pub ipv6_off: usize,
 }
 
 /// Why a ruleset was not proved.
@@ -228,11 +330,21 @@ pub fn prove(
 ) -> Result<Proven, Error> {
     whole(ruleset).map_err(Error::Unmodelled)?;
     let mut cut = boundaries(intent);
+    // A link joined at run time is any but the plan's: the names asked
+    // about below are no part of what it may be.
+    let bounded: Vec<(&str, Additions)> = intent
+        .ipv6
+        .links
+        .iter()
+        .filter(|_| intent.ipv6.joined)
+        .map(|links| (links.as_str(), Additions::Joined(cut.names.clone())))
+        .collect();
     let asked = reach::boundaries(questions);
     cut.names.extend(asked.names);
     cut.intervals.extend(asked.intervals);
     cut.accounts.extend(asked.accounts);
-    let evaluation = Evaluation::new(ruleset, included, &cut).map_err(Error::Unmodelled)?;
+    let evaluation =
+        Evaluation::new(ruleset, included, &bounded, &cut).map_err(Error::Unmodelled)?;
     let prover = Prover {
         evaluation: &evaluation,
         space: evaluation.space(),
@@ -245,12 +357,15 @@ pub fn prove(
     for way in &intent.ways_in {
         findings.extend(prover.way_in(way, &mut classes));
     }
+    let (ipv6_off, boundary) = prover.ipv6(&mut classes);
+    findings.extend(boundary);
     if findings.is_empty() {
         Ok(Proven {
             classes,
             pairs,
             ways_in: intent.ways_in.len(),
             answers: reach::answered(&evaluation, questions),
+            ipv6_off,
         })
     } else {
         Err(Error::Refuted(findings))
@@ -278,6 +393,25 @@ fn boundaries(intent: &Intent) -> Boundaries {
         intervals: Vec::new(),
         accounts: Vec::new(),
     };
+    cut.names.extend(intent.ipv6.interfaces.iter().cloned());
+    cut.intervals.push((Dimension::Ipv6Source, LINK_LOCAL));
+    cut.intervals.extend(
+        LOCAL_SOURCES
+            .iter()
+            .map(|local| (Dimension::Ipv4Source, *local)),
+    );
+    for essential in &intent.ipv6.essentials {
+        cut.intervals.push((
+            Dimension::HopLimit,
+            Interval::of(essential.hop_limit.into()),
+        ));
+        cut.intervals.extend(
+            essential
+                .types
+                .iter()
+                .map(|kind| (Dimension::IcmpType, Interval::of(*kind))),
+        );
+    }
     for dimension in [Dimension::Ipv4Source, Dimension::Ipv4Destination] {
         cut.intervals
             .extend(MARTIANS.iter().map(|martian| (dimension, *martian)));
@@ -374,11 +508,16 @@ impl Prover<'_> {
         self.space.any_interface_but_the_loopback()
     }
 
-    /// The classes a crossing permits, of any state.
+    /// The classes a crossing permits, of any state: IPv4's alone, as the
+    /// plan permits no crossing of IPv6 (Q-570, A-6).
     fn permitted(&self, crossing: &Crossing) -> Vec<Class> {
         let base = self
             .space
             .everything()
+            .narrowed(
+                Dimension::Family,
+                &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+            )
             .narrowed(
                 Dimension::InputInterface,
                 &self.interface(Dimension::InputInterface, &crossing.from),
@@ -458,9 +597,15 @@ impl Prover<'_> {
     fn isolation(&self, classes: &mut usize) -> (usize, Vec<Finding>) {
         let mut findings = Vec::new();
         let remote = self.covering(Dimension::Destination, &[Interval::of(destination::REMOTE)]);
+        // Untracked too: what the kernel's tracker leaves so of ICMPv6
+        // (`evaluation::UNTRACKED_ICMPV6`) starts nothing it would remember.
         let starting = self.covering(
             Dimension::State,
-            &[Interval::of(states::NEW), Interval::of(states::INVALID)],
+            &[
+                Interval::of(states::NEW),
+                Interval::of(states::INVALID),
+                Interval::of(states::UNTRACKED),
+            ],
         );
         let across = self
             .space
@@ -474,10 +619,6 @@ impl Prover<'_> {
                 &self.interfaces(Dimension::OutputInterface),
             )
             .narrowed(Dimension::Destination, &remote)
-            .narrowed(
-                Dimension::Family,
-                &self.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
-            )
             .narrowed(Dimension::State, &starting);
         let permitted: Vec<Class> = self
             .intent
@@ -780,6 +921,253 @@ impl Prover<'_> {
             }
         }
         None
+    }
+
+    /// V6: every IPv6 packet that arrives on an interface the plan does not
+    /// let IPv6 be on is dropped on the prerouting hook before the kernel
+    /// reassembles fragments. How many interfaces it held IPv6 off, and its
+    /// findings: one for each place that decides such a packet otherwise,
+    /// with every interface it lets IPv6 in on.
+    fn ipv6(&self, classes: &mut usize) -> (usize, Vec<Finding>) {
+        let mut on = Atoms::none(self.space.size(Dimension::InputInterface));
+        for name in &self.intent.ipv6.interfaces {
+            on = on.or(&self.interface(Dimension::InputInterface, name));
+        }
+        if self.intent.ipv6.joined {
+            on = on.or(&self.unplanned());
+        }
+        let off = self.interfaces(Dimension::InputInterface).without(&on);
+        let arriving = self
+            .space
+            .everything()
+            .narrowed(Dimension::InputInterface, &off)
+            .narrowed(
+                Dimension::Family,
+                &self.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
+            );
+        let outcomes = self.evaluation.arriving(&arriving, Load::Any);
+        *classes += outcomes.len();
+        let let_in = outcomes
+            .iter()
+            .filter(|outcome| !self.dropped_before_the_reassembly(outcome))
+            .map(|outcome| (outcome.class.clone(), outcome))
+            .collect();
+        let mut findings = self.by_place(let_in, |interfaces| {
+            format!(
+                "IPv6 in on {interfaces}, where the plan does not let it be on, is not dropped \
+                 before the kernel reassembles fragments"
+            )
+        });
+        findings.extend(self.denied_as_over_ipv4(&on, classes));
+        (off.iter().count(), findings)
+    }
+
+    /// V6 where IPv6 is on, the interfaces `on`: a new IPv6 conversation to
+    /// the machine is accepted only as an essential of the plan's or as the
+    /// same conversation over IPv4 there is. Its findings, one for each
+    /// place that accepts more, with every interface it does so on.
+    fn denied_as_over_ipv4(&self, on: &Atoms, classes: &mut usize) -> Vec<Finding> {
+        let to_the_machine = self.to_the_machine(on);
+        let family = |number| {
+            to_the_machine.clone().narrowed(
+                Dimension::Family,
+                &self.covering(Dimension::Family, &[Interval::of(number)]),
+            )
+        };
+        let ipv4 = self.evaluation.arriving(&family(families::IPV4), Load::Any);
+        *classes += ipv4.len();
+        let permitted = self.permitted_over_ipv6(&ipv4);
+        let ipv6 = self.evaluation.arriving(&family(families::IPV6), Load::Any);
+        *classes += ipv6.len();
+        let opened = ipv6
+            .iter()
+            .filter(|outcome| outcome.fate == Fate::Accepted)
+            .flat_map(|outcome| {
+                outcome
+                    .class
+                    .without_all(&permitted)
+                    .into_iter()
+                    .map(move |piece| (piece, outcome))
+            })
+            .collect();
+        self.by_place(opened, |interfaces| {
+            format!(
+                "a new IPv6 conversation to the machine in on {interfaces}, which is neither an \
+                 essential of ICMPv6 from the link nor accepted over IPv4 there, is accepted"
+            )
+        })
+    }
+
+    /// A new, invalid or untracked conversation to the machine, in on the
+    /// interfaces `on`, of either family.
+    fn to_the_machine(&self, on: &Atoms) -> Class {
+        self.space
+            .everything()
+            .narrowed(Dimension::InputInterface, on)
+            .narrowed(
+                Dimension::OutputInterface,
+                &Atoms::only(self.space.size(Dimension::OutputInterface), NO_INTERFACE),
+            )
+            .narrowed(
+                Dimension::Destination,
+                &self.covering(
+                    Dimension::Destination,
+                    &[Interval {
+                        first: destination::ARRIVAL,
+                        last: destination::MULTICAST,
+                    }],
+                ),
+            )
+            .narrowed(
+                Dimension::State,
+                &self.covering(
+                    Dimension::State,
+                    &[
+                        Interval::of(states::NEW),
+                        Interval::of(states::INVALID),
+                        Interval::of(states::UNTRACKED),
+                    ],
+                ),
+            )
+    }
+
+    /// What IPv6 may be accepted as to the machine: the interface, protocol
+    /// and port of each IPv4 conversation `ipv4` says is accepted -- from
+    /// the link's neighbours alone where it is accepted only from a site's
+    /// sources ([`LOCAL_SOURCES`]), from anywhere where from the internet
+    /// too -- and each essential of the plan's.
+    fn permitted_over_ipv6(&self, ipv4: &[Outcome]) -> Vec<Class> {
+        let point = |dimension, value| self.covering(dimension, &[Interval::of(value)]);
+        let local = self
+            .covering(Dimension::Ipv4Source, &LOCAL_SOURCES)
+            .or(&self.covering(Dimension::Ipv4Source, &MARTIANS));
+        let link_local = self.covering(Dimension::Ipv6Source, &[LINK_LOCAL]);
+        let mut permitted: Vec<Class> = ipv4
+            .iter()
+            .filter(|outcome| outcome.fate == Fate::Accepted)
+            .map(|outcome| {
+                let same = [
+                    Dimension::InputInterface,
+                    Dimension::Protocol,
+                    Dimension::DestinationPort,
+                ]
+                .into_iter()
+                .fold(self.space.everything(), |class, dimension| {
+                    class.narrowed(dimension, outcome.class.atoms(dimension))
+                });
+                if outcome
+                    .class
+                    .atoms(Dimension::Ipv4Source)
+                    .without(&local)
+                    .is_empty()
+                {
+                    same.narrowed(Dimension::Ipv6Source, &link_local)
+                } else {
+                    same
+                }
+            })
+            .collect();
+        for essential in &self.intent.ipv6.essentials {
+            let types: Vec<Interval> = essential
+                .types
+                .iter()
+                .map(|kind| Interval::of(*kind))
+                .collect();
+            let from = if essential.link_local_source {
+                self.covering(Dimension::Ipv6Source, &[LINK_LOCAL])
+            } else {
+                Atoms::all(self.space.size(Dimension::Ipv6Source))
+            };
+            permitted.push(
+                self.space
+                    .everything()
+                    .narrowed(
+                        Dimension::Protocol,
+                        &point(Dimension::Protocol, protocols::ICMPV6),
+                    )
+                    .narrowed(
+                        Dimension::IcmpType,
+                        &self.covering(Dimension::IcmpType, &types),
+                    )
+                    .narrowed(
+                        Dimension::HopLimit,
+                        &point(Dimension::HopLimit, essential.hop_limit.into()),
+                    )
+                    .narrowed(Dimension::Ipv6Source, &from),
+            );
+        }
+        permitted
+    }
+
+    /// V6's findings of the classes `pieces`, each with the outcome it is
+    /// part of: one for each place that decides some, with every interface
+    /// they come in on, worded by `said` from those interfaces.
+    fn by_place(
+        &self,
+        pieces: Vec<(Class, &Outcome)>,
+        said: impl Fn(&str) -> String,
+    ) -> Vec<Finding> {
+        let mut places: Vec<(Vec<Interface>, Finding)> = Vec::new();
+        for (piece, outcome) in pieces {
+            let decided = self.evaluation.decision(outcome).to_string();
+            let interfaces = piece
+                .atoms(Dimension::InputInterface)
+                .iter()
+                .map(|atom| self.space.interface_at(atom));
+            if let Some((known, _)) = places
+                .iter_mut()
+                .find(|(_, finding)| finding.decided == decided)
+            {
+                for interface in interfaces {
+                    if !known.contains(&interface) {
+                        known.push(interface);
+                    }
+                }
+                continue;
+            }
+            places.push((
+                interfaces.collect(),
+                Finding {
+                    property: Property::Ipv6,
+                    what: String::new(),
+                    packet: piece.packet(self.space).to_string(),
+                    decided,
+                    assumed: self.evaluation.assumed(&outcome.trail),
+                },
+            ));
+        }
+        places
+            .into_iter()
+            .map(|(interfaces, mut finding)| {
+                let names: Vec<String> = interfaces.iter().map(ToString::to_string).collect();
+                finding.what = said(&names.join(", "));
+                finding
+            })
+            .collect()
+    }
+
+    /// Every interface the plan names no link of: the atoms of every
+    /// interface but the loopback and the plan's.
+    fn unplanned(&self) -> Atoms {
+        let size = self.space.size(Dimension::InputInterface);
+        let mut planned = Atoms::only(size, NO_INTERFACE);
+        planned.insert(self.space.interface("lo"));
+        for name in &boundaries(self.intent).names {
+            planned = planned.or(&self.space.matching(name));
+        }
+        planned.complement()
+    }
+
+    /// Whether `outcome` is a drop on the prerouting hook below the kernel's
+    /// reassembly of fragments, and so below the connection tracker too.
+    fn dropped_before_the_reassembly(&self, outcome: &Outcome) -> bool {
+        let Fate::Dropped(place) = &outcome.fate else {
+            return false;
+        };
+        let (_, chain) = self.evaluation.chain(place);
+        chain
+            .base
+            .is_some_and(|base| base.hook == Hook::Prerouting && base.priority < REASSEMBLY)
     }
 
     /// Every pair of interfaces a class crosses between, in order.

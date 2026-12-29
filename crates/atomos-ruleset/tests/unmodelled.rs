@@ -7,10 +7,11 @@
 use std::collections::BTreeSet;
 
 use atomos_ruleset::evaluation::{
-    Assumption, Evaluation, Fate, Included, Load, Outcome, Place, Unmodelled,
+    Additions, Assumption, Evaluation, Fate, Included, Load, Outcome, Place, UNTRACKED_ICMPV6,
+    Unmodelled,
 };
-use atomos_ruleset::rules::{self, Interval, states};
-use atomos_ruleset::space::{Boundaries, Dimension, NO_INTERFACE};
+use atomos_ruleset::rules::{self, Interval, families, protocols, states};
+use atomos_ruleset::space::{Atoms, Boundaries, Dimension, NO_INTERFACE};
 
 /// A table holding `body`, its first line the table's.
 fn table(body: &str) -> String {
@@ -21,7 +22,7 @@ fn table(body: &str) -> String {
 fn evaluated(text: &str, included: &[(&str, Included<'_>)]) -> Result<Evaluation, Unmodelled> {
     let ruleset =
         rules::read(text).unwrap_or_else(|error| panic!("{text}: {}", atomos_error::said(&error)));
-    Evaluation::new(&ruleset, included, &Boundaries::default())
+    Evaluation::new(&ruleset, included, &[], &Boundaries::default())
 }
 
 /// Why `text` is not modelled, as said.
@@ -441,7 +442,7 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
         names: vec!["a".to_owned(), "b".to_owned()],
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
     let space = evaluation.space();
     let outcomes = evaluation.arriving(&space.everything(), Load::Any);
     let leaving = |outcome: &Outcome| {
@@ -481,13 +482,282 @@ fn a_packet_arriving_meets_the_hooks_of_its_way_and_no_other() {
             .iter()
             .any(|outcome| matches!(outcome.fate, Fate::Dropped(_)))
     );
-    // A class of untracked packets alone never arrives so: the tracker
-    // calls a packet that, only where `notrack` kept it from the tracker.
+    // A class of untracked packets alone arrives so only where the tracker
+    // leaves them untracked itself: neighbour discovery's and multicast
+    // listeners' `ICMPv6` messages. Every other it calls untracked only
+    // where `notrack` kept it from the tracker.
     let untracked = space.everything().set(
         Dimension::State,
         space.covering(Dimension::State, &[Interval::of(states::UNTRACKED)]),
     );
-    assert_eq!(evaluation.arriving(&untracked, Load::Any), Vec::new());
+    let arrived = evaluation.arriving(&untracked, Load::Any);
+    assert!(!arrived.is_empty(), "untracked ICMPv6 arrives");
+    let left = space.covering(Dimension::IcmpType, &UNTRACKED_ICMPV6.map(Interval::of));
+    for outcome in arrived {
+        let class = &outcome.class;
+        assert_eq!(
+            (
+                class.atoms(Dimension::Family),
+                class.atoms(Dimension::Protocol),
+            ),
+            (
+                &space.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
+                &space.covering(Dimension::Protocol, &[Interval::of(protocols::ICMPV6)]),
+            ),
+            "{outcome:?}"
+        );
+        assert!(
+            class.atoms(Dimension::IcmpType).is_within(&left),
+            "{outcome:?}"
+        );
+    }
+}
+
+/// A table with the set of interfaces `links`, declared `declared`, and an
+/// early chain that drops IPv6 on every interface outside it, at line 6.
+fn boundary(declared: &str) -> String {
+    table(&format!(
+        "set links {{ type ifname; {declared} }}\nset kept {{ type ifname; flags constant; elements = \
+         {{ \"a\" }} }}\nchain early {{\ntype filter hook prerouting priority raw; policy accept;\n\
+         meta nfproto ipv6 iifname != @links drop\nmeta nfproto ipv4 iifname @kept drop\n}}"
+    ))
+}
+
+/// The interfaces IPv6 passes the boundary on, in some state of the sets,
+/// with `additions` the bound of `links`; and every one of them it asks
+/// about.
+fn passing(text: &str, additions: Option<Additions>) -> (Vec<String>, BTreeSet<String>) {
+    let ruleset = rules::read(text).expect("reads");
+    let bounded: Vec<(&str, Additions)> = additions
+        .into_iter()
+        .map(|bound| ("links", bound))
+        .collect();
+    let boundaries = Boundaries {
+        names: vec!["a".to_owned(), "b".to_owned()],
+        ..Boundaries::default()
+    };
+    let evaluation = Evaluation::new(&ruleset, &[], &bounded, &boundaries).expect("modelled");
+    let space = evaluation.space();
+    let ipv6 = space.everything().narrowed(
+        Dimension::Family,
+        &space.covering(Dimension::Family, &[Interval::of(families::IPV6)]),
+    );
+    let outcomes = evaluation.arriving(&ipv6, Load::Any);
+    let named = |atoms: &Atoms| -> Vec<String> {
+        atoms
+            .iter()
+            .map(|atom| space.interface_at(atom).to_string())
+            .collect()
+    };
+    let mut passed = Vec::new();
+    let mut asked = BTreeSet::new();
+    for outcome in &outcomes {
+        let on = named(outcome.class.atoms(Dimension::InputInterface));
+        if !outcome.trail.assumed.is_empty() {
+            asked.extend(on.iter().cloned());
+        }
+        if outcome.fate == Fate::Accepted {
+            for interface in on {
+                if !passed.contains(&interface) {
+                    passed.push(interface);
+                }
+            }
+        }
+    }
+    passed.sort();
+    (passed, asked)
+}
+
+/// Verifies: REQ-FIREWALL-158, REQ-FIREWALL-159. Technique: decision
+/// table, a set of interfaces given no element or one, declared constant,
+/// or changed at run time by a writer bounded to the links joined then or
+/// not bounded at all. Oracle: specification (decision 0309 as amended: a
+/// set changed at run time holds at most its elements and what its writer
+/// may add, and is asked of nothing else).
+#[test]
+fn a_set_of_interfaces_holds_its_names_and_what_its_writer_may_add() {
+    let unnamed = "an interface the plan does not name".to_owned();
+    let given = boundary("elements = { \"a\" }");
+    assert_eq!(
+        passing(&boundary("flags constant; elements = { \"a\" }"), None),
+        (vec!["a".to_owned()], BTreeSet::new())
+    );
+    assert_eq!(
+        passing(&boundary("flags constant;"), None),
+        (Vec::new(), BTreeSet::new())
+    );
+    // Joined at run time: any interface but the plan's and the loopback.
+    let (passed, asked) = passing(
+        &given,
+        Some(Additions::Joined(vec!["a".to_owned(), "b".to_owned()])),
+    );
+    assert_eq!(passed, vec!["a".to_owned(), unnamed.clone()]);
+    assert_eq!(asked, BTreeSet::from(["a".to_owned(), unnamed.clone()]));
+    // Asked the other way round, in the set: the same interfaces, and
+    // nothing else asked.
+    let accepting = table(
+        "set links { type ifname; elements = { \"a\" } }\nchain early {\ntype filter hook \
+         prerouting priority raw; policy drop;\nmeta nfproto ipv6 iifname @links accept\n}",
+    );
+    assert_eq!(
+        passing(
+            &accepting,
+            Some(Additions::Joined(vec!["a".to_owned(), "b".to_owned()]))
+        ),
+        (
+            vec!["a".to_owned(), unnamed.clone()],
+            BTreeSet::from(["a".to_owned(), unnamed.clone()])
+        )
+    );
+    // No bound said: any interface may be in the set, the loopback's and
+    // none's among them.
+    let (passed, _) = passing(&given, None);
+    assert_eq!(
+        passed,
+        vec![
+            "a".to_owned(),
+            unnamed,
+            "b".to_owned(),
+            "lo".to_owned(),
+            "none".to_owned()
+        ]
+    );
+    // The constant set of interfaces drops IPv4 on its one name alone.
+    let ruleset = rules::read(&given).expect("reads");
+    let evaluation = Evaluation::new(&ruleset, &[], &[], &Boundaries::default()).expect("modelled");
+    let space = evaluation.space();
+    let ipv4 = space.everything().narrowed(
+        Dimension::Family,
+        &space.covering(Dimension::Family, &[Interval::of(families::IPV4)]),
+    );
+    for outcome in evaluation.arriving(&ipv4, Load::Any) {
+        let on_a = outcome.class.atoms(Dimension::InputInterface)
+            == &Atoms::only(space.size(Dimension::InputInterface), space.interface("a"));
+        assert_eq!(
+            matches!(outcome.fate, Fate::Dropped(_)),
+            on_a,
+            "{outcome:?}"
+        );
+        assert!(outcome.trail.assumed.is_empty(), "{outcome:?}");
+    }
+}
+
+/// Verifies: REQ-FIREWALL-158, REQ-FIREWALL-159. Technique: partition,
+/// the interfaces a link joined at run time may be -- one the plan does
+/// not name -- and those it may never be: the loopback, none, and each the
+/// plan names. Oracle: specification (`Additions::Joined`: the obligation
+/// of the set's one writer at run time, roadmap M21.19, is to add no
+/// interface but one the plan does not name, and the proof holds the set
+/// to it).
+#[test]
+fn a_joined_link_is_never_the_loopback_or_one_the_plan_names() {
+    let unnamed = "an interface the plan does not name".to_owned();
+    let planned = || Some(Additions::Joined(vec!["a".to_owned(), "b".to_owned()]));
+    // Empty as written: only an interface the plan does not name may enter,
+    // and is the only one asked about.
+    assert_eq!(
+        passing(&boundary(""), planned()),
+        (vec![unnamed.clone()], BTreeSet::from([unnamed.clone()]))
+    );
+    // Asked in the set rather than outside it, the same.
+    let accepting = table(
+        "set links { type ifname; }\nchain early {\ntype filter hook prerouting priority raw; \
+         policy drop;\nmeta nfproto ipv6 iifname @links accept\n}",
+    );
+    assert_eq!(
+        passing(&accepting, planned()),
+        (vec![unnamed.clone()], BTreeSet::from([unnamed]))
+    );
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, each set a bound may
+/// not be said of. Oracle: specification (a bound is what a program that
+/// changes a set at run time may put into it: never of a set the kernel
+/// holds fixed, one the ruleset itself writes or fills, or one of another
+/// key than the interfaces it adds).
+#[test]
+fn a_bound_on_a_set_the_ruleset_fixes_or_fills_is_refused() {
+    let bound = |body: &str, additions: Additions, included: &[(&str, Included<'_>)]| {
+        let text = table(body);
+        let ruleset = rules::read(&text).expect("reads");
+        Evaluation::new(
+            &ruleset,
+            included,
+            &[("x", additions)],
+            &Boundaries::default(),
+        )
+        .map(|_| ())
+        .map_err(|error| atomos_error::said(&error))
+    };
+    let joined = || Additions::Joined(Vec::new());
+    assert_eq!(
+        bound("set y { type ifname; }", joined(), &[]),
+        Err("the set x, said to be bounded at run time, which no table declares".to_owned())
+    );
+    assert_eq!(
+        bound("set x { type ifname; flags constant; }", joined(), &[]),
+        Err(
+            "line 2: the set x, bounded at run time, is declared constant, which the evaluation \
+             does not model"
+                .to_owned()
+        )
+    );
+    let written = "set x { type ipv4_addr; flags dynamic; }\nchain c {\ntype filter hook input \
+                   priority 0; policy accept;\nupdate @x { ip saddr }\n}";
+    let said = "line 2: the set x, bounded at run time, is written by a rule or an included file, \
+                which the evaluation does not model"
+        .to_owned();
+    assert_eq!(bound(written, joined(), &[]), Err(said.clone()));
+    assert_eq!(
+        bound(
+            "include \"/fed\"\nset x { type ifname; }",
+            joined(),
+            &[("/fed", Included::Elements(vec!["x".to_owned()]))]
+        ),
+        Err(said.replace("line 2", "line 3"))
+    );
+    assert_eq!(
+        bound("set x { type ipv4_addr; }", joined(), &[]),
+        Err(
+            "line 2: the set x, bounded at run time, is given interfaces but holds no names, \
+             which the evaluation does not model"
+                .to_owned()
+        )
+    );
+    assert_eq!(bound("set x { type ifname; }", joined(), &[]), Ok(()));
+}
+
+/// Verifies: REQ-FIREWALL-2. Technique: partition, a set of interfaces
+/// asked of an address, and of the interface a packet leaves by before the
+/// routing decision; an IPv6 fragment's header looked for after the
+/// reassembly. Oracle: specification (what is not modelled where it
+/// stands is refused at its line).
+#[test]
+fn a_set_of_interfaces_asked_where_it_cannot_answer_is_refused() {
+    let set = |rule: &str, hook: &str, priority: &str| {
+        refused(
+            &table(&format!(
+                "set i {{ type ifname; }}\nchain c {{\ntype filter hook {hook} priority {priority}; \
+                 policy accept;\n{rule}\n}}"
+            )),
+            &[],
+        )
+    };
+    assert_eq!(
+        set("ip saddr @i drop", "input", "0"),
+        "line 5: a set asked about a field its elements are not, which the evaluation does not \
+         model"
+    );
+    assert_eq!(
+        set("oifname @i drop", "prerouting", "-300"),
+        "line 5: the outgoing interface read before the routing decision, which the evaluation \
+         does not model"
+    );
+    assert_eq!(
+        set("exthdr frag exists drop", "prerouting", "-400"),
+        "line 5: a fragment header looked for where the kernel has reassembled fragments, which \
+         the evaluation does not model"
+    );
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: state transition, each hook what
@@ -515,7 +785,7 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
         names: vec!["a".to_owned(), "b".to_owned()],
         ..Boundaries::default()
     };
-    let evaluation = Evaluation::new(&ruleset, &[], &boundaries).expect("modelled");
+    let evaluation = Evaluation::new(&ruleset, &[], &[], &boundaries).expect("modelled");
     let space = evaluation.space();
     // Sent by a: the route chain's mark has it routed again, by any
     // interface -- b among them, where the filter drops it.
@@ -555,7 +825,7 @@ fn what_the_machine_sends_meets_the_output_and_postrouting_hooks_alone() {
     let quiet =
         rules::read(&text.replace("ip saddr @own meta mark set 1", "ip saddr @own counter"))
             .expect("reads");
-    let quiet = Evaluation::new(&quiet, &[], &boundaries).expect("modelled");
+    let quiet = Evaluation::new(&quiet, &[], &[], &boundaries).expect("modelled");
     assert!(
         quiet
             .sending(&by_a, Load::Any)
