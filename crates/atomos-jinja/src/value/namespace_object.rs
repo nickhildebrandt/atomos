@@ -11,7 +11,6 @@ use std::collections::BTreeMap;
 use std::fmt;
 use std::sync::{Arc, Mutex};
 
-use crate::macros::some;
 use crate::value::lock;
 use crate::value::{Object, ObjectRepr, Value};
 
@@ -30,7 +29,7 @@ impl Object for Namespace {
     }
 
     fn get_value(self: &Arc<Self>, key: &Value) -> Option<Value> {
-        lock(&self.data).get(some!(key.as_str())).cloned()
+        lock(&self.data).get(key.as_str()?).cloned()
     }
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
