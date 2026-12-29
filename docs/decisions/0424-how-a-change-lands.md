@@ -142,7 +142,9 @@ parallel and thrifty, never again hours or days stuck in a merge tier.
   point 2's daily coverage job runs in P.
 - 0059's stage 2 is the feature tier run by the lane (C) and by the queue (L); its stage 3 is R.
 - 0200's "a stage 2 across VMs ... not taken" ends: the tier runs in parts proven by the
-  land-verdict.
+  land-verdict -- `--tier feature --part <i>/<n>`, its test programs divided by measured
+  times and built once by the first part into an archive the others take (roadmap M0.606,
+  [the CI](../ci.md#the-feature-tier-in-parts)).
 - 0252's hand fold, the fold lanes, trains, pins as a way to develop, `qa-land.sh` and pipeline.py's
   `stage2-rest` go when the queue stands; the three lists outside the repository
   (`time-debts.tsv`, the prose flake list in the agents' rules, 00-flakemends' rows) are moved

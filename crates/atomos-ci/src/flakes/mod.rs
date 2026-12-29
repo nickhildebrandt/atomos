@@ -118,6 +118,7 @@ pub mod bound;
 pub mod conditions;
 pub mod enter;
 pub mod groups;
+pub mod parts;
 pub mod record;
 pub mod rounds;
 
@@ -319,6 +320,10 @@ pub enum Error {
     /// What the driver handed in `ATOMOS_CI_JOBSERVER` is not its word.
     #[error("ATOMOS_CI_JOBSERVER is {0:?}, not environment")]
     Drawn(String),
+    /// The rounds' programs could not be divided among the parts, or the
+    /// archive of them written or laid out ([`parts`]).
+    #[error(transparent)]
+    Parted(#[from] parts::Error),
 }
 
 /// What the stage repeats.
@@ -1040,6 +1045,21 @@ pub fn built(
     within: Duration,
     say: &mut dyn FnMut(&str),
 ) -> Result<Vec<Unit>, Error> {
+    built_said(cargo, root, scope, within, say).map(|messages| units(&messages))
+}
+
+/// [`built`]'s build, and cargo's messages of it.
+///
+/// # Errors
+///
+/// [`built`]'s.
+fn built_said(
+    cargo: Program,
+    root: &Path,
+    scope: &Scope,
+    within: Duration,
+    say: &mut dyn FnMut(&str),
+) -> Result<String, Error> {
     let workspace = workspace(root)?;
     let built = cargo
         .arg("test")
@@ -1057,7 +1077,7 @@ pub fn built(
             status: built.exit.status(),
         });
     }
-    Ok(units(&String::from_utf8_lossy(&built.output)))
+    Ok(String::from_utf8_lossy(&built.output).into_owned())
 }
 
 /// The starved row's groups laid in the scope of process `own`, the job,
@@ -1082,9 +1102,9 @@ fn starving(
     }
 }
 
-/// The programs of `scope` built at `root` ([`built`]), the build's time
-/// in `target` said to `say`, as the cost of a directory of its own is
-/// measured (decision 0200, 2026-12-28).
+/// cargo's messages of the programs of `scope` built at `root`
+/// ([`built`]), the build's time in `target` said to `say`, as the cost of
+/// a directory of its own is measured (decision 0200, 2026-12-28).
 ///
 /// # Errors
 ///
@@ -1094,15 +1114,15 @@ fn built_timed(
     scope: &Scope,
     target: &Path,
     say: &mut dyn FnMut(&str),
-) -> Result<Vec<Unit>, Error> {
+) -> Result<String, Error> {
     let building = std::time::Instant::now();
-    let every = built(Program::cargo(), root, scope, BUILT_WITHIN, say)?;
+    let messages = built_said(Program::cargo(), root, scope, BUILT_WITHIN, say)?;
     say(&format!(
         "flakes: the scope's programs built in {} s in {}",
         building.elapsed().as_secs(),
         target.display()
     ));
-    Ok(every)
+    Ok(messages)
 }
 
 /// [`run`]'s work, each line said to `say`.
@@ -1134,27 +1154,23 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         path: out.clone(),
         source,
     })?;
-    let every = built_timed(root, &scope, &target, say)?;
-    let list = root.join(bound::LIST);
-    let text =
-        std::fs::read_to_string(&list).map_err(|source| Error::Read { path: list, source })?;
-    let machine_bound = bound::read(&text)?;
-    // The list is held to every program of the crates built, before the
-    // scope's programs, and a run's alone, are chosen from them.
-    let findings = stale(&every, &machine_bound, &mut |unit| {
-        listed(unit).map_err(|error| atomos_error::said(&error))
-    });
-    if !findings.is_empty() {
-        for finding in &findings {
-            say(&format!("  FAIL  flakes: {finding}"));
-        }
-        return Ok(Outcome::Failed(format!(
-            "flakes: {} row(s) of {} the programs do not bear out",
-            findings.len(),
-            bound::LIST
-        )));
-    }
+    let Some(every) = parts::built_or_taken(
+        &|name| std::env::var(name).ok(),
+        &|| crate::programs::own_key().map_err(parts::Error::from),
+        &mut |say| built_timed(root, &scope, &target, say),
+        say,
+    )?
+    else {
+        return Ok(Outcome::Passed);
+    };
+    let machine_bound = match bound::held(root, &every, say)? {
+        Ok(listed) => listed,
+        Err(failed) => return Ok(failed),
+    };
     let units = narrowed(scoped(every, &scope, say), programs.as_deref())?;
+    // In a run of parts, the part's share of the programs alone (decision
+    // 0424 point 2).
+    let (units, divided_into) = parts::parted_here(units, say)?;
     let today = crate::verdict::today();
     let kept_at = logs.join(record::FILE);
     let counts = kept_counts(&kept_at, &units, today, say)?;
@@ -1203,6 +1219,7 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &mut admission,
     );
     let kept = kept_added(&kept_at, &units, &whole_runs(&units, &ran.under), today)?;
+    parts::ran_said(&units, divided_into.as_deref())?;
     ended?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
     Ok(judged(

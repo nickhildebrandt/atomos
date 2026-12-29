@@ -655,7 +655,7 @@ fn a_part_of_the_effect_stage_runs_the_driver_s_share_and_says_what_it_ran() {
     );
     assert!(
         body[selected + 1]
-            .contains("\"$ATOMOS_CI_PART\" \"$crate/$name\" \"$REPO_ROOT/ci/effect-times.tsv\""),
+            .contains("\"$ATOMOS_CI_PART\" \"$crate/$name\" \"$REPO_ROOT/ci/test-times.tsv\""),
         "the share is no longer asked of the part, the target and the tree's times: {}",
         body[selected + 1]
     );

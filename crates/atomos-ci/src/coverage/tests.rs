@@ -1156,3 +1156,68 @@ fn the_driver_refuses_what_it_cannot_judge() {
         std::process::ExitCode::SUCCESS
     );
 }
+
+/// Verifies: REQ-CI-6167. Technique: scenario over a repository -- the
+/// parts' measures judged together in the checkout of their tree, one part
+/// reaching the change's line the other did not -- and a breaker each: a
+/// checkout of another tree, an export whose path holds the exports'
+/// separator. Oracle: specification -- decision 0424 point 2: the lines of
+/// the change are judged over every part's measure.
+#[test]
+fn the_parts_measures_are_judged_together_in_the_checkout_of_their_tree() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let (made, base, exports) = repository(directory.path());
+    let root = crate::repository::root(&made).expect("its root");
+    let tree =
+        crate::repository::working_tree(&made, &atomos_directories::Directories::of_this_process())
+            .expect("the working tree");
+    // The second part reached the line the change adds.
+    let other = directory.path().join("other.info");
+    std::fs::write(
+        &other,
+        format!(
+            "SF:{}\nDA:1,0\nDA:2,0\nDA:3,1\nend_of_record\n",
+            root.join(X).display()
+        ),
+    )
+    .expect("written");
+    let measures = crate::landing::Measures {
+        base: base.clone(),
+        exports: vec![exports.clone().into(), other.clone()],
+        left_out: Vec::new(),
+    };
+    let said = super::judged_together(&made, &tree, &measures).expect("judged");
+    assert!(
+        !said.iter().any(|line| line.starts_with("FAIL")),
+        "{said:?}"
+    );
+    let alone = crate::landing::Measures {
+        exports: vec![exports.into()],
+        ..measures.clone()
+    };
+    let said = super::judged_together(&made, &tree, &alone).expect("judged");
+    assert!(said.iter().any(|line| line.starts_with("FAIL")), "{said:?}");
+    // The second part's export as a pass of the tests a row leaves out:
+    // handed the judge in its list, judged beside the measure.
+    let passed = crate::landing::Measures {
+        left_out: vec![("test atomos-x/lib/x/old".to_owned(), other.clone())],
+        ..alone.clone()
+    };
+    let said = super::judged_together(&made, &tree, &passed).expect("judged with its pass");
+    assert!(!said.is_empty(), "{said:?}");
+    let elsewhere = super::judged_together(&made, "another-tree", &measures).expect_err("refused");
+    assert!(
+        atomos_error::said(&elsewhere).contains("holds the tree"),
+        "{elsewhere:?}"
+    );
+    let colon = directory.path().join("a:b.info");
+    std::fs::write(&colon, "").expect("written");
+    let separated = crate::landing::Measures {
+        exports: vec![colon],
+        ..measures
+    };
+    assert!(matches!(
+        super::judged_together(&made, &tree, &separated),
+        Err(super::Together::Colon(_))
+    ));
+}

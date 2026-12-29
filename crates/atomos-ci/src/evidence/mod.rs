@@ -257,6 +257,8 @@ struct Line {
     target: Option<String>,
     parts: Option<Vec<Vec<String>>>,
     ran: Option<Vec<String>>,
+    step: Option<String>,
+    found: Option<u64>,
     status: Option<u8>,
 }
 
@@ -297,6 +299,9 @@ pub struct Read {
     pub divisions: BTreeMap<String, Held>,
     /// The tests the run ran of each target it divided, to their end.
     pub ran: BTreeMap<String, Vec<String>>,
+    /// How many tests its share of each step that must find tests found,
+    /// by its job and the step ([`crate::partition::Counted`]).
+    pub counted: BTreeMap<(String, String), u64>,
     /// How each job ended.
     pub ended: BTreeMap<String, Ended>,
     /// The jobs it started.
@@ -317,6 +322,7 @@ pub fn read(evidence: &Evidence, reds: &mut Vec<String>) -> Read {
         opening: None,
         divisions: BTreeMap::new(),
         ran: BTreeMap::new(),
+        counted: BTreeMap::new(),
         ended: BTreeMap::new(),
         started: BTreeSet::new(),
         closed: None,
@@ -360,6 +366,14 @@ pub fn read(evidence: &Evidence, reds: &mut Vec<String>) -> Read {
                 }
                 _ => reds.push(format!(
                     "{place}: line {number} says the tests of no target"
+                )),
+            },
+            "counted" => match (line.job, line.step, line.found) {
+                (Some(job), Some(step), Some(found)) => {
+                    *read.counted.entry((job, step)).or_default() += found;
+                }
+                _ => reds.push(format!(
+                    "{place}: line {number} counts the tests of no step"
                 )),
             },
             CLOSED => {
