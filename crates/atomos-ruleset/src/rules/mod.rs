@@ -7,7 +7,8 @@
 //! The data is the subset of nftables' language the `firewall` module
 //! writes, and no more: every term here is one the evaluation models
 //! exactly ([`crate::evaluation`]). A value is held as the evaluation needs
-//! it -- an interface by its name, everything else as the closed intervals
+//! it -- an interface by its name, in a comparison and in a set of
+//! interfaces alike, everything else as the closed intervals
 //! of numbers it covers (an address as its integer, a protocol, a state or
 //! an ICMP type as the number nftables gives it) -- and every rule keeps
 //! its text and its line, which a refutation quotes.
@@ -16,7 +17,7 @@ mod reading;
 mod tokens;
 
 pub(crate) use reading::declarations;
-pub use reading::{Error, read};
+pub use reading::{Error, icmpv6_type, read};
 
 /// What one file loads: its tables, and the files it includes outside
 /// every table.
@@ -75,10 +76,11 @@ pub struct Set {
     /// what the ruleset gives it is all it ever holds. Any other set some
     /// program may fill at run time.
     pub constant: bool,
-    /// Its elements, where the ruleset gives them: each the closed interval
-    /// of the key's numbers it covers. `None` for a set declared without
+    /// Its elements, where the ruleset gives them: interfaces' names for a
+    /// set of [`Key::Interface`], each the closed interval of the key's
+    /// numbers it covers for any other. `None` for a set declared without
     /// them.
-    pub elements: Option<Vec<Interval>>,
+    pub elements: Option<Values>,
 }
 
 /// What a set's elements are.
@@ -90,6 +92,10 @@ pub enum Key {
     Ipv6,
     /// Hardware addresses, `ether_addr`.
     Ether,
+    /// Interfaces' names, `ifname`: an interface's name in it is that
+    /// interface, as it is in a comparison (decision 0309 as amended for
+    /// the interfaces' sets).
+    Interface,
 }
 
 /// A named limit.
@@ -237,6 +243,8 @@ pub enum Match {
     },
     /// An IPv4 fragment: `ip frag-off & 0x3fff != 0`.
     Fragment,
+    /// An IPv6 packet that carries a fragment header: `exthdr frag exists`.
+    Ipv6Fragment,
     /// What the routing table says the destination is: `fib daddr type`,
     /// and with the interface the packet came in on, `fib daddr . iif
     /// type`.
@@ -375,6 +383,9 @@ pub enum Field {
     Ipv6Source,
     /// `ip6 daddr`.
     Ipv6Destination,
+    /// `ip6 hoplimit`: how many routers more an IPv6 packet may cross,
+    /// which a router lowers by one as it forwards it.
+    Ipv6HopLimit,
     /// `ether saddr`.
     HardwareSource,
     /// `tcp sport`.
@@ -423,6 +434,7 @@ impl Field {
             Self::Ipv4Destination => "ip daddr",
             Self::Ipv6Source => "ip6 saddr",
             Self::Ipv6Destination => "ip6 daddr",
+            Self::Ipv6HopLimit => "ip6 hoplimit",
             Self::HardwareSource => "ether saddr",
             Self::TcpSourcePort => "tcp sport",
             Self::TcpDestinationPort => "tcp dport",

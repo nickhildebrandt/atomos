@@ -131,11 +131,9 @@ pub fn ipv4_pseudo_header(
 
 /// The sum of IPv6's pseudo-header (RFC 8200 section 8.1): the source and
 /// destination addresses, the upper-layer packet's length in 32 bits, three
-/// bytes of nought and the next header, the upper layer's protocol. Its
-/// carrier is the block ipv6firewall2 (coretech-r32), whose `atomos-modules`
-/// test `tests/ipv6.rs` sums the pseudo-header by hand and moves onto this
-/// one, whichever of the two lands second; until then the leaf's own tests
-/// are its users.
+/// bytes of nought and the next header, the upper layer's protocol: what
+/// TCP's and `ICMPv6`'s checksums over IPv6 cover, as `atomos-modules`'
+/// IPv6 oracle seals the segments and messages it forges.
 #[must_use]
 pub fn ipv6_pseudo_header(
     source: Ipv6Addr,

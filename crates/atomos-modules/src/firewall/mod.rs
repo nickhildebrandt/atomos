@@ -27,8 +27,10 @@
 //! | `ct state established,related accept` | A reply to something this machine asked for. nftables needs this said; systems that do it invisibly are systems where nobody knows it is happening |
 //! | `ct state invalid drop` | A packet that belongs to no conversation and claims to belong to one |
 //! | `iif lo accept` | The machine talking to itself, which is most of what a service does |
+//! | `meta nfproto ipv6 iifname != @ipv6.links drop`, in `boundary`, prerouting at -500, before the reassembly; `set ipv6.links` | IPv6 is taken on the links of one set ([`ipv6::LINKS`]) and on no other interface: written with those of the networks this machine joins, as a client, that somebody else runs, which no route of its own leads from or to and the internet does not reach into (A-6, [`ipv6::permitted`]); on a machine with a desktop, a link joined at run time on a network nobody named is to be added by the firewall's owner (roadmap M21.19, M21.31, not built yet), never the loopback or a network the configuration names; on every other the set is declared constant, nothing joining a link there. What it serves, switches or routes is IPv4's alone (F06, Q-570). Empty, all of IPv6 is dropped. The per-link `disable_ipv6` is the Network Manager's, by whose network the link is on; this holds the boundary beside it. Dropped before the kernel reassembles fragments, so a fragment from such a link is never held. The rest of IPv6's rules are written only where a link may take IPv6 ([`ipv6::taken_anywhere`]): a machine whose set is constant and empty carries the boundary alone (REQ-FIREWALL-159) |
 //! | `ip saddr { 127.0.0.0/8, 224.0.0.0/3 } drop`, in `early` | The loopback's addresses and multicast from anywhere else: CIS's anti-spoofing rule, which holds whatever sets `route_localnet` -- before the connection tracker, and for what crosses as well |
-//! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272) |
+//! | `ip6 saddr :: ip6 daddr != ff02::/16 drop`, in `early`, where IPv6 is on | The unspecified source but for a neighbour's duplicate address detection and listener reports on the link. The loopback's address and multicast as sources Linux drops over IPv6 as it takes a packet in, before any hook (`ip6_rcv_core`, RFC 4291 2.5.3), so the IPv4 rule above has no IPv6 twin |
+//! | `fib saddr . mark . iif oif missing drop`, in `early` | Strict reverse-path filtering; loose on a tunnel. Where there are several ways out, what arrives by one is marked for the lookup to ask that one's table (Q-272). Over IPv6 strict wherever it is on, as no tunnel carries it |
 //! | TCP flags no stack sends, dropped in `early` | A scan's or a flood's, before the tracker looks them up |
 //! | `limit name "handshakes.<network>.tcp<port>" notrack`, then `synproxy`, for each TCP opening on a network the internet reaches into, but the backup's endpoint, which one address alone reaches | Under a flood, a handshake answered with a cookie before the tracker keeps anything of it: a flood of forged SYNs fills no table (measurement 0097). Below the threshold, tracked as any other, with every option the client offered. The thresholds are a file `atomos-connection-table` writes for the table it sizes |
 //! | `tcp sport <port> tcp flags & (fin\|syn\|rst\|ack) == syn\|ack tcp window 0 notrack`, in `early_output`, for each port the SYN proxy answers | The proxy's own answer, a SYN-ACK of no window that no listener sends, kept from the tracker as the SYN it answers was: tracked, it meets the entry a client's earlier connection from the same port left, closed, whose offsets shift the cookie, and the client is never handed on (measurement 0354) |
@@ -36,15 +38,17 @@
 //! | `ct timeout set "translated"`, in `translation` before each `masquerade`: after the tracker, which a timeout object needs | A connection this machine translates is remembered idle for 2 h 4 min (RFC 5382); every other for the kernel's five days |
 //! | `ip saddr @own.<way out> meta mark set <table>`, in `ways_out`, where there are several | What this machine sends from its address on one way out leaves by that one, its address learnt as what arrives asks for it (Q-272) |
 //! | `ip saddr @bogons drop`, on a network the internet reaches into | A new conversation from an address no internet sender has (RFC 6890), where this machine's own address is one the internet routes to |
-//! | Fragments to this machine dropped before reassembly, where none is needed | On a network where nothing it runs or translates takes one |
+//! | `ct state new ip6 saddr @bogons.6 ip6 daddr != @bogons.6 drop`, where IPv6 is on | The same over IPv6: the IANA IPv6 special-purpose registry's blocks that are not globally reachable, and all but the global unicast space (RFC 4291 2.4), to an address of this machine's the internet routes to ([`ipv6::BOGONS`]) |
+//! | `icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept`, `icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept`, `icmpv6 type mld-listener-query ip6 hoplimit 1 ip6 saddr fe80::/10 accept`, where IPv6 is on | What a host needs of `ICMPv6` to take part in an IPv6 network (RFC 4890 4.4.1): a router's advertisement, neighbour discovery and a multicast router's query, each from the link alone, which its hop limit proves (RFC 4861 6.1.2, 7.1.1, 7.1.2; RFC 3810 5). Every other `ICMPv6` message is dropped: what the tracker finds invalid -- a redirect (4.4.4) among it, as no conversation begins with one -- by the state check, uncounted, and the rest by the catch-all, counted: an echo, as over IPv4 on a network the machine does not serve (Q-255, A-6 against RFC 4890 4.4.1's recommendation), among them ([`ipv6::ESSENTIALS`]) |
+//! | Fragments to this machine dropped before reassembly, where none is needed, over either family | On a network where nothing it runs or translates takes one; over IPv6 whether IPv6 is on there or not, as the boundary in `early` comes after reassembly |
 //! | `ip daddr @blocked.<feed> … drop`, in `blocked`, and `ip saddr @blocked.<feed> drop` in `screened`, on a machine that forwards for others | A new connection to or from an address a threat feed lists -- abuse.ch Feodo Tracker's botnet controllers, Spamhaus's hijacked netblocks -- dropped, counted, and what a client sends logged at most ten a second (decision 0092). The sets are declared empty and filled by `atomos-feeds-sets`, the loader, in one transaction |
 //! | `ip saddr != @countries.<codes> … drop`, in `early`, for a service narrowed to countries | What the internet sends a public service from outside its countries, by DB-IP's database, before the tracker or the SYN proxy hears of it (decision 0092). The set is declared empty and filled from the image's floor of DB-IP's database in the same transaction, by a file the ruleset includes after its table: at every start and every reload, never the whole internet. The loader fills it again from a version believed |
 //! | `icmp type echo-request accept`, on a network this machine serves | An echo, which is how a client asks whether the machine that gave it its address is there; counted per client, and never on a network the internet is behind (Q-255). On an end of a link between sites, the other end's echo through it (Q-274) |
-//! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen`, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
-//! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone |
+//! | `update @<set>.seen { ip saddr }`, and over IPv6 `@<set>.6.seen` where it is on, in an opening, after its port | Accepted by recording the sender in a plain set beside its ceiling's: a full set takes no new sender and its ceiling then matches nothing, so the sender is refused rather than let through uncounted. Not on the network the internet reaches into, where forged senders would fill the set and a refusing one would take every public service away |
+//! | `ip saddr <subnet>` and `ip6 saddr fe80::/10` in an opening, on a network the internet is behind and does not reach into | An inward service there is accepted from the network's own IPv4 subnet and, where IPv6 is on, its link's IPv6 neighbours alone (Q-330): behind a router that translates addresses, IPv4 is shielded and IPv6 often is not, and a machine never relies on somebody else's firewall alone. Every opening on a network IPv6 is on is the same opening over IPv6, with the same narrowing and its own ceiling |
 //! | `meta skuid "atomos-scand" ip daddr 224.0.0.251 udp dport 5353 update @scans.asked { ip saddr . udp sport }` in `output`, and `udp sport 5353 ip saddr { <the local networks> } ip daddr . udp dport @scans.asked accept` in `input`, each over IPv6 too, on a machine with a desktop session | The answers to the scan service's browse (decision 0224): a responder answers a question from a port of the browse's own by unicast, from its address, to that port (RFC 6762 section 6.7), which the tracker ties to no question sent to a group. Let in for the address and port a question of the service's account went out from -- the account by its name, which nftables reads as a uid from the image's account database as the ruleset loads -- for the browse's window, from port 5353 of the local networks alone. Not by the socket's control group: nftables resolves its path as the ruleset loads, when the service its socket starts has none, and the ruleset would not load |
 //! | `meta skuid "unbound" oifname <the ways out> ip daddr { <named> } meta l4proto { tcp, udp } th dport 53 accept`, then the same without the addresses logged with `atomos-in-the-clear unbound.service:` ten a second at most, and counted (`clear.unbound`) and dropped, in `output`, on a machine that runs its own resolver and has a way out | The resolver asks in the clear beyond the house the servers its configuration names for it -- the project's resolvers, and the operator's where `dns.tls_name: none` says so -- and nobody else: a second wall behind its configuration, whose holes beneath its zones of a policy's once sent names to the root's servers in the clear (rootleak, 2026-12-26). By its account, which nftables reads as a uid from the image's account database as the ruleset loads: no other program's traffic, and nothing inside the house, is held. The proof before the version follows the output hook since (decision 0309, amended 2026-12-26) |
-//! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs — a fragmentation notice — is already covered by `related`, which is why this is an absence rather than a rule |
+//! | *no other ICMP rule* | Any other ICMP from outside is not accepted. What an existing conversation needs -- a fragmentation notice, over IPv6 a Packet Too Big (RFC 8201) -- is already covered by `related`, which is why this is an absence rather than a rule |
 //!
 //! ## What crosses between networks
 //!
@@ -112,6 +116,8 @@
 //! [`crate::apt`]). A configuration that never mentions a firewall still gets
 //! one, which is what "always on" means.
 
+mod boundary;
+mod crossing;
 mod proof;
 mod reach;
 mod resolver;
@@ -120,6 +126,7 @@ use std::fmt::Write as _;
 
 use atomos_composition::{Resource, ResourceKind};
 use atomos_config::filtering::{self, WINDOW_SCALE};
+use atomos_config::ipv6;
 use atomos_config::layers::Layer;
 use atomos_config::openings::{self, Counting, ECHO, Limit, Of, Source};
 use atomos_config::schema::Config;
@@ -128,7 +135,7 @@ use atomos_config::schema::firewall::{
     TABLE_UNIT, Way, network_concurrent_set, network_limit, network_new_set, nft_named_limit,
     peer_attempts_set, route_limit,
 };
-use atomos_config::schema::networks::{Network, Role};
+use atomos_config::schema::networks::Network;
 use atomos_config::schema::units::Rate;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::material::Generated;
@@ -141,6 +148,8 @@ use crate::apt::{self, Request};
 use crate::networkmanager;
 use crate::systemd::{self, Changed, Stage};
 use crate::systemfile::{self, SystemFile};
+use boundary::{ipv6_boundary, ipv6_links, neighbours};
+use crossing::{forwarding, translation};
 use reach::Reach;
 
 /// The name the configuration and the build log use.
@@ -222,13 +231,12 @@ struct Flood {
     /// The limit: what counts as one source, what is counted, the ceiling
     /// and what it counts.
     limit: Limit,
-    /// Whether an IPv6 sender is counted by the /64 it is in on every
-    /// network, not on the one the internet reaches into alone: for an
-    /// opening whose connections each address holds a few of -- the
-    /// receiver's, whose socket takes so many from one address -- where one
-    /// host's many addresses of its /64 (RFC 8981's temporary ones, or any
-    /// it chooses) would be as many clients, each with its share of the
-    /// connections.
+    /// Whether an IPv6 sender is counted by the /64 it is in rather than by
+    /// its address: for an opening whose connections each address holds a
+    /// few of -- the receiver's, whose socket takes so many from one
+    /// address -- where one host's many addresses of its /64 (RFC 8981's
+    /// temporary ones, or any it chooses) would be as many clients, each
+    /// with its share of the connections.
     by_prefix: bool,
 }
 
@@ -253,7 +261,7 @@ const BASELINE: &str = "\
 flush ruleset
 
 table inet atomos {
-{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ fragments }}\n\tchain early {
+{{ sets }}{{ browse_sets }}{{ walled_counted }}{{ objects }}{{ reputation }}{{ ceiling_sets }}{{ named_limits }}{{ boundary }}{{ fragments }}\n\tchain early {
 \t\t# What is dropped before the connection tracker looks at it, so that a
 \t\t# flood of it costs no entry in its table and no lookup: sources no
 \t\t# packet has, TCP flags no stack sends, and a source this machine would
@@ -284,7 +292,7 @@ table inet atomos {
 \t\t# private network's address through the guests' interface -- past every
 \t\t# opening below, which is written by interface. Broadcast stays, because
 \t\t# that is how a client without an address asks for one.
-{{ arrival }}{{ browse_answers }}
+{{ arrival }}{{ neighbours }}{{ browse_answers }}
 \t\t# Nothing else. No ICMP from outside but an echo on a network this
 \t\t# machine serves, and what an existing conversation needs is already
 \t\t# covered above.
@@ -325,10 +333,12 @@ const SLOTS: &[&str] = &[
     "forwarding",
     "translation",
     "arrival",
+    "neighbours",
     "early",
     "early_output",
     "ways_out",
     "fragments",
+    "boundary",
     "screened",
     "objects",
     "reputation",
@@ -833,6 +843,8 @@ impl Legacy for Firewall {
         .with("browse_answers", browse.answers)
         .with("walled", walled.rules)
         .with("walled_counted", walled.counted)
+        .with("neighbours", neighbours(config))
+        .with("boundary", ipv6_boundary())
         .with("openings", written(config, &openings))
         .with("guards", guards(config, &openings))
         .with("sets", sets(config, &openings))
@@ -1215,6 +1227,17 @@ fn early(config: &Config) -> String {
             .join(", "),
         filtering::UNSPECIFIED_SOURCE_TO.join(", ")
     );
+    if ipv6::taken_anywhere(config) {
+        let _ = writeln!(
+            out,
+            "\t\t# Over IPv6 the unspecified source, but from a neighbour that asks\n\
+             \t\t# whether an address is taken, or reports its groups, on the link\n\
+             \t\t# (RFC 4861 7.1.1, RFC 3810 5.2.13). The loopback's address and\n\
+             \t\t# multicast from a wire the kernel drops as it takes them in.\n\
+             \t\tip6 saddr :: ip6 daddr != {} counter drop\n",
+            ipv6::UNSPECIFIED_SOURCE_TO
+        );
+    }
     let _ = writeln!(out, "\t\t# TCP flags no stack sends.");
     for (mask, value) in NO_STACK_SENDS {
         let _ = writeln!(out, "\t\ttcp flags & ({mask}) == {value} counter drop");
@@ -1332,6 +1355,15 @@ fn reverse_paths(config: &Config) -> String {
          \t\t# through itself.\n\
          \t\t{strict}meta nfproto ipv4 fib saddr . mark . iif oif missing counter drop"
     );
+    if ipv6::taken_anywhere(config) {
+        let _ = writeln!(
+            out,
+            "\t\t# And over IPv6, strict wherever it is on, as no tunnel carries it;\n\
+             \t\t# the unspecified source of a neighbour's duplicate address\n\
+             \t\t# detection the kernel's lookup lets through itself.\n\
+             \t\tmeta nfproto ipv6 fib saddr . mark . iif oif missing counter drop"
+        );
+    }
     if let Some(loose) = loose {
         let _ = writeln!(
             out,
@@ -1350,22 +1382,32 @@ fn reverse_paths(config: &Config) -> String {
 /// (`fragments` in the baseline): a fragment addressed to this machine on a
 /// network where nothing it runs or translates needs one
 /// ([`filtering::unfragmented`]), before reassembly holds it in memory for
-/// half a minute waiting for the rest. Nothing on a machine where every
-/// network may need one.
+/// half a minute waiting for the rest: over IPv6 too, where a link may
+/// take it ([`ipv6::taken_anywhere`]) -- on a link outside the set of
+/// [`boundary::ipv6_boundary`], which comes before, it is dropped already.
+/// Nothing on a machine where every network may need one.
 fn fragments(config: &Config) -> String {
     let unfragmented = filtering::unfragmented(config);
     if unfragmented.is_empty() {
         return String::new();
     }
+    let named = named(&unfragmented);
+    let (families, ipv6) = if ipv6::taken_anywhere(config) {
+        (
+            "over either family -- over IPv6 one\n\t\t# with a fragment header.\n",
+            format!("\t\tiifname {named} exthdr frag exists fib daddr type local counter drop\n"),
+        )
+    } else {
+        ("over IPv4.\n", String::new())
+    };
     format!(
         "\n\tchain fragments {{\n\
          \t\t# Before the kernel reassembles fragments, which it does at -400:\n\
          \t\t# one addressed to this machine on a network where nothing it runs\n\
-         \t\t# or translates needs one.\n\
+         \t\t# or translates needs one, {families}\
          \t\ttype filter hook prerouting priority -450; policy accept;\n\
-         \t\tiifname {} ip frag-off & 0x3fff != 0 fib daddr type local counter drop\n\
-         \t}}\n",
-        named(&unfragmented)
+         \t\tiifname {named} ip frag-off & 0x3fff != 0 fib daddr type local counter drop\n\
+         {ipv6}\t}}\n"
     )
 }
 
@@ -1489,6 +1531,17 @@ fn screened(config: &Config) -> String {
              \t\t# -- whose addresses are its neighbours'.\n\
              \t\tiifname \"{name}\" ct state {{ new, untracked }} ip saddr @{BOGONS} ip daddr != \
              @{BOGONS} counter drop"
+        );
+    }
+    if ipv6::taken_anywhere(config) {
+        let _ = writeln!(
+            out,
+            "\n\t\t# Over IPv6, where it is on: a new conversation from an address no\n\
+             \t\t# internet sender has, to one of this machine's that the internet\n\
+             \t\t# routes to, is a forgery -- a neighbour's link-local or unique-local\n\
+             \t\t# address asks this machine's own of the same kind.\n\
+             \t\tct state new ip6 saddr @{BOGONS}{SIXTY_FOUR} ip6 daddr != @{BOGONS}{SIXTY_FOUR} \
+             counter drop"
         );
     }
     let exempt = exempted(config);
@@ -1663,16 +1716,13 @@ fn narrowed(config: &Config) -> String {
                 "\n\t\t# What the internet sends a service narrowed to countries, from\n\
                  \t\t# outside them, by DB-IP's database (decision 0092): the set holds\n\
                  \t\t# the database the image carries until a version fetched is loaded.\n\
-                 \t\t# Over IPv6, which no country is known of, nothing: IPv6 is off on\n\
-                 \t\t# every machine, and a narrowing holds without that."
+                 \t\t# IPv6 never reaches a network the internet reaches into (F06)."
             );
         }
         let _ = writeln!(
             out,
             "\t\tiifname \"{from}\" meta nfproto ipv4 {protocol} dport {port} fib daddr . iif type \
-             local ip saddr != @{set} counter name \"narrowed.{service}\" drop\n\
-             \t\tiifname \"{from}\" meta nfproto ipv6 {protocol} dport {port} counter name \
-             \"narrowed.{service}\" drop",
+             local ip saddr != @{set} counter name \"narrowed.{service}\" drop",
             from = opening.from,
             protocol = opening.protocol.word(),
             port = opening.port
@@ -1805,6 +1855,18 @@ fn objects(config: &Config) -> String {
              \t# reads it as written (decision 0309).\n\
              \tset {BOGONS} {{\n\t\ttype ipv4_addr\n\t\tflags constant, interval\n\t\telements = {{ {} }}\n\t}}\n",
             filtering::bogons().join(", ")
+        );
+    }
+    out.push_str(&ipv6_links(config));
+    if ipv6::taken_anywhere(config) {
+        let _ = writeln!(
+            out,
+            "\t# What no sender on the internet has over IPv6: the IANA special-purpose\n\
+             \t# registry's blocks that are not globally reachable (RFC 6890), and\n\
+             \t# all but the global unicast space, 2000::/3 (RFC 4291 2.4). Constant,\n\
+             \t# as the set over IPv4 is (decision 0309).\n\
+             \tset {BOGONS}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tflags constant, interval\n\t\telements = {{ {} }}\n\t}}\n",
+            ipv6::bogons().join(", ")
         );
     }
     for (name, _) in places(config) {
@@ -2025,10 +2087,12 @@ fn written(config: &Config, openings: &[Opening]) -> String {
         let (ipv4, ipv6) = match opening.flood.limit.by {
             Source::Address => (
                 format!("update @{set}{SEEN} {{ ip saddr }}"),
-                Some(format!(
-                    "update @{set}{SIXTY_FOUR}{SEEN} {{ {} }}",
-                    ipv6_sender(config, opening).0
-                )),
+                over_ipv6(config, opening).then(|| {
+                    format!(
+                        "update @{set}{SIXTY_FOUR}{SEEN} {{ {} }}",
+                        ipv6_sender(opening).0
+                    )
+                }),
             ),
             Source::Hardware => (format!("update @{set}{SEEN} {{ ether saddr }}"), None),
         };
@@ -2069,7 +2133,8 @@ fn written(config: &Config, openings: &[Opening]) -> String {
                     ""
                 }
             );
-            // One peer is one IPv4 address: nothing of IPv6 is accepted.
+            // Over IPv6 where it may be on (A-6). One peer is one IPv4
+            // address: nothing of IPv6 is accepted from it.
             if let Some(ipv6) = ipv6.as_ref().filter(|_| opening.peer.is_none()) {
                 let _ = writeln!(
                     out,
@@ -2304,23 +2369,21 @@ fn sets(config: &Config, openings: &[Opening]) -> String {
     out
 }
 
-/// How an IPv6 sender to `opening` is counted, and what that is called.
-///
-/// From the internet, by the /64 it is in: the least network an IPv6 sender
-/// has (RFC 6177), and counted by its address alone one sender would be as
-/// many clients as the addresses it takes. On any other network, by its
-/// address: there every client of the network shares one /64, and a count
-/// by it would let one client use up every other's allowance -- but for an
-/// opening counted by the prefix everywhere ([`Flood::by_prefix`]), where
-/// a client of the network holding many addresses is the greater harm: the
-/// receiver's, whose administrator has IPv4 beside it.
-fn ipv6_sender(config: &Config, opening: &Opening) -> (String, &'static str) {
-    if is_exposed(config, &opening.from) {
-        (
-            format!("ip6 saddr and {PREFIX_64}"),
-            "/64, the least a sender has",
-        )
-    } else if opening.flood.by_prefix {
+/// Whether `opening` is accepted over IPv6 as well: counted by its
+/// sender's address, on a network IPv6 may be on ([`ipv6::permitted_on`],
+/// A-6) -- the same opening in both families, with the same narrowing.
+fn over_ipv6(config: &Config, opening: &Opening) -> bool {
+    opening.flood.limit.by == Source::Address && ipv6::permitted_on(config, &opening.from)
+}
+
+/// How an IPv6 sender to `opening` is counted, and what that is called:
+/// by its address, as every client of the network it joins shares one /64
+/// and a count by it would let one client use up every other's allowance
+/// -- but for an opening counted by the prefix ([`Flood::by_prefix`]),
+/// where a client of the network holding many addresses is the greater
+/// harm: the receiver's, whose administrator has IPv4 beside it.
+fn ipv6_sender(opening: &Opening) -> (String, &'static str) {
+    if opening.flood.by_prefix {
         (
             format!("ip6 saddr and {PREFIX_64}"),
             "/64, as one host may take any number of addresses of it",
@@ -2380,12 +2443,13 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
     out.push_str(&IDLE.lines());
     let _ = writeln!(out, "\t}}\n");
     // The same over IPv6, in a set of its own: see `ipv6_sender`.
-    if opening.flood.limit.by == Source::Address {
+    let ipv6 = over_ipv6(config, opening);
+    if ipv6 {
         let _ = writeln!(
             out,
             "\t# The same over IPv6, counted per {}.\n\
              \tset {}{SIXTY_FOUR} {{\n\t\ttype ipv6_addr\n\t\tsize 65535\n{}\t}}\n",
-            ipv6_sender(config, opening).1,
+            ipv6_sender(opening).1,
             opening.flood.set,
             IDLE.lines()
         );
@@ -2395,9 +2459,9 @@ fn sender_sets(config: &Config, opening: &Opening) -> String {
     // carry a limit matches nothing, and an update into a full plain set
     // fails, so the accept that makes it refuses.
     if !is_exposed(config, &opening.from) {
-        let (ipv4, ipv6) = match opening.flood.limit.by {
-            Source::Address => ("ipv4_addr", true),
-            Source::Hardware => ("ether_addr", false),
+        let ipv4 = match opening.flood.limit.by {
+            Source::Address => "ipv4_addr",
+            Source::Hardware => "ether_addr",
         };
         let _ = writeln!(out, "{}", seen_set(&opening.flood.set, ipv4));
         if ipv6 {
@@ -2491,8 +2555,8 @@ fn guards(config: &Config, openings: &[Opening]) -> String {
                 opening.flood.limit.nft(),
                 opening.flood.limit.counts
             );
-            if opening.flood.limit.by == Source::Address {
-                let (key, per) = ipv6_sender(config, opening);
+            if over_ipv6(config, opening) {
+                let (key, per) = ipv6_sender(opening);
                 let _ = writeln!(
                     out,
                     "\t\tiifname \"{device}\" {} dport {}{new} update @{}{SIXTY_FOUR} {{ {key} limit \
@@ -2685,6 +2749,32 @@ struct Carriage {
     udp: Vec<u16>,
 }
 
+/// A transport protocol as a rule names it -- `meta l4proto`, or the
+/// header its ports are in: by the word nft's own parser reads as the
+/// protocol's number, `tcp` 6, `udp` 17, `icmpv6` 58, never by a name only
+/// `/etc/protocols` resolves (`ipv6-icmp`), a file an image need not carry,
+/// where nft refuses the whole ruleset for it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Transport {
+    /// TCP.
+    Tcp,
+    /// UDP.
+    Udp,
+    /// `ICMPv6`.
+    Icmpv6,
+}
+
+impl Transport {
+    /// The word nft reads it by.
+    const fn word(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+            Self::Icmpv6 => "icmpv6",
+        }
+    }
+}
+
 impl Carriage {
     fn of(route: &Route) -> Self {
         let carried = openings::carried(route);
@@ -2723,14 +2813,21 @@ impl Carriage {
             // else, which is what "everything else is forbidden in
             // principle" looks like when it is written down rather than
             // assumed.
-            return vec!["meta l4proto { tcp, udp }".to_owned(), echo.to_owned()];
+            return vec![
+                format!(
+                    "meta l4proto {{ {}, {} }}",
+                    Transport::Tcp.word(),
+                    Transport::Udp.word()
+                ),
+                echo.to_owned(),
+            ];
         }
-        [("tcp", &self.tcp), ("udp", &self.udp)]
+        [(Transport::Tcp, &self.tcp), (Transport::Udp, &self.udp)]
             .into_iter()
             .filter(|(_, ports)| !ports.is_empty())
             .map(|(protocol, ports)| {
                 let ports: Vec<String> = ports.iter().map(u16::to_string).collect();
-                written(protocol, &ports.join(", "))
+                written(protocol.word(), &ports.join(", "))
             })
             .collect()
     }
@@ -2765,233 +2862,6 @@ fn named_limits(config: &Config) -> String {
             let _ = writeln!(out, "\tlimit {name} {{\n\t\t{limit}\n\t}}\n");
             out
         })
-}
-
-/// What each link between sites (Q-274) forwards, written to `out`: what
-/// this end's networks send to the other site's, and what the other site's
-/// send to them -- by address, as the tunnel lets in nothing else from the
-/// other end.
-fn links_forwarding(config: &Config, out: &mut String) {
-    for link in &config.links {
-        let theirs = link.peer.carries.join(", ");
-        let _ = writeln!(
-            out,
-            "\n\t\t# The link {} to {}: its networks and these, both ways.",
-            link.name, link.peer.name
-        );
-        for own in &link.sends {
-            let _ = writeln!(
-                out,
-                "\t\tiifname \"{own}\" oifname \"{}\" ip daddr {{ {theirs} }} accept\n\
-                 \t\tiifname \"{}\" oifname \"{own}\" ip saddr {{ {theirs} }} accept",
-                link.name, link.name
-            );
-        }
-    }
-}
-
-/// What a member of a cluster (decision 0148) forwards, written to `out`:
-/// its pods reach each other -- on this machine, across its bridge, and on
-/// the others, through the pods' tunnel -- and the API servers of the other
-/// members, which a pod asks by the cluster's own service address. Nothing
-/// else: where else a pod may go is a policy of the cluster's (roadmap
-/// M5.13). Nothing for a machine of no cluster.
-fn pods_forwarding(config: &Config, out: &mut String) {
-    if let Some(cluster) = &config.cluster {
-        let others: Vec<&str> = cluster
-            .others(config.name.value.as_reference())
-            .map(|member| member.address.as_str())
-            .collect();
-        // Across the pods' interfaces alone -- their bridge, their own and
-        // their tunnel -- each pair its rule: a pattern in an anonymous set
-        // is no form every nft of a member reads.
-        let said = |names: &[String]| match names {
-            [one] => format!("\"{one}\""),
-            several => {
-                let several: Vec<&str> = several.iter().map(String::as_str).collect();
-                named(&several)
-            }
-        };
-        let _ = writeln!(
-            out,
-            "\n\t\t# The cluster {}'s pods, to each other.",
-            cluster.name
-        );
-        for (from, to) in pods_crossings() {
-            let _ = writeln!(
-                out,
-                "\t\tiifname {} oifname {} ip saddr {POD_RANGE} ip daddr {POD_RANGE} accept",
-                said(&from),
-                said(&to)
-            );
-        }
-        if !others.is_empty() {
-            let _ = writeln!(
-                out,
-                "\t\t# And to the other members' API servers.\n\
-                 \t\tiifname \"{PODS_BRIDGE}\" oifname \"{}\" ip saddr {POD_RANGE} ip daddr {{ {} }} \
-                 tcp dport {} accept",
-                cluster.network,
-                others.join(", "),
-                atomos_config::project::API_PORT
-            );
-        }
-    }
-}
-
-/// What may cross between networks, as the forward chain says it.
-///
-/// Every route is a **permission** and nothing here denies (§11b, and the
-/// schema's own argument): an entry naming `ports` permits less than one that
-/// does not, and cannot permit more. So there is no precedence to get
-/// wrong and nothing to reconcile while debugging.
-fn forwarding(config: &Config) -> String {
-    let mut out = String::new();
-
-    // A connection forwarded out over a PPPoE session is told how large a
-    // segment fits the line, as it starts: the session carries eight bytes of
-    // its own in every frame, so a full Ethernet segment does not fit, and a
-    // path that drops the message saying so stalls the connection instead
-    // (Q-112: what the provider's line needs, done without being asked).
-    let mut clamped: Vec<&str> = Vec::new();
-    for route in &config.firewall.routes {
-        let to = route.to.value.as_str();
-        let dials = config
-            .networks
-            .iter()
-            .any(|network| network.name.value == to && network.dials());
-        if dials && !clamped.contains(&to) {
-            clamped.push(to);
-            let _ = writeln!(
-                out,
-                "\n\t\t# Out over the PPPoE session {to}: segments that fit its line.\n\
-                 \t\toifname \"{to}\" tcp flags syn tcp option maxseg size set rt mtu"
-            );
-        }
-    }
-
-    for route in &config.firewall.routes {
-        let (from, to) = (&route.from.value, &route.to.value);
-        let _ = writeln!(out, "\n\t\t# {from} to {to}, and only what this says.");
-
-        for (from, to) in pairs(config, from, to) {
-            for carried in Carriage::of(route).sent() {
-                let _ = writeln!(
-                    out,
-                    "\t\tiifname \"{}\" oifname \"{}\" {carried} accept",
-                    from.name, to.name
-                );
-            }
-        }
-    }
-
-    links_forwarding(config, &mut out);
-    pods_forwarding(config, &mut out);
-
-    // A network's clients are kept apart (Q-492) -- WireGuard's peers among
-    // them, on the network's own interface or beside its wire (Q-017): one
-    // reaches another through this machine only on what a machine of the
-    // project there opens to the network, at its address; everything else
-    // one sends another is dropped, its sender counted. What a wire's switch
-    // carries between them never comes here.
-    let hairpins = atomos_config::openings::hairpins(config);
-    for network in config
-        .networks
-        .iter()
-        .filter(|network| network.keeps_clients_apart())
-    {
-        let own = &network.name.value;
-        let on = interfaces(config, &[network]);
-        let _ = writeln!(out, "\n\t\t# {own}'s clients are kept apart.");
-        let mut let_through = false;
-        for hairpin in hairpins.iter().filter(|hairpin| &hairpin.network == own) {
-            let_through = true;
-            let _ = writeln!(
-                out,
-                "\t\t# {} at {}: {}.\n\t\tiifname {on} oifname \"{own}\" {} accept",
-                hairpin.machine,
-                hairpin.address,
-                hairpin.because,
-                hairpin.matched()
-            );
-        }
-        let _ = writeln!(
-            out,
-            "\t\t# {} from one client to another: dropped, its sender counted.\n\
-             \t\tiifname {on} oifname {on} update @{} {{ ip saddr counter }} drop",
-            if let_through {
-                "Anything else"
-            } else {
-                "Anything"
-            },
-            peer_attempts_set(own)
-        );
-    }
-    // Where the network says its clients reach each other, `isolation: none`
-    // (Q-199), they do.
-    for network in &config.networks {
-        if network.role.value != Role::Provider || network.keeps_clients_apart() {
-            continue;
-        }
-        let own = &network.name.value;
-        let _ = writeln!(
-            out,
-            "\n\t\t# {own}'s clients reach each other.\n\
-             \t\tiifname \"{own}\" oifname \"{own}\" accept"
-        );
-        if let Some(tunnel) = config.beside(network) {
-            let _ = writeln!(
-                out,
-                "\t\t# And its WireGuard peers, beside its wire, are among them.\n\
-                 \t\tiifname \"{tunnel}\" oifname \"{tunnel}\" accept\n\
-                 \t\tiifname \"{tunnel}\" oifname \"{own}\" accept\n\
-                 \t\tiifname \"{own}\" oifname \"{tunnel}\" accept"
-            );
-        }
-    }
-    out
-}
-
-/// The address translation a route to the outside needs.
-///
-/// A machine that routes to a network the internet is behind has to
-/// translate, reaching in or not (Q-330): the router beyond it knows nothing
-/// of the networks behind this machine. The rule names the interface rather
-/// than an address: a public address changes, and a rule that named one
-/// would be stale the moment it did (master prompt section 12).
-fn translation(config: &Config) -> String {
-    let mut out = String::new();
-    let outward = filtering::translated(config);
-
-    if outward.is_empty() {
-        return out;
-    }
-
-    let _ = writeln!(out, "\n\tchain translation {{");
-    let _ = writeln!(
-        out,
-        "\t\ttype nat hook postrouting priority srcnat; policy accept;\n"
-    );
-    // Here, not before the tracker: the timeout object binds only to an
-    // entry the tracker has made and not yet confirmed, and a chain of
-    // this hook sees each new connection once, whichever path it took.
-    let _ = writeln!(
-        out,
-        "\t\t# A connection that leaves as this machine, remembered idle for as\n\
-         \t\t# long as RFC 5382 asks of a translator; every other connection the\n\
-         \t\t# kernel's five days.\n\
-         \t\toifname {} ct timeout set \"{TRANSLATED}\"\n",
-        named(&outward)
-    );
-    for network in outward {
-        let _ = writeln!(
-            out,
-            "\t\t# What leaves through {network} leaves as this machine.",
-        );
-        let _ = writeln!(out, "\t\toifname \"{network}\" masquerade");
-    }
-    let _ = writeln!(out, "\t}}");
-    out
 }
 
 #[cfg(test)]
