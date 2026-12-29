@@ -24,11 +24,11 @@ use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Facts, Hardware, LeaseRoute, Served, intended};
 use atomos_network_manager::kernel::{Devices, Kernel, MAIN};
 use atomos_network_manager::model::{
-    CAUSES, Cause, CauseKind, Change, Delta, Enforced, Enforcement, EnforcementObject, Entry,
-    HISTORY, Key, Kind, LearntRouteObject, LeaseObject, LeaseRouteObject, LinkObject, LinkState,
-    Model, NeighbourObject, NetworkAddressing, NetworkObject, Object, RadioObject,
-    ServedLeaseObject, Transaction, Unkind, configured, enforcement_key, learnt_route_key,
-    neighbour_key, objects, served_key,
+    CAUSES, Cause, CauseKind, Causes, Change, Delta, Enforced, Enforcement, EnforcementObject,
+    Entry, HISTORY, Key, Kind, LearntRouteObject, LeaseObject, LeaseRouteObject, LinkObject,
+    LinkState, Model, NeighbourObject, NetworkAddressing, NetworkObject, Object, RadioObject,
+    ServedLeaseObject, Transaction, Uncaused, Unkind, configured, enforcement_key,
+    learnt_route_key, neighbour_key, objects, served_key,
 };
 use atomos_network_manager::profile::layer::{Change as LayerChange, Layer};
 use atomos_network_manager::reconciler::Reconciler;
@@ -110,6 +110,60 @@ fn a_cause_says_what_and_by_whom() {
         atomos_json::to_value(&cause).expect("json"),
         json!({ "kind": "fact", "from": "atomos-kea-leases" })
     );
+}
+
+/// Verifies: REQ-OBSERVE-287. Technique: partition, boundary. Oracle:
+/// specification.
+///
+/// A transaction's causes are one at least, each once, in the order of
+/// their kinds and who made them, said one after another; a kept model
+/// whose transaction names none does not read.
+#[test]
+fn a_transaction_s_causes_are_one_at_least_each_once_in_order() {
+    assert_eq!(Causes::of(Vec::new()), None);
+    let causes = Causes::of([
+        Cause::from(CauseKind::Request, "atomos-respond"),
+        Cause::of(CauseKind::Expiry),
+        Cause::from(CauseKind::Fact, "atomos-kea-leases"),
+        Cause::from(CauseKind::Request, "atomos-respond"),
+    ])
+    .expect("causes");
+    assert_eq!(
+        causes.iter().cloned().collect::<Vec<_>>(),
+        [
+            Cause::from(CauseKind::Fact, "atomos-kea-leases"),
+            Cause::from(CauseKind::Request, "atomos-respond"),
+            Cause::of(CauseKind::Expiry),
+        ]
+    );
+    assert_eq!(
+        causes.to_string(),
+        "a fact of atomos-kea-leases, a request of atomos-respond and an expiry"
+    );
+    let two =
+        Causes::of([Cause::of(CauseKind::Kernel), Cause::of(CauseKind::Start)]).expect("causes");
+    assert_eq!(two.to_string(), "the start and the kernel's announcement");
+    let one = Causes::from(Cause::of(CauseKind::Retry));
+    assert_eq!(one.to_string(), "a retry");
+    assert_eq!(
+        atomos_json::to_value(&causes).expect("json"),
+        json!([
+            { "kind": "fact", "from": "atomos-kea-leases" },
+            { "kind": "request", "from": "atomos-respond" },
+            { "kind": "expiry", "from": null },
+        ])
+    );
+    assert_eq!(
+        atomos_json::from_value::<Causes>(json!([{ "kind": "retry", "from": null }])).ok(),
+        Some(one)
+    );
+    let uncaused = atomos_json::from_value::<Transaction>(json!({
+        "generation": 1,
+        "at": 7,
+        "causes": [],
+        "outcome": "taken",
+    }));
+    assert!(uncaused.is_err_and(|error| error.to_string().contains(&Uncaused.to_string())));
 }
 
 /// The gateway, made whole on the tests' kernel, and what the kernel then
@@ -583,7 +637,7 @@ fn a_carrier_lost_and_regained_is_a_generation_each_with_the_link_whole() {
     let carried = with_carriers(held(), &[("uplink", true)]);
     let first = objects_of(&carried, &leased(), &Enforcement::default());
     model
-        .commit(&first, &Cause::of(CauseKind::Start), 10, "first")
+        .commit(&first, Cause::of(CauseKind::Start), 10, "first")
         .expect("a delta");
     let uplink = (Kind::Link, "uplink".to_owned());
     for (generation, carrier, at) in [(2, false, 11), (3, true, 12)] {
@@ -593,7 +647,7 @@ fn a_carrier_lost_and_regained_is_a_generation_each_with_the_link_whole() {
             &Enforcement::default(),
         );
         let delta = model
-            .commit(&objects, &Cause::of(CauseKind::Kernel), at, "carrier")
+            .commit(&objects, Cause::of(CauseKind::Kernel), at, "carrier")
             .expect("a delta");
         let Some(Object::Link(before)) = first.get(&uplink) else {
             panic!("no uplink in {first:?}");
@@ -613,7 +667,7 @@ fn a_carrier_lost_and_regained_is_a_generation_each_with_the_link_whole() {
         );
         assert_eq!(
             model
-                .commit(&objects, &Cause::of(CauseKind::Kernel), at, "again")
+                .commit(&objects, Cause::of(CauseKind::Kernel), at, "again")
                 .map(|delta| delta.generation),
             None,
             "nothing changed"
@@ -965,7 +1019,7 @@ fn a_learnt_route_the_kernel_changes_is_a_generation() {
     let mut model = Model::default();
     let start = Cause::of(CauseKind::Start);
     let first = objects_of(&observed, &facts, &Enforcement::default());
-    model.commit(&first, &start, 10, "first").expect("a delta");
+    model.commit(&first, start, 10, "first").expect("a delta");
     let way_out = (Kind::LearntRoute, "uplink/0.0.0.0/0/100".to_owned());
     assert_eq!(model.entries[&way_out].changed, [1]);
     // The kernel's way out goes by another router: that route, changed,
@@ -977,7 +1031,7 @@ fn a_learnt_route_the_kernel_changes_is_a_generation() {
     }
     let second = objects_of(&observed, &facts, &Enforcement::default());
     let delta = model
-        .commit(&second, &Cause::of(CauseKind::Kernel), 11, "second")
+        .commit(&second, Cause::of(CauseKind::Kernel), 11, "second")
         .expect("a delta");
     assert_eq!(delta.generation, 2);
     assert_eq!(
@@ -1001,7 +1055,7 @@ fn a_learnt_route_the_kernel_changes_is_a_generation() {
         .retain(|route| !(route.table == 1001 && route.destination == prefix("0.0.0.0/0")));
     let third = objects_of(&observed, &facts, &Enforcement::default());
     let delta = model
-        .commit(&third, &Cause::of(CauseKind::Kernel), 12, "third")
+        .commit(&third, Cause::of(CauseKind::Kernel), 12, "third")
         .expect("a delta");
     assert_eq!(
         delta,
@@ -1042,7 +1096,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
     let start = Cause::of(CauseKind::Start);
     let first = keyed(&[(Kind::Network, "lan", net("lan", false))]);
     assert_eq!(
-        model.commit(&first, &start, 10, "first"),
+        model.commit(&first, start.clone(), 10, "first"),
         Some(Delta {
             generation: 1,
             changes: vec![Change {
@@ -1052,7 +1106,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         })
     );
     assert_eq!(
-        model.commit(&first, &Cause::of(CauseKind::Kernel), 11, "again"),
+        model.commit(&first, Cause::of(CauseKind::Kernel), 11, "again"),
         None,
         "nothing changed"
     );
@@ -1062,7 +1116,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         VecDeque::from([Transaction {
             generation: 1,
             at: 10,
-            cause: start.clone(),
+            causes: start.into(),
             outcome: "first".to_owned(),
         }])
     );
@@ -1085,7 +1139,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         (Kind::Link, "lan", link.clone()),
     ]);
     let delta = model
-        .commit(&second, &Cause::of(CauseKind::Kernel), 12, "second")
+        .commit(&second, Cause::of(CauseKind::Kernel), 12, "second")
         .expect("a delta");
     assert_eq!(delta.generation, 2);
     assert_eq!(delta.changes.len(), 2);
@@ -1107,7 +1161,7 @@ fn a_commit_that_changes_something_is_a_generation_and_one_that_does_not_is_none
         (Kind::Enforcement, "s/192.0.2.1/32", element.clone()),
     ]);
     let delta = model
-        .commit(&third, &Cause::of(CauseKind::Request), 13, "third")
+        .commit(&third, Cause::of(CauseKind::Request), 13, "third")
         .expect("a delta");
     assert_eq!(
         delta,
@@ -1151,7 +1205,7 @@ fn an_object_keeps_its_last_causes_and_the_model_its_last_transactions() {
         let delta = model
             .commit(
                 &objects,
-                &Cause::of(CauseKind::Kernel),
+                Cause::of(CauseKind::Kernel),
                 generation,
                 &generation.to_string(),
             )
@@ -1234,7 +1288,7 @@ fn the_model_is_json_and_back() {
                 }),
             ),
         ]),
-        &Cause::from(CauseKind::Fact, "engine"),
+        Cause::from(CauseKind::Fact, "engine"),
         7,
         "taken",
     );
@@ -1269,7 +1323,7 @@ fn the_model_is_json_and_back() {
             "history": [{
                 "generation": 1,
                 "at": 7,
-                "cause": { "kind": "fact", "from": "engine" },
+                "causes": [{ "kind": "fact", "from": "engine" }],
                 "outcome": "taken",
             }],
         })

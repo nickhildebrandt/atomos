@@ -34,8 +34,10 @@ use atomos_network_manager::control::{
 use atomos_network_manager::intended::Served;
 use atomos_network_manager::model::{
     Cause, CauseKind, EnforcementObject, Entry, Key, Kind, LearntRouteObject, LeaseObject,
-    LeaseRouteObject, Model, NetworkAddressing, NetworkObject, Object, ServedLeaseObject,
+    LeaseRouteObject, LinkObject, LinkState, Model, NetworkAddressing, NetworkObject, Object,
+    ServedLeaseObject,
 };
+use atomos_network_manager::program::{self, Places};
 use atomos_network_manager::scope::{
     ANYONE, CONNECTIONS, PER_ACCOUNT, QUEUE, SUBSCRIPTIONS, Scope, Scopes,
 };
@@ -52,7 +54,7 @@ use atomos_varlink::connection::Error as ConnectionError;
 use atomos_varlink::framer::AHEAD;
 use atomos_varlink::message::{Call, Reply};
 
-use common::{EVERYTHING, WALL, call, fields, gateway, lineage, name, ours, server};
+use common::{EVERYTHING, WALL, call, fields, gateway, lineage, name, ours, scopes, server};
 
 /// How long a test waits for an answer that is to come.
 const ANSWER: Duration = Timeout::Answer.duration();
@@ -118,7 +120,7 @@ fn started() -> Model {
     model
         .commit(
             &holding(&[(lan_key(), lan(false)), (printer_key(), printer())]),
-            &Cause::of(CauseKind::Start),
+            Cause::of(CauseKind::Start),
             WALL,
             "started",
         )
@@ -223,7 +225,7 @@ impl Socket {
             .model
             .commit(
                 &holding(objects),
-                &Cause::of(CauseKind::Kernel),
+                Cause::of(CauseKind::Kernel),
                 WALL,
                 outcome,
             )
@@ -599,12 +601,16 @@ fn an_object_is_explained_by_the_transactions_that_made_it() {
             None,
             json!({
                 "object": carried(&socket.model, &printer_key()),
+                "origin": "fact",
                 "transactions": [{
                     "generation": 1,
                     "at": WALL,
-                    "cause": { "kind": "start", "from": null },
+                    "causes": [{ "kind": "start", "from": null }],
                     "outcome": "started",
                 }],
+                // The caller reads no networks: the lan the lease is of is
+                // not shown it.
+                "provenance": [],
             })
         )
     );
@@ -617,7 +623,10 @@ fn an_object_is_explained_by_the_transactions_that_made_it() {
     );
     assert_eq!(
         said(&reply),
-        (None, json!({ "object": null, "transactions": [] }))
+        (
+            None,
+            json!({ "object": null, "origin": null, "transactions": [], "provenance": [] })
+        )
     );
     let reply = socket.ask(
         &mut client,
@@ -627,6 +636,193 @@ fn an_object_is_explained_by_the_transactions_that_made_it() {
         said(&reply),
         (Some("org.varlink.service.PermissionDenied"), json!({}))
     );
+}
+
+/// Verifies: REQ-NET-703. Technique: scenario. Oracle: specification.
+///
+/// An object is explained with the chain it is made from, as far as the
+/// caller reads its kinds: the printer's lease from the lan, whose link
+/// the model does not hold -- each with its layer and the transactions
+/// that made it.
+#[test]
+fn an_object_is_explained_with_what_it_is_made_from() {
+    let mut socket = Socket::of(EVERYTHING);
+    let mut client = socket.client();
+    let reply = socket.ask(
+        &mut client,
+        &ours(
+            "Explain",
+            json!({ "kind": "servedLease", "key": "lan/192.168.10.50" }),
+        ),
+    );
+    let started = json!([{
+        "generation": 1,
+        "at": WALL,
+        "causes": [{ "kind": "start", "from": null }],
+        "outcome": "started",
+    }]);
+    assert_eq!(
+        said(&reply),
+        (
+            None,
+            json!({
+                "object": carried(&socket.model, &printer_key()),
+                "origin": "fact",
+                "transactions": started,
+                "provenance": [{
+                    "object": carried(&socket.model, &lan_key()),
+                    "origin": "plan",
+                    "transactions": started,
+                }],
+            })
+        )
+    );
+}
+
+/// The ruleset the tests' socket explains packets by: the lan's SSH
+/// accepted, the rest dropped.
+const RULESET: &str = "table inet atomos {
+\tchain input {
+\t\ttype filter hook input priority filter; policy drop;
+\t\tiifname \"lan\" tcp dport 22 accept\t# the administrators
+\t}
+}
+";
+
+/// Verifies: REQ-NET-703. Technique: scenario. Oracle: specification.
+///
+/// What the firewall does with a packet, asked on the socket: the fates
+/// the image's ruleset gives it, read under the root the service's places
+/// name, as the program binds its server ([`program::bound`]); refused with
+/// why where the image has no ruleset; denied to a caller that reads no
+/// enforcement.
+#[test]
+fn a_packet_is_explained_by_the_image_s_ruleset() {
+    let root = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let path = directory.path().join("socket");
+    let elsewhere = directory.path().join("elsewhere");
+    let places = Places {
+        plan: &elsewhere,
+        container: &elsewhere,
+        congestion_controls: &elsewhere,
+        socket: &path,
+        passwd: &elsewhere,
+        devices: &elsewhere,
+        profiles: None,
+        engines: &elsewhere,
+        rfkill: &elsewhere,
+        root: root.path(),
+    };
+    let server = program::bound(&places, scopes(EVERYTHING), "cd".repeat(32)).expect("bound");
+    let mut socket = Socket {
+        server,
+        plan: gateway().into_plan(),
+        model: started(),
+        path,
+        _directory: directory,
+    };
+    // The lan's link holds the machine's address there.
+    let link = Object::Link(LinkObject {
+        name: "lan".to_owned(),
+        index: Some(3),
+        kind: "ethernet".to_owned(),
+        managed: true,
+        up: true,
+        carrier: Some(true),
+        master: None,
+        parent: None,
+        state: LinkState::Held,
+        addresses: vec!["192.168.10.1/24".to_owned()],
+        departures: Vec::new(),
+    });
+    socket.commit(
+        &[
+            (lan_key(), lan(true)),
+            (printer_key(), printer()),
+            ((Kind::Link, "lan".to_owned()), link),
+        ],
+        "the lan's link",
+    );
+    let mut client = socket.client();
+    let packet = json!({ "packet": {
+        "input": "lan",
+        "protocol": 6,
+        "source": "192.168.10.50",
+        "destination": "192.168.10.1",
+        "destinationPort": 22,
+    }});
+    let reply = socket.ask(&mut client, &ours("ExplainPacket", packet.clone()));
+    assert_eq!(
+        said(&reply),
+        (
+            Some(REFUSED),
+            json!({ "reason": format!(
+                "the image carries no ruleset at {}",
+                root.path().join("etc/nftables.conf").display()
+            ) })
+        )
+    );
+    std::fs::create_dir_all(root.path().join("etc")).expect("made");
+    std::fs::write(root.path().join("etc/nftables.conf"), RULESET).expect("written");
+    let reply = socket.ask(&mut client, &ours("ExplainPacket", packet.clone()));
+    assert_eq!(
+        said(&reply),
+        (
+            None,
+            json!({ "fates": [{
+                "verdict": "accepted",
+                "decidedBy": null,
+                "acceptedBy": [{
+                    "table": "atomos",
+                    "chain": "input",
+                    "line": 4,
+                    "text": "iifname \"lan\" tcp dport 22 accept",
+                    "comment": "the administrators",
+                }],
+                "assuming": [],
+            }]})
+        )
+    );
+    let mut socket = Socket::of(READER);
+    let mut client = socket.client();
+    let reply = socket.ask(&mut client, &ours("ExplainPacket", packet));
+    assert_eq!(
+        said(&reply),
+        (Some("org.varlink.service.PermissionDenied"), json!({}))
+    );
+}
+
+/// Verifies: REQ-OBSERVE-286. Technique: scenario. Oracle: specification.
+///
+/// The snapshot is pseudonymised unless the full form is asked for: the
+/// printer's address, hardware address and name are not in it, the lan's
+/// own address is.
+#[test]
+fn the_snapshot_is_pseudonymised_unless_the_full_form_is_asked_for() {
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let (server, path) = server(directory.path(), EVERYTHING);
+    let mut socket = Socket {
+        server: server.of_plan("cd".repeat(32)),
+        plan: gateway().into_plan(),
+        model: started(),
+        path,
+        _directory: directory,
+    };
+    let mut client = socket.client();
+    let reply = socket.ask(&mut client, &ours("Snapshot", json!({})));
+    let (error, document) = said(&reply);
+    assert_eq!(error, None);
+    let written = document.to_string();
+    assert_eq!(document["document"]["form"], json!("pseudonymised"));
+    // The plan the service read, named by its digest.
+    assert_eq!(document["document"]["plan"], json!("cd".repeat(32)));
+    for named in ["192.168.10.50", "02:00:00:00:00:01", "\"printer\""] {
+        assert!(!written.contains(named), "{named}");
+    }
+    assert!(written.contains("192.168.10.1/24"));
+    let again = socket.ask(&mut client, &ours("Snapshot", json!({})));
+    assert_ne!(said(&again).1, said(&reply).1, "a key of its own");
 }
 
 #[test]
@@ -641,7 +837,7 @@ fn the_whole_model_is_the_administrator_s_alone() {
         },
     );
     let mut client = socket.client();
-    let reply = socket.ask(&mut client, &ours("Snapshot", json!({})));
+    let reply = socket.ask(&mut client, &ours("Snapshot", json!({ "full": true })));
     let uid = atomos_syscall::process::geteuid().as_raw();
     assert_eq!(
         said(&reply),
@@ -649,7 +845,9 @@ fn the_whole_model_is_the_administrator_s_alone() {
             None,
             json!({
                 "document": {
+                    "form": "full",
                     "version": atomos_version::STATED,
+                    "plan": null,
                     "machine": "gw01",
                     "generation": 1,
                     "lineage": lineage(1),
@@ -657,10 +855,11 @@ fn the_whole_model_is_the_administrator_s_alone() {
                         carried(&socket.model, &lan_key()),
                         carried(&socket.model, &printer_key()),
                     ],
+                    "omitted": {},
                     "transactions": [{
                         "generation": 1,
                         "at": WALL,
-                        "cause": { "kind": "start", "from": null },
+                        "causes": [{ "kind": "start", "from": null }],
                         "outcome": "started",
                     }],
                     "connections": [
@@ -1756,6 +1955,78 @@ fn systemd_s_varlinkctl_speaks_with_the_socket() {
             "networks": [{ "name": "lan", "known": true, "configured": false }],
         })
     );
+}
+
+/// Verifies: REQ-OBSERVE-286. Technique: boundary. Oracle: systemd's
+/// `varlinkctl`, which reads a message of 16 MiB at most.
+///
+/// A snapshot of a model larger than its bound is the bound at most, and
+/// `varlinkctl` reads it whole: every object in it or counted as left out.
+#[test]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
+fn systemd_s_varlinkctl_reads_a_snapshot_at_its_bound() {
+    let leases: Vec<(Key, Object)> = (0..40_000_u32)
+        .map(|number| {
+            let [_, _, high, low] = number.to_be_bytes();
+            let address = Ipv4Addr::new(10, 1, high, low).to_string();
+            (
+                (Kind::ServedLease, format!("lan/{address}")),
+                Object::ServedLease(ServedLeaseObject {
+                    network: "lan".to_owned(),
+                    address,
+                    hardware: "02:00:00:00:00:01".to_owned(),
+                    hostname: Some(format!("{}{number}", "h".repeat(200))),
+                    expires: WALL + 3600,
+                }),
+            )
+        })
+        .collect();
+    let total = leases.len();
+    let stop = Arc::new(AtomicBool::new(false));
+    let (bound, told) = std::sync::mpsc::channel();
+    let serving = {
+        let stop = Arc::clone(&stop);
+        std::thread::spawn(move || {
+            // The socket's accepting is its thread's own: it is made there.
+            let mut socket = Socket::of(EVERYTHING);
+            socket.commit(&leases, "forty thousand clients");
+            let Socket {
+                mut server,
+                plan,
+                model,
+                path,
+                _directory: directory,
+            } = socket;
+            bound.send(path).expect("the path told");
+            let deadline = Instant::now() + Timeout::Answer.duration() * 4;
+            while !stop.load(Ordering::Relaxed) && Instant::now() < deadline {
+                server.serve(&model, &plan).expect("the socket looked at");
+                server.flush();
+                awaited(&server, deadline);
+            }
+            drop(directory);
+        })
+    };
+    let path = told
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("the socket bound");
+    let path = path.to_str().expect("a path").to_owned();
+    let called = varlinkctl(&[
+        "call",
+        &path,
+        "de.ts13.atomos.NetworkManager.Snapshot",
+        r#"{"full":true}"#,
+    ]);
+    stop.store(true, Ordering::Relaxed);
+    drop(UnixStream::connect(&path).expect("a connection that wakes the server"));
+    serving.join().expect("served");
+    let called: Value = atomos_json::from_str(&called).expect("JSON");
+    let document = &called["document"];
+    assert!(document.to_string().len() <= atomos_network_manager::support::BOUND);
+    let held = document["objects"].as_array().map_or(0, Vec::len);
+    let omitted = document["omitted"]["servedLease"].as_u64().unwrap_or(0);
+    assert!(omitted > 0, "the model is larger than the bound");
+    assert_eq!(held + usize::try_from(omitted).expect("a count"), total);
 }
 
 /// The variable that makes this test binary a run that connects to the

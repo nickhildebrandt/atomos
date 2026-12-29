@@ -20,6 +20,7 @@ use atomos_network_manager::control::{
     CAUSE, Called, DESCRIPTION, ElementRequest, Error, Fact, INTERFACE, KEY, LONGEST, MOST,
     REFUSED, RESYNC_REQUIRED, Request, TOO_MANY, called, is_set_name, read,
 };
+use atomos_network_manager::explain::packet::{Packet, State};
 use atomos_network_manager::hosting::reply::{Neighbour, NeighbourKey};
 use atomos_network_manager::intended::{Hardware, Lease, LeaseRoute, Served};
 use atomos_network_manager::model::{Kind, Object};
@@ -675,12 +676,146 @@ fn explain_reads_a_kind_and_a_key() {
     );
 }
 
+/// Verifies: REQ-OBSERVE-286. Technique: partition. Oracle: specification.
+///
+/// The pseudonymised form unless the full one is asked for by a boolean;
+/// nothing else is taken.
 #[test]
-fn snapshot_takes_no_parameter() {
-    assert_eq!(request("Snapshot", json!({})), Request::Snapshot);
+fn snapshot_takes_whether_the_full_form_is_asked_for() {
+    assert_eq!(
+        request("Snapshot", json!({})),
+        Request::Snapshot { full: false }
+    );
+    assert_eq!(
+        request("Snapshot", json!({ "full": null })),
+        Request::Snapshot { full: false }
+    );
+    assert_eq!(
+        request("Snapshot", json!({ "full": false })),
+        Request::Snapshot { full: false }
+    );
+    assert_eq!(
+        request("Snapshot", json!({ "full": true })),
+        Request::Snapshot { full: true }
+    );
+    assert_eq!(invalid("Snapshot", json!({ "full": "yes" })), "full");
     assert_eq!(
         invalid("Snapshot", json!({ "pseudonymous": true })),
         "pseudonymous"
+    );
+}
+
+/// A packet's fields, `added` over a new TCP connection's from the lan.
+fn packet_fields(added: Value) -> Value {
+    let mut packet = json!({
+        "input": "lan",
+        "protocol": 6,
+        "source": "192.168.10.50",
+        "destination": "198.51.100.7",
+    });
+    if let (Value::Object(packet), Value::Object(added)) = (&mut packet, added) {
+        packet.extend(added);
+    }
+    json!({ "packet": packet })
+}
+
+/// Verifies: REQ-NET-703. Technique: partition, boundary. Oracle:
+/// specification.
+///
+/// A packet read whole: its interfaces as the plan spells them, IPv4
+/// addresses of any kind, the protocol, its ports and ICMP type within
+/// their fields, its flags by their words each once, a state of the
+/// tracker's -- a new connection's where none is said.
+#[test]
+fn explain_packet_reads_a_packet() {
+    let plain = Packet {
+        input: Some(name("lan")),
+        output: None,
+        protocol: 6,
+        source: Ipv4Addr::new(192, 168, 10, 50),
+        destination: Ipv4Addr::new(198, 51, 100, 7),
+        source_port: None,
+        destination_port: None,
+        icmp_type: None,
+        flags: None,
+        state: State::New,
+    };
+    assert_eq!(
+        request("ExplainPacket", packet_fields(json!({}))),
+        Request::ExplainPacket(plain.clone())
+    );
+    assert_eq!(
+        request(
+            "ExplainPacket",
+            packet_fields(json!({
+                "input": null,
+                "output": "wan",
+                "protocol": 255,
+                "destination": "255.255.255.255",
+                "sourcePort": 0,
+                "destinationPort": 65535,
+                "icmpType": 255,
+                "flags": ["urg", "fin", "syn", "rst", "psh", "ack"],
+                "state": "established",
+            }))
+        ),
+        Request::ExplainPacket(Packet {
+            input: None,
+            output: Some(name("wan")),
+            protocol: 255,
+            source: Ipv4Addr::new(192, 168, 10, 50),
+            destination: Ipv4Addr::BROADCAST,
+            source_port: Some(0),
+            destination_port: Some(65535),
+            icmp_type: Some(255),
+            flags: Some(0b11_1111),
+            state: State::Established,
+        })
+    );
+    for state in State::ALL {
+        assert_eq!(
+            request(
+                "ExplainPacket",
+                packet_fields(json!({ "state": state.word(), "flags": [] })),
+            ),
+            Request::ExplainPacket(Packet {
+                state,
+                flags: Some(0),
+                ..plain.clone()
+            })
+        );
+    }
+    for refused in [
+        json!({ "protocol": 256 }),
+        json!({ "protocol": -1 }),
+        json!({ "protocol": null }),
+        json!({ "source": "2001:db8::1" }),
+        json!({ "destination": "198.51.100" }),
+        json!({ "destination": 7 }),
+        json!({ "sourcePort": 65536 }),
+        json!({ "destinationPort": "22" }),
+        json!({ "icmpType": 256 }),
+        json!({ "flags": ["syn", "syn"] }),
+        json!({ "flags": ["push"] }),
+        json!({ "flags": "syn" }),
+        json!({ "flags": ["fin", "syn", "rst", "psh", "ack", "urg", "ecn"] }),
+        json!({ "state": "untracked" }),
+        json!({ "state": 8 }),
+        json!({ "input": "a name longer than any" }),
+        json!({ "output": 1 }),
+        json!({ "mark": 1 }),
+    ] {
+        assert_eq!(
+            invalid("ExplainPacket", packet_fields(refused.clone())),
+            "packet",
+            "{refused}"
+        );
+    }
+    assert_eq!(invalid("ExplainPacket", json!({ "packet": 1 })), "packet");
+    assert_eq!(invalid("ExplainPacket", json!({})), "packet");
+    assert_eq!(
+        invalid("ExplainPacket", json!({ "packet": {}, "why": true })),
+        "why"
     );
 }
 
@@ -746,7 +881,13 @@ fn the_control_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
     let names: Vec<&str> = seeds.iter().map(|(name, _)| name.as_str()).collect();
     assert_eq!(
         names,
-        ["enforce.bin", "ingest.bin", "refused.bin", "stream.bin"]
+        [
+            "enforce.bin",
+            "explain.bin",
+            "ingest.bin",
+            "refused.bin",
+            "stream.bin"
+        ]
     );
     let read_all = |bytes: &[u8]| -> Vec<Result<Called, String>> {
         bytes
@@ -760,21 +901,34 @@ fn the_control_fuzzer_s_seeds_are_read_as_what_they_stand_for() {
         matches!(&enforce[..], [Ok(Called { request: Request::Enforce(elements), .. })] if elements.len() == 2),
         "{enforce:?}"
     );
-    let ingest = read_all(&seeds[1].1);
+    let explain = read_all(&seeds[1].1);
+    assert!(
+        matches!(&explain[..], [
+            Ok(Called { request: Request::ExplainPacket(forwarded), .. }),
+            Ok(Called { request: Request::ExplainPacket(sent), .. }),
+            Ok(Called { request: Request::Snapshot { full: true }, .. }),
+        ] if forwarded.output.is_some()
+            && forwarded.flags.is_some()
+            && sent.input.is_none()
+            && sent.icmp_type == Some(8)
+            && sent.state == State::Related),
+        "{explain:?}"
+    );
+    let ingest = read_all(&seeds[2].1);
     assert!(
         matches!(&ingest[..], [Ok(Called { request: Request::Ingest(facts), .. })]
             if facts.len() == 4
                 && matches!(&facts[0], Fact::Lease { lease, .. } if lease.routes.len() == 1)),
         "{ingest:?}"
     );
-    let refused = read_all(&seeds[2].1);
+    let refused = read_all(&seeds[3].1);
     assert_eq!(
         refused,
         [Err(
             "the call is refused: org.varlink.service.InvalidParameter (facts)".to_owned()
         )]
     );
-    let stream = read_all(&seeds[3].1);
+    let stream = read_all(&seeds[4].1);
     assert_eq!(stream.len(), 5, "{stream:?}");
     assert!(stream.iter().all(Result::is_ok), "{stream:?}");
     assert!(matches!(
