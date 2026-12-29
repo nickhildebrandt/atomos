@@ -20,7 +20,8 @@ use std::ffi::OsString;
 use std::path::PathBuf;
 
 use atomos_arguments::{
-    Argument, Arity, Command, FAILURE, Flag, Invocation, Kind, Operand, Program, SUCCESS, USAGE,
+    APP_SERVICE, Argument, Arity, Command, FAILURE, Flag, Invocation, Kind, Operand, Program,
+    SUCCESS, USAGE,
 };
 
 /// The Archive Manager's command line.
@@ -95,6 +96,7 @@ static ROOT: Command = Command {
         &DEFAULT_DIR,
         &FORCE,
         &NOTIFY,
+        &APP_SERVICE,
     ],
     operands: &[Operand::new(
         Argument::new("FILE", Kind::Path),
