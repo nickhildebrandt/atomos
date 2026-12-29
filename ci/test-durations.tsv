@@ -65,10 +65,11 @@ crates/atomos-cli/tests/acceptance/shipped.rs	Duration::from_secs(5)	a margin of
 crates/atomos-cli/tests/acceptance/transfer.rs	Duration::from_secs(6)	a window: the Text Editor's draft is saved once it stays the same for it, twice the 3 s the Text Editor saves a draft after
 crates/atomos-cli/tests/qemu/braked.rs	Duration::from_hours(48)	until: 2027-01-31	row: M0.162	the claim: the wall clock set two days forward at a restart, past each window the brake counts in
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(72)	the fault injected: the real-time clock three days ahead at the start, which the time service steps back once
+crates/atomos-cli/tests/qemu/clocked_hypervisor.rs	Duration::from_hours(72)	the fault injected: the real-time clock three days ahead at the start, which the hypervisor's clock steps back once udev names it
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(8760)	the fault injected: the real-time clock a year behind at the start, which the time service steps forward once
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(8)	the fault injected: the machine paused once its clock is set, its clock that far behind when it runs on
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(60)	the time the slew is watched over, which the offset seen before and after it is compared across; and the short start of the measurement of a version's trial offline, after which its power button stops the machine
-crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(60 * 24)	the fault injected: the real-time clock two months ahead at the start, past the end of the world's clock's certificate
+crates/atomos-cli/tests/qemu/clocked_world.rs	Duration::from_hours(60 * 24)	the fault injected: the real-time clock two months ahead at the start, past the end of the world's clock's certificate
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_secs(1)	the claim: the error at most the kernel's mark of a set clock allows, which the clock read is held to
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(1)	the fault injected: the time saved an hour before the true time, the real-time clock dead, which the raise and one step correct
 crates/atomos-cli/tests/qemu/clocked.rs	Duration::from_hours(91 * 24)	the fault injected: the time saved 91 days before the true time, the real-time clock dead, past the journal's 90 days of keeping
@@ -938,6 +939,9 @@ crates/atomos-time/src/serve.rs	Duration::from_secs(1)	RFC 5905's MAXDIST, the c
 crates/atomos-time/src/serve.rs	Duration::from_secs(5)	the moment the cookies' keys fall due, which a turn that made a key hands back
 crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the second in which the record is not looked at again
 crates/atomos-time/src/trust.rs	Duration::from_nanos(1)	the least duration, one nanosecond, which the conversion of the bounds to nanoseconds is held to
+crates/atomos-time/src/synchronise/mod.rs	Duration::from_millis(2020)	the shortest timer of a burst's request, its 2 s stretched by the least jitter, 1.01
+crates/atomos-time/src/synchronise/mod.rs	Duration::from_millis(2100)	the longest timer of a burst's request, its 2 s stretched by the most jitter, 1.05
+crates/atomos-time/src/synchronise/mod.rs	Duration::from_millis(16_160)	the shortest timer of a request at the poll interval, 16 s stretched by the least jitter, 1.01
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
@@ -1047,6 +1051,8 @@ crates/atomos-testkit/src/qemu/tests.rs	Duration::from_micros(9_000)	a time read
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(4_999_999_999)	a moment a nanosecond inside the five seconds a source waits for an answer, at which it takes one
 crates/atomos-ntp/src/source.rs	Duration::from_secs(5)	the moment the five seconds a source waits for an answer end, at which it still takes one
 crates/atomos-ntp/src/source.rs	Duration::from_nanos(5_000_000_001)	a moment a nanosecond past the five seconds a source waits for an answer, at which it takes none
+crates/atomos-ntp/src/source.rs	Duration::from_secs(1)	the second between a burst's request and its answer, which the timer set at the answer is short of the poll interval by
+crates/atomos-ntp/src/source.rs	Duration::from_micros(1)	the rounding a timer's length, computed by floating point from the poll interval and its jitter, is compared within
 crates/atomos-manual-build/src/rust.rs	Duration::from_hours(499_440)	a moment, 2026-12-23T00:00:00Z, after the Rust project signed the manifest of 1.100.1 the test verifies
 crates/atomos-intrusion-detection/tests/capture.rs	Duration::from_millis(250)	the pace of a client's frames while the engine's end is awaited by its pidfd: one each quarter of its second's turn, so that the counts of each turn differ and are answered; the verdict waits on the bound of an answer, never on it
 crates/atomos-testkit/src/hosted.rs	Duration::from_millis(200)	the deadline handed to the exchange under test, which a peer that never closes outlasts whatever the clock does, and which has passed where the exchange was asked that long ago; at whichever step it passes the error said is one, the verdict never the time

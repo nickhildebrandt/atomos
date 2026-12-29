@@ -757,13 +757,28 @@ pub(crate) fn now() -> Result<u128, String> {
     now_at(Path::new(SOCKET))
 }
 
-/// `serve-time <address>...`: the world's time servers' requests answered
-/// at each address, NTP's and NTS key exchange's ports, by the servers at
-/// [`SERVED_AT`] -- a time request after the world's clock was set
-/// ([`now`]).
+/// `serve-time <address>[=<count>]...`: the world's time servers' requests
+/// answered at each address, NTP's and NTS key exchange's ports, by the
+/// servers at [`SERVED_AT`] -- on the virtual clock a time request after the
+/// world's clock was set ([`now`]); on the real clock, which runs at the
+/// hypervisor's pace between two settings, at once ([`monotonic`], which
+/// sets nothing) -- and the first `count` time requests at an address left
+/// unanswered, as the world asks ([`atomos_test_world::Kind::Unanswered`]).
 pub(crate) fn serve_time(arguments: &[String]) -> ExitCode {
     let served = |port| SocketAddr::V4(SocketAddrV4::new(SERVED_AT, port));
+    let now = if emulated() { now } else { monotonic };
     serving(arguments, (NTP, NTS_KE), (served(NTP), served(NTS_KE)), now)
+}
+
+/// An argument of `serve-time`: an address, and after `=` how many of its
+/// first time requests are left unanswered, one or more; nought without.
+fn served_address(argument: &str) -> Option<(Ipv4Addr, u32)> {
+    match argument.split_once('=') {
+        None => Some((argument.parse().ok()?, 0)),
+        Some((address, count)) => {
+            Some((address.parse().ok()?, atomos_test_world::unanswered(count)?))
+        }
+    }
 }
 
 /// [`serve_time`] on the `ports` of time requests and key exchanges, the
@@ -779,12 +794,12 @@ fn serving(
     servers: (SocketAddr, SocketAddr),
     now: fn() -> Result<u128, String>,
 ) -> ExitCode {
-    let addresses: Option<Vec<Ipv4Addr>> = arguments
+    let addresses: Option<Vec<(Ipv4Addr, u32)>> = arguments
         .iter()
-        .map(|address| address.parse().ok())
+        .map(|argument| served_address(argument))
         .collect();
     let Some(addresses) = addresses.filter(|addresses| !addresses.is_empty()) else {
-        eprintln!("serve-time <address>...");
+        eprintln!("serve-time <address>[=<count>]...");
         return ExitCode::FAILURE;
     };
     match handing_on(&addresses, ports, servers, now) {
@@ -815,13 +830,14 @@ struct Handed {
 /// At each of `addresses`, on the ports of time requests and key exchanges,
 /// every request handed on to the server of its kind -- `time_server`,
 /// `key_exchange` -- each of those a thread of its own: a time request after
-/// `now` set the world's clock.
+/// `now` set the world's clock, but for as many of an address's first as it
+/// names, which are left unanswered.
 #[expect(
     clippy::disallowed_methods,
     reason = "a debt of ci/listeners.tsv, 06-servingusers6's to move (decision 0381)"
 )]
 fn handing_on(
-    addresses: &[Ipv4Addr],
+    addresses: &[(Ipv4Addr, u32)],
     (ntp, nts_ke): (u16, u16),
     (time_server, key_exchange): (SocketAddr, SocketAddr),
     now: fn() -> Result<u128, String>,
@@ -830,8 +846,8 @@ fn handing_on(
         threads: Vec::new(),
         bound: Vec::new(),
     };
-    for address in addresses {
-        let at = |port| SocketAddr::V4(SocketAddrV4::new(*address, port));
+    for &(address, unanswered) in addresses {
+        let at = |port| SocketAddr::V4(SocketAddrV4::new(address, port));
         let refused = |port| move |error: std::io::Error| format!("{}: {}", at(port), said(&error));
         let requests = UdpSocket::bind(at(ntp)).map_err(refused(ntp))?;
         let exchanges = TcpListener::bind(at(nts_ke)).map_err(refused(nts_ke))?;
@@ -840,7 +856,7 @@ fn handing_on(
             exchanges.local_addr().map_err(refused(nts_ke))?,
         ));
         handed.threads.push(std::thread::spawn(move || {
-            timed(&requests, time_server, now);
+            timed(&requests, time_server, now, unanswered);
         }));
         handed.threads.push(std::thread::spawn(move || {
             for client in exchanges.incoming().flatten() {
@@ -855,14 +871,31 @@ fn handing_on(
 /// `now` set the world's clock, and its answer handed back -- one that is
 /// not answered in [`SERVED_WITHIN`] left, as a time server's client leaves
 /// one lost. One the world's clock could not be set for is left too, and
-/// said why: answered, it would carry a time no world keeps.
+/// said why: answered, it would carry a time no world keeps. And the first
+/// `unanswered` left, each said: the fault the world injects.
 #[expect(
     clippy::print_stderr,
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
-fn timed(requests: &UdpSocket, to: SocketAddr, now: fn() -> Result<u128, String>) {
+fn timed(
+    requests: &UdpSocket,
+    to: SocketAddr,
+    now: fn() -> Result<u128, String>,
+    mut unanswered: u32,
+) {
     let mut request = [0_u8; 1_500];
     while let Ok((length, client)) = requests.recv_from(&mut request) {
+        if unanswered > 0 {
+            unanswered -= 1;
+            let at = requests
+                .local_addr()
+                .map_or_else(|error| said(&error), |at| at.to_string());
+            eprintln!(
+                "serve-time: a time request at {at} left unanswered, as the world asks ({unanswered} \
+                 more)"
+            );
+            continue;
+        }
         if let Err(why) = now() {
             eprintln!("serve-time: a time request left unanswered: {why}");
             continue;
@@ -1295,6 +1328,57 @@ mod tests {
         assert!(answering(&directory.path().join("no/such/time.sock"), &keeper).is_err());
     }
 
+    /// Verifies: REQ-TEST-885. Technique: fault-injection, boundary. Oracle: specification.
+    ///
+    /// The world's fault: the first two time requests at an address left
+    /// unanswered, the world's clock not even asked for them, the third
+    /// handed on and answered.
+    #[test]
+    fn the_first_time_requests_the_world_names_are_left_unanswered() {
+        static ASKED: Mutex<usize> = Mutex::new(0);
+        // The time server: answers each request with its transmit time as
+        // the origin.
+        let server = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let time_server = server.local_addr().expect("its address");
+        std::thread::spawn(move || {
+            let mut request = [0_u8; 1_500];
+            while let Ok((length, client)) = server.recv_from(&mut request) {
+                let mut answer = request[..length].to_vec();
+                answer[24..32].copy_from_slice(&request[40..48]);
+                server.send_to(&answer, client).expect("answered");
+            }
+        });
+        let (_held, refusing) = atomos_testkit::listening::refusing();
+        let faulted = handing_on(
+            &[(Ipv4Addr::LOCALHOST, 2)],
+            (0, 0),
+            (time_server, SocketAddr::V4(refusing)),
+            || {
+                *ASKED.lock().expect("counted") += 1;
+                Ok(0)
+            },
+        )
+        .expect("handing on");
+        let (ntp, _) = faulted.bound[0];
+        let client = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("bound");
+        let mut request = [0_u8; 48];
+        request[0] = 0x23;
+        for transmit in [b"lost one", b"lost two", b"answered"] {
+            request[40..48].copy_from_slice(transmit);
+            client.send_to(&request, ntp).expect("asked");
+        }
+        let mut answer = [0_u8; 1_500];
+        let length = Uninterrupted::new(&client, Timeout::Answer.duration())
+            .received(|client| client.recv(&mut answer))
+            .expect("answered");
+        assert_eq!(
+            &answer[24..length.min(32)],
+            b"answered",
+            "the first two left"
+        );
+        assert_eq!(*ASKED.lock().expect("counted"), 1, "the clock asked once");
+    }
+
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -1331,7 +1415,7 @@ mod tests {
         // world's clock cannot be read for the first request, and is set
         // for every one after.
         let handed = handing_on(
-            &[Ipv4Addr::LOCALHOST],
+            &[(Ipv4Addr::LOCALHOST, 0)],
             (0, 0),
             (time_server, key_exchange),
             || {
@@ -1380,7 +1464,7 @@ mod tests {
         // An address that is taken already, by what it handed on, refused.
         assert!(
             handing_on(
-                &[Ipv4Addr::LOCALHOST],
+                &[(Ipv4Addr::LOCALHOST, 0)],
                 (ntp.port(), nts_ke.port()),
                 (time_server, key_exchange),
                 || Ok(0)
@@ -1398,7 +1482,7 @@ mod tests {
         ending
             .set_nonblocking(true)
             .expect("given up on when nothing waits");
-        super::timed(&ending, time_server, || Ok(0));
+        super::timed(&ending, time_server, || Ok(0), 0);
         let length = Uninterrupted::new(&client, Timeout::Answer.duration())
             .received(|client| client.recv(&mut answer))
             .expect("answered");
@@ -1781,6 +1865,25 @@ mod tests {
 
     #[test]
     fn serve_time_is_handed_addresses_and_fails_where_it_cannot_serve_them() {
+        // An address, with how many of its first requests are left
+        // unanswered or without; nought, no address and a word are none.
+        assert_eq!(
+            super::served_address("192.0.2.1"),
+            Some((Ipv4Addr::new(192, 0, 2, 1), 0))
+        );
+        assert_eq!(
+            super::served_address("192.0.2.1=2"),
+            Some((Ipv4Addr::new(192, 0, 2, 1), 2))
+        );
+        for refused in [
+            "192.0.2.1=0",
+            "192.0.2.1=",
+            "=1",
+            "nowhere=1",
+            "192.0.2.1=one",
+        ] {
+            assert_eq!(super::served_address(refused), None, "{refused}");
+        }
         let unset = || Err("unset".to_owned());
         let servers = (
             SocketAddr::from((Ipv4Addr::LOCALHOST, 1)),

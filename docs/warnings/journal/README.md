@@ -9134,7 +9134,7 @@ Nothing.
 
 ### What it says
 
-The synchronising process agreed keys with a time server by NTS's key exchange (RFC 8915) and asks it the time from now on. ATOMOS_TIME_SERVER names the server; the entry says how many cookies it handed and the address the time is asked at.
+The synchronising process agreed keys with a time server by NTS's key exchange (RFC 8915) and asks it the time from now on. ATOMOS_TIME_SERVER names the server; the entry says how many cookies it handed, the address the time is asked at, and -- for the server's first source of the boot, while the clock is not set -- that its first requests are a burst: asked again 2 s after a request no answer came to, until one does, the clock is stepped or the server says it is asked too often, three requests at most (decision 0153, item 9).
 
 ### What to do
 

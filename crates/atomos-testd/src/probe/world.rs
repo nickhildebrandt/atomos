@@ -37,6 +37,10 @@ pub(crate) struct Beyond {
     /// a test's, which dates the world later than the host (decision 0207's
     /// saved time); nought where the world says none.
     pub(crate) offset: i64,
+    /// The time servers whose first requests the world leaves unanswered,
+    /// by name or address as `clocks` has them, and how many: a fault a
+    /// test injects.
+    pub(crate) unanswered: Vec<(String, u32)>,
     /// The pages the project's tests ask it for over HTTPS, which the world
     /// serves as they are to be answered (M1.7).
     pub(crate) pages: Vec<crate::page::Stood>,
@@ -83,6 +87,15 @@ pub(crate) fn world(text: &str) -> Result<Beyond, String> {
                         index + 1
                     )
                 })?;
+            }
+            (Kind::Unanswered, [server, count]) => {
+                let count = atomos_test_world::unanswered(count).ok_or_else(|| {
+                    format!(
+                        "world, line {}: {count:?} is no count of requests, one or more",
+                        index + 1
+                    )
+                })?;
+                out.unanswered.push((server.clone(), count));
             }
             (Kind::Page, page) => {
                 out.pages
@@ -307,10 +320,57 @@ fn served(
     argv
 }
 
+/// That every server the world leaves requests `unanswered` to is one of
+/// its time servers, `clocks` -- a world of none among them.
+///
+/// # Errors
+///
+/// A fault named of a server the world does not serve: a test that meant
+/// to lose a server's answers would otherwise pass on a fault never made.
+fn served_where_unanswered(clocks: &[String], unanswered: &[(String, u32)]) -> Result<(), String> {
+    match unanswered
+        .iter()
+        .find(|(server, _)| !clocks.contains(server))
+    {
+        Some((server, _)) => Err(format!(
+            "the world leaves requests to {server} unanswered, a time server it does not serve"
+        )),
+        None => Ok(()),
+    }
+}
+
+/// Each of the world's time servers' `addresses` -- of `clocks`, in their
+/// order -- with how many of its first requests the world leaves
+/// `unanswered`: nought for a server the world names no fault of; each
+/// server named one of `clocks` ([`served_where_unanswered`]).
+fn left_unanswered(
+    clocks: &[String],
+    addresses: &[Ipv4Addr],
+    unanswered: &[(String, u32)],
+) -> Vec<(Ipv4Addr, u32)> {
+    clocks
+        .iter()
+        .zip(addresses)
+        .map(|(clock, address)| {
+            let count = unanswered
+                .iter()
+                .filter(|(server, _)| server == clock)
+                .map(|(_, count)| *count)
+                .sum();
+            (*address, count)
+        })
+        .collect()
+}
+
 /// How `serve-time` is started in `namespace` for the world's time servers
-/// at `addresses` there (decision 0132): this program run again, what it
-/// says -- why a request went unanswered -- on the prober's console.
-pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<String>, String> {
+/// at `addresses` there (decision 0132), each with how many of its first
+/// time requests it leaves unanswered -- `<address>=<count>` where that is
+/// one or more: this program run again, what it says -- why a request went
+/// unanswered -- on the prober's console.
+pub(super) fn relayed(
+    namespace: &str,
+    addresses: &[(Ipv4Addr, u32)],
+) -> Result<Vec<String>, String> {
     let mut argv = [
         "sh",
         "-c",
@@ -324,7 +384,14 @@ pub(super) fn relayed(namespace: &str, addresses: &[Ipv4Addr]) -> Result<Vec<Str
     .map(str::to_owned)
     .to_vec();
     argv.extend([itself()?, "serve-time".to_owned()]);
-    argv.extend(addresses.iter().map(ToString::to_string));
+    argv.extend(
+        addresses
+            .iter()
+            .map(|(address, unanswered)| match unanswered {
+                0 => address.to_string(),
+                count => format!("{address}={count}"),
+            }),
+    );
     Ok(argv)
 }
 
@@ -490,8 +557,16 @@ impl Prober {
     /// ([`super::clock::RECORD`]) -- on the virtual clock listening at
     /// [`super::clock::SERVED_AT`] alone, behind this daemon run again as
     /// `serve-time`, which has the world's clock set before it hands a time
-    /// request on (decision 0132).
-    pub(super) fn clocked(&mut self, clocks: &[String], certified: &str) -> Result<(), String> {
+    /// request on (decision 0132). Where the world leaves a server's first
+    /// requests `unanswered`, on either clock, `serve-time` stands before
+    /// the servers too, and leaves them unanswered.
+    pub(super) fn clocked(
+        &mut self,
+        clocks: &[String],
+        unanswered: &[(String, u32)],
+        certified: &str,
+    ) -> Result<(), String> {
+        served_where_unanswered(clocks, unanswered)?;
         if clocks.is_empty() {
             return Ok(());
         }
@@ -503,6 +578,7 @@ impl Prober {
                     .ok_or_else(|| format!("the world has no address for the time server {clock}"))
             })
             .collect::<Result<Vec<Ipv4Addr>, String>>()?;
+        let relayed_at = left_unanswered(clocks, &addresses, unanswered);
         // The key apart, for root alone, which systemd hands the server as
         // its credential; the record beside it, for the server to read.
         let (certificate, key) = certified_apart(
@@ -510,7 +586,8 @@ impl Prober {
             certified,
             "the world's clock",
         )?;
-        let relaying = super::clock::on_the_machine_s(Path::new(super::clock::PORT));
+        let relaying =
+            super::clock::on_the_machine_s(Path::new(super::clock::PORT)) || !unanswered.is_empty();
         for namespace in self.worlds() {
             for address in &addresses {
                 on_the_loopback(&namespace, *address)?;
@@ -519,7 +596,7 @@ impl Prober {
             let argv = served(&namespace, at, (&certificate, &key), super::clock::RECORD);
             run(&argv.iter().map(String::as_str).collect::<Vec<_>>())?;
             if relaying {
-                let relayed = relayed(&namespace, &addresses)?;
+                let relayed = relayed(&namespace, &relayed_at)?;
                 self.running.push(start(
                     &relayed.iter().map(String::as_str).collect::<Vec<_>>(),
                 )?);
@@ -1032,6 +1109,7 @@ mod tests {
                 }],
                 gateways: vec![("uplink".to_owned(), Ipv4Addr::new(198, 51, 100, 1))],
                 offset: 0,
+                unanswered: Vec::new(),
             },
             "neither the vault, the domain's provider -- which comes with its secret, from \
              the test -- a disk stood in for a mount, which is the machine's own, a WLAN's \
@@ -1097,6 +1175,7 @@ mod tests {
                 Kind::Resolver => &["192.0.2.53", "dns.example.net"],
                 Kind::Clock => &["ptbtime1.ptb.de"],
                 Kind::Offset => &["7862400000000000"],
+                Kind::Unanswered => &["ptbtime1.ptb.de", "1"],
                 Kind::Page => &["status.example.net", "443", "/health", "200", "all well"],
                 Kind::Tunnel => &["vpn", "10.99.0.1/24", "51820", "-", "-"],
                 Kind::Gateway => &["uplink", "198.51.100.1"],
@@ -1214,8 +1293,8 @@ mod tests {
         let relayed = super::relayed(
             "world-1",
             &[
-                Ipv4Addr::new(192, 0, 2, 123),
-                Ipv4Addr::new(198, 51, 100, 7),
+                (Ipv4Addr::new(192, 0, 2, 123), 0),
+                (Ipv4Addr::new(198, 51, 100, 7), 1),
             ],
         )
         .expect("this program");
@@ -1234,9 +1313,68 @@ mod tests {
                 &itself,
                 "serve-time",
                 "192.0.2.123",
-                "198.51.100.7",
+                "198.51.100.7=1",
             ]
         );
+    }
+
+    /// Verifies: REQ-TEST-885. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_server_s_requests_are_left_unanswered_only_where_the_world_names_it() {
+        let clocks = [
+            "ptbtime1.ptb.de".to_owned(),
+            "sth1.nts.netnod.se".to_owned(),
+        ];
+        let addresses = [Ipv4Addr::new(192, 0, 2, 1), Ipv4Addr::new(192, 0, 2, 2)];
+        assert_eq!(
+            super::left_unanswered(&clocks, &addresses, &[]),
+            vec![(addresses[0], 0), (addresses[1], 0)]
+        );
+        let netnod = [("sth1.nts.netnod.se".to_owned(), 1)];
+        assert_eq!(super::served_where_unanswered(&clocks, &netnod), Ok(()));
+        assert_eq!(
+            super::left_unanswered(&clocks, &addresses, &netnod),
+            vec![(addresses[0], 0), (addresses[1], 1)]
+        );
+        assert_eq!(
+            super::served_where_unanswered(&clocks, &[("ntp.example".to_owned(), 1)]),
+            Err(
+                "the world leaves requests to ntp.example unanswered, a time server it does not \
+                 serve"
+                    .to_owned()
+            )
+        );
+        // The world's line, read.
+        assert_eq!(
+            super::world("clock\tsth1.nts.netnod.se\nunanswered\tsth1.nts.netnod.se\t1\n")
+                .map(|beyond| beyond.unanswered),
+            Ok(vec![("sth1.nts.netnod.se".to_owned(), 1)])
+        );
+        assert_eq!(
+            super::world("unanswered\tsth1.nts.netnod.se\tnone\n").map(|_| ()),
+            Err("world, line 1: \"none\" is no count of requests, one or more".to_owned())
+        );
+    }
+
+    /// Verifies: REQ-TEST-885. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_world_without_time_servers_starts_none_and_refuses_a_fault_named_of_one() {
+        // No clock in the world: nothing is served or relayed -- and a fault
+        // named of a time server is refused, the world serving none, so
+        // that a test that meant to lose its answers fails rather than
+        // pass on a fault never made.
+        let mut prober = crate::probe::tests::standing(Vec::new());
+        assert_eq!(prober.clocked(&[], &[], "certified"), Ok(()));
+        let unanswered = [("sth1.nts.netnod.se".to_owned(), 1)];
+        assert_eq!(
+            prober.clocked(&[], &unanswered, "certified"),
+            Err(
+                "the world leaves requests to sth1.nts.netnod.se unanswered, a time server it \
+                 does not serve"
+                    .to_owned()
+            )
+        );
+        assert!(prober.running.is_empty());
     }
 
     #[test]
