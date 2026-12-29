@@ -579,7 +579,7 @@ mod tests {
         host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let places = (directory.path(), directory.path());
         let table = directory.path().join("corpus.tsv");
         task(
@@ -635,7 +635,7 @@ mod tests {
         host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let places = (directory.path(), directory.path());
         let seeds_of = || {
             task(
@@ -693,7 +693,7 @@ mod tests {
         host.host("/empty.zip", zip(b""), Fault::default());
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let places = (directory.path(), directory.path());
         let table = directory.path().join("corpus.tsv");
         // The archive's one file is empty, which the table cannot hold: the

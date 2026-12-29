@@ -197,7 +197,7 @@ mod tests {
                 errno: atomos_syscall_process::Errno::INVAL,
             }),
             &AtItsStop::new("stopped".to_owned()),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         );
     }
 }

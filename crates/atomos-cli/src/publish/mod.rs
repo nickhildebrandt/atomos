@@ -1327,7 +1327,7 @@ mod tests {
                     on_quorum,
                 },
                 machine,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
         }
     }
@@ -2119,7 +2119,7 @@ mod tests {
                     on_quorum: OnQuorum::Kept,
                 },
                 &away,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .expect_err("cut off")
         };
@@ -2220,7 +2220,7 @@ mod tests {
                     on_quorum: OnQuorum::Kept,
                 },
                 &machine,
-                &Output::new(false),
+                &Output::kept(false).0,
             )
             .map_err(|error| atomos_error::said(error.as_ref()));
             (answered, clock.passed())
@@ -2299,7 +2299,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &failing,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("failed");
         let said = atomos_error::said(failed.as_ref());
@@ -2323,7 +2323,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &other,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("another");
         let said = atomos_error::said(failed.as_ref());
@@ -2373,7 +2373,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no project");
         let said = atomos_error::said(refused.as_ref());
@@ -2413,7 +2413,7 @@ mod tests {
             assert_eq!(atomos_error::said(refused.as_ref()), said);
             let read = crate::reading::resolution(&project.at.join("atomos.project.yaml"))
                 .expect("the project reads");
-            let unaccepted = super::pinned(&read, "gw", &Output::new(false))
+            let unaccepted = super::pinned(&read, "gw", &Output::kept(false).0)
                 .map(|_| ())
                 .expect_err("none");
             assert_eq!(atomos_error::said(unaccepted.as_ref()), said);
@@ -2438,7 +2438,7 @@ mod tests {
         .expect("the class");
         atomos_config::recommended::write(&project.at).expect("its choices written");
         let read = crate::reading::resolution(&file).expect("the project reads");
-        let refused = super::pinned(&read, "gw", &Output::new(false))
+        let refused = super::pinned(&read, "gw", &Output::kept(false).0)
             .map(|_| ())
             .expect_err("none");
         assert!(
@@ -2457,7 +2457,7 @@ mod tests {
         let public = keys.join("receiver-gw.pem");
         let read = crate::reading::resolution(&file).expect("the project reads");
         // Not made yet: said, with what makes it.
-        let unmade = super::pinned(&read, "gw", &Output::new(false))
+        let unmade = super::pinned(&read, "gw", &Output::kept(false).0)
             .map(|_| ())
             .expect_err("unmade");
         assert!(
@@ -2474,11 +2474,11 @@ mod tests {
         let (_, made) = atomos_cryptography::tls::Identity::generated().expect("a key");
         std::fs::write(&public, &made).expect("written");
         assert_eq!(
-            super::pinned(&read, "gw", &Output::new(false)).expect("taken"),
+            super::pinned(&read, "gw", &Output::kept(false).0).expect("taken"),
             atomos_cryptography::tls::Pin::read(&made).expect("a pin")
         );
         std::fs::write(&public, "ssh-ed25519 AAAAkey gw\n").expect("written");
-        let other = super::pinned(&read, "gw", &Output::new(false))
+        let other = super::pinned(&read, "gw", &Output::kept(false).0)
             .map(|_| ())
             .expect_err("another kind");
         assert!(
@@ -2551,7 +2551,7 @@ mod tests {
                 on_quorum: OnQuorum::Kept,
             },
             &machine,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect_err("no settings");
         let said = atomos_error::said(refused.as_ref());

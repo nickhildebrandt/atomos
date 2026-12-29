@@ -15,7 +15,7 @@ use anyhow::{Context, Error};
 use atomos_directories::{Base, Directories};
 use atomos_engine::actions::Seat;
 use atomos_modulekit::sources::Sources;
-use atomos_output::{Output, say};
+use atomos_output::Output;
 
 use crate::command_line::arguments::{
     Administrators, Admitted, Cli, Command, Devices, InitArguments, Modules, Refusals, Report,
@@ -49,19 +49,31 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
 /// namespace under, nothing but the inside of a sandbox -- its first word,
 /// `first`, [`atomos_engine::sandbox::SENTINEL`] -- and the refusal before
 /// anything else, the grammar's reading of the words, `--version` and
-/// `--help` included (REQ-SEC-11). `None` where atomos goes on.
+/// `--help` included (REQ-SEC-11), said through the display `shown`
+/// makes, the process's one, made by the program's entry for the refusal
+/// alone. `None` where atomos goes on.
 #[must_use]
-pub fn refused_unread(first: Option<&std::ffi::OsStr>) -> Option<ExitCode> {
-    said_refused(atomos_engine::sandbox::only_the_inside_under_its_profile(
-        first == Some(std::ffi::OsStr::new(atomos_engine::sandbox::SENTINEL)),
-    ))
+pub fn refused_unread(
+    first: Option<&std::ffi::OsStr>,
+    shown: impl FnOnce() -> Output,
+) -> Option<ExitCode> {
+    said_refused(
+        atomos_engine::sandbox::only_the_inside_under_its_profile(
+            first == Some(std::ffi::OsStr::new(atomos_engine::sandbox::SENTINEL)),
+        ),
+        shown,
+    )
 }
 
-/// `refused`, where it is a refusal, said as every program says its last
-/// word (§5d rule 39), and the status that ends the program.
-fn said_refused(refused: Result<(), atomos_engine::sandbox::Error>) -> Option<ExitCode> {
+/// `refused`, where it is a refusal, said through the display `shown`
+/// makes as every program says its last word (§5d rule 39), and the status
+/// that ends the program.
+fn said_refused(
+    refused: Result<(), atomos_engine::sandbox::Error>,
+    shown: impl FnOnce() -> Output,
+) -> Option<ExitCode> {
     let error = refused.err()?;
-    reading::failed(&Output::new(false), &Error::from(error));
+    reading::failed(&shown(), &Error::from(error));
     Some(ExitCode::FAILURE)
 }
 
@@ -179,7 +191,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         ),
         Command::Test(arguments) => test(arguments, yes, output),
         Command::Completion { shell } => {
-            completion(*shell);
+            completion(*shell, output);
             Ok(())
         }
         Command::Vault { what } => secrets(what, yes, output),
@@ -209,7 +221,7 @@ fn dispatched(cli: &Cli, output: &Output) -> Result<ExitCode, Error> {
         Command::Diff(arguments) => crate::diff::command(arguments, output),
         Command::Publish(arguments) => publish::command(arguments, yes, output),
         Command::Approve(arguments) => approve::command(arguments, yes, output),
-        Command::Brake { what } => brake::command(what),
+        Command::Brake { what } => brake::command(what, output),
         Command::Restore(arguments) => restore::command(arguments, output),
     };
     ran.map(|()| ExitCode::SUCCESS)
@@ -757,9 +769,10 @@ fn findings_asked(
     Ok(first.map(|report| report.file.as_path()))
 }
 
-/// The completion script for a shell, on standard output -- made from the
-/// parser itself, so that it can never offer what the parser does not take.
-fn completion(shell: ShellName) {
+/// The completion script for a shell, answered through `output` -- made
+/// from the parser itself, so that it can never offer what the parser does
+/// not take.
+fn completion(shell: ShellName, output: &Output) {
     // clap's description of a command line, which starts no process.
     use clap::Command as Parser;
     use clap_complete::{Shell, generate};
@@ -785,7 +798,10 @@ fn completion(shell: ShellName) {
         ShellName::Elvish => generate(Shell::Elvish, &mut command, name, &mut script),
         ShellName::Powershell => generate(Shell::PowerShell, &mut command, name, &mut script),
     }
-    say!("{}", String::from_utf8_lossy(&script).trim_end());
+    output.answer(&format!(
+        "{}\n",
+        String::from_utf8_lossy(&script).trim_end()
+    ));
 }
 
 /// Where results are kept between builds when nothing says otherwise.
@@ -1212,7 +1228,7 @@ mod tests {
                 tested.push((of(machine), made.clone()));
                 Ok(())
             },
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("built and tested");
         let mut built = built.into_inner().expect("held");
@@ -1239,7 +1255,7 @@ mod tests {
     fn a_machine_built_for_what_ships_is_tested_by_nothing_but_its_warnings() {
         let asked = super::Where::default();
         let asking = crate::vault::Asking::new(true);
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let testing = super::Testing {
             asked: &asked,
             wanted: super::Wanted::WhatShips,
@@ -1266,16 +1282,29 @@ mod tests {
     }
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
-    /// ends the program before its words are read, and anything else lets
-    /// it go on. Equivalence partition: the guard's two answers.
+    /// ends the program before its words are read, said as its last word,
+    /// and anything else lets it go on with no display made. Equivalence
+    /// partition: the guard's two answers.
     #[test]
     fn a_refusal_before_the_words_are_read_ends_the_program_and_nothing_else_does() {
-        assert!(said_refused(Ok(())).is_none());
+        assert!(said_refused(Ok(()), || panic!("no display made")).is_none());
+        let (output, kept) = atomos_output::Output::kept(false);
         assert!(
-            said_refused(Err(atomos_engine::sandbox::Error::Unavailable {
-                why: "atomos runs under the AppArmor profile atomos//sandbox".to_owned(),
-            }))
+            said_refused(
+                Err(atomos_engine::sandbox::Error::Unavailable {
+                    why: "atomos runs under the AppArmor profile atomos//sandbox".to_owned(),
+                }),
+                || output,
+            )
             .is_some()
+        );
+        assert!(
+            kept.status().starts_with("error: ")
+                && kept
+                    .status()
+                    .contains("atomos runs under the AppArmor profile atomos//sandbox"),
+            "{}",
+            kept.status()
         );
     }
 
@@ -1288,7 +1317,7 @@ mod tests {
                     shell: crate::command_line::arguments::ShellName::Bash,
                 },
                 (false, None),
-                &atomos_output::Output::new(false),
+                &atomos_output::Output::kept(false).0,
             )
             .expect_err("refused")
         );
@@ -1344,7 +1373,7 @@ mod tests {
             built(
                 &asked.command,
                 (true, None),
-                &atomos_output::Output::new(false),
+                &atomos_output::Output::kept(false).0,
             )
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(error.as_ref())));
             assert_eq!((listed(), std::fs::read(&file).expect("read")), before);
@@ -1450,7 +1479,7 @@ mod tests {
         let crate::command_line::arguments::Command::Test(arguments) = &given.command else {
             panic!("a test: {:?}", given.command);
         };
-        let refused = super::test(arguments, true, &atomos_output::Output::new(false))
+        let refused = super::test(arguments, true, &atomos_output::Output::kept(false).0)
             .expect_err("a file naming no machine, where the project's two are built");
         assert!(
             atomos_error::said(refused.as_ref()).contains(&format!(

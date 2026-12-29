@@ -282,7 +282,7 @@ fn a_failed_installer_ends_the_setup_said_with_what_is_left() {
 
 #[test]
 fn a_setup_without_its_installer_or_its_list_fails_by_name() {
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let (directory, _) = checkout("package\tvim\t-\tall\tci/host-setup.sh\tan editor\n", 0);
     // No sudo to be found, or no list.
     let bare = || Host::default();
@@ -398,7 +398,7 @@ fn a_target_of_the_toolchain_is_added_by_rustup_as_the_person() {
         tools[0].install(),
         "rustup target add x86_64-unknown-linux-gnuasan"
     );
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let (directory, look) = checkout(list, 0);
     let lacked = lacking(&tools, &[Stage::Sanitizers], &look());
     assert_eq!(lacked.len(), 1);
@@ -1256,7 +1256,7 @@ fn a_job_installs_the_pinned_release_and_its_tools_as_the_person_and_root_is_nev
     let list = "toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n\
                 package\tgit\t-\tall\tci/host-setup.sh\tthe tree\n\
                 cargo\tcargo-afl\t0.18.2\tfuzz\tci/host-setup.sh\tthe campaigns\n";
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let (directory, look) = pinned(list, 0);
     let root = directory.path();
     let before: Vec<String> = lacking(
@@ -1354,7 +1354,7 @@ fn a_job_installs_the_pinned_release_and_its_tools_as_the_person_and_root_is_nev
 fn a_pin_that_cannot_be_installed_fails_the_job_by_name_and_builds_nothing() {
     let list = "toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n\
                 cargo\tcargo-afl\t0.18.2\tfuzz\tci/host-setup.sh\tthe campaigns\n";
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let (directory, look) = pinned(list, 1);
     let root = directory.path();
     let failed = provide(root, Stage::Fuzz, &output, &look).expect_err("not installed");
@@ -1736,7 +1736,7 @@ fn cargo_afl_lacks_its_runtime_until_it_is_built_for_the_pinned_release() {
 fn what_a_release_needs_built_is_judged_once_rustup_holds_it() {
     let list = "toolchain\trust\t-\tall\tci/host-setup.sh\tthe pin\n\
                 cargo\tcargo-afl\t0.18.2\tfuzz\tci/host-setup.sh\tthe campaigns\n";
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let (directory, look) = pinned(list, 0);
     let root = directory.path();
     atomos_testkit::executable::write(
@@ -1801,7 +1801,7 @@ fn what_a_release_needs_built_is_judged_once_rustup_holds_it() {
 /// with a failing status does.
 #[test]
 fn a_step_past_its_deadline_is_ended_and_fails_the_setup() {
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let step = |script: &str, within: Option<Duration>| super::Step {
         program: Program::new("sh").args(["-c", script]),
         within,
@@ -1866,7 +1866,7 @@ fn a_job_whose_checkout_pins_no_release_has_none_to_build_under() {
         "[toolchain]\npath = \"/opt\"\n",
     )
     .expect("written");
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let failed = provide(root, Stage::Fuzz, &output, &look).expect_err("unpinned");
     let said = atomos_error::said(&failed);
     assert!(

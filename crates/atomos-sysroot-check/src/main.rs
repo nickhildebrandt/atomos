@@ -17,6 +17,10 @@
 
 use std::process::ExitCode;
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() -> ExitCode {
     let output = atomos_output::Output::new(false);
     let arguments: Vec<std::ffi::OsString> = std::env::args_os().skip(1).collect();
@@ -37,7 +41,7 @@ fn main() -> ExitCode {
     {
         Ok((pins, sysroot)) => {
             if answering {
-                atomos_output::answer(&atomos_sysroot::identified(&sysroot, &pins));
+                output.answer(&atomos_sysroot::identified(&sysroot, &pins));
             }
             output.note(&format!(
                 "the sysroot at {} is every component's pin",

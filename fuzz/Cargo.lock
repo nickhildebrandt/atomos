@@ -2379,7 +2379,6 @@ dependencies = [
  "atomos-error",
  "atomos-json",
  "atomos-oci",
- "atomos-output",
  "atomos-picture",
  "atomos-picture-loader",
  "atomos-syscall-process",

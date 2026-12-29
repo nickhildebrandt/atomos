@@ -1589,7 +1589,7 @@ mod tests {
             // otherwise than at what it found, after it judged every machine it read, lists what
             // it found and says it failed. No report asked for, none is written and the run is
             // as it is.
-            let output = atomos_output::Output::new(false);
+            let output = atomos_output::Output::kept(false).0;
             let at = folder();
             let file = at.path().join("findings.sarif");
             let ended =
@@ -1697,7 +1697,7 @@ mod tests {
             // What decides it: decision 0281, R9 -- a report asked for and not written is the
             // command's failure where it held; where it failed already, its own error stays the
             // one returned.
-            let output = atomos_output::Output::new(false);
+            let output = atomos_output::Output::kept(false).0;
             let at = folder();
             let nowhere = at.path().join("no folder").join("findings.sarif");
             let unwritten =
