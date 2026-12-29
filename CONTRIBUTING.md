@@ -2123,7 +2123,7 @@ can test.
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-example-operation` | How each example project that builds only with an administrator is operated to its first build: the writes its administrator makes, each keyed by the refusal of atomos's it answers, and the vault entries made -- one data, and the one loop that answers atomos's refusals by it, which the bench operates its copies by and the effect stage's test founds them by |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser, a settings schema by the one XML reader -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, the claims a run's machine tests judged counted from their records, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, the PDF engine's corpus surveyed and fetched, the Grundschutz++ catalogue pinned and checked, the sysroot pinned and laid from the build facility's results, the claims a run's machine tests judged counted from their records, a run's QEMU tests' records kept as the landed run's and compared with it, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, JOSE, the verification of keys another party dictates, one-time passwords and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, in memory the kernel itself does not map, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on atomos-syscall-process's secret memory and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -3877,6 +3877,10 @@ inherited from the workspace, each by the crate it is:
   `atomos test` keeps of a run (decisions 0263 and 0277 §6) -- held by no crate all
   three may reach (§5d rule 28). It knows nothing of who reports into it:
   `atomos-test-world` maps the daemons' answer words onto its verdicts.
+  And it holds the one reader of a run's timeline, with the bounds a time
+  is judged by, which the CI's driver and `atomos-manual-build`, comparing
+  a run's QEMU tests' records with the landed run's, read a test's
+  timeline by alike.
 - `atomos-kernel-modules` depends on `atomos-elf` alone, which finds a
   module's `.modinfo` among its sections. Both sides read the kernel's
   modules (§5d rule 28): PID 1 loads the drivers of the disks and its own
@@ -4486,12 +4490,12 @@ inherited from the workspace, each by the crate it is:
   one reader of a host name's text, by which it reads the name a machine's
   key is made of (decision 0271), on `atomos-elf`, the one reader of
   ELF, which its preflight asks whether a program it needs linked
-  statically names a loader (roadmap M15.133), on `atomos-synthetic`, the
-  synthetic heavy user project its bench writes and measures, and on
-  `atomos-test-world`, the one definition of the test daemons' answer line,
-  and `atomos-archive-decoder`, the one decoder of a compressed stream, by
-  which its `records` read the claims' times out of a QEMU test's consoles
-  kept gzip (roadmap M0.518); its `hardware` task starts
+  statically names a loader (roadmap M15.133), and on `atomos-synthetic`,
+  the synthetic heavy user project its bench writes and measures; its
+  `records` task, which reads the claims' times out of a QEMU test's
+  consoles kept gzip (roadmap M0.518), it hands to `atomos-manual-build`,
+  as `atomos-archive-decoder`, the one decoder of a compressed stream,
+  links Debian's compression libraries; its `hardware` task starts
   the hardware harness's program on a machine under test over SSH and
   reads its records by its own copy of their format, linking nothing of
   the harness (decision 0263) -- a second definition of a protocol, which
@@ -4509,11 +4513,10 @@ inherited from the workspace, each by the crate it is:
   0059 and 0200); the test kit links `atomos-secret-patterns`, its records'
   redaction, `atomos-cli`'s tests, as a development dependency, read the
   table of budgets through `atomos-conformance` and plan the synthetic
-  project, and product crates depend on `atomos-dns`, `atomos-elf`,
-  `atomos-test-world` and `atomos-archive-decoder` -- leaves on nothing of
-  the product, the last on Debian's compression libraries alone -- whose
-  own edit alone can keep the driver from building (decision 0200, amended
-  2026-12-24), and nothing but `atomos-xtask` depends on `atomos-ci`.
+  project, and product crates depend on `atomos-dns` and `atomos-elf` --
+  leaves on nothing of the product -- whose own edit alone can keep the
+  driver from building (decision 0200, amended 2026-12-24), and nothing but
+  `atomos-xtask` depends on `atomos-ci`.
   Decision 0200's table of the driver's crates is its closure -- a row for
   every crate a build of `atomos-xtask` links, through every crate between,
   each with every package it links -- and the `deps` stage's rule C-CRATES-5
@@ -4547,7 +4550,11 @@ inherited from the workspace, each by the crate it is:
   it; its `rust verify` task believes a release of Rust's through the
   engine's reader and the release key it pins (Q-283), for the CI's
   toolchain snapshot, whose scheduled job runs a copy of it beside the task
-  program (roadmap M0.279); nothing depends on it. It runs in the
+  program (roadmap M0.279); it counts the claims a run's machine tests
+  judged and keeps and compares a run's QEMU tests' records, their
+  consoles read by `atomos-archive-decoder` and their answer lines by
+  `atomos-test-world`, which the driver hands it (roadmap M0.268, M0.518);
+  nothing depends on it. It runs in the
   repository or, that one task, as that copy on a machine that runs the
   gates -- never on a machine atomos builds -- and nothing it links is
   shipped.
