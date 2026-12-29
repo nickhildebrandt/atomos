@@ -335,10 +335,26 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │                                                  nothing runs it (line 149)                      │
 │ workload wiki             objects                Namespace workload-wiki, Deployment             │
 │                                                  workload-wiki/wiki, HorizontalPodAutoscaler     │
+│                                                  workload-wiki/wiki, PodDisruptionBudget         │
 │                                                  workload-wiki/wiki; its image by its digest,    │
 │                                                  never pulled; its memory its request and its    │
 │                                                  limit (line 149)                                │
 │ workload wiki             placement              spread by the scheduler                         │
+│ workload wiki             set                    interchangeable containers, a Deployment: any   │
+│                                                  copy stands in for another (line 151)           │
+│ workload wiki             spread                 one copy a machine as far as the machines       │
+│                                                  allow, and never left unscheduled for want of   │
+│                                                  one (topologySpreadConstraints over             │
+│                                                  kubernetes.io/hostname, maxSkew 1,              │
+│                                                  ScheduleAnyway) (line 151)                      │
+│ workload wiki             disruption budget      one copy away at a time in a drain, the next    │
+│                                                  once its replacement is ready                   │
+│                                                  (PodDisruptionBudget maxUnavailable 1) (line    │
+│                                                  151)                                            │
+│ workload wiki             machine lost           its copies there are started elsewhere 30 s     │
+│                                                  after the machine is found lost, about 85 s     │
+│                                                  after the loss (not-ready and unreachable       │
+│                                                  tolerated 30 s) (line 151)                      │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
 │                                                  149)                                            │
 ...

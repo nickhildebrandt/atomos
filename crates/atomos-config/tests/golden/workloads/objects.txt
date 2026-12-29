@@ -45,6 +45,32 @@
       "spec": {
         "automountServiceAccountToken": false,
         "enableServiceLinks": false,
+        "topologySpreadConstraints": [
+          {
+            "maxSkew": 1,
+            "topologyKey": "kubernetes.io/hostname",
+            "whenUnsatisfiable": "ScheduleAnyway",
+            "labelSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "search"
+              }
+            }
+          }
+        ],
+        "tolerations": [
+          {
+            "key": "node.kubernetes.io/not-ready",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          },
+          {
+            "key": "node.kubernetes.io/unreachable",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          }
+        ],
         "securityContext": {
           "runAsNonRoot": true,
           "seccompProfile": {
@@ -153,6 +179,28 @@
 }
 ---
 {
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "name": "search",
+    "namespace": "workload-search",
+    "labels": {
+      "app.kubernetes.io/name": "search",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "search"
+      }
+    },
+    "maxUnavailable": 1,
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
+  }
+}
+---
+{
   "apiVersion": "v1",
   "kind": "Namespace",
   "metadata": {
@@ -198,6 +246,32 @@
       "spec": {
         "automountServiceAccountToken": false,
         "enableServiceLinks": false,
+        "topologySpreadConstraints": [
+          {
+            "maxSkew": 1,
+            "topologyKey": "kubernetes.io/hostname",
+            "whenUnsatisfiable": "ScheduleAnyway",
+            "labelSelector": {
+              "matchLabels": {
+                "app.kubernetes.io/name": "shop"
+              }
+            }
+          }
+        ],
+        "tolerations": [
+          {
+            "key": "node.kubernetes.io/not-ready",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          },
+          {
+            "key": "node.kubernetes.io/unreachable",
+            "operator": "Exists",
+            "effect": "NoExecute",
+            "tolerationSeconds": 30
+          }
+        ],
         "securityContext": {
           "runAsNonRoot": true,
           "seccompProfile": {
@@ -307,5 +381,27 @@
         ]
       }
     }
+  }
+}
+---
+{
+  "apiVersion": "policy/v1",
+  "kind": "PodDisruptionBudget",
+  "metadata": {
+    "name": "shop",
+    "namespace": "workload-shop",
+    "labels": {
+      "app.kubernetes.io/name": "shop",
+      "app.kubernetes.io/managed-by": "atomos"
+    }
+  },
+  "spec": {
+    "selector": {
+      "matchLabels": {
+        "app.kubernetes.io/name": "shop"
+      }
+    },
+    "maxUnavailable": 1,
+    "unhealthyPodEvictionPolicy": "AlwaysAllow"
   }
 }
