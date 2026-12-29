@@ -17,9 +17,11 @@ pub mod idle;
 pub mod latency;
 pub mod lid;
 pub mod memory;
+pub mod opening;
 pub mod power;
 pub mod renderer;
 pub mod resize;
+pub mod restore;
 pub mod rollback;
 pub mod sound;
 pub mod storm;
@@ -72,6 +74,8 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::AttackSurface => surface::run(machine, settings),
         Claim::AppMemory => app_memory::run(machine, settings),
         Claim::Storm => storm::run(machine, settings),
+        Claim::SealOpening => opening::run(machine, settings),
+        Claim::RestoreRate => restore::run(machine, settings),
     }
 }
 
@@ -112,6 +116,8 @@ mod tests {
             (Claim::AttackSurface, include_str!("surface.rs")),
             (Claim::AppMemory, include_str!("app_memory.rs")),
             (Claim::Storm, include_str!("storm.rs")),
+            (Claim::SealOpening, include_str!("opening.rs")),
+            (Claim::RestoreRate, include_str!("restore.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {

@@ -120,8 +120,10 @@ claims: suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency,
         minutes besides unless --within says), lid, camera, sound, wifi, idle-memory,
         idle-lit, idle-blanked, attack-surface, app-memory (each app's memory alone on the GPU
         against its budget, --samples: the most starts of each app cold and warm, 15 to
-        45), and rollback, which judges a trial reboot --rollback left on the machine and
-        takes it away
+        45), storm, seal-opening (how this start opened what the TPM seals: run once after
+        each start), restore-rate (a scratch file of /srv/work written for --seconds, at most
+        --samples MiB, and read back past the cache), and rollback, which judges a trial
+        reboot --rollback left on the machine and takes it away
 topics: firmware, display, frames (--samples: each latency claim's motions,
         --cycles: each animation's runs), input, power, kms, suspend (--cycles,
         --seconds: the suspend claim's), gestures (--seconds recorded while a
@@ -145,7 +147,7 @@ pub const USAGE_STATUS: u8 = crate::task::USAGE;
 pub const AGAIN: u8 = 75;
 
 /// The claims the harness asks, by the words it takes them by.
-pub const CLAIMS: [&str; 24] = [
+pub const CLAIMS: [&str; 26] = [
     "suspend",
     "power",
     "thermal",
@@ -170,6 +172,8 @@ pub const CLAIMS: [&str; 24] = [
     "attack-surface",
     "app-memory",
     "storm",
+    "seal-opening",
+    "restore-rate",
 ];
 
 /// The claim that starts each app of the kit, cold and warm, up to its
@@ -472,7 +476,7 @@ pub enum Error {
     },
     /// A claim the harness does not ask.
     #[error(
-        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface or app-memory)"
+        "no claim is called {0:?} (suspend, power, thermal, gpu, renderer, cursor-plane, pointer-latency, touchpad-latency, gestures, overview, window-switcher, files-resize, files-resize-reference, lid, camera, sound, wifi, idle-memory, rollback, idle-lit, idle-blanked, attack-surface, app-memory, storm, seal-opening or restore-rate)"
     )]
     Claim(String),
     /// A topic the harness does not capture.

@@ -5,12 +5,24 @@ owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
 [M22.33](../planning/roadmap.md), M22.102 ·
-**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
+**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md), [0521](../measurements/0521-the-test-laptop-s-seal-opening-and-its-disk-s-restore-rate.md) ·
 **Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
 verdict `undecided`, a latency claim's run whose samples did not decide its
 budget, its runs on a machine and image combined by `cargo xtask hardware`;
 and 0343's amendment of 2026-12-28: the `app-memory` claim's starts judged
 by their median's confidence sequence in place of rule 45's sign test
+
+> **Amended 2026-12-29** (block laptopzfs): the claims `seal-opening`
+> and `restore-rate`, what only the test laptop can show of its TPM's
+> opening and its disk's rate before it leaves on 2027-01-02.
+> `seal-opening` asks the TPM nothing and writes nothing: it reads this
+> start's journal, IMA's list and the firmware's Secure Boot variable.
+> `restore-rate` writes one scratch file of its own and removes it, and
+> nothing else. The
+> device vault sealed and opened on the machine's TPM is no claim: the
+> harness reaches machines that carry the TPM Software Stack without its
+> loader of TCTIs (`libtss2-tctildr`), which atomos's binding links, and it
+> links no library a machine under test may lack.
 
 > **Amended 2026-12-28** (block stormqueues, roadmap M4.222): the claim
 > `storm`, the base's start timed while a fork bomb fills the workload,
@@ -181,6 +193,8 @@ A trend therefore never mixes a software rasteriser's figures into a GPU's.
 | `app-memory` | the session's renderer first, by `renderer`: a machine with no GPU, or one whose render engine the `gpu` claim's reader does not know, leaves it unmet, a session in software on one with a GPU or a renderer not proven makes it invalid; then each kit app alone and without a document, none of the person's running, started by its unit in her manager on its private socket, cold after the page cache dropped and warm; once its own process ran work on the GPU's render engine and its unit settled, the proportional set size of the unit's processes held to the harness's budgets by rule 45's judgement of the median -- its 99 % confidence sequence after each start, the most starts undecided judged by their median and said so (amended 2026-12-28, decision 0343's amendment) -- a start during a memory stall taken again; an app drawn in software fails | R22.9, R16.3, R22.7, R20.1, M0.142, ESC-2, measurement 0396 |
 | `idle-memory` | what the desktop holds at rest: every process's proportional set size from its `smaps_rollup`, read once the session's compositor has run five minutes, the harness's own control group apart; the logins' and the system's parts, the anonymous memory in transparent huge pages, the ten largest processes, the app units that ran in a login -- the owner's measure is of a desktop with none, logged in to afresh and rested five minutes (roadmap M22.424) --, and `free`'s in use, the page cache and the kernel's allocations beside. Recorded for the trend until GNOME's figure on the same machine is measured the same way, the owner's bound (added 2026-12-25, block idlememory, [measurement 0389](../measurements/0389-the-idle-desktop-s-memory-against-gnome-s.md)) | M22.424, M22.32 |
 | `storm` | each storm four transient units in `workload.slice`, each the harness's own fork bomb -- a tree of processes each starting two of itself and ending, at once again where the kernel refuses one, as the exhaustion claim's shell bomb does, the shipped image carrying no shell -- for `--seconds` (50), and every 5 s the base's start as `exhaustion:fork_bomb`'s `spawns` asks it, `systemd-run --wait --collect` of `true` into `base-agent.slice`, timed from asked to returned; the bombs stopped, 10 s of rest, `--cycles` storms (6); the starts past 2 s and past 5 s, those that never began, the median and the longest, and the storms with a start past 2 s, recorded and held to no bound yet; never on a machine read under `--root`, and a bomb's word outside `workload.slice` starts nothing | M4.222, 0152 |
+| `seal-opening` | this start's opening of what the TPM seals, read from this boot's journal alone, the TPM asked nothing: the unit that opens the SSH host key before `sysinit.target`, from systemd's message that it is starting to the one that its start job is done or it failed, and the TPM Software Stack's lines of its process, until its next start, that a session was refused for a PCR measured while it was open (`TPM_RC_PCR_CHANGED`, 0x128), each a session started again; IMA's measurements of the start and how many are kernel modules', and the Secure Boot state; what was not read is said. The vault's openers are not read: the keyring's start is no word that the vault opened, and a passphrase waits on a person. Recorded, run once after each start; an opening that failed or never ended fails it, a start with none is unmet (added 2026-12-29, laptopzfs) | 0065, M8.30, M20.4 |
+| `restore-rate` | one scratch file of the harness's own in `/srv/work`, made new and never one there before: a mebibyte of `SplitMix64`, drawn once and each of its pages numbered, so that neither compression nor deduplication makes it smaller, written a mebibyte at a time for `--seconds` (30) or `--samples` mebibytes (16,384), never past what leaves a fifth of the file system free, synced, read back whole past the page cache (`O_DIRECT`; ZFS's ARC answers it from OpenZFS 2.3 on only, which the claim does not ask), removed by its name, and nothing removed where it could not be made; the time a gibibyte takes each way, recorded; a file left by a run cut short is said, never removed (added 2026-12-29, laptopzfs) | 0054, M19.4 |
 | `reboot` (controller) | the machine reboots into the same image, its host key unchanged (StrictHostKeyChecking against the key known before), the reason logged in its journal first; files of `/run` named with `--restore` put back after | decisions 0033 and 0065 (the host key sealed to the TPM), M22.33 |
 | `rollback-trial`, `rollback`, and `reboot --rollback` (controller) | a version that cannot start, put on trial through the machine's own boot counting, falls back by itself to the version it runs (below) | Q-320, M9.19, decision 0102, M22.33 |
 
