@@ -254,9 +254,9 @@ fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
          name: gw\n    instances: one\n",
     )
     .expect("a project");
+    atomos_testkit::repository::made(&at, &[]);
     for arguments in [
-        &["init", "-q"][..],
-        &["config", "user.name", "Ada"],
+        &["config", "user.name", "Ada"][..],
         &["config", "user.email", "ada@example.com"],
     ] {
         let (ok, said) = git(&at, arguments);
@@ -791,9 +791,9 @@ fn admitted_in_text(project: &str) -> Administrator {
 #[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     let at = project_with("renew-git", "");
+    atomos_testkit::repository::made(&at, &[]);
     for arguments in [
-        &["init", "-q"][..],
-        &["config", "user.name", "Ada"],
+        &["config", "user.name", "Ada"][..],
         &["config", "user.email", "ada@example.com"],
     ] {
         let (ok, said) = git(&at, arguments);

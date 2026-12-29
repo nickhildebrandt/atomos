@@ -922,6 +922,48 @@ fn differs(found: &[ReleaseFile], recorded: &[ReleaseFile], snapshot: &Snapshot)
     })
 }
 
+/// What a lock list's archive state was resolved for, of the modules: every
+/// module's outside, in the order the modules run in -- its words, each
+/// release file it asks for with the indexes whose hashes make the state,
+/// and the keys it verifies them with, or why it cannot say what to ask.
+/// [`recall`] holds a lock list to exactly these: under modules of another
+/// digest a lock list's release files may be ones no module asks for, or
+/// lack one asked, and a build that keeps its own lock list (the prober's)
+/// resolves it anew under another digest rather than meet that refusal.
+#[must_use]
+pub fn asked_of(registry: &Registry) -> [u8; 32] {
+    let mut asked = Framed::new("atomos archive asked");
+    for upstream in upstreams_of(registry) {
+        asked.field(upstream.source.as_bytes());
+        match &upstream.asking {
+            Ok(archive) => {
+                asked
+                    .field(b"asking")
+                    .field(&archive.keyring)
+                    .field(&counted(archive.releases.len()));
+                for release in &archive.releases {
+                    asked
+                        .field(release.path.as_bytes())
+                        .field(&counted(release.indexes.len()));
+                    for index in &release.indexes {
+                        asked.field(index.as_bytes());
+                    }
+                }
+            }
+            Err(why) => {
+                asked.field(b"unable").field(why.as_bytes());
+            }
+        }
+    }
+    asked.finish()
+}
+
+/// A count as a field of [`asked_of`]'s digest: what follows it is that
+/// many fields, so that no two outsides frame alike.
+fn counted(count: usize) -> [u8; 8] {
+    (count as u64).to_le_bytes()
+}
+
 /// Every module's outside, in the order the modules run in, so that the same
 /// registry gives the same digest.
 fn upstreams_of(registry: &Registry) -> Vec<atomos_modulekit::upstream::Upstream> {

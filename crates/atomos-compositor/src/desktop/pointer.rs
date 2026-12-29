@@ -440,6 +440,14 @@ impl Desktop {
         self.repick(time);
     }
 
+    /// Whether a window follows the pointer: a move its client asked for
+    /// with a held press's serial, granted, until the last button is let
+    /// go.
+    #[must_use]
+    pub fn is_window_moving(&self) -> bool {
+        self.pointer.moving.is_some()
+    }
+
     /// The window being moved, by its surface.
     pub(super) fn moving_window(&self) -> Option<ObjectId> {
         self.pointer

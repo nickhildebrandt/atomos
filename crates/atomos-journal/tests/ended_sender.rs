@@ -29,11 +29,14 @@ use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::process::Stdio;
+use std::time::Duration;
 
 use atomos_journal::entry::Entry;
 use atomos_journal::message::journal::ENTRIES_LEFT_OUT;
 use atomos_journal::{Journal as _, Priority, STREAM, System, say};
 use atomos_testkit::held_journald::{Held, exported, field_of};
+use atomos_testkit::processes::Followed;
+use atomos_testkit::timeout::Timeout;
 
 /// The variable that makes this test's own run a sender that says its
 /// line by journald's socket, named in it, and ends.
@@ -174,8 +177,14 @@ fn a_line_said_by_the_stream_keeps_its_unit_where_its_sender_ended_and_one_by_th
 /// testd oracle's reader had said its answers, and the test ran on to its
 /// deadline of 1800 s). Technique: a reader that leaves a process behind,
 /// its standard output the script's, until the test lets it go. Oracle:
-/// `released` returning before the test lets it go -- waiting for every
-/// holder of the output, it never would.
+/// the process left behind still running when `released` has returned --
+/// waiting for every holder of the output, it never would. The test then
+/// lets it go and waits for its end by the process itself, so that it
+/// leaves nothing running: an orphan, it is the reaper's, not the
+/// test's, and ending a moment after the test's program it was named as
+/// left running (train Y's coverage stage, 2026-12-27: "the program left
+/// a process running as it ended, ended now: cat (... cat
+/// /tmp/.tmpR7ndcO/left)").
 #[test]
 #[ignore = "an oracle: needs journalctl, systemd-journald, systemd-notify, unshare, timeout, mkfifo and cat, and the mechanism stage runs it"]
 fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
@@ -188,15 +197,28 @@ fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
         .expect("asked");
     assert!(made.status.success(), "mkfifo: {made:?}");
     // The process left behind: `cat`, its standard output the script's,
-    // reading the FIFO until its writer closes it.
+    // reading the FIFO until its writer closes it; its ID the reader's
+    // one word.
     let mut journald = Held::started(&[
         "sh".as_ref(),
         "-c".as_ref(),
-        "cat \"$0\" &".as_ref(),
+        "cat \"$0\" & echo $!".as_ref(),
         fifo.as_os_str(),
     ]);
     journald.stop();
     let said = journald.released();
+    let left: u32 = said
+        .trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the reader said the process it left: {said:?}"));
+    // Taken while it waits for its writer: still running as `released`
+    // has returned.
+    let followed = Followed::of(left).expect("the process left behind, taken");
+    assert_eq!(
+        followed.ended_within(Duration::ZERO),
+        Ok(false),
+        "released waited for the process it left"
+    );
     // Let go: the FIFO's writer opened and closed, `cat` reads it to its end.
     drop(
         std::fs::OpenOptions::new()
@@ -204,7 +226,11 @@ fn a_process_the_reader_leaves_behind_does_not_hold_the_test() {
             .open(&fifo)
             .expect("the FIFO the process left behind reads"),
     );
-    assert_eq!(said, "", "the reader said nothing");
+    assert_eq!(
+        followed.ended_within(Timeout::Answer.duration()),
+        Ok(true),
+        "the process left behind ended once let go"
+    );
 }
 
 /// The reader is not given the test's notification socket: systemd 257's

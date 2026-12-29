@@ -81,7 +81,7 @@ fn succeeded(program: &str, arguments: &[&str], directory: &Path) -> String {
 fn repository(directory: &Path, features: Option<&str>) -> (PathBuf, String) {
     let root = directory.join("repository");
     fs::create_dir_all(&root).expect("made");
-    succeeded("git", &["init", "--quiet", "--initial-branch=main"], &root);
+    atomos_testkit::repository::made(&root, &["--initial-branch=main"]);
     fs::write(root.join("README.md"), "atomos\n").expect("written");
     fs::write(
         root.join("Cargo.toml"),
@@ -1412,7 +1412,7 @@ fn packaged_by(directory: &Path, script: &str) -> PathBuf {
     .expect("written");
     fs::write(root.join("Cargo.lock"), "version = 4\n").expect("written");
     fs::write(root.join("ci/release-package.sh"), script).expect("written");
-    succeeded("git", &["init", "--quiet", "--initial-branch=main"], &root);
+    atomos_testkit::repository::made(&root, &["--initial-branch=main"]);
     succeeded("git", &["add", "--all"], &root);
     succeeded(
         "git",

@@ -814,7 +814,8 @@ fn emptiness() {
 }
 
 /// A folder shown is read again a moment after it changes, a burst of
-/// changes once; a place left while a reading waits is not read for it;
+/// changes once, the selection kept; a place left while a reading waits is
+/// not read for it;
 /// a window closed while a reading waits ends it.
 fn watched() {
     let root = scratch("watched-");
@@ -826,6 +827,19 @@ fn watched() {
     until("the new files are listed", || {
         names(&window) == ["one.txt", "two.txt"]
     });
+    // The folder read again for another file keeps the selection: the
+    // read replaces every item, and the window chooses its file again.
+    select(&window, &["two.txt"]);
+    std::fs::write(root.path().join("zero.txt"), "0")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    until("the third file is listed", || {
+        names(&window) == ["one.txt", "two.txt", "zero.txt"]
+    });
+    assert_eq!(
+        window.selected().iter().map(Item::name).collect::<Vec<_>>(),
+        ["two.txt"]
+    );
+    assert!(enabled(&window, "win.rename"), "what the selection enables");
     // Another folder is watched in its place.
     let inner = root.path().join("inner");
     std::fs::create_dir(&inner).unwrap_or_else(|error| panic!("{}", said(&error)));

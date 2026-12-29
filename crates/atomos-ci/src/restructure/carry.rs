@@ -1028,7 +1028,7 @@ mod tests {
             let directory = tempfile::tempdir().expect("a directory");
             let root = directory.path().join("main");
             std::fs::create_dir(&root).expect("made");
-            git(&root, &["init", "-q", "-b", "main"]);
+            atomos_testkit::repository::made(&root, &["-b", "main"]);
             written(&root, &WORKSPACE[..1]);
             let seed = committed(&root, "seed");
             written(&root, WORKSPACE);
