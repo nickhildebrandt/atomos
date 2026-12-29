@@ -5,7 +5,8 @@
 //!
 //! The tests of CUBIC: fast convergence's reduction of `W_max` and of the
 //! window, growth without overflow after a long period without loss, the
-//! fall to the minimum window on persistent congestion, the epoch begun by
+//! fall to the minimum window on persistent congestion with ssthresh
+//! reduced once, the epoch begun by
 //! congestion avoidance without a loss before it, and a controller's copy.
 
 use std::sync::Arc;
@@ -73,8 +74,9 @@ fn congestion_avoidance_does_not_overflow_after_ten_lossless_days() {
 ///
 /// Persistent congestion (RFC 9002 section 7.6.2) drops the window to its
 /// minimum of two datagrams and ends recovery, so that slow start runs again
-/// up to a threshold `beta_cubic` below the window just reduced (RFC 9438
-/// section 4.8): the next acknowledgement grows the window by every byte.
+/// up to a threshold `beta_cubic` below the window before the event, reduced
+/// once (RFC 9438 section 4.8): the next acknowledgement grows the window by
+/// every byte.
 #[test]
 fn persistent_congestion_drops_the_window_to_its_minimum_and_restarts_slow_start() {
     let now = Instant::now();
@@ -88,16 +90,36 @@ fn persistent_congestion_drops_the_window_to_its_minimum_and_restarts_slow_start
 
     let minimum = 2 * BASE_DATAGRAM_SIZE;
     assert_eq!(cubic.window(), minimum);
-    assert_eq!(
-        cubic.ssthresh,
-        bytes_of(float(reduced) * BETA_CUBIC).max(minimum)
-    );
+    assert_eq!(cubic.ssthresh, reduced.max(minimum));
     assert_eq!(cubic.recovery_start_time, None);
     assert_eq!(cubic.state.cwnd_inc, 0);
 
     // A packet sent before the loss is acknowledged: no recovery holds it back.
     cubic.on_ack(lost, now, BASE_DATAGRAM_SIZE, false, &rtt);
     assert_eq!(cubic.window(), minimum + BASE_DATAGRAM_SIZE);
+}
+
+/// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.
+///
+/// After quinn's `persistent_congestion_does_not_double_reduce_ssthresh`
+/// (quinn 2a9f45e4, after 0.11.19): on persistent congestion ssthresh is the
+/// window of eight datagrams before the event reduced by `beta_cubic`
+/// exactly once (RFC 9438 sections 4.6 and 4.8), and only the window falls
+/// to its minimum.
+#[test]
+fn persistent_congestion_reduces_ssthresh_by_beta_cubic_once() {
+    let now = Instant::now();
+    let config = Arc::new(CubicConfig::default());
+    let mut cubic = Cubic::new(config, now, BASE_MTU);
+    let window = 8 * BASE_DATAGRAM_SIZE;
+    cubic.window = window;
+    cubic.ssthresh = window;
+    cubic.state.w_max = float(window);
+
+    cubic.on_congestion_event(now, now + Duration::from_millis(1), true, 0);
+
+    assert_eq!(cubic.ssthresh, bytes_of(float(window) * BETA_CUBIC));
+    assert_eq!(cubic.window(), 2 * BASE_DATAGRAM_SIZE);
 }
 
 /// Verifies: REQ-QUIC-6. Technique: boundary. Oracle: specification.

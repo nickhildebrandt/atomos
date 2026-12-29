@@ -11,13 +11,13 @@
 //! connection, the close a closing one waits for -- and the transitions an
 //! error makes (RFC 9000 sections 10, 12 and 17).
 
-use std::{iter, net::SocketAddr};
+use std::{iter, mem, net::SocketAddr};
 
 use bytes::{Bytes, BytesMut};
 
 use super::{
-    Connection, ConnectionSide, Event, Lost, State, packet_crypto, spaces::PacketSpace, state,
-    timer::Timer,
+    Connection, ConnectionSide, Event, Lost, MAX_ACK_DELAY, State, packet_crypto,
+    spaces::PacketSpace, state, timer::Timer,
 };
 use crate::{
     Dir, Frame, Instant, MAX_STREAM_COUNT, TransportError, TransportErrorCode,
@@ -28,6 +28,7 @@ use crate::{
         PartialDecode, SpaceId,
     },
     shared::{ConnectionId, EcnCodepoint, EndpointEventInner},
+    transport_error::reason,
     transport_parameters::TransportParameters,
 };
 
@@ -110,6 +111,12 @@ impl Connection {
         self.on_packet_authenticated(now, SpaceId::Initial, ecn, Some(packet_number), false);
 
         self.process_decrypted_packet(now, remote, Some(packet_number), packet.into())?;
+        // A first packet that closes -- a client that closed before it sent
+        // anything else -- moves the connection to draining as any later
+        // packet does, its close timer set, rather than leaving it to its
+        // idle timeout (quinn 6e62fda9, after 0.11.19). The connection was
+        // in its handshake, neither closed nor drained.
+        self.after_packet(now, remote, false, false);
         if let Some(data) = remaining {
             self.handle_coalesced(now, remote, ecn, data);
         }
@@ -145,6 +152,13 @@ impl Connection {
 
     /// Removes the header protection of one packet and handles it; a
     /// packet whose header does not open is dropped.
+    ///
+    /// A client keeps up to [`MAX_PACKETS_AHEAD_OF_KEYS`] packets of a
+    /// space whose keys it has not yet -- a server's Handshake packet that
+    /// overtook the Initial that brings its keys -- and handles each once a
+    /// packet brought them, as RFC 9000 section 5.2.1 allows, where
+    /// dropping it would wait for the server's probe timeout, about three
+    /// round trips (quinn 3d5ea8ee, after 0.11.19).
     pub(super) fn handle_decode(
         &mut self,
         now: Instant,
@@ -152,12 +166,35 @@ impl Connection {
         ecn: Option<EcnCodepoint>,
         partial_decode: PartialDecode,
     ) {
+        if self.side.is_client()
+            && partial_decode
+                .space()
+                .is_some_and(|space| space > self.highest_space)
+            && self.packets_ahead_of_keys.len() < MAX_PACKETS_AHEAD_OF_KEYS
+        {
+            self.packets_ahead_of_keys.push(PacketAheadOfKeys {
+                remote,
+                ecn,
+                packet: partial_decode,
+            });
+            return;
+        }
+
         if let Some(decoded) = packet_crypto::unprotect_header(
             partial_decode,
             &self.spaces,
             self.peer_params.stateless_reset_token,
         ) {
             self.handle_packet(now, remote, ecn, decoded.packet, decoded.stateless_reset);
+        }
+
+        // The packet handled may have brought the keys of those kept.
+        for kept in mem::take(&mut self.packets_ahead_of_keys) {
+            if kept.packet.space() > Some(self.highest_space) {
+                self.packets_ahead_of_keys.push(kept);
+            } else {
+                self.handle_decode(now, kept.remote, kept.ecn, kept.packet);
+            }
         }
     }
 
@@ -202,7 +239,7 @@ impl Connection {
                 if self.authentication_failures <= limit {
                     return;
                 }
-                Err(TransportError::AEAD_LIMIT_REACHED("integrity limit violated").into())
+                Err(TransportError::AEAD_LIMIT_REACHED(reason::INTEGRITY_LIMIT).into())
             }
             Ok((packet, number)) => {
                 let space = packet.header.space();
@@ -243,7 +280,21 @@ impl Connection {
         if let Err(connection_error) = result {
             self.enter_error_state(connection_error);
         }
+        self.after_packet(now, remote, was_closed, was_drained);
+    }
 
+    /// Follows what a packet did to the connection's state, `was_closed`
+    /// and `was_drained` before it: closed by it, every timer stopped and
+    /// the closing or draining period set (RFC 9000 section 10.2); drained
+    /// by it, the endpoint told; closed by this end, a `CONNECTION_CLOSE`
+    /// owed to the path's peer.
+    fn after_packet(
+        &mut self,
+        now: Instant,
+        remote: SocketAddr,
+        was_closed: bool,
+        was_drained: bool,
+    ) {
         if !was_closed && self.state.is_closed() {
             self.close_common();
             if !self.state.is_drained() {
@@ -380,7 +431,7 @@ impl Connection {
         packet: Packet,
     ) -> Result<(), Lost> {
         if self.side.is_server() {
-            return Err(TransportError::PROTOCOL_VIOLATION("client sent Retry").into());
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::RETRY_FROM_CLIENT).into());
         }
 
         // - After the client has received and processed an Initial or Retry
@@ -428,7 +479,7 @@ impl Connection {
         // The Initials sent before the Retry are cleaned up.
         self.discard_space(now, SpaceId::Initial);
         let initial = self.crypto.initial_keys(&rem_cid, self.side.side()).ok_or(
-            TransportError::INTERNAL_ERROR("no Initial keys were made after a Retry"),
+            TransportError::INTERNAL_ERROR(reason::NO_INITIAL_KEYS_AFTER_RETRY),
         )?;
         self.spaces[SpaceId::Initial] = PacketSpace {
             crypto: Some(initial),
@@ -545,7 +596,7 @@ impl Connection {
             // TLS's missing_extension alert (RFC 9001 section 8.2).
             code: TransportErrorCode::crypto(0x6d),
             frame: None,
-            reason: "transport parameters missing".into(),
+            reason: reason::PARAMETERS_MISSING.into(),
         };
         self.crypto.transport_parameters()?.ok_or(missing)
     }
@@ -581,8 +632,7 @@ impl Connection {
                     return Ok(());
                 }
                 _ => {
-                    let mut error =
-                        TransportError::PROTOCOL_VIOLATION("illegal frame type in handshake");
+                    let mut error = TransportError::PROTOCOL_VIOLATION(reason::FRAME_IN_HANDSHAKE);
                     error.frame = Some(frame.ty());
                     return Err(error);
                 }
@@ -639,8 +689,7 @@ impl Connection {
             .pending_acks
             .packet_received(now, number, ack_eliciting, &space.dedup)
         {
-            self.timers
-                .set(Timer::MaxAckDelay, now + self.ack_frequency.max_ack_delay);
+            self.timers.set(Timer::MaxAckDelay, now + MAX_ACK_DELAY);
             self.next_bundled_ack_time = Some(now);
         }
 
@@ -706,11 +755,7 @@ impl Connection {
                 if remote == self.path.remote {
                     // PATH_CHALLENGE on active path, possible off-path packet forwarding
                     // attack. Send a non-probing packet to recover the active path.
-                    if self.peer_supports_ack_frequency() {
-                        self.immediate_ack();
-                    } else {
-                        self.ping();
-                    }
+                    self.ping();
                 }
             }
             Frame::PathResponse(token) => {
@@ -745,14 +790,14 @@ impl Connection {
             Frame::StreamDataBlocked { id, .. } => {
                 if id.initiator() == self.side.side() && id.dir() == Dir::Uni {
                     return Err(TransportError::STREAM_STATE_ERROR(
-                        "STREAM_DATA_BLOCKED on send-only stream",
+                        reason::BLOCKED_ON_SEND_ONLY,
                     ));
                 }
             }
             Frame::StreamsBlocked { limit, .. } => {
                 if limit > MAX_STREAM_COUNT {
                     return Err(TransportError::FRAME_ENCODING_ERROR(
-                        "unrepresentable stream limit",
+                        reason::STREAM_COUNT_UNREPRESENTABLE,
                     ));
                 }
             }
@@ -760,12 +805,12 @@ impl Connection {
                 if id.initiator() != self.side.side() {
                     if id.dir() == Dir::Uni {
                         return Err(TransportError::STREAM_STATE_ERROR(
-                            "STOP_SENDING on recv-only stream",
+                            reason::STOP_SENDING_ON_RECEIVE_ONLY,
                         ));
                     }
                 } else if self.streams.is_local_unopened(id) {
                     return Err(TransportError::STREAM_STATE_ERROR(
-                        "STOP_SENDING on unopened stream",
+                        reason::STOP_SENDING_UNOPENED,
                     ));
                 }
                 self.streams.received_stop_sending(id, error_code)?;
@@ -787,51 +832,18 @@ impl Connection {
             // MAY), and the next connection is validated by a Retry.
             Frame::NewToken(NewToken { token }) => {
                 if self.side.is_server() {
-                    return Err(TransportError::PROTOCOL_VIOLATION("client sent NEW_TOKEN"));
+                    return Err(TransportError::PROTOCOL_VIOLATION(
+                        reason::NEW_TOKEN_FROM_CLIENT,
+                    ));
                 }
                 if token.is_empty() {
-                    return Err(TransportError::FRAME_ENCODING_ERROR("empty token"));
+                    return Err(TransportError::FRAME_ENCODING_ERROR(reason::EMPTY_TOKEN));
                 }
-            }
-            Frame::Datagram(datagram) => {
-                if self
-                    .datagrams
-                    .received(datagram, &self.config.datagram_receive_buffer_size)?
-                {
-                    self.events.push_back(Event::DatagramReceived);
-                }
-            }
-            Frame::AckFrequency(ack_frequency) => {
-                // This frame can only be sent in the Data space
-                let space = &mut self.spaces[SpaceId::Data];
-
-                if !self
-                    .ack_frequency
-                    .ack_frequency_received(&ack_frequency, &mut space.pending_acks)?
-                {
-                    // The AckFrequency frame is stale (we have already received a more recent one)
-                    return Ok(None);
-                }
-
-                // Our `max_ack_delay` has been updated, so we may need to adjust its associated
-                // timeout
-                if let Some(timeout) = space
-                    .pending_acks
-                    .max_ack_delay_timeout(self.ack_frequency.max_ack_delay)
-                {
-                    self.timers.set(Timer::MaxAckDelay, timeout);
-                }
-            }
-            Frame::ImmediateAck => {
-                // This frame can only be sent in the Data space
-                self.spaces[SpaceId::Data]
-                    .pending_acks
-                    .set_immediate_ack_required();
             }
             Frame::HandshakeDone => {
                 if self.side.is_server() {
                     return Err(TransportError::PROTOCOL_VIOLATION(
-                        "client sent HANDSHAKE_DONE",
+                        reason::HANDSHAKE_DONE_FROM_CLIENT,
                     ));
                 }
                 if self.spaces[SpaceId::Handshake].crypto.is_some() {
@@ -851,7 +863,7 @@ impl Connection {
     ) -> Result<(), TransportError> {
         if self.rem_cids.active().is_empty() {
             return Err(TransportError::PROTOCOL_VIOLATION(
-                "NEW_CONNECTION_ID when CIDs aren't in use",
+                reason::NEW_ID_WITHOUT_IDS,
             ));
         }
         // A frame retiring beyond its own sequence number was refused as it
@@ -884,3 +896,19 @@ impl Connection {
         Ok(())
     }
 }
+
+/// A packet that came before the keys of its packet number space, kept
+/// until a packet brings them (`Connection::handle_decode`).
+pub(super) struct PacketAheadOfKeys {
+    /// Where it came from.
+    remote: SocketAddr,
+    /// Its explicit congestion notification.
+    ecn: Option<EcnCodepoint>,
+    /// The packet, its header protection on.
+    packet: PartialDecode,
+}
+
+/// The most packets a client keeps ahead of their keys: a server's first
+/// flight, a datagram or two, with room to spare; more are dropped, as
+/// they were before any was kept.
+const MAX_PACKETS_AHEAD_OF_KEYS: usize = 4;

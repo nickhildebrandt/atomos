@@ -333,7 +333,9 @@ impl Prefilter {
                 return Err(Dropped::Unanswered);
             }
             Ok(ProtectedHeader::Short { .. }) => return Err(Dropped::Unknown),
-            Err(Undecoded::InvalidHeader(_)) => return Err(Dropped::Unreadable),
+            Err(Undecoded::InvalidHeader(_) | Undecoded::Short { .. }) => {
+                return Err(Dropped::Unreadable);
+            }
         }
         if datagram.len() < usize::from(MIN_INITIAL_SIZE) {
             return Err(Dropped::Short);

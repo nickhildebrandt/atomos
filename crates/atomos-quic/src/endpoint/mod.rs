@@ -41,7 +41,8 @@ use crate::{
         EndpointEvent, EndpointEventInner, IssuedCid,
     },
     token::RetryToken,
-    transport_parameters::{PreferredAddress, TransportParameters},
+    transport_error::reason,
+    transport_parameters::TransportParameters,
 };
 
 /// The protocol's state of one socket.
@@ -225,7 +226,7 @@ impl Endpoint {
                         })
                     });
             }
-            Err(Undecoded::InvalidHeader(_)) => return None,
+            Err(Undecoded::InvalidHeader(_) | Undecoded::Short { .. }) => return None,
         };
 
         let addresses = FourTuple { remote, local_ip };
@@ -424,7 +425,7 @@ impl Endpoint {
         let session = Session::new(link, Side::Client, &params)?;
         let initial = session
             .initial_keys(&remote_id, Side::Client)
-            .ok_or(TransportError::INTERNAL_ERROR("no Initial keys were made"))?;
+            .ok_or(TransportError::INTERNAL_ERROR(reason::NO_INITIAL_KEYS))?;
         let conn = self.add_connection(
             ch,
             config.version,
@@ -634,13 +635,12 @@ impl Endpoint {
             .is_err()
         {
             return Err(refused(
-                TransportError::PROTOCOL_VIOLATION("authentication failed").into(),
+                TransportError::PROTOCOL_VIOLATION(reason::INITIAL_UNOPENED).into(),
             ));
         }
 
         let ch = ConnectionHandle(self.connections.vacant_key());
-        let (session, loc_cid, pref_addr_cid) = match self.server_session(&incoming, &server_config)
-        {
+        let (session, loc_cid) = match self.server_session(&incoming, &server_config) {
             Ok(started) => started,
             Err(why) => {
                 let response = self.initial_close(
@@ -673,7 +673,6 @@ impl Endpoint {
                 transport_config,
                 SideArgs::Server {
                     server_config,
-                    pref_addr_cid,
                     path_validated: remote_address_validated,
                 },
             )
@@ -717,12 +716,12 @@ impl Endpoint {
     }
 
     /// The server's session of attempt `incoming`, with its first
-    /// connection ID and that of its preferred address, where it has one.
+    /// connection ID.
     fn server_session(
         &mut self,
         incoming: &Incoming,
         server_config: &ServerConfig,
-    ) -> Result<(Session, ConnectionId, Option<ConnectionId>), Unstarted> {
+    ) -> Result<(Session, ConnectionId), Unstarted> {
         let link = server_config
             .crypto
             .link(incoming.packet.header.version)
@@ -739,19 +738,8 @@ impl Endpoint {
         params.stateless_reset_token = Some(stateless_reset_token);
         params.original_dst_cid = Some(incoming.token.orig_dst_cid);
         params.retry_src_cid = incoming.token.retry_src_cid;
-        let mut pref_addr_cid = None;
-        if server_config.has_preferred_address() {
-            let (cid, stateless_reset_token) = self.identifier()?;
-            pref_addr_cid = Some(cid);
-            params.preferred_address = Some(PreferredAddress {
-                address_v4: server_config.preferred_address_v4,
-                address_v6: server_config.preferred_address_v6,
-                connection_id: cid,
-                stateless_reset_token,
-            });
-        }
         let session = Session::new(link, Side::Server, &params)?;
-        Ok((session, loc_cid, pref_addr_cid))
+        Ok((session, loc_cid))
     }
 
     /// Refuses an Initial whose destination ID is shorter than RFC 9000
@@ -759,9 +747,7 @@ impl Endpoint {
     /// Retry gives, is longer than (16).
     fn early_validate_first_packet(header: &ProtectedInitialHeader) -> Result<(), TransportError> {
         if header.dst_cid.len() < 8 {
-            return Err(TransportError::PROTOCOL_VIOLATION(
-                "invalid destination CID length",
-            ));
+            return Err(TransportError::PROTOCOL_VIOLATION(reason::SHORT_FIRST_ID));
         }
         Ok(())
     }
@@ -880,7 +866,6 @@ impl Endpoint {
     ) -> Result<Connection, Lost> {
         let rng_seed = self.rng.draw();
         let side = side_args.side();
-        let pref_addr_cid = side_args.pref_addr_cid();
         let conn = Connection::new(
             self.config.clone(),
             transport_config,
@@ -898,15 +883,9 @@ impl Endpoint {
             side_args,
         )?;
 
-        // The preferred address's ID, where there is one, is the
-        // connection's second.
-        let loc_cids: HashMap<u64, ConnectionId> = (0..)
-            .zip(std::iter::once(loc_cid).chain(pref_addr_cid))
-            .collect();
-        let cids_issued = loc_cids.len() as u64;
-        for &cid in loc_cids.values() {
-            self.index.identifiers.insert(cid, ch);
-        }
+        let loc_cids = HashMap::from([(0, loc_cid)]);
+        let cids_issued = 1;
+        self.index.identifiers.insert(loc_cid, ch);
 
         self.connections.insert(ConnectionMeta {
             init_cid,
@@ -1239,11 +1218,11 @@ impl fmt::Debug for Incoming {
 pub enum Unstarted {
     /// No datagram can be sent to the address: port 0, or an unspecified
     /// address.
-    #[error("invalid remote address: {0}")]
+    #[error("no datagram can be sent to {0}: its port is 0 or its address unspecified")]
     InvalidRemoteAddress(SocketAddr),
     /// The endpoint, or the client's cryptography, does not speak the
     /// version asked for.
-    #[error("unsupported QUIC version")]
+    #[error("the endpoint or its cryptography does not speak the QUIC version asked for")]
     UnsupportedVersion,
     /// The machine produced no randomness for the client's first
     /// destination ID or its connection.
@@ -1274,7 +1253,9 @@ pub struct Unaccepted {
 #[derive(Debug, Error)]
 pub enum Unretried {
     /// It answers a Retry already; it is handed back.
-    #[error("retry() with an Incoming that answers a Retry")]
+    #[error(
+        "the attempt answers a Retry already, and a server sends one Retry at most; accept or refuse it"
+    )]
     Retried(Box<Incoming>),
     /// No connection ID or token could be made, or the Retry's protection
     /// not laid; nothing is sent, and what the endpoint kept of the

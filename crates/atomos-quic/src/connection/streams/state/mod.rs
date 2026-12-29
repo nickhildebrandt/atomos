@@ -20,6 +20,7 @@ use super::{
 use crate::coding::WriteCoded;
 use crate::connection::stats::FrameStats;
 use crate::frame::{self, FrameStruct, StreamMetaVec};
+use crate::transport_error::reason;
 use crate::transport_parameters::TransportParameters;
 use crate::{Dir, MAX_STREAM_COUNT, Side, StreamId, TransportError, VarInt};
 
@@ -349,7 +350,7 @@ impl StreamsState {
         // the peer may not name (RFC 9000 section 4.6).
         if id.initiator() != self.side && id.index() >= self.max_remote[id.dir() as usize] {
             return Err(TransportError::STREAM_LIMIT_ERROR(
-                "STOP_SENDING beyond the stream limit",
+                reason::STOP_SENDING_BEYOND_LIMIT,
             ));
         }
         let max_send_data = self.max_send_data(id);
@@ -754,7 +755,7 @@ impl StreamsState {
     ) -> Result<(), TransportError> {
         if count > MAX_STREAM_COUNT {
             return Err(TransportError::FRAME_ENCODING_ERROR(
-                "unrepresentable stream limit",
+                reason::STREAM_COUNT_UNREPRESENTABLE,
             ));
         }
 
@@ -787,7 +788,7 @@ impl StreamsState {
     ) -> Result<(), TransportError> {
         if id.initiator() != self.side && id.dir() == Dir::Uni {
             return Err(TransportError::STREAM_STATE_ERROR(
-                "MAX_STREAM_DATA on recv-only stream",
+                reason::MAX_STREAM_DATA_ON_RECEIVE_ONLY,
             ));
         }
         if id.dir() == Dir::Bi {
@@ -815,7 +816,7 @@ impl StreamsState {
             }
         } else if id.initiator() == self.side && self.is_local_unopened(id) {
             return Err(TransportError::STREAM_STATE_ERROR(
-                "MAX_STREAM_DATA on unopened stream",
+                reason::MAX_STREAM_DATA_UNOPENED,
             ));
         }
 
@@ -888,12 +889,12 @@ impl StreamsState {
             match id.dir() {
                 Dir::Uni => {
                     return Err(TransportError::STREAM_STATE_ERROR(
-                        "illegal operation on send-only stream",
+                        reason::SEND_ONLY_STREAM_NAMED,
                     ));
                 }
                 Dir::Bi if id.index() >= self.next[Dir::Bi as usize] => {
                     return Err(TransportError::STREAM_STATE_ERROR(
-                        "operation on unopened stream",
+                        reason::UNOPENED_STREAM_NAMED,
                     ));
                 }
                 Dir::Bi => {}

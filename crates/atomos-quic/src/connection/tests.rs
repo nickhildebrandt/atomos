@@ -481,19 +481,28 @@ mod frames {
         );
     }
 
-    /// Verifies: REQ-QUIC-1. Technique: state-transition. Oracle: specification.
+    /// Verifies: REQ-QUIC-1. Technique: partition. Oracle: specification.
     ///
-    /// An `ACK_FREQUENCY` frame of a sequence number below one already taken
-    /// is stale and changes nothing: the delay the newer asked for stays.
+    /// The frames of extensions no end of atomos offers -- RFC 9221's
+    /// DATAGRAM (types 0x30 and 0x31), the acknowledgement frequency
+    /// draft's `ACK_FREQUENCY` (0xaf) and `IMMEDIATE_ACK` (0x1f) -- are of
+    /// types unknown to it, each a `FRAME_ENCODING_ERROR` (RFC 9000 section
+    /// 12.4).
     #[test]
-    fn a_stale_ack_frequency_frame_changes_nothing() {
-        let mut frames = frame(FrameType::ACK_FREQUENCY, &[5, 2, 50_000, 1]);
-        frames.extend(frame(FrameType::ACK_FREQUENCY, &[3, 2, 2_000, 1]));
-        let (mut pair, _, server) = from_client(&frames);
-        let connection = pair.server_connection(server);
-        assert!(!connection.is_closed());
-        assert_eq!(connection.ack_frequency.max_ack_delay.as_micros(), 50_000);
-        assert_eq!(connection.stats().frame_rx.ack_frequency, 2);
+    fn a_frame_of_an_extension_not_offered_is_a_frame_encoding_error() {
+        let frames: [&[u8]; 4] = [
+            &[0x30, 7],
+            &[0x31, 1, 7],
+            &[0x40, 0xaf, 0, 2, 0x40, 25, 1],
+            &[0x1f],
+        ];
+        for frames in frames {
+            let (mut pair, _, server) = from_client(frames);
+            assert_lost_for(
+                pair.server_connection(server),
+                TransportErrorCode::FRAME_ENCODING_ERROR,
+            );
+        }
     }
 
     /// Verifies: REQ-QUIC-1, REQ-QUIC-4. Technique: boundary. Oracle: specification.
@@ -544,12 +553,10 @@ mod frames {
     /// Verifies: REQ-QUIC-14. Technique: decision-table. Oracle: specification.
     ///
     /// RFC 9000 section 9.2.1: a `PATH_CHALLENGE` on the path in use is
-    /// answered with a `PATH_RESPONSE` and a non-probing frame -- a `PING`
-    /// to a peer without the acknowledgement frequency extension.
+    /// answered with a `PATH_RESPONSE` and a non-probing frame, a `PING`.
     #[test]
-    fn an_on_path_challenge_to_a_peer_without_ack_frequency_is_answered_with_a_ping() {
+    fn an_on_path_challenge_is_answered_with_a_path_response_and_a_ping() {
         let (mut pair, client, server) = connected();
-        pair.server_connection(server).peer_params.min_ack_delay = None;
         let before = pair.server_connection(server).stats().frame_tx;
         let now = pair.time;
         let challenge = followed(frame(FrameType::PATH_CHALLENGE, &[]), &[7; 8]);
@@ -564,7 +571,6 @@ mod frames {
         let after = pair.server_connection(server).stats().frame_tx;
         assert_eq!(after.path_response - before.path_response, 1);
         assert_eq!(after.ping - before.ping, 1);
-        assert_eq!(after.immediate_ack, before.immediate_ack);
     }
 
     /// Verifies: REQ-QUIC-14. Technique: partition. Oracle: specification.
@@ -675,6 +681,40 @@ mod handshake {
         assert!(connection.is_handshaking());
         assert_eq!(connection.stats().udp_rx.datagrams, 0);
         take_in(&mut pair.client, now, pair.server.address);
+        assert_completes(&mut pair, client, server);
+    }
+
+    /// Verifies: REQ-QUIC-1. Technique: boundary-value. Oracle: specification.
+    ///
+    /// A client keeps at most four packets that arrived before their keys
+    /// (quinn 3d5ea8ee, after 0.11.19): the server's second datagram, its
+    /// Handshake packet ahead of the Initial that brings the keys, arrives
+    /// five times and four of its copies are kept; the first datagram
+    /// brings the keys, every copy kept is handled, and the handshake
+    /// completes.
+    #[test]
+    fn a_client_keeps_at_most_four_packets_ahead_of_their_keys() {
+        let (mut pair, client, server) = server_answered();
+        let flight: Vec<_> = pair.client.inbound.drain(..).collect();
+        let [(_, _, first), (_, _, second)] = &flight[..] else {
+            panic!(
+                "the server's first flight is two datagrams: {}",
+                flight.len()
+            );
+        };
+        let now = pair.time;
+        for _ in 0..5 {
+            deliver(&mut pair.client, now, second);
+        }
+        take_in(&mut pair.client, now, pair.server.address);
+        let connection = pair.client_connection(client);
+        assert!(connection.is_handshaking());
+        assert_eq!(connection.packets_ahead_of_keys.len(), 4);
+
+        deliver(&mut pair.client, now, first);
+        take_in(&mut pair.client, now, pair.server.address);
+        let connection = pair.client_connection(client);
+        assert!(connection.packets_ahead_of_keys.is_empty());
         assert_completes(&mut pair, client, server);
     }
 
@@ -1341,15 +1381,14 @@ mod keys {
 
     /// Verifies: REQ-QUIC-15. Technique: partition. Oracle: specification.
     ///
-    /// A path MTU probe is a padded `PING`, with an `IMMEDIATE_ACK` only to
-    /// a peer that took the acknowledgement frequency extension.
+    /// A path MTU probe is a `PING` padded to the size probed (RFC 9000
+    /// section 14.4).
     #[test]
-    fn a_probe_to_a_peer_without_ack_frequency_carries_no_immediate_ack() {
+    fn a_path_mtu_probe_is_a_padded_ping() {
         let (mut pair, client, _) = connected();
         let now = pair.time;
         let connection = pair.client_connection(client);
         connection.path_changed(now);
-        connection.peer_params.min_ack_delay = None;
         let before = connection.stats();
         let mut buffer = Vec::new();
         let transmit = connection
@@ -1361,7 +1400,6 @@ mod keys {
             1
         );
         assert_eq!(after.frame_tx.ping - before.frame_tx.ping, 1);
-        assert_eq!(after.frame_tx.immediate_ack, before.frame_tx.immediate_ack);
         assert!(transmit.size > usize::from(crate::MIN_INITIAL_SIZE));
         assert!(connection.timers.get(Timer::LossDetection).is_some());
     }
@@ -1588,9 +1626,7 @@ mod migration {
 mod recovery {
     use std::{mem, sync::Arc};
 
-    use super::support::{
-        coalesced, connected, deliver, followed, frame, packet, server_answered, take_in,
-    };
+    use super::support::{coalesced, connected, deliver, frame, packet, server_answered, take_in};
     use crate::{
         ConnectionHandle, Dir, Duration, TransportConfig,
         connection::timer::Timer,
@@ -1690,12 +1726,9 @@ mod recovery {
         let number = connection
             .packet_number_filter
             .peek(&connection.spaces[SpaceId::Data]);
-        // The PING asks for its acknowledgement at once (RFC 9000 section
-        // 13.2.1 lets the receiver delay it otherwise).
-        let ping = followed(
-            frame(FrameType::PING, &[]),
-            &frame(FrameType::IMMEDIATE_ACK, &[]),
-        );
+        // The server acknowledges the PING within its maximum delay (RFC
+        // 9000 section 13.2.1).
+        let ping = frame(FrameType::PING, &[]);
         let datagram = packet(connection, now, SpaceId::Data, &ping);
         deliver(&mut pair.server, now, &datagram);
         pair.drive();
@@ -2161,5 +2194,128 @@ mod cid_state {
         );
         assert_eq!(state.on_cid_retirement(2, 3), Ok(true));
         assert_eq!(state.on_cid_retirement(1, 1), Ok(false));
+    }
+}
+
+/// What the crate's errors say: every variant of the errors of its
+/// connection IDs, configuration, connections and streams, as a person
+/// reads it (REQ-QUIC-16).
+mod texts {
+    use bytes::Bytes;
+
+    use crate::{
+        ApplicationClose, ClosedStream, ConnectionClose, FrameType, InvalidCid, Lost,
+        Misconfigured, TransportError, TransportErrorCode, Unfinished, Unmade, Unread, Unreadable,
+        Unwritten, VarInt, coding::UnexpectedEnd,
+    };
+
+    /// Verifies: REQ-QUIC-1, REQ-QUIC-5, REQ-QUIC-16. Technique: partition. Oracle: specification.
+    ///
+    /// Every error of the crate's connection IDs, configuration,
+    /// connections and streams reads in the project's own words, one
+    /// variant each: what happened and, where something can be done, what;
+    /// a peer's close by its code's name and meaning and the peer's reason
+    /// quoted on one line.
+    #[test]
+    fn every_connection_error_of_the_crate_reads_as_its_own_text() {
+        let close = ConnectionClose {
+            error_code: TransportErrorCode::CRYPTO_BUFFER_EXCEEDED,
+            frame_type: Some(FrameType::CRYPTO),
+            reason: Bytes::from_static(b"over the limit\n"),
+        };
+        let application = ApplicationClose {
+            error_code: VarInt(42),
+            reason: Bytes::from_static(b"going away"),
+        };
+        let texts: Vec<(String, &str)> = vec![
+            (
+                InvalidCid.to_string(),
+                "the connection ID was not issued by this endpoint",
+            ),
+            (
+                Unmade::Taken.to_string(),
+                "the connection ID drawn is one the endpoint routes already",
+            ),
+            (
+                UnexpectedEnd.to_string(),
+                "the bytes end before the value read from them does",
+            ),
+            (
+                Misconfigured::OutOfBounds.to_string(),
+                "the value lies outside the bounds RFC 9000 allows it: a UDP payload of 1,200 to 65,527 bytes",
+            ),
+            (
+                Lost::VersionMismatch.to_string(),
+                "the peer speaks none of the QUIC versions this end speaks",
+            ),
+            (
+                Lost::TransportError(TransportError::PROTOCOL_VIOLATION("a frame of no packet"))
+                    .to_string(),
+                "PROTOCOL_VIOLATION (0x0a, the protocol was broken in a way no narrower code names): a frame of no packet",
+            ),
+            (
+                Lost::ConnectionClosed(close).to_string(),
+                r#"the peer's transport closed the connection with CRYPTO_BUFFER_EXCEEDED (0x0d, more data arrived in CRYPTO frames than the receiver holds) in a CRYPTO frame, saying "over the limit\n""#,
+            ),
+            (
+                Lost::ApplicationClosed(application).to_string(),
+                r#"the peer's application closed the connection with application error code 42, saying "going away""#,
+            ),
+            (
+                Lost::Reset.to_string(),
+                "the peer reset the connection, which it no longer knows -- likely after a restart",
+            ),
+            (
+                Lost::TimedOut.to_string(),
+                "the peer was silent for longer than the idle timeout",
+            ),
+            (
+                Lost::LocallyClosed.to_string(),
+                "this end closed the connection",
+            ),
+            (
+                ClosedStream::default().to_string(),
+                "the stream is not open: never opened, or finished or reset already",
+            ),
+            (
+                Unread::Blocked.to_string(),
+                "no data of the stream has arrived to read yet",
+            ),
+            (
+                Unread::Reset(VarInt(7)).to_string(),
+                "the peer reset the stream with application error code 7",
+            ),
+            (
+                Unreadable::ClosedStream.to_string(),
+                "the stream is not open for reading: never opened, or stopped, finished or reset already",
+            ),
+            (
+                Unreadable::IllegalOrderedRead.to_string(),
+                "an ordered read cannot follow an unordered one on the same stream",
+            ),
+            (
+                Unwritten::Blocked.to_string(),
+                "the stream takes no more data until the peer grants more credit",
+            ),
+            (
+                Unwritten::Stopped(VarInt(7)).to_string(),
+                "the peer stopped the stream with application error code 7",
+            ),
+            (
+                Unwritten::ClosedStream.to_string(),
+                "the stream is not open: never opened, or finished or reset already",
+            ),
+            (
+                Unfinished::Stopped(VarInt(7)).to_string(),
+                "the peer stopped the stream with application error code 7",
+            ),
+            (
+                Unfinished::ClosedStream.to_string(),
+                "the stream is not open: never opened, or finished or reset already",
+            ),
+        ];
+        for (said, expected) in texts {
+            assert_eq!(said, expected);
+        }
     }
 }
