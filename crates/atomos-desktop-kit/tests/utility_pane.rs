@@ -19,15 +19,13 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_desktop_kit::label::{self, Label};
-use atomos_desktop_kit::layout::{
-    COMPACT, CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH, NARROW, TWO_COLUMN,
-};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{LIVENESS, drained, until, waited};
 use atomos_desktop_testkit::{accessibility, layout, motion, picture};
 use atomos_error::said;
+use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::gdk;
 
 use app::{in_window, started, unwarned};
@@ -142,10 +140,11 @@ impl Drop for Shown {
     }
 }
 
-/// A breakpoint of the condition `condition`.
-fn breakpoint(condition: &str) -> adw::Breakpoint {
+/// A libadwaita breakpoint at the desktop's width `width`.
+fn breakpoint(width: Breakpoint) -> adw::Breakpoint {
+    let condition = width.to_string();
     adw::Breakpoint::new(
-        adw::BreakpointCondition::parse(condition)
+        adw::BreakpointCondition::parse(&condition)
             .unwrap_or_else(|error| panic!("{condition}: {}", said(&error))),
     )
 }
@@ -155,8 +154,8 @@ fn breakpoint(condition: &str) -> adw::Breakpoint {
 /// kit's widths by itself.
 fn with_widths(content: &impl IsA<gtk::Widget>, width: i32) -> adw::ApplicationWindow {
     let window = in_window(&PROGRAM, content, width, HEIGHT);
-    window.set_width_request(MINIMUM_WIDTH);
-    window.set_height_request(MINIMUM_HEIGHT);
+    window.set_width_request(MINIMUM_SIZE.width);
+    window.set_height_request(MINIMUM_SIZE.height);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     window
 }
@@ -291,11 +290,15 @@ fn boundaries() {
     }
     // The conditions the pane reads are the kit's, as libadwaita writes
     // them back.
-    for condition in [TWO_COLUMN, NARROW, COMPACT] {
-        let written = breakpoint(condition)
+    for each in [
+        Breakpoint::TwoColumn,
+        Breakpoint::Narrow,
+        Breakpoint::Compact,
+    ] {
+        let written = breakpoint(each)
             .condition()
             .map(|condition| condition.to_str().to_string());
-        assert_eq!(written.as_deref(), Some(condition));
+        assert_eq!(written, Some(each.to_string()));
     }
     unwarned();
 }
@@ -359,17 +362,17 @@ fn unrooted() {
 /// Verifies: R23.7 (a window rearranges only at the kit's widths, each a
 /// breakpoint written in a template). Technique: specification check of
 /// the kit's own interface definitions, the pane's among them. Oracle: the
-/// test kit's `layout::conditions` against `layout::CONDITIONS`, and the
+/// test kit's `layout::conditions` against `Breakpoint::ALL`, and the
 /// pane's template naming all three.
 fn own_widths() {
     let templates = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("data/ui");
     assert_eq!(
-        layout::conditions(&templates, &CONDITIONS),
+        layout::conditions(&templates, &Breakpoint::ALL),
         Vec::<String>::new()
     );
     let template = std::fs::read_to_string(templates.join("utility_pane.ui"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for condition in CONDITIONS {
+    for condition in Breakpoint::ALL {
         assert!(
             template.contains(&format!("<condition>{condition}</condition>")),
             "{condition}"
@@ -477,8 +480,8 @@ fn focus_held() {
     for window_breakpoints in [false, true] {
         let shown = with_action(gtk::PackType::End, WIDE);
         if window_breakpoints {
-            for condition in CONDITIONS {
-                shown.window.add_breakpoint(breakpoint(condition));
+            for each in Breakpoint::ALL {
+                shown.window.add_breakpoint(breakpoint(each));
             }
             shown.sized(WIDE);
         }

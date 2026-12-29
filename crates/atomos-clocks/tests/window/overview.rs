@@ -26,6 +26,7 @@ use atomos_clocks_model::stopwatch::LIMIT;
 use atomos_clocks_model::timer::Timer;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
+use atomos_layout::MINIMUM_SIZE;
 use atomos_palette::Accent;
 
 use crate::stopwatch::pictured;
@@ -258,7 +259,7 @@ fn one_shape() {
         // And begun wide, it keeps it as the window narrows.
         select.emit_clicked();
         bus_drained();
-        sized(&window, 360, 294);
+        sized(&window, MINIMUM_SIZE.width, MINIMUM_SIZE.height);
         assert!(
             header
                 .title_widget()

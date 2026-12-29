@@ -41,9 +41,9 @@
 
 use std::path::Path;
 
-use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::{LOCALE_DIRECTORY, Program};
 use atomos_desktop_kit::{shortcuts, translation};
+use atomos_layout::{Breakpoint, MINIMUM_SIZE};
 use gtk::prelude::*;
 
 use crate::{
@@ -75,7 +75,7 @@ pub fn violations(
     found.extend(keys::violations(application, &table));
     found.extend(layout::conditions(
         &crate_directory.join("data/ui"),
-        &CONDITIONS,
+        &Breakpoint::ALL,
     ));
     found.extend(layout::coded(&crate_directory.join("src")));
     found.extend(manual::missing(
@@ -97,11 +97,15 @@ pub fn violations(
         application.as_ref().upcast_ref::<gtk::gio::Application>(),
         crate_directory,
     ));
-    found.extend(layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT));
+    found.extend(layout::fits(
+        window,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
+    ));
     found.extend(operations::fits_while_working(
         window,
-        MINIMUM_WIDTH,
-        MINIMUM_HEIGHT,
+        MINIMUM_SIZE.width,
+        MINIMUM_SIZE.height,
     ));
     found.extend(sidebar::violations(window, true));
     found.extend(properties::violations(window));
@@ -229,7 +233,7 @@ fn in_every_language(
 /// sentence said again is left out once every language is held.
 fn held(window: &impl IsA<gtk::Window>, language: &str, what: &str, found: &mut Vec<String>) {
     found.extend(
-        layout::fits(window, MINIMUM_WIDTH, MINIMUM_HEIGHT)
+        layout::fits(window, MINIMUM_SIZE.width, MINIMUM_SIZE.height)
             .iter()
             .map(|broken| format!("{language}, {what}: {}", without_addresses(broken))),
     );
