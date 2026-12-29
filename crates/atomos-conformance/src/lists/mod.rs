@@ -35,8 +35,16 @@
 //!   risen beyond what its granted rows rose by -- each only by the
 //!   owner's grant: a question settled on the base, never by the change
 //!   itself, that names the list and that the list's base cites on no row,
-//!   a grant given for what it comes with -- but the quarantine's standing
-//!   grant, given for every row of its list.
+//!   a grant given for what it comes with -- but the owner's standing
+//!   grants (`STANDING`), each given for every row of its kind in its list,
+//!   many changes long: the quarantine's, and the owner's grants of what
+//!   stood when a rule came, which the coordinator ruled citable while they
+//!   are settled (2026-12-27). A list's kind or declaration changes only by
+//!   a grant its base's list cites on no row.
+//!
+//! Rows are matched by their subject, every named column but the reason --
+//! but in a list whose row judges one thing named in its first column
+//! (`BY_FIRST`), by that column alone.
 //!
 //! One list is outside these rules while the owner decides it (`OPEN`),
 //! and the lists a program writes are judged as the data it wrote
@@ -55,7 +63,9 @@ use atomos_tsv::declaration::{Column, Declaration, Kind, WHY, declared};
 use atomos_tsv::list::{Row, WHOLE, rows};
 
 use self::questions::{Question, is_question, questions};
-use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree, generated, quarantine};
+use crate::{
+    Change, ChangeRule, Class, Compared, Day, Finding, Tree, dependencies, generated, quarantine,
+};
 
 /// The id of the rule over the lists' rows.
 const ROWS_ID: &str = "C-LISTS-1";
@@ -101,9 +111,25 @@ pub const NOTICE_DAYS: i64 = 14;
 /// row so marked carries a debt's columns, so that no debt stands as data.
 const DEBT_REASONS: &[(&str, &str)] = &[("ci/macros.tsv", "debt:")];
 
-/// A list whose own rule proves from a step's tree that a debt of it is
-/// paid: the row at a line of the list's text admits no breach there.
-type Paid = fn(&Tree, &str, usize) -> bool;
+/// What a list's rule reads to prove a debt of it paid: the change's base,
+/// where the owner's grants and the records in force are read; the step's
+/// tree; and the list before the step and in it, each its text and the
+/// line of the row (the row before by the same identity, [`identity`]).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct Paying<'a> {
+    /// The change's base.
+    pub(crate) base: &'a Tree,
+    /// The step's tree.
+    pub(crate) tree: &'a Tree,
+    /// The list before the step, and the line of the row there.
+    pub(crate) before: (&'a str, usize),
+    /// The list in the step, and the line of the row there.
+    pub(crate) now: (&'a str, usize),
+}
+
+/// A list whose own rule proves that a debt of it is paid: the row at the
+/// step's line admits no breach there, and the row before was the debt.
+type Paid = fn(Paying<'_>) -> bool;
 
 /// The lists whose rule proves a debt paid, each with its proof: a row
 /// that loses its debt's columns where the proof holds is a debt paid, not
@@ -111,13 +137,136 @@ type Paid = fn(&Tree, &str, usize) -> bool;
 /// desktop kit marks now). The proof is the list's rule's own function,
 /// never a word a row writes; a list without one holds a debt made data as
 /// a widening.
-const PAID: &[(&str, Paid)] = &[(generated::REGISTRY, generated::paid)];
+///
+/// `ci/dependencies.tsv`'s debt is a judgement no record in force decides
+/// yet: C-DEPS-1 proves it paid where the row cites records that each name
+/// its crate, one of them in force on the change's base, where the row
+/// before was decided by none, and neither judges a double to be replaced
+/// -- whose debt only its crate's leaving pays (the coordinator, 2026-12-27,
+/// dependencyrecords' review).
+const PAID: &[(&str, Paid)] = &[
+    (generated::REGISTRY, |paying| {
+        generated::paid(paying.tree, paying.now.0, paying.now.1)
+    }),
+    (dependencies::LIST, dependencies::paid),
+];
+
+/// The lists whose row judges one thing, named in its first column, and
+/// is matched by that column alone: its other columns are what a person
+/// judged of the thing, which a judgement changes and the thing stays (the
+/// coordinator, 2026-12-27, dependencyrecords' review) -- a crate's row of
+/// `ci/dependencies.tsv`, its recommendation turned to `replace` or its
+/// record named anew, is the same crate's.
+const BY_FIRST: &[&str] = &[dependencies::LIST];
+
+/// One of the owner's standing grants: a settled question that gives a
+/// whole kind of rows of one list, citable by every row of that kind many
+/// changes long, where every other grant is given once, for what it comes
+/// with.
+#[derive(Debug, Clone, Copy)]
+struct Standing {
+    /// The list.
+    list: &'static str,
+    /// The question.
+    grant: &'static str,
+    /// Whether it grants a debt widened -- a later day, another roadmap
+    /// row, the row a debt still -- as well as a row added.
+    widens: bool,
+    /// Whether each row it grants is a debt: its last day and the roadmap
+    /// row that ends it.
+    dated: bool,
+    /// The last day a row it grants may end on, where the owner bounded
+    /// the grant (`YYYY-MM-DD`): a later day is his to grant anew.
+    last: Option<&'static str>,
+}
+
+/// The last day the owner's grant of the doubles that stood on develop,
+/// Q-715, dates a debt to: none past 2027-03-26, at most three months off
+/// (D-20261226-2249).
+const LAST_DOUBLE: &str = "2027-03-26";
+
+/// The owner's standing grants. Every other grant is given once, so that a
+/// grant of one row -- "each by a question of its own" (Q-662), and the
+/// owner's own grant each time for an exception of `unsafe`, coverage and
+/// external commands (decision 0279) -- is never cited again for another.
+const STANDING: &[Standing] = &[
+    // The quarantine of flaky tests (decision 0259 section 9): a row added,
+    // whose conditions C-QUARANTINE-1 proves on the same row.
+    Standing {
+        list: quarantine::LIST,
+        grant: quarantine::GRANT,
+        widens: false,
+        dated: true,
+        last: None,
+    },
+    // The doubles that stood on develop when the one-technology rule came,
+    // each dated with the row that ends it (D-20261226-2249): rows added
+    // and their days moved, as the coordinator applies the grant.
+    Standing {
+        list: dependencies::LIST,
+        grant: "Q-715",
+        widens: true,
+        dated: true,
+        last: Some(LAST_DOUBLE),
+    },
+    Standing {
+        list: "ci/owners.tsv",
+        grant: "Q-715",
+        widens: true,
+        dated: true,
+        last: Some(LAST_DOUBLE),
+    },
+    // The stopgaps that stand, and the kept waits no check saw before
+    // (D-20261227-1526-3): each listed with its day.
+    Standing {
+        list: "ci/temporary-code.tsv",
+        grant: "Q-712",
+        widens: false,
+        dated: true,
+        last: None,
+    },
+    Standing {
+        list: "ci/pauses.tsv",
+        grant: "Q-713",
+        widens: false,
+        dated: true,
+        last: None,
+    },
+    Standing {
+        list: "ci/polls.tsv",
+        grant: "Q-713",
+        widens: false,
+        dated: true,
+        last: None,
+    },
+    // The lines only a running machine reaches, listed over weeks (the
+    // coordinator's ruling of 2026-12-27 on coveredonmachines' review): a
+    // row added, its figure whole; a row's figure risen is the owner's own
+    // grant.
+    Standing {
+        list: "ci/coverage-machines.tsv",
+        grant: "Q-708",
+        widens: false,
+        dated: false,
+        last: None,
+    },
+];
+
+/// What `row` of the list at `path` is matched by against the list before
+/// ([`BY_FIRST`]).
+fn identity<'a>(path: &str, row: &'a Row) -> &'a str {
+    if BY_FIRST.contains(&path) {
+        &row.first
+    } else {
+        &row.subject
+    }
+}
 
 /// Whether the row at `line` of `text`, the list at `path` in `tree`, is a
 /// debt its list's rule proves paid ([`PAID`]).
-fn paid(path: &str, tree: &Tree, text: &str, line: usize) -> bool {
+fn paid(path: &str, paying: Paying<'_>) -> bool {
     PAID.iter()
-        .any(|(list, proof)| *list == path && proof(tree, text, line))
+        .any(|(list, proof)| *list == path && proof(paying))
 }
 
 /// The lists whose rows the rules leave to a question the owner has not
@@ -170,14 +319,15 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
     holds: "commit by commit, a list gains a breach, a debt's last day moves later or goes, a \
             breach or a list of exceptions becomes data, an exception widens, a new list stands \
             by a grant and a crate's figure rises only by the owner's grant: a question settled \
-            on the change's base that names the list and that the base's list cites nowhere; a \
-            debt whose columns go is paid only where its list's own rule proves from the tree \
-            that its breach is over",
+            on the change's base that names the list and that the list there cites on no row, \
+            or one of the owner's standing grants of rows; a debt whose columns go is paid \
+            only where its list's own rule proves from the tree that its breach is over",
     class: Class::Budget,
     // The manifests too: a crate's figure is one crate's by its name, which
     // its manifest may declare it changes with the move -- read in each step
     // as in the tree before it. And the files a list's proof of a debt paid
-    // reads (`PAID`).
+    // reads (`PAID`): the registry's in each step, the decision records on
+    // the change's base alone, as its grants are.
     places: &[
         "ci/",
         QUESTIONS,
@@ -185,6 +335,7 @@ pub(crate) const BASE: ChangeRule = ChangeRule {
         MANIFESTS,
         generated::PAID_PLACES[0],
         generated::PAID_PLACES[1],
+        dependencies::PAID_PLACE,
     ],
     compared: Some(Compared {
         subject: "ci/",
@@ -727,7 +878,7 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
         });
     // The grants the lists of the change's base cite: a grant is given for
     // what it comes with, never once more by a later commit that took its
-    // row out and puts it back.
+    // row out and puts it back -- but the owner's standing grants.
     let cited = read_lists(change.grants);
     let now = by_the_list_before(read_lists(change.tree), &lists_before);
     let mut findings = Vec::new();
@@ -735,10 +886,11 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
     for (path, read) in &now {
         let before = lists_before.get(path);
         let grants = Grants::of(path, cited.get(path), &questions);
-        let mut found = against_the_list_before((path, change.tree), read, before, &grants);
+        let mut found =
+            against_the_list_before((path, change.tree, change.grants), read, before, &grants);
         found.sort();
         findings.extend(found);
-        granted.insert(path, granted_rises(read, before, &grants));
+        granted.insert(path, granted_rises(path, read, before, &grants));
     }
     let lists_parent = read_lists(change.parent);
     let renames = renames([change.before, change.tree]);
@@ -827,20 +979,36 @@ fn dropped(before: &Declaration, now: &Declaration) -> Vec<String> {
     dropped
 }
 
-/// What each row of `read` the owner granted in the change may raise its
-/// figure by, by its line: its rise over the row of its subject in the
-/// list before, `before`, or its whole figure where the row is new.
-fn granted_rises(read: &Read, before: Option<&Read>, grants: &Grants) -> BTreeMap<usize, u64> {
+/// What each row of `read`, the list at `path`, the owner granted in the
+/// change may raise its figure by, by its line: its rise over the row of
+/// its identity in the list before, `before` ([`identity`]), or its whole
+/// figure where the row is new -- a standing grant gives the figure of a
+/// row added alone, never a rise of a row before ([`Grants::given`]).
+fn granted_rises(
+    path: &str,
+    read: &Read,
+    before: Option<&Read>,
+    grants: &Grants,
+) -> BTreeMap<usize, u64> {
     read.rows
         .iter()
-        .filter(|row| grants.given(row))
         .filter_map(|row| {
             let (_, figure) = row.figure.as_ref()?;
-            let was = before
-                .and_then(|before| before.rows.iter().find(|was| was.subject == row.subject))
+            let was = before.and_then(|before| {
+                before
+                    .rows
+                    .iter()
+                    .find(|was| identity(path, was) == identity(path, row))
+            });
+            let granted = if was.is_some() {
+                grants.fresh(row)
+            } else {
+                grants.given(row)
+            };
+            let was = was
                 .and_then(|was| was.figure.as_ref())
                 .map_or(0, |(_, figure)| *figure);
-            Some((row.line, figure.saturating_sub(was)))
+            granted.then(|| (row.line, figure.saturating_sub(was)))
         })
         .collect()
 }
@@ -848,7 +1016,8 @@ fn granted_rises(read: &Read, before: Option<&Read>, grants: &Grants) -> BTreeMa
 /// What counts as the owner's grant for a row added or widened in a list:
 /// a settled question that names the list by its path, `ci/<name>.tsv`,
 /// and that the base's list cites on no row -- a grant given for what it
-/// comes with.
+/// comes with -- or one of the owner's standing grants of the list
+/// ([`STANDING`]), cited on the base's rows or not.
 struct Grants<'a> {
     /// The list's path, which the question names.
     name: &'a str,
@@ -879,41 +1048,77 @@ impl<'a> Grants<'a> {
         }
     }
 
-    /// Whether `row` cites a grant given for this change.
-    ///
-    /// A grant is given once, for what it comes with -- but one: the
-    /// owner's standing grant of the quarantine, [`quarantine::GRANT`],
-    /// cited on a row of [`quarantine::LIST`] alone, is given for every row
-    /// of it, cited on the base's rows or not (the follow-ups of 2026-12-22
-    /// 23:24; archreview-r20, item 1), provided it is settled on the base
-    /// and names the list, as any grant. What it grants is held by
-    /// C-QUARANTINE-1 over the same rows in the same run: each row's proof,
-    /// owner, debt of at most seven days, and its entry in the ledger, never
-    /// a second for the same cause.
-    fn given(&self, row: &Row) -> bool {
-        self.given_as(row, true)
+    /// Whether `grant` is settled on the base and names the list.
+    fn settled(&self, grant: &str) -> bool {
+        self.questions
+            .get(grant)
+            .is_some_and(|question| !question.open && question.text.contains(self.name))
     }
 
-    /// Whether `row` cites a grant given for this change, the quarantine's
-    /// standing grant counted where `standing`: it admits a row added to
-    /// its list, never one widened -- a last day moved later is the owner's
-    /// own grant, as in every list.
-    fn given_as(&self, row: &Row, standing: bool) -> bool {
+    /// Whether `row` cites a grant the base's list cites on no row and no
+    /// standing grant: the grant a list's kind or declaration changes by,
+    /// a row's figure rises by, and a row is widened by.
+    fn fresh(&self, row: &Row) -> bool {
         row.granted.as_deref().is_some_and(|grant| {
-            (!self.cited.contains(grant)
-                || (standing && self.name == quarantine::LIST && grant == quarantine::GRANT))
-                && self
-                    .questions
-                    .get(grant)
-                    .is_some_and(|question| !question.open && question.text.contains(self.name))
+            !self.cited.contains(grant) && self.standing(grant).is_none() && self.settled(grant)
         })
+    }
+
+    /// The standing grant of the list that `grant` is ([`STANDING`]),
+    /// where it is one.
+    fn standing(&self, grant: &str) -> Option<&'static Standing> {
+        STANDING
+            .iter()
+            .find(|standing| standing.list == self.name && standing.grant == grant)
+    }
+
+    /// Whether `row` cites one of the list's standing grants settled on the
+    /// base, `widens` a debt where asked for, is a debt where the grant
+    /// gives debts alone, and ends no later than the grant's last day.
+    fn stands(&self, row: &Row, widens: bool) -> bool {
+        row.granted.as_deref().is_some_and(|grant| {
+            self.standing(grant).is_some_and(|standing| {
+                (standing.widens || !widens)
+                    && (!standing.dated || (row.until.is_some() && row.ended_by.is_some()))
+                    && standing.last.is_none_or(|last| {
+                        row.until
+                            .as_deref()
+                            .and_then(Day::written)
+                            .zip(Day::written(last))
+                            .is_some_and(|(until, last)| until <= last)
+                    })
+            }) && self.settled(grant)
+        })
+    }
+
+    /// Whether `row`, a row added, cites a grant given for it. The
+    /// quarantine's standing grant, [`quarantine::GRANT`], is held by
+    /// C-QUARANTINE-1 over the same rows in the same run: each row's proof,
+    /// owner, debt of at most seven days, and its entry in the ledger,
+    /// never a second for the same cause.
+    fn given(&self, row: &Row) -> bool {
+        self.fresh(row) || self.stands(row, false)
+    }
+
+    /// Whether `row` cites a grant given for widening `was`, its row in
+    /// the list before: a fresh grant, or a standing grant of debts widened
+    /// ([`Standing::widens`]) where the row stays a debt, its keyed columns
+    /// kept -- never a debt dropped or made data, which only its paying
+    /// ends.
+    fn given_widening(&self, row: &Row, was: &Row) -> bool {
+        self.fresh(row)
+            || (row.until.is_some()
+                && row.ended_by.is_some()
+                && row.keyed == was.keyed
+                && self.stands(row, true))
     }
 }
 
 /// The findings of the list `read` at `path` against the list before it,
 /// `before`.
 ///
-/// Rows are matched by subject, each row before to one row of the step. A
+/// Rows are matched by their identity ([`identity`]), each row before to
+/// one row of the step. A
 /// row of the step that matches none is new: in a list the tree before
 /// has, it is a breach more, unless it takes the place of a row gone with
 /// every other column the same -- a subject renamed, its debt, grant,
@@ -922,10 +1127,10 @@ impl<'a> Grants<'a> {
 /// one of its rows. A list the tree before has not is new as a whole
 /// (decision 0279 §6: a new check lists its breaches as debts), and only a
 /// grant in it is asked for. A debt whose columns go where its list's
-/// rule proves from the step's tree `tree` that its breach is over
-/// ([`PAID`]) is paid, and no breach made data.
+/// rule proves from the step's tree `tree` and the change's base `base`
+/// that its breach is over ([`PAID`]) is paid, and no breach made data.
 fn against_the_list_before(
-    (path, tree): (&str, &Tree),
+    (path, tree, base): (&str, &Tree, &Tree),
     read: &Read,
     before: Option<&Read>,
     grants: &Grants,
@@ -940,7 +1145,7 @@ fn against_the_list_before(
     if held
         && before.declaration.kind == Kind::Exceptions
         && read.declaration.kind == Kind::Data
-        && !read.rows.iter().any(|row| grants.given(row))
+        && !read.rows.iter().any(|row| grants.fresh(row))
     {
         findings.push(finding(
             BASE_ID,
@@ -961,20 +1166,29 @@ fn against_the_list_before(
         |row: &Row, message: String| findings.push(finding(BASE_ID, path, row.line, message));
     let mut unmatched: BTreeMap<&str, Vec<&Row>> = BTreeMap::new();
     for row in &before.rows {
-        unmatched.entry(row.subject.as_str()).or_default().push(row);
+        unmatched.entry(identity(path, row)).or_default().push(row);
     }
     let mut added = Vec::new();
     for row in &read.rows {
         let was = unmatched
-            .get_mut(row.subject.as_str())
+            .get_mut(identity(path, row))
             .and_then(|rows| (!rows.is_empty()).then(|| rows.remove(0)));
         match was {
             Some(was) => {
-                let settled =
-                    was_breach(was) && !breach(row) && paid(path, tree, &read.text, row.line);
+                let settled = was_breach(was)
+                    && !breach(row)
+                    && paid(
+                        path,
+                        Paying {
+                            base,
+                            tree,
+                            before: (&before.text, was.line),
+                            now: (&read.text, row.line),
+                        },
+                    );
                 if !settled
                     && let Some(message) = widened(row, was, (breach(row), was_breach(was)), whole)
-                    && !grants.given_as(row, false)
+                    && !grants.given_widening(row, was)
                 {
                     found(row, message);
                 }
@@ -1042,7 +1256,7 @@ fn redeclared(path: &str, read: &Read, grants: &Grants) -> Vec<Finding> {
             )
         })
         .collect();
-    if !redeclared.is_empty() && !read.rows.iter().any(|row| grants.given(row)) {
+    if !redeclared.is_empty() && !read.rows.iter().any(|row| grants.fresh(row)) {
         findings.push(finding(
             BASE_ID,
             path,
