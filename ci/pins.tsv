@@ -62,7 +62,7 @@ adopted	s3s-rfc2047	0.17.0	checksum: 918b207c39474baef4774355100e712dfea46020e32
 adopted	s3s-sigv4	0.17.0	checksum: 330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645
 adopted	serde_json	1.0.157	checksum: debc07d7854b58dfc9e9b75c1ed833dbc8fa7e5a1458fc0c7e33d217567eb9cc
 adopted	smithay	0.7.0	checksum: 740cea6927892bc182d5bf70c8f79806c8bc9f68f2fb96e55a30be171b63af98
-adopted	ureq-proto	0.7.2	checksum: cab9375d563e483ef4fa1268fbd7c0fefc0e39598920872e1e7eff4f05210b57
+adopted	ureq-proto	0.7.3	checksum: c52bf72dd94070b2931265ffa590a5a6db92a6878e1795ce0c5591196edb0704
 adopted	wayland-backend	0.3.17	checksum: 38a91b4eaddff87b1cd1074985e3713da4af2c49742d1b356b2c01670a67a078
 adopted	wayland-scanner	0.31.11	checksum: 338e30461b3a2b67d70eb30a6d89f8e0c93a833e07d2ae89085cd070c4a00ac0
 adopted	wayland-server	0.31.14	checksum: 0dde9c29be0f723a573977de51ee455bf3dfa03652730a74f9dd3b337e374d75
