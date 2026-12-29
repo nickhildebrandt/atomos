@@ -440,7 +440,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let base = |named: Option<&str>| resolved(root, named);
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         // No commit yet: nothing before, all of the index the change.
         std::fs::write(root.join("a"), "first").expect("written");
         git(root, &["add", "."]);
@@ -457,7 +457,7 @@ mod tests {
         // commit is below it.
         assert!(matches!(base(Some("HEAD")), Err(Baseless::Unknown(name)) if name == "HEAD"));
         let elsewhere = tempfile::tempdir().expect("a directory of the test's own");
-        git(elsewhere.path(), &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(elsewhere.path(), &["-b", "develop"]);
         let other = committed(elsewhere.path(), "elsewhere");
         let url = format!("file://{}", elsewhere.path().display());
         git(root, &["fetch", "-q", &url, "develop:refs/heads/other"]);
@@ -530,7 +530,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let base = |named: Option<&str>| resolved(root, named);
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         let first = committed(root, "first");
         let second = committed(root, "second");
         // Two blocks stacked on a branch: where it parts from develop.
@@ -624,7 +624,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let origin = directory.path().join("origin");
         std::fs::create_dir(&origin).expect("made");
-        git(&origin, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(&origin, &["-b", "develop"]);
         committed(&origin, "first");
         committed(&origin, "second");
         let clone = directory.path().join("clone");
@@ -677,7 +677,7 @@ mod tests {
     fn the_task_says_the_object_and_the_base_or_why_there_is_none() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
-        git(root, &["init", "-q", "-b", "develop"]);
+        atomos_testkit::repository::made(root, &["-b", "develop"]);
         let first = committed(root, "first");
         committed(root, "second");
         assert_eq!(

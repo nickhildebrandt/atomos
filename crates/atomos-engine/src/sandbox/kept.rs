@@ -8,8 +8,10 @@
 //! last run's programs changed, which came back from their upper layer and
 //! went with its tmpfs (Q-308) -- is staged beside it from the image and
 //! moved in, inside the sandbox, where the tree's owners exist: a file goes
-//! from where it was written to where it belongs by being renamed. One way
-//! for both, so that the tree on disk is the image, whoever changed it.
+//! from where it was written to where it belongs by being linked into the
+//! directory it belongs in and renamed there (`moved_across`), never by a
+//! rename across directories, which builds side by side would take turns
+//! at. One way for both, so that the tree on disk is the image, whoever changed it.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
@@ -17,7 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 use atomos_modulekit::rootfs::{Content, Rootfs};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
+use atomos_syscall_process::replacement::moved_across;
 
 use super::tree::{Leaf, Manifest, at, belong, belongs, carried, write_leaves};
 
@@ -288,14 +290,20 @@ fn directory(path: &Path) -> Result<(), io::Error> {
 }
 
 /// Move something to where it belongs, over a file there and in place of a
-/// directory there: moved, never written again, so that it keeps its inode,
-/// its owner, its attributes and every other name it has.
+/// directory there: never written again, so that it keeps its inode, its
+/// owner, its attributes and every other name it has. Moved by
+/// [`moved_across`], never renamed from the staged tree into the tree: a
+/// rename across directories takes its file system's one lock for such
+/// renames, which every build on the file system takes for every file it
+/// moves in, so that builds side by side moved their files one at a time
+/// (measurement 0476: 26 builds of a desktop at once ran this stage into
+/// its limit).
 fn replace(from: &Path, to: &Path) -> Result<(), io::Error> {
     if to.symlink_metadata().is_ok_and(|found| found.is_dir()) {
         fs::remove_dir_all(to)?;
     }
     // Over what is there: the tree's last version of it.
-    moved(Name::path(&from), Name::path(&to), Existing::Replaced)
+    moved_across(from, to)
 }
 
 /// Of the attributes an image carries, a directory keeps those it should have

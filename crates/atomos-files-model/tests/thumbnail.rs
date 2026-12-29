@@ -14,8 +14,8 @@ use atomos_confinement::launch;
 use atomos_files_model::thumbnail::{
     self, Answer, CONTENT_TYPES, Error, HEADER_LENGTH, LIMIT, MADE_HEADER_LENGTH, MAGIC,
     MAXIMUM_ANSWER_LENGTH, MAXIMUM_IMAGE_BYTES, MAXIMUM_SIZE, MINIMUM_ICON_SIZE, Malformed,
-    REQUEST_LENGTH, Refusal, Request, Thumbnail, answer_length, decodes, make, read, shown_at,
-    size_for_scale, thumbnailed,
+    REQUEST_LENGTH, Refusal, Request, Stop, Thumbnail, answer_length, decodes, make, read,
+    shown_at, size_for_scale, thumbnailed,
 };
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall_process::process::Signal;
@@ -369,6 +369,14 @@ fn every_error_of_the_client_says_itself() {
             },
             "the thumbnailer made no thumbnail: the decoder refused the image",
         ),
+        (
+            Error::Stopped,
+            "the thumbnail's asker had gone: no thumbnailer was started",
+        ),
+        (
+            Error::Noted(std::io::ErrorKind::Other.into()),
+            "the thumbnailer could not be noted to be ended with its asker",
+        ),
     ] {
         assert_eq!(error.to_string(), said);
     }
@@ -377,6 +385,25 @@ fn every_error_of_the_client_says_itself() {
 /// A test's directory.
 fn directory() -> tempfile::TempDir {
     tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory")
+}
+
+/// An asker that has gone has no thumbnailer started for it: the helper,
+/// which is not there, is never looked for.
+#[test]
+fn an_asker_that_has_gone_has_no_thumbnailer_started() {
+    let directory = directory();
+    let image = directory.path().join("image.png");
+    std::fs::write(&image, b"\x89PNG").expect("written");
+    let stop = Stop::default();
+    stop.clone().stop();
+    let made = make(
+        Path::new("/nonexistent/atomos-files-thumbnailer"),
+        &image,
+        256,
+        Duration::ZERO,
+        &stop,
+    );
+    assert!(matches!(made, Err(Error::Stopped)), "{made:?}");
 }
 
 #[test]
@@ -388,19 +415,25 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     let helper = Path::new("/nonexistent/atomos-files-thumbnailer");
     let within = Duration::ZERO;
     for size in [0, MAXIMUM_SIZE + 1] {
-        let refused = make(helper, &image, size, within);
+        let refused = make(helper, &image, size, within, &Stop::default());
         assert!(
             matches!(refused, Err(Error::Size { size: refused }) if refused == size),
             "{refused:?}"
         );
     }
-    let missing = make(helper, &directory.path().join("missing"), 256, within);
+    let missing = make(
+        helper,
+        &directory.path().join("missing"),
+        256,
+        within,
+        &Stop::default(),
+    );
     assert!(
         matches!(&missing, Err(Error::File(launch::Input::Open { source, .. })) if source.kind() == std::io::ErrorKind::NotFound),
         "{missing:?}"
     );
     for special in [Path::new("/dev/null"), directory.path()] {
-        let refused = make(helper, special, 256, within);
+        let refused = make(helper, special, 256, within, &Stop::default());
         assert!(
             matches!(&refused, Err(Error::File(launch::Input::Special { path })) if path == special),
             "{refused:?}"
@@ -410,7 +443,7 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     std::fs::File::create(&large)
         .and_then(|file| file.set_len(MAXIMUM_IMAGE_BYTES + 1))
         .expect("a sparse file");
-    let refused = make(helper, &large, 256, within);
+    let refused = make(helper, &large, 256, within, &Stop::default());
     assert!(
         matches!(refused, Err(Error::File(launch::Input::TooLarge { bytes, .. })) if bytes == MAXIMUM_IMAGE_BYTES + 1),
         "{refused:?}"
@@ -419,7 +452,7 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
     std::fs::File::create(&large)
         .and_then(|file| file.set_len(MAXIMUM_IMAGE_BYTES))
         .expect("a sparse file");
-    let missing = make(helper, &large, 256, within);
+    let missing = make(helper, &large, 256, within, &Stop::default());
     assert!(
         matches!(
             missing,
@@ -429,7 +462,13 @@ fn what_cannot_be_thumbnailed_is_refused_before_a_helper_is_started() {
         ),
         "{missing:?}"
     );
-    let relative = make(Path::new("atomos-files-thumbnailer"), &image, 256, within);
+    let relative = make(
+        Path::new("atomos-files-thumbnailer"),
+        &image,
+        256,
+        within,
+        &Stop::default(),
+    );
     assert!(
         matches!(
             relative,

@@ -1203,7 +1203,7 @@ pub const INCLUDED: &str = include_str!("../../../data/included.txt");
             .output(atomos_testkit::timeout::Timeout::Build.duration())
             .expect("cargo ran");
         assert!(locked.exit.success(), "{locked:?}");
-        git(root, &["init", "-q", "-b", "bundle"]);
+        atomos_testkit::repository::made(root, &["-b", "bundle"]);
         git(root, &["config", "user.email", "tests@atomos.invalid"]);
         git(root, &["config", "user.name", "tests"]);
         git(root, &["add", "-A"]);
