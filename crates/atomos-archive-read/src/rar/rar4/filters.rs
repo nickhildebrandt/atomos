@@ -599,7 +599,7 @@ fn compile_program(code: &[u8]) -> Result<Option<Kind>, Error> {
             });
         }
     }
-    Ok(kind_of(atomos_crc::IEEE.checksum(code), code.len()))
+    Ok(kind_of(atomos_checksum::IEEE.checksum(code), code.len()))
 }
 
 /// RAR's delta filter (libarchive's `execute_filter_delta`): the `length`

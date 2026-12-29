@@ -434,10 +434,10 @@ fn measured<T>(work: impl Fn() -> T) -> (f64, T) {
 
 /// FNV-1a over a list of numbers, each its eight bytes, least significant
 /// first: one answer, one number -- by the workspace's one FNV-1a,
-/// atomos-crc's.
+/// atomos-checksum's.
 fn fnv(numbers: impl Iterator<Item = usize>) -> u64 {
-    numbers.fold(atomos_crc::fnv::START, |carried, number| {
-        atomos_crc::fnv::hash(&number.to_le_bytes(), carried)
+    numbers.fold(atomos_checksum::fnv::START, |carried, number| {
+        atomos_checksum::fnv::hash(&number.to_le_bytes(), carried)
     })
 }
 

@@ -50,7 +50,7 @@ fn two() -> Table {
 
 /// The CRC-32 the format uses, to check a header the way a reader would.
 fn crc32(bytes: &[u8]) -> u32 {
-    atomos_crc::IEEE.checksum(bytes)
+    atomos_checksum::IEEE.checksum(bytes)
 }
 
 #[test]

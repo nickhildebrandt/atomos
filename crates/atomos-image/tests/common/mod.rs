@@ -45,10 +45,10 @@ pub(crate) fn resealed(
     let mut changed = front.to_vec();
     change(&mut changed);
     let entries =
-        atomos_crc::IEEE.checksum(&changed[2 * one..atomos_image::gpt::front_bytes(sector)]);
+        atomos_checksum::IEEE.checksum(&changed[2 * one..atomos_image::gpt::front_bytes(sector)]);
     changed[one + 88..one + 92].copy_from_slice(&entries.to_le_bytes());
     changed[one + 16..one + 20].fill(0);
-    let header = atomos_crc::IEEE.checksum(&changed[one..one + 92]);
+    let header = atomos_checksum::IEEE.checksum(&changed[one..one + 92]);
     changed[one + 16..one + 20].copy_from_slice(&header.to_le_bytes());
     changed
 }

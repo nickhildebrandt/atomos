@@ -5,7 +5,7 @@
 
 mod common;
 
-use atomos_crc::{CASTAGNOLI, Crc32, IEEE, ITU_T};
+use atomos_checksum::{CASTAGNOLI, Crc32, IEEE, ITU_T};
 use proptest::prelude::*;
 
 use common::bitwise;
