@@ -200,6 +200,43 @@ impl Record {
         Some(Self::headed(rest))
     }
 
+    /// The records the kernel printed on `line`, a line of a console as it
+    /// came: each read from its stamp, `[<seconds>.<micros>] audit: type=`,
+    /// to the carriage return that ends it, wherever the stamp stands. The
+    /// kernel prints a record in one piece, while what another writer drew
+    /// before it may stand unended -- a status systemd drew, an escape
+    /// sequence the record cut short, which takes the stamp's bracket for
+    /// its own end. A stamp inside a line the console began with the
+    /// kernel's time is that line's text, never a record: a record's own
+    /// fields, or a line journald forwarded (`<name>[<pid>]: `).
+    pub fn stamped(line: &str) -> impl Iterator<Item = Result<Self, Unreadable>> + '_ {
+        let mut from = 0;
+        std::iter::from_fn(move || {
+            while let Some(at) = line.get(from..)?.find('[') {
+                let opened = from + at;
+                from = opened + 1;
+                let begun = line.get(..opened)?.rfind('\r').map_or(0, |at| at + 1);
+                let before = crate::console::without_escapes(line.get(begun..opened)?);
+                if after_the_time(before.trim_start()).is_some() {
+                    // The rest of that line is its text too.
+                    let rest = line.get(opened..)?;
+                    from = opened + rest.find('\r').unwrap_or(rest.len());
+                    continue;
+                }
+                let Some(after) = line.get(opened..).and_then(after_the_time) else {
+                    continue;
+                };
+                let ends = after.find('\r').unwrap_or(after.len());
+                let Some(read) = after.get(..ends).and_then(Self::printed) else {
+                    continue;
+                };
+                from = line.len() - after.len() + ends;
+                return Some(read);
+            }
+            None
+        })
+    }
+
     /// The record after `type=`: `<type> audit(<seconds>.<millis>:<serial>):
     /// <fields>`.
     fn headed(rest: &str) -> Result<Self, Unreadable> {
@@ -592,6 +629,11 @@ const BANNER: &str = "Linux version ";
 /// continues. A line journald forwarded to the console is timed too, but
 /// its text begins with its writer's name and process (`<name>[<pid>]: `):
 /// never a record of the kernel's, whatever it says after.
+///
+/// A record is read at its stamp wherever it stands in a line
+/// ([`Record::stamped`]): systemd's status and the kernel's records share
+/// the console, and a record may begin where a status stands unended, its
+/// escape sequence cut short.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Console {
     /// Whether the console showed any line of the kernel's.
@@ -612,20 +654,22 @@ impl Console {
     pub fn read(said: &str) -> Self {
         let mut console = Self::default();
         for line in said.lines() {
+            for read in Record::stamped(line) {
+                console.kernel = true;
+                match read {
+                    Ok(record) => {
+                        console.records.insert(record);
+                    }
+                    Err(why) => console.unreadable.push(why),
+                }
+            }
             let Some(text) = kernel_s_text(line) else {
                 continue;
             };
             console.kernel = true;
             console.banner |= text.starts_with(BANNER);
             if lost(&text) {
-                console.losses.push(text.clone());
-            }
-            match Record::printed(&text) {
-                Some(Ok(record)) => {
-                    console.records.insert(record);
-                }
-                Some(Err(why)) => console.unreadable.push(why),
-                None => {}
+                console.losses.push(text);
             }
         }
         console
@@ -1286,6 +1330,164 @@ mod tests {
             Console::read("nothing of the kernel's\n"),
             Console::default()
         );
+    }
+
+    /// A boot's console as a machine of QA's showed it (lines 12 -- its
+    /// banner, cut short --, 256, 427, 429 and 676 to 705 of the serial line
+    /// of `atomos-qa-r8-qemu-20261229T154303`): the kernel's audit records 1
+    /// to 27, nine of them after a piece of systemd's status -- three of
+    /// those where the record cut the status's escape sequence short, two
+    /// where it cut a character of it in two.
+    const BOOTED: &[&str] = &[
+        "[    0.000000] Linux version 6.12.122+deb13-cloud-amd64\r",
+        "[    0.369371] audit: type=2000 audit(1798556311.584:1): state=initialized audit_ena\
+         bled=0 res=1\r",
+        "[    1.038337] audit: type=1807 audit(1798556311.612:2): action=measure func=KEXEC_K\
+         ERNEL_CHECK res=1\r",
+        "[    1.041621] audit: type=1807 audit(1798556311.612:3): action=measure func=MODULE_\
+         CHECK res=1\r",
+        "[\u{1b}[0;32m  OK  \u{1b}[0m] Finished \u{1b}[0[    3.647778] audit: type=1400 audit\
+         (1798556314.220:4): apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfi\
+         ned\" name=\"Discord\" pid=507 comm=\"apparmor_parser\"\r",
+        ";1;39msystemd-tmpfiles-setup.se\u{fffd}[    3.651554] audit: type=1400 audit(1798556\
+         314.228:5): apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" na\
+         me=\"1password\" pid=506 comm=\"apparmor_parser\"\r",
+        "\u{fffd}\u{fffd}\u{1b}[0mreate System Files and Directories.\r\r",
+        "[    3.657132] audit: type=1400 audit(1798556314.232:6): apparmor=\"STATUS\" operati\
+         on=\"profile_load\" profile=\"unconfined\" name=4D6F6E676F444220436F6D70617373 pid=5\
+         10 comm=\"apparmor_parser\"\r",
+        "         Starting \u{1b}[0;1;39mldconfig.service\u{1b}[0m - Rebuild Dynamic Linker C\
+         ache..[    3.662474] audit: type=1400 audit(1798556314.236:7): apparmor=\"STATUS\" o\
+         peration=\"profile_load\" profile=\"unconfined\" name=\"QtWebEngineProcess\" pid=511 \
+         comm=\"apparmor_parser\"\r",
+        ".\r\r",
+        "[    3.667439] audit: type=1400 audit(1798556314.244:8): apparmor=\"STATUS\" operati\
+         on=\"profile_load\" profile=\"unconfined\" name=\"balena-etcher\" pid=514 comm=\"app\
+         armor_parser\"\r",
+        "[    3.672319] audit: type=1400 audit(1798556314.248:9): apparmor=\"STATUS\" operati\
+         on=\"profile_load\" profile=\"unconfined\" name=\"brave\" pid=515 comm=\"apparmor_pa\
+         rser\"\r",
+        "[    3.676565] audit: type=1400 audit(1798556314.252:10): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"buildah\" pid=516 comm=\"apparmor\
+         _parser\"\r",
+        "         Starting \u{1b}[0;1;39msystemd-journal-catalog-u\u{2026}ervice\u{1b}[0m - R\
+         ebuild Journal Catalog...\r\r",
+        "[    3.685036] audit: type=1400 audit(1798556314.256:11): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"busybox\" pid=518 comm=\"apparmor\
+         _parser\"\r",
+        "         Starting \u{1b}[0;1;39msystemd-machine-id-commit\u{2026}\u{1b}[0mave T[    \
+         3.689686] audit: type=1400 audit(1798556314.264:12): apparmor=\"STATUS\" operation=\
+         \"profile_load\" profile=\"unconfined\" name=\"cam\" pid=520 comm=\"apparmor_parser\
+         \"\r",
+        "ransient machine-id to Disk...\r[    3.694050] audit: type=1400 audit(1798556314.268\
+         :13): apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" name=\"c\
+         h-checkns\" pid=521 comm=\"apparmor_parser\"\r",
+        "[    3.698334] audit: type=1400 audit(1798556314.276:14): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"ch-run\" pid=522 comm=\"apparmor_\
+         parser\"\r",
+        "\r",
+        "[    3.702776] audit: type=1400 audit(1798556314.280:15): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"chrome\" pid=523 comm=\"apparmor_\
+         parser\"\r",
+        "[    3.712794] audit: type=1400 audit(1798556314.284:16): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"chromium\" pid=524 comm=\"apparmo\
+         r_parser\"\r",
+        "[    3.719729] audit: type=1400 audit(1798556314.292:17): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"vscode\" pid=525 comm=\"apparmor_\
+         parser\"\r",
+        "[\u{1b}[0;32m  OK  \u{1b}[0m] Finished \u{1b}[0;1;39msystemd-machine-id-commit\
+         \u{2026}\u{1b}[0m Save Tran[    3.730441] audit: type=1400 audit(1798556314.304:18): \
+         apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" name=\"crun\" \
+         pid=526 comm=\"apparmor_parser\"\r",
+        "sient machine-id to Disk.\r\r",
+        "[    3.735752] audit: type=1400 audit(1798556314.312:19): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"devhelp\" pid=528 comm=\"apparmor\
+         _parser\"\r",
+        "[    3.739464] audit: type=1400 audit(1798556314.312:20): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"element-desktop\" pid=529 comm=\"\
+         apparmor_parser\"\r",
+        "[    3.744749] audit: type=1400 audit(1798556314.316:21): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"epiphany\" pid=530 comm=\"apparmo\
+         r_parser\"\r",
+        "[    3.748027] audit: type=1400 audit(1798556314.316:22): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"evolution\" pid=531 comm=\"apparm\
+         or_parser\"\r",
+        "[    3.748029] audit: type=1400 audit(1798556314.320:23): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"firefox\" pid=532 comm=\"apparmor\
+         _parser\"\r",
+        "[\u{1b}[0;32m  OK  \u{1b}[[    3.749016] audit: type=1400 audit(1798556314.324:24): \
+         apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" name=\"flatpak\
+         \" pid=533 comm=\"apparmor_parser\"\r",
+        "0m] Finished \u{1b}[0[    3.758883] audit: type=1400 audit(1798556314.328:25): appar\
+         mor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" name=\"foliate\" pi\
+         d=534 comm=\"apparmor_parser\"\r",
+        ";1;39msystemd-journal-catalog-u\u{fffd}[    3.762801] audit: type=1400 audit(1798556\
+         314.340:26): apparmor=\"STATUS\" operation=\"profile_load\" profile=\"unconfined\" n\
+         ame=\"Xorg\" pid=513 comm=\"apparmor_parser\"\r",
+        "\u{fffd}\u{fffd}.service\u{1b}[0m - Rebuild Journal Catalog.\r\r",
+        "[    3.768855] audit: type=1400 audit(1798556314.344:27): apparmor=\"STATUS\" operat\
+         ion=\"profile_load\" profile=\"unconfined\" name=\"github-desktop\" pid=536 comm=\"a\
+         pparmor_parser\"\r",
+    ];
+
+    /// Verifies: M4.97 (none lost unseen on a console). Technique: example
+    /// (a real boot's console) and partition (records after a piece of
+    /// systemd's status; one cut off in its middle; one really missing; a
+    /// stamp inside a line journald forwarded). Oracle: the serials the
+    /// kernel numbered, one to twenty-seven, each printed in one piece.
+    #[test]
+    fn a_record_is_read_at_its_stamp_wherever_it_stands_in_the_line() {
+        use super::Console;
+        let shown = |lines: &[String]| Console::read(&lines.join("\n"));
+        let booted: Vec<String> = BOOTED.iter().map(|line| (*line).to_owned()).collect();
+        let console = shown(&booted);
+        assert_eq!(console.failures(), Vec::<String>::new());
+        let serials: BTreeSet<u64> = console
+            .records
+            .iter()
+            .map(|record| record.stamp.serial)
+            .collect();
+        assert_eq!(serials, (1..=27).collect());
+
+        let cut: Vec<String> = booted
+            .iter()
+            .map(|line| match line.split_once(":25)") {
+                Some((head, _)) => format!("{head}\r"),
+                None => line.clone(),
+            })
+            .collect();
+        let console = shown(&cut);
+        assert!(
+            matches!(console.unreadable.as_slice(), [Unreadable::Head(_)]),
+            "{:?}",
+            console.unreadable
+        );
+        assert!(
+            console
+                .failures()
+                .contains(&"the kernel's audit records 25 are not on the console: lost".to_owned())
+        );
+
+        let without: Vec<String> = booted
+            .iter()
+            .filter(|line| !line.contains(":12)"))
+            .cloned()
+            .collect();
+        assert_eq!(
+            shown(&without).failures(),
+            vec!["the kernel's audit records 12 are not on the console: lost".to_owned()]
+        );
+
+        let forwarded = [
+            booted.clone(),
+            vec![
+                "[    4.000000] echo[700]: [    3.000000] audit: type=1400 \
+                 audit(1798556314.400:28): apparmor=\"DENIED\"\r"
+                    .to_owned(),
+            ],
+        ]
+        .concat();
+        assert_eq!(shown(&forwarded).records.len(), 27);
     }
 
     proptest! {
