@@ -12025,6 +12025,22 @@ objects and judged by the rules over a change. A run finds the same, in
 the same order, on any number of threads, which a property over generated
 Rust holds.
 
+**One reader of a file's imports** (REQ-CI-6169, roadmap M0.607). A rule
+that asks what a path in a Rust file names asks
+`atomos_conformance::imports`, which reads the file's `use` declarations
+once -- nested groups, `self`, a rename of an item or of a module, a glob,
+`crate`, `self` and `super`, an `extern crate`'s name -- into the scopes
+the compiler reads them in (the file's module, each inline module, each
+block that declares an item), follows an import of an import and a
+re-export the file declares itself, and answers the path where it is
+written with its full path, or as written with every glob in scope, a
+rule that cannot decide saying so. A file's module is read from its place
+in its crate, a directory of `tests/` that holds a `main.rs` a test
+target's own. A run of the rules lays a file's imports once, for every
+rule that asks. No rule walks a `use` tree of its own: a rule that walks
+one misses the forms it does not walk, as C-WARNINGS-2 missed a module
+imported under another name (2026-12-29).
+
 **How a run goes.** The driver reads the stages a run asks, in order, and
 expands each into jobs; a job names what it needs of the machine -- cores,
 memory, whether it runs test programs -- and why it runs. The machine is

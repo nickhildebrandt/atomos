@@ -698,6 +698,20 @@ fn a_lift_s_paths_are_read_as_the_file_s_imports_read_them() {
         ),
         Vec::<String>::new()
     );
+    // A module imported under another name in the lift's own body,
+    // whose import no other item sees: the path through it is the
+    // module's. A guard of the one reader of imports, no hole it
+    // closed: the rule's own walk read every nested `use` too.
+    assert_eq!(
+        starting(
+            &[(
+                LAUNCHER,
+                "#[expect(clippy::disallowed_methods, reason = \"x\")]\nfn f() {\n    use std::process as spawned;\n    let _ = atomos_syscall::spawn::pidfd_spawn;\n    let _ = spawned::Command::new(\"sh\");\n}\nfn g() {\n    use clap as spawned;\n}\n"
+            )],
+            "names"
+        ),
+        [format!("{LAUNCHER}:5:13")]
+    );
     // The machine's program is a constant of atomos-qemu's, not one of
     // the file's own by the same name.
     assert_eq!(
