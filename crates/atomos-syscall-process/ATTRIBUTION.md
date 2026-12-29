@@ -45,12 +45,13 @@ License's section 4(b) asks.
 - own -> `src/control_group/cpu_stat.rs` -- a control group's `cpu.stat`, read by atomos's own reader
 - own -> `src/control_group/memory_peak.rs` -- a control group's `memory.peak`, read by atomos's own reader
 - own -> `src/control_group/memory_stat.rs` -- a control group's `memory.stat`, what of it the kernel takes back, read by atomos's own reader
+- own -> `src/control_group/pressure.rs` -- a control group's or the machine's pressure stall information (`cpu.pressure`, `io.pressure`, `memory.pressure`), read by atomos's own reader
 - own -> `src/control_group/mod.rs`
 - own -> `src/lib.rs`
 - own -> `src/locked.rs` -- a lock on a file by `flock(2)`, let go by `LOCK_UN`; the standard library's calls
 - own -> `src/memory/mod.rs` -- the size of a process's pages, and its secret memory, `memfd_secret(2)`'s, held in guarded regions and wiped as it goes; the page size a `sysconf` call, as `rustix:src/param/` gives it, which atomos-syscall lists as not taken
 - own -> `src/memory/tests.rs`
-- own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, read from `/proc` as proc(5) gives it; the standard library's reads
+- own -> `src/proc_pid.rs` -- a process group's processes, a process's threads and what each thread is doing, and a process's bytes of storage, read from `/proc` as proc(5) gives it; the standard library's reads
 - own -> `src/meminfo.rs` -- the kernel's `/proc/meminfo`, read by its one parser; rustix reads no such file
 - own -> `src/raw/file.rs` -- `openat2(2)` through `syscall(2)`, as `rustix:src/backend/libc/fs/syscalls.rs` makes it, which atomos-syscall lists for its `src/raw/fs.rs`
 - own -> `src/raw/memory.rs` -- `memfd_secret(2)`, its mappings, advice and unmapping, written from their manual pages and Linux 6.12's mm/secretmem.c; the page size by `sysconf(_SC_PAGESIZE)`, moved here from atomos-syscall's `raw/system.rs`
