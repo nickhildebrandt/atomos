@@ -4,7 +4,8 @@
 //! them, a breaker each must find, and for each a passer beside it -- the
 //! same tree kept -- each must pass. A breaker says what its finding says,
 //! in part; a passer says nothing. The day of every case is [`TODAY`],
-//! 2026-12-22; its horizon, 92 days ahead, 2027-03-24.
+//! 2026-12-22, the day its trees were written; its horizon, three calendar
+//! months after it, 2027-03-22.
 
 use crate::Pair;
 
@@ -268,12 +269,20 @@ const DEPENDENTS: (&str, &str) = (
      glib-unix\tatomos-clocks\tuntil: 2027-01-25\trow: M0.8\tthe toolkit\n",
 );
 
+/// The base of the cases of [`super::ROWS`]: a tree that declares a list,
+/// from which a step's last days are compared -- a step from a tree without
+/// one has nothing to be compared with.
+const DECLARED: (&str, &str) = (
+    "ci/declared.tsv",
+    "# kind: data\n# columns:\tpath\twhy\nz.rs\twhy\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a quarantine one day past its seven days",
         says: "a stands until 2026-12-30, more than 7 days after 2026-12-22",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -287,7 +296,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "no list in ci",
         says: "ci/ holds no list",
-        base: &[],
+        base: &[DECLARED],
         tree: &[("ci/legacy.sh", ""), ROADMAP, QUESTIONS],
         today: TODAY,
     },
@@ -295,7 +304,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         name: "a row of a whole-file list that names no scope",
         says: "b.rs names no scope: write `whole` after its subject where it excepts all its \
                lines, or `lines: ...` for the part it excepts",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -311,7 +320,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row of a whole-file list that says its scope twice",
         says: "has `until: 2027-01-31` out of place",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -326,7 +335,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a list that declares no kind",
         says: "declares no kind",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             ("ci/a.tsv", "# columns:\tpath\twhy\na.rs\twhy\n"),
             ROADMAP,
@@ -337,7 +346,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a list whose columns say no reason",
         says: "declares no column `why`",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -351,7 +360,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row with an empty column",
         says: "has an empty column",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -365,7 +374,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row without its reason",
         says: "has no column `why`",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             ("ci/a.tsv", "# kind: data\n# columns:\tpath\twhy\na.rs\n"),
             ROADMAP,
@@ -376,7 +385,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt's columns misspelt",
         says: "has `until:2027-01-31` out of place or misspelt",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -390,7 +399,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt's columns in the wrong order",
         says: "has `until: 2027-01-31` out of place or misspelt",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -404,7 +413,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a figure that is no number",
         says: "says `some` where its figure",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -418,7 +427,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "an exception that is neither a debt nor a grant",
         says: "is neither a debt",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -432,7 +441,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt without its row",
         says: "and not the roadmap row whose work ends it",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -446,7 +455,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt without its last day",
         says: "and not its last day",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -460,7 +469,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a last day the calendar has not",
         says: "until: 2027-02-30 is no day of the calendar",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -472,9 +481,23 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a debt whose day has passed",
-        says: "a.rs expired on 2026-12-21",
-        base: &[],
+        name: "a debt one day past the horizon",
+        says: "more than 3 calendar months after 2026-12-22",
+        base: &[DECLARED],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-03-23\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a debt whose last day is before the day it is written",
+        says: "before 2026-12-22, the day it was written",
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -486,23 +509,9 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         today: TODAY,
     },
     Pair {
-        name: "a debt one day past the horizon",
-        says: "more than 92 days after 2026-12-22",
-        base: &[],
-        tree: &[
-            (
-                "ci/a.tsv",
-                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-03-25\trow: M0.8\twhy\n",
-            ),
-            ROADMAP,
-            QUESTIONS,
-        ],
-        today: TODAY,
-    },
-    Pair {
         name: "a row that is no roadmap row's id",
         says: "row: 0.8 is no roadmap row",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -516,7 +525,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row the roadmap does not hold",
         says: "M0.80, which no milestone of the roadmap holds",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -530,7 +539,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row the table of what was dropped or changed alone names",
         says: "M0.13, which no milestone of the roadmap holds",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -544,7 +553,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row without its Done column",
         says: "the roadmap's row M0.12, which ends a.rs, has no Done column",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -558,7 +567,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row without its share",
         says: "says no share done",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -572,7 +581,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt that outlived its row, behind an escaped bar",
         says: "a.rs outlived M0.7",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -586,7 +595,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt that outlived its row, behind an unescaped bar",
         says: "a.rs outlived M0.9",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -600,7 +609,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt without the roadmap",
         says: "docs/planning/roadmap.md is not there",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -613,7 +622,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a grant that is no question's id",
         says: "granted: 2026-12-01 is no question",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -627,7 +636,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a grant of a question the record has not",
         says: "the grant Q-4, which docs/QUESTIONS.md does not hold",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -641,7 +650,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a grant of an open question",
         says: "cites Q-3, which is open",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -655,7 +664,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a grant without the questions",
         says: "docs/QUESTIONS.md is not there",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -668,7 +677,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt marked in its reason, without a debt's columns",
         says: "says a.rs 1 is a debt (debt:) and has no debt's columns",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/macros.tsv",
@@ -682,7 +691,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "an unbuilt part whose row the roadmap dropped",
         says: "unbuilt-receiver is ended by M0.16, which the roadmap dropped on 2026-12-20",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/configuration-unbuilt.tsv",
@@ -697,7 +706,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a planned row of the cryptography standard whose row the roadmap merged into another",
         says: "Mac is ended by M0.17, which the roadmap merged into M0.8 on 2026-12-21",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/cryptography-planned.tsv",
@@ -711,7 +720,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a debt whose row the roadmap superseded by another",
         says: "a.rs is ended by M0.19, which the roadmap superseded by M0.8 on 2026-12-19",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -725,7 +734,7 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
         name: "a planned row of the cryptography standard whose row is built",
         says: "Signature outlived M0.7",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/cryptography-planned.tsv",
@@ -737,10 +746,35 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
+];
+
+/// The passers of [`super::ROWS`].
+pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
-        name: "an unbuilt part past its day",
-        says: "unbuilt-telemetry expired on 2026-12-21",
-        base: &[],
+        name: "a debt written before its day passed, which the landing judges and no stage",
+        says: "",
+        base: &[(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n",
+        )],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2026-12-21\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "an unbuilt part written before its day passed, which the landing judges and no stage",
+        says: "",
+        base: &[(
+            "ci/configuration-unbuilt.tsv",
+            "# kind: exceptions\n# columns:\twarning\twhy\n\
+             unbuilt-telemetry\tuntil: 2026-12-21\trow: M0.8\twhy\n",
+        )],
         tree: &[
             (
                 "ci/configuration-unbuilt.tsv",
@@ -752,28 +786,56 @@ pub(super) const ROWS_BREAKERS: &[Pair] = &[
         ],
         today: TODAY,
     },
-];
-
-/// The passers of [`super::ROWS`].
-pub(super) const ROWS_PASSERS: &[Pair] = &[
+    Pair {
+        name: "a debt ending on the day it is written",
+        says: "",
+        base: &[DECLARED],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2026-12-22\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a debt the base wrote further ahead than today's horizon, kept by the change",
+        says: "",
+        base: &[(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-04-30\trow: M0.8\twhy\n",
+        )],
+        tree: &[
+            (
+                "ci/a.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-04-30\trow: M0.8\twhy\n\
+                 b.rs\tuntil: 2027-03-22\trow: M0.8\twhy\n",
+            ),
+            ROADMAP,
+            QUESTIONS,
+        ],
+        today: TODAY,
+    },
     Pair {
         name: "the registers' lists, each row a debt on an open row of the roadmap",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[PLANNED, UNBUILT, ROADMAP, QUESTIONS],
         today: TODAY,
     },
     Pair {
         name: "a quarantine at its seven days, by its standing grant",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[QUARANTINE_GROWN, ROADMAP, QUARANTINE_GRANTED],
         today: TODAY,
     },
     Pair {
         name: "a data list, its rows with their reasons, a debt among them",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
@@ -796,13 +858,13 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
         name: "an exception list of debts and grants, the days and shares at their bounds",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/a.tsv",
                 "# kind: exceptions\n# whole: #lines\n# columns:\tpath\t[lines:]\twhy\n\
                  a.rs\tlines: 3\tuntil: 2026-12-22\trow: M0.11\tits last day today\n\
-                 b.rs\twhole\tuntil: 2027-03-24\trow: M0.8\tgranted: Q-1\tits last day at the horizon\n\
+                 b.rs\twhole\tuntil: 2027-03-22\trow: M0.8\tgranted: Q-1\tits last day at the horizon\n\
                  c.rs\twhole\tgranted: Q-2\ta standing grant\n",
             ),
             ROADMAP,
@@ -813,7 +875,7 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
         name: "the list the owner's question leaves open",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[(
             "ci/coverage-gaps.tsv",
             "# kind: exceptions\n# columns:\tpath\t#lines\t[varies:]\na.rs\t3\nb.rs\t1\tvaries: timing\n",
@@ -823,7 +885,7 @@ pub(super) const ROWS_PASSERS: &[Pair] = &[
     Pair {
         name: "the lists a program writes, judged as the data it wrote",
         says: "",
-        base: &[],
+        base: &[DECLARED],
         tree: &[
             (
                 "ci/mutants-survived.tsv",
