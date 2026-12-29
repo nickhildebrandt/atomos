@@ -13581,10 +13581,13 @@ as authors, a checkable format is the only way to keep the history legible.
   never the conflict's hunks, and refuses a path whose two sides are not both there;
   and after every pick, whether Git stopped or not, `cargo xtask
   validate fold` holds the stack: no line the block deleted kept, no line both
-  added standing twice, no translation either side held lost (roadmap
+  added standing twice, no sentence of a table's cell that no side wrote
+  (roadmap M3.355), no translation either side held lost (roadmap
   M3.342), the rules, the toolchain's pin, no debt of the lists past its
   day brought and one ended where the stack holds some (§10, "The calendar
   where work lands"), both locks current, the whole workspace compiled.
+  It takes no reason for a finding: a sentence a person writes on
+  purpose is a commit of its own after the pick, whose message says why.
   The same merges are **Git's own merge drivers** (decision 0252,
   amended 2026-12-28): `.gitattributes` is the one table
   of how each shared file is merged -- `merge=atomos-rows`,
@@ -13825,7 +13828,7 @@ them side by side as the machine has room, and says one outcome:
 | | |
 | --- | --- |
 | `cargo xtask setup`, `cargo xtask doctor`, each with `--for` and a list of stages or none | the repository's merge drivers written into its configuration, and what this machine lacks of `ci/tools.tsv` for the stages named (every stage where `--for` names none), installed; `doctor` only says, and fails naming in its last lines what fails it: a tool a setup can give, a need of an oracle group the list does not declare, and the drivers only where `--for` names no stage, since Git runs them where it merges in the checkout -- a fold, a merge, a pick, a rebase -- which no stage does (§2, §9) |
-| `cargo xtask validate fold --base BASE PIN` | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342) |
+| `cargo xtask validate fold --base BASE PIN`, and `--laid-from COMMIT=TWIN` for each commit of the pin to judge | every translation `<base>` holds kept at `<pin>`, where the pin's template holds its message: a fold's last step before a train's generated files are made anew (§9, roadmap M3.342); and each commit of the pin named with its twin judged as that twin's pick, every sentence of its row tables' cells standing whole in a side (roadmap M3.355) |
 | `cargo xtask validate` | stage 1, the commit tier; compiles nothing of the product, only the CI's own driver |
 | `cargo xtask test` | stage 2, a finished block: stage 1 over it, then the build, the tests of what it changed and of what depends on that, coverage |
 | `cargo xtask publish` | stage 3: everything over the whole code, the images booted on the build VM, the Debian package, and the release built on the release VM (`atomos-build4`) and signed on the test laptop |
