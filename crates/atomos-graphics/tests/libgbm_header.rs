@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The hand declarations of libgbm in `src/raw.rs` held to Mesa's `gbm.h`
+//! The hand declarations of libgbm in `src/raw/mod.rs` held to Mesa's `gbm.h`
 //! (decision 0113, amendment of 2026-12-22): bindgen, the pinned
 //! `bindgen-cli` of `ci/tools.tsv`, generates exactly the functions, the
 //! union and the flags -- a buffer's uses and a mapping's transfer --
-//! `raw.rs` declares from the header Debian's
+//! `raw/mod.rs` declares from the header Debian's
 //! `libgbm-dev` installs, and each declaration is compared with bindgen's,
 //! type by type and in order. Technique: differential testing against the
 //! reference generator; oracle: bindgen's output. A declaration that drifts
@@ -21,7 +21,7 @@ use atomos_testkit::timeout::Timeout;
 /// The header the declarations are held to, as `libgbm-dev` installs it.
 const HEADER: &str = "/usr/include/gbm.h";
 
-/// The functions `raw.rs` declares, and nothing else of the header.
+/// The functions `raw/mod.rs` declares, and nothing else of the header.
 const FUNCTIONS: [&str; 19] = [
     "gbm_create_device",
     "gbm_device_destroy",
@@ -44,11 +44,11 @@ const FUNCTIONS: [&str; 19] = [
     "gbm_bo_get_handle_for_plane",
 ];
 
-/// The constants of the header's own `#define`s `raw.rs` passes: the
+/// The constants of the header's own `#define`s `raw/mod.rs` passes: the
 /// import's kind.
 const DEFINES: [&str; 1] = ["GBM_BO_IMPORT_FD_MODIFIER"];
 
-/// The flags `raw.rs` passes, by their names in the header: a buffer's
+/// The flags `raw/mod.rs` passes, by their names in the header: a buffer's
 /// uses, and a mapping's transfer.
 const FLAGS: [&str; 4] = [
     "GBM_BO_USE_SCANOUT",
@@ -57,13 +57,13 @@ const FLAGS: [&str; 4] = [
     "GBM_BO_TRANSFER_READ_WRITE",
 ];
 
-/// A function's parameter types and its return type, written as `raw.rs`
+/// A function's parameter types and its return type, written as `raw/mod.rs`
 /// writes them.
 type Signature = (Vec<String>, String);
 
-/// The text `src/raw.rs` holds.
+/// The text `src/raw/mod.rs` holds.
 fn raw_source() -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/raw.rs");
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("src/raw/mod.rs");
     std::fs::read_to_string(&path).unwrap_or_else(|error| {
         panic!(
             "{} could not be read: {}",
@@ -106,7 +106,7 @@ fn collapsed(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// A type as `raw.rs` writes it: the header's opaque structures are
+/// A type as `raw/mod.rs` writes it: the header's opaque structures are
 /// `c_void` behind their pointers, the union is `GbmBufferHandle`, C's
 /// `int` is `c_int`, and an array's length is a bare number.
 fn normalised(kind: &str) -> String {
@@ -149,7 +149,7 @@ fn functions_of(text: &str) -> BTreeMap<String, Signature> {
         .collect()
 }
 
-/// The extern block of `raw.rs` that `#[link(name = "gbm")]` heads.
+/// The extern block of `raw/mod.rs` that `#[link(name = "gbm")]` heads.
 fn gbm_block(raw: &str) -> &str {
     let start = raw
         .find("#[link(name = \"gbm\")]")
