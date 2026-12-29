@@ -277,6 +277,62 @@ into the slot not running ([decision 0098](../decisions/0098-versions-pushed-wit
 tried with boot counting and kept only where it starts: every step after
 the first undoes itself.
 
+## Laid anew with pools, as atomos lays a machine
+
+The owner gave the SanDisk wholly to the tests (2026-12-26 21:18): it may
+be laid anew at any time, with ZFS as soon as ZFS is ready there, and the
+laptop follows atomos away from Debian. Its project in the products'
+defaults is one pool `data` on its one disk -- `external`, since a USB disk
+can be taken out, and `encrypted`, its key the vault's -- with the datasets
+`home` (`/home`), `work` (`/srv/work`, what QA keeps: the desktop rounds,
+the landings' bundle and states, the fuzz crashes, the results and backups)
+and `release-key` (`/srv/release-key`, the release test key's two sealed
+files), the vault opened by the TPM, the two system slots, and neither
+`atomos-work` nor btrfs-progs. It validates whole, six findings
+acknowledged; the six and the run are in the block's report
+(laptopzfs, roadmap M0.617). The TPM alone is not a laptop's default: a
+laptop's standard asks a PIN beside it (decision 0080 as amended, Q-585),
+and a test machine started again from afar is to state the TPM alone as
+`vault.pin: false`, acknowledged as `vault-opens-without-pin` -- a field
+and a finding M8.21 brings, neither built yet.
+
+No installer writes it yet, and nothing is written by hand in its place
+(D-20261226-1701):
+
+- every installer refuses a vault that opens at boot until atomos Setup
+  seals the device's key to the TPM (M8.30), and a pool beside SSH, or an
+  encrypted one, needs that vault;
+- the disk the laptop starts from is installed over only by Setup from
+  memory (M8.31): `install` refuses a disk with anything mounted, and
+  `install --beside` refuses a pool;
+- a home on an encrypted pool stays root's until M6.39 gives it to its
+  person after the key, so the person's session could not keep its
+  secrets there.
+
+The laptop leaves on 2027-01-02, before M8.30 and M8.31 land. So the
+laptop keeps its btrfs work disk and the runner until then, and a pool on
+real hardware through the product is proven on another machine.
+
+The coordinator's ruling (a) on runnerkey (2026-12-27) ends the runner: no
+runner image remains, and the laptop is to end with one disk, one
+installation and one host key in its vault, its versions coming by
+`atomos publish` from a build VM and its updater (decision 0098), not built
+on the laptop. Pushing a version needs a vault the TPM opens at boot
+(`receives_pushes`), which is M8.30's. So **the runner stays until
+2027-01-02 and goes with the laptop** (the coordinator's ruling of
+2026-12-29, 10:50): until then the desktop rounds build on the laptop
+through the runner, as the round's README says.
+
+What only this laptop can show before it leaves is measured by the
+hardware harness, which QA runs:
+
+- `seal-opening`: after each start, how the start opened the SSH host
+  key the TPM seals -- the sessions the TPM refused for a PCR measured
+  while they were open (0x128), the opening's time, IMA's measurements of
+  kernel modules, and the Secure Boot state;
+- `restore-rate`: one scratch file of `/srv/work` written and read back
+  past the cache, a fifth of the disk kept free.
+
 ## What waits
 
 - **Wi-Fi to choose at the desktop**: the card's firmware is there, the

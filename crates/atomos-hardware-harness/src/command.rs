@@ -124,11 +124,18 @@ pub enum Claim {
     /// How long the base's start takes while a fork bomb fills the
     /// workload ([`crate::claims::storm`]).
     Storm,
+    /// How this start opened what the TPM seals: its sessions started
+    /// again for a PCR measured meanwhile, and its time
+    /// ([`crate::claims::opening`]).
+    SealOpening,
+    /// How fast the kept storage writes a stream and reads it back from
+    /// the medium ([`crate::claims::restore`]).
+    RestoreRate,
 }
 
 impl Claim {
     /// Every claim, in the order `list` says them.
-    pub const ALL: [Self; 28] = [
+    pub const ALL: [Self; 30] = [
         Self::Suspend,
         Self::Power,
         Self::Thermal,
@@ -157,6 +164,8 @@ impl Claim {
         Self::AttackSurface,
         Self::AppMemory,
         Self::Storm,
+        Self::SealOpening,
+        Self::RestoreRate,
     ];
 
     /// The word the claim is asked by.
@@ -191,6 +200,8 @@ impl Claim {
             Self::AttackSurface => "attack-surface",
             Self::AppMemory => "app-memory",
             Self::Storm => crate::claims::storm::CLAIM,
+            Self::SealOpening => crate::claims::opening::CLAIM,
+            Self::RestoreRate => crate::claims::restore::CLAIM,
         }
     }
 }
@@ -227,6 +238,8 @@ impl Claim {
             Self::AttackSurface => &["person-processes"],
             Self::AppMemory => &["pss-largest"],
             Self::Storm => &["start-longest"],
+            Self::SealOpening => &["restarts"],
+            Self::RestoreRate => &["read-per-gibibyte"],
         }
     }
 }
@@ -256,8 +269,9 @@ pub struct Settings {
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,
     /// How many samples to take: an animation's runs, the most injected
-    /// inputs a latency claim takes before its samples decide it, or the
-    /// most starts of each app's series.
+    /// inputs a latency claim takes before its samples decide it, the
+    /// most starts of each app's series, or the most mebibytes
+    /// `restore-rate` writes.
     pub samples: Option<u32>,
 }
 

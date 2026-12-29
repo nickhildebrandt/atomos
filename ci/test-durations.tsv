@@ -1088,3 +1088,11 @@ crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(10)	the mo
 crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(23)	a search's wait after its next scan, the first scan's delay and one step as a search starts
 crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(70)	the moment a join is unanswered and a refused passphrase tried again, after the table's early events
 crates/atomos-network-manager/src/wifi/station.rs	Duration::from_secs(4000)	the moment of the table's late tick, past every deadline and wait of its phases
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_millis(500)	the time a stream a test makes up took, which the claim says for a gibibyte
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(3)	the time a stream a test makes up took, which the claim says for a gibibyte
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(1)	the time a stream a test makes up took, of which nothing was measured
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(4)	the time a writing a test makes up took, whose rate the record says
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(2)	the time a reading a test makes up took, whose rate the record says
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(900)	a time below a millisecond a test makes up, which the claim scales from its nanoseconds
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(3_900)	a time a test makes up, which whole milliseconds would say 23 % short
+crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(60)	the writing's limit of a test, which its bound of two mebibytes ends first
