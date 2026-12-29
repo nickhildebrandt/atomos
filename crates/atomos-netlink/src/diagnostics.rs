@@ -4,64 +4,103 @@
 //! kernel says them: every socket of a network namespace, of every family a
 //! socket can claim an address or a name in -- TCP, UDP and raw sockets of
 //! IPv4 and IPv6, Unix sockets, packet sockets --, read whole, each with
-//! what the kernel says of it (decision 0312 §4; roadmap M3.170).
+//! what the kernel says of it (decision 0312 §4 as amended 2026-12-29;
+//! roadmap M3.170, M3.328).
 //!
-//! - [`Diagnostics`] is the family's message: the internet's and the Unix
-//!   family's are `netlink-packet-sock-diag`'s (0312 §4); the packet
-//!   family's (`packet_diag`, `linux/packet_diag.h`), which no maintained crate
-//!   reads, is this module's own ([`PacketRequest`], [`PacketResponse`]), as
-//!   0312 lets a family no crate has be its reader's.
+//! - [`Diagnostics`] is the family's message, every family's this
+//!   module's own, laid out as `linux/inet_diag.h`, `linux/unix_diag.h` and
+//!   `linux/packet_diag.h` say: the requests [`InetRequest`],
+//!   [`UnixRequest`] and [`PacketRequest`], and the kernel's word of a
+//!   socket, [`InetResponse`], [`UnixResponse`] and [`PacketResponse`],
+//!   their attributes read by [`crate::attributes`]; an internet socket's
+//!   two ends are of one family by their type ([`Ends`]).
 //! - [`Asked`] names one dump -- a family and, of the internet's, a
 //!   transport --, frames its request ([`Asked::request`]) and reads each
 //!   message of its answer as a [`KernelSocket`] ([`Asked::socket`]);
-//!   [`Asked::EVERY`] is the whole namespace.
+//!   [`Asked::EVERY`] is the whole namespace. [`InetRequest`] asks for the
+//!   internet's sockets of one transport at given ends, in given states:
+//!   the test harness's lookup of one connection and its dump of a port.
 //! - [`inet`], [`unix`] and [`packet`] read one message of each family:
-//!   the facts the kernel gives, whole; which of them matter is each
-//!   reader's to choose (0312 §3).
+//!   the facts the kernel gives; which of them matter is each reader's to
+//!   choose (0312 §3).
 //!
 //! **What the kernel says, and what it does not.** Of an internet socket:
 //! its addresses and ports, its state, the device it is bound to
 //! (`idiag_if`, `SO_BINDTODEVICE`'s), whether an IPv6 socket takes IPv6
 //! alone (`INET_DIAG_SKV6ONLY`), the control group it was made in
 //! (`INET_DIAG_CGROUP_ID`, the cgroup v2 directory's inode), its user and
-//! its inode. The transport is not in the answer: it is what was asked. Of
-//! a raw socket the kernel gives its protocol as its local port
+//! its inode; its timer, retransmissions and queues, which no reader asks,
+//! are passed over. The transport is not in the answer: it is what was
+//! asked. Of a raw socket the kernel gives its protocol as its local port
 //! (`inet_create`: `inet_sport` is the protocol of a raw socket). Of a Unix
 //! socket: its type, its state, its name -- a path or an abstract name, or
 //! none --, its peer and its user; of a packet socket: its type, its
 //! protocol, the device it is bound to and its user. Neither a Unix nor a
 //! packet socket's answer carries a control group.
 //!
+//! **Read whole or refused**, as every message of this crate: a message
+//! shorter than its family's header, of a family no reader here reads, or
+//! with an attribute read here in a size its type does not have, refuses
+//! the answer ([`crate::Error::Undecodable`]); an attribute of a kind not
+//! read here is passed over.
+//!
 //! **No I/O here** (0312 §1): the socket and how it waits are the caller's.
 
-use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
+use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6};
 
-use netlink_packet_core::{
-    DecodeError, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable, Nla as _, NlasIterator,
-};
-use netlink_packet_sock_diag::constants::{
-    AF_INET, AF_INET6, AF_PACKET, IPPROTO_TCP, IPPROTO_UDP, SOCK_DIAG_BY_FAMILY,
-};
-use netlink_packet_sock_diag::inet::nlas::Nla as InetNla;
-use netlink_packet_sock_diag::inet::{
-    ExtensionFlags, InetRequest, InetResponse, SocketId, StateFlags,
-};
-use netlink_packet_sock_diag::unix::nlas::{Nla as UnixNla, UnixDiagName};
-use netlink_packet_sock_diag::unix::{
-    ShowFlags, StateFlags as UnixStates, UnixRequest, UnixResponse,
-};
+use netlink_packet_core::{DecodeError, NetlinkDeserializable, NetlinkHeader, NetlinkSerializable};
 
-use crate::SockDiagMessage;
+use crate::attributes::{self, Malformed};
 
+/// `SOCK_DIAG_BY_FAMILY`: the one message type of the sockets'
+/// diagnostics, a request's and an answer's.
+const SOCK_DIAG_BY_FAMILY: u16 = 20;
+/// `AF_UNIX`.
+const AF_UNIX: u8 = 1;
+/// `AF_INET`.
+const AF_INET: u8 = 2;
+/// `AF_INET6`.
+const AF_INET6: u8 = 10;
+/// `AF_PACKET`.
+const AF_PACKET: u8 = 17;
+/// `IPPROTO_TCP`.
+const IPPROTO_TCP: u8 = 6;
+/// `IPPROTO_UDP`.
+const IPPROTO_UDP: u8 = 17;
 /// `IPPROTO_RAW`: the internet's raw sockets asked (`raw_diag`).
 const IPPROTO_RAW: u8 = 255;
 /// `INET_DIAG_NOCOOKIE`: no one socket asked for by its cookie.
 const NO_COOKIE: [u8; 8] = [0xff; 8];
+/// The length of `inet_diag_req_v2`: the family, the protocol, the
+/// extensions, padding, the states and the socket's id.
+const INET_REQUEST: usize = 56;
+/// The length of `inet_diag_msg`: the family, the state, the timer, the
+/// retransmissions, the socket's id, the expiry, the two queues, the user
+/// and the inode.
+const INET_HEADER: usize = 72;
+/// `INET_DIAG_SKV6ONLY` (`linux/inet_diag.h`): whether an IPv6 socket takes
+/// IPv6 alone, a `u8`.
+const INET_DIAG_SKV6ONLY: u16 = 11;
 /// `INET_DIAG_CGROUP_ID` (`linux/inet_diag.h`): the control group a socket
 /// was made in, a `u64` in the host's order.
 const INET_DIAG_CGROUP_ID: u16 = 21;
-/// `UNIX_DIAG_UID` (`linux/unix_diag.h`): a Unix socket's user, a `u32`.
+/// The length of `unix_diag_req`: the family, the protocol, padding, the
+/// states, the inode, what is shown and the cookie.
+const UNIX_REQUEST: usize = 24;
+/// The length of `unix_diag_msg`: the family, the type, the state,
+/// padding, the inode and the cookie.
+const UNIX_HEADER: usize = 16;
+/// `UNIX_DIAG_NAME` (`linux/unix_diag.h`): a Unix socket's name, a path
+/// with its NUL or an abstract name after its leading one.
+const UNIX_DIAG_NAME: u16 = 0;
+/// `UNIX_DIAG_PEER`: the inode of a connected Unix socket's peer, a `u32`.
+const UNIX_DIAG_PEER: u16 = 2;
+/// `UNIX_DIAG_UID`: a Unix socket's user, a `u32`.
 const UNIX_DIAG_UID: u16 = 7;
+/// `UDIAG_SHOW_NAME`, which asks for [`UNIX_DIAG_NAME`].
+const UDIAG_SHOW_NAME: u32 = 0x01;
+/// `UDIAG_SHOW_PEER`, which asks for [`UNIX_DIAG_PEER`].
+const UDIAG_SHOW_PEER: u32 = 0x04;
 /// `UDIAG_SHOW_UID`, which asks for [`UNIX_DIAG_UID`]: no flag asks for
 /// `UNIX_DIAG_SHUTDOWN`, so from it on a flag's bit is not its attribute's
 /// number.
@@ -80,16 +119,137 @@ const PACKET_REQUEST: usize = 20;
 /// The length of `packet_diag_msg`: the family, the type, the protocol, the
 /// inode and the cookie's two words.
 const PACKET_HEADER: usize = 16;
+/// The length of `packet_diag_info`, whose first word is the device.
+const PACKET_INFO: usize = 24;
 
 /// A message of the sockets' diagnostics, of any of its socket families.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Diagnostics {
-    /// One of the internet's or the Unix family's, `netlink-packet-sock-diag`'s.
-    Socket(SockDiagMessage),
+    /// A request of the internet's sockets.
+    InetRequest(InetRequest),
+    /// An internet socket, as the kernel says it.
+    InetResponse(InetResponse),
+    /// A request of the Unix family's sockets.
+    UnixRequest(UnixRequest),
+    /// A Unix socket, as the kernel says it.
+    UnixResponse(UnixResponse),
     /// A request of the packet family's sockets.
     PacketRequest(PacketRequest),
     /// A packet socket, as the kernel says it.
     PacketResponse(PacketResponse),
+}
+
+/// An internet socket's two ends, `inet_diag_sockid`'s ports and
+/// addresses: of one family, as the message's one family byte says them.
+/// A scope of an IPv6 address is not said: the device is the message's
+/// own field.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ends {
+    /// IPv4's: the local end, then the remote.
+    V4(SocketAddrV4, SocketAddrV4),
+    /// IPv6's: the local end, then the remote.
+    V6(SocketAddrV6, SocketAddrV6),
+}
+
+impl Ends {
+    /// The ends `local` and `remote`, where they are of one family; none
+    /// where they are not, which no socket has.
+    #[must_use]
+    pub const fn of(local: SocketAddr, remote: SocketAddr) -> Option<Self> {
+        match (local, remote) {
+            (SocketAddr::V4(local), SocketAddr::V4(remote)) => Some(Self::V4(local, remote)),
+            (SocketAddr::V6(local), SocketAddr::V6(remote)) => Some(Self::V6(local, remote)),
+            _ => None,
+        }
+    }
+
+    /// The local end.
+    #[must_use]
+    pub const fn local(self) -> SocketAddr {
+        match self {
+            Self::V4(local, _) => SocketAddr::V4(local),
+            Self::V6(local, _) => SocketAddr::V6(local),
+        }
+    }
+
+    /// The remote end.
+    #[must_use]
+    pub const fn remote(self) -> SocketAddr {
+        match self {
+            Self::V4(_, remote) => SocketAddr::V4(remote),
+            Self::V6(_, remote) => SocketAddr::V6(remote),
+        }
+    }
+
+    /// The family byte, `AF_INET` or `AF_INET6`.
+    const fn family(self) -> u8 {
+        match self {
+            Self::V4(..) => AF_INET,
+            Self::V6(..) => AF_INET6,
+        }
+    }
+}
+
+/// `inet_diag_req_v2`: the internet's sockets of one transport, of the
+/// family of `ends`, in the states `states` names, on any device, no socket
+/// named by its cookie, no extension asked for. A dump (`NLM_F_DUMP`) is
+/// narrowed by the ends' ports alone, port nought matching any, as the
+/// kernel's dumps read no address without a filter's bytecode; an exact
+/// lookup names one socket by both ends, ports and addresses as written.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InetRequest {
+    /// `sdiag_protocol`: the transport asked.
+    pub transport: Transport,
+    /// `idiag_states`: a bit for each `TCP_*` state asked, `1 << state`.
+    pub states: u32,
+    /// `id.idiag_src`, `id.idiag_sport`, `id.idiag_dst` and
+    /// `id.idiag_dport`.
+    pub ends: Ends,
+}
+
+/// `inet_diag_msg` and the attributes read of it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct InetResponse {
+    /// `idiag_state`, a `TCP_*` of the kernel's ([`state_name`]).
+    pub state: u8,
+    /// `id.idiag_src`, `id.idiag_sport`, `id.idiag_dst` and
+    /// `id.idiag_dport`.
+    pub ends: Ends,
+    /// `id.idiag_if`: the device it is bound to, 0 for none.
+    pub device: u32,
+    /// `idiag_uid`.
+    pub uid: u32,
+    /// `idiag_inode`.
+    pub inode: u32,
+    /// `INET_DIAG_SKV6ONLY`, where it was said.
+    pub v6only: Option<bool>,
+    /// `INET_DIAG_CGROUP_ID`, where it was said.
+    pub cgroup: Option<u64>,
+}
+
+/// `unix_diag_req`: a dump of every Unix socket in every state, with what
+/// `show` asks for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct UnixRequest {
+    /// `udiag_show`: the `UDIAG_SHOW_*` attributes asked for.
+    pub show: u32,
+}
+
+/// `unix_diag_msg` and the attributes read of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UnixResponse {
+    /// `udiag_type`.
+    pub kind: u8,
+    /// `udiag_state`.
+    pub state: u8,
+    /// `udiag_ino`.
+    pub inode: u32,
+    /// `UNIX_DIAG_NAME`, where it was said.
+    pub name: Option<UnixName>,
+    /// `UNIX_DIAG_PEER`, where it was said.
+    pub peer: Option<u32>,
+    /// `UNIX_DIAG_UID`, where it was said.
+    pub uid: Option<u32>,
 }
 
 /// `packet_diag_req`: a dump of every packet socket, with what `show`
@@ -118,6 +278,82 @@ pub struct PacketResponse {
     pub uid: Option<u32>,
 }
 
+/// The length an attribute holding `value` takes, its padding counted.
+fn attribute_len(value: usize) -> usize {
+    (4 + value).next_multiple_of(4)
+}
+
+/// `bytes`' attribute of `kind` holding `value`, written at `at`, its
+/// padding zeroed; where the next one starts. Written in place, as
+/// `NetlinkSerializable` writes into the buffer it was told the length of
+/// and cannot fail -- [`crate::attributes::Writer`] builds a buffer of its
+/// own and refuses an overlong value. A value longer than an attribute's
+/// length can say (65,531 bytes; no name the kernel says is longer than
+/// `sun_path`'s 108) is written with the length nought, which every
+/// reader refuses ([`crate::attributes::read`]): never read as a shorter
+/// value.
+fn put(bytes: &mut [u8], at: usize, kind: u16, value: &[u8]) -> usize {
+    let length = u16::try_from(4 + value.len()).unwrap_or(0);
+    bytes[at..at + 2].copy_from_slice(&length.to_ne_bytes());
+    bytes[at + 2..at + 4].copy_from_slice(&kind.to_ne_bytes());
+    bytes[at + 4..at + 4 + value.len()].copy_from_slice(value);
+    let next = at + attribute_len(value.len());
+    bytes[at + 4 + value.len()..next].fill(0);
+    next
+}
+
+/// An address's sixteen bytes in `inet_diag_sockid`: an IPv4 address in the
+/// first four, in the network's order.
+fn octets(address: IpAddr) -> [u8; 16] {
+    let mut octets = [0u8; 16];
+    match address {
+        IpAddr::V4(address) => octets[..4].copy_from_slice(&address.octets()),
+        IpAddr::V6(address) => octets = address.octets(),
+    }
+    octets
+}
+
+/// `inet_diag_sockid` of `ends`, at `bytes`' first 48: the ports and
+/// addresses in the network's order, the device, the cookie.
+fn socket_id(bytes: &mut [u8], ends: Ends, device: u32) {
+    let (local, remote) = (ends.local(), ends.remote());
+    bytes[0..2].copy_from_slice(&local.port().to_be_bytes());
+    bytes[2..4].copy_from_slice(&remote.port().to_be_bytes());
+    bytes[4..20].copy_from_slice(&octets(local.ip()));
+    bytes[20..36].copy_from_slice(&octets(remote.ip()));
+    bytes[36..40].copy_from_slice(&device.to_ne_bytes());
+    bytes[40..48].copy_from_slice(&NO_COOKIE);
+}
+
+impl Transport {
+    /// Its `IPPROTO_*`.
+    const fn protocol(self) -> u8 {
+        match self {
+            Self::Tcp => IPPROTO_TCP,
+            Self::Udp => IPPROTO_UDP,
+            Self::Raw => IPPROTO_RAW,
+        }
+    }
+}
+
+impl InetResponse {
+    /// The attributes it carries, written after its header.
+    fn attributes_len(&self) -> usize {
+        self.v6only.map_or(0, |_| attribute_len(1)) + self.cgroup.map_or(0, |_| attribute_len(8))
+    }
+}
+
+impl UnixResponse {
+    /// Its name as `UNIX_DIAG_NAME` holds it: a path with its NUL, an
+    /// abstract name after a leading one.
+    fn name_value(&self) -> Option<Vec<u8>> {
+        self.name.as_ref().map(|name| match name {
+            UnixName::Path(path) => [path.as_slice(), &[0]].concat(),
+            UnixName::Abstract(name) => [&[0], name.as_slice()].concat(),
+        })
+    }
+}
+
 impl NetlinkSerializable for Diagnostics {
     fn message_type(&self) -> u16 {
         SOCK_DIAG_BY_FAMILY
@@ -125,19 +361,81 @@ impl NetlinkSerializable for Diagnostics {
 
     fn buffer_len(&self) -> usize {
         match self {
-            Self::Socket(message) => NetlinkSerializable::buffer_len(message),
+            Self::InetRequest(_) => INET_REQUEST,
+            Self::InetResponse(response) => INET_HEADER + response.attributes_len(),
+            Self::UnixRequest(_) => UNIX_REQUEST,
+            Self::UnixResponse(response) => {
+                UNIX_HEADER
+                    + response
+                        .name_value()
+                        .map_or(0, |name| attribute_len(name.len()))
+                    + response.peer.map_or(0, |_| attribute_len(4))
+                    + response.uid.map_or(0, |_| attribute_len(4))
+            }
             Self::PacketRequest(_) => PACKET_REQUEST,
             Self::PacketResponse(response) => {
                 PACKET_HEADER
-                    + response.device.map_or(0, |_| 4 + 24)
-                    + response.uid.map_or(0, |_| 4 + 4)
+                    + response.device.map_or(0, |_| attribute_len(PACKET_INFO))
+                    + response.uid.map_or(0, |_| attribute_len(4))
             }
         }
     }
 
     fn serialize(&self, buffer: &mut [u8]) {
         match self {
-            Self::Socket(message) => message.serialize(buffer),
+            // inet_diag_req_v2: the family, the protocol, no extension,
+            // padding, the states, the socket's id on no device.
+            Self::InetRequest(request) => {
+                buffer[..4].copy_from_slice(&[
+                    request.ends.family(),
+                    request.transport.protocol(),
+                    0,
+                    0,
+                ]);
+                buffer[4..8].copy_from_slice(&request.states.to_ne_bytes());
+                socket_id(&mut buffer[8..56], request.ends, 0);
+            }
+            // inet_diag_msg and its attributes, as the kernel writes them:
+            // what a test frames to read back.
+            Self::InetResponse(response) => {
+                buffer[..4].copy_from_slice(&[response.ends.family(), response.state, 0, 0]);
+                socket_id(&mut buffer[4..52], response.ends, response.device);
+                buffer[52..64].fill(0);
+                buffer[64..68].copy_from_slice(&response.uid.to_ne_bytes());
+                buffer[68..72].copy_from_slice(&response.inode.to_ne_bytes());
+                let mut at = INET_HEADER;
+                if let Some(only) = response.v6only {
+                    at = put(buffer, at, INET_DIAG_SKV6ONLY, &[u8::from(only)]);
+                }
+                if let Some(cgroup) = response.cgroup {
+                    put(buffer, at, INET_DIAG_CGROUP_ID, &cgroup.to_ne_bytes());
+                }
+            }
+            // unix_diag_req: the family, no protocol, padding, every state,
+            // no inode, what is shown, and no cookie.
+            Self::UnixRequest(request) => {
+                buffer[..4].copy_from_slice(&[AF_UNIX, 0, 0, 0]);
+                buffer[4..8].copy_from_slice(&u32::MAX.to_ne_bytes());
+                buffer[8..12].copy_from_slice(&0u32.to_ne_bytes());
+                buffer[12..16].copy_from_slice(&request.show.to_ne_bytes());
+                buffer[16..24].copy_from_slice(&NO_COOKIE);
+            }
+            // unix_diag_msg and its attributes, as the kernel writes them.
+            Self::UnixResponse(response) => {
+                buffer[..4].copy_from_slice(&[AF_UNIX, response.kind, response.state, 0]);
+                buffer[4..8].copy_from_slice(&response.inode.to_ne_bytes());
+                buffer[8..16].copy_from_slice(&NO_COOKIE);
+                let mut at = UNIX_HEADER;
+                if let Some(name) = response.name_value() {
+                    at = put(buffer, at, UNIX_DIAG_NAME, &name);
+                }
+                if let Some(peer) = response.peer {
+                    at = put(buffer, at, UNIX_DIAG_PEER, &peer.to_ne_bytes());
+                }
+                if let Some(uid) = response.uid {
+                    put(buffer, at, UNIX_DIAG_UID, &uid.to_ne_bytes());
+                }
+            }
             // packet_diag_req: the family, no protocol, padding, no inode,
             // what is shown, and no cookie.
             Self::PacketRequest(request) => {
@@ -146,8 +444,7 @@ impl NetlinkSerializable for Diagnostics {
                 buffer[8..12].copy_from_slice(&request.show.to_ne_bytes());
                 buffer[12..20].copy_from_slice(&NO_COOKIE);
             }
-            // packet_diag_msg and its attributes, as the kernel writes
-            // them: what a test frames to read back.
+            // packet_diag_msg and its attributes, as the kernel writes them.
             Self::PacketResponse(response) => {
                 buffer[0] = AF_PACKET;
                 buffer[1] = response.kind;
@@ -155,20 +452,13 @@ impl NetlinkSerializable for Diagnostics {
                 buffer[4..8].copy_from_slice(&response.inode.to_ne_bytes());
                 buffer[8..16].copy_from_slice(&NO_COOKIE);
                 let mut at = PACKET_HEADER;
-                let mut attribute = |kind: u16, value: &[u8]| {
-                    let length = u16::try_from(4 + value.len()).unwrap_or(u16::MAX);
-                    buffer[at..at + 2].copy_from_slice(&length.to_ne_bytes());
-                    buffer[at + 2..at + 4].copy_from_slice(&kind.to_ne_bytes());
-                    buffer[at + 4..at + 4 + value.len()].copy_from_slice(value);
-                    at += 4 + value.len();
-                };
                 if let Some(device) = response.device {
-                    let mut info = [0u8; 24];
+                    let mut info = [0u8; PACKET_INFO];
                     info[..4].copy_from_slice(&device.to_ne_bytes());
-                    attribute(PACKET_DIAG_INFO, &info);
+                    at = put(buffer, at, PACKET_DIAG_INFO, &info);
                 }
                 if let Some(uid) = response.uid {
-                    attribute(PACKET_DIAG_UID, &uid.to_ne_bytes());
+                    put(buffer, at, PACKET_DIAG_UID, &uid.to_ne_bytes());
                 }
             }
         }
@@ -178,14 +468,128 @@ impl NetlinkSerializable for Diagnostics {
 impl NetlinkDeserializable for Diagnostics {
     type Error = DecodeError;
 
-    /// A message of the family whose first byte names it: the packet
-    /// family's read here, every other by `netlink-packet-sock-diag`, which
-    /// refuses a family it does not read.
+    /// The kernel's word of a socket, of the family its first byte names:
+    /// an internet, a Unix or a packet socket's; any other refused.
     fn deserialize(header: &NetlinkHeader, payload: &[u8]) -> Result<Self, DecodeError> {
-        if header.message_type != SOCK_DIAG_BY_FAMILY || payload.first() != Some(&AF_PACKET) {
-            return SockDiagMessage::deserialize(header, payload).map(Self::Socket);
+        if header.message_type != SOCK_DIAG_BY_FAMILY {
+            return Err(DecodeError::from(
+                "a message of the sockets' diagnostics of another type than SOCK_DIAG_BY_FAMILY",
+            ));
         }
-        packet_response(payload).map(Self::PacketResponse)
+        match payload.first() {
+            Some(&(AF_INET | AF_INET6)) => inet_response(payload).map(Self::InetResponse),
+            Some(&AF_UNIX) => unix_response(payload).map(Self::UnixResponse),
+            Some(&AF_PACKET) => packet_response(payload).map(Self::PacketResponse),
+            _ => Err(DecodeError::from(
+                "a socket of a family the sockets' diagnostics have no reader of",
+            )),
+        }
+    }
+}
+
+/// Attributes read as no attributes of their kind.
+fn malformed(_: Malformed) -> DecodeError {
+    DecodeError::from("a socket's attribute that cannot be read as its kind")
+}
+
+/// A word in the host's order at `bytes`' `at`, which holds it.
+fn word(bytes: &[u8], at: usize) -> u32 {
+    u32::from_ne_bytes([bytes[at], bytes[at + 1], bytes[at + 2], bytes[at + 3]])
+}
+
+/// The ends of `inet_diag_msg`'s `inet_diag_sockid`, at `head`'s 4 to 40,
+/// of `family`: the ports, then the addresses' sixteen bytes each, in the
+/// network's order; an IPv4 address the first four of its sixteen.
+fn ends(head: &[u8], family: u8) -> Ends {
+    let port = |at: usize| u16::from_be_bytes([head[at], head[at + 1]]);
+    let (local, remote) = (port(4), port(6));
+    let sixteen = |at: usize| {
+        let mut octets = [0u8; 16];
+        octets.copy_from_slice(&head[at..at + 16]);
+        octets
+    };
+    let (source, destination) = (sixteen(8), sixteen(24));
+    if family == AF_INET {
+        let four = |octets: [u8; 16]| Ipv4Addr::new(octets[0], octets[1], octets[2], octets[3]);
+        Ends::V4(
+            SocketAddrV4::new(four(source), local),
+            SocketAddrV4::new(four(destination), remote),
+        )
+    } else {
+        Ends::V6(
+            SocketAddrV6::new(Ipv6Addr::from(source), local, 0, 0),
+            SocketAddrV6::new(Ipv6Addr::from(destination), remote, 0, 0),
+        )
+    }
+}
+
+/// `inet_diag_msg`, then its attributes, each within the message.
+fn inet_response(payload: &[u8]) -> Result<InetResponse, DecodeError> {
+    let (head, attributes) = payload
+        .split_at_checked(INET_HEADER)
+        .ok_or_else(|| DecodeError::from("an internet socket's message without its header"))?;
+    let family = head[0];
+    let mut response = InetResponse {
+        state: head[1],
+        ends: ends(head, family),
+        device: word(head, 40),
+        uid: word(head, 64),
+        inode: word(head, 68),
+        v6only: None,
+        cgroup: None,
+    };
+    for attribute in attributes::read(attributes).map_err(malformed)? {
+        match attribute.kind {
+            INET_DIAG_SKV6ONLY => {
+                response.v6only = Some(attribute.u8().map_err(malformed)? != 0);
+            }
+            INET_DIAG_CGROUP_ID => {
+                let bytes =
+                    <[u8; 8]>::try_from(attribute.value).map_err(|_| malformed(Malformed))?;
+                response.cgroup = Some(u64::from_ne_bytes(bytes));
+            }
+            _ => {}
+        }
+    }
+    Ok(response)
+}
+
+/// `unix_diag_msg`, then its attributes, each within the message.
+fn unix_response(payload: &[u8]) -> Result<UnixResponse, DecodeError> {
+    let (head, attributes) = payload
+        .split_at_checked(UNIX_HEADER)
+        .ok_or_else(|| DecodeError::from("a Unix socket's message without its header"))?;
+    let mut response = UnixResponse {
+        kind: head[1],
+        state: head[2],
+        inode: word(head, 4),
+        name: None,
+        peer: None,
+        uid: None,
+    };
+    for attribute in attributes::read(attributes).map_err(malformed)? {
+        match attribute.kind {
+            UNIX_DIAG_NAME => response.name = Some(unix_name(attribute.value)?),
+            UNIX_DIAG_PEER => response.peer = Some(attribute.u32().map_err(malformed)?),
+            UNIX_DIAG_UID => response.uid = Some(attribute.u32().map_err(malformed)?),
+            _ => {}
+        }
+    }
+    Ok(response)
+}
+
+/// A Unix socket's name as `UNIX_DIAG_NAME` says it (`sk_diag_dump_name`):
+/// an abstract name after its leading NUL, else a path ended by its one
+/// NUL.
+fn unix_name(value: &[u8]) -> Result<UnixName, DecodeError> {
+    if let Some((0, name)) = value.split_first() {
+        return Ok(UnixName::Abstract(name.to_vec()));
+    }
+    match value.split_last() {
+        Some((0, path)) if !path.contains(&0) => Ok(UnixName::Path(path.to_vec())),
+        _ => Err(DecodeError::from(
+            "a Unix socket's path without its one NUL at its end",
+        )),
     }
 }
 
@@ -194,25 +598,25 @@ fn packet_response(payload: &[u8]) -> Result<PacketResponse, DecodeError> {
     let (head, attributes) = payload
         .split_at_checked(PACKET_HEADER)
         .ok_or_else(|| DecodeError::from("a packet socket's message without its header"))?;
-    let word = |bytes: &[u8]| -> Result<u32, DecodeError> {
-        bytes
-            .get(..4)
-            .and_then(|bytes| bytes.try_into().ok())
-            .map(u32::from_ne_bytes)
-            .ok_or_else(|| DecodeError::from("a packet socket's attribute too short"))
-    };
     let mut response = PacketResponse {
         kind: head[1],
         protocol: u16::from_ne_bytes([head[2], head[3]]),
-        inode: word(&head[4..8])?,
+        inode: word(head, 4),
         device: None,
         uid: None,
     };
-    for attribute in NlasIterator::new(attributes) {
-        let attribute = attribute?;
-        match attribute.kind() {
-            PACKET_DIAG_INFO => response.device = Some(word(attribute.value())?),
-            PACKET_DIAG_UID => response.uid = Some(word(attribute.value())?),
+    for attribute in attributes::read(attributes).map_err(malformed)? {
+        match attribute.kind {
+            // `packet_diag_info`, its device the first of its words.
+            PACKET_DIAG_INFO => {
+                let info = attribute
+                    .value
+                    .get(..4)
+                    .filter(|_| attribute.value.len() >= PACKET_INFO)
+                    .ok_or_else(|| malformed(Malformed))?;
+                response.device = Some(attributes::u32_of(info).map_err(malformed)?);
+            }
+            PACKET_DIAG_UID => response.uid = Some(attribute.u32().map_err(malformed)?),
             _ => {}
         }
     }
@@ -226,6 +630,34 @@ pub enum Family {
     V4,
     /// IPv6.
     V6,
+}
+
+impl Family {
+    /// The family of `address`.
+    #[must_use]
+    pub const fn of(address: SocketAddr) -> Self {
+        match address {
+            SocketAddr::V4(_) => Self::V4,
+            SocketAddr::V6(_) => Self::V6,
+        }
+    }
+
+    /// Both ends unspecified, the local one at `port` and the remote at
+    /// port nought: in a dump, the sockets bound to `port`, or to any port
+    /// where it is nought.
+    #[must_use]
+    pub const fn any(self, port: u16) -> Ends {
+        match self {
+            Self::V4 => Ends::V4(
+                SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, port),
+                SocketAddrV4::new(Ipv4Addr::UNSPECIFIED, 0),
+            ),
+            Self::V6 => Ends::V6(
+                SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, port, 0, 0),
+                SocketAddrV6::new(Ipv6Addr::UNSPECIFIED, 0, 0, 0),
+            ),
+        }
+    }
 }
 
 /// An internet socket's transport.
@@ -272,41 +704,16 @@ impl Asked {
     /// socket its name, peer and user asked for; of a packet socket its
     /// device.
     #[must_use]
-    pub fn request(self) -> Diagnostics {
+    pub const fn request(self) -> Diagnostics {
         match self {
-            Self::Inet(family, transport) => {
-                let (family, unspecified) = match family {
-                    Family::V4 => (AF_INET, IpAddr::V4(Ipv4Addr::UNSPECIFIED)),
-                    Family::V6 => (AF_INET6, IpAddr::V6(Ipv6Addr::UNSPECIFIED)),
-                };
-                let protocol = match transport {
-                    Transport::Tcp => IPPROTO_TCP,
-                    Transport::Udp => IPPROTO_UDP,
-                    Transport::Raw => IPPROTO_RAW,
-                };
-                Diagnostics::Socket(SockDiagMessage::InetRequest(InetRequest {
-                    family,
-                    protocol,
-                    extensions: ExtensionFlags::empty(),
-                    states: StateFlags::from_bits_retain(u32::MAX),
-                    socket_id: SocketId {
-                        source_port: 0,
-                        destination_port: 0,
-                        source_address: unspecified,
-                        destination_address: unspecified,
-                        interface_id: 0,
-                        cookie: NO_COOKIE,
-                    },
-                }))
-            }
-            Self::Unix => Diagnostics::Socket(SockDiagMessage::UnixRequest(UnixRequest {
-                state_flags: UnixStates::from_bits_retain(u32::MAX),
-                inode: 0,
-                show_flags: ShowFlags::from_bits_retain(
-                    (ShowFlags::NAME | ShowFlags::PEER).bits() | UDIAG_SHOW_UID,
-                ),
-                cookie: NO_COOKIE,
-            })),
+            Self::Inet(family, transport) => Diagnostics::InetRequest(InetRequest {
+                transport,
+                states: u32::MAX,
+                ends: family.any(0),
+            }),
+            Self::Unix => Diagnostics::UnixRequest(UnixRequest {
+                show: UDIAG_SHOW_NAME | UDIAG_SHOW_PEER | UDIAG_SHOW_UID,
+            }),
             Self::Packet => Diagnostics::PacketRequest(PacketRequest {
                 show: PACKET_SHOW_INFO,
             }),
@@ -319,10 +726,10 @@ impl Asked {
     #[must_use]
     pub fn socket(self, message: &Diagnostics) -> Option<KernelSocket> {
         match (self, message) {
-            (Self::Inet(_, transport), Diagnostics::Socket(SockDiagMessage::InetResponse(r))) => {
-                Some(KernelSocket::Inet(transport, inet(r)))
+            (Self::Inet(_, transport), Diagnostics::InetResponse(response)) => {
+                Some(KernelSocket::Inet(transport, inet(response)))
             }
-            (Self::Unix, Diagnostics::Socket(SockDiagMessage::UnixResponse(response))) => {
+            (Self::Unix, Diagnostics::UnixResponse(response)) => {
                 Some(KernelSocket::Unix(unix(response)))
             }
             (Self::Packet, Diagnostics::PacketResponse(response)) => {
@@ -455,73 +862,33 @@ pub struct PacketSocket {
 }
 
 /// What the kernel says of an internet socket: every fact of its
-/// `inet_diag_msg` and of the attributes it adds unasked.
+/// `inet_diag_msg` a reader asks and of the attributes it adds unasked;
+/// `v6only` said of an IPv6 socket alone, as an IPv4 socket takes no IPv6.
 #[must_use]
 pub fn inet(response: &InetResponse) -> InetSocket {
-    let id = &response.header.socket_id;
-    let mut socket = InetSocket {
-        local: SocketAddr::new(id.source_address, id.source_port),
-        remote: SocketAddr::new(id.destination_address, id.destination_port),
-        state: response.header.state,
-        device: id.interface_id,
-        v6only: false,
-        cgroup: None,
-        uid: response.header.uid,
-        inode: response.header.inode,
-    };
-    for attribute in &response.nlas {
-        match attribute {
-            // Said of an IPv6 socket alone: an IPv4 socket takes no IPv6.
-            InetNla::SkV6Only(only) => socket.v6only = *only && id.source_address.is_ipv6(),
-            InetNla::Other(other) if other.kind() == INET_DIAG_CGROUP_ID => {
-                socket.cgroup =
-                    value(other).and_then(|bytes| bytes.try_into().ok().map(u64::from_ne_bytes));
-            }
-            _ => {}
-        }
+    InetSocket {
+        local: response.ends.local(),
+        remote: response.ends.remote(),
+        state: response.state,
+        device: response.device,
+        v6only: response.v6only == Some(true) && matches!(response.ends, Ends::V6(..)),
+        cgroup: response.cgroup,
+        uid: response.uid,
+        inode: response.inode,
     }
-    socket
-}
-
-/// The value of an attribute no crate type reads: its bytes, where it has
-/// at most eight.
-fn value(attribute: &netlink_packet_core::DefaultNla) -> Option<Vec<u8>> {
-    let length = attribute.value_len();
-    (length <= 8).then(|| {
-        let mut bytes = vec![0; length];
-        attribute.emit_value(&mut bytes);
-        bytes
-    })
 }
 
 /// What the kernel says of a Unix socket.
 #[must_use]
 pub fn unix(response: &UnixResponse) -> UnixSocket {
-    let mut socket = UnixSocket {
-        kind: response.header.kind,
-        state: response.header.state,
-        name: None,
-        peer: None,
-        uid: None,
-        inode: response.header.inode,
-    };
-    for attribute in &response.nlas {
-        match attribute {
-            UnixNla::Name(UnixDiagName::Pathname(path)) => {
-                socket.name = Some(UnixName::Path(path.as_encoded_bytes().to_vec()));
-            }
-            UnixNla::Name(UnixDiagName::Abstract(name)) => {
-                socket.name = Some(UnixName::Abstract(name.clone()));
-            }
-            UnixNla::Peer(peer) => socket.peer = Some(*peer),
-            UnixNla::Other(other) if other.kind() == UNIX_DIAG_UID => {
-                socket.uid =
-                    value(other).and_then(|bytes| bytes.try_into().ok().map(u32::from_ne_bytes));
-            }
-            _ => {}
-        }
+    UnixSocket {
+        kind: response.kind,
+        state: response.state,
+        name: response.name.clone(),
+        peer: response.peer,
+        uid: response.uid,
+        inode: response.inode,
     }
-    socket
 }
 
 /// What the kernel says of a packet socket.
@@ -538,14 +905,19 @@ pub fn packet(response: &PacketResponse) -> PacketSocket {
 
 #[cfg(test)]
 mod tests {
-    use std::net::{IpAddr, SocketAddr};
+    use std::net::{IpAddr, Ipv6Addr, SocketAddr};
 
-    use netlink_packet_core::{NLM_F_DUMP, NLM_F_MULTIPART, NetlinkSerializable as _};
+    use netlink_packet_core::{
+        NLM_F_DUMP, NLM_F_MULTIPART, NetlinkDeserializable as _, NetlinkHeader,
+        NetlinkSerializable as _,
+    };
     use proptest::prelude::{any, proptest};
+    use proptest::strategy::Strategy as _;
 
     use super::{
-        Asked, Diagnostics, Family, InetSocket, KernelSocket, PacketResponse, PacketSocket,
-        Transport, UnixName, UnixSocket, state_name,
+        AF_INET, AF_INET6, AF_PACKET, AF_UNIX, Asked, Diagnostics, Ends, Family, IPPROTO_RAW,
+        IPPROTO_TCP, IPPROTO_UDP, InetRequest, InetResponse, InetSocket, KernelSocket,
+        PacketResponse, PacketSocket, Transport, UnixName, UnixResponse, UnixSocket, state_name,
     };
     use crate::{Error, Heard, Requests};
 
@@ -739,14 +1111,14 @@ mod tests {
                 }
             )]
         );
-        // A connection of IPv4's, of user 1000, said without either
-        // attribute; one said IPv6's alone is not, being IPv4's; a control
-        // group said in a length no `u64` has is not said.
+        assert_eq!(found[0].inode(), 77);
+        // A connection of IPv4's, of user 1000, said without a control
+        // group; one said IPv6's alone is not, being IPv4's.
         let connection = inet_message(
             1,
             (address("192.0.2.1:40000"), address("198.51.100.7:443")),
             (0, 1000, 78),
-            &[attribute(11, &[1]), attribute(21, &[1, 2, 3])],
+            &[attribute(11, &[1])],
         );
         let (_, found) = read(Asked::Inet(Family::V4, Transport::Udp), &connection);
         let KernelSocket::Inet(transport, socket) = &found[0] else {
@@ -783,7 +1155,9 @@ mod tests {
                 attribute(2, &5u32.to_ne_bytes()),
             ],
         ));
-        datagram.extend(unix_message(5, 7, 7, &[]));
+        // An attribute of no kind read here (`UNIX_DIAG_SHUTDOWN`), passed
+        // over.
+        datagram.extend(unix_message(5, 7, 7, &[attribute(6, &[0])]));
         let (_, found) = read(Asked::Unix, &datagram);
         assert_eq!(
             found,
@@ -868,13 +1242,138 @@ mod tests {
         let mut short = vec![17, 3];
         short.resize(15, 0);
         let short_info = packet_message(3, 3, 1, &[attribute(0, &[1, 2])]);
+        // `packet_diag_info` one byte short of its 24.
+        let cut_info = packet_message(3, 3, 1, &[attribute(0, &[0; 23])]);
         let mut netlink = vec![16, 3];
         netlink.resize(16, 0);
-        for datagram in [message(&short), short_info, message(&netlink)] {
+        for datagram in [message(&short), short_info, cut_info, message(&netlink)] {
             let (heard, found) = read(Asked::Packet, &datagram);
             assert!(matches!(heard, Err(Error::Undecodable)), "{datagram:?}");
             assert_eq!(found, Vec::new());
         }
+    }
+
+    /// Verifies: REQ-NETLINK-4, REQ-NETLINK-10. Technique: boundary. Oracle: specification.
+    #[test]
+    fn an_internet_or_unix_socket_cut_short_or_said_in_a_wrong_size_refuses_the_answer() {
+        // `inet_diag_msg` one byte short of its 72; `unix_diag_msg` one
+        // short of its 16; `INET_DIAG_SKV6ONLY` of a word, not a byte; a
+        // control group of three bytes, no `u64`; an attribute that reaches
+        // past its message; a Unix socket's peer of two bytes; a path
+        // without its NUL, and one with a NUL inside.
+        let ends = (address("[::]:22"), address("[::]:0"));
+        let whole = inet_message(10, ends, (0, 0, 1), &[]);
+        let mut cut = whole[16..].to_vec();
+        cut.truncate(71);
+        let unix_cut = unix_message(1, 10, 5, &[])[16..31].to_vec();
+        let mut overlong = whole[16..].to_vec();
+        overlong.extend([8, 0, 11, 0, 1]);
+        let inet_cases = [
+            message(&cut),
+            inet_message(10, ends, (0, 0, 1), &[attribute(11, &1u32.to_ne_bytes())]),
+            inet_message(10, ends, (0, 0, 1), &[attribute(21, &[1, 2, 3])]),
+            message(&overlong),
+        ];
+        for datagram in inet_cases {
+            let (heard, found) = read(Asked::Inet(Family::V6, Transport::Tcp), &datagram);
+            assert!(matches!(heard, Err(Error::Undecodable)), "{datagram:?}");
+            assert_eq!(found, Vec::new());
+        }
+        let unix_cases = [
+            message(&unix_cut),
+            unix_message(1, 1, 5, &[attribute(2, &[1, 2])]),
+            unix_message(1, 10, 5, &[attribute(0, b"/run/x")]),
+            unix_message(1, 10, 5, &[attribute(0, b"/run\0x\0")]),
+        ];
+        for datagram in unix_cases {
+            let (heard, found) = read(Asked::Unix, &datagram);
+            assert!(matches!(heard, Err(Error::Undecodable)), "{datagram:?}");
+            assert_eq!(found, Vec::new());
+        }
+        // A message of another type than `SOCK_DIAG_BY_FAMILY`, and one
+        // with no family at all.
+        let mut header = NetlinkHeader::default();
+        header.message_type = 16;
+        assert!(Diagnostics::deserialize(&header, &whole[16..]).is_err());
+        header.message_type = 20;
+        assert!(Diagnostics::deserialize(&header, &[]).is_err());
+        assert!(Diagnostics::deserialize(&header, &whole[16..]).is_ok());
+    }
+
+    /// Verifies: REQ-NETLINK-1. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_internet_request_names_its_transport_its_states_and_its_ends_in_network_order() {
+        // `inet_diag_req_v2`: the local end's family, the transport, no
+        // extension; the states by their bits; the ports and addresses in
+        // the network's order, an IPv4 address in the first four of its
+        // sixteen bytes; no device; `INET_DIAG_NOCOOKIE`.
+        let four = Diagnostics::InetRequest(InetRequest {
+            transport: Transport::Tcp,
+            states: 1 << super::LISTEN,
+            ends: Ends::of(address("127.0.0.1:4660"), address("10.0.0.2:80")).expect("IPv4's"),
+        });
+        let mut bytes = vec![0; four.buffer_len()];
+        four.serialize(&mut bytes);
+        assert_eq!(bytes.len(), 56);
+        assert_eq!(bytes[..4], [2, 6, 0, 0], "AF_INET, TCP, no extension");
+        assert_eq!(bytes[4..8], (1u32 << 10).to_ne_bytes(), "listening");
+        assert_eq!(bytes[8..12], [0x12, 0x34, 0, 80], "the ports");
+        assert_eq!(
+            bytes[12..28],
+            [127, 0, 0, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+        );
+        assert_eq!(bytes[28..32], [10, 0, 0, 2]);
+        assert_eq!(bytes[44..48], [0; 4], "no device");
+        assert_eq!(bytes[48..56], [0xff; 8], "no cookie");
+        let six = Diagnostics::InetRequest(InetRequest {
+            transport: Transport::Udp,
+            states: 1 << super::CLOSE,
+            ends: Ends::of(
+                SocketAddr::from((Ipv6Addr::LOCALHOST, 443)),
+                SocketAddr::from((Ipv6Addr::LOCALHOST, 8443)),
+            )
+            .expect("IPv6's"),
+        });
+        let mut bytes = vec![0x55; six.buffer_len()];
+        six.serialize(&mut bytes);
+        assert_eq!(bytes[..4], [10, 17, 0, 0], "AF_INET6, UDP");
+        assert_eq!(bytes[4..8], (1u32 << 7).to_ne_bytes(), "unconnected");
+        assert_eq!(bytes[8..12], [0x01, 0xbb, 0x20, 0xfb], "443 and 8443");
+        assert_eq!(bytes[12..28], Ipv6Addr::LOCALHOST.octets());
+        assert_eq!(bytes[28..44], Ipv6Addr::LOCALHOST.octets());
+        assert_eq!(bytes[44..48], [0; 4], "no device");
+        assert_eq!(bytes[48..56], [0xff; 8], "no cookie");
+        // Ends of two families are no socket's; a dump's ends are both
+        // unspecified, the local one at the port asked.
+        let mixed = Ends::of(address("127.0.0.1:1"), address("[::1]:2"));
+        assert_eq!(mixed, None);
+        assert_eq!(Ends::of(address("[::1]:1"), address("127.0.0.1:2")), None);
+        let any = Family::V4.any(80);
+        assert_eq!(
+            (any.local(), any.remote()),
+            (address("0.0.0.0:80"), address("0.0.0.0:0"))
+        );
+        let any = Family::V6.any(0);
+        assert_eq!(
+            (any.local(), any.remote()),
+            (address("[::]:0"), address("[::]:0"))
+        );
+        assert_eq!(Family::of(address("[::1]:1")), Family::V6);
+        assert_eq!(Family::of(address("127.0.0.1:1")), Family::V4);
+    }
+
+    /// Verifies: REQ-NETLINK-1. Technique: boundary. Oracle: specification
+    /// -- the C library's numbers.
+    #[test]
+    fn the_numbers_are_the_c_library_s() {
+        let number = |value: i32| u8::try_from(value).expect("a byte");
+        assert_eq!(AF_UNIX, number(libc::AF_UNIX));
+        assert_eq!(AF_INET, number(libc::AF_INET));
+        assert_eq!(AF_INET6, number(libc::AF_INET6));
+        assert_eq!(AF_PACKET, number(libc::AF_PACKET));
+        assert_eq!(IPPROTO_TCP, number(libc::IPPROTO_TCP));
+        assert_eq!(IPPROTO_UDP, number(libc::IPPROTO_UDP));
+        assert_eq!(IPPROTO_RAW, number(libc::IPPROTO_RAW));
     }
 
     /// Verifies: REQ-NETLINK-10. Technique: partition. Oracle: specification.
@@ -959,6 +1458,67 @@ mod tests {
         assert_eq!(unix.inode(), 7);
     }
 
+    /// `written` framed as the kernel writes it, then read by `asked`'s
+    /// dump: what was heard, and the sockets read. The message is read back
+    /// whole as it was written, every field the reader keeps compared.
+    fn round_trip(asked: Asked, written: &Diagnostics) -> (Heard, Vec<KernelSocket>) {
+        let mut payload = vec![0x55; written.buffer_len()];
+        written.serialize(&mut payload);
+        let mut header = NetlinkHeader::default();
+        header.message_type = 20;
+        assert_eq!(
+            Diagnostics::deserialize(&header, &payload).ok().as_ref(),
+            Some(written)
+        );
+        let (heard, found) = read(asked, &message(&payload));
+        (heard.expect("read"), found)
+    }
+
+    /// Verifies: REQ-NETLINK-10. Technique: example (the property tests'
+    /// unit twin). Oracle: relation -- an internet and a Unix socket
+    /// written as the kernel writes them are read back as they were
+    /// written.
+    #[test]
+    fn an_internet_and_a_unix_socket_written_are_read_back_as_they_were_written() {
+        for (v6only, cgroup) in [(Some(true), Some(4242)), (Some(false), None), (None, None)] {
+            let written = InetResponse {
+                state: 1,
+                ends: Ends::of(address("[2001:db8::1]:443"), address("[2001:db8::2]:40000"))
+                    .expect("IPv6's"),
+                device: 2,
+                uid: 1000,
+                inode: 99,
+                v6only,
+                cgroup,
+            };
+            let asked = Asked::Inet(Family::V6, Transport::Tcp);
+            let (heard, found) = round_trip(asked, &Diagnostics::InetResponse(written));
+            assert_eq!(heard, Heard::Continues);
+            assert_eq!(
+                found,
+                [KernelSocket::Inet(Transport::Tcp, super::inet(&written))]
+            );
+        }
+        for name in [
+            Some(UnixName::Path(b"/run/a".to_vec())),
+            Some(UnixName::Abstract(b"b\0c".to_vec())),
+            None,
+        ] {
+            let written = UnixResponse {
+                kind: 5,
+                state: 1,
+                inode: 8,
+                name,
+                peer: Some(9),
+                uid: Some(0),
+            };
+            let (heard, found) =
+                round_trip(Asked::Unix, &Diagnostics::UnixResponse(written.clone()));
+            assert_eq!(heard, Heard::Continues);
+            assert_eq!(found, [KernelSocket::Unix(super::unix(&written))]);
+        }
+    }
+
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NETLINK-10. Technique: property. Oracle: relation.
@@ -982,6 +1542,65 @@ mod tests {
                 found,
                 vec![KernelSocket::Packet(super::packet(&written))]
             );
+        }
+
+        /// Verifies: REQ-NETLINK-10. Technique: property. Oracle: relation.
+        /// Property: an internet socket written as the kernel writes it --
+        /// of either family, in any state, with any ends, device, user,
+        /// inode and attributes -- is read back as it was written.
+        #[test]
+        fn an_internet_socket_written_is_read_back(
+            v6 in any::<bool>(),
+            state in any::<u8>(),
+            ends in any::<([u8; 16], u16, [u8; 16], u16)>(),
+            (device, uid, inode) in any::<(u32, u32, u32)>(),
+            v6only in proptest::option::of(any::<bool>()),
+            cgroup in proptest::option::of(any::<u64>()),
+        ) {
+            let end = |octets: [u8; 16], port: u16| {
+                if v6 {
+                    SocketAddr::from((octets, port))
+                } else {
+                    SocketAddr::from(([octets[0], octets[1], octets[2], octets[3]], port))
+                }
+            };
+            let written = InetResponse {
+                state,
+                ends: Ends::of(end(ends.0, ends.1), end(ends.2, ends.3)).expect("one family"),
+                device,
+                uid,
+                inode,
+                v6only,
+                cgroup,
+            };
+            let family = if v6 { Family::V6 } else { Family::V4 };
+            let asked = Asked::Inet(family, Transport::Udp);
+            let (heard, found) = round_trip(asked, &Diagnostics::InetResponse(written));
+            proptest::prop_assert_eq!(heard, Heard::Continues);
+            proptest::prop_assert_eq!(
+                found,
+                vec![KernelSocket::Inet(Transport::Udp, super::inet(&written))]
+            );
+        }
+
+        /// Verifies: REQ-NETLINK-10. Technique: property. Oracle: relation.
+        /// Property: a Unix socket written as the kernel writes it -- a path
+        /// of no NUL, an abstract name of any bytes, or none -- is read
+        /// back as it was written.
+        #[test]
+        fn a_unix_socket_written_is_read_back(
+            (kind, state, inode) in any::<(u8, u8, u32)>(),
+            name in proptest::option::of(proptest::prop_oneof![
+                proptest::collection::vec(1u8.., 1..108).prop_map(UnixName::Path),
+                proptest::collection::vec(any::<u8>(), 0..108).prop_map(UnixName::Abstract),
+            ]),
+            peer in proptest::option::of(any::<u32>()),
+            uid in proptest::option::of(any::<u32>()),
+        ) {
+            let written = UnixResponse { kind, state, inode, name, peer, uid };
+            let (heard, found) = round_trip(Asked::Unix, &Diagnostics::UnixResponse(written.clone()));
+            proptest::prop_assert_eq!(heard, Heard::Continues);
+            proptest::prop_assert_eq!(found, vec![KernelSocket::Unix(super::unix(&written))]);
         }
 
         /// Verifies: REQ-NETLINK-4. Technique: property. Oracle: invariant.
