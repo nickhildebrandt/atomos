@@ -478,12 +478,15 @@ pub(crate) fn state_of<'l>(line: &'l str, unit: &str) -> Option<Result<&'l str, 
     Some(state.strip_prefix("unread: ").map_or(Ok(state), Err))
 }
 
-/// The claims `speaker` said held: each once, by its id, with its origin.
+/// The claims `speaker` said held: each once, by its id, with its origin --
+/// each by its last answer, as the run's answers read it ([`answers`]): a
+/// claim said to hold and then to fail, asked once more after its round,
+/// does not hold.
 pub(crate) fn held(said: &str, speaker: Speaker) -> BTreeMap<String, String> {
-    said.lines()
-        .filter_map(|line| answered(line, speaker))
-        .filter(|claim| claim.given == Given::Held)
-        .map(|claim| (claim.id, claim.origin))
+    heard(said, speaker)
+        .into_values()
+        .filter(|line| line.verdict == Verdict::Ok)
+        .map(|line| (line.id, line.origin))
         .collect()
 }
 
@@ -587,6 +590,16 @@ pub(crate) fn answered(line: &str, speaker: Speaker) -> Option<Answered> {
     })
 }
 
+/// Whether the claim one line of `speaker`'s answers holds, and why not:
+/// the why it says, or that the line is no answer.
+pub(crate) fn holds(line: &str, speaker: Speaker) -> Result<(), String> {
+    match answered(line, speaker).map(|claim| claim.given) {
+        Some(Given::Held) => Ok(()),
+        Some(Given::Failed(why) | Given::Unbuilt(why) | Given::Unjudged(why)) => Err(why),
+        None => Err(format!("{line:?} is no answer")),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -596,8 +609,8 @@ mod tests {
 
     use super::{
         Answer, Broken, BrokenClaim, Claim, Given, answered, answers, broken, broken_line,
-        could_not, done, every_broken, held, left_to_the_cluster, left_to_the_prober, said_content,
-        said_value, started_alone, state_of, summed_up, tests_in, told_by_the_run,
+        could_not, done, every_broken, held, holds, left_to_the_cluster, left_to_the_prober,
+        said_content, said_value, started_alone, state_of, summed_up, tests_in, told_by_the_run,
     };
 
     /// Requirement: each answer a run, a daemon and the breaking run give
@@ -667,6 +680,44 @@ mod tests {
                 (Outcome::Failed, "why"),
                 (Outcome::NotJudged, "why"),
             ]
+        );
+    }
+
+    #[test]
+    fn a_claim_holds_where_its_answer_says_so_and_otherwise_says_why() {
+        // Requirement: a claim asked once more is judged by its answer --
+        // held, failed, not built or not judged with why, and a line that
+        // is no answer said as such. Technique: partition of the daemons'
+        // verdicts, of either speaker. Oracle: docs/boot/testd.md, the
+        // answer lines.
+        assert_eq!(
+            holds("TESTD ok links:carries/a [x:1]", Speaker::Machine),
+            Ok(())
+        );
+        assert_eq!(
+            holds(
+                "TESTD unbuilt links:carries/a [x:1]\tno tunnel",
+                Speaker::Machine
+            ),
+            Err("no tunnel".to_owned())
+        );
+        assert_eq!(
+            holds(
+                "TESTD unjudged links:carries/a [x:1]\tnot made",
+                Speaker::Machine
+            ),
+            Err("not made".to_owned())
+        );
+        assert_eq!(
+            holds(
+                "TESTD probed failed ssh:closed/lan [ssh:2]\topen",
+                Speaker::Prober
+            ),
+            Err("open".to_owned())
+        );
+        assert_eq!(
+            holds("TESTD way 9.9.9.9 lte", Speaker::Machine),
+            Err("\"TESTD way 9.9.9.9 lte\" is no answer".to_owned())
         );
     }
 
@@ -1083,16 +1134,35 @@ mod tests {
 
     #[test]
     fn what_the_prober_held_is_broken_one_claim_at_a_time_and_said_as_the_breaking_run_says_it() {
-        // What held, once each and only that.
+        // What held, once each and only that -- each by its last answer: a
+        // claim asked once more after its round, and failed then, does not.
         let said = "TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
                     TESTD probed failed ssh:closed/uplink [ssh:-]\twhy\n\
-                    [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n";
+                    [ 9.1] TESTD probed ok ssh:reachable/private [ssh.reachable_from:20]\n\
+                    TESTD probed ok networks:lease_names_reloaded/lan [networks.dhcp:14]\n\
+                    TESTD probed failed networks:lease_names_reloaded/lan [networks.dhcp:14]\t\
+                    lost with the reload\n\
+                    TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a \
+                    network\n";
         assert_eq!(
             held(said, Speaker::Prober).into_iter().collect::<Vec<_>>(),
             [(
                 "ssh:reachable/private".to_owned(),
                 "ssh.reachable_from:20".to_owned()
             )]
+        );
+        assert_eq!(held(said, Speaker::Machine), BTreeMap::new());
+        // The image's daemon read the same way: a claim it answered, and
+        // then said is asked elsewhere, is not its to hold.
+        let image = "TESTD ok system:hostname/live [hostname:4]\n\
+                     TESTD ok ssh:reachable/private [ssh.reachable_from:20]\n\
+                     TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]\tfrom a \
+                     network\n";
+        assert_eq!(
+            held(image, Speaker::Machine)
+                .into_iter()
+                .collect::<Vec<_>>(),
+            [("system:hostname/live".to_owned(), "hostname:4".to_owned())]
         );
         // What the image's daemon says it did: done, or not and why -- and
         // nothing about another claim whose id begins the same.
