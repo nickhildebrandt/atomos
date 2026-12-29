@@ -4621,33 +4621,10 @@ stage_outstanding() {
 # L1 and L2: the mechanism works, and the system accepted the setting. Nothing
 # is running, so this is every test cargo can execute here.
 stage_mechanism() {
-    # What the unit tests start of this machine's: swtpm, the TPM of every
-    # machine a test starts (decision 0063), and swtpm_setup, which
-    # manufactures it, which atomos-testkit's and atomos test's own unit
-    # tests start. Required, not skipped: ci/host-setup.sh installs them.
-    local program
-    for program in /usr/bin/swtpm /usr/bin/swtpm_setup; do
-        if [ ! -x "$program" ]; then
-            fail "L1-L2 tests: $program is not installed, and the unit tests of atomos-testkit and atomos test start it: run ci/host-setup.sh"
-            return 1
-        fi
-    done
-    # And what the atomos Desktop's UI tests draw on (decision 0104): the
-    # headless compositor atomos-desktop-testkit starts -- its bus is
-    # atomos's own broker, a thread of the test --, the one font family a reference picture is drawn in, and the messages
-    # category of the C library's C.UTF-8, which the tests' own locale is;
-    # and what the Camera's window tests start (decision 0223): PipeWire's
-    # daemon and pw-link, on a runtime directory of the test's own.
-    local needed
-    for needed in /usr/bin/weston /usr/bin/setpriv \
-                  /usr/share/fonts/truetype/dejavu/DejaVuSans.ttf \
-                  /usr/lib/locale/C.utf8/LC_MESSAGES/SYS_LC_MESSAGES \
-                  /usr/bin/pipewire /usr/bin/pw-link; do
-        if [ ! -e "$needed" ]; then
-            fail "L1-L2 tests: $needed is not installed, and the atomos Desktop's UI tests draw with it: run ci/host-setup.sh"
-            return 1
-        fi
-    done
+    # What the unit tests start of this machine's -- swtpm and swtpm_setup,
+    # the Desktop's UI tests' compositor, font, setpriv and PipeWire -- are
+    # rows of ci/tools.tsv, which the driver's preflight (atomos_ci::tools)
+    # finds on the machine before any job of the stage starts.
     test_steps_begin || return 1
     test_step_record 0 "L1-L2 tests" "no crate has a test yet" cargo test --workspace --lib --bins --tests
     oracle_tests
