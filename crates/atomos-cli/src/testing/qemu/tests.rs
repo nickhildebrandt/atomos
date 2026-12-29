@@ -163,7 +163,7 @@ fn appended(path: &Path) -> Result<std::fs::File, std::io::Error> {
     clippy::disallowed_methods,
     reason = "a test's own server accepts its own client (decision 0381)"
 )]
-pub(in crate::testing) fn answering_on_a_stand_in(
+fn answering_on_a_stand_in(
     at: &Path,
     mut answers: impl FnMut(&str) -> String + Send + 'static,
 ) -> (Running, std::thread::JoinHandle<Vec<String>>) {
@@ -1041,56 +1041,28 @@ fn the_passphrase_is_typed_once_for_each_time_it_is_asked_a_second_after() {
 /// line"): asked once more at the end, its answer is the run's last
 /// line for the claim, which is the claim's answer.
 #[test]
-#[expect(
-    clippy::disallowed_methods,
-    reason = "a test's own server accepts its own client (decision 0381)"
-)]
 fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
-    use std::io::BufRead as _;
     let temporary = tempfile::Builder::new()
         .prefix("atomos-denied-")
         .tempdir()
         .expect("a directory of the test's own");
     let at = temporary.path();
-    let serial = at.join("serial.log");
-    said_on(
-        &serial,
-        "[    0.000000] Secure boot enabled\n\
-             TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
+    // The daemon, asked on its line: a refusal since the first answer.
+    let (mut running, heard) = answering_on_a_stand_in(at, |_| {
+        "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
+         AppArmor refused, in this boot:"
+            .to_owned()
+    });
+    said_after(
+        &at.join("serial.log"),
+        "TESTD ok hardening:apparmor/nothing_denied [hardening:-]\n",
     )
     .expect("what it said first");
-    let socket = at.join("asked.sock");
-    let directory = Directory::open(at).expect("the run's directory");
-    let listener =
-        std::os::unix::net::UnixListener::bind(directory.address(&socket).expect("an address"))
-            .expect("the line to its daemon");
-    let said = serial.clone();
-    // The daemon, asked on its line: a refusal since the first answer.
-    let daemon = std::thread::spawn(move || {
-        let (line, _) = listener.accept().expect("connected");
-        let mut asked = String::new();
-        std::io::BufReader::new(line)
-            .read_line(&mut asked)
-            .expect("asked");
-        said_after(
-            &said,
-            "TESTD failed hardening:apparmor/nothing_denied [hardening:-]\t\
-                 AppArmor refused, in this boot:\n",
-        )
-        .expect("answered");
-        asked
-    });
-    let mut running = running_on_a_stand_in(at, serial);
-    running.asked = Some((socket, None));
     let claims = "hardening:apparmor/nothing_denied\tthree\thardening:-\n";
     let carried = super::super::tests::wired("", claims, Vec::new());
     let kept = "";
     let told = super::super::booting::refusals(&mut running, (&carried, kept))
         .expect("answered at the end");
-    assert_eq!(
-        daemon.join().expect("the daemon"),
-        "ask hardening:apparmor/nothing_denied\n"
-    );
     assert!(
         told.starts_with("TESTD failed hardening:apparmor/nothing_denied ") && told.ends_with('\n'),
         "{told}"
@@ -1106,6 +1078,11 @@ fn the_end_of_a_run_asks_the_image_once_more_what_apparmor_refused() {
     assert_eq!(
         super::super::booting::refusals(&mut running, (&carried, left)).expect("not asked"),
         ""
+    );
+    drop(running);
+    assert_eq!(
+        heard.join().expect("the daemon"),
+        ["ask hardening:apparmor/nothing_denied"]
     );
     // An image that makes it, in a run that did not leave it out, whose
     // round did not answer it: a red of its own, never silence.
