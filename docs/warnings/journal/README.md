@@ -11125,7 +11125,7 @@ Nothing, where it is rare. Where it repeats for one caller, report the entry as 
 
 ### What it says
 
-The settings daemon reaches the person's sound server -- PipeWire's PulseAudio server, at pulse/native in their runtime directory -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the server's devices and volumes.
+The settings daemon reaches the person's sound server -- PipeWire's own daemon, at pipewire-0 in their runtime directory -- to show and set the volume of the output and the input in the quick settings. It connected, and reads the devices and volumes the daemon and its session manager, WirePlumber, say.
 
 ### What to do
 
@@ -11137,11 +11137,11 @@ Nothing.
 
 ### What it says
 
-The settings daemon could not connect to the sound server's socket, for the cause the entry names: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
+The settings daemon could not connect to the sound server's socket, PipeWire's pipewire-0, for the cause the entry names: it is not there, refused the connection, or its backlog is full. Until it is tried again, after the wait the entry names and then at doubling intervals up to its longest, nothing is known of the sound: the quick settings show no volume, and a change the person asks is refused.
 
 ### What to do
 
-Nothing, where the session is starting. Otherwise see whether the person's pipewire-pulse.service runs, and read its entries.
+Nothing, where the session is starting. Otherwise see whether the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID, run, and read their entries.
 
 ## settingsd-sound-session-ended
 
@@ -11153,7 +11153,7 @@ The settings daemon's session with the sound server ended, for the reason the en
 
 ### What to do
 
-Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's pipewire-pulse.service.
+Nothing, where the sound server was restarted. Where the entries go on, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
 
 ## settingsd-sound-change-refused
 
@@ -11165,7 +11165,7 @@ The settings daemon asked the sound server to change a volume, a mute or the dev
 
 ### What to do
 
-Nothing, where the device had gone. Where it repeats, read the entries of the person's pipewire-pulse.service.
+Nothing, where the device had gone. Where it repeats, read the entries of the person's instances of the system's pipewire@.service and wireplumber@.service, named by their user ID.
 
 ## shell-component-not-started
 
