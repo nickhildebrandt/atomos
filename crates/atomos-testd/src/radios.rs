@@ -221,19 +221,7 @@ fn stand(index: usize, count: usize, point: &Point) -> Result<String, String> {
     }
 
     // Root's alone, as the list it came from is.
-    let file = told(index);
-    {
-        use std::io::Write as _;
-        use std::os::unix::fs::OpenOptionsExt as _;
-        std::fs::OpenOptions::new()
-            .write(true)
-            .create(true)
-            .truncate(true)
-            .mode(0o600)
-            .open(&file)
-            .and_then(|mut written| written.write_all(configuration.as_bytes()))
-            .map_err(|error| format!("{file}: {}", atomos_error::said(&error)))?;
-    }
+    crate::restricted::file(std::path::Path::new(&told(index)), configuration.as_bytes())?;
     on_the_air(index, &radio)?;
     Ok(namespace)
 }
