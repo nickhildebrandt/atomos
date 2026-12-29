@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	32a0feb1767f7908
+inputs	26913f7eacc7775f
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -173,6 +173,7 @@ workspace	atomos-journal 0.1.0	-
 workspace	atomos-journal-export 0.1.0	-
 workspace	atomos-jpeg 0.1.0	-
 workspace	atomos-jpeg2000 0.1.0	-
+workspace	atomos-jq 0.1.0	-
 workspace	atomos-json 0.1.0	-
 workspace	atomos-jsonpath 0.1.0	-
 workspace	atomos-kernel-firmware 0.1.0	-
@@ -355,12 +356,14 @@ workspace	atomos-time-record 0.1.0	-
 workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
+workspace	atomos-trash 0.1.0	-
 workspace	atomos-tree-digest 0.1.0	-
 workspace	atomos-tree-walk 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-trusted-list 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
 workspace	atomos-tui 0.1.0	-
+workspace	atomos-uefi-variables 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-unbound-reload 0.1.0	-
 workspace	atomos-unit-file 0.1.0	-
@@ -510,7 +513,6 @@ workspace	heck 0.5.0	-
 workspace	hex 0.4.3	alloc,default,std
 workspace	hostname-validator 1.1.1	-
 workspace	html5ever 0.39.0	-
-workspace	http 1.5.0	std
 workspace	hybrid-array 0.4.15	-
 workspace	icu_collections 2.4.0	-
 workspace	icu_locale_core 2.4.0	alloc,zerovec
@@ -879,6 +881,7 @@ workspace-tests	atomos-journal 0.1.0	-
 workspace-tests	atomos-journal-export 0.1.0	-
 workspace-tests	atomos-jpeg 0.1.0	-
 workspace-tests	atomos-jpeg2000 0.1.0	-
+workspace-tests	atomos-jq 0.1.0	-
 workspace-tests	atomos-json 0.1.0	-
 workspace-tests	atomos-jsonpath 0.1.0	-
 workspace-tests	atomos-kernel-firmware 0.1.0	-
@@ -1061,12 +1064,14 @@ workspace-tests	atomos-time-record 0.1.0	-
 workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
+workspace-tests	atomos-trash 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
 workspace-tests	atomos-tree-walk 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-trusted-list 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
 workspace-tests	atomos-tui 0.1.0	-
+workspace-tests	atomos-uefi-variables 0.1.0	stand-in
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-unbound-reload 0.1.0	-
 workspace-tests	atomos-unit-file 0.1.0	-
@@ -1218,7 +1223,6 @@ workspace-tests	heck 0.5.0	-
 workspace-tests	hex 0.4.3	alloc,default,std
 workspace-tests	hostname-validator 1.1.1	-
 workspace-tests	html5ever 0.39.0	-
-workspace-tests	http 1.5.0	std
 workspace-tests	httparse 1.10.1	default,std
 workspace-tests	hybrid-array 0.4.15	-
 workspace-tests	icu_collections 2.4.0	-
@@ -1434,6 +1438,7 @@ release	anyhow 1.0.104	default,std
 release	ar_archive_writer 0.5.5	-
 release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
+release	atomos-access 0.1.0	-
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
 release	atomos-app-id 0.1.0	-
@@ -1679,11 +1684,13 @@ release	atomos-time-record 0.1.0	-
 release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-tpm-model 0.1.0	-
+release	atomos-trash 0.1.0	-
 release	atomos-tree-digest 0.1.0	-
 release	atomos-tree-walk 0.1.0	-
 release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-
+release	atomos-uefi-variables 0.1.0	-
 release	atomos-unbound-control 0.1.0	-
 release	atomos-unbound-reload 0.1.0	-
 release	atomos-unit-file 0.1.0	-
@@ -2127,6 +2134,7 @@ atomos-cli	atomos-tpm-model 0.1.0	-
 atomos-cli	atomos-tree-digest 0.1.0	-
 atomos-cli	atomos-tsv 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
+atomos-cli	atomos-uefi-variables 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-unit-file 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
@@ -2413,6 +2421,7 @@ atomos-manual-build	atomos-tpm-model 0.1.0	-
 atomos-manual-build	atomos-tree-digest 0.1.0	-
 atomos-manual-build	atomos-tsv 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
+atomos-manual-build	atomos-uefi-variables 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-unit-file 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
