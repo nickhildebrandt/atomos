@@ -28,7 +28,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_crc::fnv::{START, field};
+use atomos_checksum::fnv::{START, field};
 use atomos_tsv::Misfit;
 
 use crate::Error as Refused;
@@ -212,7 +212,7 @@ mod tests {
     use std::fmt::Write as _;
     use std::path::PathBuf;
 
-    use atomos_crc::fnv::{START, field};
+    use atomos_checksum::fnv::{START, field};
     use atomos_tsv::Unwritable;
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
