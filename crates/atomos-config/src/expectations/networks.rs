@@ -25,8 +25,8 @@ use crate::schema::Config;
 use crate::schema::networks::{
     Addressing, BACKEND_UNIT, Fixed, Network, Role, pppoe_port, pppoe_vlan,
 };
-use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::KEYRING_UNIT;
+use crate::schema::secret_floor::SecretField;
 
 /// Everything the network block claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
