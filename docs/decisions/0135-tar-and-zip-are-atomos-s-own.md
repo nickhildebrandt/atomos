@@ -1,6 +1,7 @@
 # 0135 -- tar and ZIP are atomos's own
 
-**Date:** 2026-12-20 · **Status:** amended 2026-12-28 (a member of a
+**Date:** 2026-12-20 · **Status:** amended 2026-12-29 (one bound of a
+name, both sides); amended 2026-12-28 (a member of a
 kind with no data its header alone, a size readers part ways over
 refused); amended 2026-12-25 (a member described once); amended
 2026-12-24 (the bounded decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
@@ -18,8 +19,10 @@ the coordinator's ruling of 2026-12-22 22:22, built 2026-12-24: the readers
 a crate of their own (below; roadmap M12.90); block contentstrict (2026-12-25: §1, a
 member described once, M24.83); the codecowners block (2026-12-25,
 below: the common `ar` format read by `atomos-archive-read`, and the
-CRC-32 `atomos-crc`'s); and block tarbodyless (2026-12-28: §1, a
-member of a kind with no data its header alone, M4.269)
+CRC-32 `atomos-crc`'s); block tarbodyless (2026-12-28: §1, a
+member of a kind with no data its header alone, M4.269); and the capturenames
+block (2026-12-29, below: the bound of a name both sides hold to, §2, §5 and
+§6; roadmap M4.287)
 
 > **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
 > compression around an archive, and a ZIP entry's deflate, bzip2 and
@@ -177,7 +180,9 @@ no rescue shell any more.)*
    where a value is no UTF-8; `Format::Ustar` refuses it by what it is (a
    Debian package's archives, which dpkg reads without pax). A name, link
    or owner with a zero byte, a device number past seven octal digits and a
-   kind no writer writes are refused in both. Nothing written depends on the
+   kind no writer writes are refused in both, and so is a name or a link's
+   target longer than `NAME_BYTES` (amended 2026-12-29, M4.287; below).
+   Nothing written depends on the
    clock, the machine or a process: the same members in the same order are
    the same bytes. The order is the caller's -- the package writer sorts,
    the Archive Manager writes what it was given in its order -- and so are
@@ -237,12 +242,16 @@ no rescue shell any more.)*
    another archive as it is stored, encrypted or not, under a new name --
    except an entry of PKWARE's strong encryption, whose decryption records
    a copy does not carry, which is refused rather than written unreadable.
-   A name ZIP cannot hold, a repeated name and a method it does not write
-   are refused.
+   An empty name, a name -- with a directory's slash -- or the target of a
+   link it puts longer than `NAME_BYTES`, a repeated name and a method it
+   does not write are refused (amended 2026-12-29, M4.287; below: the
+   bound replaces the 65,535 bytes a ZIP header's length holds).
 6. **One set of bounds.** `Limits` -- entries, a name's bytes, metadata
    held in memory, one entry's size, all entries' sizes, and a compressed
    entry's ratio, deflate's at most 1032, the most deflate can expand -- is
-   every reader's, each refusal an error that names the bound. A caller
+   every reader's, each refusal an error that names the bound; a name's
+   default is `atomos_archive::NAME_BYTES`, the bound the writers write
+   within (amended 2026-12-29, M4.287; below). A caller
    sets its own: OSV's archive its 64 MiB entry and 2 GiB total, a layer
    its 1 MiB of metadata, the Archive Manager its count of entries alone,
    since its extraction refuses, before a byte is written, what the
@@ -361,3 +370,33 @@ owner, 2026-12-24 02:05, D-20261224-0205).
 ZIP's CRC-32 is `atomos-crc`'s from this amendment on (decision 0234,
 amended the same day): `atomos-archive` depends on that leaf alone of the
 project.
+
+## Amendment of 2026-12-29 (capturenames): one bound of a name, both sides
+
+The hardware harness's capture wrote a tar member whose name was longer
+than the 4,096 bytes `atomos-archive-read` takes by default: the fuzz
+target `check_capture` kept 135 such inputs on the router
+(archreview-r111, R111-1 (b)). What atomos writes, atomos's own reader
+must read, so the bound is one constant of the crate both sides depend
+on, `atomos_archive::NAME_BYTES` -- 4,096 bytes, Linux's `PATH_MAX`, past
+which no path the kernel takes reaches (the coordinator's ruling of
+2026-12-29 on the block's review; roadmap M4.287):
+
+- **§2, the tar writer**, refuses a name or a link's target longer than
+  it in either format, by its own `Long` error that names the member,
+  before a byte of the member is written; a reader would refuse the
+  archive at it. Within the bound, a name or link ustar cannot hold is
+  met as before.
+- **§5, the ZIP writer**, refuses an entry whose name -- with the slash
+  it adds to a directory -- is longer, put or copied, and the target of a
+  link it puts, by the same error. A link's target is the entry's data,
+  which `atomos-archive-read` makes a link at any length; the Archive
+  Manager makes no longer one a link (its `Limits::link_bytes`), so the
+  writer writes none. An entry copied from another archive keeps its data
+  as it is stored. The bound replaces the 65,535 bytes a header's length
+  field holds, which a `const` assertion holds above it.
+- **§6, `Limits`**: a name's default bound is `NAME_BYTES`, and the
+  Archive Manager's engine's limits of a name and a link's target are it
+  too. The engine counts the slash a folder is written with, so that it
+  refuses that one entry as too long rather than leave the writer to
+  refuse the whole archive.

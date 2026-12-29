@@ -10,6 +10,7 @@ mod common;
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use atomos_archive::NAME_BYTES;
 use atomos_archive::tar::{Error, Format, Header, Kind, Writer};
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::tar::{Error as ReadError, Member, Reader};
@@ -409,6 +410,79 @@ fn a_name_or_a_link_or_an_owner_with_a_zero_byte_is_written_by_no_format() {
                     ..
                 })
             ));
+        }
+    }
+}
+
+/// A length of a name or a link's target: short, about the bound on either
+/// side of it, or one of the three lengths at it.
+fn a_length_about_the_bound() -> impl Strategy<Value = usize> {
+    prop_oneof![
+        1usize..64,
+        NAME_BYTES - 64..NAME_BYTES + 64,
+        Just(NAME_BYTES - 1),
+        Just(NAME_BYTES),
+        Just(NAME_BYTES + 1),
+    ]
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FORMAT-283, REQ-FORMAT-137. Technique: boundary,
+    /// property. Oracle: atomos-archive-read's tar reader.
+    ///
+    /// What the reader takes, the writer writes, and nothing longer: a name
+    /// and a link's target up to [`NAME_BYTES`] read back byte for byte by
+    /// a reader of the default bounds; a longer one is refused in either
+    /// format, said by which and of which member, before a byte of the
+    /// member is written.
+    #[test]
+    fn a_name_or_a_link_up_to_the_bound_reads_back_and_a_longer_one_is_refused(
+        (name, link) in (
+            a_length_about_the_bound(),
+            prop_oneof![Just(0usize), a_length_about_the_bound()],
+        )
+            .prop_flat_map(|(name, link)| (bytes(name..name + 1), bytes(link..link + 1))),
+        format in prop_oneof![Just(Format::Pax), Just(Format::Ustar)],
+    ) {
+        let header = if link.is_empty() {
+            Header::file(&name, 0)
+        } else {
+            Header::symlink(&name, &link)
+        };
+        let mut writer = Writer::new(Vec::new(), format);
+        let put = writer.put(&header, &mut std::io::empty());
+        let long = [("name", &name), ("link's target", &link)]
+            .into_iter()
+            .find(|(_, bytes)| bytes.len() > NAME_BYTES);
+        if let Some((what, _)) = long {
+            let said = String::from_utf8_lossy(&name).into_owned();
+            prop_assert!(
+                matches!(
+                    &put,
+                    Err(Error::Long { name, what: refused, limit: NAME_BYTES })
+                        if *name == said && *refused == what
+                ),
+                "{:?}",
+                put
+            );
+            // Nothing of the member was written: the archive is its end.
+            prop_assert_eq!(writer.finish().expect("finished"), vec![0u8; 1024]);
+        } else {
+            // Within the bound a member is written -- or, as ustar, refused
+            // where ustar cannot hold it, by ustar's own error.
+            let unholdable = matches!(&put, Err(Error::Unholdable { .. }));
+            prop_assert!(
+                put.is_ok() || (format == Format::Ustar && unholdable),
+                "{:?}",
+                put
+            );
+            if put.is_ok() {
+                let read = read(&writer.finish().expect("finished"));
+                prop_assert_eq!(read.len(), 1);
+                prop_assert_eq!(&read[0].0.name, &name);
+                prop_assert_eq!(&read[0].0.link, &link);
+            }
         }
     }
 }
