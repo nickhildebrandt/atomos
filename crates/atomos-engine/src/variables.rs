@@ -3,7 +3,8 @@
 //! The resolution phase: everything is looked up once, before anything is built.
 //!
 //! §14b in one file. A build starts by resolving every variable — a literal, a
-//! file on the build machine, a command run there — and the configuration is
+//! file of the project (read beneath its directory, D-20261224-1424-2), a
+//! command run on the build machine — and the configuration is
 //! read with the values put in where `${name}` stands (`atomos_config`'s
 //! `substitution`, decision 0282). What comes out has nothing left to look up,
 //! and everything after it only executes.
@@ -205,8 +206,10 @@ pub enum Error {
     /// A file a variable reads could not be read.
     #[error(
         "the variable {name:?} reads {path}, which cannot be read: {because}\n  \
-         expected: a file beside the configuration, or an absolute path\n  \
-         it is read on the build machine, before anything is built (§14b)"
+         expected: a file of the project, by its path from the configuration's directory, \
+         no link on its way leading out of it\n  \
+         it is read before anything is built (§14b); a secret is no variable's but the \
+         vault's"
     )]
     Unreadable {
         /// The variable.
@@ -619,8 +622,8 @@ fn filled(
         Source::File(path) => {
             // Without a leading `./`, which beside a configuration named
             // without a directory would read `././VERSION` in the message.
-            let whole = beside.join(path.strip_prefix("./").unwrap_or(&path));
-            let read_text = text_of(name, &whole, &from)?;
+            let within = path.strip_prefix("./").unwrap_or(&path);
+            let read_text = text_of(name, (beside, Path::new(within)), &from)?;
             let sha256 = atomos_cryptography::digest::content(read_text.as_bytes());
             let had = match held_to {
                 None => Had::Read,
@@ -666,26 +669,55 @@ fn filled(
 /// would otherwise be held until the memory runs out.
 const LARGEST: u64 = 16 << 20;
 
-/// What a file holds, as text, if it is a file and not too large to be a
-/// value.
+/// What the file `within` of the configuration's directory `beside` holds,
+/// as text, if it is a file and not too large to be a value.
+///
+/// Opened beneath `beside` (`openat2(2)`, `RESOLVE_BENEATH`): a link on its
+/// way that leads out of the project is refused where it leads, as level one
+/// refuses an absolute path and a `..` -- a configuration takes no file from
+/// the build machine (D-20261224-1424-2, R68-10). A link that stays in the
+/// project is followed.
 ///
 /// Opened without waiting: a named pipe opened for reading waits for
 /// somebody to write, which may be never. And refused unless it is a regular
 /// file, because a device or a pipe is read for as long as it gives.
-fn text_of(name: &str, whole: &Path, from: &str) -> Result<String, Error> {
+fn text_of(name: &str, (beside, within): (&Path, &Path), from: &str) -> Result<String, Error> {
     use std::io::Read as _;
 
-    use atomos_syscall::fs::{Mode, OFlags};
+    use atomos_syscall::fs::{Mode, OFlags, ResolveFlags};
+    use atomos_syscall_process::Errno;
 
     let unreadable = |because: String| Error::Unreadable {
         name: name.to_owned(),
-        path: whole.display().to_string(),
+        path: beside.join(within).display().to_string(),
         because,
     };
     let failed = |error: std::io::Error| unreadable(error.to_string());
-    let file = atomos_syscall::fs::open(whole, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())
-        .map(std::fs::File::from)
-        .map_err(|error| failed(error.into()))?;
+    // `beside` is the configuration's directory, `.` for one named
+    // without a directory (`atomos-cli`'s `directory_of`).
+    let directory =
+        atomos_syscall::fs::open(beside, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty())
+            .map_err(|error| failed(error.into()))?;
+    let file = atomos_syscall::fs::openat2(
+        &directory,
+        within,
+        OFlags::RDONLY | OFlags::NONBLOCK,
+        Mode::empty(),
+        ResolveFlags::BENEATH | ResolveFlags::NO_MAGICLINKS,
+    )
+    .map(std::fs::File::from)
+    .map_err(|errno| {
+        if errno == Errno::XDEV {
+            unreadable(
+                "a link on its way leads out of the project, or names an absolute path, which \
+                 depends on where the project lies: a configuration takes no file from the build \
+                 machine"
+                    .to_owned(),
+            )
+        } else {
+            failed(errno.into())
+        }
+    })?;
     let is_a_file = file.metadata().map_err(failed)?.is_file();
     if !is_a_file {
         return Err(unreadable(
@@ -934,8 +966,11 @@ mod tests {
     fn a_file_that_cannot_be_read_to_its_end_is_unreadable_and_says_why() {
         // A regular file by what the system says of it, and one whose first
         // byte is no byte: this process's memory at address zero.
-        let Err(error) = super::text_of("memory", Path::new("/proc/self/mem"), "/proc/self/mem")
-        else {
+        let Err(error) = super::text_of(
+            "memory",
+            (Path::new("/proc/self"), Path::new("mem")),
+            "/proc/self/mem",
+        ) else {
             panic!("address zero is mapped by nobody");
         };
         assert!(
