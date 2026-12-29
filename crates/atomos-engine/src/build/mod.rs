@@ -1574,14 +1574,24 @@ pub(crate) fn init_written(rootfs: &mut Rootfs, init: &[u8]) -> Result<(), Error
         .map_err(|error| Error::ProgramLaid(program.name, Box::new(error)))
 }
 
-/// The tree that will ship audited (`audit::fit_to_ship`); what it holds
-/// held to what its composition derives: its accounts and groups, by how
-/// its base was laid and the modules that ran (roadmap M15.108); and the
-/// journal's rule held beside
-/// it: what it says of a service of a package the person alone added,
-/// which it tells rather than refuses (CONTRIBUTING section 12d).
+/// The tree that will ship audited (`audit::fit_to_ship`); the kernel as
+/// the tree sets it at every boot held to what atomos declares, each file
+/// by the step whose module wrote it -- a setting two of atomos's holders
+/// give two ways refuses the image, and a component's request a blocked
+/// module leaves inert is said as a note
+/// (`kernel_set::the_run_sets_the_kernel_as_declared`, decision 0276,
+/// roadmap M3.164); what it holds held to what its composition derives:
+/// its accounts and groups, by how its base was laid and the modules that
+/// ran (roadmap M15.108); and the journal's rule held beside it: what it
+/// says of a service of a package the person alone added, which it tells
+/// rather than refuses (CONTRIBUTING section 12d).
 fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error> {
     audit::fit_to_ship(&assembled.rootfs)?;
+    let mut said = crate::kernel_set::the_run_sets_the_kernel_as_declared(
+        &assembled.plan,
+        &assembled.report,
+        &assembled.rootfs,
+    )?;
     let modules: BTreeSet<&str> = assembled
         .plan
         .steps
@@ -1595,7 +1605,11 @@ fn audited(config: &Config, assembled: &Assembled) -> Result<Vec<Warning>, Error
         &assembled.rootfs,
     )?;
     let asked = audit::Asked::of(config, &assembled.plan);
-    audit::every_service_logs_to_the_journal(&assembled.rootfs, &asked).map_err(Error::from)
+    said.extend(audit::every_service_logs_to_the_journal(
+        &assembled.rootfs,
+        &asked,
+    )?);
+    Ok(said)
 }
 
 /// How the image's base was laid, as the step that laid it noted it
