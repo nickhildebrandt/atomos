@@ -12,6 +12,7 @@ use std::collections::BTreeMap;
 use std::io::{Cursor, Read, Seek, SeekFrom, Write};
 use std::path::Path;
 
+use atomos_archive::NAME_BYTES;
 use atomos_archive::zip::{Civil, Encryption, Error, Header, Kind, Method, System, Writer};
 use atomos_archive_read::limits::Limits;
 use atomos_archive_read::zip::{self, Entry, Error as ReadError};
@@ -116,10 +117,12 @@ fn put_entry() -> impl Strategy<Value = Put> {
                 civil,
                 method,
                 level,
-                data: if kind == Kind::Directory {
-                    vec![]
-                } else {
-                    data
+                data: match kind {
+                    Kind::Directory => vec![],
+                    // A link's target the writer writes is held to the bound
+                    // of a name (REQ-FORMAT-284).
+                    Kind::Symlink => data.into_iter().take(NAME_BYTES).collect(),
+                    Kind::File => data,
                 },
             },
         )
@@ -183,6 +186,136 @@ proptest! {
         }
         // The same entries are the same bytes, always.
         prop_assert_eq!(archive_of(&entries, &before), bytes);
+    }
+}
+
+/// A name short, about the bound on either side of it, or at it: letters
+/// parted by slashes, and a last character of one, two or three bytes.
+fn a_name_about_the_bound() -> impl Strategy<Value = String> {
+    (
+        prop_oneof![
+            1usize..64,
+            NAME_BYTES - 64..NAME_BYTES + 64,
+            Just(NAME_BYTES - 1),
+            Just(NAME_BYTES),
+            Just(NAME_BYTES + 1),
+        ],
+        prop::sample::select(vec!["", "e", "\u{e9}", "\u{4e2d}"]),
+    )
+        .prop_map(|(length, last)| {
+            let mut name: String = (0..length)
+                .map(|at| match at % 16 {
+                    15 if at + 1 < length => '/',
+                    other => char::from(b'a' + u8::try_from(other).expect("small")),
+                })
+                .collect();
+            name.push_str(last);
+            name
+        })
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    /// Verifies: REQ-FORMAT-284, REQ-FORMAT-160. Technique: boundary,
+    /// property. Oracle: atomos-archive-read's ZIP reader.
+    ///
+    /// What the reader takes, the writer writes, and nothing longer: an
+    /// entry -- put, or copied from another archive -- whose name, with a
+    /// directory's slash, is up to [`NAME_BYTES`] reads back under it byte
+    /// for byte by a reader of the default bounds; a longer one is refused,
+    /// said of which entry, before a byte of it is written.
+    #[test]
+    fn a_name_up_to_the_bound_reads_back_and_a_longer_one_is_refused(
+        name in a_name_about_the_bound(),
+        directory in any::<bool>(),
+        copied in any::<bool>(),
+    ) {
+        let header = header_of(&name, directory);
+        let written = if directory { format!("{name}/") } else { name.clone() };
+        let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+        let source = {
+            let mut one = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+            one.put(&header_of("one", directory), &mut &b"x"[..], 1).expect("written");
+            one.finish().expect("finished").into_inner()
+        };
+        let put = if copied {
+            let entry = &self::listed(&source).entries[0];
+            writer.copy(&mut Cursor::new(&source), &entry.stored(), &name)
+        } else {
+            writer.put(&header, &mut &b"x"[..], 1)
+        };
+        if written.len() > NAME_BYTES {
+            prop_assert!(
+                matches!(
+                    &put,
+                    Err(Error::Long { name: said, what: "name", limit: NAME_BYTES })
+                        if *said == name
+                ),
+                "{:?}",
+                put
+            );
+            // Nothing of the entry was written: the archive is an empty one.
+            let empty = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+            prop_assert_eq!(
+                writer.finish().expect("finished").into_inner(),
+                empty.finish().expect("finished").into_inner()
+            );
+        } else {
+            prop_assert!(put.is_ok(), "{:?}", put);
+            let bytes = writer.finish().expect("finished").into_inner();
+            let archive = self::listed(&bytes);
+            prop_assert_eq!(archive.entries.len(), 1);
+            prop_assert_eq!(&archive.entries[0].name, &written);
+        }
+    }
+}
+
+/// Verifies: REQ-FORMAT-284. Technique: boundary. Oracle:
+/// atomos-archive-read's ZIP reader.
+///
+/// A link's target the writer writes is held to the bound a name is: one
+/// of [`NAME_BYTES`] reads back as the link's data, one longer is refused,
+/// said of the link, before a byte of it is written.
+#[test]
+fn a_link_s_target_up_to_the_bound_reads_back_and_a_longer_one_is_refused() {
+    for length in [NAME_BYTES - 1, NAME_BYTES, NAME_BYTES + 1] {
+        let target = "t".repeat(length);
+        let mut writer = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+        let put = writer.put(
+            &Header::symlink("link"),
+            &mut target.as_bytes(),
+            target.len() as u64,
+        );
+        let bytes = writer.finish().expect("finished").into_inner();
+        if length > NAME_BYTES {
+            assert!(
+                matches!(
+                    &put,
+                    Err(Error::Long { name, what: "link's target", limit: NAME_BYTES })
+                        if name == "link"
+                ),
+                "{put:?}"
+            );
+            let empty = Writer::new(Cursor::new(Vec::new())).expect("a writer");
+            assert_eq!(bytes, empty.finish().expect("finished").into_inner());
+        } else {
+            put.expect("written");
+            let read = contents(&bytes);
+            assert_eq!(read["link"].0.kind, Kind::Symlink);
+            assert_eq!(read["link"].1, target.as_bytes());
+        }
+    }
+}
+
+/// A stored file named `name`, or a directory.
+fn header_of(name: &str, directory: bool) -> Header<'_> {
+    if directory {
+        Header::directory(name)
+    } else {
+        Header {
+            method: Method::Stored,
+            ..Header::file(name)
+        }
     }
 }
 
@@ -396,11 +529,6 @@ fn what_the_writer_cannot_write_is_refused_by_why() {
     };
     unwritable(
         writer.put(&Header::file(""), &mut std::io::empty(), 0),
-        "has a name ZIP cannot hold",
-    );
-    let long = "n".repeat(70_000);
-    unwritable(
-        writer.put(&Header::file(&long), &mut std::io::empty(), 0),
         "has a name ZIP cannot hold",
     );
     unwritable(
