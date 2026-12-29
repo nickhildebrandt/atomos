@@ -1919,7 +1919,7 @@ mod tests {
     /// Every test of steps of `disks` taken, each in its world, in `run`:
     /// what came of them.
     fn taken_in(disks: &Disks, run: &Path, breaking: bool) -> super::Stepped {
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let main = super::Main::new(images(1, Some(2), &[]), ("", ""));
         super::asked(&output, (disks, &main), run, (&BTreeMap::new(), breaking)).expect("read")
     }
@@ -2146,7 +2146,7 @@ mod tests {
             unmeasured: true,
             ..Disks::default()
         };
-        let output = atomos_output::Output::new(false);
+        let output = atomos_output::Output::kept(false).0;
         let main = super::Main::new(images(1, Some(2), &[]), ("", ""));
         let left = BTreeMap::new();
         let stepped = super::asked(&output, (&none, &main), run.path(), (&left, false));

@@ -195,7 +195,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clubcard | yes | no -- the query adopted from clubcard, held through atomos-revocation's integration tests of Mozilla's encoding read in place | no -- its answers are held by atomos-revocation's property tests over filters built for drawn sets and its differential against clubcard-crlite | no -- reads no bytes itself: the columns and blocks it queries are laid by atomos-revocation's reader, fuzzed by read_crlite_filter and read_revocation_list |
 | atomos-oci | yes | yes | yes | yes |
 | atomos-openraster | yes | yes | yes | yes |
-| atomos-output | yes | no -- what it prints is read in the command line's transcripts | yes | no -- reads nothing |
+| atomos-output | yes | yes | yes | no -- reads nothing |
 | atomos-pgwire | yes | yes | yes | yes |
 | atomos-pooler | yes | yes | yes | yes |
 | atomos-database-terms | yes | no -- pure functions over names, held through their callers' integration tests too: the configuration's, which shows `my-shop`'s roles, and `atomos-db`'s oracles, which grant them on a real server | yes | no -- it reads no input of a format: a name it is handed is the configuration's, checked where it is read |

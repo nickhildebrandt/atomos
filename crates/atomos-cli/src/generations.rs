@@ -617,7 +617,7 @@ mod tests {
     /// The steps one build takes of `project`'s generated entries.
     fn built(project: &Path, asking: &Asking) -> Vec<(String, Step)> {
         let read = crate::reading::resolution(project).expect("the project");
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let route = output.route("Build");
         advanced(
             &read,
@@ -662,7 +662,7 @@ mod tests {
         // that holds no key would be refused.
         assert_eq!(built(&project, &Asking::new(true)), []);
 
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let states = |project: &Path| -> Vec<(Generation, State)> {
             opened(project, &key)
                 .generations("shop-key")
@@ -746,7 +746,7 @@ mod tests {
         let read = crate::reading::resolution(&project).expect("the project");
         let members = holders(read.project());
         assert_eq!(members, ["node1", "node2", "node3"]);
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         rotated(&project, Some("shop-key"), &asking, &output).expect("made");
         let before = held_now(&project);
         rotated(&project, Some("shop-key"), &asking, &output).expect("staged");
@@ -904,7 +904,7 @@ mod tests {
                 .expect("a machine's file");
         }
         atomos_config::recommended::write(at.path()).expect("its choices written");
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let route = output.route("Build");
         let build = |place: &crate::reading::Place| {
             super::by_the_build(place, (&route, &asking)).expect("built")
@@ -1002,7 +1002,7 @@ mod tests {
             .write(&vault)
             .expect("written");
         let read = crate::reading::resolution(&project).expect("the project");
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let route = output.route("Build");
         let said = advanced(&read, (&["shop-key".to_owned()], None), (&route, &asking))
             .expect_err("a person's");
@@ -1030,7 +1030,7 @@ mod tests {
     /// several with none named are each refused, saying what to name.
     #[test]
     fn a_rotation_is_asked_of_an_entry_a_workload_generates() {
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         let (_none, plain, asking, _) = a_project(false, "");
         let said = rotated(&plain, None, &asking, &output).expect_err("nothing generated");
         let said = atomos_error::said(said.as_ref());
@@ -1142,8 +1142,8 @@ mod tests {
         );
         assert_eq!(built(&project, &Asking::new(true)), []);
         let read = crate::reading::resolution(&project).expect("the project");
-        super::said_of_age(Some(read.as_ref()), BOUND, &Output::new(false));
-        super::said_of_age(None, BOUND, &Output::new(false));
+        super::said_of_age(Some(read.as_ref()), BOUND, &Output::kept(false).0);
+        super::said_of_age(None, BOUND, &Output::kept(false).0);
         let said = format!("{:?}", super::aged(&read, BOUND).expect("said"));
         assert!(
             said.contains("generation 1 active, since 1970-01-01T00:00:00Z, 90 days, older than")
@@ -1155,7 +1155,7 @@ mod tests {
         let token = |said: &str| said.contains("token") && said.contains("days");
         let said = format!("{:?}", super::aged(&read, BOUND - 1).expect("said"));
         assert!(!said.contains("older than") && token(&said), "{said}");
-        let output = Output::new(false);
+        let output = Output::kept(false).0;
         rotated(&project, Some("shop-key"), &asking, &output).expect("staged");
         let read = crate::reading::resolution(&project).expect("the project");
         let said = format!("{:?}", super::aged(&read, BOUND).expect("said"));

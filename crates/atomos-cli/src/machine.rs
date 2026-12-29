@@ -2824,7 +2824,7 @@ mod tests {
         let file = directory.path().join("gw.atomos.yaml");
         std::fs::write(&file, "target: vm\n").expect("a configuration");
         atomos_config::recommended::write(&file).expect("its choices written");
-        let route = atomos_output::Output::new(false).route("Build gw");
+        let route = atomos_output::Output::kept(false).0.route("Build gw");
         let reading = crate::reading::Reading::on(&route);
         let (display, mut read) =
             crate::reading::checked(&crate::reading::Place::File(file), &route, &reading)

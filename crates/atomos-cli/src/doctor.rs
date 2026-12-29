@@ -261,7 +261,7 @@ fn examined(
 ) -> Result<ExitCode, Error> {
     let roles = judged_roles(arguments, host);
     if arguments.json {
-        atomos_output::answer(&answered(&roles, host, target)?);
+        output.answer(&answered(&roles, host, target)?);
     } else {
         for (role, rows) in &roles {
             let rows: Vec<[String; 2]> = rows
@@ -775,7 +775,7 @@ pub(crate) mod tests {
         a_machine(&root, 16);
         let machine = || (root.as_path(), processor());
         let uki = directory.path().join("machine.efi");
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         a_build(&uki, Some(&needing(GIB, 1)), Some(&acknowledging(false)));
         let code =
             as_a_target(&told(Some(uki.clone()), false), machine(), &output).expect("examined");
@@ -846,7 +846,7 @@ pub(crate) mod tests {
                 .contains("says nothing of what the configuration acknowledges of the hardware"),
             "{why}"
         );
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let error = as_a_target(
             &told(None, false),
             (&directory.path().join("nothing"), processor()),
@@ -1091,10 +1091,20 @@ pub(crate) mod tests {
     /// transition -- KVM short, then held. Oracle: M3.42's codes.
     #[test]
     fn a_requirement_that_refuses_exits_short_and_one_that_warns_does_not() {
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
+        let exits_short = format!(
+            "note: the machine falls short of a requirement the build or the test refuses \
+             without: it exits with {SHORT}\n"
+        );
         let mut host = a_host();
         let code = examined(&as_role(None, false), None, &host, &output).expect("examined");
         assert_eq!(code, ExitCode::from(SHORT));
+        assert_eq!(
+            kept.status().matches(&exits_short).count(),
+            1,
+            "{}",
+            kept.status()
+        );
         // The build's rows alone: the room tight, the memory and the
         // archive short, each a warning.
         let code = examined(
@@ -1105,6 +1115,16 @@ pub(crate) mod tests {
         )
         .expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
+        // Said as a warning by both runs, which hold the build's rows.
+        let memory = "warning[build-machine-short]: build.memory: 1000 MB available, and a cold \
+                      build peaks at 1198 MB -- give the build more memory, or its control group \
+                      a higher `memory.max`\n";
+        assert_eq!(
+            kept.status().matches(memory).count(),
+            2,
+            "{}",
+            kept.status()
+        );
         host.kvm = Some(atomos_engine::host::Kvm {
             refused: None,
             virtual_machine: false,
@@ -1113,6 +1133,12 @@ pub(crate) mod tests {
         let code = examined(&as_role(Some(DoctorRole::Test), true), None, &host, &output)
             .expect("examined");
         assert_eq!(code, ExitCode::SUCCESS);
+        assert_eq!(
+            kept.status().matches(&exits_short).count(),
+            1,
+            "the rows that warn exit as they would: {}",
+            kept.status()
+        );
         // The sandbox refused: short.
         host.probed = Some(atomos_engine::sandbox::Probed {
             failed: Some(atomos_engine::sandbox::Failed {
@@ -1131,6 +1157,12 @@ pub(crate) mod tests {
         )
         .expect("examined");
         assert_eq!(code, ExitCode::from(SHORT));
+        assert_eq!(
+            kept.status().matches(&exits_short).count(),
+            2,
+            "{}",
+            kept.status()
+        );
         // ... and `--json` says where, beside the row it is short of alone.
         let roles = judged_roles(&as_role(Some(DoctorRole::Build), true), &host);
         let answer: atomos_json::Value =
@@ -1490,11 +1522,19 @@ pub(crate) mod tests {
         );
         // Through the command's last word: the hold, a context above it,
         // and an error with neither.
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         crate::reading::failed(
             &output,
             &anyhow::Error::new(held).context("this machine does not carry the image"),
         );
         crate::reading::failed(&output, &anyhow::anyhow!("nothing held"));
+        let said = kept.status();
+        assert!(
+            said.contains("this machine does not carry the image")
+                && said.lines().any(|line| line.trim() == "acknowledge:")
+                && said.contains("error: refused: 1 refusal above\n")
+                && said.ends_with("error: nothing held\n"),
+            "{said}"
+        );
     }
 }

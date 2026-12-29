@@ -1669,7 +1669,7 @@ mod tests {
         let mut guard = vault::Guard::taken(&file).expect("taken");
         guard.write_anew(&made).expect("written");
         let read = Project::read(&file).expect("the project");
-        let refused = opened(&mut guard, &read, &key, &Output::new(false))
+        let refused = opened(&mut guard, &read, &key, &Output::kept(false).0)
             .map(|_| ())
             .expect_err("a seed of five bytes");
         let said = atomos_error::said(refused.as_ref());
@@ -1749,7 +1749,7 @@ mod tests {
         guard.write_anew(&made).expect("written");
         drop(guard);
         for refused in [
-            super::pushable(&file, "gw", &Output::new(false)).expect_err("lost"),
+            super::pushable(&file, "gw", &Output::kept(false).0).expect_err("lost"),
             super::held(&file).expect_err("lost"),
         ] {
             let lost = refused.downcast_ref::<Lost>().expect("lost");
@@ -1866,7 +1866,7 @@ mod tests {
         ] {
             std::os::unix::fs::symlink(&place, &place).expect("a loop");
             for refused in [
-                super::pushable(&file, "gw", &Output::new(false)).expect_err("refused"),
+                super::pushable(&file, "gw", &Output::kept(false).0).expect_err("refused"),
                 super::held(&file).expect_err("refused"),
             ] {
                 let text = atomos_error::said(refused.as_ref());
@@ -1877,7 +1877,7 @@ mod tests {
             }
             std::fs::remove_file(&place).expect("taken away");
         }
-        super::pushable(&file, "gw", &Output::new(false)).expect("no register: pushed");
+        super::pushable(&file, "gw", &Output::kept(false).0).expect("no register: pushed");
     }
 
     /// Verifies: D-20261225-0413-3. Technique: partition. Oracle: the

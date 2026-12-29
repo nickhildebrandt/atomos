@@ -237,7 +237,7 @@ mod tests {
             devices: &devices,
         };
         let sda = disk(&root, "sda", Some("ata-CT250_S1"));
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let mut watched = 0;
         let mut waited_for: Vec<String> = Vec::new();
         let at_once = found(
@@ -309,6 +309,15 @@ mod tests {
             "{}",
             atomos_error::said(&two)
         );
+        // The deadline said once before each wait, and nothing where every
+        // disk was found at once.
+        assert_eq!(
+            kept.status(),
+            "note: Waiting at most 60 s for the disk(s) with the serial(s) S2 to be attached\n\
+             note: Waiting at most 0 s for the disk(s) with the serial(s) S3 to be attached\n",
+            "{}",
+            kept.status()
+        );
     }
 
     /// Verifies: M19.67, REQ-STORAGE-348. Technique: example. Oracle: specification.
@@ -349,7 +358,7 @@ mod tests {
             &["ZC1A2B3C"],
             (RECORDED_WITHIN, &mut || unreachable_watch()),
             &mut |_| unreachable_waiting(),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect_err("its old form");
         assert_eq!(

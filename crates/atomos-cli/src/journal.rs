@@ -201,28 +201,53 @@ mod tests {
         let at = directory();
         let [keeper, files] = project(at.path());
         let run = |config: &Path| {
-            command(
+            let (output, kept) = Output::kept(false);
+            let ran = command(
                 &Journals::Verify(JournalVerifyArguments {
                     config: Some(config.to_owned()),
                 }),
                 &crate::vault::Asking::new(true),
-                &Output::new(false),
-            )
+                &output,
+            );
+            (ran, kept.status())
         };
+        let mut said = Vec::new();
         for file in [&keeper, &files] {
+            let (ran, status) = run(file);
             assert_eq!(
-                run(file).expect("one machine"),
+                ran.expect("one machine"),
                 ExitCode::from(INCOMPLETE),
                 "{}",
                 file.display()
             );
+            said.push(status);
         }
-        let (_, name, config) = machine(Some(&files), &Output::new(false))
+        assert_eq!(
+            said[0],
+            format!(
+                "note: the journal of keeper is kept in memory and lasts one boot: it is not \
+                 sealed, so nothing about it can be verified\nnote: {} keeps no project ledger \
+                 yet, so nothing of it can be verified\n",
+                at.path().join("atomos.project.yaml").display()
+            ),
+            "{}",
+            said[0]
+        );
+        assert!(
+            said[1].starts_with(
+                "warning[unbuilt-journal-sealing]: the journal's seal is not built yet: journald \
+                 seals nothing, and atomos's own sealer is not built (M4.123) -- until then a \
+                 journal kept on a pool is not tamper-evident"
+            ),
+            "{}",
+            said[1]
+        );
+        let (_, name, config) = machine(Some(&files), &Output::kept(false).0)
             .expect("one machine")
             .expect("named");
         assert_eq!(name, "files");
         assert!(config.journal_pool().is_some());
-        let (project, name, config) = machine(Some(&keeper), &Output::new(false))
+        let (project, name, config) = machine(Some(&keeper), &Output::kept(false).0)
             .expect("one machine")
             .expect("named");
         assert_eq!(project, at.path().join("atomos.project.yaml"));
@@ -230,17 +255,17 @@ mod tests {
         assert!(config.journal_pool().is_none());
         let project = at.path().join("atomos.project.yaml");
         assert!(
-            machine(Some(&project), &Output::new(false))
+            machine(Some(&project), &Output::kept(false).0)
                 .expect("two machines")
                 .is_none()
         );
         assert_eq!(
-            run(&project).expect("the project"),
+            run(&project).0.expect("the project"),
             ExitCode::from(INCOMPLETE)
         );
         let image = at.path().join("gw.img");
         std::fs::write(&image, [0; 1024]).expect("an image");
-        let refused = format!("{:#}", run(&image).expect_err("an image"));
+        let refused = format!("{:#}", run(&image).0.expect_err("an image"));
         assert!(refused.contains("a machine's of a project"), "{refused}");
     }
 
