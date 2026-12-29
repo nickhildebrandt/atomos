@@ -429,6 +429,28 @@ pub fn files(root: &Path, revision: Option<&str>) -> Result<Vec<(String, String)
     )
 }
 
+/// The directories of the crates `named`, by their folders' names, in the
+/// tree `revision` names -- `crates/<folder>/`, or a domain's place after
+/// the move ([`atomos_conformance::domains::in_crate`]) -- as its listing
+/// lays them, each with its `/`: the places a test's sources are read
+/// from, each crate's once.
+///
+/// # Errors
+///
+/// Git could not be asked, refused, or answered out of its form.
+pub fn crate_directories(
+    root: &Path,
+    revision: &str,
+    named: &BTreeSet<&str>,
+) -> Result<BTreeSet<String>, Error> {
+    Ok(files(root, Some(revision))?
+        .iter()
+        .filter_map(|(_, path)| atomos_conformance::domains::in_crate(path))
+        .filter(|krate| named.contains(krate.folder))
+        .map(|krate| format!("{}/", krate.directory))
+        .collect())
+}
+
 /// The mode Git records a regular file with.
 const REGULAR: &str = "100644";
 

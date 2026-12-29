@@ -399,15 +399,16 @@ pub struct Judging<'a> {
     pub base: Option<String>,
 }
 
-/// The quarantine's rows of `tree`, the change's list, that `base`, the
-/// base's, holds alike: a row the change adds or alters is judged by the
-/// rules (C-QUARANTINE-1, C-QUARANTINE-2) and honoured once it is on the
-/// base.
+/// The quarantine's flaky rows of `tree`, the change's list, that `base`,
+/// the base's, holds alike: a row the change adds or alters is judged by
+/// the rules (C-QUARANTINE-1, C-QUARANTINE-2) and honoured once it is on
+/// the base. A landed row is never honoured: its red fails every run it
+/// fails (decision 0438).
 #[must_use]
 pub fn honoured(tree: Option<&str>, base: Option<&str>) -> Vec<Entry> {
     let read = |text: Option<&str>| {
         text.and_then(|text| quarantine::read(text).ok())
-            .unwrap_or_default()
+            .map_or_default(|listed| listed.flaky)
     };
     let before = read(base);
     read(tree)
@@ -1509,23 +1510,35 @@ mod tests {
 
     /// Verifies: REQ-CI-603. Technique: decision table of a row on the
     /// change's list and its base's -- on both alike, on the change's alone,
-    /// altered, no base. Oracle: the rule that a change never quarantines
-    /// its own reds: only a row its base holds alike is honoured.
+    /// altered, no base -- and of its kind, flaky or landed. Oracle: the
+    /// rule that a change never quarantines its own reds: only a flaky row
+    /// its base holds alike is honoured; and decision 0438: a landed red is
+    /// honoured by no run, whatever its base holds.
     #[test]
-    fn only_a_row_the_base_holds_alike_is_honoured() {
-        let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+    fn only_a_flaky_row_the_base_holds_alike_is_honoured() {
+        let header = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t[verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
         let row = |test: &str, until: &str| {
             format!(
-                "atomos-files/test/window/{test}\t{}\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
+                "atomos-files/test/window/{test}\t{}\tkind: flaky\tfailed: 3\truns: 41\tcondition: c\tcaptured: 0123456789abcdef0123456789abcdef01234567 a b\towner: 00-x\tentered: 2026-12-23\tuntil: {until}\trow: M0.8\twhy\n",
                 signature(SITE, MESSAGE)
             )
         };
-        let base = format!("\n{header}{}", row("closes", "2026-12-30"));
+        let landed = format!(
+            "atomos-files/test/window/lands\t{}\tkind: landed\tcaptured: 0123456789abcdef0123456789abcdef01234567 a\towner: 00-x\tentered: 2026-12-23\tuntil: 2026-12-30\trow: M0.8\twhy\n",
+            signature(SITE, MESSAGE)
+        );
+        let base = format!("\n{header}{}{landed}", row("closes", "2026-12-30"));
         let tree = format!(
-            "{header}{}{}{}",
+            "{header}{}{}{}{landed}",
             row("closes", "2026-12-30"),
             row("opens", "2026-12-30"),
             row("moves", "2026-12-29")
+        );
+        assert_eq!(
+            atomos_conformance::quarantine::read(&tree)
+                .map(|listed| listed.landed.len())
+                .ok(),
+            Some(1)
         );
         let honoured = super::honoured(Some(&tree), Some(&base));
         assert_eq!(
