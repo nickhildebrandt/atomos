@@ -42,6 +42,13 @@ use crate::programs::recorded::Recorded;
 fn runs() -> PathBuf {
     let here = std::env::current_dir().unwrap_or_default();
     let root = crate::repository::root(&here).unwrap_or(here);
+    runs_of(&root)
+}
+
+/// The runs' directory of the repository at `root`, `target/ci` beneath
+/// its target directory, as a run places it ([`crate::task::run_directory`]).
+#[must_use]
+pub fn runs_of(root: &Path) -> PathBuf {
     std::env::var_os("CARGO_TARGET_DIR")
         .filter(|directory| !directory.is_empty())
         .map_or_else(|| root.join("target"), PathBuf::from)

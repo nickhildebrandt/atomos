@@ -139,8 +139,9 @@ const SPECIFIED: &str = "| ID | Requirement | Source | Status | Quality | Level 
                          functional.correctness | major | test: partition |\n";
 
 /// The head of the quarantine's list.
-const QUARANTINE: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t\
-                          [condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
+const QUARANTINE: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[kind:]\t[class:]\t\
+                          [verifies:]\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t\
+                          [entered:]\twhy\n";
 
 /// A crate's manifest: its name and the crates it uses.
 fn crate_manifest(name: &str, uses: &[&str]) -> String {
@@ -233,8 +234,9 @@ impl FourCrates {
     fn held(&mut self) {
         let today = atomos_ci::verdict::today();
         let row = format!(
-            "mid/lib/mid/tests::the_crate_is_tested\t{}\tfailed: 2\truns: 40\tcondition: stage 2 \
-             coverage\tcaptured: {} a.log b.log\towner: 00-firstanswer\tentered: {today}\tuntil: \
+            "mid/lib/mid/tests::the_crate_is_tested\t{}\tkind: flaky\tfailed: 2\truns: 40\t\
+             condition: stage 2 coverage\tcaptured: {} a.log b.log\towner: 00-firstanswer\t\
+             entered: {today}\tuntil: \
              {}\trow: M0.557\ta test whose first run fails\n",
             atomos_conformance::quarantine::signature(
                 "crates/mid/src/lib.rs:1:1",

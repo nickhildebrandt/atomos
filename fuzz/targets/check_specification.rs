@@ -74,6 +74,7 @@ fn exercise(data: &[u8]) {
             tree: tree.clone(),
         }],
         today,
+        based: std::collections::BTreeSet::new(),
     };
     for finding in check_history(&changed, &history).findings {
         assert!(

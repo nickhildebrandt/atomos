@@ -9,7 +9,9 @@ stage 2 by the lane and by the queue), [0200](0200-the-ci-in-rust.md) ("a stage 
 VMs ... not taken": now the feature tier in parts), [0252](0252-folding-a-batch-three-way.md) (the hand fold
 goes when the queue stands), [0259](0259-the-test-strategy-requirements-traced-designed-judged.md)
 §9 and [0358](0358-what-stops-a-landing.md) (rule 3's consequence, rule 4's past-day stop,
-the honouring of the list, the daily coverage's place) · **Paragraphs:** CONTRIBUTING §7a,
+the honouring of the list, the daily coverage's place) · **Amended by:**
+[0438](0438-landing-until-1-0.md), 2026-12-29 (until 1.0, the rest proven on `develop` after a
+landing; the list's kinds named `flaky` and `landed`) · **Paragraphs:** CONTRIBUTING §7a,
 §10 · [`docs/ci.md`](../ci.md), the duty's runbook (01-landingduty) · roadmap
 [M0.539](../planning/roadmap.md) (landverdict: every run's events bound to its tree,
 `cargo xtask ci land-verdict`, the exit codes) · **Amended by:**
