@@ -87,13 +87,13 @@ impl HighlightSpec {
 /// If `colours` does not hold one entry per character of `text`, which every caller's
 /// highlighting of that text does.
 #[must_use]
-pub fn colorize(text: &wstr, colours: &[HighlightSpec], vars: &dyn Environment) -> Vec<u8> {
+pub fn colourise(text: &wstr, colours: &[HighlightSpec], vars: &dyn Environment) -> Vec<u8> {
     assert_eq!(
         colours.len(),
         text.len(),
         "a highlighting has one entry per character of its text"
     );
-    let mut resolver = HighlightColorResolver::new();
+    let mut resolver = HighlightColourResolver::new();
     let mut outputter = Outputter::new_buffering();
 
     let mut last_colour = HighlightSpec::with_fg(HighlightRole::Normal);
@@ -133,25 +133,28 @@ pub fn highlight_shell<'src>(
 }
 
 /// Highlight `text` without input and output, and return it with the escape sequences that draw
-/// it in its roles' faces, as [`colorize`] writes them.
+/// it in its roles' faces, as [`colourise`] writes them.
 #[must_use]
-pub fn highlight_and_colorize<'src>(text: &'src wstr, ctx: &mut OperationContext<'src>) -> Vec<u8> {
+pub fn highlight_and_colourise<'src>(
+    text: &'src wstr,
+    ctx: &mut OperationContext<'src>,
+) -> Vec<u8> {
     let mut colours = Vec::new();
     highlight_shell(text, &mut colours, ctx, false, None);
     let vars = ctx.vars();
-    colorize(text, &colours, vars)
+    colourise(text, &colours, vars)
 }
 
 /// Resolves highlighting (like "a command") to the terminal face it is drawn in, from the
 /// `fish_color_*` variables (REQ-SHELL-110). It keeps every face it resolved and never forgets
 /// one, so it lives for one drawing of the screen.
 #[derive(Debug, Default)]
-pub struct HighlightColorResolver {
+pub struct HighlightColourResolver {
     /// The faces resolved so far, by the highlighting they were resolved for.
     cache: HashMap<HighlightSpec, TextFace>,
 }
 
-impl HighlightColorResolver {
+impl HighlightColourResolver {
     /// A resolver that has resolved nothing yet.
     #[must_use]
     pub fn new() -> Self {
@@ -217,8 +220,8 @@ impl HighlightColorResolver {
             if let Some(background) = valid_path_face.bg {
                 face.bg = background;
             }
-            if let Some(underline) = valid_path_face.underline_color {
-                face.underline_color = underline;
+            if let Some(underline) = valid_path_face.underline_colour {
+                face.underline_colour = underline;
             }
             face.style = face.style.union_prefer_right(valid_path_face.style);
         }
@@ -240,12 +243,12 @@ pub(crate) fn parse_text_face_for_highlight(var: &EnvVar) -> Option<TextFace> {
         let default = TextFace::terminal_default();
         let fg = face.fg.unwrap_or(default.fg);
         let bg = face.bg.unwrap_or(default.bg);
-        let underline_color = face.underline_color.unwrap_or(default.underline_color);
+        let underline_colour = face.underline_colour.unwrap_or(default.underline_colour);
         let style = default.style.union_prefer_right(face.style);
         TextFace {
             fg,
             bg,
-            underline_color,
+            underline_colour,
             style,
         }
     })
@@ -1436,8 +1439,8 @@ mod tests {
     use atomos_aosh_feature_flags::{FeatureFlag, with_overridden_feature};
 
     use super::{
-        HighlightColorResolver, HighlightRole, HighlightSpec, autosuggest_validate_from_history,
-        colorize, highlight_and_colorize, highlight_shell,
+        HighlightColourResolver, HighlightRole, HighlightSpec, autosuggest_validate_from_history,
+        colourise, highlight_and_colourise, highlight_shell,
     };
     use crate::env::{EnvMode, EnvSetMode, EnvVar, EnvVarFlags, Environment as _};
     use crate::highlight::parse_text_face_for_highlight;
@@ -2015,7 +2018,7 @@ mod tests {
         );
         assert_eq!(colours.len(), text.len());
 
-        let mut resolver = HighlightColorResolver::new();
+        let mut resolver = HighlightColourResolver::new();
         for (index, colour) in colours.iter().enumerate() {
             let expected = if index < 4 {
                 ResettableStyle::On(UnderlineStyle::Single)
@@ -2047,7 +2050,7 @@ mod tests {
         );
         set(L!("fish_color_keyword"), vec![L!("--theme=default").into()]);
 
-        let face = HighlightColorResolver::resolve_spec_uncached(
+        let face = HighlightColourResolver::resolve_spec_uncached(
             HighlightSpec::with_both(HighlightRole::Keyword),
             vars,
         );
@@ -2283,13 +2286,13 @@ mod tests {
             L!("red").to_owned(),
         );
         // ECMA-48: SGR 31 is a red foreground, SGR 39 the default one.
-        let coloured = highlight_and_colorize(
+        let coloured = highlight_and_colourise(
             L!("echo"),
             &mut OperationContext::background(vars, EXPANSION_LIMIT_BACKGROUND),
         );
         assert_eq!(coloured, b"\x1b[31mecho\x1b[39m");
         // A final newline is written after the face is reset.
-        let coloured = colorize(L!("ls\n"), &[fg(HighlightRole::Command); 3], vars);
+        let coloured = colourise(L!("ls\n"), &[fg(HighlightRole::Command); 3], vars);
         assert_eq!(coloured, b"\x1b[31mls\x1b[39m\n");
     }
 
@@ -2380,7 +2383,7 @@ mod tests {
             let parser = TestParser::new();
             let vars = parser.vars();
             let resolve = || {
-                HighlightColorResolver::resolve_spec_uncached(HighlightSpec::with_fg(role), vars)
+                HighlightColourResolver::resolve_spec_uncached(HighlightSpec::with_fg(role), vars)
             };
             let green = parse_text_face_for_highlight(&EnvVar::new(
                 L!("green").to_owned(),
@@ -2411,7 +2414,7 @@ mod tests {
             );
         };
         let face = || {
-            HighlightColorResolver::new().resolve_spec(
+            HighlightColourResolver::new().resolve_spec(
                 &HighlightSpec {
                     valid_path: true,
                     ..HighlightSpec::with_fg(HighlightRole::Param)
@@ -2438,7 +2441,7 @@ mod tests {
             ResettableStyle::On(UnderlineStyle::Single)
         );
         assert_ne!(union.bg, param.bg);
-        assert_ne!(union.underline_color, param.underline_color);
+        assert_ne!(union.underline_colour, param.underline_colour);
 
         set(L!("fish_color_valid_path"), &["--reset", "yellow"]);
         let reset = face();
@@ -2465,8 +2468,8 @@ mod tests {
         );
         vars.set(L!("fish_color_command"), mode, vec![L!("red").into()]);
         let spec = HighlightSpec::with_fg_bg(HighlightRole::Command, HighlightRole::SearchMatch);
-        let face = HighlightColorResolver::new().resolve_spec(&spec, vars);
-        let search_match = HighlightColorResolver::new()
+        let face = HighlightColourResolver::new().resolve_spec(&spec, vars);
+        let search_match = HighlightColourResolver::new()
             .resolve_spec(&HighlightSpec::with_bg(HighlightRole::SearchMatch), vars);
         assert_eq!(face.bg, search_match.bg);
         assert_eq!(face.style.reverse, ResettableStyle::On(()));
@@ -2484,7 +2487,7 @@ mod tests {
             vec![L!("--reverse=off").into()],
         );
         assert_eq!(
-            HighlightColorResolver::new()
+            HighlightColourResolver::new()
                 .resolve_spec(&spec, vars)
                 .style
                 .reverse,
@@ -2495,7 +2498,7 @@ mod tests {
         let mut underlined = HighlightSpec::new();
         underlined.force_underline = true;
         assert_eq!(
-            HighlightColorResolver::new()
+            HighlightColourResolver::new()
                 .resolve_spec(&underlined, vars)
                 .style
                 .underline_style(),

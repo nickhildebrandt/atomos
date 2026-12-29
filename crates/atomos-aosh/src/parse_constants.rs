@@ -607,7 +607,7 @@ pub const CALL_STACK_LIMIT_EXCEEDED_MESSAGE: &wstr =
     L!("The call stack limit has been exceeded. Do you have an accidental infinite loop?");
 
 /// Error message when encountering an unknown builtin name.
-pub const UNKNOWN_BUILTIN_ERR_MSG: &wstr = L!("Unknown builtin '%s'");
+pub const UNKNOWN_BUILTIN_ERROR_MESSAGE: &wstr = L!("Unknown builtin '%s'");
 
 /// Error message when encountering a failed expansion, e.g. for the variable name in for loops.
 pub const FAILED_EXPANSION_VARIABLE_NAME_MESSAGE: &wstr = L!("Unable to expand variable name '%s'");

@@ -214,7 +214,7 @@ mod expressions {
             match descriptor {
                 0 => isatty(streams.stdin_fd()),
                 1 => !streams.out_is_redirected && isatty(libc::STDOUT_FILENO),
-                2 => !streams.err_is_redirected && isatty(libc::STDERR_FILENO),
+                2 => !streams.error_is_redirected && isatty(libc::STDERR_FILENO),
                 other => isatty(other),
             }
         }

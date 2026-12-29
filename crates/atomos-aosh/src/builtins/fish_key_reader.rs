@@ -383,9 +383,12 @@ mod tests {
     /// test fails instead of hanging. The watcher gives back whether the
     /// bound was reached.
     fn closed_by_deadline<T: Send + 'static>(end: T) -> (Sender<()>, JoinHandle<bool>) {
+        /// How long the watcher waits for the test to say it is done
+        /// before it drops `end`.
+        const BOUND: Duration = Duration::from_secs(10);
         let (done, finished) = channel();
         let watcher = spawn(move || {
-            let late = finished.recv_timeout(Duration::from_secs(10)).is_err();
+            let late = finished.recv_timeout(BOUND).is_err();
             drop(end);
             late
         });

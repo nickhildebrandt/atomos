@@ -12,7 +12,7 @@ use crate::{
     env::Environment as _,
     error_format, error_text,
     function::{self, FunctionProperties},
-    highlight::highlight_and_colorize,
+    highlight::highlight_and_colourise,
     parse_util::{apply_indents, compute_indents},
     path::{path_as_implicit_cd, path_get_path, path_get_paths},
 };
@@ -279,7 +279,7 @@ fn report_function(
         definition = apply_indents(&definition, &compute_indents(&definition));
     }
     if opts.colour.enabled(streams) {
-        streams.out.append(&bytes2wcstring(&highlight_and_colorize(
+        streams.out.append(&bytes2wcstring(&highlight_and_colourise(
             &definition,
             &mut parser.context(),
         )));

@@ -14,7 +14,7 @@ use crate::{
     common::valid_func_name,
     env::{EnvMode, EnvStackSetResult},
     error_format, error_text,
-    highlight::highlight_and_colorize,
+    highlight::highlight_and_colourise,
     parser::ParserEnvSetMode,
     re::{regex_make_anchored, to_boxed_chars},
 };
@@ -224,7 +224,7 @@ fn abbr_show(opts: &Options, streams: &mut IoStreams, parser: &mut Parser) {
             }
             result.push('\n');
             if opts.colour.enabled(streams) {
-                streams.out.append(&bytes2wcstring(&highlight_and_colorize(
+                streams.out.append(&bytes2wcstring(&highlight_and_colourise(
                     &result,
                     &mut parser.context(),
                 )));
