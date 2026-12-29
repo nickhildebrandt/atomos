@@ -11,7 +11,8 @@ its key's interim standing · built (M9.5) · amended 2026-12-17 by
 written where it applies, and the derivation below its recommendation ·
 amended 2026-12-23 (roadmap M4.145, below) · amended 2026-12-26 (the
 coordinator's ruling on the review of block pushpeak: one publication at a
-time, below) ·
+time, below) · amended 2026-12-28 (roadmap M0.516: a verdict's words one
+quoted value, §6b, below) ·
 **Paragraphs:** §3, §12b, §12f · **Supersedes in part:**
 [0067](0067-atomos-writes-its-own-updates.md) (`update.from` and `atomos
 release`) · **Amended by:** [0100](0100-no-implicit-choices.md);
@@ -75,9 +76,10 @@ release`) · **Amended by:** [0100](0100-no-implicit-choices.md);
 > shares and none removes; it is taken at once or not at all, and the
 > holder writes in it the name of the administrator who began the
 > publication. A second administrator, admitted while one is under way, is
-> refused at once with the one line a refusal is said in -- `refused a
+> refused at once with the one line a refusal is said in -- `refused "a
 > publication <name> began is under way on <machine>, which takes one at a
-> time: ask again once it has ended` -- and `atomos publish` says it as it
+> time: ask again once it has ended"`, its words one quoted value (§6b,
+> roadmap M0.516) -- and `atomos publish` says it as it
 > is, for a report as for a push. The brake's lock on the ESP
 > (`Esp::locked`) is no such bound: the writer takes it for a pass's
 > judgement alone and waits for it, and no report reaches it. A push's

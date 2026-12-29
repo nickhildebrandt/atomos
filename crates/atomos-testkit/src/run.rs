@@ -664,6 +664,26 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     self::program(program).command()
 }
 
+/// iproute2's `ip` with `arguments`, started as [`command`] starts every
+/// program, which has to succeed: how a test sets up the links and
+/// addresses of a network namespace of its own.
+///
+/// # Panics
+///
+/// `ip` could not be started, or it failed: with its arguments and what it
+/// said.
+pub fn ip(arguments: &[&str]) {
+    let out = command("ip")
+        .args(arguments)
+        .output()
+        .expect("ip is installed");
+    assert!(
+        out.status.success(),
+        "ip {arguments:?}: {}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+}
+
 /// `program` as the testkit starts every program, for the runner
 /// ([`atomos_syscall_process::supervision`]): with the test process's
 /// environment, its buses and its state directory as [`command`] gives

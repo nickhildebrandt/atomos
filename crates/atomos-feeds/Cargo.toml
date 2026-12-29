@@ -67,6 +67,9 @@ atomos-setting-lines = { workspace = true }
 # for: atomos-syscall's (decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# What the resolver answered said on one journal line as one quoted value,
+# the one form of another's text on a line (§6b): a pure leaf.
+atomos-terminal-text = { workspace = true }
 # The resolver told to read its zones again over its control socket, by
 # atomos's own client (decision 0313).
 atomos-unbound-control = { workspace = true }

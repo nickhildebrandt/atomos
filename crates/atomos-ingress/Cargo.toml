@@ -19,6 +19,10 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The program's object's file header and sections, read by the one reader
+# of ELF (CONTRIBUTING §5): the loader reads its symbols, relocations, maps
+# and programs from them (decision 0086).
+atomos-elf = { workspace = true }
 atomos-error = { workspace = true }
 # What the build, the units and the test daemon share of the program -- its
 # attachments, budgets, layout, Kea's leases, each network's statement --

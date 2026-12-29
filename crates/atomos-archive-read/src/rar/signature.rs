@@ -61,7 +61,7 @@ pub(crate) fn locate(source: &mut (impl Read + Seek), base: u64) -> Result<(Form
     if let Some(format) = format_of(&head[..length]) {
         return Ok((format, base));
     }
-    if !(head.starts_with(b"MZ") || head.starts_with(b"\x7fELF")) {
+    if !(head.starts_with(b"MZ") || atomos_elf::is_elf(&head)) {
         return Err(Error::Signature { searched: 0 });
     }
     // An executable: a self-extracting archive, maybe. Its search window is

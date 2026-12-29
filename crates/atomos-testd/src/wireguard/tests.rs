@@ -11,6 +11,7 @@ use atomos_netlink::wireguard::{
     Setting,
 };
 use atomos_secret::Key;
+use atomos_testkit::run::ip;
 
 use super::kernel::Kernel;
 use super::{Taken, about, broken, peer_removed, set, setting};
@@ -45,19 +46,6 @@ fn namespaced(name: &str, inside: fn()) {
     );
     assert!(out.status.success(), "{said}");
     assert!(said.contains("1 passed"), "{said}");
-}
-
-/// `ip` with `arguments`, which has to succeed.
-fn ip(arguments: &[&str]) {
-    let out = atomos_testkit::run::command("ip")
-        .args(arguments)
-        .output()
-        .expect("ip is installed");
-    assert!(
-        out.status.success(),
-        "ip {arguments:?}: {}",
-        String::from_utf8_lossy(&out.stderr)
-    );
 }
 
 /// A key of one byte repeated.

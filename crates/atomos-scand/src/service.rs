@@ -64,6 +64,7 @@ use atomos_error::said;
 use atomos_escl::capabilities::{Capabilities, Input, Source};
 use atomos_escl::choice::{self, Request as Chosen};
 use atomos_escl::client::{self, Patience};
+use atomos_http_agent::Unread;
 use atomos_journal::Priority;
 use atomos_json::{Map, Value, json};
 use atomos_mdns::browse::Instance;
@@ -745,7 +746,9 @@ impl<D: Discovery> Service<D> {
     /// on the journal where it is the device's failure.
     fn refusal(&self, id: &str, error: &client::Error) -> Refusal {
         match error {
-            client::Error::Unreachable(source) if source.device_gone() => {
+            client::Error::Unreachable(source) | client::Error::Unread(Unread::Broken(source))
+                if source.device_gone() =>
+            {
                 Refusal::Disconnected(id.to_owned())
             }
             client::Error::Unreachable(source) => match atomos_https::device_refusal(source) {
@@ -759,14 +762,13 @@ impl<D: Discovery> Service<D> {
                 }) => Refusal::KeyChanged(id.to_owned(), Shown::of(presented), confirmed.clone()),
                 _ => self.unreached(id, error),
             },
-            client::Error::Truncated => self.unreached(id, error),
             client::Error::Condition(condition) => {
                 Refusal::Condition(id.to_owned(), condition.word())
             }
             client::Error::Cancelled | client::Error::Sink(_) => Refusal::Cancelled,
             client::Error::Answered { .. }
             | client::Error::Malformed(_)
-            | client::Error::Oversized => {
+            | client::Error::Unread(Unread::Oversized { .. }) => {
                 self.say(
                     Priority::Warning,
                     format_args!(
@@ -776,6 +778,7 @@ impl<D: Discovery> Service<D> {
                 );
                 Refusal::DeviceFailed(id.to_owned())
             }
+            client::Error::Unread(_) => self.unreached(id, error),
         }
     }
 
@@ -1426,6 +1429,7 @@ mod tests {
     fn every_failure_of_a_device_is_the_refusal_the_interface_names() {
         use atomos_escl::client::Error;
         use atomos_escl::condition::Condition;
+        use atomos_http_agent::Unread;
         let (service, journal) = service();
         assert_eq!(
             format!("{service:?}"),
@@ -1443,7 +1447,16 @@ mod tests {
                 Error::Unreachable(atomos_http_agent::Failure::Unconnected),
                 Refusal::Unreachable(id.to_owned()),
             ),
-            (Error::Truncated, Refusal::Unreachable(id.to_owned())),
+            (
+                Error::Unread(Unread::CutShort),
+                Refusal::Unreachable(id.to_owned()),
+            ),
+            (
+                Error::Unread(Unread::Broken(atomos_http_agent::Failure::Connection(
+                    std::io::ErrorKind::NotConnected.into(),
+                ))),
+                Refusal::Disconnected(id.to_owned()),
+            ),
             (
                 Error::Condition(Condition::FeederJammed),
                 Refusal::Condition(id.to_owned(), "feederJammed"),
@@ -1462,13 +1475,14 @@ mod tests {
             journal.said(),
             "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: no connection \
              could be made\n\
-             <6>atomos-scand: scanner uuid:s: the scanner's answer ended early\n"
+             <6>atomos-scand: scanner uuid:s: the scanner's answer could not be read whole \
+             within its bound: the answer was cut short\n"
         );
         let unreached = journal.said().len();
         for error in [
             Error::Answered { status: 500 },
             Error::Malformed(atomos_escl::Malformed::Location),
-            Error::Oversized,
+            Error::Unread(Unread::Oversized { most: 1 }),
         ] {
             assert_eq!(
                 service.refusal(id, &error),

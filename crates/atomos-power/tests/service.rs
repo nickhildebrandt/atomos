@@ -934,6 +934,9 @@ fn calls_the_interface_refuses_are_answered_or_said() {
         &Call::new("org.varlink.service.GetInfo", Map::new()),
     );
     assert_eq!(info.parameters["product"], "atomos-power");
+    assert_eq!(info.parameters["vendor"], "atomos");
+    assert_eq!(info.parameters["version"], atomos_version::STATED);
+    assert_eq!(info.parameters["url"], "https://atomos.ts13.de");
     assert_eq!(
         info.parameters["interfaces"],
         json!(["org.varlink.service", "de.ts13.atomos.Power"])

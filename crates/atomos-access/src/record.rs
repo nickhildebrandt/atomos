@@ -209,11 +209,7 @@ impl Record {
 
 /// `text` cut to [`LONGEST`] bytes on a character's boundary.
 fn cut(text: &str) -> &str {
-    let mut end = text.len().min(LONGEST);
-    while !text.is_char_boundary(end) {
-        end -= 1;
-    }
-    &text[..end]
+    &text[..text.floor_char_boundary(LONGEST)]
 }
 
 /// The record `entry` is -- its fields, each a name and its value, as the

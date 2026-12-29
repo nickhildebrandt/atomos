@@ -28,7 +28,6 @@
 
 use std::collections::{BTreeMap, VecDeque};
 
-use atomos_composition::Priority as NotePriority;
 use atomos_composition::{Builder, Derivation, Feature, File, Interface, Node, Reason, Tree};
 use atomos_elf::dlopen::{Dlopen, Priority};
 use atomos_graph::{Relation, Strength};
@@ -453,7 +452,7 @@ pub fn draw(
             path: &path,
             undrawn: &mut undrawn,
         };
-        if contents.starts_with(b"\x7fELF") {
+        if atomos_elf::is_elf(contents) {
             drawing.binary(contents, owner);
         } else if let Some(shebang) = (entry.mode & 0o111 != 0)
             .then(|| Shebang::of(contents))
@@ -571,7 +570,7 @@ impl Drawing<'_> {
                 .or_default()
                 .push(note);
         }
-        let derivation = |note: &Dlopen| Derivation::Note(priority(note.priority));
+        let derivation = |note: &Dlopen| Derivation::Note(note.priority);
         let strength = |note: &Dlopen| match note.priority {
             Priority::Required => Strength::Hard,
             Priority::Recommended | Priority::Suggested => Strength::Soft,
@@ -696,15 +695,6 @@ impl Drawing<'_> {
                 }),
             }
         }
-    }
-}
-
-/// The composition's word for a note's priority.
-fn priority(priority: Priority) -> NotePriority {
-    match priority {
-        Priority::Required => NotePriority::Required,
-        Priority::Recommended => NotePriority::Recommended,
-        Priority::Suggested => NotePriority::Suggested,
     }
 }
 

@@ -7,16 +7,18 @@
 use std::path::Path;
 
 use anyhow::{Context as _, Error, anyhow};
+use atomos_image::disk::OwnedSystem;
+use atomos_image::verity::Written;
 use atomos_installer::held::Held;
 
 use crate::install::finished::Build;
 
 /// The UKI at `path` -- the file itself, or what the disk around it holds
 /// where the firmware looks -- and the system its build wrote beside it, for
-/// a disk's slot A, as its command line names it ([`Slot::beside`]).
-pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, Slot), Error> {
+/// a disk's slot A, as its command line names it ([`beside`]).
+pub(crate) fn read(path: &Path) -> Result<(Vec<u8>, OwnedSystem), Error> {
     let (uki, cmdline) = uki_of(path)?;
-    let system = Slot::beside(path, &cmdline)?;
+    let system = beside(path, &cmdline)?;
     Ok((uki, system))
 }
 
@@ -31,68 +33,50 @@ fn uki_of(path: &Path) -> Result<(Vec<u8>, String), Error> {
     Ok((uki, cmdline))
 }
 
-/// A system image and its verity partition, as a build wrote them beside its
-/// UKI, what the UKI's command line holds the one to with the other, the
-/// version its record names and the boot loader it wrote beside them.
-pub(crate) struct Slot {
-    image: Vec<u8>,
-    verity: Vec<u8>,
-    held: atomos_image::verity::Verity,
-    version: String,
-    loader: Vec<u8>,
+/// A UKI's `.cmdline` as the kernel is given it: the section may end the
+/// line with a line feed or the string's terminating nought, which are no
+/// part of its last word.
+pub(crate) fn as_given(cmdline: &str) -> &str {
+    cmdline.trim_end_matches(['\0', '\n'])
 }
 
-impl Slot {
-    /// The system beside the UKI at `path` its command line `cmdline` names,
-    /// as `atomos build` writes it: `<name>.root.raw`,
-    /// `<name>.root-verity.raw`, `<name>.loader.efi` and its version in
-    /// `<name>.manifest.json`.
-    ///
-    /// # Errors
-    ///
-    /// A line that names no slot -- every machine reads its system from one
-    /// (decision 0063) -- or names it otherwise than a build writes it, or a
-    /// file beside it that is not there or says no version.
-    pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<Self, Error> {
-        if !names_a_slot(cmdline) {
-            return Err(no_slot(path));
-        }
-        let (image, verity) = (
-            read_beside(path, &path.with_extension("root.raw"))?,
-            read_beside(path, &path.with_extension("root-verity.raw"))?,
-        );
-        let (loader, version) = beside_the_system(path)?;
-        let held = atomos_image::verity::named(cmdline, &verity).ok_or_else(|| {
-            anyhow!(
-                "{}: its command line does not say how its system is held, as a build of atomos \
-                 writes it",
-                path.display()
-            )
-        })?;
-        Ok(Self {
-            image,
-            verity,
-            held,
-            version,
-            loader,
-        })
+/// The system beside the UKI at `path` its command line `cmdline` names,
+/// as `atomos build` writes it: `<name>.root.raw`,
+/// `<name>.root-verity.raw`, `<name>.loader.efi` and its version in
+/// `<name>.manifest.json` -- the image and its verity partition, what the
+/// UKI's command line holds the one to with the other, the version its
+/// record names and the boot loader its build wrote beside them.
+///
+/// # Errors
+///
+/// A line that names no slot -- every machine reads its system from one
+/// (decision 0063) -- or names it otherwise than a build writes it, or a
+/// file beside it that is not there or says no version.
+pub(crate) fn beside(path: &Path, cmdline: &str) -> Result<OwnedSystem, Error> {
+    if atomos_image_names::parameter(cmdline, atomos_image_names::ROOT_HASH).is_none() {
+        return Err(no_slot(path));
     }
-
-    /// The boot loader its build wrote beside it, which starts its UKI.
-    pub(crate) fn loader(&self) -> &[u8] {
-        &self.loader
-    }
-
-    /// As a disk's slot A carries it.
-    pub(crate) fn in_its_slot(&self) -> atomos_image::disk::System<'_> {
-        atomos_image::disk::System {
-            image: &self.image,
-            verity: &self.verity,
-            held: self.held,
-            version: &self.version,
-            loader: &self.loader,
-        }
-    }
+    let (image, partition) = (
+        read_beside(path, &path.with_extension("root.raw"))?,
+        read_beside(path, &path.with_extension("root-verity.raw"))?,
+    );
+    let (loader, version) = beside_the_system(path)?;
+    let held = atomos_image::verity::named(cmdline, &partition).ok_or_else(|| {
+        anyhow!(
+            "{}: its command line does not say how its system is held, as a build of atomos \
+             writes it",
+            path.display()
+        )
+    })?;
+    Ok(OwnedSystem {
+        image,
+        verity: Written {
+            verity: held,
+            partition,
+        },
+        version,
+        loader,
+    })
 }
 
 /// The file `file` beside the UKI at `path`, read.
@@ -104,13 +88,6 @@ fn read_beside(path: &Path, file: &Path) -> Result<Vec<u8>, Error> {
             path.display()
         )
     })
-}
-
-/// Whether the command line `cmdline` names a slot, by its root hash.
-fn names_a_slot(cmdline: &str) -> bool {
-    cmdline
-        .split_ascii_whitespace()
-        .any(|word| word.starts_with("roothash="))
 }
 
 /// Why the UKI at `path` is refused where its command line names no slot.
@@ -171,22 +148,24 @@ impl Described {
     ///
     /// A file that changed since it was verified, or a command line that
     /// does not say how its system is held.
-    pub(crate) fn slot(&self, path: &Path) -> Result<Slot, Error> {
-        let (image, verity) = (self.image.read()?, self.verity.read()?);
+    pub(crate) fn slot(&self, path: &Path) -> Result<OwnedSystem, Error> {
+        let (image, partition) = (self.image.read()?, self.verity.read()?);
         let cmdline = atomos_image::uki::carried(&self.uki, atomos_image::uki::Section::Cmdline)
             .with_context(|| format!("reading the command line of {}", path.display()))?;
-        let held = atomos_image::verity::named(&String::from_utf8_lossy(cmdline), &verity)
-            .ok_or_else(|| {
-                anyhow!(
-                    "{}: its command line does not say how its system is held, as a build of \
+        let line = String::from_utf8_lossy(cmdline);
+        let held = atomos_image::verity::named(as_given(&line), &partition).ok_or_else(|| {
+            anyhow!(
+                "{}: its command line does not say how its system is held, as a build of \
                      atomos writes it",
-                    path.display()
-                )
-            })?;
-        Ok(Slot {
+                path.display()
+            )
+        })?;
+        Ok(OwnedSystem {
             image,
-            verity,
-            held,
+            verity: Written {
+                verity: held,
+                partition,
+            },
             version: self.version.clone(),
             loader: self.loader.clone(),
         })
@@ -204,7 +183,12 @@ impl Described {
 pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
     let cmdline = atomos_image::uki::carried(&built.uki, atomos_image::uki::Section::Cmdline)
         .with_context(|| format!("reading the command line of {}", path.display()))?;
-    if !names_a_slot(&String::from_utf8_lossy(cmdline)) {
+    if atomos_image_names::parameter(
+        &String::from_utf8_lossy(cmdline),
+        atomos_image_names::ROOT_HASH,
+    )
+    .is_none()
+    {
         return Err(no_slot(path));
     }
     let version = atomos_engine::manifest::version(&built.record).ok_or_else(|| {
@@ -227,7 +211,23 @@ pub(crate) fn described(path: &Path, built: Build) -> Result<Described, Error> {
 pub(crate) mod tests {
     use atomos_image::uki::Section;
 
-    use super::{Slot, described, read};
+    use super::{as_given, beside, described, read};
+
+    /// Technique: equivalence partitioning -- a line as it is, ended by a
+    /// line feed, by the string's nought and by both. Oracle: the kernel's
+    /// command line, a C string whose words a line feed does not end.
+    #[test]
+    fn a_line_s_end_of_line_or_string_is_no_part_of_its_last_word() {
+        for written in [
+            "quiet roothash=ab",
+            "quiet roothash=ab\n",
+            "quiet roothash=ab\0",
+            "quiet roothash=ab\n\0",
+        ] {
+            assert_eq!(as_given(written), "quiet roothash=ab", "{written:?}");
+        }
+        assert_eq!(as_given("\0"), "");
+    }
 
     /// A UKI of the one test maker's ([`atomos_testkit::uki::sectioned`]):
     /// an `.osrel` saying atomos and a version, as every image's does and
@@ -246,25 +246,28 @@ pub(crate) mod tests {
         // UKI, and in slot A the system its build wrote beside it.
         let directory = tempfile::tempdir().expect("a directory");
         let path = directory.path().join("gw.efi");
-        let missing = read(&path).err().expect("no UKI there");
+        let missing = read(&path).expect_err("no UKI there");
         assert!(
-            format!("{missing:#}").starts_with("reading the UKI out of"),
-            "{missing:#}"
+            atomos_error::said(missing.as_ref()).starts_with("reading the UKI out of"),
+            "{}",
+            atomos_error::said(missing.as_ref())
         );
         // One without a command line is no UKI a build of atomos writes.
         std::fs::write(&path, a_uki_of(Section::Claims, "")).expect("written");
-        let unsaid = read(&path).err().expect("no command line");
+        let unsaid = read(&path).expect_err("no command line");
         assert!(
-            format!("{unsaid:#}").starts_with("reading the command line of"),
-            "{unsaid:#}"
+            atomos_error::said(unsaid.as_ref()).starts_with("reading the command line of"),
+            "{}",
+            atomos_error::said(unsaid.as_ref())
         );
         // One that names no slot carries no system of its own: no machine
         // boots so (decision 0063).
         std::fs::write(&path, a_uki_of(Section::Cmdline, "quiet\0")).expect("written");
-        let slotless = read(&path).err().expect("no slot");
+        let slotless = read(&path).expect_err("no slot");
         assert!(
-            format!("{slotless:#}").contains("names no slot"),
-            "{slotless:#}"
+            atomos_error::said(slotless.as_ref()).contains("names no slot"),
+            "{}",
+            atomos_error::said(slotless.as_ref())
         );
         // Every UKI has it beside it.
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
@@ -292,19 +295,19 @@ pub(crate) mod tests {
         let image = vec![7; 3 * atomos_image::verity::BLOCK];
         let written = atomos_image::verity::write(&image, [1; 32]).expect("held");
         let line = format!("quiet {}", written.verity.cmdline());
-        assert!(Slot::beside(&path, "quiet").is_err());
-        let missing = Slot::beside(&path, &line).err().expect("nothing beside it");
+        assert!(beside(&path, "quiet").is_err());
+        let missing = beside(&path, &line).expect_err("nothing beside it");
         assert!(
-            format!("{missing:#}").contains("gw.root.raw"),
-            "{missing:#}"
+            atomos_error::said(missing.as_ref()).contains("gw.root.raw"),
+            "{}",
+            atomos_error::said(missing.as_ref())
         );
         std::fs::write(directory.path().join("gw.root.raw"), &image).expect("written");
-        let missing = Slot::beside(&path, &line)
-            .err()
-            .expect("no verity beside it");
+        let missing = beside(&path, &line).expect_err("no verity beside it");
         assert!(
-            format!("{missing:#}").contains("gw.root-verity.raw"),
-            "{missing:#}"
+            atomos_error::said(missing.as_ref()).contains("gw.root-verity.raw"),
+            "{}",
+            atomos_error::said(missing.as_ref())
         );
         std::fs::write(
             directory.path().join("gw.root-verity.raw"),
@@ -312,20 +315,20 @@ pub(crate) mod tests {
         )
         .expect("written");
         std::fs::write(directory.path().join("gw.loader.efi"), b"MZ").expect("written");
-        let missing = Slot::beside(&path, &line)
-            .err()
-            .expect("no record beside it");
+        let missing = beside(&path, &line).expect_err("no record beside it");
         assert!(
-            format!("{missing:#}").contains("gw.manifest.json"),
-            "{missing:#}"
+            atomos_error::said(missing.as_ref()).contains("gw.manifest.json"),
+            "{}",
+            atomos_error::said(missing.as_ref())
         );
         for unversioned in [&b"{}"[..], b"not JSON", br#"{"version": "a b"}"#] {
             std::fs::write(directory.path().join("gw.manifest.json"), unversioned)
                 .expect("written");
-            let unnamed = Slot::beside(&path, &line).err().expect("no version");
+            let unnamed = beside(&path, &line).expect_err("no version");
             assert!(
-                format!("{unnamed:#}").contains("names no version"),
-                "{unnamed:#}"
+                atomos_error::said(unnamed.as_ref()).contains("names no version"),
+                "{}",
+                atomos_error::said(unnamed.as_ref())
             );
         }
         booted_beside(
@@ -333,13 +336,13 @@ pub(crate) mod tests {
             "gw",
             (&a_uki_of(Section::Cmdline, &line), &written.verity),
         );
-        let slot = Slot::beside(&path, &line).expect("read");
+        let slot = beside(&path, &line).expect("read");
         assert_eq!(slot.in_its_slot().version, "20261209t0130z");
         assert_eq!(slot.in_its_slot().loader, b"MZ, systemd-boot");
         assert_eq!(slot.in_its_slot().held, written.verity);
         assert_eq!(slot.in_its_slot().image, image.as_slice());
         assert_eq!(slot.in_its_slot().verity, written.partition.as_slice());
-        assert!(Slot::beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
+        assert!(beside(&path, "roothash=00 systemd.verity_root_options=").is_err());
     }
 
     /// The version a test's finished build is of, and the version of
@@ -443,7 +446,9 @@ pub(crate) mod tests {
             verity: Held::opened(&verity).expect("opened"),
             certificate: None,
         };
-        let refused = |built: Build| format!("{:#}", described(&path, built).expect_err("refused"));
+        let refused = |built: Build| {
+            atomos_error::said(described(&path, built).expect_err("refused").as_ref())
+        };
         // A UKI whose line names no slot; no UKI at all; a record that
         // names no version.
         let said = refused(built(a_uki_of(Section::Cmdline, "quiet"), &record));
@@ -459,10 +464,10 @@ pub(crate) mod tests {
         let slot = slotted.slot(&path).expect("its slot");
         assert_eq!(slot.in_its_slot().image, image.as_slice());
         slotted.uki = b"not a UKI".to_vec();
-        let said = format!("{:#}", slotted.slot(&path).err().expect("refused"));
+        let said = atomos_error::said(slotted.slot(&path).expect_err("refused").as_ref());
         assert!(said.contains("reading the command line of"), "{said}");
         slotted.uki = a_uki_of(Section::Cmdline, "quiet");
-        let said = format!("{:#}", slotted.slot(&path).err().expect("refused"));
+        let said = atomos_error::said(slotted.slot(&path).expect_err("refused").as_ref());
         assert!(
             said.contains("does not say how its system is held"),
             "{said}"
@@ -490,16 +495,18 @@ pub(crate) mod tests {
     fn a_command_line_names_a_slot_by_its_root_hash_alone() {
         let path = std::path::Path::new("gw.efi");
         for unnamed in ["quiet atomos.upper_size=50%", "quiet atomos.roothash=00ff"] {
-            let said = format!("{:#}", Slot::beside(path, unnamed).err().expect("no slot"));
+            let said = atomos_error::said(beside(path, unnamed).expect_err("no slot").as_ref());
             assert!(said.contains("names no slot"), "{unnamed}: {said}");
         }
-        // Named: looked for beside it, where nothing is.
-        let said = format!(
-            "{:#}",
-            Slot::beside(path, "quiet roothash=00ff")
-                .err()
-                .expect("nothing beside it")
-        );
-        assert!(said.contains("gw.root.raw"), "{said}");
+        // Named, once or twice, as PID 1 reads it (`atomos_image_names::parameter`):
+        // looked for beside it, where nothing is.
+        for named in [
+            "quiet roothash=00ff",
+            "roothash=00 quiet atomos.roothash= roothash=00ff",
+        ] {
+            let said =
+                atomos_error::said(beside(path, named).expect_err("nothing beside it").as_ref());
+            assert!(said.contains("gw.root.raw"), "{named}: {said}");
+        }
     }
 }

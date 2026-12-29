@@ -91,13 +91,7 @@ pub fn serve(
     product: &str,
     families: &mut dyn FnMut() -> Result<Vec<Family>, std::io::Error>,
 ) -> Result<(), Error> {
-    let info = Info {
-        vendor: "atomos".to_owned(),
-        product: product.to_owned(),
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        url: String::new(),
-        interfaces: vec![DEFINITION],
-    };
+    let info = Info::of(product, &[DEFINITION]);
     let mut made: Option<Result<Vec<Family>, i32>> = None;
     while let Some(call) = call(input)? {
         let answers = if let Some(reply) = info.answer(&call) {
@@ -261,6 +255,9 @@ mod tests {
         );
         let answers = answered(&output);
         assert_eq!(answers[0].parameters["product"], "atomos-example");
+        assert_eq!(answers[0].parameters["vendor"], "atomos");
+        assert_eq!(answers[0].parameters["version"], atomos_version::STATED);
+        assert_eq!(answers[0].parameters["url"], "https://atomos.ts13.de");
         assert_eq!(
             answers[1].parameters["description"],
             Value::from(DESCRIPTION)

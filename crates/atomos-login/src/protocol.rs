@@ -49,13 +49,7 @@ pub const SOCKET: &str = atomos_namespace::varlink_socket!("atomos-login", "Logi
 pub const LONGEST: usize = 64 * 1024;
 
 /// What the daemon says of itself to `org.varlink.service.GetInfo`.
-static INFO: LazyLock<Info> = LazyLock::new(|| Info {
-    vendor: "atomos".to_owned(),
-    product: "atomos-login".to_owned(),
-    version: env!("CARGO_PKG_VERSION").to_owned(),
-    url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-    interfaces: vec![DEFINITION],
-});
+static INFO: LazyLock<Info> = LazyLock::new(|| Info::of("atomos-login", &[DEFINITION]));
 
 /// A method of the interface, with what it was given. It is compared by
 /// no `==`: an answer is a secret, compared by nothing but PAM.
@@ -509,7 +503,8 @@ mod tests {
         assert_eq!(info.error, None);
         assert_eq!(info.parameters["vendor"], "atomos");
         assert_eq!(info.parameters["product"], "atomos-login");
-        assert_eq!(info.parameters["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(info.parameters["version"], atomos_version::STATED);
+        assert_eq!(info.parameters["url"], "https://atomos.ts13.de");
         assert_eq!(
             info.parameters["interfaces"],
             json!(["org.varlink.service", "de.ts13.atomos.Login"])

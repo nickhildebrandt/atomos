@@ -43,6 +43,8 @@ atomos-syscall-process = { workspace = true }
 # The timeouts a test waits by (§5d rule 35), a bus of a test's own, and
 # the test binary run again with a lower descriptor limit.
 atomos-testkit = { workspace = true }
+# The version the service says to `GetInfo`, which a test holds it to.
+atomos-version = { workspace = true }
 # The model held to any shape of what BlueZ may say (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

@@ -599,6 +599,7 @@ mod tests {
     use atomos_dyndns::settings::Source;
     use atomos_journal::{Priority, Recorded, Recording, Sending};
     use atomos_testkit::dyndns2::{Credentials, Provider};
+    use atomos_testkit::run::ip;
 
     use super::{Error, Keeper, Kept, RECHECK, RETRY, Record, SPACING, client, secret, serve};
 
@@ -1470,18 +1471,6 @@ mod tests {
                 .filter_map(|line| line.split_once(" provider: /").map(|(_, path)| path))
                 .collect()
         }
-    }
-
-    fn ip(arguments: &[&str]) {
-        let out = atomos_testkit::run::command("ip")
-            .args(arguments)
-            .output()
-            .expect("ip runs");
-        assert!(
-            out.status.success(),
-            "ip {arguments:?}: {}",
-            String::from_utf8_lossy(&out.stderr)
-        );
     }
 
     /// The loop itself, in a network of its own, against a dyndns2 provider

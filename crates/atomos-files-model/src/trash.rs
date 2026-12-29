@@ -816,9 +816,7 @@ fn trash_name(name: &[u8], id: u64) -> Vec<u8> {
     if unique(name, id).len() > longest {
         kept -= unique(name, id).len() - longest;
         if let Ok(text) = std::str::from_utf8(name) {
-            while !text.is_char_boundary(kept) {
-                kept -= 1;
-            }
+            kept = text.floor_char_boundary(kept);
         }
     }
     unique(&name[..kept], id)
@@ -911,7 +909,7 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{Error, Step, contents, written};
+    use super::{Error, INFO_SUFFIX, NAME_MAX, Step, contents, trash_name, unique, written};
     use crate::operation;
 
     #[test]
@@ -936,5 +934,36 @@ mod tests {
             written(&read_only, "[Trash Info]\n").map_err(|error| error.raw_os_error()),
             Err(Some(Errno::BADF.raw_os_error()))
         );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// A UTF-8 name too long for its information file's name keeps the
+        /// longest beginning of it that is whole characters and fits, the
+        /// number after its first dot as for any name. Technique: property,
+        /// names about as long as the bound ending in any characters.
+        /// Oracle: invariant.
+        #[test]
+        fn a_long_name_keeps_the_longest_whole_characters_that_fit(
+            short in 0usize..12,
+            tail in "\\PC{0,8}",
+            id in 1u64..12,
+        ) {
+            let longest = NAME_MAX - INFO_SUFFIX.len();
+            let name = format!("{}{tail}", "n".repeat(longest - short));
+            let made = trash_name(name.as_bytes(), id);
+            proptest::prop_assert!(made.len() <= longest);
+            let kept = (0..=name.len())
+                .rev()
+                .find(|at| unique(&name.as_bytes()[..*at], id) == made)
+                .expect("a beginning of the name");
+            proptest::prop_assert!(name.is_char_boundary(kept));
+            let next = name[kept..].chars().next();
+            let longest_kept = next.is_none_or(|next| {
+                unique(&name.as_bytes()[..kept + next.len_utf8()], id).len() > longest
+            });
+            proptest::prop_assert!(longest_kept);
+        }
     }
 }

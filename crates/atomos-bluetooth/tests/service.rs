@@ -130,7 +130,7 @@ impl Hosted {
         let service = Service::listening(
             listener,
             askers(directory.path(), owner, group),
-            ("atomos-settingsd", "0.1.0"),
+            "atomos-settingsd",
         )
         .expect("the service");
         Self {
@@ -308,6 +308,9 @@ fn the_service_says_what_it_is_and_describes_its_interface() {
     let mut client = hosted.client();
     let info = hosted.ask(&mut client, "org.varlink.service.GetInfo", json!({}));
     assert_eq!(info.parameters["product"], "atomos-settingsd");
+    assert_eq!(info.parameters["vendor"], "atomos");
+    assert_eq!(info.parameters["version"], atomos_version::STATED);
+    assert_eq!(info.parameters["url"], "https://atomos.ts13.de");
     assert_eq!(
         info.parameters["interfaces"],
         json!(["org.varlink.service", INTERFACE])
@@ -1301,7 +1304,7 @@ fn calls_are_answered_in_a_round_whose_client_failed() {
     let service = Service::listening(
         UnixListener::bind(&path).expect("the socket"),
         askers(directory.path(), geteuid().as_raw(), IN_SETTINGS),
-        ("atomos-settingsd", "0.1.0"),
+        "atomos-settingsd",
     )
     .expect("the service");
     let mut hosted = Hosted {

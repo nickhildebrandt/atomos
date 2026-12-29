@@ -483,7 +483,7 @@ fn committed(
 ) -> Result<(), atomos_init::esp::shared::Error> {
     esp.renamed(STAGED_SETTINGS, super::SETTINGS_ON_THE_ESP, None)?;
     if files.id.is_some() {
-        esp.renamed(STAGED_ID, super::ID_ON_THE_ESP, None)?;
+        esp.renamed(STAGED_ID, atomos_init::esp::ID_FILE, None)?;
     }
     esp.renamed(STAGED_UKI, files.uki.0, None)?;
     esp.renamed(STAGED_LOADER, LOADER_ON_THE_ESP, None)?;
@@ -643,7 +643,7 @@ impl Ours {
     /// Looked for on the ESP at `esp` of `plan`.
     fn found(esp: (&dyn Medium, u64), plan: &Plan) -> Result<Self, Error> {
         let volume = Shared::open(esp.0, esp.1, plan.bytes(plan.esp.1))?;
-        let id = within(volume.file(super::ID_ON_THE_ESP, atomos_init::esp::ID_LONGEST))?;
+        let id = within(volume.file(atomos_init::esp::ID_FILE, atomos_init::esp::ID_LONGEST))?;
         let loader = within(volume.file(LOADER_ON_THE_ESP, LARGEST_OF_OURS))?;
         let fallback = disk::owns_the_fallback(
             within(volume.file(FALLBACK, LARGEST_OF_OURS))?.as_deref(),

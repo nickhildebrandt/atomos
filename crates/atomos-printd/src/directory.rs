@@ -165,7 +165,9 @@ impl Rights {
             if !is_name(printer) {
                 return Err(refused("no printer's name"));
             }
-            if !atomos_peer::accounts::is_name(account) {
+            // An account by Debian's rule of a system account's name, the
+            // rule the machine's accounts are read by (`atomos_peer::accounts`).
+            if !atomos_accounts::name::Rule::System.admits(account) {
                 return Err(refused("no account's name"));
             }
             rights
@@ -380,6 +382,7 @@ mod tests {
         assert!(Rights::read(&format!("office {}", "a".repeat(32))).is_ok());
         assert!(Rights::read(&format!("office {}", "a".repeat(33))).is_err());
         assert!(Rights::read("office _service-1").is_ok());
+        assert!(Rights::read("office _apt\noffice nobody").is_ok());
         let most = "office alice\n".repeat(MOST_RIGHTS + 1);
         assert_eq!(
             Rights::read(&most).map_err(|error| error.why),

@@ -69,10 +69,6 @@ pub(super) const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
 /// How long the bus and the supplicant are given to answer, on a machine.
 pub(super) const ANSWER: Duration = Duration::from_secs(2);
 
-/// The UIDs of people, as systemd counts them (decision 0122): Debian's
-/// `adduser`'s and `systemd-homed`'s.
-const PEOPLE: std::ops::RangeInclusive<u32> = 1_000..=60_513;
-
 /// What the bus says where no program holds a name.
 pub(super) const NOBODY: [ReverseDomainName; 2] = [SERVICE_UNKNOWN, NAME_HAS_NO_OWNER];
 
@@ -576,7 +572,9 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
         for line in passwords.lines() {
             let fields: Vec<&str> = line.split(':').collect();
             if let [name, _, uid, _, comment, ..] = fields.as_slice()
-                && uid.parse::<u32>().is_ok_and(|uid| PEOPLE.contains(&uid))
+                && uid
+                    .parse::<u32>()
+                    .is_ok_and(|uid| atomos_accounts::person::Rule::Systemd.counts(uid))
             {
                 found.push((*name).to_owned());
                 found.extend(comment.split(',').next().map(str::to_owned));
@@ -600,7 +598,7 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
                     let person = record["uid"]
                         .as_u64()
                         .and_then(|uid| u32::try_from(uid).ok())
-                        .is_some_and(|uid| PEOPLE.contains(&uid));
+                        .is_some_and(|uid| atomos_accounts::person::Rule::Systemd.counts(uid));
                     if person {
                         for field in ["userName", "realName"] {
                             found.extend(record[field].as_str().map(str::to_owned));

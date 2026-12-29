@@ -332,7 +332,7 @@ struct Carried {
     /// The system for its slot, where the image is a UKI whose command line
     /// names one: the files the build wrote beside it (decision 0061). A
     /// disk carries its own.
-    system: Option<crate::slot::Slot>,
+    system: Option<atomos_image::disk::OwnedSystem>,
     /// The other members of its cluster, by name (decision 0148): one booted
     /// beside it is taken away a while.
     cluster: Vec<String>,
@@ -505,7 +505,7 @@ impl Carried {
                     .as_ref()
                     .map(|started| started.loader.as_slice())
             },
-            |system| Some(system.loader()),
+            |system| Some(system.loader.as_slice()),
         )
     }
 
@@ -1170,10 +1170,10 @@ fn carried(path: &Path) -> Result<Carried, Error> {
     let networks = section(Section::Networks)?;
     let world = section(Section::World)?;
     let cmdline = section(Section::Cmdline)?;
-    let fitted =
-        atomos_test_image::fitting::fitted_for_a_test(cmdline.trim_end_matches(['\0', '\n']));
+    let cmdline = crate::slot::as_given(&cmdline);
+    let fitted = atomos_test_image::fitting::fitted_for_a_test(cmdline);
     let system = match image.format {
-        Format::Uki => Some(crate::slot::Slot::beside(path, &cmdline)?),
+        Format::Uki => Some(crate::slot::beside(path, cmdline)?),
         _ => None,
     };
     // The members the disk carries itself, as one `atomos install` wrote
@@ -2951,7 +2951,7 @@ mod tests {
         .expect("written");
         let uki = atomos_testkit::uki::of_version("20261214t0900z", "uki");
         crate::slot::tests::booted_beside(directory.path(), "gw", (&uki, &written.verity));
-        let slot = crate::slot::Slot::beside(&path, &line).expect("read");
+        let slot = crate::slot::beside(&path, &line).expect("read");
         let disk =
             super::building::around(directory.path(), "gw", &uki, (b"", slot.in_its_slot()), &[])
                 .expect("written");

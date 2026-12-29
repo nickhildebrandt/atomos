@@ -222,6 +222,7 @@ mod tests {
     use std::str::FromStr as _;
 
     use atomos_cryptography::tls::Fingerprint;
+    use atomos_http_agent::Unread;
     use atomos_ipp::client::Error;
     use atomos_ipp::dnssd::Advertised;
 
@@ -290,7 +291,7 @@ mod tests {
         ));
         // An error of no device's refusal is the printer's being out of
         // reach, said.
-        let standing = refused(&Error::Truncated);
+        let standing = refused(&Error::Unread(Unread::CutShort));
         assert!(
             matches!(&standing, Standing::Unreachable(_)),
             "{standing:?}"

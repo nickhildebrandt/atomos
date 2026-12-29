@@ -192,7 +192,9 @@ decision assigns it, by an oracle written from the decision, and every
 layer to a service some case places in it; the keyring's and the updater's
 own tests hold theirs; and
 `the_claims_work_out_on_any_machine_what_atomos_init_lays_over_the_slices`
-runs the claims' arithmetic beside `atomos-init`'s, to the byte.
+runs the claims' arithmetic beside the rule's one home,
+`atomos_layer_memory::of`, which `atomos-init` lays the slices by, to the
+byte.
 
 ## Pitfalls
 

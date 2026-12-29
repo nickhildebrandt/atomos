@@ -60,12 +60,9 @@ impl PublicKey {
                 ),
             });
         }
-        let blob = atomos_cryptography::base64::decode(encoded)
-            .ok()
-            .filter(|blob| atomos_cryptography::base64::encode(blob) == encoded)
-            .ok_or_else(|| Error::Key {
-                why: "what follows `ssh-ed25519` is not base64".to_owned(),
-            })?;
+        let blob = atomos_cryptography::base64::decode_exact(encoded).map_err(|_| Error::Key {
+            why: "what follows `ssh-ed25519` is not base64".to_owned(),
+        })?;
         Self::from_blob(&blob)
     }
 

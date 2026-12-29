@@ -767,16 +767,16 @@ mod tests {
             first.lines().last().map(String::as_str),
             Some(
                 "UNREAD\tgit https://git.example/protocols: never read; \
-                 https://git.example/protocols could not be read: not served"
+                 \"https://git.example/protocols could not be read: not served\""
             )
         );
         let kept = std::fs::read_to_string(state.join(READ)).expect("read");
         assert!(
-            kept.contains(&format!("{TODAY}\tcrates.io lib\n")),
+            kept.contains(&format!("{TODAY}\t\"crates.io lib\"\n")),
             "{kept}"
         );
         assert!(
-            kept.contains(&format!("{TODAY}\tcrates.io dep\n")),
+            kept.contains(&format!("{TODAY}\t\"crates.io dep\"\n")),
             "{kept}"
         );
         let second = watch(&root, &state, &Stand, TODAY).expect("ran");
@@ -846,7 +846,7 @@ mod tests {
             "listed-nowhere 1.0.0 is pinned, and crates.io's index lists no crate listed-nowhere"
         ));
         assert!(report.lines().iter().any(|line| line
-            == "UNREAD\tcrates.io unasked: never read; unasked could not be read: not served"));
+            == "UNREAD\tcrates.io unasked: never read; \"unasked could not be read: not served\""));
         let items = std::fs::read_to_string(state.join(ITEMS)).expect("read");
         assert!(items.contains("\tCargo.lock\tdep\t0.2.0\t"), "{items}");
     }
@@ -995,7 +995,7 @@ mod tests {
             "product-details Firefox's major releases",
             "chromestatus search ML-DSA",
         ] {
-            assert!(kept.contains(&format!("{TODAY}\t{source}\n")), "{kept}");
+            assert!(kept.contains(&format!("{TODAY}\t\"{source}\"\n")), "{kept}");
         }
         assert!(!quiet.lines().iter().any(|line| line.contains("bugzilla")));
         let met = run(&["bugzilla bug 2092696", search, judged]);
@@ -1022,7 +1022,7 @@ mod tests {
         assert!(!unread.whole());
         assert!(unread.lines().iter().any(|line| {
             line.starts_with("UNREAD\tbugzilla bug 2090536: never read; ")
-                && line.ends_with("is a duplicate of bug 2086058: record that bug")
+                && line.ends_with("is a duplicate of bug 2086058: record that bug\"")
         }));
         // Firefox's one source unread: its item kept as it was, never
         // withdrawn.

@@ -220,13 +220,9 @@ impl Failure {
 
     /// The failure `error`, saying `text` cut at a character's end.
     fn cut(error: Failed, text: &str) -> Self {
-        let mut end = text.len().min(LONGEST_TEXT);
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
         Self {
             error,
-            text: text[..end].to_owned(),
+            text: text[..text.floor_char_boundary(LONGEST_TEXT)].to_owned(),
         }
     }
 
@@ -790,6 +786,27 @@ mod tests {
                 .text
                 .starts_with("org.example.Gone is no name the bus starts")
         );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: what a failure says is cut to the controller's
+        /// bound, at a character's end. Technique: property, texts about as
+        /// long as the bound ending in any characters. Oracle: invariant,
+        /// the longest beginning of whole characters within the bound.
+        #[test]
+        fn a_failure_s_text_keeps_the_longest_whole_characters_within_its_bound(
+            short in 0usize..8,
+            tail in "\\PC{0,8}",
+        ) {
+            let text = format!("{}{tail}", "x".repeat(LONGEST_TEXT - short));
+            let kept = Failure::new(SPAWN_FAILED, &text).text;
+            proptest::prop_assert!(text.starts_with(&kept));
+            proptest::prop_assert!(kept.len() <= LONGEST_TEXT);
+            let next = text[kept.len()..].chars().next();
+            proptest::prop_assert!(next.is_none_or(|next| kept.len() + next.len_utf8() > LONGEST_TEXT));
+        }
     }
 
     /// Requirement: a start the system's manager cannot be asked for fails

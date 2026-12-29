@@ -83,13 +83,7 @@ impl Hosted {
             processes: place.processes.clone(),
         };
         let hosted = bound(&place.socket)
-            .and_then(|listener| {
-                Service::listening(
-                    listener,
-                    askers,
-                    ("atomos-settingsd", env!("CARGO_PKG_VERSION")),
-                )
-            })
+            .and_then(|listener| Service::listening(listener, askers, "atomos-settingsd"))
             .map_err(|error| format!("its socket {}: {}", place.socket.display(), said(&error)))
             .and_then(|service| {
                 Bluetooth::open(system_bus)

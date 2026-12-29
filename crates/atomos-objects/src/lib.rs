@@ -46,7 +46,11 @@
 //! # Ok::<(), atomos_objects::Invalid>(())
 //! ```
 //!
-//! Pure: no file is read here, no program run.
+//! Pure: no file is read here, no program run. What it links is pure
+//! too, a leaf without input or output (decision 0275 as amended
+//! 2026-12-28): the D-Bus specification's grammar of a bus name,
+//! `atomos-namespace`'s, and Debian Policy's of a package's name,
+//! `atomos-debian`'s, each held once where every reader asks it.
 
 #![forbid(unsafe_code)]
 
@@ -63,7 +67,6 @@ pub use kernel_directory::KernelDirectory;
 pub use name::{
     BusName, DeviceName, DirectiveName, HttpsUrl, Invalid, Line, ModuleName, Name, PackageName,
     ParameterName, ProjectPath, SectionName, SysctlKey, UnitName, UnitType, Variable, Word,
-    debian_name,
 };
 pub use namespace::{Namespace, NoNamespace, Role};
 pub use number::decimal;

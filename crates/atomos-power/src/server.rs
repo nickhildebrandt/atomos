@@ -195,13 +195,7 @@ impl Caller {
 
 /// The service interface's answer of the power service's.
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-power".to_owned(),
-        version: atomos_version::STATED.to_owned(),
-        url: env!("CARGO_PKG_REPOSITORY").to_owned(),
-        interfaces: vec![DEFINITION],
-    }
+    Info::of("atomos-power", &[DEFINITION])
 }
 
 /// Why a connection could not be taken or went on no further.

@@ -356,7 +356,7 @@ fn files_that_make_no_client_of_etcd_are_each_named() {
                 authority: &lab.binary,
                 ..files
             },
-            format!("{} is no PEM text", lab.binary),
+            format!("{}: the roots given hold no certificate", lab.binary),
         ),
     ] {
         let at = lab.at();

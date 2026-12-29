@@ -6,7 +6,10 @@
 //! passed, `not ok` for what failed, and `ok` with the `SKIP` directive and
 //! the reason for what nobody asked, is not built or cannot be broken --
 //! each described as `<machine>/<claim id>` (and `@<phase>` after a first
-//! round), `#` and `\` in it escaped as the specification asks, and each
+//! round) -- the description, a skip's reason and a bail-out's each one
+//! quoted value on its line, as every text of another is (CONTRIBUTING.md
+//! §6b, `Foreign::quoted`), then `#` and `\` in it escaped as the
+//! specification asks -- and each
 //! followed by its YAML diagnostic block: the id, the machine, the phase,
 //! the outcome, the file, the line and the column, and the reason and the
 //! values where there are any. Every text in the block is a double-quoted
@@ -16,6 +19,8 @@
 //! `Bail out!` and why.
 
 use std::fmt::Write as _;
+
+use atomos_terminal_text::Foreign;
 
 use super::{Entry, Outcome, Record};
 
@@ -30,7 +35,7 @@ pub(super) fn document(record: &Record) -> String {
         let _ = writeln!(
             out,
             "Bail out! {}",
-            escaped(&one_line(&format!("{}: {}", fault.machine, fault.message)))
+            escaped(&one_value(&format!("{}: {}", fault.machine, fault.message)))
         );
     }
     out
@@ -49,15 +54,18 @@ fn point(out: &mut String, number: usize, entry: &Entry) {
                 "" => entry.outcome.told().to_string(),
                 reason => format!("{}: {reason}", entry.outcome.told()),
             };
-            format!(" # SKIP {}", escaped(&one_line(&why)))
+            format!(" # SKIP {}", escaped(&one_value(&why)))
         }
         Outcome::Held | Outcome::Failed | Outcome::HeldWhileBroken => String::new(),
     };
-    // Into a string, which cannot fail to be written to.
+    // Into a string, which cannot fail to be written to. The test's id is
+    // atomos's own -- a machine's name and a claim's, both checked where
+    // the configuration is read -- in TAP's own escape; what others wrote,
+    // a reason and a bail-out's message, is one quoted value inside it.
     let _ = writeln!(
         out,
         "{status} {number} - {}{directive}",
-        escaped(&one_line(&entry.test_id()))
+        escaped(&entry.test_id())
     );
     out.push_str("  ---\n");
     let mut field = |key: &str, value: &str| {
@@ -108,19 +116,12 @@ fn escaped(text: &str) -> String {
     text.replace('\\', "\\\\").replace('#', "\\#")
 }
 
-/// Text on one line, every control character a space: a test point is one
-/// line, and a line break in a reason would end it -- another control
-/// character, a reader's line break or a byte a terminal acts on.
-fn one_line(text: &str) -> String {
-    text.chars()
-        .map(|character| {
-            if character.is_control() {
-                ' '
-            } else {
-                character
-            }
-        })
-        .collect()
+/// Text as one quoted value on a test point's line (`Foreign::quoted`):
+/// a test point is one line, and a line break in a reason would end it --
+/// every control is escaped, a reader's line break and a byte a terminal
+/// acts on among them, and the text reads back whole (`unquoted`).
+fn one_value(text: &str) -> String {
+    Foreign::new(text.as_bytes()).quoted()
 }
 
 /// A string as a YAML 1.2 double-quoted scalar: `"` and `\` escaped, and
@@ -152,9 +153,10 @@ fn quoted(text: &str) -> String {
 mod tests {
     use atomos_json::Value;
     use atomos_report_oracles::tap::read;
+    use atomos_terminal_text::unquoted;
     use proptest::prelude::proptest;
 
-    use super::{document, escaped, one_line, quoted};
+    use super::{document, escaped, one_value, quoted};
     use crate::testing::record::tests::records;
 
     #[test]
@@ -169,7 +171,14 @@ mod tests {
         );
         let read: Value = atomos_yaml::read(&format!("text: {said}")).expect("YAML");
         assert_eq!(read["text"], odd);
-        assert_eq!(one_line("a\nb\rc\u{0}d\u{85}e"), "a b c d e");
+        assert_eq!(
+            one_value("a\nb\rc\u{0}d\u{85}e"),
+            "\"a\\nb\\rc\\x00d\\u{85}e\""
+        );
+        assert_eq!(
+            unquoted(&one_value("a\nb\rc\u{0}d\u{85}e")),
+            Some("a\nb\rc\u{0}d\u{85}e".as_bytes().to_vec())
+        );
         assert_eq!(escaped("a#b\\c"), "a\\#b\\\\c");
     }
 

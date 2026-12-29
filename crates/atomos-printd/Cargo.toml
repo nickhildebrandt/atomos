@@ -17,6 +17,9 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# An account's name in the print rights, by the rule the machine's accounts
+# are read by, written once (§5d rule 28).
+atomos-accounts = { workspace = true }
 # A printer's key, as the device directory confirms it.
 atomos-cryptography = { workspace = true }
 # The names of the services browsed for (decision 0271).

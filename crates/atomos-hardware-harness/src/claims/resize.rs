@@ -213,10 +213,6 @@ pub const REST: Duration = Duration::from_secs(1);
 /// read, the trigger marked and the first step sent in it.
 pub const LEAD_NS: i64 = 2_000_000;
 
-/// The users of people (decision 0122): the compositor of a person's
-/// session runs as one, a greeter's as a system user.
-pub const PEOPLE: std::ops::RangeInclusive<u32> = 1_000..=60_513;
-
 /// A key pressed, or let go.
 type Stroke = (u16, bool);
 
@@ -473,7 +469,9 @@ pub fn person(machine: &Machine) -> Option<Person> {
                 .and_then(|id| id.parse::<u32>().ok())
         };
         let (uid, gid) = (id("Uid:")?, id("Gid:")?);
-        if !PEOPLE.contains(&uid) {
+        // The compositor of a person's session runs as a person's account
+        // by systemd's rule (decision 0122), a greeter's as a system user.
+        if !atomos_accounts::person::Rule::Systemd.counts(uid) {
             return None;
         }
         let environment = std::fs::read(machine.path(&format!("/proc/{pid}/environ"))).ok()?;

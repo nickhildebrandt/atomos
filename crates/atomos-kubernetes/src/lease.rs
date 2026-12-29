@@ -122,7 +122,8 @@ impl Lease {
         };
         let holder = match spec.and_then(|spec| spec.get("holderIdentity")) {
             None | Some(Value::Null) => None,
-            Some(Value::String(holder)) => Some(holder.clone()),
+            // An empty identity is nobody's, as client-go reads it.
+            Some(Value::String(holder)) => (!holder.is_empty()).then(|| holder.clone()),
             Some(_) => return Err(malformed("spec.holderIdentity", "string")),
         };
         let int32 = "int32 that is not negative";
@@ -155,7 +156,8 @@ impl Lease {
         &self.namespace
     }
 
-    /// Who holds it, its `holderIdentity`: none before anybody did.
+    /// Who holds it, its `holderIdentity`: none before anybody did, and
+    /// none where it is empty -- nobody's, as client-go reads it.
     #[must_use]
     pub fn holder(&self) -> Option<&str> {
         self.holder.as_deref()
@@ -278,6 +280,9 @@ mod tests {
         assert_eq!((never.holder(), never.transitions()), (None, 0));
         let nulls = lease(r#"{"holderIdentity":null,"leaseTransitions":null}"#).expect("a Lease");
         assert_eq!((nulls.holder(), nulls.transitions()), (None, 0));
+        // An empty identity is nobody's (client-go's `HolderIdentity == ""`).
+        let released = lease(r#"{"holderIdentity":"","leaseTransitions":2}"#).expect("a Lease");
+        assert_eq!((released.holder(), released.transitions()), (None, 2));
         assert_eq!(lease("null").expect("a Lease").transitions(), 0);
     }
 

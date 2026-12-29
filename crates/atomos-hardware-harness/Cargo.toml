@@ -28,6 +28,9 @@ name = "atomos-hardware-harness"
 path = "src/main.rs"
 
 [dependencies]
+# Whose account is a person's, by systemd's rule as decision 0122 counts
+# one, written once (§5d rule 28).
+atomos-accounts = { workspace = true }
 # A capture's archive, a tar written by atomos's own writer (decision
 # 0135).
 atomos-archive = { workspace = true }

@@ -45,7 +45,7 @@ use atomos_intake::version;
 use jiff::civil::Date;
 
 use super::browsers::{bug, feature, releases, schedule, search};
-use super::items::{Found, Key, Urgency, one_line};
+use super::items::{Found, Key, Urgency};
 use super::upstreams::{Unread, Upstreams, unread_by};
 
 /// The list of the conditions watched, from the checkout's root.
@@ -204,10 +204,21 @@ impl Source {
 }
 
 /// An entry's name as a search lists it and a judged row records it: on one
-/// line, without the spaces around it.
+/// line, every control character a space, without the spaces around it --
+/// a word of the row's column, which is no quoted value.
 #[must_use]
 pub fn listed(name: &str) -> String {
-    one_line(name).trim().to_owned()
+    let spaced: String = name
+        .chars()
+        .map(|character| {
+            if character.is_control() {
+                ' '
+            } else {
+                character
+            }
+        })
+        .collect();
+    spaced.trim().to_owned()
 }
 
 /// A condition: the roadmap row whose work waits for it, a source that

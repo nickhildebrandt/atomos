@@ -93,25 +93,14 @@ fn f1(first: &[char], second: &[char]) -> f64 {
     2.0 * f64::from(common) / (float(first.len()) + float(second.len()))
 }
 
-/// Twice the longest common subsequence's length over the sum of the
-/// lengths.
+/// Twice the longest common subsequence's length -- the workspace's one,
+/// `atomos_diff::matched` -- over the sum of the lengths.
 fn order(first: &[char], second: &[char]) -> f64 {
     if first.is_empty() && second.is_empty() {
         return 1.0;
     }
-    let mut previous = vec![0_usize; second.len() + 1];
-    let mut current = vec![0_usize; second.len() + 1];
-    for a in first {
-        for (index, b) in second.iter().enumerate() {
-            current[index + 1] = if a == b {
-                previous[index] + 1
-            } else {
-                previous[index + 1].max(current[index])
-            };
-        }
-        std::mem::swap(&mut previous, &mut current);
-    }
-    2.0 * float(previous[second.len()]) / (float(first.len()) + float(second.len()))
+    let common = atomos_diff::matched(first, second).len();
+    2.0 * float(common) / (float(first.len()) + float(second.len()))
 }
 
 #[cfg(test)]

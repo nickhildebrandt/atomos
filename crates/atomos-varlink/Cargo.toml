@@ -34,6 +34,9 @@ atomos-secret = { workspace = true }
 # code of its own (§3, decision 0125).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The version every service says to `GetInfo`: what its program says to
+# `--version` (decision 0068), so that no service says it another way.
+atomos-version = { workspace = true }
 # A message read as a value first and judged whole after it, so that a
 # message refused for what follows it is wiped before it goes: serde's
 # trait the value is read by.

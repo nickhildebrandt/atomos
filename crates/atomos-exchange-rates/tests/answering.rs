@@ -132,6 +132,9 @@ fn the_service_interface_is_answered_and_every_other_call_refused() {
     assert!(ended.is_ok());
     assert_eq!(replies[0].0, None);
     assert_eq!(replies[0].1["product"], json!("atomos-exchange-rates"));
+    assert_eq!(replies[0].1["vendor"], json!("atomos"));
+    assert_eq!(replies[0].1["version"], json!(atomos_version::STATED));
+    assert_eq!(replies[0].1["url"], json!("https://atomos.ts13.de"));
     assert_eq!(
         replies[0].1["interfaces"],
         json!(["org.varlink.service", "de.ts13.atomos.ExchangeRates"])

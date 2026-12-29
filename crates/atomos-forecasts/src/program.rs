@@ -161,13 +161,10 @@ pub fn run(
 
 /// What the program says of itself to `org.varlink.service.GetInfo`.
 fn info() -> Info {
-    Info {
-        vendor: "atomos".to_owned(),
-        product: "atomos-forecasts".to_owned(),
-        version: env!("CARGO_PKG_VERSION").to_owned(),
-        url: atomos_namespace::website!().to_owned(),
-        interfaces: vec![atomos_forecasts_interface::DEFINITION],
-    }
+    Info::of(
+        "atomos-forecasts",
+        &[atomos_forecasts_interface::DEFINITION],
+    )
 }
 
 /// Whether `ready` became ready for `events` within `timeout`.

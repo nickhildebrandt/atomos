@@ -16,7 +16,7 @@
 //! (`atomos_config::project::DELEGATED_CONTROLLERS`, roadmap M5.180).
 //!
 //! The rule is decision 0152's, worked out by the one implementation of it
-//! `atomos-init` lays the slices' bounds by (`atomos_init::layers::of`):
+//! `atomos-init` lays the slices' bounds by (`atomos_layer_memory::of`):
 //! what is not the workload's -- the base's floor, the room kept, the
 //! workload's swap and what the image's other slices keep -- is reserved
 //! from the pods, so that what the kubelet
@@ -166,7 +166,7 @@ pub struct Reserved {
 #[must_use]
 pub fn reserved(machine: Machine) -> Reserved {
     let free = (machine.memory / 20).max(LEAST_FREE);
-    let laid = atomos_init::layers::of(machine.memory, machine.kept);
+    let laid = atomos_layer_memory::of(machine.memory, machine.kept);
     Reserved {
         memory: machine
             .memory
@@ -287,7 +287,7 @@ mod tests {
         // and the workload's swap, an eighth: what the workload's slice is
         // bounded at is left, with what the kubelet keeps free counted
         // apart.
-        let laid = atomos_init::layers::of(16 * GIB, 0);
+        let laid = atomos_layer_memory::of(16 * GIB, 0);
         assert_eq!(laid.most, 16 * GIB - GIB - GIB - 2 * GIB);
         assert_eq!(kept.memory + kept.free, 4 * GIB);
         // The workload's tasks, as many processes as half of its throttle
@@ -326,7 +326,7 @@ mod tests {
             let kept = reserved(Machine { memory, tasks, kept: share });
             // What the pods and k3s may hold is the workload's, and no
             // more.
-            let most = atomos_init::layers::of(memory, share).most;
+            let most = atomos_layer_memory::of(memory, share).most;
             prop_assert!(memory.saturating_sub(kept.memory).saturating_sub(kept.free) <= most);
             prop_assert!(kept.memory + kept.free >= memory - most);
             prop_assert!(kept.memory <= memory);
@@ -334,9 +334,9 @@ mod tests {
             // What the pods are given beyond the reservation is the
             // workload's bound and no more.
             prop_assert!(
-                tasks.saturating_sub(kept.tasks) <= atomos_init::layers::of(memory, share).tasks
+                tasks.saturating_sub(kept.tasks) <= atomos_layer_memory::of(memory, share).tasks
             );
-            prop_assert!(kept.tasks + atomos_init::layers::of(memory, share).tasks >= tasks);
+            prop_assert!(kept.tasks + atomos_layer_memory::of(memory, share).tasks >= tasks);
             prop_assert!(kept.free >= 100 * MIB);
         }
     }

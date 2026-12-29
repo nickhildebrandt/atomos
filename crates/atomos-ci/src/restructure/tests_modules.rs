@@ -32,6 +32,9 @@
 //! `foo.rs` again.
 
 use std::collections::{BTreeMap, BTreeSet};
+use std::path::Path;
+
+use atomos_lexical_path::lexically_normal;
 
 use super::lexer::{self, Start};
 use super::map::Map;
@@ -298,27 +301,13 @@ fn reached(tree: &Tree) -> BTreeSet<String> {
                 let named = &text[at + word.len()..];
                 let named = &named[..named.find('"').unwrap_or(0)];
                 for directory in [parent(path).to_owned(), folder(path)] {
-                    reached.insert(normal(&format!("{directory}/{named}")));
+                    let joined = Path::new(&directory).join(named);
+                    reached.insert(lexically_normal(&joined).to_string_lossy().into_owned());
                 }
             }
         }
     }
     reached
-}
-
-/// `path` with its `.` and `..` parts resolved.
-fn normal(path: &str) -> String {
-    let mut parts: Vec<&str> = Vec::new();
-    for part in path.split('/') {
-        match part {
-            "" | "." => {}
-            ".." => {
-                parts.pop();
-            }
-            part => parts.push(part),
-        }
-    }
-    parts.join("/")
 }
 
 /// The directory `path` is in.

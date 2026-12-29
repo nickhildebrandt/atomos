@@ -31,7 +31,9 @@
 //! version the TPM holds, `unread` where the floor's unit left none; and on
 //! a server of a site's cluster, how the admission of its restart into a
 //! version written stands, and its look once it started again (roadmap
-//! M5.244, [`Admission`], [`Rejoin`]) -- `none` on a machine of no cluster.
+//! M5.244, [`Admission`], [`Rejoin`]) -- `none` on a machine of no cluster,
+//! and what the cluster said after a word such as `held` one quoted value
+//! (`Foreign::quoted`), which reads back whole.
 //!
 //! What vouches for it is the connection it is read over: mutual TLS with
 //! the machine's receiver, whose key the administrator's command pins
@@ -41,6 +43,7 @@
 
 use std::fmt::Write as _;
 
+use atomos_terminal_text::{Foreign, unquoted};
 use atomos_vault::administrator::Day;
 
 /// The report's first line: what it is, by its name alone -- no number of
@@ -71,7 +74,8 @@ impl Boot {
     }
 }
 
-/// The most of what a line of the cluster's says read: a refusal names each
+/// The most bytes of what a line of the cluster's says, as it is written
+/// and read -- one quoted value (`Foreign::quoted`): a refusal names each
 /// voter of up to seven it did not count, and why.
 pub const LONGEST_SAID: usize = 1024;
 
@@ -109,26 +113,34 @@ pub enum Rejoin {
     Short(String),
 }
 
-/// `said` on one line of at most [`LONGEST_SAID`] characters, printable
-/// ASCII alone: each other character a space -- a control, a line's
-/// separator, a bidirectional override -- so that what etcd or a holder of
-/// the turn wrote reaches no terminal but as plain text.
-#[must_use]
-pub fn one_line(said: &str) -> String {
-    said.chars()
-        .take(LONGEST_SAID)
-        .map(|character| {
-            if character.is_ascii_graphic() {
-                character
-            } else {
-                ' '
-            }
-        })
-        .collect()
+/// `said` as one quoted value (`Foreign::quoted`) of at most
+/// [`LONGEST_SAID`] bytes: every control, line's end and bidirectional
+/// override escaped, so that what etcd or a holder of the turn wrote is one
+/// line, reaches no terminal but as text, and reads back whole
+/// ([`unquoted`]).
+///
+/// A longer text is cut before it is quoted, at a character's boundary, to
+/// a beginning of it whose quoted form fits: the quoted form cut instead
+/// could end inside an escape or without its closing quote, and would read
+/// back as nothing at all.
+fn quoted_said(said: &str) -> String {
+    // Two bytes for the quotes; each byte of the text is at most four
+    // bytes quoted (`\x07`), so a cut by a quarter of the excess, a byte at
+    // least, keeps the beginning near the longest that fits and ends at
+    // the empty text, `""`, at the latest.
+    let mut end = said.floor_char_boundary(LONGEST_SAID - 2);
+    loop {
+        let quoted = Foreign::from(said.get(..end).unwrap_or_default()).quoted();
+        let over = quoted.len().saturating_sub(LONGEST_SAID);
+        if over == 0 {
+            return quoted;
+        }
+        end = said.floor_char_boundary(end.saturating_sub(over.div_ceil(4)));
+    }
 }
 
 /// A word and what it says after a space, where `value` is so written:
-/// what it says, one line of at most [`LONGEST_SAID`] characters, none.
+/// what it says, one quoted value of at most [`LONGEST_SAID`] bytes, none.
 fn worded(value: &str) -> (&str, Option<&str>) {
     match value.split_once(' ') {
         Some((word, said)) => (word, Some(said)),
@@ -136,10 +148,14 @@ fn worded(value: &str) -> (&str, Option<&str>) {
     }
 }
 
-/// `said`, where it is one [`one_line`] leaves as it is and not empty.
+/// The text `said` was written of, where it is a quoted value
+/// [`quoted_said`] writes -- of a text not empty, whole within the bound,
+/// and in its one quoted form -- so that a value reads back only as it is
+/// written again.
 fn kept_said(said: Option<&str>) -> Option<String> {
-    said.filter(|said| !said.is_empty() && one_line(said) == *said)
-        .map(str::to_owned)
+    let said = said?;
+    let text = String::from_utf8(unquoted(said)?).ok()?;
+    (!text.is_empty() && quoted_said(&text) == said).then_some(text)
 }
 
 impl Admission {
@@ -149,9 +165,9 @@ impl Admission {
         match self {
             Self::None => "none".to_owned(),
             Self::Unasked => "unasked".to_owned(),
-            Self::Admitting(said) => format!("admitting {}", one_line(said)),
-            Self::Admitted(said) => format!("admitted {}", one_line(said)),
-            Self::Held(said) => format!("held {}", one_line(said)),
+            Self::Admitting(said) => format!("admitting {}", quoted_said(said)),
+            Self::Admitted(said) => format!("admitted {}", quoted_said(said)),
+            Self::Held(said) => format!("held {}", quoted_said(said)),
         }
     }
 
@@ -177,9 +193,9 @@ impl Rejoin {
         match self {
             Self::None => "none".to_owned(),
             Self::Unasked => "unasked".to_owned(),
-            Self::Rejoining(said) => format!("rejoining {}", one_line(said)),
+            Self::Rejoining(said) => format!("rejoining {}", quoted_said(said)),
             Self::Whole => "whole".to_owned(),
-            Self::Short(said) => format!("short {}", one_line(said)),
+            Self::Short(said) => format!("short {}", quoted_said(said)),
         }
     }
 
@@ -437,15 +453,24 @@ mod tests {
                 assert_eq!(read(written.text().as_bytes()), Ok(written));
             }
         }
-        // What is said is one line of printable ASCII, cut at its bound:
-        // a line's end, a line separator and a bidirectional override each
-        // a space.
-        assert_eq!(
-            Admission::Held("one\ntwo\u{2028}three\u{202e}four".to_owned()).value(),
-            "held one two three four"
+        // What is said is one quoted value (§6b): a line's end, an escape
+        // and a bidirectional override escaped, a letter beyond ASCII as it
+        // is -- and read back whole, in the report too.
+        let held = Admission::Held("Z\u{e4}hler\nok\u{1b}[2J\u{202e}".to_owned());
+        assert_eq!(held.value(), "held \"Z\u{e4}hler\\nok\\x1b[2J\\u{202e}\"");
+        assert_eq!(Admission::read(&held.value()), Some(held.clone()));
+        let written = Report {
+            admission: held,
+            ..report()
+        };
+        assert!(
+            written
+                .text()
+                .contains("\nadmission held \"Z\u{e4}hler\\nok\\x1b[2J\\u{202e}\"\n"),
+            "{}",
+            written.text()
         );
-        let long = Rejoin::Short("x".repeat(2000)).value();
-        assert_eq!(long.len(), "short ".len() + super::LONGEST_SAID);
+        assert_eq!(read(written.text().as_bytes()), Ok(written));
         for value in [
             "none ",
             "unasked yet",
@@ -455,10 +480,43 @@ mod tests {
             "whole again",
             "short",
             "rejoined",
+            // Not quoted, quoted empty, not in its one quoted form (`A`
+            // written `\x41`), and not UTF-8.
+            "held not within 240 s",
+            "held \"\"",
+            "held \"\\x41\"",
+            "short \"\\xff\"",
         ] {
             assert_eq!(Admission::read(value), None, "{value:?}");
             assert_eq!(Rejoin::read(value), None, "{value:?}");
         }
+    }
+
+    #[test]
+    fn what_is_said_is_cut_before_it_is_quoted_at_a_character_s_boundary() {
+        // Requirement: the bound of what the cluster says (LONGEST_SAID,
+        // bytes of the quoted value), held at a character's boundary, the
+        // value still one that reads back. Technique: boundary values --
+        // one-byte, three-byte and escaped characters past the bound, and
+        // a value one byte over it. Oracle: the arithmetic of the bound --
+        // 1022 bytes between the quotes, a euro sign three bytes, an escape
+        // `\x07` four.
+        for (said, kept) in [
+            ("x".repeat(2000), "x".repeat(1022)),
+            ("\u{20ac}".repeat(400), "\u{20ac}".repeat(340)),
+            ("\u{7}".repeat(2000), "\u{7}".repeat(255)),
+        ] {
+            let value = Rejoin::Short(said).value();
+            let quoted = value.strip_prefix("short ").expect("its word");
+            assert!(quoted.len() <= super::LONGEST_SAID, "{}", quoted.len());
+            assert_eq!(Rejoin::read(&value), Some(Rejoin::Short(kept)));
+        }
+        assert_eq!(
+            Rejoin::Short("x".repeat(2000)).value().len(),
+            "short ".len() + super::LONGEST_SAID
+        );
+        let over = format!("short \"{}\"", "x".repeat(super::LONGEST_SAID - 1));
+        assert_eq!(Rejoin::read(&over), None);
     }
 
     #[test]
