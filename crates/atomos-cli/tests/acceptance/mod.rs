@@ -14,6 +14,7 @@ pub(crate) mod bluetooth;
 pub(crate) mod boot_checks;
 pub(crate) mod boot_phases;
 pub(crate) mod booted;
+pub(crate) mod browser_secrets;
 pub(crate) mod building;
 pub(crate) mod caches;
 pub(crate) mod clicks;

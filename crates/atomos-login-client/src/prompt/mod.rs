@@ -21,7 +21,9 @@
 //! [`PasswordBuffer`]: what the person types is kept in memory that
 //! is wiped, GTK is given a mask of it, and [`Prompt::answer_with`] lends
 //! the answer where it is kept to the call that writes it into wiped
-//! memory again (`atomos_varlink::message::secret_call`).
+//! memory again (`atomos_varlink::message::secret_call`). Shown by its peek
+//! icon and copied, it is copied marked as a secret, which the clipboard's
+//! history never keeps (`atomos_desktop_kit::clipboard::guard`).
 //!
 //! **Its words are the program's.** The prompt holds no translation domain:
 //! [`Prompt::show`] is given the program's way to word what a screen shows,
@@ -44,6 +46,7 @@ mod imp;
 use std::rc::Rc;
 
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::clipboard;
 use atomos_desktop_kit::motion::FadeOut;
 use atomos_greeter_model::conversation::{Screen, Shown};
 use atomos_greeter_model::text;
@@ -103,6 +106,7 @@ impl Prompt {
     fn connected(&self) {
         let imp = self.imp();
         self.buffer();
+        clipboard::guard(&imp.password);
         for entry in [
             imp.password.upcast_ref::<gtk::Editable>(),
             imp.visible.upcast_ref::<gtk::Editable>(),

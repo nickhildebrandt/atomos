@@ -40,7 +40,8 @@
 //! M7.81). And a person's earlier versions of their files, read from their
 //! home's snapshots and restored in Files (roadmap M22.23). And the
 //! desktop at rest holding no more than GNOME on the same machine
-//! (measurement 0389).
+//! (measurement 0389). And Chromium copying, cutting and dragging nothing
+//! out of a password field (decision 0303, item 7).
 //! And the Archive Manager extracting beneath a folder of the person's
 //! under its own unit, which leaves `RestrictSUIDSGID=` out for the
 //! `openat2(2)` it extracts with (decision 0114, roadmap M0.512).
@@ -652,6 +653,32 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+/// Verifies: R22.37. Technique: scenario. Oracle: observation.
+///
+/// Each way text leaves a field -- keys, the context menu, a drag --,
+/// each with its control, judged by the page's own record of what each
+/// step left in its text area.
+#[test]
+fn chromium_copies_cuts_and_drags_nothing_out_of_a_password_field() {
+    // The owner's clip-1 (D-20261226-2101, answered again 2026-12-27),
+    // made on the condition that Chromium is checked: in ada's session, a
+    // password in a page of Chromium's is neither copied, cut nor dragged
+    // out; shown in the clear, it is ordinary text. Chromium starts once
+    // the image's claims are answered -- one of them starts the person's
+    // session again -- and the session's own apps run, whose windows take
+    // the keyboard as they come.
+    let at = workspace();
+    let desktop = a_desktop_machine(&at).session();
+    let _ =
+        acceptance::desktop_apps::every_app_opened(&desktop.machine, desktop.port, &desktop.key);
+    acceptance::browser_secrets::nothing_is_copied_out_of_a_password_field(
+        &desktop.machine,
+        desktop.port,
+        &desktop.key,
+    );
+    nothing_failed_to_start(&plain(&desktop.machine.said()));
 }
 
 /// Verifies: R23.15. Technique: scenario. Oracle: observation.
