@@ -1118,3 +1118,8 @@ crates/atomos-aosh/src/builtins/path.rs	Duration::from_hours(24)	a file's modifi
 crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(1_000_000)	a modification time in the future, which path mtime -R writes as negative
 crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(7)	a moment after the epoch, whose seconds since it are positive
 crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(5)	a moment before the epoch, whose seconds since it are negative
+crates/atomos-aosh/src/autoload.rs	Duration::from_millis(14_999)	the last moment before a path file's autoload answer goes stale (15 s, REQ-SHELL-56), handed to the cache as its clock
+crates/atomos-aosh/src/autoload.rs	Duration::from_secs(15)	the moment a path file's autoload answer goes stale (REQ-SHELL-56), handed to the cache as its clock
+crates/atomos-aosh/src/timer.rs	Duration::from_micros(500)	a wall-clock time the time table formats, set as a snapshot's moment
+crates/atomos-aosh/src/timer.rs	Duration::from_secs(90)	a time converted to minutes, the unit's subject
+crates/atomos-aosh/src/timer.rs	Duration::from_micros(2_000_005)	the duration a timeval of 2 s and 5 us converts to, the conversion's subject
