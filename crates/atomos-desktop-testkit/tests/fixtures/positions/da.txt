@@ -1,0 +1,2059 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `da`:
+# 2054 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%-d. %B %Y
+360,1024	%-e. %b_%R
+360	%-e. %b_%R:%S
+360	%-e. %b_%l:%M:%S %p
+360	%A %-d. %B %Y
+360	%OB
+360	%OB %Y
+360	%R
+360	%R:%S
+360	%a %-e. %b_%R
+360	%a %-e. %b_%R:%S
+360	%a %-e. %b_%l:%M %p
+360	%a %-e. %b_%l:%M:%S %p
+360,800	%a %H∶%M
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,1050	%b %e
+360	%d
+360,980	%d %%
+360,980	%d baggrund fjernet
+360,980	%d baggrunde fjernet
+360,780	%d dag siden
+360,780	%d dage siden
+360,800	%d dpi
+360,800	%d dpi (høj opløsning)
+360,800	%d dpi (standard)
+360,800	%d dpi (udkast)
+360,890	%d fil flyttet til papirkurven
+360,890	%d filer flyttet til papirkurven
+360,780	%d måned siden
+360,780	%d måneder siden
+360,780	%d uge siden
+360,780	%d uger siden
+360,780	%d år siden
+360	%d-bit
+360,800	%d. %b %H∶%M
+360,800	%d. %b %Y
+360,980	%e. %B %Y, %R
+360,980	%e. %B %Y, %l:%M
+360	%e. %b_%l:%M %p
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360	%s
+360	%s (%s) — Tekstredigering
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (ny)
+360,1050	%s / %s
+360,870	%s dag
+360,870	%s dage
+360,870	%s minut
+360,870	%s minutter
+360,870	%s time
+360,870	%s time bagefter
+360,870	%s time foran
+360,870	%s timer
+360,870	%s timer bagefter
+360,870	%s timer foran
+360,1050	%s, %s
+360,800	%s/s
+360,870	%s: Slumret indtil %s
+360	%u af %u
+360,800	%u:%02u,%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02ut
+360,800	%uu%ud
+360	06
+360,870	1 h
+360,870	1 m
+360,870	1 minut
+360	1'er-komplement er kun defineret for ikkenegative heltal
+360,870	10 minutter
+360,800	10 s
+360,870	15 m
+360,870	15 minutter
+360	16-bit
+360,870	2 m
+360	2'er-komplement
+360,870	20 minutter
+360,870	3 m
+360,800	3 s
+360,870	30 m
+360,870	30 minutter
+360	32-bit
+360,870	45 m
+360,800	4×6
+360,870	5 m
+360,870	5 minutter
+360	64-bit
+360	8-bit
+360,720	<b>Kunne ikke starte</b> — %s
+360,720	<b>Skrivebeskyttet</b> — Kommandoen afsluttede
+360,720	<b>Skrivebeskyttet</b> — Kommandoen afsluttede med koden %i
+360	=
+360,800	AJenbo\nAputsiak Niels Janussen\nAsk Hjorth Larsen\nDavid Nielsen\nJoe Hansen\nKjetil Birkeland Moe\nMadsRH\nMarcus Møller\nNiels Kjøller Hansen\nTLE\nTorben Gundtofte-Bruun\nAlan Mortensen\nscootergrisen\n\nDansk-gruppen\nWebsted https://l10n.gnome.org/teams/da/\nE-mail <danskgruppen@groups.io>
+360,980	AM / _PM
+360,960	ARKIV
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360	A_utomatisk indrykning
+360	Absolut værdi
+360	Absolut værdi [||]
+360	Acre
+360,1024	Adgangskode
+360	Administrator
+360,890	Adresselinje med hjemmemappe
+360,890	Adresselinje med rodmappe
+360,800	Advar ved afslutning eller _tvungen standsning af processer
+360,980	Afbryd søgning
+360,800	Afgør hvilke processer der skal vises.
+360,800	Afhængigheder
+360,980	Afprøv højttalere
+360	Afrund
+360	Afrund [[]]
+360	Afrunding
+360	Afrunding er kun defineret for reelle tal
+360,720,780,800,870,890,960,980,1050	Afslut
+360,800	Afslut %s?
+360,800	Afslut de %d valgte processer?
+360,800	Afslut den valgte proces?
+360	Afslut programmet
+360,800	Afslutning af processer kan medføre tab af data, nedbrud og systemfejl
+360	Afsluttende _nuller
+360,780	Afspil
+360,720	Afspil _lyd
+360,800	Afspil lukkerlyd
+360,780	Afspil/Paus/Genoptag
+360,1050	Aften
+360,800	Ak_tive processer
+360	Aktiverede autofuldførelser
+360	Aktiviteter
+360,800	Aktivér _blød opdatering
+360	Aktivér brugen af tekstbidder, registreret i GtkSourceView, i tekstredigeringsprogrammet.
+360,800	Aktivér lydoptagelse
+360	Aktivér tekstbidder
+360,800	Aktivér/deaktivér blød opdatering
+360,870	Ala_rmer
+360,800	Alan Mortensen\n\nDansk-gruppen\nMere info: http://www.dansk-gruppen.dk
+360	Alan Mortensen\n\nDansk-gruppen\nWebsted <dansk@dansk-gruppen.dk>\nMere info http://www.dansk-gruppen.dk
+360,870	Alarm
+360,870	Alarm er indstillet til %s fra nu af
+360,870	Alarm ringer
+360,870	Alarmen %s blev overhørt
+360,870	Alarmen blev overhørt
+360,870	Alarmlyd
+360,960	Alle arkiver
+360,800	Alle detaljer
+360,960	Alle filer
+360,890	Alle objekter i papirkurven vil blive slettet permanent
+360,800	Alle pro_cesser
+360,870	Alle på pause
+360	Alle tegn
+360	Almindelig logaritme
+360	Almindelig tekst
+360,960	Almindelige
+360	Andre dokumenttyper
+360,980	Angiv hvordan du forbinder til internettet
+360,980	Angiv hvordan du forbinder til trådløse netværk
+360,720	Angiv, hvordan alarmer behandles
+360	Angiver om cifre grupperes i store tal.
+360	Angiver om nuller, der følger efter kommaet, skal indgå i den viste værdi.
+360,890	Annulleret
+360,800,890,980,1024	Annullér
+360	Antal _decimaler
+360,960	Antal filer
+360	Antal mellemrum som et tabulatorstop repræsenterer.
+360	Antal mellemrum ved indrykning eller -1 for at bruge tabulatorbredden.
+360	Antal perioder
+360	Antallet af cifre, der vises efter kommaet
+360	Anvend indstillinger med brug af tilstandslinjer, editorconfig eller rimelige standarder
+360	Arcuscosinus er ikke defineret for værdier uden for [-1, 1]
+360	Arcussinus er ikke defineret for værdier uden for [-1, 1]
+360	Area cosinus hyperbolsk
+360	Area sinus hyperbolsk
+360	Area tangens hyperbolsk
+360	Areacosinushyperbolsk er ikke defineret for værdier mindre end et
+360	Areal
+360	Areatangenshyperbolsk er ikke defineret for værdier uden for [-1, 1]
+360	Argumentet af nul er ikke defineret
+360,800	Arkføderen er tom
+360,960	Arkiv ikke fundet
+360,960	Arkivering
+360,960	Arkivhåndtering
+360,960	Arkivtypen understøttes ikke.
+360,780	Ask Hjorth Larsen\nKris Thomsen\nAlan Mortensen\nDansk-gruppen\nWebsted\nE-mail
+360	Astronomiske enheder
+360,800	At tvinge processer til at standse kan medføre tab af data, nedbrud og systemfejl
+360	Atom og kerne
+360	Atomar masseenhed
+360,800	Automatisk
+360,980	Automatisk _dato &amp; klokkeslæt
+360	Automatisk indrykning
+360,1050	Automatisk placering
+360	Avogadros tal
+360,980	Ba_lanceret
+360,980	Baggrund
+360,980	Baggrund fjernet
+360,980	Balance
+360	Bar
+360	Bar,bar
+360	Basis
+360,980	Batteri
+360,980	Batteriniveau
+360,1024	Beklager, det fungerede ikke. Prøv igen.
+360,800	Benyttet
+360	Beregner afskrivningsgodtgørelsen på et aktiv i en bestemt periode ved hjælp af summen af årscifre-metoden. Denne afskrivningsmetode fremskynder afskrivningshastigheden, så der opstår flere afskrivningsudgifter i tidligere perioder end i senere. Brugstiden er det antal perioder, typisk år, som et aktiv afskrives over.
+360,800	Beskær markeret side
+360	Bet
+360	Betalingsperiode
+360	Bevægelser
+360,890	Billeder over denne størrelse (i megabyte) vil ikke få genereret miniaturer. Formålet med dette er at undgå at generere miniaturer for store billeder som kan tage lang tid at indlæse eller bruge meget hukommelse.
+360,800	Billedformat
+360,800	Billedtilstand
+360	Binær
+360	Binær logaritme
+360,870	Bip-bip
+360	Bit
+360	Bitvis AND
+360	Bitvis AND er kun defineret for ikkenegative heltal
+360	Bitvis NAND
+360	Bitvis NAND er kun defineret for ikkenegative heltal
+360	Bitvis NOR
+360	Bitvis NOR er kun defineret for ikkenegative heltal
+360	Bitvis NOT
+360	Bitvis NOT er kun defineret for ikkenegative heltal
+360	Bitvis OR
+360	Bitvis OR er kun defineret for ikkenegative heltal
+360	Bitvis XNOR er kun defineret for ikkenegative heltal
+360	Bitvis XOR er kun defineret for ikkenegative heltal
+360	Bitvis eksklusiv NOR
+360	Bitvis eksklusiv OR
+360	Bitvis forskydning er kun mulig på heltal
+360,980	Bluetooth
+360,980	Bluetooth er slukket
+360	Boltzmanns konstant
+360,870	Boudoir
+360	Bpm
+360,960	Bredde af navnekolonne
+360	British thermal unit
+360	Britisk gallon
+360	Britisk pint
+360,800	Brug
+360,780	Brug <b>Optag</b>-knappen til at optage lyd
+360,720	Brug _systemets standardindstillinger
+360,960	Brug påmindelsessystemet til at underette om fuldførelse af handling
+360	Brug systemets skrifttype
+360,960	Brug venligst et andet navn.
+360,960	Brug “all-files” for at vise alle filerne i arkivet i en enkelt liste, brug “as-folder” for at navigere arkivet som en mappe.
+360,800	Bruger
+360,980	Brugere
+360,1024	Brugernavn
+360,720	Brugertilpasset s_krifttype
+360	Brugervalgt skrifttype
+360,870	Brusende
+360,1050	Byer indstillet til at vise vejret for
+360	Byt om på konverteringsenheder
+360	Byte
+360,870	Bål
+360,800	CPU
+360,800	CPU%d
+360,800	CPU-farver
+360,800	CPU-tid
+360,800	Cache %s
+360	Celsius
+360	Centimeter
+360	Cirka %u år siden
+360	Cirka et år siden
+360	Cosinus
+360	Cosinushyperbolsk
+360,720	Ctrl-klik for at åbne:\n%s
+360,870	Dagdrøm
+360	Dage
+360,980	Dato & klokkeslæt
+360,980	Dato &amp; _klokkeslæt
+360	De forskellige slags mellemrum der kan vises.
+360	De typer af forslag til færdiggørelse der skal vises i listen over autofuldførelser.
+360,980	Deaktiveret
+360	Decimaldel
+360	Definerede funktioner
+360	Definerede variable
+360,800	Delt hukommelse
+360,800	Delt ren
+360,800	Delt snavset
+360	Den avancerede lommeregner understøtter mange operationer inklusive: Logaritmer, fakulteter, trigonometriske og hyberbolske funktioner, modulodivision, komplekse tal, en tilfældig talgenerator og primtalsfaktorisering.
+360	Den interne præcision som bruges af MPFR-biblioteket
+360	Den nulte rod af et tal er ikke defineret
+360,960	Denne arkivtype kan ikke modificeres
+360	Der blev anmodet om standardinput flere gange. Ignorerer anmodning.
+360	Der er dokumenter, som ikke er gemte
+360,890	Der er ikke installeret noget program til “%s”-filer
+360,890	Der er ingen “%s” på dette sted. Måske er den lige blevet flyttet eller slettet?
+360,960	Der findes allerede en anden fil med samme navn i “%s”.
+360,890	Der findes allerede en fil med dette navn
+360,960	Der findes allerede en fil ved navn “%s”. Vil du erstatte den?
+360,890	Der findes allerede en mappe med dette navn
+360,720	Der kører stadig en kommando. Den dræbes, hvis fanebladet lukkes, hvilket kan føre til uventede resultater
+360,720	Der kører stadig en kommando. Den dræbes, hvis vinduet lukkes, hvilket kan føre til uventede resultater
+360	Der opstod en fejl i kodningskonverteringen, så der blev brugt et erstatningstegn.
+360,890	Der opstod en fejl under flytning af filen ind i %s.
+360,890	Der opstod en fejl under kopiering af filen ind i %s.
+360,890	Der opstod en fejl under oprettelse af mappen i %s.
+360,960	Der opstod en fejl under sletning af filer fra arkivet.
+360,960	Der opstod en fejl under test af arkivet.
+360,960	Der opstod en fejl under udpakning af filer.
+360,960	Der opstod en fejl.
+360,890	Destinationsmappen er inden i kildemappen.
+360,960	Destinationsmappen “%s” findes ikke.\n\nVil du oprette den?
+360,890	Desværre, kunne ikke omdøbe “%s” til “%s”: %s
+360	Det gyldne snit
+360,960	Det nye navn er det samme som det gamle, indtast venligst et andet navn.
+360,960	Det nye navn er tomt, indtast venligst et navn.
+360,800	Detaljer
+360,890	Dette sted synes ikke at være en mappe.
+360,890	Dette vil åbne %d separat faneblad og vindue.
+360,890	Dette vil åbne %d separat faneblad.
+360,890	Dette vil åbne %d separat vindue.
+360,890	Dette vil åbne %d separate faneblade og vinduer.
+360,890	Dette vil åbne %d separate faneblade.
+360,890	Dette vil åbne %d separate vinduer.
+360	Digitalt lager
+360,870	Digitone
+360,980	Din konto
+360,800	Disk
+360,800	Disklæsning
+360,800	Disklæsning i alt
+360,800	Diskskrivning
+360,800	Diskskrivning i alt
+360	Diverse
+360	Dividér (÷)
+360	Dividér [/]
+360	Division med nul er ikke defineret
+360	Dm
+360	Dobbeltmindskende afskrivning
+360,800	Dokument gemt
+360	Dokument gendannet
+360	Dokumentegenskaber
+360	Dokumenter
+360	Dokumentet, som ikke blev gemt, er blevet gendannet.
+360,800	Dokumenthåndtering
+360,800	Dokumentskanner
+360	Dokumenttype
+360,800	Dokumenttype der skannes
+360,800	Dokumentændring
+360,720	Du er ved at indsætte en kommando, der kører som en administrator
+360,870	Du har allerede en alarm på dette tidspunkt
+360,890	Du har ikke de nødvendige rettigheder til at omdøbe “%s”.
+360,960	Du har ikke de nødvendige rettigheder.
+360,960	Du har ikke rettighed til at oprette et arkiv i denne mappe
+360,890	Du har ikke rettigheder til at tilgå det forespurgte sted.
+360,890	Du kan ikke flytte en mappe til den selv.
+360,890	Du kan ikke kopiere en mappe til den selv.
+360,960	Du kan ikke tilføje et arkiv til sig selv.
+360	Du kan vælge at vente et øjeblik på, at det fortsætter, eller tvinge programmet til at lukke ned
+360,960	Du skal angive et arkivnavn.
+360,800	E_rstat
+360,1050	Eftermiddag
+360,800,960	Egenskaber
+360	Eksponent [^ eller **]
+360	Eksponenten er for stor
+360	Eksponentialfunktion med 10 som grundtal
+360	Eksponentialfunktion med 2 som grundtal
+360,780,800	Eksportér
+360,780	Eksportér optagelse
+360	Elektromagnetisme
+360	Elektronmasse
+360	Elektronvolt
+360	Elementarladning
+360,960	En fil med navnet “%s” findes allerede.\n\n%s
+360,890	En fil må ikke hedde “.” eller “..”
+360,960	En mappe med navnet “%s” findes allerede.\n\n%s
+360,890	En mappe må ikke hedde “.” eller “..”
+360,720	En simpel brugervenlig terminalemulator til GNOME-skrivebordet.
+360,870	En time
+360	En time siden
+360	Energi
+360,800	Enhed
+360,800	Enhed der skal skannes fra
+360,980	Enheder
+360,890	Er du sikker på, at du vil åbne alle filer?
+360,1050	Er lige blevet opdateret.
+360	Erg
+360	Erstat
+360,960	Erstat _alle
+360,960	Erstat _intet
+360,960	Erstat filen “%s”?
+360,800	Et ID som repræsenterer det sidst anvendte kamera
+360,1050	Et lille program, som giver dig mulighed for at overvåge de nuværende vejrforhold i din by, eller hvor som helst i verden.
+360,870	Et minut
+360,870	Et simpelt og elegant urprogram. Det inkluderer verdensur, alarmer, stopur og minutur.
+360	Eulers tal
+360	Exabit
+360	Exabyte
+360	Exbibit
+360	Exbibyte
+360,870	F
+360,800	FD
+360,780	FLAC
+360,870	F_jern alarm
+360	Fahrenheit
+360	Faktorisér
+360	Faktorisér [Ctrl+F]
+360	Fakultet [!]
+360	Fakultet af komplekse tal understøttes ikke
+360	Fakultet er for stor
+360	Fakultet er ikke defineret for negative heltal
+360,720	Faneblad %i
+360,720	Faneblade
+360	Favne
+360	Favoritområde
+360	Feet i sekundet
+360,800	Fejl under kommunikation med skanneren
+360,890	Fejl ved flytning af objekter til papirkurven.
+360,890	Fejl ved flytning.
+360,890	Fejl ved kopiering.
+360,890	Fejl ved oprettelse af mappen “%s”.
+360,890	Fejl ved sletning.
+360	Fejl: Antallet af perioder skal være positivt
+360,870	Fem minutter
+360,870	Femogfyrre minutter
+360,870	Femten minutter
+360,960	Fil
+360	Fil: %s
+360	Filen er blevet ændret af et andet program.
+360	Filen er ændret på disken
+360,960	Filen findes allerede i “%s”. At erstatte den vil overskrive dens indhold.
+360,800	Filen “%s” findes allerede. Vil du erstatte den?
+360,890	Filer
+360,890	Filer som starter med “.” er skjulte
+360,800	Filformat som bruges til at gemme billedfiler
+360,800	Filnavn
+360,890	Filnavne må ikke indeholde “/”
+360,890	Filnavnet er for langt
+360,800	Filsystemer
+360	Finansiel
+360	Finansiel term
+360,720,960	Find
+360	Find dokument efter navn
+360	Find filindstillinger
+360,720	Find i terminal
+360,720	Find tekst
+360	Find/erstat
+360	Finstrukturkonstanten
+360	Fjern
+360,980	Fjern baggrund
+360,890	Fl_yt til nyt vindue
+360,800	Flag
+360	Flere funktioner
+360,800	Flere handlinger
+360	Flyt aktuelle eller valgte linjer ned
+360	Flyt aktuelle eller valgte linjer op
+360	Flyt dokument til nyt vindue
+360,720,890	Flyt faneblad til højre
+360,720,890	Flyt faneblad til venstre
+360,800	Flyt siden til højre
+360,800	Flyt siden til venstre
+360	Flyt til begyndelsen af dokumentet
+360	Flyt til begyndelsen af forrige afsnit
+360	Flyt til forrige faneblad
+360	Flyt til næste faneblad
+360	Flyt til slutningen af næste afsnit
+360	Flyt til slutningen på dokumentet
+360,890	Flytter %'d fil til “%s”
+360,890	Flytter %'d filer til “%s”
+360,890	Flytter “%s” til “%s”
+360	Fod
+360	Foot-pounds
+360,980	Forbindelse mislykkedes
+360,980	Forbinder
+360,870	Foretag en søgning
+360,780	Foretrukne format
+360	Forkert udformet udtryk
+360,720	Forlad _fuldskærm
+360	Forlad fuldskærmstilstand
+360	Formatet som tal vises i
+360	Formindsk tal ved markør
+360,720	Formindsk tekst
+360,720	Forrige faneblad
+360	Forrige ligning
+360	Forrige match
+360	Forrige måned
+360,720	Forrige resultat
+360,870	Forsigtige trin
+360,800	Forsinkelse i millisekunder mellem sider
+360	Forsinkelsen i sekunder før en kladde automatisk gemmes.
+360,870	Forskel
+360	Forskel på _store og små bogstaver
+360	Forstyr ikke
+360,720	Forstør tekst
+360	Fortegnsfunktion
+360,780,890	Fortryd
+360	Fortryd forrige kommando
+360	Fortryd og omgør
+360,870	Fortryllende
+360,890	Forvalgt mappefremviser
+360,890	Forvalgt sorteringsorden
+360	Forøg tal ved markør
+360,800	Foto fra {date}
+360,960	Fravælg alle
+360,870	Fredage
+360	Frekvens
+360,960	Frem
+360,890	Fremad
+360,960	Frembringer fillisten
+360	Fremhæv aktuelle linje
+360	Fremhæv modsvarende parenteser
+360	Fremhæv modsvarende parenteser af alle slags.
+360	Fremtidig værdi
+360,870	Fugl
+360,720	Fuldskærm
+360,980	Fuldt opladet
+360	Funktionen “%s” er ikke defineret
+360	Funktionen “%s” mangler argumenter
+360	Funktionen “%s” tager %d argument
+360	Funktionen “%s” tager %d argumenter
+360	Funktionen “%s” tager 1 argument
+360	Funktionen “%s” tager 1 eller 2 argumenter
+360	Funktionen “%s” tager mindst to argumenter
+360	Funktionsnavn
+360	Funktionsnavn kan ikke begynde med et tal
+360	Funktionsnavn kan kun indeholde tal, bogstaver og bundstreger
+360	Fv
+360,960	Føjer filerne til “%s”
+360,1050	Føles som %.0f°
+360,800	Galleri
+360,780,960	Gem
+360	Gem _som
+360,800	Gem det nuværende dokument?
+360,800	Gem det skannede dokument
+360,800	Gem dokumentet før der afsluttes?
+360,960	Gem med et andet navn
+360,800	Gem som
+360	Gem værdi i eksisterende eller ny variabel
+360	Gem ændringer til “%s”?
+360	Gem ændringer?
+360,800	Gemmer det aktuelt viste faneblad
+360,960	Gemmer “%s”
+360	Gendan forrige session, når Tekstredigering kører.
+360	Gendan ikke sessionen ved opstart
+360,890	Gendan lukket faneblad
+360,960	Gendan mapperne som er gemt i dette arkiv
+360	Gendan session
+360	Gendan tidligere lukket faneblad
+360	Generelle
+360,720,780,800,870,890,960,980,1050	Generelt
+360	Gennemse for at åbne dokument
+360	Gennemsnit
+360,800	Genopfrisk
+360,780	Genoptag optagelse
+360,1024	Genstart
+360	Genstart …
+360,870	Gentag
+360,870	Gentages
+360,980	Genvej;Arbejdsområde;Vindue;Størrelse;Zoom;Kontrast;Input;Inddata;Kilde;Lås;Volumen;Lydstyrke;Genvejstast;Sammensæt;Tegn;
+360,890	Genveje
+360	Gibibit
+360	Gibibyte
+360	Gigabit
+360	Gigabyte
+360	Gigahertz
+360,890	Gittervisning
+360,960	Giv placeringen fokus
+360,870	Glasklokke
+360	Godkend
+360	Godkendelse er påkrævet
+360,1024	Godkendelsesfejl
+360,870	Godt gået
+360	Grader
+360	Grader (Decimal)
+360	Grader (D°M′S″)
+360	Grader (°)
+360	Grader,  minutter, sekunder
+360	Gram
+360	Grundtal
+360	Gruppe [()]
+360	Gruppér cifre
+360,870	Guitar
+360	Gulv
+360	Gulv (⌊⌋)
+360	Gulv [Alt+[]]
+360	Gulv er kun defineret for reelle tal
+360	Gå
+360,890	Gå frem
+360,890	Gå op
+360,870	Gå til afsnittet Alarmer
+360,870	Gå til afsnittet Minutur
+360,870	Gå til afsnittet Stopur
+360,870	Gå til afsnittet Verden
+360,870	Gå til forrige afsnit
+360,890	Gå til forrige faneblad
+360,890	Gå til hjemmemappe
+360	Gå til linje
+360,870	Gå til næste afsnit
+360,890	Gå til næste faneblad
+360,890	Gå tilbage
+360,980	Gå tilbage til forrige panel
+360	Handlingen kan ikke fortrydes
+360,890	Handlinger
+360,890	Har stjerne
+360,980	Hardwaredetaljer og softwareversioner
+360	Hastighed
+360	Heksadecimal
+360	Hektar
+360	Hektopascal
+360	Hektopascal,hektopascal,hPa
+360	Heltalsdel
+360	Hertz
+360,890,960	Hjem
+360,800	Hjælp
+360,870	Hold styr på tiden
+360,870	Hop
+360,720,800,870,890,960,980,1050	Hovedmenu
+360	Hovedstol
+360,1050	Hovedvinduets bredde.
+360,1050	Hovedvinduets højde.
+360,800	Hukommelse
+360,800	Hukommelse og swap
+360,800	Hukommelsesområder
+360,870	Hurtig start
+360,1050	Hver _dag
+360,1050	Hver _time
+360,870	Hver dag
+360,870	Hverdage
+360	Hviletilstand
+360,800	Hvilken side af papiret der skal skannes.
+360,960	Hvilket kriterium skal bruges til at arrangere filer. Mulige værdier er: name, size, type, time, path.
+360,800	Hvis SAND, kører systemovervågning i “Solaris-tilstand”, hvor et jobs processorforbrug divideres med det samlede antal processorer. Ellers køres i “Irix-tilstand”.
+360,800	Hvis SAND, viser systemovervågning CPU-, hukommelses-, netværks- og diskdiagrammerne som bløde grafer, ellers som linjediagrammer.
+360,800	Hvis SAND, viser systemovervågning CPU-diagrammet som et stablet områdediagram i stedet for en linjegraf.
+360,890	Hvis true, vil filer i nye vinduer blive sorteret i omvendt rækkefølge, f.eks. ved sortering efter navn vil filerne blive sorteret fra “å” til “a” i stedet for fra “a” til “å”; ved sortering efter størrelse vil filerne blive sorteret stigende i stedet for faldende.
+360,960	Hvordan filerne skal sorteres
+360	Hvorvidt der skal indsættes et antal mellemrum i stedet for tabulatorstop.
+360,960	Hvorvidt der skal sorteres i faldende eller stigende retning. Mulige værdier er: ascending, descending.
+360	Hvorvidt der skal vises en margenlinje til højre for teksten.
+360	Hvorvidt linjenumre skal vises ved siden af linjen.
+360,960	Hvorvidt sidebjælken skal vises.
+360	Hvorvidt systemets standardskrifttype med fast bredde skal bruges.
+360	Hvorvidt tekst skal ombrydes.
+360	Hævet skrifttilstand [Ctrl]
+360,800	Høj
+360,1024	Høj kontrast
+360,980	Høj ydeevne aktiveret af “%s”
+360,980	Høj ydeevne midlertidigt deaktiveret
+360,980	Høj ydeevne midlertidigt deaktiveret pga. for høj driftstemperatur
+360,980	Høj ydelse og strømforbrug
+360	Højdeenheder
+360	Højre margens position
+360	Højreskift [>>]
+360	Højreskift uden fortegn [>>>]
+360,800	I alt
+360,800	I dag %H∶%M
+360,780,870	I går
+360,800	I går %H∶%M
+360,870	I morgen
+360,800	ID for sidst anvendte kamera
+360,800	IPv4-netværksforbindelse
+360,800	IPv6-netværksforbindelse
+360	I_ndsæt
+360,980	I_nputlydstyrke
+360,800	Id
+360,980	Id for det sidst åbnede indstillingspanel
+360	Identitet
+360,1024	Ikke listet?
+360	Imaginær enhed
+360	Imaginærdel
+360	Indbyggede nøgleord
+360,800	Indhold
+360,890	Indholdsvisning
+360,1024	Indlogningsvindue
+360,960	Indlæser “%s”
+360,890	Indlæser …
+360	Indryk automatisk nye linjer ved at kopiere foregående linjes indrykning.
+360	Indrykning
+360	Indrykningsbredde
+360	Indrykningsstil
+360,720	Indstil arbejdsmappen
+360,720	Indstil den indledende vinduestitel
+360,870	Indstille alarmer til at vække dig
+360,870	Indstille minutur for at tilberede din mad rigtigt
+360,800,980	Indstillinger
+360,980	Indstillinger er den primære grænseflade til konfigurering af dit system.
+360,980	Indstillinger for tidszone og ur
+360,980	Indstillinger;Opsætning;
+360,720,890	Indsæt
+360	Indsæt emoji i dokument
+360,980	Indsæt en dongle for at bruge Bluetooth
+360	Indsæt tegnkode
+360	Indsæt tekst fra udklipsholderen
+360	Indtast hævede tal
+360	Indtast hævet minustegn
+360,890	Indtast sted
+360	Indtast sænkede tal
+360	Indtast tal i videnskabeligt format
+360,980	Indtastningskilder
+360,800	Informationsfelter
+360,800	Ingen
+360,980	Ingen Bluetooth fundet
+360	Ingen fortrydelseshistorik
+360	Ingen gyldig værdi til at lagre
+360,980	Ingen inputenheder
+360,980	Ingen outputenheder
+360	Ingen resultater
+360,870,890	Ingen resultater fundet
+360	Ingen seneste dokumenter
+360,890	Ingen seneste filer
+360,800	Ingen skannere fundet
+360,720	Ingen skrifttype angivet
+360,890	Ingen stjernemarkerede filer
+360,800	Inode
+360,980	Input
+360,980	Inputenhed
+360	Intern præcision
+360,800	Interval som flere sider skal skannes med
+360,960	Intet arkiv åbnet
+360,800	Intet kamera fundet
+360	Invers cosinus
+360	Invers sinus
+360	Invers tangens
+360	Invers tangens er ikke defineret for værdierne i og -i
+360,800	JPEG (komprimeret)
+360,870	Jernbaneoverskæring
+360	Jordens acceleration
+360	Joule
+360	Joule,J,joule,joules
+360,720	KOMMANDO
+360,980	Kabel
+360,980	Kabel ikke tilsluttet
+360	Kabellængder
+360	Kalorie
+360,800	Kamera
+360,720	Kan ikke bruge både --command og positionelle parametre
+360	Kan ikke bruge navne på allerede definerede funktioner eller operatorer
+360	Kan ikke bruge navne på allerede definerede variabler eller konstanter
+360	Kan ikke bruge navne på indbyggede funktioner eller operatorer
+360	Kan ikke bruge navne på indbyggede variabler eller konstanter
+360,890	Kan ikke finde den forespurgte fil. Kontrollér venligst stavningen og prøv igen.
+360,890	Kan ikke finde “%s”. Kontrollér venligst stavningen og prøv igen.
+360,800	Kan ikke forbinde til sḱanneren
+360,890	Kan ikke håndtere denne slags sted.
+360,890	Kan ikke indsætte filer i Papirkurv
+360,890	Kan ikke indsætte filer i Seneste
+360,890	Kan ikke indsætte filer i Stjernemarkeret
+360,800	Kan ikke kode siden %i
+360,960	Kan ikke oprette destinationsmappen: %s.
+360,800	Kan ikke starte skanningen
+360,800	Kan ikke terminere proces
+360,890	Kan ikke tilgå “%s”
+360	Kassér ændringer og _genindlæs
+360	Kassér ændringer til “%s”?
+360,890	Keld Simonsen\nKenneth Christiansen\nKim Schulz\nLasse Bang Mikkelsen\nMartin Willemoes Hansen\nOle Laursen\nAsk Hjorth Larsen\nJoe Hansen\nscootergrisen\nAlan Mortensen\n\nDansk-gruppen\nWebsted https://l10n.gnome.org/teams/da/\nE-mail <danskgruppen@groups.io>
+360	Kelvin
+360,980	Kenneth Christiansen, 1998-2000.\nBirger Langkjer\nKeld Simonsen, 2000.\nOle Laursen, 2001-2002, 2006.\nMartin Willemoes Hansen, 2004, 2005.\nLasse Bang Mikkelsen, 2006.\nflemming christensen, 2011.\nKris Thomsen, 2014.\nAsk Hjorth Larsen, 2007-2018.\nscootergrisen, 2015-2016, 2019-2020.\nAlan Mortensen, 2019-26.\n\nDansk-gruppen\nWebsted https://l10n.gnome.org/teams/da/\nE-mail <danskgruppen@groups.io>
+360,870	Kenneth Nielsen\nAsk Hjorth Larsen\nscootergrisen\nJoe Hansen\nAlan Mortensen\nDansk-gruppen\nWebsted http://dansk-gruppen.dk\nE-mail
+360	Kibibit
+360	Kibibyte
+360	Kilobit
+360	Kilobyte
+360	Kilogram
+360	Kilohertz
+360	Kilojoule
+360	Kilokalorie
+360	Kilometer
+360	Kilometer i timen
+360	Kilopascal
+360	Kilopascal,kilopascal,kPa
+360,890	Kl_ip
+360	Kladde
+360	Kladde: %s
+360	Kladdeændringer gendannet
+360,800	Klar til at skanne
+360,890	Klip
+360	Klip valgte tekst til udklipsholderen
+360	Knob
+360,800	Kode registreret
+360	Kol.
+360,800	Kolonnerækkefølge for diskvisning
+360,800	Kolonnerækkefølge for proceslisten
+360	Kombination
+360	Kombination er ikke defineret, hvis n er mindre end r
+360	Kombination er kun defineret for ikkenegative heltal
+360,800	Kombinér sider
+360,800	Kombinér sider (omvendt)
+360,800	Kommandolinje
+360	Kompleks
+360	Kompleks konjugeret
+360	Komplekst argument
+360,960	Komprimeret størrelse
+360,800	Komprimering
+360,960	Komprimeringsforhold
+360,960	Komprimeringsniveau
+360,960	Komprimeringsniveau som bliver brugt, når der tilføjes filer til arkivet. Mulige værdier er: very-fast, fast, normal, maximum.
+360,980	Kon_figuration
+360,870	Konfigurerede verdensure
+360,720	Konsol
+360	Konstanter
+360,800	Kontrollér venligst, at skanneren er tændt og sluttet til
+360	Konvertering
+360	Konvertér til
+360,890	Kopi
+360,890	Kopi %zu
+360,890	Kopierer %'d fil til “%s”
+360,890	Kopierer %'d filer til “%s”
+360,890	Kopierer “%s” til “%s”
+360,800	Kopieret til udklipsholder
+360,720,890	Kopiér
+360,720	Kopiér _linkadresse
+360	Kopiér alt til udklipsholderen
+360	Kopiér og indsæt
+360,800	Kopiér til udklipsholder
+360	Kopiér valgte tekst til udklipsholderen
+360,980	Kort;Mikrofon;Volumen;Lydstyrke;Fade;Udtoning;Balance;Bluetooth;Hovedtelefoner;Lyd;Audio;Output;Input;
+360,1050	Kris Thomsen\nAsk Hjorth Larsen\nscootergrisen\n\nDansk-gruppen\nWebsted http://dansk-gruppen.dk\nE-mail <dansk@dansk-gruppen.dk>
+360	Kræver et heltal at faktorisere
+360	Kubikmeter
+360,800	Kunne ikke afspille kamerastrøm
+360,890	Kunne ikke bestemme den originale placering af “%s”\u{20}
+360,960	Kunne ikke gemme arkivet “%s”
+360	Kunne ikke gemme dokumentet
+360,800	Kunne ikke gemme filen
+360,720	Kunne ikke indsætte tekst
+360	Kunne ikke køre “%s”
+360,960	Kunne ikke omdøbe filen
+360,960	Kunne ikke omdøbe mappen
+360,890	Kunne ikke omdøbe “%s”, fordi den bruges af en proces. Er den åben i et andet program, så luk den, før den omdøbes.
+360,960	Kunne ikke oprette arkivet
+360,800	Kunne ikke optage en video
+360,800	Kunne ikke tage et billede
+360,960	Kunne ikke tilføje filerne til arkivet
+360,960	Kunne ikke udføre handlingen
+360,890	Kunne ikke vise “%s”.
+360	Kunne ikke åbne filen
+360,720	Kunne ikke åbne link
+360,720	Kunne ikke åbne mappe
+360,960	Kunne ikke åbne “%s”
+360	Kvadrat (²)
+360	Kvadrat [Ctrl+2]
+360	Kvadratcentimeter
+360	Kvadratfod
+360	Kvadratkilometer
+360	Kvadratmeter
+360	Kvadratmile
+360	Kvadratmillimeter
+360	Kvadratrod
+360	Kvadratrod (√)
+360	Kvadratrod [Ctrl+R]
+360	Kvadratsum
+360,800	Kvalitet
+360,800	Kvalitetsværdi der bruges til JPEG-komprimering
+360,800	Kvalitetsværdi der bruges til JPEG-komprimering.
+360,870	Kvidren
+360	Kør en ny session af Tekstredigering (forudsætter --ignore-session)
+360,800	Kører
+360,870	L
+360,800	Lav
+360,800	Lav en digital kopi af dine fotografier og dokumenter
+360,800	Le_gal
+360,800	Ledig
+360,870	Legetøj
+360	Lige nu
+360	Ligning
+360	Linjehøjde
+360	Linjehøjden der skal bruges til den valgte skrifttype.
+360	Linjeombrydning
+360	Linjer
+360,720	Linjer i _rullebuffer
+360,870	Liste af verdensure, der skal vises.
+360,960	Listetilstand
+360,890	Listevisning
+360	Liter
+360	Liv
+360	Lnj.
+360	Lnj. %u, kol. %u
+360	Loft
+360	Loft (⌈⌉)
+360	Loft [Ctrl+[]]
+360	Loft er kun defineret for reelle tal
+360	Log ud …
+360	Logaritme
+360	Logaritme med grundtal 0 eller 1 er ikke defineret
+360	Logaritmen til nul er ikke defineret
+360,980	Login;Navn;Fingeraftryk;Avatar;Logo;Ansigt;Adgangskode;Forældrekontrol;Begrænsninger;Brug;Unge;Barn;Børn;
+360	Lommeregner
+360	Lommeregner er et program, som kan løse matematiske ligninger. Selvom det ved første øjekast ligner en simpel lommeregner med simple aritmetiske operationer, vil du med et skift til tilstanden avanceret, finansiel eller programmering finde et imponerende sæt funktioner.
+360,890	Lu_k andre faneblade
+360	Luk dokument
+360,720,780,800,870,890,960,980,1050	Luk faneblad
+360,720	Luk faneblad?
+360	Luk søgning
+360,720,780,800,870,960,980,1050	Luk vindue
+360,890	Luk vindue eller faneblad
+360,720	Luk vindue?
+360,980	Lyd
+360,980	Lyd afspilles ikke
+360,780	Lyd;Program;Optag;Optagelse;Optage;
+360	Lydinput
+360,780	Lydkanal
+360,980	Lydløs
+360,780	Lydoptagelse
+360,780	Lydoptager gemmer automatisk, så du ikke behøver være bange for at komme til at slette den tidligere optagelse ved et uheld.
+360	Lydoutput
+360,980	Lydstyrke
+360,980	Lydstyrkeniveauer
+360	Lysets hastighed
+360	Lysstyrke
+360	Lysår
+360	Læg til [+]
+360	Længde
+360,800	Læsning
+360,800	Læst i alt
+360,870	Lørdage
+360	Løs given ligning
+360,870	M
+360,960	MAPPE
+360,720	MAPPENAVN
+360	MJ,megajoules,megajoule
+360,780	MP3
+360	M_ellemrum pr. tabulatorstop
+360,980	M_ørk
+360	Mac OS Classic (CR)
+360,890	Maksimal billedstørrelse til miniaturegenerering
+360,870	Mandage
+360,720	Manglende argument til --command
+360	Manglende cifre efter decimalkomma
+360	Manglende cifre efter minustegn
+360,800	Manglende kamerarettigheder
+360	Manglende minutsymbol (′)
+360	Manglende sekundsymbol (″)
+360,800,960	Mappe
+360	Mappe sidst gemt i
+360,800	Mappe til at gemme filer i
+360	Mappen der sidst blev brugt i en gem- eller gem som-dialog.
+360,890	Mappen er tom
+360,800	Mappen til at gemme filer i. Som standard bruges dokumentmappen.
+360,890	Mappenavne må ikke indeholde “/”
+360,890	Mappenavnet er for langt
+360,960	Mapper
+360,890	Mapper som starter med “.” er skjulte
+360	Margen
+360	Margen for bruttofortjeneste
+360	Markeringer
+360,890	Markér
+360,960	Markér alle
+360,890	Markér alt
+360	Masse
+360	Matematik
+360	Mebibit
+360	Mebibyte
+360	Median
+360	Median er kun defineret for reelle tal
+360	Megabit
+360	Megabyte
+360	Megahertz
+360	Megajoule
+360,800	Meget høj
+360,800	Meget lav
+360	Mellemrum
+360	Mellemrum pr. _indrykning
+360	Meter
+360	Meter i sekundet
+360	Metrisk kop
+360	Mikrofon
+360	Mikrogram
+360	Mikroliter
+360	Mikrometer
+360	Mikrosekunder
+360	Miles
+360	Miles i timen
+360	Milligram
+360	Milliliter
+360	Millimeter
+360	Millimeter kviksølv
+360	Millimeter kviksølv,mmHg
+360	Millisekunder
+360	Mindste fælles multiplum
+360	Mindste fælles multiplum er kun defineret for heltal
+360,800	Mindste størrelse
+360	Mindste værdi
+360	Mindste værdi er kun defineret for reelle tal
+360,870	Minutter
+360,870	Minutur
+360,870	Minuturets nedtælling afsluttet
+360,800	Modtager
+360,800	Modtaget i alt
+360	Modulo-eksponentiering
+360	Modulodivision
+360	Modulodivision er kun defineret for reelle tal
+360	Modulær eksponent er for stor
+360	Molær gaskonstant
+360,780	Mono
+360,1050	Morgen
+360	Multiplicér (×)
+360	Multiplicér [*]
+360,870	Munter
+360,870	Mysterium
+360,870	Måle tid der er gået med et præcist stopur
+360	Måneder
+360,800	Mængden af tid for datapunkter i ressourcegraferne
+360	N'te rod
+360	Nanometer
+360	Nanosekunder
+360,1050	Nat
+360	Naturlig eksponentialfunktion
+360	Naturlig logaritme
+360,890	Navigation
+360,800,870,890,960	Navn
+360,890	Navnet “%s” er allerede i brug på dette sted. Benyt venligst et andet navn.
+360,890	Navnet “%s” er for langt. Benyt venligst et andet navn.
+360,960	Navnet “%s” er ikke gyldigt, fordi det indeholder mindst et af følgende tegn: %s. Indtast venligst et andet navn.
+360,890	Navnet “%s” er ikke gyldigt. Benyt venligst et andet navn.
+360,800	Nedtælling
+360,800	Nedtællingstimer
+360,800,980	Netværk
+360,980	Netværk;IP;LAN;Proxy;WAN;Bredbånd;Modem;Bluetooth;vpn;DNS;
+360,980	Netværk;Trådløs;Wi-fi;Wifi;IP;LAN;Bredbånd;DNS;Hotspot;
+360	Nibbler
+360,800	Nice
+360,720	Nogle kommandoer kører stadigvæk. De dræbes, hvis fanebladet lukkes, hvilket kan føre til uventede resultater
+360,720	Nogle kommandoer kører stadigvæk. De dræbes, hvis vinuet lukkes, hvilket kan føre til uventede resultater
+360,800	Normal
+360,1050	Nu
+360	Nul opløftet i nulte potens er udefineret
+360,870	Nulstil
+360,720	Nulstil størrelse
+360	Nulstil zoom
+360,870	Nuværende tidszone
+360,870	Nuværende urpanel.
+360	Nuværende værdi
+360	Nv
+360,890	Ny _mappe
+360,870	Ny alarm
+360,890	Ny mappe
+360,890	Ny_t faneblad
+360	Nygrader
+360,890	Nyt _vindue
+360,960	Nyt arkiv
+360	Nyt dokument
+360,720,890	Nyt faneblad
+360,890	Nyt filnavn
+360,870	Nyt minutur
+360,720,890	Nyt vindue
+360	Når aktiveret fremhæves den aktuelle linje.
+360	Når aktiveret vil Tekstredigering prøve at finde filindstillinger ud fra tilstandslinjer, editorconfig eller sprogstandarder.
+360	Når aktiveret vises et oversigtskort over filen i siden af redigeringsprogrammet.
+360,890	Når en mappe besøges, benyttes denne fremviser. Mulige værdier er “list-view” og “icon-view”.
+360,720	Næste faneblad
+360	Næste ligning
+360	Næste match
+360	Næste måned
+360,720	Næste resultat
+360,870	O
+360	O_mbryd automatisk linjer (Alt+W)
+360,980	O_utputlydstyrke
+360,800	Objekt
+360,890	Objektet kan ikke genskabes fra papirkurven
+360,890	Objektet kunne ikke omdøbes.
+360	Oktal
+360,800	Ole Laursen\nMartin Willemoes Hansen\nLasse Bang Mikkelsen\nAsk Hjorth Larsen\nKenneth Nielsen\nJoe Hansen\nscootergrisen\nDansk-gruppen\nWebsted\nE-mail
+360	Ole Laursen\nMartin Willemoes Hansen\nLasse Bang Mikkelsen\nPeter Bach\nAsk Hjorth Larsen\nAlan Mortensen\nscootergrisen\n\nDansk-gruppen\nWebsted http://dansk-gruppen.dk\nE-mail
+360,960	Ole Laursen\nMartin Willemoes Hansen\nLasse Bang Mikkelsen\nPeter Bach\nAsk Hjorth Larsen\nKenneth Nielsen\nscootergrisen\nAlan Mortensen\n\nDansk-gruppen\nWebsted\nE-mail
+360,980	Om
+360,800	Om billeder skal gemmes som png eller jpeg
+360,800	Om der skal afspilles en lukkerlyd, når der tages billeder
+360,800	Om der skal optages lyd, når der optages video
+360,800	Om der skal tages billeder eller optages videoer
+360,800	Om der skal vises information om alle filsystemer
+360,800	Om der skal vises information om alle filsystemer (dette inkluderer filsystemer som “autofs” og “procfs”). Dette er nyttigt hvis der ønskes en liste over alle monterede filsystemer.
+360,800	Om der skal vises kompositionsgitterlinjer, når kameraet bruges
+360,890	Om navigationsvinduet skal være maksimeret
+360,890	Om navigationsvinduet skal være maksimeret som standard.
+360,1050	Om vinduet er maksimeret eller ej.
+360,870	Om vinduet er maksimeret.
+360,890	Om_døb
+360	Omarrangér efter næste faneblad
+360	Omarrangér før forrige faneblad
+360	Ombyt endianness
+360	Ombyt endianness er kun mulig for heltal
+360,780,890,960	Omdøb
+360,890	Omdøb fil
+360,960	Omdøb fil eller mappe i et arkiv
+360,890	Omdøb mappe
+360,960	Omdøber filerne i “%s”
+360,870	Omgang %i
+360,890	Omgør
+360	Omgør forrige kommando
+360,800	Omvendt
+360,890	Omvendt sorteringsorden i nye vinduer
+360,870	Onsdage
+360,960	Op
+360,1050	Opdateret for %d dag siden.
+360,1050	Opdateret for %d dage siden.
+360,1050	Opdateret for %d minut siden.
+360,1050	Opdateret for %d minutter siden.
+360,1050	Opdateret for %d måned siden.
+360,1050	Opdateret for %d måneder siden.
+360,1050	Opdateret for %d time siden.
+360,1050	Opdateret for %d timer siden.
+360,1050	Opdateret for %d uge siden.
+360,1050	Opdateret for %d uger siden.
+360,960,1050	Opdatér
+360,800	Opdatér enhedsliste
+360,890	Opdatér visning
+360,720,800	Opførsel
+360,980	Oplader
+360,980	Oplader ikke
+360,800	Opløsning for billedskanning
+360,800	Opløsning for tekstskanning
+360,800	Opløsningen i punkter per tomme der skal bruges til skanning af billeder.
+360,800	Opløsningen i punkter per tomme der skal bruges til skanning af tekst.
+360,960	Opret _mappe
+360,960	Opret destinationsmappe uden at spørge om bekræftelse
+360	Opret et nyt dokument (Ctrl+N) eller åbn et eksisterende (Ctrl+O)
+360,890	Opret mappe
+360,960	Opret nyt arkiv
+360,960	Opret og ændr et arkiv
+360,960	Opretter “%s”
+360,780	Optag
+360,780	Optag lyd via mikrofonen og afspil den
+360,780	Optagelse
+360,780	Optagelse %d
+360,800	Optagelse fra {date}
+360,800	Optagetilstand
+360,780	Opus
+360	Ord
+360	Ounce
+360,980	Output
+360,980	Outputenhed
+360	Overløb. Prøv at øge word-størrelsen
+360	Overløbsfejl
+360	Oversigt
+360,960	Overskriv ikke nyere filer
+360,800	Overvågning;System;Proces;CPU;Processor;Hukommelse;Netværk;Historik;Forbrug;Ydelse;Opgave;Håndtering;Aktivitet
+360,800	PDF (flersidet dokument)
+360,800	PNG (tabsfri)
+360,980	Panel der skal vises
+360,980	Paneler
+360,870	Paneltilstand
+360,800	Papirbredde i tiendedele millimeter
+360,800	Papirbredde i tiendedele millimeter (eller 0 for automatisk registrering).
+360,800	Papirhøjde i tiendedele millimeter
+360,800	Papirhøjde i tiendedele millimeter (eller 0 for automatisk registrering).
+360,890	Papirkurv
+360,890	Papirkurven er tom
+360,800	Papirside der skal skannes
+360	Parsec
+360	Pascal
+360	Pascal,pascal,Pa
+360,780	Paus
+360,870	Pause
+360	Pebibit
+360	Pebibyte
+360	Periode
+360	Periodisk betaling
+360	Periodisk rentesats
+360,890	Permanent slettede objekter kan ikke genskabes
+360	Permutation
+360	Permutation er for stor
+360	Permutation er ikke defineret, hvis n er mindre end r
+360	Permutation er kun defineret for ikkenegative heltal
+360	Petabit
+360	Petabyte
+360	Pi
+360	Pi (π)
+360	Pi [Ctrl+P]
+360,870	Ping Ping
+360,960,980	Placering
+360	Plancks konstant
+360	Populations standardafvigelse
+360	Populationsvarians
+360	Positionen i antal tegn hvor højre margen vises.
+360	Potenser af nul er ikke defineret for negative eksponenter
+360,870	Prikkende
+360,800	Prioritet
+360	Pris
+360,800	Privat ren
+360,800	Privat snavset
+360	Procent [%]
+360,800	Proces-id
+360,720	Procesliste
+360,800	Processer
+360,720	Program
+360	Programmering
+360	Programmeringstilstand
+360	Protonmasse
+360,870	Prøv en anden søgning
+360	Pund
+360	Pund per kvadrattomme
+360	Pund per kvadrattomme,pund per kvadrattomme,psi
+360,980	På batteri
+360,800	QR kode-skanningstilstand
+360	Radianer
+360	Rankine
+360	Realdel
+360	Reciprok (⁻¹)
+360	Reciprok [Ctrl+I]
+360	Reciprok modifikator [Skift]
+360	Redigering
+360	Redigér
+360,870	Redigér alarm
+360	Redigér tekstfiler
+360,980	Reduceret ydelse og strømforbrug
+360	Rentetilskrivningstermin
+360,800	Resident hukommelse
+360,800	Ressourcegraferne giver dig nemt et hurtigt overblik over, hvad der foregår på din computer ved at vise nylig netværks-, hukommelses- og processorforbrug.
+360,800	Ressourcer
+360	Resultatet er for langt til at blive vist i fast format. Prøv andre resultatformater
+360	Resultatformat
+360	Retlinjet afskrivning
+360,870	Ringevarighed
+360	Rlj
+360	Roden er for stor
+360,800	Rotér højre om (med uret)
+360,800	Rotér siden mod højre (med uret)
+360,800	Rotér siden mod venstre (mod uret)
+360,800	Rotér venstre om (mod uret)
+360	Rumfang
+360	Ryd filhistorik?
+360	Ryd historik
+360	Ryd indtastning
+360	Ryd skærm
+360	Ryd skærm [Escape]
+360,870	S
+360,870	S_lumr
+360,800	S_top
+360	S_øg kun efter hele ord
+360	Sammenligning (Kronecker-delta)
+360	Sams
+360	Sats
+360,960	Se indholdet af et arkiv som en mappestruktur
+360	Se og redigér tekstfiler
+360,870	Sekunder
+360,800	Send afslutningssignal (end process)
+360,800	Send fortsæt-signal (resume)
+360,800	Send stop-signal (pause)
+360,800	Send termineringssignal (force stop)
+360,800	Sender
+360,800	Sendt i alt
+360	Senest anvendte dokumenter
+360,890	Seneste
+360,890	Seneste filer
+360,800	Si_destørrelse
+360	Side %N af %Q
+360,960	Sidst ændret
+360,780	Sidste måned
+360,780	Sidste uge
+360,780	Sidste år
+360,800	Sikkerhedskontekst
+360	Sinus
+360	Sinushyperbolsk
+360,800	Skan alle sider i arkføderen
+360,800	Skan en enkelt side
+360,800	Skan flere sider
+360,800	Skan kontinuerligt fra flatbedskanner
+360,800	Skannet dokument
+360,800	Skanning
+360,800	Skanningen mislykkedes
+360,800	Skanningsindstillinger
+360	Skift _kodning
+360,980	Skift dit baggrundsbillede eller brugergrænsefladens farver
+360	Skift dokumenttype
+360	Skift fortegn
+360	Skift grundtal
+360,800	Skift kamera
+360	Skift kodning
+360,980	Skift lydstyrke, input, output samt påmindelseslyde
+360	Skift mellem indsæt/overskriv
+360	Skift synlighed af indsættelsesmarkør
+360	Skift til binær
+360	Skift til decimal
+360,720	Skift til faneblad 10
+360,720	Skift til faneblad 1–9
+360,800	Skift til filsystemer
+360	Skift til heksadecimal
+360	Skift til oktal
+360,800	Skift til processer
+360,800	Skift til ressourcer
+360	Skift word-størrelse
+360,870	Skoleklokke
+360,800	Skrevet i alt
+360,720	Skrifttype
+360	Skrifttype valgt af brugeren.
+360	Skrifttyper til skrivebordspublicering
+360	Skriv for at søge
+360,800	Skrivbar hukommelse
+360,800	Skrivning
+360,980	Skærme
+360,980	Skød detekteret: høj ydeevne midlertidigt deaktiveret. Flyt enheden til en stabil overflade for at reaktivere.
+360,890	Sl_et permanent
+360,780,870,960	Slet
+360,890	Slet %'d valgt objekt permanent?
+360,890	Slet %'d valgte objekter permanent?
+360	Slet den aktuelle linje
+360,960	Slet filer eller mapper fra et arkiv
+360	Slet fra markøren til begyndelsen af afsnittet
+360	Slet fra markøren til begyndelsen af ordet
+360	Slet fra markøren til slutningen af afsnittet
+360	Slet fra markøren til slutningen af ordet
+360,800	Slet markeret side
+360,780	Slet optagelse
+360,800	Slet siden
+360,890	Slet “%s” permanent?
+360	Sletning
+360,890	Sletter %'d fil
+360,890	Sletter %'d filer
+360,960	Sletter filerne fra “%s”
+360,890	Sletter “%s”
+360,1024	Sluk
+360	Sluk …
+360,1024	Slukmenu
+360,870	Slumr
+360,870	Slumret indtil %s
+360,870	Slumrevarighed
+360,980	Slå Bluetooth til eller fra og tilslut dine enheder
+360,870	Slå alarm til
+360	Slå lyd fra
+360,980	Slå lyd til
+360	Slå tekstombrydning til/fra
+360,890	Smi_d i papirkurven
+360,890	Smid i papirkurven
+360,890	Smider %'d fil i papirkurven
+360,890	Smider %'d filer i papirkurven
+360,890	Smider “%s” i papirkurven
+360,980	Softwareinformation
+360,800	Solaris-tilstand for processorforbrug
+360,870	Solnedgang
+360,870	Solopgang
+360,870	Sonar
+360,890	Sortering
+360,800	Sorteringskolonne for diskvisning
+360,800	Sorteringskolonne for proceslisten
+360,800	Sorteringsrækkefølge for diskvisning
+360,800	Sorteringsrækkefølge for proceslisten
+360,960	Sorteringstype
+360,800	Sortér sider på ny
+360,800	Sover
+360,870	St_art
+360	Standardatmosfære
+360	Standardatmosfære,standardatmosfære,Atm,atm
+360,960	Standardbredden af navnekolonnen i fillisten.
+360,800	Standardfarve for disklæsning i graf
+360,800	Standardfarve for diskskrivning i graf
+360,800	Standardfarve for hukommelsesgraf
+360,800	Standardfarve for indgående trafik på netværksgraf
+360,800	Standardfarve for swapgraf
+360,800	Standardfarve for udgående trafik på netværksgraf
+360,960	Standardmappe til brug for kommandoerne “--add” og “--extract”
+360,980	Standardydelse og -strømforbrug
+360,800	Stands %s midlertidigt?
+360,800	Stands de %d valgte processer midlertidigt?
+360,800	Stands den valgte proces midlertidigt?
+360,800	Standset
+360,800	Standsning af en proces (pause) kan medføre tab af data, nedbrud og systemfejl
+360,870	Start
+360,800	Start et nyt dokument
+360	Start med given ligning
+360,800	Start optagelse
+360,800	Startet
+360	Statistik
+360,800	Status
+360,980	Status ukendt
+360,1050	Steder
+360	Stefan-Boltzmanns konstant
+360,780	Stereo
+360	Stikprøves standardafvigelse
+360	Stikprøvevarians
+360,980	Stil
+360,870	Stilhed
+360,890	Stjerne fjernet for %d fil
+360,890	Stjerne fjernet for %d filer
+360,890	Stjerne for “%s” fjernet
+360,890	Stjernemarkerede filer
+360	Stone
+360,800,870	Stop
+360,800	Stop den igangværende skanning
+360,780,800	Stop optagelse
+360,870	Stopur
+360,1024	Stor tekst
+360,980	Str_ømsparetilstand
+360,980	Strøm
+360,980	Strøm;Sove;Hvile;Dvale;Batteri;Lysstyrke;Dæmp;Dæmpning;Blank;Sort;Skærm;DPMS;Tomgang;Inaktiv;Energi;
+360,980	Strømsparetilstand
+360,980	Strømsparetilstand aktiveret af “%s”
+360,980	Strømsparetilstand aktiveret pga. lavt batteriniveau. Tidligere tilstand vil blive reaktiveret, når batteriet er opladet.
+360,890	Styresystem
+360,980	Styresystemets navn
+360,980	Styresystemets version
+360,800	Styringsgruppe
+360,890,960	Størrelse
+360	Største fællesnævner
+360	Største fællesnævner er kun defineret for heltal
+360	Største værdi
+360	Største værdi er kun defineret for reelle tal
+360,980	Subwoofer
+360	Sum
+360	Summen af årenes cifre-afskrivning
+360,800	Swap
+360,980	System
+360,800	Systemovervågning
+360,800	Systemovervågning er en procesfremviser og systemovervåger med en attraktiv brugergrænseflade, som er nem at bruge.
+360	Sænket skrifttilstand [Alt]
+360,870	Sæt minutur
+360,780	Sæt optagelse på pause
+360,800,890,960	Søg
+360,780	Søg 10 sekunder baglæns
+360,780	Søg 10 sekunder fremad
+360,780	Søg baglæns
+360	Søg dokumenter
+360,870	Søg efter byer
+360,1050	Søg efter en by
+360,1050	Søg efter en by eller et land
+360,980	Søg efter indstillinger
+360,980	Søg efter strengen
+360,780	Søg fremad
+360,890	Søg i den aktuelle mappe
+360	Søg i dokumentet
+360,800	Søg i processer og brugere
+360	Søg kodninger
+360	Søg og erstat
+360	Søg og erstat i dokumentet
+360	Søgeindstillinger
+360,800	Søger efter skannere …
+360,890	Søger …
+360,870	Søgeresultaterne vil blive vist her
+360,980	Søgning
+360	Sømil
+360,870	Søndage
+360,720	Sørg for, at du ved hvad kommandoen gør:\n%s
+360,870	T
+360,720	TITEL
+360	Tabulator
+360	Tabulatorbredde
+360,800	Tag billede
+360,800	Tag billede eller start optagelse
+360,800	Tag billeder og optag videoer
+360,800	Tag billeder og optag videoer på din computer, tablet eller telefon.
+360	Talformat
+360	Tangens
+360	Tangens er ikke defineret for vinkler, der er multipla af π (180°) fra π∕2 (90°)
+360	Tangenshyperbolsk
+360,980	Tapet;Baggrund;Skærm;Skrivebord;Stil;Lys;Mørk;Udseende;
+360,980	Tastatur
+360,720,780,800,870,960,980,1050	Tastaturgenveje
+360	Tastaturindtastning
+360	Tastegenveje
+360	Tastegenveje til brug med Tekstredigering.
+360	Tau
+360	Tebibit
+360	Tebibyte
+360	Tegn
+360	Tegn (uden mellemrum)
+360,800	Tegn diagrammer som _bløde grafer
+360	Tekstombrydning
+360	Tekstredigering
+360	Temperatur
+360	Terabit
+360	Terabyte
+360	Terahertz
+360	Termin
+360,720	Terminal
+360,720	Terminalemulator
+360,720	Terminalklokke
+360,800	Terminering (kill) mislykkedes på %i: %s
+360	Termodynamik
+360,960	Tester “%s”
+360,960	Testresultat
+360,870	Tid
+360,800	Tid i millisekunder mellem opdateringer af graferne
+360,800	Tid i millisekunder mellem opdateringer af listen med enheder
+360,800	Tid i millisekunder mellem opdateringer af proceslisten
+360,870	Tiden er udløbet!
+360,980	Tidsz_one
+360,890,960	Tilbage
+360	Tilbagetast
+360,780	Tildeler forudbestemte lydkodernavne til medietyper.
+360,780	Tildeler forudbestemte lydkodernavne til medietyper. Hvis ingen indstilling er givet, vil standardkoderindstillingerne blive benyttet.
+360,960	Tilføj
+360,870	Tilføj a_larm
+360,870	Tilføj en alarm
+360,870	Tilføj et verdensur
+360,960	Tilføj filer
+360,960	Tilføj filer til arkivet
+360,960	Tilføj filer til det angivne arkiv og afslut programmet
+360,960	Tilføj filer, spørg om navn på arkivet og afslut programmet
+360	Tilføj funktion
+360,780	Tilføj optagelser
+360,870	Tilføj verdensur
+360,890	Tilgå og organisér filer
+360,800	Tilgængelig
+360,780	Tilgængelige kanaler
+360,1024	Tilgængelighed
+360,800	Tillad brug af kamera under Indstillinger
+360,800	Tilslut en kameraenhed
+360,980	Tilsluttet
+360	Tilstanden Finansiel understøtter adskillige udregninger inklusive periodisk renterate, nuværende og fremtidig værdi, dobbelt faldende- og ret linje-afskrivning og mange andre.
+360	Tilstanden Programmering understøtter beregninger med almindelige grundtal (binær, oktal, decimal og heksadecimal), bitvise operationer, 2'er-komplement, tegn til tegnkode-konvertering med mere.
+360,870	Timer
+360,870	Tirsdage
+360	Titalssystem
+360,870	To minutter
+360	Tomme kviksølv
+360	Tomme kviksølv,inHg
+360	Tommer
+360	Ton
+360	Toppanel
+360,870	Torsdage
+360,870	Tre minutter
+360,870	Tredive minutter
+360	Trigonometri
+360	Troy ounce
+360	Troy ounce,Troy ounces,ozt
+360	Tryk
+360	Træk fra [-]
+360,800	Tving %s til at standse?
+360,800	Tving de %d valgte processer til at standse?
+360,800	Tving den valgte proces til at standse?
+360	Tving lukning
+360	Tyngde
+360	Tyngdekonstant
+360,800,960	Type
+360,890	Tøm papirkurv?
+360,890	Tømmer papirkurv
+360	U
+360	US gallon
+360	US pint
+360	US quart
+360	UTF-16-kodning
+360	UTF-8-kodning
+360,980	U_dton
+360,800	Uafbrydelig
+360,720	Udfør argumentet til valgmuligheden i terminalen
+360	Udfør aritmetiske, videnskabelige eller finansielle udregninger
+360	Udløbsværdi
+360,960	Udpak
+360,960	Udpak arkiver til den angivne mappe og afslut programmet
+360,960	Udpak arkiver, spørg om destinationsmappen og afslut programmet
+360,960	Udpak filer
+360,960	Udpak filer fra arkivet
+360,960	Udpak indholdet af arkiverne i arkivmappen og afslut programmet
+360,960	Udpakker filerne fra “%s”
+360,960	Udpakning fuldført
+360,960	Udpakning ikke udført
+360	Udregn resultat
+360	Udregner
+360	Udregner antallet af betalingsperioder, som er nødvendige under terminen for en almindelig annuitet, for at akkumulere en fremtidig værdi, ved en periodisk rentesats.
+360	Udregner antallet af nødvendige rentetilskrivningsperioder til at øge en investering af den aktuelle værdi til en fremtidig værdi, med en fastholdt rentesats per rentetilskrivningsperiode.
+360	Udregner den aktuelle værdi af en investering baseret på en række ens betalinger diskonteret med en periodisk rente over antallet af betalingsperioder i terminen.
+360	Udregner den fremtidige værdi af en investering baseret på en række lige store betalinger med periodisk rentesats over antallet af betalingsperioder i terminen.
+360	Udregner den periodiske rente, der er nødvendig for at øge en investering til en fremtidig værdi, over antallet af rentetilskrivningsperioder.
+360	Udregner den retlinjede afskrivning af et aktiv for én periode. Den retlinjede afskrivningsmetode deler den afskrivbare pris jævnt over det brugbare liv af et aktiv. Det brugbare liv er antallet er perioder, typisk år, over hvilke et aktiv afskrives.
+360	Udregner rådighedsbeløbet for afskrivning på et aktiv for en angivet tidsperiode ved brug af den dobbeltmindskende balancemetode.
+360	Udregner størrelsen for den periodiske betaling af et lån, hvor betalinger udføres ved slutningen af hver betalingsperiode.
+360	Udregner videresælgelsesprisen på et produkt, baseret på produktets pris og den ønskede bruttoprofitmargen.
+360,980	Udseende
+360	Udskriv versionsoplysninger og afslut
+360,980	Udtoning
+360,960	Udvidelse
+360	Uge %V
+360	Uger
+360	Ugyldige tegn fundet
+360,980	Uhåndteret
+360,890	Uhåndteret fejl med fejlmeddelelse: %s
+360,980	Ukendt
+360	Ukendt enhed “%s”
+360	Ukendt konvertering
+360	Ukendt variabel “%s”
+360,960	Ukomprimeret størrelse
+360	Underløbsfejl
+360,780	Understøttede lydformater:
+360	Unicode-kodepunkt
+360	Unix/Linux (LF)
+360,890	Ups! Der gik noget galt.
+360,870	Ur
+360,980	Ur;Tidszone;Sted;
+360,870	Ure
+360,980	Utilgængelig
+360,800	V. huk. slut
+360,800	V. huk. start
+360,800	V. huk.-forskydning
+360,800	V. huk.-størrelse
+360	V_is oversigtskort
+360	Vakuumpermeabilitet
+360	Vakuumpermittivitet
+360	Vakuuumimpedans
+360	Variabelnavn
+360	Variabelnavn kan ikke begynde med et tal
+360	Variabelnavn kan kun indeholde tal, bogstaver og bundstreger
+360	Variabler og konstanter
+360	Varighed
+360,800	Varigheden i sekunder af nedtællingen før fotografering
+360,1050	Vejr
+360,1050	Vejr;Vejrudsigt;
+360,1050	Vejrudsigt hver dag
+360,1050	Vejrudsigt hver time
+360,1050	Velkommen til Vejr!
+360,800	Vend lige sider på hovedet
+360	Vend tilbage til din tidligere session, når Tekstredigering startes
+360,800	Vend ulige sider på hovedet
+360	Venstreskift [<<]
+360	Vent
+360,800	Ventekanal
+360	Ventetid til automatisk gemmefunktion
+360,870	Verdensur plus alarmer, stopur og et minutur
+360,870	Verdensure
+360,1050	Verdensvisning
+360,800	Videooptagelse
+360,720	Vindue
+360,870,1050	Vindue maksimeret
+360	Vinduer
+360,890	Vinduer og faneblade
+360	Vinkel
+360	Vinkelenhed: %s
+360,800	Virtuel hukommelse
+360,890	Vis
+360,800	Vis CPU-, hukommelses-, netværks- og diskdiagrammer som bløde grafer, der bruger Bézierkurver
+360,800	Vis CPU-diagram som stablet områdediagram
+360,800	Vis _alle filsystemer
+360	Vis _højremargen
+360	Vis _linjenumre
+360,800	Vis _samlet netværk i bit
+360,890	Vis _skjulte filer
+360,800	Vis advarselsdialog ved terminering af processer
+360	Vis afsluttende nuller
+360,800	Vis aktive processer og overvåg systemets status
+360,890	Vis alle _faneblade
+360,960	Vis alle _filer
+360,720,890	Vis alle faneblade
+360,960	Vis arkivets egenskaber
+360,980	Vis din batteristatus og skift indstillinger for strømstyring
+360,960	Vis et arkivs indhold som en liste over filer
+360,800	Vis fanebladet Filsystemer
+360,800	Vis fanebladet Processer
+360,800	Vis fanebladet Ressourcer
+360,800	Vis genveje
+360,720,780,800,870,890,960,980,1050	Vis hjælp
+360,800	Vis hukommelse i IEC
+360,800	Vis hukommelse i logaritmisk skala
+360,800	Vis hukommelse og swap i IEC
+360	Vis højremargen
+360,720	Vis i _Filer
+360,720,780,800,870,890,960,980,1050	Vis indstillinger
+360,980	Vis information om systemet
+360,800	Vis kompositionsgitterlinjer
+360	Vis linjenumre
+360	Vis mellemrum
+360,980	Vis mulige panelnavne og afslut
+360,800	Vis netværkstrafik i bit
+360,800	Vis og håndter systemets ressourcer
+360	Vis oversigtskort
+360,800	Vis procesafhængigheder som et træ
+360,890	Vis programmets version.
+360,800	Vis samlet netværk i bit
+360,890	Vis sidebjælke
+360,960	Vis sidebjælken
+360,960	Vis som en _mappe
+360,960	Vis sti
+360,960	Vis stikolonnen i hovedvinduet.
+360,960	Vis størrelse
+360,960	Vis størrelseskolonnen i hovedvinduet.
+360	Vis tastaturgenveje
+360,960	Vis tidspunkt
+360,960	Vis tidspunktskolonnen i hovedvinduet.
+360,960	Vis trævisningen over mapperne i sideruden
+360,960	Vis type
+360,960	Vis typekolonnen i hovedvinduet.
+360,800	Vis udgivelsesversion
+360,1050	Vis vejrforhold og -udsigt
+360,960	Vis version
+360,980	Vis versionsnummer
+360,720,780,800,870,1050	Vis versionsoplysninger og afslut
+360,800	Vis/skjul kompositionsgitterlinjer
+360,890	Vis/skjul sidebjælke
+360,890	Vis/skjul skjulte filer
+360,870	Vise klokken i forskellige byer rundt om i verden
+360,960	Visning
+360,800	Visninger
+360,890	Visningsindstillinger
+360,780	Vorbis
+360,890	Vælg _alt
+360	Vælg aktuelle linje
+360	Vælg alt
+360	Vælg antallet af argumenter
+360,980	Vælg billede
+360,800	Vælg en farve for “%s”
+360,980	Vælg en højttaler
+360,1050	Vælg en placering for at komme i gang.
+360,800	Vælg kamera
+360	Værdi for nøjagtighed
+360,870	Weekender
+360,980	Wi-fi
+360	Windows (CR+LF)
+360	Yard
+360	Yobibit
+360	Yobibyte
+360	Yottabit
+360	Yottabyte
+360	Zebibit
+360	Zebibyte
+360	Zettabit
+360	Zettabyte
+360,800	Zombie
+360	Zoom
+360	Zoom ind
+360	Zoom ud
+360	[FILER…]
+360,890	[URI …]
+360,960	[skrivebeskyttet]
+360,980	_24-timers
+360,890	_A-Å
+360,800	_Afslut
+360,800	_Afslut proces
+360,800	_Afslut uden at gemme
+360,960	_Alle filer
+360,800	_Alle sider fra arkføderen
+360,720,800,870,890,960	_Annullér
+360	_Automatisk
+360,980	_Balance
+360,960	_Behold mappestruktur
+360,800	_Billede
+360,800	_Billedopløsning
+360,980	_Brugere
+360,800	_Brugertilpasset
+360	_Brugervalgt skrifttype
+360,800	_Datapunkter for diagram
+360,800	_Divider CPU-forbrug med CPU-antal
+360	_Dokumenttype
+360,800,960	_Egenskaber
+360,780	_Eksportér
+360,800	_Enkelt side
+360,960	_Erstat
+360	_Fast
+360,960	_Filer:
+360,800	_Filsystemer
+360	_Find dokumentindstillinger
+360	_Find/erstat
+360,800	_Flere sider fra glaspladen
+360,980	_Format for klokkeslæt
+360,800	_Forsinkelse i sekunder
+360,890,980	_Fortryd
+360,890	_Fortryd Duplikér
+360,890	_Fortryd Duplikér %d objekt
+360,890	_Fortryd Duplikér %d objekter
+360,890	_Fortryd Flyt
+360,890	_Fortryd Flyt %d objekt
+360,890	_Fortryd Flyt %d objekter
+360,890	_Fortryd Flyt til papirkurv
+360,890	_Fortryd Kopiér
+360,890	_Fortryd Kopiér %d objekt
+360,890	_Fortryd Omdøb
+360,890	_Fortryd Opret mappe
+360,800	_Fortsæt
+360	_Fremhæv aktuelle linje
+360,720	_Fuldskærm
+360,870	_Færdig
+360,890	_Først ændret
+360,800	_Gem
+360,960	_Gem som
+360,890	_Gendan fra papirkurv
+360	_Gendan session
+360,800	_Genopfrisk
+360,870	_Genoptag
+360	_Gruppér cifre
+360,800,870,890,960,980	_Hjælp
+360,800	_Hukommelsesområder
+360,720,800,890	_Indstillinger
+360,720,890	_Indsæt
+360,800	_Ingen
+360	_Ingeniør
+360,980	_Inputenhed
+360	_Kassér
+360	_Kassér alt
+360,800	_Kassér ændringer
+360	_Kodning
+360,800	_Kompositionsgitterlinjer
+360,980	_Konfiguration
+360,720,890	_Kopiér
+360,800	_Letter
+360	_Linjeskift
+360,720,800,890,960	_Luk
+360,800	_Lukkerlyd
+360,890	_Mappenavn
+360	_Margenposition
+360,960	_Markerede filer
+360,720	_Markér alt
+360,800	_Mine processer
+360,870	_Minutur
+360,980	_Navn
+360	_Ny tom fil
+360,960	_Nyt arkiv
+360,960	_Nyt filnavn:
+360,960	_Nyt mappenavn:
+360,720	_Nyt vindue
+360,980	_Om
+360,800	_Om Dokumentskanner
+360,890	_Om Filer
+360,800	_Om Kamera
+360,720	_Om Konsol
+360	_Om Lommeregner
+360,800	_Om Systemovervågning
+360	_Om Tekstredigering
+360,870	_Om Ure
+360,1050	_Om Vejr
+360,980	_Om indstillinger
+360,960	_Omdøb
+360,870	_Omgang
+360,890	_Omgør
+360,890	_Omgør Duplikér
+360,890	_Omgør Duplikér %d objekt
+360,890	_Omgør Duplikér %d objekter
+360,890	_Omgør Flyt
+360,890	_Omgør Flyt %d objekt
+360,890	_Omgør Flyt %d objekter
+360,890	_Omgør Flyt til papirkurv
+360,890	_Omgør Kopiér
+360,890	_Omgør Kopiér %d objekt
+360,890	_Omgør Kopiér %d objekter
+360,890	_Omgør Omdøb
+360,890	_Omgør Opret mappe
+360,800	_Opdateringsinterval i sekunder
+360,890,960	_Opret
+360,800	_Optag lyd
+360,980	_Outputenhed
+360,960	_Overskriv ikke nyere filer
+360,800,870	_Pause
+360,800	_Processer
+360	_Prøv igen
+360	_Regulære udtryk
+360,800	_Ressourcer
+360,800	_Rotér beskæring
+360,870	_Ryd
+360	_Ryd alt
+360	_Ryd historik
+360,890	_Sidst ændret
+360,800	_Skan
+360,800	_Skan sider
+360,890,960	_Slet
+360,960	_Spring over
+360,980	_Standard
+360,870	_Stop
+360,870	_Stopur
+360,890	_Størrelse
+360,980	_Subwoofer
+360,720,780,800,870,890,960,980	_Tastaturgenveje
+360	_Tegn
+360,800	_Tegn CPU-diagram som stablet områdediagram
+360,800	_Tekst
+360,800	_Tekstopløsning
+360,980	_Test
+360,960	_Test integritet
+360,870	_Tilføj
+360,980	_Tilføj billede …
+360,870	_Tilføj verdensur
+360,800	_Tving til at standse
+360,890	_Type
+360,890	_Tøm papirkurv
+360,720	_Ubegrænset rullebuffer
+360,960	_Udpak
+360	_Udregn
+360	_Udskriv
+360,870	_Verden
+360	_Videnskabelig
+360,800	_Vis afhængigheder
+360,720	_Vis alle faneblade
+360,960	_Vis filerne
+360,800	_Vis netværkshastighed i bit
+360,720	_Visuelle effekter
+360,980	_Ydelse
+360,890	_Å-A
+360,890,960	_Åbn
+360,890	_Åbn alle
+360,960	_Åbn arkivet
+360,720	_Åbn link
+360,960	_Åbn med
+360,800	_Åbne filer
+360,800	_Ændr sidernes rækkefølge
+360	acre,acre
+360	au
+360,800	billede;foto;kamera;webcam;snapshot;øjebliksbillede;
+360	bit,bits,b
+360	btu,BTU
+360	byte,bytes,B
+360	centimeter,centimeter,cm,cm
+360	cm²
+360	dag,dage
+360,800	dataledning
+360	degC,°C,˚C,C,c,Celsius,celsius
+360	degF,°F,˚F,F,f,Fahrenheit,fahrenheit
+360	degR,°R,˚R,°Ra,˚Ra,r,R,Rankine,rankine
+360,980	del;deling;bluetooth;obex;
+360	elektronvolt,ev
+360,980	enhed;system;information;detaljer;værtsnavn;hukommelse;processor;version;software;program;styresystem;operativsystem;os;model;sprog;region;land;formater;tal;enheder;ur;tidszone;dato;lokation;placering;sted;fjern;ekstern;skrivebord;rdp;vnc;ssh;
+360,980	enhed;system;information;værtsnavn;hukommelse;processor;version;standard;program;foretrukken;favorit;cd;dvd;usb;lyd;audio;video;disk;flytbar;ekstern;medie;autorun;autokørsel;winver;
+360	erg
+360	exabit,exabits,Eb
+360	exabyte,exabytes,EB
+360	exbibit,exbibits,Eib
+360	exbibyte,exbibytes,EiB
+360	favn,favne,favne
+360,800	fil
+360	fod,fod,fod
+360	foot-pound,foot-pounds,ft-lb,ft-lbs
+360	fps,feet i sekundet,feetps
+360	ft²
+360	gallon,gallons,gal
+360	gibibit,gibibits,Gib
+360	gibibyte,gibibytes,GiB
+360	gigabit,gigabits,Gb
+360	gigabyte,gigabytes,GB
+360	gigahertz,GHz
+360	grad,grader,gr
+360	gradian,gradianer,grad
+360	gram,g
+360,960	gzip-arkiver (.tar.gz, .tgz)
+360	hektar,ha
+360	hertz,Hz
+360,870	i
+360,800	ikke tilgængelig
+360	imp_gallon,imp_gallons,imp_gal
+360	imp_pint,imp_pints,imp_pt
+360	k,K,Kelvin,kelvin
+360	kJ,kilojoules,kilojoule
+360	kabellænge,kabellængder,kl
+360	kalorier,kalorie,cal
+360	kibibit,kibibits,Kib
+360	kibibyte,kibibytes,KiB
+360	kilobit,kilobits,kb,Kb
+360	kilobyte,kilobytes,kB,KB
+360	kilogram,kg
+360	kilohertz,kHz
+360	kilokalorier,kilokalorie,kcal
+360	kilometer i timen,kmph,kmh,kph
+360	kilometer,kilometer,km,km
+360	kilowatttime
+360	km²
+360,720	kommando;prompt;cmd;kommandolinje;kør;skal;terminal;kgx;kings cross;
+360	kop,kopper
+360	kt,kn,nd,knob
+360	kwh,kWh,kilowatt-time
+360	liter,L
+360,800	lokal sokkel
+360	lysår,lysår,ly
+360	mebibit,mebibits,Mib
+360	mebibyte,mebibytes,MiB
+360	megabit,megabits,Mb
+360	megabyte,megabytes,MB
+360	megahertz,MHz
+360	meter i sekundet,mps
+360	meter,meter,m
+360	mikrogram,μg,ug
+360	mikrometer,mikrometers,um
+360	mikrosekund,mikrosekunder,us,μs
+360	mile,miles,mi
+360	milesph,miles i timen,mi/h,miph,mph
+360	milligram,mg
+360	milliliter,mL,cm³
+360	millimeter,millimeter,mm
+360	millisekund,millisekunder,ms
+360	minut,minutter
+360	mi²
+360	mm²
+360	mm³,μL,uL
+360	m²
+360	m³
+360	måned,måneder
+360	nanometer,nanometer,nm
+360	nanosekund,nanosekunder,ns
+360	nibble,nibbles,nibbler
+360	ounce,ounces,oz
+360	parsec,parsec,pc
+360	pebibit,pebibits,Pib
+360	pebibyte,pebibytes,PiB
+360	petabit,petabits,Pb
+360	petabyte,petabytes,PB
+360	pint,pints,pt
+360	point,pt,points,pts,punkt,punkter
+360	pund,lb,lbs
+360	quart,qt
+360	radian,radianer,rad
+360,720	scootergrisen\nAsk Hjorth Larsen\n\nDansk-gruppen\nWebsted\nE-mail
+360	sekund,sekunder,s
+360	skriv;notesblok;
+360	sm
+360	stone,st,stones
+360	tebibit,tebibits,Tib
+360	tebibyte,tebibytes,TiB
+360	terabit,terabits,Tb
+360	terabyte,terabytes,TB
+360	terahertz,THz
+360,870	tid;timer;minutur;alarm;vækkeur;verdensur;stopur;ur;tidszone;klokken;
+360	til
+360	time,timer
+360	tomme,tommer,"
+360	ton
+360	udregning;aritmetik;videnskabelig;finansiel;regning;lommeregner;matematik;
+360	uge,uger
+360,800	ukendt type
+360	x
+360,960	xz-arkiver (.tar.xz)
+360	yard,yard,yd
+360	yobibit,yobibits,Yib
+360	yobibyte,yobibytes,YiB
+360	yottabit,yottabits,Yb
+360	yottabyte,yottabytes,YB
+360	zebibit,zebibits,Zib
+360	zebibyte,zebibytes,ZiB
+360	zettabit,zettabits,Zb
+360	zettabyte,zettabytes,ZB
+360,960	zip-arkiver (.zip)
+360,960	zip;tar;udpak;pak;
+360,890,960	Åbn
+360	Åbn dokumentegenskaber
+360,960	Åbn elements _placering
+360,960	Åbn et arkiv
+360,960	Åbn et arkiv eller opret et nyt.
+360	Åbn et dokument
+360	Åbn et nyt vindue
+360,890	Åbn faneblad
+360,800	Åbn filer
+360	Åbn filerne i et nyt vindue
+360,890	Åbn genvejsmenu
+360	Åbn i filhåndtering
+360,720	Åbn i konsol
+360,890	Åbn i nyt _faneblad
+360,890	Åbn i nyt _vindue
+360,890	Åbn i nyt faneblad
+360,890	Åbn i nyt vindue
+360,800	Åbn indstillinger
+360,800	Åbn link
+360,780,800,870	Åbn menu
+360	Åbn nyt dokument
+360,890	Åbn papirkurv
+360,890	Åbn personlig mappe
+360	Åbn som _administrator
+360,960	Åbn, modificér eller opret komprimerede arkivfiler
+360	Åbne dokumenter indeholder ændringer, der ikke er gemt. Ændringer, som ikke gemmes, vil blive tabt for altid.
+360,800	Åbne filer
+360	År
+360	Århundreder
+360	Årtier
+360,980	Ændr tastaturgenveje og indstil dine indtastningspræferencer og -kilder samt tastaturlayout
+360,890,960	Ændret
+360	Ændringer til dokumentet, som ikke blev gemt, er blevet gendannet.
+360	Ændringer, der ikke er gemt, vil gå tabt for altid.
+360,800	Ændringerne går tabt permanent, hvis ikke du gemmer.
+360	år
+360	århundrede,århundreder
+360	årti,årtier
+360,890	“%s” flyttet til papirkurven
+360,960	“%s” oprettet
+360,780	“%s” slettet
+360	“%s” svarer ikke
+360,890	“%s”-steder understøttes ikke.

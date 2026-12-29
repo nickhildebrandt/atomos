@@ -1,0 +1,233 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `sq`:
+# 228 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%b %d %Y
+360,800	%d dpi
+360,800	%d dpi (e parazgjedhur)
+360,800	%d dpi (i thjeshtë)
+360,800	%d dpi (rezolucion i lartë)
+360,800	%s/s
+360,800	4×6
+360	=
+360	AND bit në bit
+360,960	ARKIVI
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,800	Aktivo/ç'aktivo rifreskimin e shpejtë
+360,890	Anullo
+360	Asnjë kronollogji anullimesh
+360	Asnjë vlerë e dobishme për t'u regjistruar
+360,800	Automatik
+360	Backspace
+360	Bazë
+360	Ctrm
+360	Ddb
+360,960	Dekompreson arkivët duke pyetur për emrin e kartelës dhe përfundon programin
+360,960	Dekompreson arkivët tek kartelat e specifikuara dhe përfundon programin
+360,800	Directory
+360,800	Dispozitivi
+360,980	Dispozitivët
+360,890	Do të hapen %d dritare të veçanta.
+360,890	Do të hapen %d skeda e veçanta.
+360,890	Do të hapet %d dritare të veçantë.
+360,890	Do të hapet %d skedë e veçantë.
+360,960	Duhet të specifikoni emrin e një arkivi.
+360,960	Duke marrë listën e file
+360,800	Dështuam në ruajtjen e skedarit
+360,800	E lirë
+360,800	E pandëprershme
+360,890	Elementi nuk mund të riemërtohet.
+360,960	Elemino
+360,980	Elian Myftiu <elian@alblinux.net>, 2003-2006\nLaurent Dhima <laurenti@alblinux.net>, 2008
+360,890	Emri
+360,800	Emri i file
+360	Faktoriali
+360,960	File e _zgjedhur
+360,800	Files e hapur
+360,800	Fillimi i VM
+360	Financë
+360,800	Flags
+360,800	Fundi i VM
+360	Fv
+360,890	Gabim gjatë eleminimit.
+360,800	Gabim gjatë komunikimit me skanerin
+360,890	Gabim gjatë kopjimit.
+360,890	Gabim gjatë lëvizjes së file në kosh.
+360,890	Gabim gjatë lëvizjes.
+360,800	Gjendja
+360,800	Gjendja e sigurisë
+360,800	Gjithsej
+360,890	Hap me të vërtetë të gjithë file?
+360,890	Hap në _dritare të re
+360,890	Hap në një s_kedë të re
+360,800	Hartat e Memorjes
+360,800	Hartat e _Memories
+360,960	I pamundur krijimi i arkivit
+360,960	I pamundur krijimi i kartelës së destinuar: %s.
+360,960	I pamundur ndryshimi i emrit të file
+360,960	I pamundur ndryshimi i emrit të kartelës
+360,960	I pamundur plotësimi i operacionit
+360,890	I pamundur restaurimi i elementit nga koshi
+360,800	ID
+360,800	Inode
+360,800	JPEG (i ngjeshur)
+360,960	Ju lutem përdorni një emër tjetër.
+360,800	Ju lutemi të kontrolloni nëse skaneri juaj është i lidhur dhe i ndezur
+360,960	KARTELA
+360,960	K_rijo
+360,890	Kartela e destinuar ndodhet në brendësi të kartelës buruese.
+360,960	Kartelat
+360,960	Kartelë
+360,800	Koha e CPU
+360,800	Koha në milisekonda midis rifreskimit të grafikëve
+360,800	Koha në milisekonda midis rifreskimit të listës së dispozitivëve
+360,800	Koha në milisekonda midis rifreskimit të paraqitjes së proçesit
+360,800	Kolona e renditjes në paraqitjen e proçeseve
+360,800,890,960,980	Kombinime përshpejtuese nga tastiera
+360,800	Kombino anët
+360,800	Kombino anët (mbrapsht)
+360	Konstante
+360,890	Koshi
+360,960	Krijo dhe ndrysho një arkiv
+360,960	Krijo një _Kartelë
+360,960	Krijon kartelën e destinuar pa kërkuar konfermim
+360,800	Kronollogjia e përdorimit të CPU
+360,800	Kronollogjia e përdorimit të kujtesës dhe swap
+360,800	Kronollogjia e rrjetit
+360	Kryen llogari aritmetikore, shkencore ose financiare
+360,800	Kujtesa Residente
+360,800	Kujtesa e përbashkët
+360,960	Ky lloj arkivi nuk mund të ndryshohet
+360,890,980	Kërko
+360,800	Launchpad Contributions:\n  Alket Rexhepi https://launchpad.net/~alketii\n  Gent Thaçi https://launchpad.net/~gentthaci\n  Indrit Bashkimi https://launchpad.net/~indritbsh\n  Vilson Gjeci https://launchpad.net/~vilsongjeci
+360,800,960	Laurent Dhima
+360,890	Laurent Dhima <laurenti@alblinux.net>
+360,800	Le_gal
+360,960	Lloj i pasuportuar arkivi.
+360,800,960	Lloji
+360,890	Lë_viz në kosh
+360,890	Madhësia
+360,800	Madhësia e VM
+360,890	Madhësia maksimum për të krijuar miniaturën e një figure
+360	Makinë llogaritëse
+360	Mbledhje
+360	Mbledhje [+]
+360,800	Mbrapsht
+360,800	Memorja e shkruajtshme
+360,800	Memorja virtuale
+360,960	Menazhues arkivësh
+360,800	Monitori i sistemit
+360,800	Ndalo
+360,960	Ndesha në një gabim gjatë fshirjes së file nga arkivi.
+360,960	Ndesha në një gabim gjatë kontrollit të arkivit.
+360,800	Ngjyra e prezgjedhur e grafikut të swap
+360,800	Nice
+360,800	Nisur
+360,960	Nuk arrij të shtoj file në arkiv
+360,800	Nuk jemi në gjendje të lidhim një skaner
+360,890	Nuk mund të kopjoni një kartelë në vetvete.
+360,890	Nuk mund të lëvizet një kartelë në vetvete.
+360,800	Nuk munda të nis skanimin
+360,980	Nuk njihet
+360,960	Nxjerrja përfundoi me sukses
+360,800	Në dispozicion
+360,800	Në ekzekutim
+360,800	Në gjumë
+360,800	Në përdorim
+360	OR bit në bit
+360,800	Objekti
+360,960	Operacioni i nxjerrjes nuk u krye
+360,800	PDF (dokument shumë faqësh)
+360,800	PNG (pa humbje)
+360,980	Paraqitja
+360,890	Paraqitje në formë liste
+360	Pjestim [/]
+360	Pmt
+360,890	Pozicioni
+360,800	Proçeset
+360	Pv
+360,800	Përball
+360,800	Përdoruesi
+360	Përqindja [%]
+360	Përqindje
+360,890	Renditja e vendosjes e paracaktuar
+360,890	Renditje e kundërt tek dritaret e reja
+360,800	Rezervat
+360,960	Rezultati i kontrollit
+360,960	Riemërto
+360	Rikthe
+360,800	Rradha e renditjes në paraqitjen e proçeseve
+360,800	Rradha e renditjes së kollonave në paraqitjen e diskut
+360,800	Rradha e renditjes së kollonave në paraqitjen e proçeseve
+360,960	Ruaj
+360,800	Ruan tabelën e shfaqur aktualisht
+360,980	Sfondi
+360,800	Shfaq dritaren e dialogut paralajmërues kur vriten proçeset
+360,890	Shfaq file e paduks_hëm
+360,800	Shfaq proçeset aktualë dhe monitoron gjëndjen e sistemit
+360,960	Shfaq si një k_artelë
+360,800	Shfaq varësitë e proçesit në formë të degëzuar
+360,800	Shfaq versionin e programit
+360	Shfaq zerot e fillimit
+360,890	Shfaqja e përmbajtjes
+360,890	Shfaqësi i kartelave i paracaktuar
+360,960	Shiko të Gjithë _Files
+360	Shprehje e keqformuar
+360,960	Shton file duke pyetur për emrin e arkivit dhe përfundon programin
+360,960	Shton file tek arkivi i specifikuar dhe përfundon programin
+360	Shumëzim [*]
+360,980	Sistemi
+360,800	Sjellja
+360,800	Skanimi dështoi
+360	Sln
+360	Syd
+360,800	Ta ruaj dokumentin e tanishëm?
+360,800	Ta ruaj dokumentin para daljes?
+360	Taksa
+360,980	Tastiera
+360	Termi
+360,800	Të Gjitha Faqet Nga _Ushqyesi
+360,960	Të gjithë arkivët
+360,960	Të gjithë file
+360,960	U ndesh një gabim gjatë nxjerrjes së file.
+360,960	U ndesh një gabim.
+360,800	U ndërpre
+360,800	VM Offset
+360,960	Vendodhja
+360,890	Zbraz _koshin
+360	Zbritje
+360	Zbritje [-]
+360,890	Zgjidh gjithçk_a
+360,800	Zombie
+360,980	Zëri
+360,960	[vetëm lexim]
+360,800,890	_Anullo
+360,800	_Asnjë
+360,890	_Dritare e re
+360,890	_Elemino
+360,960	_File:
+360,890	_Hap
+360,960	_Hap arkivin
+360	_Jep
+360,960	_Kontrollo integritetin
+360,800	_Letër SHBA
+360,890	_Mbrapa
+360,890	_Mbyll
+360,800	_Mbylle
+360,800,890,960	_Ndihmë
+360,960	_Nxirr
+360,800	_Prerje me Rrotullim
+360,960	_Riemërto
+360,800	_Ruaje
+360	_Shkencor
+360,800	_Sipas përdoruesit
+360,890	_Skedë e re
+360,960	_Të gjithë file
+360,800	file
+360,800	lloj i panjohur
+360,800	pipe
+360,800	socket lokal
+360,980	Çaktivizuar

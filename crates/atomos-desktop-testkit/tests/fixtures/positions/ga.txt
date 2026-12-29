@@ -1,0 +1,371 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ga`:
+# 366 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A %e %B %Y
+360,980	%B %e %Y, %R
+360,980	%B %e %Y, %l:%M %p
+360	%R
+360	%R:%S
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360,800	%d %b %Y
+360	%l:%M %p
+360	%l:%M:%S %p
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360,800	%u:%02u.%02u
+360,800	%u:%02u:%02u
+360,800	%ul%02uu
+360,800	%us%ul
+360	06
+360	=
+360	A
+360	Achar
+360,800	Acmhainní
+360	Acraí
+360,800	Ag Rith
+360,980	Ag ceangal
+360,800,870,890,960,980,1050	Aicearraí Méarchláir
+360,1050	Aimsir
+360,1050	Aimsir;Réamhaisnéis;
+360,870,890,960	Ainm
+360,800	Ainm Comhaid
+360,960	Ainm _nua an chomhaid:
+360,960	Ainm _nua an fhillteáin:
+360	Airde
+360	Airgeadúil
+360	Alastair McKinstry\nSeán de Búrca
+360,890	Alastair McKinstry <mckinstry@computer.org>\nPaul Duffy <dubhthach@frink.nuigalway.ie>\nSeán de Búrca <leftmostcat@gmail.com>
+360,870	Aláram
+360,870	Aláram Nua
+360,800	Am LAP
+360,870	Am istigh!
+360,890	Amharc Liosta
+360,960	Amharc ar Gach _Comhad
+360,980	Amharc ar eolas faoi do chóras
+360,1050	Amharc domhain
+360,960	Amharc mar Fh_illteán
+360,890	Amharc Ábhair
+360,890	Amharcóir loicead sa fhillteain
+360,870	Amárach
+360	An chéad mhí eile
+360	An mhí roimhe seo
+360,800	An-Ard
+360,800	An-Íseal
+360,980	Anaithnid
+360	Aonaid Réalteolaíocha
+360,800	Ar Fáil
+360,800	Ard
+360,1024	Ardchodarsnacht
+360,980	Aschur
+360,960	Athainmnigh
+360,800	Athn_uaigh
+360,1050	Athnuaigh
+360,890,960	Athraithe
+360,870	Athshocraigh
+360,1024	Atosaigh
+360,800	Babhtáil
+360,890	Baile
+360,960	Bainisteoir Cartlann
+360	Barra ag an mBarr
+360	Blianta
+360,980	Bluetooth
+360,890	Bosca Bruscair
+360,800	Brataí
+360,890	Bruscar á Fholmhú
+360	Bunúsach
+360	C
+360,800	CA
+360,960	CARTLANN
+360,960	C_ruthaigh
+360,800,870,890,960	Cab_hair
+360,980	Cadhnra
+360,960	Cartlann Nua
+360,1050	Cathracha atá cumraíodh chun a gcuid aimsire a thaispeáint
+360,890,980,1024	Cealaigh
+360,980	Ceangailte
+360	Cearnaigh [Ctrl+2]
+360	Ceilvin
+360	Ceintiméadair
+360	Ceintiméadair Chearnacha
+360	Celsius
+360	Cileagraim
+360	Ciliméadair
+360,800,960	Cineál
+360,980	Clog;Crios Ama;Suíomh;
+360,870	Cloig
+360,870	Cnaipe Suain
+360,960	Coi_nnigh struchtúr na comhadlainne
+360,800	Comhadlann
+360,890	Comhaid
+360,960	Comhaid _roghnaithe
+360	Comhshíneas
+360	Comhshíneas Hipearbóileach
+360,800	Comhthéacs Slándála
+360,960	Cruthaigh _Fillteán
+360,960	Cruthaigh agus athraigh cartlann
+360	Ctrm
+360,980	Cuardach
+360,890	Cuardaigh
+360,1050	Cuardaigh ar chathair
+360,800	Cuimhne
+360,800	Cuimhne Cónaitheach
+360,800	Cuimhne Fhíorúil
+360,800	Cuimhne Inscríofa
+360,800	Cuimhne Scaireantach
+360,870	Cuir Aláram in Eagar
+360,800	Cuir _Deireadh Leis
+360,870	Cuir _Leis
+360	Cuir ar Fionraí
+360,980	Cumasaigh agus díchumasaigh Bluetooth agus ceangail do chuid ghléasanna
+360,980	Cumhacht
+360	Céatadán [%]
+360	Céimeanna
+360,800	Córais Comhaid
+360,980	Córas
+360,980	Cúlra
+360	D
+360,800	Dathanna LAP
+360	Ddb
+360	Deachúlach
+360	Deais
+360	Dealaigh [-]
+360,800	Deas
+360,800	Deireadh VM
+360,800	Dobhriste
+360,980	Dáta & Am
+360,890	Déan rochtain ar chomhaid agus eagraigh iad
+360	Dénártha
+360,980	Díchumasaithe
+360,890	Earráid agus comhaid á mbogadh go dtí an bruscar.
+360,890	Earráid agus á bhogadh.
+360,890	Earráid agus á chóipeáil.
+360,890	Earráid agus á scriosadh.
+360,1024	Earráid fhíordheimhnithe
+360	Easpónant
+360	Easpónant [^ nó **]
+360,960	FILLTEÁN
+360	Fachtóirigh [Ctrl+F]
+360	Fad
+360	Fad Ama
+360,800	Faighte Iomlán
+360,1050	Feidhmchláirín a ligeann duit monatóireacht a dhéanamh ar aimsir reatha do cathrach, nó aimsir aon áite eile sa domhan.
+360	Feidhmeanna Breise
+360	Feánna
+360,960	Fillteáin
+360,960	Fillteán
+360,980	Fo-dhordaire
+360,1024	Focal Faire
+360,980	Foinsí Ionchuir
+360,890	Folmhaigh _Bruscar
+360	Foramharc
+360,800	Fritháireamh VM
+360,980	Fuaim
+360,1024	Fuinneog Logála Isteach
+360	Fuinneoga
+360	Fv
+360	Fíordheimhnigh
+360	Fíordheimhniú de Dhíth
+360,890	G_reamaigh
+360,870	Gach Lá
+360,960	Gach cartlann
+360,960	Gach comhad
+360,1024	Gan liostáil?
+360	Gile
+360	Glan Taispeáint [Escape]
+360,800	Gléas
+360,980	Gléasanna
+360,800	Gnáth
+360	Gníomhartha
+360	Gpm
+360	Graidiain
+360	Graim
+360	Heicsidheachúlach
+360	Heicteáir
+360,800	Ina Chodladh
+360	Inbhéarta [Ctrl+I]
+360,870	Inné
+360,1024	Inrochtaineacht
+360,800	Inód
+360	Iolraigh [*]
+360	Iolrán
+360	Iolrán [!]
+360,800	Iomlán
+360,980	Ionchur
+360	Ionsáigh Cód Carachtair
+360	L
+360,800	LAP
+360,800	LAP%d
+360	Laethanta
+360	Logartam
+360	Logartam Aiceanta
+360	Luach Uimhriúil
+360,980	Luchtaithe go hiomlán
+360,870	Luí Gréine
+360,800	Líne na nOrduithe
+360,980	Líonra
+360	M
+360,800	Mapaí Cuimhne
+360	Micreafón
+360	Micreasoicindí
+360	Micriméadair
+360	Milleasoicindí
+360	Milliméadair
+360	Milliméadair Chearnacha
+360,800	Monatóir an Chórais
+360	Muirmhílte
+360	Méadair
+360	Méadair Chearnacha
+360	Méadair Chiúbacha
+360,980	Méarchlár
+360,890,960	Méid
+360,800	Méid VM
+360	Mílte
+360,960	Mód Liostála
+360,1024	Múch
+360	Nanaiméadair
+360,960	Ná _forscríobh comhaid níos nuaí
+360,960	Ná forscríobh comhaid níos nuaí
+360,890	Ní féidir an mhír a athchóiriú ón mbruscar
+360,890	Ní féidir “%s” a rochtain
+360,980	Níl ar fáil
+360,960	Níorbh fhéidir an chartlann a chruthú
+360,960	Níorbh fhéidir an comhad a athainmniú
+360,960	Níorbh fhéidir an fillteán a athainmniú
+360,960	Níorbh fhéidir na comhaid a chur leis an gcartlann
+360	Nóiméid
+360	Ochtnártha
+360,800	Oibriú
+360	Orlaí
+360,800	Oscail Comhaid
+360,890	Oscail i bh_Fuinneog Nua
+360,890	Oscail i g_Cluaisín Nua
+360,980	Painéal le taispeáint
+360	Parsoiceanna
+360,800,960	Paul Duffy\nAlastair McKinstry\nSeán de Búrca
+360	Pmt
+360,800	Próisis
+360	Puint
+360	Pv
+360	Pí [Ctrl+P]
+360	Raidiain
+360	Rankine
+360	Rate
+360	Riarthóir
+360,890	Roghnaigh _Uile
+360	Roinn [/]
+360,800	Réad
+360,800	Réimsí Eolais
+360	Ríomhchlárú
+360	S
+360,800	Sainroghanna
+360,980	Sainroghanna;Socruithe;
+360,800	Saor
+360,800,870,890,960,980,1050	Scoir
+360,870,960	Scrios
+360	Seachtain %V
+360,800	Seolta Iomlán
+360,870	Seán de Búrca
+360,1050	Seán de Búrca <leftmostcat@gmail.com>
+360	Slata
+360	Sln
+360,980	Socruithe
+360	Soicindí
+360	Solasbhlianta
+360,870	Sos
+360,980	Sreangaithe
+360,870	Stad
+360,800	Stair Chuimhne agus Bhabhtála
+360,800	Stair LAP
+360,800	Stair Líonra
+360,800	Stoptha
+360,800	Stádas
+360,980	Stádas anaithnid
+360	Suimigh [+]
+360,890,960,980	Suíomh
+360,1050	Suíomh uathoibríoch
+360	Syd
+360,960	Sábháil
+360	Síneas
+360	Síneas Hipearbóileach
+360,890	Taispeáin Comhaid _Folaithe
+360,800	Taispeáin próisis reatha agus déan monatóireacht ar staid an chórais
+360,1050	Taispeáin staid agus réamhaisnéis na haimsire
+360,980	Taispeáintí
+360	Tangant
+360	Tangant Hipearbóileach
+360	Teocht
+360	Term
+360	Theip ar luchtú “%s”
+360	Tiontú anaithnid
+360	Toirt
+360	Tonnaí
+360,870	Tosaigh
+360,800	Tosaithe
+360,800	Tosaíocht
+360,800	Tosú VM
+360	Troithe
+360,1024	Téacs Mór
+360	Uaireanta
+360	Uillinn
+360	Uimhir Euler
+360	Unsaí
+360,980	Wi-Fi
+360,800	Zombaí
+360,960	[inléite amhain]
+360,980	_Ainm
+360,800	_Airíonna
+360,960	_Asbhain
+360,960	_Athainmigh
+360,890	_Bog go Bruscar
+360,800,870,890	_Cealaigh
+360,890	_Cineál
+360,890	_Cluaisín Nua
+360,960	_Comhaid:
+360,870	_Críochnaithe
+360,890	_Cóipeáil
+360,800	_Dún
+360,980	_Formáid Ama
+360,890	_Fuinneog Nua
+360,960	_Gach comhad
+360,890	_Gearr
+360	_Ionsáigh
+360,960	_Maidir le Bainisteoir Cartlann
+360,800	_Mapaí Cuimhne
+360,890	_Méid
+360,890	_Oscail
+360,960	_Oscail Le
+360,960	_Oscail an Chartlann
+360,960	_Scipeáil
+360,890	_Scrios
+360,960	_Taispeáin na Comhaid
+360,960	_Tástáil Sláine
+360,800	ceangal líonra IPv4
+360,800	ceangal líonra IPv6
+360,800	cineál anaithnid
+360,800	comhad
+360,800	níl ar fáil
+360,800	píopa
+360,800	soicéad logánta
+360	x
+360,800	Á Fháil
+360,800	Á Sheoladh
+360,980	Á dhíluchtú
+360,980	Á luchtú
+360,890	Á luchtú…
+360	Á áireamh
+360	Á_irigh
+360	Áireamhán
+360	Áirigh Toradh
+360,1050	Áiteanna
+360,870	Éirí Gréine
+360,800	Íseal
+360,800	Úsáideoir
+360,980	Úsáideoirí
+360,800	Úsáidte

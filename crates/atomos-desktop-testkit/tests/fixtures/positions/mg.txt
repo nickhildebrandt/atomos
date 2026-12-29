@@ -1,0 +1,214 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `mg`:
+# 209 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%b %d %Y
+360,1050	%b %e
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360,800	%s/s
+360	=
+360,960	ARSIVA
+360,890	A_lefaso any anaty daba
+360,960	Aboray mankany amin'ny lahatahiry voalaza ireo rakitra dia ajanony ilay rindranasa
+360,1050	Afaka tsidiha ny toetr'andro amin'ny faritra
+360,890	Ajanony
+360,800	Alefaso/Atsaharo refreshing malefaka
+360,1050	Alina
+360,800	Ampiasaina
+360,960	Ampidiro anatin'ny arsiva voalaza ireo rakitra dia ajanony ilay rindranasa
+360,800	Anaran-drakitra
+360,890	Anarana
+360,1050	Ankehitriny
+360,960	Anontanio ilay lahatahiry iantefana hanaborahana ireo arsiva dia ajanony ilay rindranasa
+360,960	Anontanio ny anaran'ilay arsiva ampidirana ireo rakitra dia ajanony ilay rindranasa
+360,890	Ao anatin'ilay laha-tahiry iaingana ihany no misy ilay laha-tahiry andefasana.
+360	Ara-bola
+360,800	Arika
+360,800	Arika azo anoratana
+360,800	Arika mitoetra
+360,800	Arika virtoaly
+360,800	Arika zaraina
+360,800	Asa
+360,1050	Aseho ny toetran'ny andro sy ny mety ho toetoetran'ny andro
+360,800	Asehoy amin'ny endri-kazo ny mpampiakin'ilay asa
+360,960	Asehoy ireo _rakitra rehetra
+360,890	Asehoy ireo rakitra _miafina
+360,800	Asehoy ny takila fampilazana rehefa mamono asa
+360,960	Asehoy toa _lahatahiry
+360,890	Avadiho ny filaharan'ny rakitra anatin'ny fikandrana vaovao
+360	Avereno
+360,960	Avy dia mamorona lahatahiry iantefana
+360,800	Azo ampiasaina
+360	Ctrm
+360,890	Daba
+360,890	Daba _foana
+360	Ddb
+360,800	Diarin'ny CPU
+360,800	Diarin'ny arika sy ny swap
+360,800	Diarin'ny rezo
+360,980	Fafan-teny
+360,960	Fafao
+360,1050	Fampiharana kely afahanao mijery ny toetr'andro amin'izao fotoana amin'ny faritra misy anao, na amin'ny toeran-kafa n'aiza n'aiza maneran-tany.
+360,980	Fanamafisam-peo
+360,890	Fankasitrahana ireo mpandika teny
+360,800	Fankasitrahana ny mpandika teny
+360,800	Farian'ny fanavahana amin'ny sehon'ilay asa
+360,890	Farito izy _rehetra
+360	Fe-potoana
+360,1050	Feels like %.0f°
+360,980	Feo
+360,800	Fiafaran'ny VM
+360,800	Fiantombohan'ny VM
+360,800	Fiasa
+360,890	Fijerin'ny lisitra
+360,1050	Fijery izao tontolo izao
+360,800	Filaharan'ny farian'ny sehon'ilay asa
+360,800	Filaharan'ny farian'ny sehon'ny kapila
+360,800	Filaharana amin'ny sehon'ilay asa
+360,800	Fivoarana
+360	Foano
+360,890	Fomba fanavahana tsotra
+360,800	Fotoana (milisegaondra) manelanelana ny fanavaozana ny lisitry ny periferika
+360,800	Fotoana (milisegaondra) manelanelana ny fanavaozana ny sehon'ilay asa
+360,800	Fotoana (milisegaondra) manelanelana ny fanavaozana ny soritra
+360,800	Fotoanan'ny CPU
+360	Fototra
+360	Fv
+360,960	Ha_morona
+360,890	Habe
+360,800	Haben'ny VM
+360,890	Haben-tsary azo anaovana sary madinika ambony indrindra
+360,960	Hamorona _lahatahiry
+360,1050	Hanavao
+360,1050	Hariva
+360,800	Hijery ireo asa mandeha sy ny toetry ny rafitr'ilay mpanara-maso amin'izao fotoana izao
+360,800,890,960,980,1050	Hintsin-dàlan'ny kitendry
+360,1050	Hitady tanàna na firenena
+360,1050	Hitady toerana
+360,800	ID
+360,800	Inode
+360,1050	Ireo toerana
+360,1050	Isan'_Andro
+360,1050	Isan'_Ora
+360	Isan-jato
+360,800,960	Karazana
+360,890,980	Karohy
+360,960	LAHATAHIRY
+360,800,960	Lahatahiry
+360	Laza tsy mety
+360,800	Loko tsotran'ny soritry ny swap
+360,960	Maka ilay lisitry ny rakitra
+360,800	Malalaka
+360,960	Mamorona sy manova arsiva
+360,960	Mampiasà anarana hafa.
+360	Mampiseho ny aotra aorian'ny faingo
+360	Manala
+360	Manampy
+360,800	Mandeha
+360,800	Mandraikitra ny vakizoro jerena izao
+360,800	Mapn'ny _arika
+360,800	Mapn'ny arika
+360,1050	Maraina
+360,1050	Mariho raha efa farany ngeza ny varavaran-kely.
+360,1050	Mba hanombohana azy, fidio ny faritra misy anao.
+360	Milina mpikajy
+360,800	Mpampiasa
+360,800	Mpanara-maso ny rafitra
+360,960	Mpandrindra arsiva
+360,800	Najanona
+360,800	Natomboka
+360,980	Natsahatra
+360,800	Nice
+360,960	Nisy olana nitranga teo am-pamafana ireo rakitra tao anatin'ilay arsiva.
+360,960	Nisy olana nitranga teo am-panaborahana ireo rakitra.
+360,960	Nisy olana nitranga teo am-pitsapana ilay arsiva.
+360,890	Nisy olana teo am-pamafana.
+360,890	Nisy olana teo am-pamindrana.
+360,890	Nisy olana teo am-pandikana.
+360,1050	Ny andavan'ny varavaran-kely.
+360,1050	Ny antsakan'ny varavan-kely.
+360,960	Ny arsiva rehetra
+360,890	Ny mpizaha laha-tahiry fampiasa
+360,960	Ny rakitra _rehetra:
+360,960	Ny rakitra rehetra
+360	OR mifototra amin'ny bit
+360,800	Offsetn'ny VM
+360,960	Ovay anarana
+360,800,890,960,980,1050	Pejy fandraisana
+360,800,980	Periferika
+360	Pmt
+360	Pv
+360,980	Rafitra
+360,960	Raiketo
+360,960	Rakitra
+360,800	Rakitra misokatra
+360,800	Ressources
+360,960	S_okafy ilay Arsiva
+360,800	Saina
+360,800	Seha-kevitry ny fiarovana
+360,890	Sehon'ny mpiaty
+360	Sln
+360	Syd
+360	Taha
+360,890	Tianao sokafana tokoa ve ireo rakitra rehetra ireo?
+360,890,960	Toerana
+360,1050	Toetr'andro
+360,1050	Toetr'andro;Vinavinan'ny toetr'andro;
+360,1050	Tolak'andro
+360,1050	Tonga soa eto amin'ny Weather !
+360,800	Tontaliny
+360	Tsindry miverina
+360,960	Tsy afaka namorona ilay arsiva
+360,960	Tsy afaka namorona ilay lahatahiry iantefana: %s.
+360,960	Tsy afaka nampiditra ireo rakitra tanatin'ilay arsiva
+360,960	Tsy afaka nanatanteraka ilay asa
+360,960	Tsy afaka nanova ny anaran'ilay lahatahiry
+360,960	Tsy afaka nanova ny anaran'ilay rakitra
+360,890	Tsy azonao atao ny mamindra laha-tahiry mankeo amin'ny tenany ihany.
+360,890	Tsy azonao atao ny mandika laha-tahiry mankeo amin'ny tenany ihany.
+360,980	Tsy fantatra
+360,960	Tsy maintsy milaza anaran'arsiva ianao.
+360,890	Tsy mety ovaina ny anaran'ilay zavatra.
+360,800	Tsy mety tapahina
+360,800	Tsy miasa
+360	Tsy misy sanda mitombina azo tahirizina
+360,960	Tsy natao ilay fanaborahana
+360,960	Tsy raisina an-tànana io karazan'arsiva io.
+360,960	Valin'ny fitsapana
+360,1050	Vao nohavaozina %d andro lasa.
+360,1050	Vao nohavaozina %d herinandro lasa.
+360,1050	Vao nohavaozina %d minitra lasa.
+360,1050	Vao nohavaozina %d ora lasa.
+360,1050	Vao nohavaozina %d volana lasa.
+360,1050	Vao nohavaozina teo.
+360,1050	Varavaran-kely farany ngeza
+360,1050	Vinavina isan'andro
+360,1050	Vinavina isan'ora
+360	Vokam-pampitomboana
+360,800	Zavatra
+360,800	Zombie
+360,960	[vakiana fotsiny]
+360,960	_Aboray
+360	_Ampidiro
+360,890	_Fafao
+360,960	_Fitsapana fahafenoana
+360,890	_Foano
+360,890	_Hidio
+360,890	_Mihemotra
+360,1050	_Momban'ny toetr'andro
+360,960	_Ovay anarana
+360,960	_Rakitra _voafaritra
+360,960	_Rakitra:
+360	_Siantifika
+360,890	_Sokafy
+360,800,890	_Toro-làlana
+360,960	_toro-làlana
+360,960	fankaditrahana ny mpandika teny
+360,800	fantsona
+360,800	karazana tsy fantatra
+360,800	rakitra
+360,800	socket an-toerana
+360,1050	translator-credits
