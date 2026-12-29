@@ -19,11 +19,13 @@
 //! engine's own reader, and `validate` runs that reader too before it says
 //! anything. One reader, so the two cannot disagree about what a source is.
 //!
-//! It is also where a copy without a declared mode is held to the one thing
-//! Git's mode, `0644` or `0755`, may never do: widen what its source
-//! withholds. A relative source whose links lead out of the configuration's
-//! directory, and one private on disk -- a file not everybody may read, a
-//! directory not everybody may enter -- declare their mode.
+//! It is also where a source is held to the project (D-20261224-1424-2): a
+//! relative source whose links lead out of the configuration's directory is
+//! refused, whatever mode it declares. And where a copy without a declared
+//! mode is held to the one thing Git's mode, `0644` or `0755`, may never do:
+//! widen what its source withholds -- one private on disk, a file not
+//! everybody may read, a directory not everybody may enter, declares its
+//! mode.
 //!
 //! The boundary that stays: [`crate::project::read`],
 //! [`crate::project::image`], [`crate::project::assemble_every`] and
@@ -62,7 +64,7 @@ pub fn check(
             column: file.from.defined.column(),
         };
 
-        let found = match Found::at(base, &resolved) {
+        let found = match Found::at(&resolved) {
             Ok(found) => found,
             Err(error) => {
                 return Err(Invalid {
@@ -70,7 +72,7 @@ pub fn check(
                     location,
                     field: "files.from".to_owned(),
                     problem: "the source is not there".to_owned(),
-                    expected: "a readable file on the build machine".to_owned(),
+                    expected: "a readable file of the project".to_owned(),
                     found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
                     remedy: "paths are relative to the configuration file. This is checked \
                              before anything is built, so the build has not started"
@@ -109,8 +111,14 @@ pub fn check(
             .at());
         }
 
+        within_the_project(
+            &display,
+            (base, location),
+            (&file.from, "files.from"),
+            &found,
+        )?;
         if file.mode.is_none() {
-            undeclared(&display, location, (&file.from, "files.mode"), &found)?;
+            undeclared(&display, location, "files.mode", &found)?;
         }
         let copied = if file.is_recursive() {
             check_tree(&display, location, &resolved, file)?
@@ -227,13 +235,13 @@ fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Re
         line: file.from.defined.line(),
         column: file.from.defined.column(),
     };
-    let found = Found::at(base, &resolved).map_err(|error| {
+    let found = Found::at(&resolved).map_err(|error| {
         Invalid {
             path: display.clone(),
             location,
             field: "tests.files.from".to_owned(),
             problem: "the source is not there".to_owned(),
-            expected: "a readable file on the build machine".to_owned(),
+            expected: "a readable file of the project".to_owned(),
             found: format!("{}: {}", resolved.display(), atomos_error::said(&error)),
             remedy: "paths are relative to the file that names the test. This is checked \
                      before anything is built, so the build has not started"
@@ -256,8 +264,14 @@ fn placed(named_in: &Path, file: &crate::schema::operator_tests::TestFile) -> Re
         }
         .at());
     }
+    within_the_project(
+        &display,
+        (base, location),
+        (&file.from, "tests.files.from"),
+        &found,
+    )?;
     if file.mode.is_none() {
-        undeclared(&display, location, (&file.from, "tests.files.mode"), &found)?;
+        undeclared(&display, location, "tests.files.mode", &found)?;
     }
     Ok(())
 }
@@ -274,8 +288,6 @@ struct Found {
     /// Where it is, every link on the way resolved: for a tree its root, for
     /// one file the directory it is in, with its own name.
     place: PathBuf,
-    /// The configuration's directory, resolved the same way.
-    project: PathBuf,
 }
 
 impl Found {
@@ -283,7 +295,7 @@ impl Found {
     ///
     /// One look, failing as one: whatever about a source cannot be looked at,
     /// it is not there for the build either.
-    fn at(base: &Path, resolved: &Path) -> Result<Self, std::io::Error> {
+    fn at(resolved: &Path) -> Result<Self, std::io::Error> {
         let metadata = std::fs::metadata(resolved)?;
         let (copied, place) = if metadata.is_dir() {
             (metadata.clone(), std::fs::canonicalize(resolved)?)
@@ -304,47 +316,188 @@ impl Found {
             metadata,
             copied,
             place,
-            project: std::fs::canonicalize(base)?,
         })
     }
 }
 
-/// The two cases in which a copy without a declared mode would widen what its
-/// source withholds, refused before anything is built.
-///
-/// A mode not written is Git's, `0644` or `0755`, and that rule rests on two
-/// things the text cannot show: that Git holds the source, and that the
-/// source keeps nothing private Git's mode would open. A relative `from`
-/// whose links lead out of the configuration's directory is the absolute
-/// path level two refuses, written another way, so it is refused as that
-/// one is -- judged where the links lead, not by its spelling. A source its
-/// owner keeps from somebody on disk ([`withheld`]) is refused so that the
-/// copy does not give it to everybody without a word. A tree's root is judged
-/// here, everything below it in [`check_tree`]: nothing in a tree is followed,
-/// so nothing in it is anywhere but below its root.
-fn undeclared(
+/// A source whose links lead out of the project, refused whatever mode it
+/// declares (D-20261224-1424-2, Nick, 2026-12-24 14:24): a relative path
+/// that leads out is the absolute path level one refuses, written another
+/// way, so it is refused as that one is -- judged by [`inside`], where the
+/// links lead, not by the spelling. A tree's root is followed, as the copy
+/// walks it; one file named is not, as the copy takes a link as a link;
+/// nothing in a tree is followed, so nothing in it is anywhere but below
+/// its root.
+fn within_the_project(
     display: &str,
-    location: Location,
+    (base, location): (&Path, Location),
     (from, field): (&atomos_yaml::Spanned<String>, &str),
     found: &Found,
 ) -> Result<(), Error> {
-    if !found.place.starts_with(&found.project) {
-        return Err(Invalid {
-            path: display.to_owned(),
-            location,
-            field: field.to_owned(),
-            problem: "a source outside the project without a declared mode".to_owned(),
-            expected: "a `mode`, octal and quoted: \"0600\", \"0644\"".to_owned(),
-            found: format!(
-                "from: {:?} leads to {}, outside {}, and no `mode`",
-                from.value,
-                found.place.display(),
-                found.project.display()
-            ),
-            remedy: crate::schema::files::OUTSIDE_THE_PROJECT.to_owned(),
-        }
-        .at());
+    let written = from.value.strip_prefix("./").unwrap_or(&from.value);
+    let Err(outside) = inside(base, Path::new(written), found.metadata.is_dir()) else {
+        return Ok(());
+    };
+    Err(Invalid {
+        path: display.to_owned(),
+        location,
+        field: field.to_owned(),
+        problem: "a source whose links lead out of the project".to_owned(),
+        expected: "a file of the project, by its path from the configuration file, every link \
+                   on its way relative and inside the project"
+            .to_owned(),
+        found: format!("from: {:?}: {}", from.value, atomos_error::said(&outside)),
+        remedy: crate::schema::files::INSIDE_THE_PROJECT.to_owned(),
     }
+    .at())
+}
+
+/// Why a path is not inside the directory it is named from ([`inside`]).
+#[derive(Debug, thiserror::Error)]
+pub enum Outside {
+    /// The path itself is absolute: it names the build machine's file.
+    #[error("{} is an absolute path, a file of the build machine", path.display())]
+    Rooted {
+        /// The path.
+        path: PathBuf,
+    },
+    /// A link on the way names an absolute path: where it leads depends on
+    /// the computer the project lies on -- inside its checkout on one,
+    /// elsewhere or nowhere on the next.
+    #[error(
+        "the link {} names {}, an absolute path, which leads wherever the computer it is built \
+         on has that path",
+        link.display(),
+        target.display()
+    )]
+    Absolute {
+        /// The link, as it lies below the directory.
+        link: PathBuf,
+        /// What it names.
+        target: PathBuf,
+    },
+    /// The path, or a link on the way, climbs above the directory.
+    #[error("{} climbs above the directory it is named from", at.display())]
+    Above {
+        /// The link that climbs, as it lies below the directory, or the
+        /// path where it climbs itself.
+        at: PathBuf,
+    },
+    /// More links on the way than the kernel follows before `ELOOP`.
+    #[error("{} is reached through more than {} links", at.display(), LINKS)]
+    Loop {
+        /// Where the last was met.
+        at: PathBuf,
+    },
+    /// A place on the way cannot be read: whether it is a link, and where
+    /// it leads, is not known.
+    #[error("{} cannot be read", at.display())]
+    Unread {
+        /// The place, as it lies below the directory.
+        at: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// The links the kernel follows on one path before it says `ELOOP`
+/// (`path_resolution(7)`).
+const LINKS: usize = 40;
+
+/// Where `relative` lies below `base`, every link on its way resolved one
+/// component at a time, as the kernel resolves a path under
+/// `RESOLVE_BENEATH` (openat2(2)) -- the rule a variable's file is opened
+/// by (`atomos_engine::variables`), so that every reader of a project's
+/// file holds one rule (D-20261224-1424-2): a link naming an absolute
+/// path, and a `..` or a link climbing above `base`, are refused, whether
+/// or not they would end inside the project's checkout on this computer,
+/// since where they end depends on the computer. The last component is
+/// followed only where `follow_last` says (a tree's root, a document read
+/// through its link); a component that is not there ends the walk, and the
+/// read that follows says so.
+///
+/// # Errors
+///
+/// [`Outside`], saying which link or which climb.
+pub fn inside(base: &Path, relative: &Path, follow_last: bool) -> Result<PathBuf, Outside> {
+    use std::collections::VecDeque;
+    use std::ffi::OsString;
+    use std::io::ErrorKind;
+    use std::path::Component;
+
+    /// The parts of `path` a walk takes, `.` passed over.
+    fn parts(path: &Path) -> Vec<OsString> {
+        path.components()
+            .filter_map(|component| match component {
+                Component::Normal(part) => Some(part.to_owned()),
+                Component::ParentDir => Some("..".into()),
+                Component::CurDir | Component::RootDir | Component::Prefix(_) => None,
+            })
+            .collect()
+    }
+
+    if relative.has_root() {
+        return Err(Outside::Rooted {
+            path: relative.to_owned(),
+        });
+    }
+    let mut pending: VecDeque<OsString> = parts(relative).into();
+    let mut reached = PathBuf::new();
+    let mut links = 0;
+    // The last link followed, which a climb above is its doing.
+    let mut through: Option<PathBuf> = None;
+    while let Some(part) = pending.pop_front() {
+        if part == ".." {
+            if !reached.pop() {
+                return Err(Outside::Above {
+                    at: through.unwrap_or_else(|| relative.to_owned()),
+                });
+            }
+            continue;
+        }
+        let here = reached.join(&part);
+        if pending.is_empty() && !follow_last {
+            reached = here;
+            continue;
+        }
+        let target = match std::fs::read_link(base.join(&here)) {
+            Ok(target) => target,
+            // No link here, or nothing at all: the read that follows says
+            // what it is.
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    ErrorKind::InvalidInput | ErrorKind::NotFound | ErrorKind::NotADirectory
+                ) =>
+            {
+                reached = here;
+                continue;
+            }
+            Err(source) => return Err(Outside::Unread { at: here, source }),
+        };
+        links += 1;
+        if links > LINKS {
+            return Err(Outside::Loop { at: here });
+        }
+        if target.has_root() {
+            return Err(Outside::Absolute { link: here, target });
+        }
+        for part in parts(&target).into_iter().rev() {
+            pending.push_front(part);
+        }
+        through = Some(here);
+    }
+    Ok(base.join(reached))
+}
+
+/// A copy without a declared mode whose source its owner keeps from
+/// somebody on disk ([`withheld`]), refused so that the copy does not give
+/// it to everybody without a word: a mode not written is Git's, `0644` or
+/// `0755`, and that rule rests on the source keeping nothing private Git's
+/// mode would open. A tree's root is judged here, everything below it in
+/// [`check_tree`].
+fn undeclared(display: &str, location: Location, field: &str, found: &Found) -> Result<(), Error> {
     match withheld(&found.copied) {
         Some(mode) => Err(private(
             display,
@@ -679,10 +832,25 @@ fn held_to(
             )
         };
         let resolved = security_document(base, &document.value);
+        // Where its links lead, as a copy's source is judged
+        // (D-20261224-1424-2): a document is read through every link, so
+        // its whole path is held to the directory it is named from. One
+        // that is not there is said by the read below.
+        let written = document.value.strip_prefix("./").unwrap_or(&document.value);
+        if let Err(outside) = inside(base, Path::new(written), true) {
+            return Err(refused(
+                "a document whose links lead out of the project",
+                "a file of the project, by its path from the file that names it, every link on \
+                 its way relative and inside the project"
+                    .to_owned(),
+                format!("{}: {}", resolved.display(), atomos_error::said(&outside)),
+                crate::schema::files::INSIDE_THE_PROJECT,
+            ));
+        }
         let bytes = read_at_most(&resolved, attachment::BYTES).map_err(|unread| {
             refused(
                 "the document cannot be read",
-                "a readable file of a supplier's document on the build machine".to_owned(),
+                "a readable file of a supplier's document in the project".to_owned(),
                 format!("{}: {}", resolved.display(), atomos_error::said(&unread)),
                 subject.resolved(),
             )
@@ -893,25 +1061,22 @@ fn unreadable(display: &str, location: Location, path: &Path, error: &std::io::E
 
 /// Where the configuration at `config_path` takes the source its `files:`
 /// entry declares, `declared`, from: as the build reads it -- relative to
-/// the configuration's directory, an absolute path as written.
+/// the configuration's directory, the one place a source is (level one
+/// refuses an absolute one and a `..`).
 #[must_use]
 pub fn source(config_path: &Path, declared: &str) -> PathBuf {
     resolve(directory_of(config_path), declared)
 }
 
-/// Resolve a declared source against the configuration's directory.
-///
-/// An absolute path is taken as written. Level one already rejected anything
-/// containing `..`, so nothing here can climb out.
+/// Resolve a declared source against the configuration's directory: level
+/// one refused an absolute path and anything containing `..`, so nothing
+/// here leaves it by its spelling -- on that check alone, since joining an
+/// absolute path gives that path; where links lead is judged by
+/// [`check`] and, for a security document, by [`held_to`].
 ///
 /// A leading `./` is dropped, because the resolved path goes into an error
 /// message and `config/./motd` reads like a mistake in the tool rather than
 /// in the file.
 fn resolve(base: &Path, declared: &str) -> PathBuf {
-    let trimmed = declared.strip_prefix("./").unwrap_or(declared);
-    let path = Path::new(trimmed);
-    if path.is_absolute() {
-        return path.to_path_buf();
-    }
-    base.join(path)
+    base.join(declared.strip_prefix("./").unwrap_or(declared))
 }
