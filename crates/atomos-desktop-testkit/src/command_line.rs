@@ -181,9 +181,10 @@ pub fn unserved(line: &Program) -> Vec<String> {
     let word = format!("--{APP_SERVICE_NAME}");
     let why = match read(line, &[OsString::from(&word)], &Environment::default()) {
         Ok(Asked::Run(invocation)) if invocation.flag(&APP_SERVICE) => return Vec::new(),
-        Ok(Asked::Run(_)) => "the tree reads it as another word".to_owned(),
-        Ok(Asked::Help(_) | Asked::Version) => {
-            "the tree reads it as the help or the version".to_owned()
+        // The help and the version are their own flags, which the switch's
+        // name never reads as: what is left is a flag of the tree's own.
+        Ok(Asked::Run(_) | Asked::Help(_) | Asked::Version) => {
+            "the tree reads it as another word".to_owned()
         }
         Err(refused) => format!(
             "the tree refuses it: {}",
@@ -244,13 +245,36 @@ mod tests {
         exits: &[&SUCCESS, &FAILURE, &USAGE],
     };
 
+    /// A flag of the tree's own by the switch's name, not the switch.
+    static OWN_SWITCH: Flag = Flag::long("gapplication-service", "a word of its own");
+
+    /// An app that takes a flag of its own by the switch's name.
+    static OWN_ROOT: Command = Command {
+        flags: &[&OWN_SWITCH],
+        exits: &[&SUCCESS, &FAILURE, &USAGE],
+        ..Command::named("atomos-opener", "open files")
+    };
+
+    static OWN: Program = Program {
+        root: &OWN_ROOT,
+        usage: USAGE.status,
+        exits: &[&SUCCESS, &FAILURE, &USAGE],
+    };
+
     /// Verifies: REQ-ARG-16. Technique: partition -- a tree that takes the
-    /// unit's switch, one that does not. Oracle: specification (decision
-    /// 0239: every app's unit starts it with the one switch, which its tree
-    /// takes).
+    /// unit's switch, one that refuses it, one that reads its name as a
+    /// flag of its own. Oracle: specification (decision 0239: every app's
+    /// unit starts it with the one switch, which its tree takes).
     #[test]
     fn a_tree_that_does_not_take_the_unit_s_switch_is_said() {
         assert_eq!(unserved(&SERVED), Vec::<String>::new());
+        assert_eq!(
+            unserved(&OWN),
+            [
+                "--gapplication-service, the switch the app's unit starts it with: the tree reads \
+                 it as another word"
+            ]
+        );
         assert_eq!(
             unserved(&LINE),
             [
