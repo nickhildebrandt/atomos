@@ -119,23 +119,36 @@ impl TryFrom<RawDefinitions> for Definitions {
     type Error = Unbuildable;
 
     fn try_from(raw: RawDefinitions) -> Result<Self, Unbuildable> {
-        for definition in &raw.definitions {
-            let name = definition
-                .as_str()
-                .strip_prefix("-D")
-                .map(|defined| defined.split_once('=').map_or(defined, |(name, _)| name));
-            if !name.is_some_and(crate::effective::identifier) {
-                return Err(Unbuildable::NotADefinition(definition.to_string()));
-            }
-        }
-        if raw.definitions.is_empty() {
-            return Err(Unbuildable::NotADefinition(String::new()));
-        }
+        defined(&raw.definitions)?;
         Ok(Self {
             definitions: raw.definitions,
             verified_in: raw.verified_in,
         })
     }
+}
+
+/// Whether `definitions` are some, each a C definition, `-DNAME` or
+/// `-DNAME=VALUE` with NAME an identifier: what a recipe may add to a C
+/// compile of its own, so that no flag of the profile's is written there.
+///
+/// # Errors
+///
+/// [`Unbuildable::NotADefinition`]: the first that is not one, or none
+/// given.
+pub(super) fn defined(definitions: &[Word]) -> Result<(), Unbuildable> {
+    for definition in definitions {
+        let name = definition
+            .as_str()
+            .strip_prefix("-D")
+            .map(|defined| defined.split_once('=').map_or(defined, |(name, _)| name));
+        if !name.is_some_and(crate::effective::identifier) {
+            return Err(Unbuildable::NotADefinition(definition.to_string()));
+        }
+    }
+    if definitions.is_empty() {
+        return Err(Unbuildable::NotADefinition(String::new()));
+    }
+    Ok(())
 }
 
 /// A Go build as its recipe writes it, before it is checked: what

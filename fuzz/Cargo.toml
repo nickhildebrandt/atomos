@@ -481,7 +481,8 @@ atomos-base-line = { path = "../crates/atomos-base-line" }
 # (`read_kernel_configuration`, `read_meson_options`, `read_autoconf_log`,
 # `read_dickey_log`, `read_openssl_options`, `read_make_database`,
 # `read_cmake_cache`, `read_cargo_tree`, `read_go_build_information`,
-# `read_gn_arguments`), the
+# `read_gn_arguments`, `read_configure_records`), the component lists of
+# FFmpeg's builds (`read_component_list`), the
 # symbols of a Go build's programs (`read_go_symbols`), the run-checks' log
 # of meson (`read_meson_log`), the options a configure script takes
 # (`judge_configure_options`), and its toolchain, held to its recipes
@@ -2333,6 +2334,14 @@ path = "targets/judge_configure_options.rs"
 [[bin]]
 name = "read_cmake_cache"
 path = "targets/read_cmake_cache.rs"
+
+[[bin]]
+name = "read_configure_records"
+path = "targets/read_configure_records.rs"
+
+[[bin]]
+name = "read_component_list"
+path = "targets/read_component_list.rs"
 
 [[bin]]
 name = "read_cargo_tree"

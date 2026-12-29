@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! A recipe of the base line (decision 0300, roadmap M24.2), as atomos-recipe
-//! reads it: a file of atomos's configuration language that a person writes
-//! and a bump of a pin rewrites (CONTRIBUTING.md 7: every parser
-//! boundary). What is checked, and nothing more:
+//! reads it with the line's component lists (`read_with`): a file of
+//! atomos's configuration language that a person writes and a bump of a pin
+//! rewrites (CONTRIBUTING.md 7: every parser boundary). What is checked, and
+//! nothing more:
 //!
 //! - the text, read as UTF-8 with what is not replaced, is read or refused
 //!   without a panic, and the same each time;
@@ -30,14 +31,17 @@ use atomos_base_line::BASE;
 use atomos_recipe::input::Use;
 use atomos_recipe::key::{Compilers, Digests, Environment, Given, Issued, ModuleCertificate};
 use atomos_recipe::plan::{Step, plan};
-use atomos_recipe::read;
+use atomos_recipe::components::ComponentList;
+use atomos_recipe::read_with;
 use atomos_recipe::system::Build;
 
-/// One run.
-fn exercise(data: &[u8]) {
+/// One run, `lists` the line's component lists.
+fn exercise(data: &[u8], lists: &[(&str, ComponentList)]) {
     let text = String::from_utf8_lossy(data);
-    let first = read("fuzzed", &text);
-    let again = read("fuzzed", &text);
+    let lists: Vec<(&str, &ComponentList)> =
+        lists.iter().map(|(name, list)| (*name, list)).collect();
+    let first = read_with("fuzzed", &text, &lists);
+    let again = read_with("fuzzed", &text, &lists);
     assert_eq!(
         first.as_ref().map_err(|error| atomos_error::said(error)),
         again.as_ref().map_err(|error| atomos_error::said(error)),
@@ -162,7 +166,16 @@ fn exercise(data: &[u8]) {
     }
 }
 
+/// The line's component lists every input is read with, or the end of the
+/// run.
+fn lists() -> Vec<(&'static str, ComponentList)> {
+    atomos_base_line::component_lists().unwrap_or_else(|error| {
+        eprintln!("read_recipe: the line's component lists are refused: {error}");
+        std::process::exit(3);
+    })
+}
+
 /// Each input on the fuzz workspace's one fixed stack (C-FUZZ-1).
 fn main() {
-    atomos_fuzz::run(exercise);
+    atomos_fuzz::run_with(lists, |lists, data| exercise(data, lists));
 }

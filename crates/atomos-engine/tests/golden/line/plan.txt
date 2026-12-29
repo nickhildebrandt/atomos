@@ -10,21 +10,35 @@ zlib-rs (critical path 4), after the toolchain
 zstd (critical path 4), after the toolchain
 elfutils (critical path 3), after the toolchain, zlib-rs, zstd
 libglvnd (critical path 3), after the toolchain
+libogg (critical path 3), after the toolchain
 libva (critical path 3), after the toolchain, libdrm
 mesa-clc (critical path 3), after the toolchain, spirv-llvm-translator, spirv-tools
 wayland-protocols (critical path 3), after the toolchain, wayland
 curl (critical path 2), after the toolchain
+dav1d (critical path 2), after the toolchain
+kvazaar (critical path 2), after the toolchain
+lame (critical path 2), after the toolchain
 libcap-ng (critical path 2), after the toolchain
+libtheora (critical path 2), after the toolchain, libogg
+libvorbis (critical path 2), after the toolchain, libogg
+libvpx (critical path 2), after the toolchain
 mesa (critical path 2), after the toolchain, elfutils, expat, libdrm, libglvnd, libva, mesa-clc, wayland, wayland-protocols, zlib-rs, zstd
 ncurses (critical path 2), after the toolchain
+openh264 (critical path 2), after the toolchain
+opus (critical path 2), after the toolchain
+svt-av1 (critical path 2), after the toolchain
 systemd (critical path 2), after the toolchain
 vulkan-headers (critical path 2), after the toolchain
 brotli (critical path 1), after the toolchain
 chromium (critical path 1), after the toolchain, curl, expat, libdrm, libffi, libglvnd, libva, mesa, systemd, vulkan-headers, zlib-rs
+ffmpeg (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
+ffmpeg-corpus (critical path 1), after the toolchain, dav1d, kvazaar, lame, libdrm, libtheora, libva, libvorbis, libvpx, openh264, opus, svt-av1, zlib-rs
+ffmpeg-pool (critical path 1), after the toolchain, dav1d, lame, libdrm, libva, libvorbis, libvpx, opus, svt-av1, zlib-rs
 gmp (critical path 1), after the toolchain
 jemalloc (critical path 1), after the toolchain
 k3s (critical path 1), after the toolchain
 kbd (critical path 1), after the toolchain
+kvazaar-main10 (critical path 1), after the toolchain
 libbz2-rs (critical path 1), after the toolchain
 libcap (critical path 1), after the toolchain
 libgcrypt (critical path 1), after the toolchain

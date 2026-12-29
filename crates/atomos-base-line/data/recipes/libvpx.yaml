@@ -1,0 +1,161 @@
+# libvpx 1.17.0, the WebM project's VP8 and VP9 codec library, built as
+# its VP9 encoder alone: libvpx.so.12 (roadmap M24.23; decision 0399,
+# atomos Media on FFmpeg's codecs). It is an input of every FFmpeg build
+# (ffmpeg, ffmpeg-pool, ffmpeg-corpus), whose `libvpx_vp9` encoder writes
+# VP9 for the export, 8 and 10 bits (the component list,
+# data/components/ffmpeg.yaml). libvpx encodes only, never plays
+# (D-20261222-2339): FFmpeg decodes VP8 and VP9 itself, so libvpx's
+# decoders and its VP8 encoder are not built (--disable-vp8,
+# --disable-vp9-decoder). High bit depth is built into the one libvpx of
+# every build (--enable-vp9-highbitdepth): the export keeps a picture's
+# depth (decision 0399), and a 10-bit picture is VP9's profile 2, which
+# libvpx encodes only so built (vp9/vp9_cx_iface.c:365-369).
+#
+# The source is GitHub's archive of the tag v1.17.0, which the WebM
+# project signs with its release key, "WebM release signing key"
+# 8DA70C3B2338B012BAB30EE51C1C1A9A2A45D4D4 (RSA 4096, created 2020-08-13,
+# no expiry; fetched from keyserver.ubuntu.com, 2026-12-29). The tag
+# object names commit 6df3ec34557879fff673706f4a1d9fbd0f3a6f0e, and the
+# archive's tree is that commit's own, f83d33a1 (the release has no
+# export-ignore: proven when the source was pinned, the lab of
+# 2026-12-29, docs/build/recipes.md, "What the tag proves"). GitHub's
+# webmproject/libvpx is the project's mirror of its repository on
+# chromium.googlesource.com, carrying the same tags.
+#
+# The configure script is libvpx's own, "based in part on the FFmpeg
+# configure script" (configure:12): the `configure` kind. It reads CC and
+# CXX from the environment (build/make/configure.sh:745-746), so the
+# recipe names no compiler field and the plan's CC and CXX are taken; it
+# appends its own -O3 and -DNDEBUG after the environment's CFLAGS
+# (build/make/configure.sh:164, 1580-1584, 1594-1600; `optimizations` is
+# on by default, configure:238). What it took is held to vpx_config.h,
+# where it defines CONFIG_<NAME> 1 or 0 for every option of its CONFIG_LIST
+# (configure:321-378, build/make/configure.sh:1710-1724). Its SIMD code,
+# up to AVX-512, is assembled by nasm from the build environment and chosen
+# at run time (runtime_cpu_detect, on by default for x86-64).
+#
+# examples, tools and docs are no part of CONFIG_LIST: the header defines
+# no CONFIG_EXAMPLES, CONFIG_TOOLS or CONFIG_DOCS. configure records the
+# targets it builds in config.mk alone, one `ALL_TARGETS += <target>` line
+# each (build/make/configure.sh:514-526): the evidence build's says
+# `ALL_TARGETS += libs` and nothing else.
+#
+# No suite of the release's own is run (D-20261225-0414-8): its unit tests
+# are not built (--disable-unit-tests).
+name: libvpx
+version: 1.17.0
+tag: v1.17.0
+# The moment the tag's signature was made (its signature packet's creation
+# time, 1787323272); the tagger line says 14:38:40Z, two and a half
+# minutes before.
+released: 2026-08-21T14:41:12Z
+licence:
+  # The WebM project's BSD licence (its PATENTS file grants the project's
+  # patents besides), and x86inc.asm's ISC, which the assembly includes.
+  expression: BSD-3-Clause AND ISC
+  verified_in: ["LICENSE:1-31", "third_party/x86inc/LICENSE:1-18", "third_party/x86inc/x86inc.asm:30-32", "vpx_dsp/x86/avg_ssse3_x86_64.asm:11"]
+source:
+  url: https://github.com/webmproject/libvpx/archive/refs/tags/v1.17.0.tar.gz
+  sha256: 1020f184046187baa2985dbde38e0691f49c44088bca7a1842b0236c6081dc0a
+  size: 5670546
+  tag:
+    file: libvpx-v1.17.0.tag
+    sha256: 841baa6b641162dd6b0bfc859187f1f58eab52bcc0b58d9f7d4071659f2dcf95
+    object: 82615ff0733cd4063838c352bc2e2ab225f37ade
+    commit: 6df3ec34557879fff673706f4a1d9fbd0f3a6f0e
+    tree: f83d33a1ba18b3a203e43596b5223042b62417a3
+    key:
+      file: libvpx.asc
+      sha256: c67fae18c7c439d6f8a564370932ee20d8dd9f85ae1f51d21b9cd58bddf51370
+watch:
+  github: webmproject/libvpx
+  # Fixes arrive in the next minor release of the one series (1.15, 1.16,
+  # 1.17), the newest now and then with a point release.
+  fixes_in: series
+build:
+  configure:
+    records: [vpx_config.h, config.mk]
+    switches:
+      - enable: shared
+        verified_in: ["configure:55", "configure:356", "configure:421", "libs.mk:384-386"]
+        reason: {row: M24.23}
+      - disable: static
+        verified_in: ["configure:56", "configure:237", "configure:357", "configure:422", "libs.mk:192"]
+        reason: {row: M24.23}
+      # vpxenc, vpxdec and the example programs: no image carries them,
+      # and no recipe runs them. These three are no option of the header:
+      # configure leaves each target out of config.mk's ALL_TARGETS
+      # (build/make/configure.sh:514-526), which keeps libs alone.
+      - disable: examples
+        verified_in: ["configure:24", "configure:191-196", "configure:399", "build/make/configure.sh:514-526"]
+        reason: {row: M24.23}
+        output: ALL_TARGETS
+        records: libs
+      - disable: tools
+        verified_in: ["configure:25", "configure:191-196", "configure:400", "build/make/configure.sh:514-526"]
+        reason: {row: M24.23}
+        output: ALL_TARGETS
+        records: libs
+      - disable: docs
+        verified_in: ["configure:26", "configure:191-196", "configure:401", "build/make/configure.sh:514-526"]
+        reason: {decision: D-20261223-0309}
+        output: ALL_TARGETS
+        records: libs
+      # On by default where a C++ compiler builds with pthreads
+      # (configure:814-816).
+      - disable: unit-tests
+        verified_in: ["configure:27", "configure:361", "configure:425", "configure:814-816", "libs.mk:474"]
+        reason: {decision: D-20261225-0414-8}
+      # VP8's encoder and decoder both (build/make/configure.sh:215-219):
+      # the export writes VP9 and AV1 (decision 0399), and FFmpeg plays VP8
+      # itself (D-20261222-2339).
+      - disable: vp8
+        verified_in: ["configure:41", "configure:245-254", "configure:348", "configure:415", "configure:457-458", "build/make/configure.sh:215-219", "libs.mk:61", "libs.mk:71"]
+        reason: {decision: "0399"}
+      - disable: vp9-decoder
+        verified_in: ["configure:245-250", "configure:347", "configure:414", "configure:457-458", "libs.mk:120"]
+        reason: {decision: D-20261222-2339}
+      - enable: vp9-highbitdepth
+        verified_in: ["configure:37", "configure:370", "configure:435", "vp9/vp9_cx_iface.c:365-369"]
+        reason: {decision: "0399"}
+profile:
+  # Tuning row (M24.55): libvpx's own release configuration, its -O3 and
+  # -DNDEBUG after the line's flags (build/make/configure.sh:1580-1600); no
+  # measurement has been made for this recipe.
+  kept: "its project's release: libvpx's configure and its -O3; no measurement has been made for this recipe"
+outputs:
+  runtime:
+    - file: /usr/lib/libvpx.so.12.1.0
+      mode: "0644"
+    - link: /usr/lib/libvpx.so.12
+      target: libvpx.so.12.1.0
+  development:
+    # The install copies each header with its mode in the release (`cp -p`,
+    # build/make/Makefile:301-305), 0664 in the evidence build's unpacked
+    # archive; each is given 0644.
+    - file: /usr/include/vpx/vp8.h
+      mode: "0644"
+    - file: /usr/include/vpx/vp8cx.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_codec.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_encoder.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_ext_ratectrl.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_frame_buffer.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_image.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_integer.h
+      mode: "0644"
+    - file: /usr/include/vpx/vpx_tpl.h
+      mode: "0644"
+    - link: /usr/lib/libvpx.so
+      target: libvpx.so.12.1.0
+    # A third link libvpx's install makes (libs.mk:341-343); no loader asks
+    # for it, the soname being libvpx.so.12, so it is never shipped.
+    - link: /usr/lib/libvpx.so.12.1
+      target: libvpx.so.12.1.0
+    - file: /usr/lib/pkgconfig/vpx.pc
+      mode: "0644"

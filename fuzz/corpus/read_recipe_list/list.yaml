@@ -265,17 +265,50 @@ pango1.0:
     decision: D-20261226-1736
     libraries: [libpango-1.0.so.0]
 
-# GStreamer's core and its base set (M24.23).
+# GStreamer's core and its base set, which atomos Media replaces (decision
+# 0399: GStreamer, its GLib and its plugin sets leave the media path): no
+# recipe builds them, gst-plugins-rs and orc none either (the brief
+# ffmpegrecipe, item 4); the Sound Recorder and the Camera link them until
+# their engine blocks move them onto atomos Media.
 gst-plugins-base1.0:
-  planned:
-    row: M24.23
+  replaced:
+    decision: "0399"
     libraries: [libgstpbutils-1.0.so.0, libgstvideo-1.0.so.0]
   development: [libgstreamer-plugins-base1.0-dev]
 gstreamer1.0:
-  planned:
-    row: M24.23
+  replaced:
+    decision: "0399"
     libraries: [libgstbase-1.0.so.0, libgstreamer-1.0.so.0]
   development: [libgstreamer1.0-dev]
+
+# atomos Media's codecs (decision 0399, point 4; M24.23): FFmpeg's three
+# builds of one release -- royalty-free, pool (the consent) and corpus (the
+# test kit's alone) -- and the libraries they link, each from its release,
+# with the corpus's 10-bit Kvazaar program (kvazaar-main10).
+# No program of atomos's links them yet: atomos-media-codec, the binding,
+# is its own block.
+dav1d:
+  recipe: [dav1d]
+ffmpeg:
+  recipe: [ffmpeg, ffmpeg-corpus, ffmpeg-pool]
+kvazaar:
+  recipe: [kvazaar, kvazaar-main10]
+lame:
+  recipe: [lame]
+libogg:
+  recipe: [libogg]
+libtheora:
+  recipe: [libtheora]
+libvorbis:
+  recipe: [libvorbis]
+libvpx:
+  recipe: [libvpx]
+openh264:
+  recipe: [openh264]
+opus:
+  recipe: [opus]
+svt-av1:
+  recipe: [svt-av1]
 
 # The desktop sources the first list lacked: Giac, and VTE for GTK 4
 # (M24.25).

@@ -1,0 +1,65 @@
+# OpenH264 2.7.0, Cisco's H.264 encoder and decoder library
+# libopenh264.so.8 (roadmap M24.23; decision 0399, atomos Media on FFmpeg's
+# codecs). An input of ffmpeg-corpus alone, the test kit's corpus build:
+# its `libopenh264` encoder writes the corpus's H.264 files, a
+# BSD-licensed encoder (the component list, data/components/ffmpeg.yaml,
+# build corpus). ffmpeg-corpus is built on the build VMs for
+# atomos-testkit's corpus generator and carried by no image (decision 0399,
+# point 4), so neither is this library: no image lays it. The library is
+# one, encoder and decoder together: its build has no switch to leave
+# either out.
+#
+# Built with meson, whose build definitions the project names as working
+# on Linux for x86 and x86-64 (README.md:152-156), beside its Makefile.
+# Its meson.build's own default is buildtype=debugoptimized
+# (meson.build:4-5); the plan configures every meson recipe with meson's
+# buildtype release, which the record holds (release, optimization 3). Its
+# assembly is nasm's, from the build environment (meson.build:151-152).
+#
+# No suite of the release's own is run (D-20261225-0414-8): its tests
+# (subdir test, meson.build:202) are switched off.
+#
+# Unsigned: the project publishes the tag alone (below).
+name: openh264
+version: 2.7.0
+tag: v2.7.0
+# Unsigned, so no signed moment: the time is the GitHub release's
+# publication (published_at).
+released: 2026-10-22T07:49:55Z
+licence:
+  expression: BSD-2-Clause
+  verified_in: ["LICENSE:1-22"]
+source:
+  url: https://github.com/cisco/openh264/archive/refs/tags/v2.7.0.tar.gz
+  sha256: 5178775c8b440073e70920e97d195efff721c0e56d0a78cc82c919e95d54924d
+  size: 60330936
+  unsigned:
+    reason: "OpenH264 publishes no signature of its source and no source tarball: the GitHub release v2.7.0 carries no asset, and v2.7.0 is a lightweight tag on commit 1bca62311e447fd9c39fc93de2c4b96cd5ce971c (git ls-remote, 2026-12-29: no tag object). The source is GitHub's archive of the tag, which names that commit (its pax header's comment)."
+    announced: https://github.com/cisco/openh264/releases/tag/v2.7.0
+watch:
+  github: cisco/openh264
+  # Fixes arrive in the next minor release of the one series (2.5, 2.6,
+  # 2.7), now and then a point release of the newest (2.5.1).
+  fixes_in: series
+build:
+  meson:
+    switches:
+      - disable: tests
+        verified_in: ["meson_options.txt:1", "meson.build:202"]
+        reason: {decision: D-20261225-0414-8}
+profile:
+  # Tuning row (M24.55): meson's release configuration, the plan's
+  # buildtype release; no measurement has been made for this recipe.
+  kept: "its project's release: meson's buildtype release; no measurement has been made for this recipe"
+outputs:
+  runtime:
+    - file: /usr/lib/libopenh264.so.2.7.0
+      mode: "0644"
+    - link: /usr/lib/libopenh264.so.8
+      target: libopenh264.so.2.7.0
+  development:
+    - directory: /usr/include/wels
+    - link: /usr/lib/libopenh264.so
+      target: libopenh264.so.8
+    - file: /usr/lib/pkgconfig/openh264.pc
+      mode: "0644"
