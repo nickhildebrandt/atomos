@@ -291,7 +291,7 @@ entered by the block that adds it.
 | [0397](../decisions/0397-the-text-stack-s-unicode-is-the-tree-s-one-database-s.md) | - | in force | REQ-TEXT-1, REQ-TEXT-2, REQ-TEXT-3, REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |
 | [0414](../decisions/0414-one-system-for-testing-measuring-and-debugging.md) | - | in force | none: no requirement of the TEST or CI pages names it yet |
 | [0431](../decisions/0431-an-application-s-copies-follow-its-load.md) | - | in force | REQ-APPOBS-12, REQ-CLUSTER-319, REQ-CLUSTER-320, REQ-CONFIG-710, REQ-CONFIG-711 |
-| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | - | in force | REQ-CI-6109 |
+| [0412](../decisions/0412-upkeep-the-record-beside-every-part-one-watch-one-runbook-per-kind.md) | amended 2026-12-29 | in force | REQ-CI-418, REQ-CI-616, REQ-CI-617, REQ-CI-720, REQ-CI-6109, REQ-CI-6170 |
 | [0418](../decisions/0418-every-act-on-its-actor-s-permission-alone.md) | - | in force | REQ-CLUSTER-125, REQ-IDENTITY-36, REQ-IDENTITY-129, REQ-LOGIN-123, REQ-OBSERVE-206, REQ-UPDATE-95, REQ-UPDATE-96, REQ-UPDATE-102, REQ-UPDATE-113, REQ-UPDATE-226, REQ-VAULT-214 |
 | [0422](../decisions/0422-one-standard-for-binding-a-c-library.md) | - | in force | REQ-BINDING-1, REQ-BINDING-2, REQ-BINDING-3, REQ-BINDING-4, REQ-CI-523, REQ-CI-524, REQ-CI-525, REQ-CI-6178, REQ-SYSCALL-14, REQ-TEST-887 |
 | [0426](../decisions/0426-segmentation-by-icu4x-s-neo-segmenters-with-icu-s-dictionaries.md) | - | in force | REQ-TEXT-4, REQ-TEXT-5, REQ-TEXT-6 |

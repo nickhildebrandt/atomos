@@ -52,7 +52,7 @@ pub fn run(
     strict: bool,
     named: Option<&str>,
 ) -> Outcome {
-    let (lines, outcome) = judged(root, set, tier, strict, named, today());
+    let (lines, outcome) = judged(root, set, tier, strict, named, crate::clock::today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -395,9 +395,11 @@ fn summary(rules: &[Rule], files: usize, findings: usize) -> Vec<String> {
 /// The lines that say the rules over `history` from `base`, the base said
 /// with what it is, each step it judged, the introductions that stood
 /// without a verdict, the exceptions of its lists that end soon after
-/// `today`, and how many rows of the register of technology choices want a
-/// look on `today` -- a lapse the calendar makes, which no gate refuses
-/// (C-TECHNOLOGY-2), noted where every lane reads.
+/// `today` and those past their day -- which the landing and the release
+/// refuse, never this stage (decision 0412 point 6) -- and how many rows
+/// of the register of technology choices want a look on `today` -- a lapse
+/// the calendar makes, which no gate refuses (C-TECHNOLOGY-2), noted where
+/// every lane reads.
 fn described(base: &Base, history: &History, introduced: &[String], today: Day) -> Vec<String> {
     let mut lines = vec![format!(
         "        {} rule(s) over the change, commit by commit from its base ({} file(s)): {} \
@@ -430,6 +432,16 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
             .into_iter()
             .map(|ending| format!("  NOTE  {ending}")),
     );
+    lines.extend(
+        atomos_conformance::lists::expired(history.last(), today)
+            .iter()
+            .map(|expired| {
+                format!(
+                    "  NOTE  {expired}; judged where work lands (cargo xtask fold check) and in \
+                     the release tier, never in this stage (decision 0412 point 6)"
+                )
+            }),
+    );
     if let Ok(lapses) = atomos_conformance::technology_register::lapsed(
         history
             .last()
@@ -446,14 +458,6 @@ fn described(base: &Base, history: &History, introduced: &[String], today: Day) 
         ));
     }
     lines
-}
-
-/// Today, UTC, from the system's clock.
-pub(crate) fn today() -> Day {
-    let seconds = std::time::SystemTime::now()
-        .duration_since(std::time::SystemTime::UNIX_EPOCH)
-        .map_or(0, |since| since.as_secs());
-    Day::from_unix_days(i64::try_from(seconds / 86_400).unwrap_or(i64::MAX))
 }
 
 /// Why the change the rules over a change read could not be read.
@@ -530,8 +534,9 @@ impl Unread {
 /// ([`base::resolved`]): every place they read in the base and in the
 /// index of the repository at `root`; the places they compare step by step
 /// in the tree before the change's first commit and in each of its commits
-/// that changes one of them; and `today`. A base where nothing is before
-/// is the start of the history alone.
+/// that changes one of them, each commit with its author's day; and
+/// `today`, the index's day. A base where nothing is before is the start
+/// of the history alone.
 ///
 /// # Errors
 ///
@@ -558,15 +563,25 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
             })?
             .ok_or_else(|| Unread::Missing(revision.to_owned()))
     };
-    let mut steps = Vec::new();
     // No commit yet: no commit is the change's.
     let commits = match base.commits() {
         Some(_) => repository::commits(root, base.commit(), &compared).map_err(Unread::Commits)?,
         None => Vec::new(),
     };
-    for commit in commits {
-        let tree = held(&commit)?;
-        steps.push(Step { name: commit, tree });
+    let authored = repository::authored(
+        root,
+        &commits.iter().map(String::as_str).collect::<Vec<_>>(),
+    )
+    .map_err(Unread::Commits)?;
+    let mut steps = Vec::new();
+    for (commit, seconds) in commits.into_iter().zip(authored) {
+        steps.push(Step {
+            tree: held(&commit)?,
+            day: Some(Day::from_unix_seconds(
+                i64::try_from(seconds).unwrap_or(i64::MAX),
+            )),
+            name: commit,
+        });
     }
     // Before the first step: its commit's parent, or HEAD where the change
     // is the index alone; at the history's start, nothing.
@@ -576,12 +591,17 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
             let before =
                 first.map_or_else(|| "HEAD".to_owned(), |first| format!("{}^", first.name));
             let tree = held(&before)?;
-            Some(Step { name: before, tree })
+            Some(Step {
+                name: before,
+                tree,
+                day: None,
+            })
         }
     };
     steps.push(Step {
         name: "the index".to_owned(),
         tree: repository::index(root, &places).map_err(Unread::Index)?,
+        day: Some(today),
     });
     let history = History {
         base: Step {
@@ -589,6 +609,7 @@ fn changed(root: &Path, base: Base, today: Day) -> Result<(Base, History), Unrea
                 .commit()
                 .map_or_else(|| "nothing, the history's start".to_owned(), str::to_owned),
             tree: base_tree.unwrap_or_default(),
+            day: None,
         },
         start,
         steps,
@@ -603,7 +624,7 @@ mod tests {
 
     use atomos_conformance::{Class, Day, Reach, Reads, Rule, Set};
 
-    use super::{CHANGE_RULES, changed, costliest, judged, run, today, touched};
+    use super::{CHANGE_RULES, changed, costliest, judged, run, touched};
     use crate::model::Tier;
     use crate::run::Outcome;
 
@@ -753,7 +774,14 @@ mod tests {
         atomos_testkit::repository::made(root, &[]);
         // Nothing to read: each rule of the set says so, in the order of
         // the one list of rules, a rule of the whole tree as "the tree".
-        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, today());
+        let (lines, outcome) = judged(
+            root,
+            Set::Lint,
+            Tier::Feature,
+            false,
+            None,
+            crate::clock::today(),
+        );
         let Outcome::Failed(why) = outcome else {
             panic!("nothing to read is no pass: {outcome:?}");
         };
@@ -777,7 +805,14 @@ mod tests {
         // as they would with no file at all -- each rule whose places, as it
         // declares them, hold no README.md, in the order of the list.
         staged(root, "README.md", "# a page\n");
-        let (lines, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, today());
+        let (lines, outcome) = judged(
+            root,
+            Set::Lint,
+            Tier::Feature,
+            false,
+            None,
+            crate::clock::today(),
+        );
         let expected: Vec<String> = atomos_conformance::of(Set::Lint)
             .iter()
             .filter(|rule| {
@@ -1689,6 +1724,97 @@ mod tests {
         }
     }
 
+    /// Verifies: C-LISTS-1. Technique: state transition over a line of
+    /// commits whose authors wrote them on days of their own, one ahead of
+    /// the run. Oracle: specification (decision 0412 point 6) -- each
+    /// commit of the change is written on its author's day, which a rebase
+    /// keeps, and the index on the run's; the base and the tree before the
+    /// first, which the change did not write, on none; a last day a commit
+    /// writes more than three calendar months after its own day fails
+    /// whatever day the run is, one within passes.
+    #[test]
+    fn each_commit_is_written_on_its_author_s_day() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let committed = |message: &str, day: &str| {
+            let said = atomos_testkit::run::Run::new("git")
+                .args([
+                    "-c",
+                    "user.name=test",
+                    "-c",
+                    "user.email=",
+                    "-c",
+                    "commit.gpgsign=false",
+                    "commit",
+                    "-q",
+                    "-m",
+                    message,
+                ])
+                .current_dir(root)
+                .env_remove("GIT_DIR")
+                .env_remove("GIT_INDEX_FILE")
+                .env("GIT_AUTHOR_DATE", format!("{day}T23:30:00-02:00"))
+                .timeout(atomos_testkit::timeout::Timeout::Start)
+                .output()
+                .expect("asked");
+            assert!(said.status.success(), "{said:?}");
+        };
+        git(root, &["init", "-q", "-b", "develop"]);
+        staged(root, "ci/a.tsv", LIST);
+        staged(root, "docs/planning/roadmap.md", ROADMAP);
+        committed("the base", "2026-09-30");
+        git(root, &["checkout", "-q", "-b", "block"]);
+        staged(root, "crates/a.rs", "");
+        committed("no list", "2026-10-01");
+        let row = |until: &str| format!("{LIST}b.rs\tuntil: {until}\trow: M0.8\twhy\n");
+        staged(root, "ci/a.tsv", &row("2027-01-02"));
+        committed("a row within its horizon", "2026-10-02");
+        staged(root, "ci/a.tsv", &row("2027-01-05"));
+        committed("a row past it", "2026-10-03");
+        staged(root, "ci/a.tsv", &row("2027-01-06"));
+        committed("a row ahead of the run", "2027-01-01");
+        let (_, history) = changed_from(root, Some("develop")).expect("read");
+        let days: Vec<String> = history
+            .steps
+            .iter()
+            .map(|step| step.day.map_or_else(String::new, |day| day.to_string()))
+            .collect();
+        // The author's day in UTC: 23:30 two hours west is the next day.
+        assert_eq!(
+            days,
+            ["2026-10-03", "2026-10-04", "2027-01-02", "2026-12-22"],
+            "{history:?}"
+        );
+        assert_eq!(history.base.day, None);
+        assert_eq!(history.start.as_ref().map(|start| start.day), Some(None));
+        let found: Vec<String> = atomos_conformance::check_history(CHANGE_RULES, &history)
+            .findings
+            .iter()
+            .filter(|finding| finding.rule == "C-LISTS-1")
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(found.len(), 1, "{found:?}");
+        assert!(
+            found[0].contains(
+                "b.rs stands until 2027-01-05, more than 3 calendar months after 2026-10-04, \
+                 the day it was written"
+            ),
+            "{found:?}"
+        );
+        // Judged on a later day, the commits' verdict is the same.
+        let later = atomos_conformance::History {
+            today: Day::written("2027-12-01").expect("a day"),
+            ..history
+        };
+        let again: Vec<String> = atomos_conformance::check_history(CHANGE_RULES, &later)
+            .findings
+            .iter()
+            .filter(|finding| finding.rule == "C-LISTS-1")
+            .map(ToString::to_string)
+            .collect();
+        assert_eq!(again, found);
+    }
+
     /// The change of the repository at `root` against the base Git's
     /// history says, worked out as a run works it out.
     fn changed_by_history(
@@ -2400,6 +2526,21 @@ mod tests {
         assert!(
             said.contains(
                 &"  NOTE  ci/a.tsv:3: a.rs ends on 2027-01-01: its row M0.8 is to end it before"
+                    .to_owned()
+            ),
+            "{said:?}"
+        );
+        // Past its day the debt is said and fails nothing here: the landing
+        // and the release judge the calendar (decision 0412 point 6).
+        let later = Day::written("2027-01-02").expect("a day");
+        let (said, outcome) = judged(root, Set::Lint, Tier::Feature, false, None, later);
+        assert_eq!(outcome, Outcome::Passed, "{said:?}");
+        assert!(
+            said.contains(
+                &"  NOTE  ci/a.tsv:3: a.rs expired on 2027-01-01: end the breach and take the row \
+                  off -- a later day is the owner's to grant (granted: Q-<n>); judged where work \
+                  lands (cargo xtask fold check) and in the release tier, never in this stage \
+                  (decision 0412 point 6)"
                     .to_owned()
             ),
             "{said:?}"
