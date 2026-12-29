@@ -39,11 +39,11 @@
 //!   lock-session`, a lock of every session, the person's idle policy
 //!   (the settings daemon, roadmap M22.19) -- and is a [`Change::Lock`],
 //!   as gnome-shell's screen shield takes it. logind's `Unlock` is read as
-//!   well, a [`Change::Unlock`] that is to be said and refused, never
-//!   followed (the session acts on both from roadmap M22.109): logind lets
-//!   every process of the session's own person call `UnlockSession`
-//!   without asking polkit, so an unlock by it would be an unlock without
-//!   the password (rules R22.36). gnome-shell honours it.
+//!   well, a [`Change::Unlock`] that is said and refused, never followed
+//!   (`session::locking`): logind lets every process of the session's own
+//!   person call `UnlockSession` without asking polkit, so an unlock by it
+//!   would be an unlock without the password (rules R22.36). gnome-shell
+//!   honours it.
 //! - **Sleep** is logind's `PrepareForSleep` on the manager, a
 //!   [`Change::Sleep`]; the compositor holds a `delay` inhibitor of sleep
 //!   ([`Logind::inhibit_sleep`]) and lets it go once the lock is on the
