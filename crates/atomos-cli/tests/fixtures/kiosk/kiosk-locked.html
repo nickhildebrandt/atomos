@@ -1,0 +1,63 @@
+<!doctype html>
+<!--
+  What the kiosk's pointer-lock test serves, and reads back off the guest's
+  screen.
+
+  One colour, which is the answer:
+  - blue: waiting for a click, which asks for the pointer's lock;
+  - olive: the lock held, no motion heard yet;
+  - green: the lock held and 16 pixels of the mouse's motion heard
+    (movementX and movementY, which Chromium reads from relative-pointer);
+  - purple: the lock let go of, as Escape lets it go, after that;
+  - teal: the first motion of the mouse after it (a mousemove with a
+    movement, not one the browser makes up at the lock's end) heard within
+    8 pixels of where the lock began -- the pointer stayed where it was
+    locked, whatever moved meanwhile;
+  - red: that motion heard elsewhere -- the pointer moved while it was
+    locked.
+  Grey is a page whose script never ran.
+-->
+<html>
+<head>
+<meta charset="utf-8">
+<title>atomos kiosk, locked</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #808080; }
+</style>
+</head>
+<body>
+<script>
+  const COLOURS = {
+    waiting: "#2060a0",
+    locked: "#a0a020",
+    moved: "#20a040",
+    released: "#8030a0",
+    still: "#40c0c0",
+    away: "#c02020",
+  };
+  let state = "waiting", heard = 0, at = null;
+  const shown = () => { document.body.style.background = COLOURS[state]; };
+  document.addEventListener("click", (event) => {
+    if (state !== "waiting") return;
+    at = [event.clientX, event.clientY];
+    document.body.requestPointerLock();
+  });
+  document.addEventListener("pointerlockchange", () => {
+    if (document.pointerLockElement && state === "waiting") state = "locked";
+    if (!document.pointerLockElement && state === "moved") state = "released";
+    shown();
+  });
+  document.addEventListener("mousemove", (event) => {
+    if (document.pointerLockElement) {
+      heard += Math.abs(event.movementX) + Math.abs(event.movementY);
+      if (state === "locked" && heard >= 16) state = "moved";
+    } else if (state === "released" && (event.movementX !== 0 || event.movementY !== 0)) {
+      const near = Math.abs(event.clientX - at[0]) <= 8 && Math.abs(event.clientY - at[1]) <= 8;
+      state = near ? "still" : "away";
+    }
+    shown();
+  });
+  shown();
+</script>
+</body>
+</html>

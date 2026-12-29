@@ -2164,6 +2164,10 @@ pub(crate) fn look_at(kept: &Path) -> String {
 /// The screen's size, as the compositor serves it ([`serves_the_screen`]).
 pub(crate) const SCREEN: (u32, u32) = (1280, 800);
 
+/// The screen's centre: where a window the desktop opens is centred, and
+/// what a kiosk's program, filling the screen, is under.
+pub(crate) const CENTRE: (u32, u32) = (SCREEN.0 / 2, SCREEN.1 / 2);
+
 /// How long a launcher waits for an app the bus starts to answer its
 /// `Open`: GDBus's default call timeout (decision 0239).
 pub(crate) const LAUNCHER_WAITS: Duration = Duration::from_secs(25);

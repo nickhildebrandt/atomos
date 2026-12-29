@@ -71,6 +71,7 @@ use crate::geometry::{Buffer, Logical, Point, Rectangle, Size, Transform};
 use crate::linux_dmabuf::Dmabuf;
 use crate::locking::locked;
 use crate::quota;
+use crate::seat::ConstraintState;
 use crate::shm::BufferData;
 use crate::viewporter::Viewport;
 use crate::xdg::RoleState;
@@ -79,6 +80,7 @@ pub(crate) use queue::Constraints;
 pub use queue::{Pace, Waiting, clear_barrier, release, waiting};
 pub use region::{Operation, Region, RegionData};
 pub use subsurface::SubsurfaceData;
+pub(crate) use surface::recount_surface;
 pub use surface::{Inert, SurfaceData};
 
 /// The version of `wl_compositor` served: 7, which adds its destructor and
@@ -331,6 +333,11 @@ pub struct SurfaceState {
     /// it is ready, torn where need be
     /// (`wp_tearing_control_v1.set_presentation_hint`).
     pub presentation_hint: PresentationHint,
+    /// The region of the pointer's lock or confinement on the surface,
+    /// and where a lock's client draws its cursor
+    /// (`zwp_locked_pointer_v1.set_region`, `set_cursor_position_hint`,
+    /// `zwp_confined_pointer_v1.set_region`).
+    pub pointer_constraint: ConstraintState,
 }
 
 impl Default for SurfaceState {
@@ -351,6 +358,7 @@ impl Default for SurfaceState {
             viewport: Viewport::default(),
             presentation_feedback: Vec::new(),
             presentation_hint: PresentationHint::Vsync,
+            pointer_constraint: ConstraintState::default(),
         }
     }
 }
@@ -377,6 +385,7 @@ impl SurfaceState {
             viewport: self.viewport,
             presentation_feedback: std::mem::take(&mut self.presentation_feedback),
             presentation_hint: self.presentation_hint,
+            pointer_constraint: self.pointer_constraint.clone(),
         }
     }
 
@@ -415,6 +424,8 @@ impl SurfaceState {
         into.max_size = self.max_size;
         into.viewport = self.viewport;
         into.presentation_hint = self.presentation_hint;
+        self.pointer_constraint
+            .merge_into(&mut into.pointer_constraint);
         crate::presentation::superseded(
             &mut into.presentation_feedback,
             self.presentation_feedback,
@@ -560,6 +571,9 @@ pub(crate) struct Inner {
     pub(crate) retained: Option<crate::retained::Charge>,
     /// The surface's content updates and what paces them ([`queue`]).
     pub(crate) queue: queue::Queue,
+    /// The lock or confinement of the pointer asked for on the surface,
+    /// while it is not spent (`crate::seat`'s constraints).
+    pub(crate) constraint: Option<crate::seat::Constraint>,
 }
 
 impl Inner {
@@ -572,7 +586,9 @@ impl Inner {
                 region.as_ref().map_or(0, |region| region.rectangles.len())
             };
             state.damage.len() * size_of::<Damage>()
-                + (rectangles(&state.opaque_region) + rectangles(&state.input_region))
+                + (rectangles(&state.opaque_region)
+                    + rectangles(&state.input_region)
+                    + state.pointer_constraint.rectangles())
                     * region::RECTANGLE_BYTES
         };
         held(&self.pending)
@@ -603,6 +619,7 @@ impl Default for Inner {
             scale: crate::fractional_scale::ScaleState::default(),
             retained: None,
             queue: queue::Queue::default(),
+            constraint: None,
         }
     }
 }

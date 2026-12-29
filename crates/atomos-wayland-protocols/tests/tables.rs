@@ -102,6 +102,14 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         "xdg_session_management",
         &protocols::xdg_session_management::interfaces::INTERFACES,
     ),
+    (
+        "pointer_constraints",
+        &protocols::pointer_constraints::interfaces::INTERFACES,
+    ),
+    (
+        "relative_pointer",
+        &protocols::relative_pointer::interfaces::INTERFACES,
+    ),
 ];
 
 /// A compiled table, as `wayland-backend` reads it, in the oracle's terms.
@@ -211,8 +219,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // and tearing-control-v1 add three protocols of 2 interfaces each and
     // 5, 4 and 4 messages (the same `grep -c`). Block windowplaces'
     // xdg-toplevel-tag-v1 and xdg-session-management-v1 add two protocols
-    // of 1 and 3 interfaces and 3 and 13 messages.
-    assert_eq!((sources.len(), interfaces, messages), (23, 78, 391));
+    // of 1 and 3 interfaces and 3 and 13 messages. Block pointerlock's
+    // pointer-constraints and relative-pointer add two protocols of 3 and 2
+    // interfaces and 12 and 4 messages (the same `grep -c`).
+    assert_eq!((sources.len(), interfaces, messages), (25, 83, 407));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -265,6 +275,9 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // tearing-control's hint typed in 2 fields and sent as one parameter.
     // Block windowplaces' two add 8 side files, with `get_session`'s reason
     // typed in 2 fields (its request's, on either side) and sent as one
-    // parameter: 60 fields and 37 parameters in all.
-    assert_eq!((files, typed), (128, 97));
+    // parameter: 60 fields and 37 parameters in all. Block pointerlock's
+    // two add 10 side files, with the lifetime of `lock_pointer` and of
+    // `confine_pointer` typed in 4 fields (each request's, on either side)
+    // and sent as 2 parameters: 64 fields and 39 parameters in all.
+    assert_eq!((files, typed), (138, 103));
 }

@@ -315,6 +315,19 @@ where
     }
 }
 
+/// What `surface` holds of its client's counted again, as [`recount`]
+/// counts it, where it is one of this crate's -- none where it is not:
+/// what a request of another protocol that adds to its double-buffered
+/// state -- a pointer constraint's region -- calls.
+pub(crate) fn recount_surface<D: RetainedHandler>(
+    state: &D,
+    client: &Client,
+    handle: &DisplayHandle,
+    surface: &WlSurface,
+) -> Option<()> {
+    data_of(surface).map(|data| recount(state, client, handle, data))
+}
+
 impl<D> Make<WlSurface, SurfaceData, D> for CompositorState
 where
     D: Make<WlSurface, SurfaceData> + Dispatch<WlCallback, ()> + 'static,
