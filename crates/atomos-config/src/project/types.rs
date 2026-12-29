@@ -978,6 +978,11 @@ pub struct ProjectNetwork {
     /// The run of addresses its provider hands out.
     #[serde(default)]
     pub dhcp: Option<Spanned<String>>,
+    /// What its provider does not serve on it of all atomos would: DNS,
+    /// NTP or both (roadmap M3.172), a narrowing -- absent, its provider
+    /// serves both.
+    #[serde(default)]
+    pub without: Option<Spanned<Vec<Spanned<crate::schema::networks::Served>>>>,
     /// A wireless network machines join.
     #[serde(default)]
     pub wifi: Option<Wifi>,
@@ -1002,6 +1007,7 @@ impl Described for ProjectNetwork {
             download,
             connections,
             dhcp,
+            without,
             wifi,
             wireguard,
         ) = match None::<&Self> {
@@ -1017,6 +1023,7 @@ impl Described for ProjectNetwork {
                 download,
                 connections,
                 dhcp,
+                without,
                 wifi,
                 wireguard,
             }) => (
@@ -1031,11 +1038,12 @@ impl Described for ProjectNetwork {
                 Some(download),
                 Some(connections),
                 Some(dhcp),
+                Some(without),
                 Some(wifi),
                 Some(wireguard),
             ),
             None => (
-                None, None, None, None, None, None, None, None, None, None, None, None, None,
+                None, None, None, None, None, None, None, None, None, None, None, None, None, None,
             ),
         };
         &Block {
@@ -1140,6 +1148,14 @@ impl Described for ProjectNetwork {
                     "The run of addresses its provider hands out.",
                 ),
                 Field::of(
+                    without,
+                    "without",
+                    Kind::Narrowing,
+                    Absence::Nothing("none left out: its provider serves DNS and NTP on it"),
+                    "What its provider does not serve on it of all atomos would: DNS, NTP or both \
+                        (roadmap M3.172).",
+                ),
+                Field::of(
                     wifi,
                     "wifi",
                     Kind::Feature,
@@ -1166,9 +1182,21 @@ impl ProjectNetwork {
     /// network (decision 0076).
     #[must_use]
     pub fn own_subdomain(&self) -> Option<&Spanned<String>> {
-        self.subdomain
+        crate::schema::networks::subdomain_of(
+            &self.name,
+            self.subdomain.as_ref(),
+            self.dhcp.is_some(),
+            self.without(crate::schema::networks::Served::Dns),
+        )
+    }
+
+    /// Whether its `without` names `service`: its provider does not serve
+    /// it there (roadmap M3.172).
+    #[must_use]
+    pub fn without(&self, service: crate::schema::networks::Served) -> bool {
+        self.without
             .as_ref()
-            .or_else(|| self.dhcp.as_ref().map(|_| &self.name))
+            .is_some_and(|without| without.value.iter().any(|written| written.value == service))
     }
 
     /// The field [`ProjectNetwork::own_subdomain`] is written in.

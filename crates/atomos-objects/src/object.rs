@@ -535,6 +535,63 @@ impl fmt::Display for Object {
     }
 }
 
+/// An exclusive control of one network (decision 0276 point 1, as the
+/// owner's CD-F6 (a) of 2026-12-22 has it judged over every machine of a
+/// project on the network, roadmap M3.172): what one holder serves its
+/// clients, spelled `control:<control>@<network>`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum NetworkControl {
+    /// Its `DHCPv4` service (RFC 2131).
+    Dhcpv4,
+    /// Its `DHCPv6` service (RFC 8415).
+    Dhcpv6,
+    /// Its router advertisements (RFC 4861).
+    RouterAdvertisements,
+    /// Its DNS service: the resolver its clients are told, which answers
+    /// its names.
+    Dns,
+    /// Its time service: the server its clients are told.
+    Ntp,
+    /// Its multicast DNS passed on from and to other networks.
+    MdnsReflection,
+}
+
+impl NetworkControl {
+    /// Every control of a network, once.
+    pub const EVERY: [Self; 6] = [
+        Self::Dhcpv4,
+        Self::Dhcpv6,
+        Self::RouterAdvertisements,
+        Self::Dns,
+        Self::Ntp,
+        Self::MdnsReflection,
+    ];
+
+    /// The word its object is spelled with, before `@`.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Dhcpv4 => "dhcpv4",
+            Self::Dhcpv6 => "dhcpv6",
+            Self::RouterAdvertisements => "router-advertisements",
+            Self::Dns => "dns",
+            Self::Ntp => "ntp",
+            Self::MdnsReflection => "mdns-reflection",
+        }
+    }
+
+    /// The object of this control on the network `network`:
+    /// `control:<word>@<network>`.
+    ///
+    /// # Errors
+    ///
+    /// [`Invalid`] where `network` is no name of the vocabulary ([`Name`]):
+    /// empty, too long, or with a character a name may not hold.
+    pub fn on(self, network: &str) -> Result<Object, Invalid> {
+        Name::read(&format!("{}@{network}", self.word())).map(Object::Control)
+    }
+}
+
 /// Whether an object may be displaced: a contradiction over a displaceable
 /// object has two ways out (the person drops their part, or switches atomos's
 /// off and acknowledges that), one over a locked object only the first.
@@ -621,5 +678,57 @@ impl Core {
         } else {
             Lock::Displaceable
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NetworkControl, Object};
+
+    /// Verifies: REQ-RESOURCE-64. Technique: exhaustive over the six
+    /// controls of a network. Oracle: specification (decision 0276 point 1,
+    /// `dhcpv4@<net>`, `dhcpv6@`, `router-advertisements@`, `dns@`, `ntp@`,
+    /// `mdns-reflection@`) -- each spelled `control:<word>@<network>`, read
+    /// back by the one reader as itself, and no two alike.
+    #[test]
+    fn a_network_s_controls_are_spelled_as_the_decision_names_them() {
+        // Each read: none dropped, as the six below say.
+        let spelled: Vec<String> = NetworkControl::EVERY
+            .into_iter()
+            .filter_map(|control| control.on("lan").ok())
+            .map(|object| {
+                let text = object.to_string();
+                assert_eq!(Object::read(&text).ok(), Some(object), "{text}");
+                text
+            })
+            .collect();
+        assert_eq!(
+            spelled,
+            [
+                "control:dhcpv4@lan",
+                "control:dhcpv6@lan",
+                "control:router-advertisements@lan",
+                "control:dns@lan",
+                "control:ntp@lan",
+                "control:mdns-reflection@lan",
+            ]
+        );
+    }
+
+    /// Verifies: REQ-RESOURCE-64. Technique: partition -- a network's name
+    /// the vocabulary holds, and one it does not. Oracle: specification
+    /// (`Name`'s set of characters): another network is another object, and
+    /// a name with a space names none.
+    #[test]
+    fn a_control_of_one_network_is_not_another_s_and_needs_a_name() {
+        assert_ne!(
+            NetworkControl::Dhcpv4.on("lan").ok(),
+            NetworkControl::Dhcpv4.on("guests").ok()
+        );
+        assert_ne!(
+            NetworkControl::Dhcpv4.on("lan").ok(),
+            NetworkControl::Dhcpv6.on("lan").ok()
+        );
+        assert!(NetworkControl::Dns.on("a lan").is_err());
     }
 }

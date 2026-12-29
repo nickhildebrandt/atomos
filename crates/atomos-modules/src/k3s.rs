@@ -80,7 +80,7 @@ use atomos_config::project::{
     K3S_SIZE, K3S_VERSION, POD_PREFIX, POD_RANGE, PODS_RESOLVER, PODS_ROOT, SERVICE_RANGE,
 };
 use atomos_config::requirements::K3S;
-use atomos_config::schema::networks::Role;
+use atomos_config::schema::networks::Served;
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_config::schema::vault::{GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
@@ -268,8 +268,10 @@ impl Legacy for K3s {
         .with(OBJECTS, cluster.objects.as_str())
         .downloading(BINARY);
         if let Some(address) = config.pods_resolver() {
+            // Where the network's own resolver file binds the address: its
+            // DNS served here (roadmap M3.172).
             let served = config.networks.iter().any(|network| {
-                network.name.value == cluster.network && network.role.value == Role::Provider
+                network.name.value == cluster.network && network.serves(Served::Dns)
             });
             step = step
                 .with(PODS_ASK, address)

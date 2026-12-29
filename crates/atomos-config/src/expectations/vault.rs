@@ -183,18 +183,13 @@ fn serves_without(unit: &str, origin: Origin) -> Expectation {
 
 /// What serves without the vault on a machine of `config` (Q-499), each
 /// claimed from `origin`: the network's backend and the firewall where it
-/// has networks, the resolver where it serves a network.
+/// has networks, the resolver where it serves a network's DNS.
 fn served_without(config: &Config, origin: impl Fn() -> Origin) -> Vec<Expectation> {
-    use crate::schema::networks::Role;
     let mut units = Vec::new();
     if !config.networks.is_empty() {
         units.extend(["NetworkManager.service", "nftables.service"]);
     }
-    if config
-        .networks
-        .iter()
-        .any(|network| network.role.value == Role::Provider)
-    {
+    if config.resolves_for_a_network() {
         units.push(crate::schema::dns::RESOLVER_UNIT);
     }
     units
