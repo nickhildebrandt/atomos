@@ -42,15 +42,17 @@ on 64 cores and 128 GiB of memory, 4 GiB kept for the machine
                                 cargo metadata of both workspaces, and the cryptography audit over it and the index, the driver's own program: cargo xtask job contract/cryptography
   20  contract/toolchain        1 core, 0.50 GiB; the release tier runs it
                                 the index's toolchain pin against the toolchain snapshot, the driver's own program: cargo xtask job contract/toolchain
-  21  contract/suites           1 core, 0.50 GiB; the release tier runs it
+  21  contract/expiry           1 core, 0.50 GiB; the release tier runs it
+                                every debt of the lists of ci/ against the day of the run, the driver's own program: cargo xtask job contract/expiry
+  22  contract/suites           1 core, 0.50 GiB; the release tier runs it
                                 cargo metadata of both workspaces, every test target in the stages of its suite, the driver's own program: cargo xtask job contract/suites
-  22  contract/obsolete         1 core, 0.50 GiB; the release tier runs it
+  23  contract/obsolete         1 core, 0.50 GiB; the release tier runs it
                                 the rows of ci/obsolete.tsv against the index, its base and the list's history, the driver's own program: cargo xtask job contract/obsolete
   23  clippy/wayland-panics     1 core, 1 GiB, builds in target/clippy-panics; the release tier runs it
                                 cargo --locked clippy -p atomos-wayland -p atomos-wayland-server --no-deps --lib -- -D clippy::indexing_slicing -D clippy::panic, started by the driver
   24  clippy/sanitizer-targets  1 core, 8 GiB, builds in target/sanitizers; the release tier runs it
                                 where a manifest, a build script, a lock, Cargo's configuration or the toolchain's pin changed since the base, the crates each sanitizer's job tests and the fuzz targets checked for its target, x86_64-unknown-linux-gnuasan and x86_64-unknown-linux-gnutsan, the driver's own program: cargo xtask job clippy/sanitizer-targets
-  25  clippy/legacy             1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; the release tier runs it
+  26  clippy/legacy             1 core, 8 GiB, builds in target, target/clippy-product and target/clippy-fuzz; the release tier runs it
                                 bash ci/legacy.sh clippy
   26  docbuild/examples         1 core, 8 GiB, builds in target; the release tier runs it
                                 every example of docs/ read by the atomos just built, the driver's own program: cargo xtask job docbuild/examples
