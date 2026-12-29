@@ -194,7 +194,7 @@ impl Hosted {
                     .filter(of)
                     .all(|exchange| exchange.settled)
             },
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             |record| {
                 record
                     .exchanges

@@ -228,7 +228,7 @@ fn a_receiver_refuses_a_shipper_without_a_certificate_its_project_issued() {
     // the connection it refused: the count is waited for, and once the
     // receiver, which judges one connection after another, has judged all
     // three, it took no request.
-    let refused = received.refused_within(3, Timeout::Answer.duration());
+    let refused = received.refused_within(3, Timeout::Answer);
     assert!(refused >= 3, "{refused}");
     assert_eq!(
         received.bodies(atomos_node::settings::LOGS),

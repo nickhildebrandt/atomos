@@ -1006,9 +1006,9 @@ mod tests {
             .expect("which process")
             .parse()
             .expect("a number");
-        let until = Instant::now() + Timeout::Start.duration();
+        let until = crate::timeout::Deadline::after(Timeout::Start);
         while !stage.join("go").exists() {
-            assert!(Instant::now() < until, "never told to go");
+            assert!(!until.passed(), "never told to go");
             #[expect(
                 clippy::disallowed_methods,
                 reason = "debt (ci/pauses.tsv): a poll for the file that tells a process to go; the event is a byte on a pipe it inherits"
@@ -1050,7 +1050,7 @@ mod tests {
             if asked == PROCESSES && starts >= 4 {
                 break;
             }
-            assert!(Instant::now() < until, "{asked} of {PROCESSES} asked");
+            assert!(!until.passed(), "{asked} of {PROCESSES} asked");
         }
         let there = std::fs::metadata(copy.program()).expect("there");
         std::fs::write(

@@ -446,7 +446,7 @@ fn held(connection: &mut Connection, served: &Shared, page: u64) {
     let part = paper(Shade::Green);
     let _ = writer.write_all(&part[..part.len() / 2]);
     changed(served, |state| state.holding = true);
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     while !within.passed() {
         match connection.fill() {
             Ok(Filled::Waiting) => {
@@ -487,7 +487,7 @@ fn socket_ready(connection: &Connection, condition: glib::IOCondition, within: &
 /// The next call on `connection`; none once the app ended it, sent
 /// something else, or was silent for an answer's time.
 fn next_call(connection: &mut Connection) -> Option<Call> {
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     loop {
         match connection.received() {
             Ok(Some(received)) => {
@@ -510,7 +510,7 @@ fn next_call(connection: &mut Connection) -> Option<Call> {
 /// Sends `reply` with `descriptors` to its end; whether the app took it.
 fn sent(connection: &mut Connection, reply: &Reply, descriptors: Vec<OwnedFd>) -> bool {
     connection.send(&reply.json(), descriptors);
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     loop {
         match connection.flush() {
             Ok(true) => return true,

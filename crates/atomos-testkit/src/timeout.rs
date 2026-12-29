@@ -16,9 +16,17 @@
 //! (`sleep`), a duration handed to the code under test, a time computed with,
 //! a window whose end is what the test expects -- nothing arrives within it
 //! -- and a bound asserted on what the code took. The `lint` stage's rule
-//! C-TEST-35 holds the line, against `ci/test-durations.tsv`.
+//! C-TEST-35 holds the line, against `ci/test-durations.tsv`. The test
+//! kit's own waits hold it by construction, every one: each takes a
+//! category, or a [`Deadline`] only a category makes where a caller repeats
+//! a wait under one bound, so that no literal reaches one of them. Each wait
+//! that took a bare bound until roadmap M0.514 shows it in its
+//! documentation: a call that compiles beside its twin with a bare duration
+//! or instant in the category's place, which does not (`compile_fail`); a
+//! test here holds each pair the same but for the bound, since rustdoc does
+//! not say why a block failed to compile.
 
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 /// What a test waits for, each with the longest it waits before it fails.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -84,11 +92,55 @@ impl From<Timeout> for Duration {
     }
 }
 
+/// The end of a wait set once for the whole of it -- a test's wait made of
+/// several, each with the time left -- a [`Timeout`] from the moment it is
+/// made: the kit's waits that a caller repeats under one bound take it, so
+/// that the bound is a category too and no instant a test computes reaches
+/// them (CONTRIBUTING.md §5d rule 35).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct Deadline {
+    /// When it is.
+    at: Instant,
+}
+
+impl Deadline {
+    /// `within` from now.
+    #[must_use]
+    pub fn after(within: Timeout) -> Self {
+        Self::after_by(within.duration())
+    }
+
+    /// [`Deadline::after`] with a bound of any length: the kit's own tests
+    /// show a bound of none, which no category is.
+    pub(crate) fn after_by(bound: Duration) -> Self {
+        Self {
+            at: Instant::now() + bound,
+        }
+    }
+
+    /// What is left of it now: nothing once it has passed.
+    #[must_use]
+    pub fn left(self) -> Duration {
+        self.at.saturating_duration_since(Instant::now())
+    }
+
+    /// Whether it has passed.
+    #[must_use]
+    pub fn passed(self) -> bool {
+        self.left().is_zero()
+    }
+
+    /// When it is, for the kit's waits that hand it on.
+    pub(crate) const fn instant(self) -> Instant {
+        self.at
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
 
-    use super::Timeout;
+    use super::{Deadline, Timeout};
 
     #[test]
     fn each_category_waits_at_least_as_long_as_the_one_before() {
@@ -110,5 +162,121 @@ mod tests {
     fn a_test_without_a_category_gets_the_strictest() {
         assert_eq!(Timeout::default(), Timeout::Answer);
         assert_eq!(Timeout::default().duration(), Duration::from_secs(30));
+    }
+
+    /// Technique: boundary. Oracle: specification.
+    ///
+    /// A deadline a category's bound from now has nearly all of it left,
+    /// never more, and has not passed; one of a bound of none has nothing
+    /// left and has passed; a later one is later.
+    #[test]
+    fn a_deadline_is_its_category_from_when_it_is_made() {
+        let deadline = Deadline::after(Timeout::Answer);
+        let left = deadline.left();
+        assert!(left <= Timeout::Answer.duration(), "{left:?}");
+        assert!(left > Timeout::Answer.duration() / 2, "{left:?}");
+        assert!(!deadline.passed());
+        let spent = Deadline::after_by(Duration::ZERO);
+        assert_eq!(spent.left(), Duration::ZERO);
+        assert!(spent.passed());
+        assert!(spent < deadline);
+    }
+
+    /// The source of each module of the kit's waits that take a [`Timeout`]
+    /// or a [`Deadline`], and how many such waits it has.
+    const WAITS: [(&str, &str, usize); 9] = [
+        ("blocked.rs", include_str!("blocked.rs"), 1),
+        ("changed.rs", include_str!("changed.rs"), 1),
+        ("followed.rs", include_str!("followed.rs"), 2),
+        ("http.rs", include_str!("http.rs"), 1),
+        ("own_time.rs", include_str!("own_time.rs"), 1),
+        ("received.rs", include_str!("received.rs"), 2),
+        ("said_lines.rs", include_str!("said_lines.rs"), 1),
+        ("served.rs", include_str!("served.rs"), 1),
+        ("watched.rs", include_str!("watched.rs"), 2),
+    ];
+
+    /// A code block of a documentation comment: whether it is to fail to
+    /// compile, its hidden lines and its shown ones.
+    #[derive(Debug)]
+    struct Block {
+        /// Whether it is `compile_fail`.
+        refused: bool,
+        /// Its lines that begin `# `, which rustdoc compiles and hides.
+        hidden: Vec<String>,
+        /// Its other lines.
+        shown: Vec<String>,
+    }
+
+    /// The code blocks of the documentation comments of `source`, in order.
+    fn blocks(source: &str) -> Vec<Block> {
+        let mut blocks = Vec::new();
+        let mut open: Option<Block> = None;
+        for line in source.lines() {
+            let Some(text) = line.trim_start().strip_prefix("///") else {
+                continue;
+            };
+            let text = text.strip_prefix(' ').unwrap_or(text);
+            match (open.take(), text) {
+                (None, "```") => {
+                    open = Some(Block {
+                        refused: false,
+                        hidden: Vec::new(),
+                        shown: Vec::new(),
+                    });
+                }
+                (None, "```compile_fail") => {
+                    open = Some(Block {
+                        refused: true,
+                        hidden: Vec::new(),
+                        shown: Vec::new(),
+                    });
+                }
+                (None, _) => {}
+                (Some(block), "```") => blocks.push(block),
+                (Some(mut block), text) => {
+                    match text.strip_prefix("# ") {
+                        Some(hidden) => block.hidden.push(hidden.to_owned()),
+                        None => block.shown.push(text.to_owned()),
+                    }
+                    open = Some(block);
+                }
+            }
+        }
+        blocks
+    }
+
+    /// Technique: error guessing. Oracle: specification.
+    ///
+    /// Each wait of the kit that takes a category shows a call that
+    /// compiles and its twin that does not (`compile_fail`), the same in
+    /// every hidden line and the same shown but for the bound: a category
+    /// in the one, a bare duration or instant in the other. Stable rustdoc
+    /// does not check why a `compile_fail` block fails, so the twin is what
+    /// proves that it fails for the bound's type alone, never for a typo.
+    #[test]
+    fn every_wait_refuses_a_bare_bound_for_its_type_alone() {
+        for (file, source, waits) in WAITS {
+            let blocks = blocks(source);
+            let refused: Vec<(&Block, &Block)> = blocks
+                .windows(2)
+                .filter(|pair| pair[1].refused)
+                .map(|pair| (&pair[0], &pair[1]))
+                .collect();
+            assert_eq!(refused.len(), waits, "{file}: {blocks:?}");
+            for (compiling, failing) in refused {
+                assert!(!compiling.refused, "{file}: {compiling:?}");
+                assert_eq!(compiling.hidden, failing.hidden, "{file}");
+                let shown = compiling.shown.join("\n");
+                let bare = [
+                    ("Deadline::after(Timeout::Answer)", "Instant::now()"),
+                    ("Timeout::Answer", "Duration::ZERO"),
+                ]
+                .into_iter()
+                .find(|(category, _)| shown.contains(category))
+                .map(|(category, bare)| shown.replacen(category, bare, 1));
+                assert_eq!(bare, Some(failing.shown.join("\n")), "{file}");
+            }
+        }
     }
 }

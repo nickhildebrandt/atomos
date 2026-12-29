@@ -506,8 +506,40 @@ impl<O: Origin> Server<O> {
     /// What `read` makes of what it heard, once `ready` holds of it -- each
     /// change waited for as the serving threads make it, never looked at
     /// again on a clock -- or once `patience` is over without.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::http::{Answer, Asked, Server};
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |server: &Server<fn(&Asked<'_>) -> Answer>| server.record_when(|_| true, Timeout::Answer, |_| ());
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::http::{Answer, Asked, Server};
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |server: &Server<fn(&Asked<'_>) -> Answer>| server.record_when(|_| true, Duration::ZERO, |_| ());
+    /// ```
     #[must_use]
     pub fn record_when<T>(
+        &self,
+        ready: impl Fn(&Record) -> bool,
+        patience: Timeout,
+        read: impl FnOnce(&Record) -> T,
+    ) -> T {
+        self.record_when_by(ready, patience.duration(), read)
+    }
+
+    /// [`Server::record_when`] with a patience of any length: the kit's
+    /// waits built on it show a patience of none in their tests, which no
+    /// category is.
+    #[must_use]
+    pub(crate) fn record_when_by<T>(
         &self,
         ready: impl Fn(&Record) -> bool,
         patience: Duration,

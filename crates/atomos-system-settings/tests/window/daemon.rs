@@ -157,7 +157,7 @@ impl Daemon {
 
     /// Waits for the socket to accept, within the bound of an answer.
     fn accepting(&self) {
-        let within = atomos_testkit::own_time::Within::new(Timeout::Answer.duration());
+        let within = atomos_testkit::own_time::Within::new(Timeout::Answer);
         while UnixStream::connect(self.socket()).is_err() {
             assert!(
                 !within.passed(),

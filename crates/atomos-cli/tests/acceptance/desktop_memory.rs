@@ -35,7 +35,6 @@
 
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
 
 use atomos_config::memory::Shares;
 use atomos_hardware_harness::claims::{gpu, memory};
@@ -83,13 +82,15 @@ const COUNTED: &str = "memory.current memory.peak memory.swap.current memory.swa
 
 /// Everything the kernel says of the memory now, as root reads it: printed
 /// under `READ memory <when>`, and answered. Beside the control groups,
-/// [`KERNEL`]'s lines, [`RENDER_NODES`]'s, the compositor's process
+/// the kernel's count of its kills out of memory (`oom_kill`,
+/// [`killed_between`]), the number of its last record (`kmsg`,
+/// [`last_record`]), [`KERNEL`]'s lines, [`RENDER_NODES`]'s, the compositor's process
 /// ([`COMPOSITOR_PROCESS`]), and every process of the logins and the
 /// person's session as [`PROCESS`] says it.
 pub(crate) fn readout(port: u16, root: &Path, when: &str) -> String {
     let script = format!(
         "for f in /proc/meminfo /proc/pressure/memory /sys/block/zram0/mm_stat; do echo \"== $f\"; \
-         cat \"$f\"; done; cd /sys/fs/cgroup || exit 1; for g in {LAYERS} system.slice user.slice \
+         cat \"$f\"; done; grep '^oom_kill ' /proc/vmstat; echo \"kmsg $({RECORDS} | tail -n 1 | cut -d, -f2)\"; cd /sys/fs/cgroup || exit 1; for g in {LAYERS} system.slice user.slice \
          user.slice/user-*.slice user.slice/user-*.slice/session-*.scope \
          user.slice/user-*.slice/*.service user.slice/user-*.slice/user@*.service/*.slice \
          system.slice/*.service system.slice/*.slice system.slice/*.slice/*.service; do [ -d \"$g\" ] || continue; printf '== %s id=%s' \"$g\" \"$(stat -c %i \"$g\")\"; for f in \
@@ -499,50 +500,109 @@ fn the_session_s_processes(port: u16, key: &Path, root: &Path, units: &[String])
     out
 }
 
-/// How long the kernel says no more kills out of memory before what it
-/// killed is taken as all: its account of a kill says no end of a burst of
-/// them (`mm/oom_kill.c`), so the end is a silence of its kill lines, the
-/// console's growth watched for it; a bound on the wait for its next
-/// line, never a pause.
-const NO_MORE_KILLS: Duration = Duration::from_secs(3);
-
-/// The kernel's lines of what it killed, out of memory, after the first
-/// `before` lines of what the machine said: once there is one, and no more
-/// came for [`NO_MORE_KILLS`] -- read again each time the machine says
-/// more ([`Machine::growth`]), within a start's patience. The serial
-/// console is slower than the login the kill ended -- the kernel writes its
-/// account of the memory first, line by line, and the kill's own line last
-/// -- so what the machine said when the login came back may not hold it
-/// yet.
-pub(crate) fn kills_since(machine: &Machine, before: usize) -> Vec<String> {
-    let read = || -> Vec<String> {
-        plain(&machine.said())
+/// How many processes the kernel killed out of memory between readouts
+/// `before` and `after` ([`readout`]): its own count of every process it
+/// killed since it booted, `/proc/vmstat`'s `oom_kill` (`mm/oom_kill.c`,
+/// `__oom_kill_process`), which it counts as it kills each, right before it
+/// records the kill's line.
+fn killed_between(before: &str, after: &str) -> usize {
+    let counted = |readout: &str| -> usize {
+        readout
             .lines()
-            .skip(before)
-            .filter(|line| line.contains("oom-kill:"))
-            .map(str::to_owned)
-            .collect()
+            .find_map(|line| line.strip_prefix("oom_kill "))
+            .and_then(|count| count.trim().parse().ok())
+            .unwrap_or_else(|| panic!("no count of the kernel's kills in the readout:\n{readout}"))
     };
-    let mut growth = machine.growth();
-    let until = Instant::now() + Timeout::Start.duration();
-    let mut kills = read();
-    let mut last_seen = Instant::now();
-    loop {
-        let quiet_by = if kills.is_empty() {
-            until
-        } else {
-            (last_seen + NO_MORE_KILLS).min(until)
+    counted(after) - counted(before)
+}
+
+/// The kernel's records in its ring buffer, as root reads them from
+/// `/dev/kmsg` without waiting for more, one a read: `<priority>,<sequence
+/// number>,<time>,<flags>;<text>` (`Documentation/ABI/testing/dev-kmsg`),
+/// each record's dictionary lines, which begin with a space, left out. The
+/// kernel stores each line whole as it is said, before the console prints
+/// it, so no other writer's output stands inside one.
+const RECORDS: &str = "dd if=/dev/kmsg iflag=nonblock bs=8192 2>/dev/null | grep -v '^ '";
+
+/// The sequence number of the last record of the kernel's the readout
+/// `readout` ([`readout`]) saw in its ring buffer.
+fn last_record(readout: &str) -> u64 {
+    readout
+        .lines()
+        .find_map(|line| line.strip_prefix("kmsg "))
+        .and_then(|number| number.trim().parse().ok())
+        .unwrap_or_else(|| panic!("no record of the kernel's in the readout:\n{readout}"))
+}
+
+/// What the kernel's records `records` ([`RECORDS`]) after the record
+/// numbered `last` say of its kills out of memory: how many processes it
+/// said it killed (`Killed process`, one for each, the victim and each of
+/// its group's that went with it) and its accounts (its `oom-kill:` lines,
+/// one for each time it chose a victim, `dump_oom_summary`).
+///
+/// # Errors
+///
+/// Where the ring buffer no longer holds the record after `last` --
+/// overwritten since -- or a line is no record of the kernel's form.
+fn kills_after(records: &str, last: u64) -> Result<(usize, Vec<String>), String> {
+    let mut first = None;
+    let (mut killed, mut accounts) = (0, Vec::new());
+    for record in records.lines() {
+        let number = record
+            .split_once(';')
+            .and_then(|(head, text)| Some((head.split(',').nth(1)?.parse::<u64>().ok()?, text)));
+        let Some((number, text)) = number else {
+            return Err(format!("no record of the kernel's: {record:?}"));
         };
-        if Instant::now() >= quiet_by || !growth.awaited(quiet_by) {
-            return read();
+        first.get_or_insert(number);
+        if number <= last {
+            continue;
         }
-        let now = read();
-        if now.len() != kills.len() {
-            kills = now;
-            last_seen = Instant::now();
+        killed += usize::from(text.contains(KILLED));
+        if text.contains("oom-kill:") {
+            accounts.push(text.to_owned());
         }
     }
+    match first {
+        Some(first) if first > last.saturating_add(1) => Err(format!(
+            "the kernel's ring buffer begins at its record {first}, and the readout before saw \
+             up to {last}: the records between were overwritten"
+        )),
+        _ => Ok((killed, accounts)),
+    }
 }
+
+/// The kernel's accounts of what it killed out of memory between readouts
+/// `before` and `after` ([`readout`]), read as root over the SSH port
+/// `port` with the key `root` from its own records ([`RECORDS`],
+/// [`kills_after`]), never from the serial console, whose lines other
+/// writers' output may stand inside. Each process the kernel counted
+/// ([`killed_between`]) has its line there by then: it records the line as
+/// it kills, before the readout after reads its count.
+///
+/// # Panics
+///
+/// Where the records cannot be read, the ring buffer lost those after
+/// `before`, or they say fewer kills than the kernel counted: saying how
+/// many, and its accounts.
+pub(crate) fn kills_between(port: u16, root: &Path, before: &str, after: &str) -> Vec<String> {
+    let counted = killed_between(before, after);
+    let (ran, records) = logged_in_as("root", port, root, RECORDS);
+    assert!(ran, "the kernel's records could not be read: {records}");
+    let (killed, accounts) =
+        kills_after(&records, last_record(before)).unwrap_or_else(|why| panic!("{why}"));
+    assert!(
+        killed >= counted,
+        "the kernel counted {counted} processes killed out of memory, and its records say \
+         {killed} of them:\n{}",
+        accounts.join("\n")
+    );
+    accounts
+}
+
+/// What the kernel says of each process it killed out of memory
+/// (`__oom_kill_process`): `<why>: Killed process <pid> (<name>) ...`.
+const KILLED: &str = ": Killed process ";
 
 /// The memory of a machine with a desktop session after its session's work --
 /// hostile clients, every app drawn, an alarm, two apps arranged: read out
@@ -620,7 +680,6 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
     let units = every_app_opened(machine, port, key);
     let session = the_session_s_processes(port, key, root, &units);
     let before = readout(port, root, "all apps running");
-    let said_before = lines_said(machine);
 
     // Each directory a tenth of the memory, all three past the fifth a login
     // holds: killed, it alone. The login says its own scope first, which
@@ -638,7 +697,8 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
         .filter(|scope| scope.starts_with("/user.slice/") && scope.contains("/session-"))
         .unwrap_or_else(|| panic!("the login did not say its scope: {filled}"))
         .to_owned();
-    let kills = kills_since(machine, said_before);
+    let after = readout(port, root, "after a login filled its directories");
+    let kills = kills_between(port, root, &before, &after);
     assert!(
         !kills.is_empty(),
         "nothing was killed:\n{}",
@@ -656,7 +716,6 @@ pub(crate) fn a_login_that_fills_memory_leaves_the_session(
         "the kernel killed outside the login that filled what it may hold:\n{}",
         kills.join("\n")
     );
-    let after = readout(port, root, "after a login filled its directories");
     let (was, is) = events_between(&before, &after, "system.slice", "oom_kill");
     assert_eq!(is, was, "a service was killed: oom_kill {was}, then {is}");
     assert_eq!(
@@ -707,7 +766,18 @@ pub(crate) fn a_second_account_meets_its_own_bound(
         started,
         "the second account's program could not be started: {said}"
     );
-    let kills = kills_since(machine, said_before);
+    // Until the kernel killed it, which it does at its account's bound:
+    // the console's line of the kill, as the machine says it.
+    let _ = machine.waiting_for(
+        "the second account's program killed",
+        Timeout::Start.duration(),
+        |said| {
+            plain(said.console())
+                .lines()
+                .skip(said_before)
+                .any(|line| line.contains(KILLED))
+        },
+    );
     let (_, stopped) = logged_in_as(
         "root",
         port,
@@ -718,6 +788,7 @@ pub(crate) fn a_second_account_meets_its_own_bound(
         ),
     );
     let after = readout(port, root, "after a second account's program was killed");
+    let kills = kills_between(port, root, &before, &after);
     account.ended();
     assert!(
         !kills.is_empty(),
@@ -789,7 +860,6 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     let uid = as_ada(port, key, "id -u", "ada's id could not be read");
     let uid = uid.trim();
     let before = readout(port, root, "before the session's program grows");
-    let said_before = lines_said(machine);
     // The swap is judged by its peak rising, which shows the program's step
     // pressing the session there only from a peak of nothing: what an
     // earlier step put in swap counts already, up to the swap's bound.
@@ -844,7 +914,7 @@ pub(crate) fn a_program_of_the_session_meets_the_logins_bound(
     );
     // At the logins' bound: `user.slice`'s, or the person's account's, which
     // holds as much -- whichever of the two the program's last page met.
-    let kills = kills_since(machine, said_before);
+    let kills = kills_between(port, root, &before, &after);
     assert!(
         !kills.is_empty()
             && kills.iter().all(|kill| {
@@ -1791,7 +1861,44 @@ pub(crate) fn kept_and_weighed(
 mod tests {
     use atomos_hardware_harness::claims::memory::{Process, Rollup};
 
-    use super::{Device, UNNAMED, every_process, processes};
+    use super::{
+        Device, UNNAMED, every_process, killed_between, kills_after, last_record, processes,
+    };
+
+    /// Verifies: REQ-LOGIN-132, REQ-CONFIG-467. Technique: boundary (the record right after
+    /// the last one seen, one record overwritten, the last record seen the
+    /// newest, a line of no record's form). Oracle: specification
+    /// (`Documentation/ABI/testing/dev-kmsg`, `mm/oom_kill.c`).
+    /// The kernel's kills are read from its own records after the last one a
+    /// readout saw: each process it said killed counted, each account kept
+    /// whole, and a ring buffer that lost records between is said, never
+    /// read as fewer kills.
+    #[test]
+    fn the_kernel_s_kills_are_read_from_its_records_after_the_readout_before() {
+        let account = "oom-kill:constraint=CONSTRAINT_MEMCG,nodemask=(null),cpuset=/,\
+                       mems_allowed=0,oom_memcg=/user.slice,task_memcg=/user.slice/hog.service,\
+                       task=sh,pid=7,uid=1000";
+        let records = format!(
+            "6,100,5000,-;a line before\n\
+             4,101,6000,-;{account}\n\
+             3,102,6001,-;Memory cgroup out of memory: Killed process 7 (sh) total-vm:1kB\n\
+             3,103,6002,-;Memory cgroup out of memory: Killed process 8 (tail) total-vm:1kB\n"
+        );
+        assert_eq!(
+            kills_after(&records, 100),
+            Ok((2, vec![account.to_owned()]))
+        );
+        assert_eq!(kills_after(&records, 99), Ok((2, vec![account.to_owned()])));
+        assert_eq!(kills_after(&records, 103), Ok((0, Vec::new())));
+        let why = kills_after(&records, 98).expect_err("record 99 was overwritten");
+        assert!(why.contains("begins at its record 100"), "{why}");
+        let why = kills_after("oom-kill: half a line\n", 0).expect_err("no record");
+        assert!(why.contains("no record of the kernel's"), "{why}");
+        let readout =
+            |count: u64, last: u64| format!("== /proc/meminfo\noom_kill {count}\nkmsg {last}\n");
+        assert_eq!(killed_between(&readout(3, 100), &readout(5, 103)), 2);
+        assert_eq!(last_record(&readout(3, 100)), 100);
+    }
 
     #[test]
     fn every_process_s_line_reads_its_rollup_and_keeps_a_name_with_spaces_and_colons() {

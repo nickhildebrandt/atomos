@@ -31,6 +31,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use crate::http::{self, Answer, Asked, Origin, Record, Settings};
+use crate::timeout::Timeout;
 
 /// Where a guest on QEMU's user network finds the host: the address QEMU
 /// gives this host's loopback there. What a guest sends to the network's
@@ -141,8 +142,38 @@ impl Served {
     /// fetches that is one of `names`, waited for within `patience`: told
     /// by the server's threads as they answer each, never asked again. None
     /// where none was fetched within it.
+    ///
+    /// Its bound is a category, never a bare duration (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::served::Served;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |served: &Served| served.next_of(0, &["ready"], Timeout::Answer);
+    /// ```
+    ///
+    /// and the same with a bare duration in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::served::Served;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |served: &Served| served.next_of(0, &["ready"], Duration::ZERO);
+    /// ```
     #[must_use]
-    pub fn next_of(&self, since: usize, names: &[&str], patience: Duration) -> Option<String> {
+    pub fn next_of(&self, since: usize, names: &[&str], patience: Timeout) -> Option<String> {
+        self.next_of_by(since, names, patience.duration())
+    }
+
+    /// [`Served::next_of`] with a patience of any length: its tests show a
+    /// patience of none, which no category is.
+    pub(crate) fn next_of_by(
+        &self,
+        since: usize,
+        names: &[&str],
+        patience: Duration,
+    ) -> Option<String> {
         let first = |record: &Record| {
             fetched(record)
                 .into_iter()
@@ -150,7 +181,7 @@ impl Served {
                 .find(|fetched| names.contains(&fetched.as_str()))
         };
         self.server
-            .record_when(|record| first(record).is_some(), patience, first)
+            .record_when_by(|record| first(record).is_some(), patience, first)
     }
 
     /// Where it is served on the host, for a test of the server itself.
@@ -402,7 +433,7 @@ mod tests {
         // connection: a client that read its answer to the end finds it
         // counted at once, and a wait for it ends at once.
         assert_eq!(served.fetches(), 1, "counted before the answer ended");
-        let patience = Timeout::Answer.duration();
+        let patience = Timeout::Answer;
         assert_eq!(
             served.next_of(0, &["ready"], patience).as_deref(),
             Some("ready")
@@ -411,7 +442,7 @@ mod tests {
         assert_eq!(since, 1);
         // Fetched before the wait began, and its patience none: nothing.
         assert_eq!(
-            served.next_of(since, &["ready", "answered"], Duration::ZERO),
+            served.next_of_by(since, &["ready", "answered"], Duration::ZERO),
             None
         );
         // A HEAD fetches nothing whole, and a file of no such name is no
@@ -430,18 +461,22 @@ mod tests {
             waiting.join().expect("the wait ends")
         });
         assert_eq!(woken.as_deref(), Some("answered"));
-        assert!(waited.elapsed() < patience, "{:?}", waited.elapsed());
+        assert!(
+            waited.elapsed() < patience.duration(),
+            "{:?}",
+            waited.elapsed()
+        );
         assert_eq!(served.fetches(), 3);
         // Asked again from the same place, the same fetch answers at once;
         // from after it, nothing has come.
         assert_eq!(
             served
-                .next_of(since, &["answered"], Duration::ZERO)
+                .next_of_by(since, &["answered"], Duration::ZERO)
                 .as_deref(),
             Some("answered")
         );
         assert_eq!(
-            served.next_of(3, &["ready", "answered"], Duration::ZERO),
+            served.next_of_by(3, &["ready", "answered"], Duration::ZERO),
             None
         );
     }

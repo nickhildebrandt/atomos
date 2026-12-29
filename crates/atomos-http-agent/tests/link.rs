@@ -312,7 +312,7 @@ fn a_page_the_device_holds_is_given_up_after_the_drain_s_bound_and_its_link_rese
     // (CONTRIBUTING.md section 5d, rules 35 and 45; 2026-12-29, the flakes
     // stage's starved row took the three requests past two seconds on the
     // clock).
-    let within = Within::new(MADE_READY_WITHIN);
+    let within = Within::required(MADE_READY_WITHIN);
     for _ in 0..3 {
         assert_eq!(capabilities(&client), Device::lide_400().capabilities());
     }

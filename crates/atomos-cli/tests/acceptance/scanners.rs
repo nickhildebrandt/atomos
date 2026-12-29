@@ -891,7 +891,7 @@ pub(crate) fn a_network_lost_mid_page_ends_the_scan(desktop: &Desktop, network: 
     let cause = desktop.line_of(
         &scand_lines(),
         |line| line.contains(&format!("scanner {}: ", id(HELD))),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{MEASURED} lost cause {cause}");
     assert!(
@@ -961,7 +961,7 @@ pub(crate) fn a_scanner_that_moved_is_found_again(desktop: &Desktop, network: &m
                 address(MOVING)
             ))
         },
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{MEASURED} found again {found}");
 }
@@ -1072,7 +1072,7 @@ pub(crate) fn the_service_ends_when_idle(desktop: &Desktop, last: u64) {
         let went = desktop.line_of(
             &format!("UNIT={SCAND_UNIT} --since=@{since}"),
             |line| line.contains("Deactivated") || line.contains("Failed"),
-            Timeout::Boot.duration(),
+            Timeout::Boot,
         );
         println!("{MEASURED} idle {went}");
     }

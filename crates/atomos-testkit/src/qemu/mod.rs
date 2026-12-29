@@ -1172,7 +1172,7 @@ impl Machine {
                 let awaited = format!("the prompt {prompt:?}, or any of {or_any:?}");
                 panic!("{}", self.unheard(&heard, patience).told(&awaited));
             }
-            last = !growth.awaited(deadline);
+            last = !growth.awaited_by(deadline);
             let written = self.others_written();
             ended = heard.read() || last || written != others;
             others = written;
@@ -1314,7 +1314,7 @@ impl Machine {
         deadline: Instant,
     ) -> bool {
         loop {
-            if !growth.awaited(deadline) {
+            if !growth.awaited_by(deadline) {
                 heard.read();
                 return false;
             }
@@ -1425,7 +1425,7 @@ impl Machine {
                 return Err(self.unheard(&heard, patience));
             }
             loop {
-                if !growth.awaited(deadline) {
+                if !growth.awaited_by(deadline) {
                     heard.read();
                     last = true;
                     break;

@@ -173,7 +173,7 @@ impl Desktop {
     /// them, for `within`: one `journalctl --follow` of root's, over one
     /// SSH session, which the guest ends itself once `within` passed --
     /// killing SSH here would leave it following there.
-    pub(crate) fn followed(&self, selected: &str, within: Duration) -> Followed {
+    pub(crate) fn followed(&self, selected: &str, within: Timeout) -> Followed {
         Followed::started(
             &format!("the journal of {selected}"),
             self.ssh_as(
@@ -181,7 +181,7 @@ impl Desktop {
                 &format!(
                     "exec timeout {} journalctl -b -q --no-pager -o short-unix --follow \
                      --lines=all {selected}",
-                    within.as_secs().saturating_add(1)
+                    within.duration().as_secs().saturating_add(1)
                 ),
             ),
         )
@@ -193,7 +193,7 @@ impl Desktop {
         &self,
         selected: &str,
         matches: impl Fn(&str) -> bool,
-        patience: Duration,
+        patience: Timeout,
     ) -> String {
         self.followed(selected, patience)
             .line(&format!("a line of {selected}"), patience, matches)
@@ -532,7 +532,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     let asked = desktop.line_of(
         "-u atomos-wake",
         |line| line.contains("alarm service asks to wake the machine at "),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     let instant = asked_for(&asked);
     let clocks = desktop.clocks();
@@ -588,7 +588,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     let returned = desktop.line_of(
         "-t systemd-sleep",
         |line| line.contains("returned from sleep"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!(
         "{MEASURED} returned {returned:?} at={:.6}",
@@ -597,7 +597,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     let due = desktop.line_of(
         "-u atomos-wake",
         |line| line.contains("wake is due"),
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{MEASURED} due {due:?} at={:.6}", at_of(&due));
     for line in desktop
@@ -663,8 +663,8 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
             .count()
     };
     // The broker's second wake held, as journald writes it.
-    let mut broker = desktop.followed("-u atomos-wake", Timeout::Answer.duration());
-    let until = std::time::Instant::now() + Timeout::Answer.duration();
+    let mut broker = desktop.followed("-u atomos-wake", Timeout::Answer);
+    let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
     for nth in ["first", "second"] {
         let asked = broker.until(until, |line| line.contains("asks to wake the machine at "));
         assert!(
@@ -690,7 +690,7 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
             line.contains("a connection is refused: ")
                 && line.contains("is admitted by none of the rules")
         },
-        Timeout::Answer.duration(),
+        Timeout::Answer,
     );
     println!("{refusal}");
     for line in desktop.journal("-u atomos-wake").lines() {

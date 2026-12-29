@@ -86,7 +86,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     // Refused: the machine shows a certificate no root of the receiver's
     // issued, and the receiver takes nothing -- until it asks for one of
     // the project's, on the port the machine was built with.
-    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot.duration()));
+    let refused_after = refused_within(&received, &machine, (0, Timeout::Boot));
     assert_eq!(
         received.bodies(atomos_node::settings::LOGS),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -103,7 +103,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
         world_key.as_bytes(),
         built.roots.as_bytes(),
     );
-    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot.duration()));
+    let refusing_after = refused_within(&received, &machine, (refusals, Timeout::Boot));
     assert_eq!(
         received.bodies(atomos_node::settings::LOGS),
         Vec::<(u16, Vec<u8>)>::new(),
@@ -146,7 +146,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
     let (before, taken_after) = taken_until(
         &received,
         &machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         ("the receiver takes the journal again", |records: &[_]| {
             !shipper_said(records, RESUMED).is_empty()
         }),
@@ -235,7 +235,7 @@ fn metered_and_broken(received: &Received, machine: &Machine, port: u16, key: &P
     let (_, found_after) = taken_until(
         received,
         machine,
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         (
             "the shipper's finding of the brake's replies",
             |records: &[_]| {
@@ -359,7 +359,7 @@ fn metered_until(
     enough: impl Fn(&Request) -> bool,
 ) -> Duration {
     let started = Instant::now();
-    let patience = Timeout::Boot.duration();
+    let patience = Timeout::Boot;
     let bodies = received.bodies_within(atomos_node::settings::METRICS, patience, |bodies| {
         metered(bodies).iter().any(&enough)
     });

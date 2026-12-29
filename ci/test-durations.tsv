@@ -48,7 +48,6 @@ crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(4)	until: 2027
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(200)	a pause between two pictures of a screen settling, shorter than the caret's shorter phase so that no state of a timer goes unseen
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(3)	until: 2027-01-31	row: M0.162	a window: the screen is watched for it after the compositor said it reveals the session, the reveal's half second and the pictures after it
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_millis(600)	until: 2027-01-31	row: M0.162	the claim: the screen is black at the compositor's mode set on QEMU's standard VGA for less, timed by QEMU's trace from its clear of the screen to the flip of the frame drawn again, the black the pictures prove within that
-crates/atomos-cli/tests/acceptance/desktop_memory.rs	Duration::from_secs(3)	the end of a burst of kills out of memory: the kernel says none, so a silence of its kill lines this long, watched on the console's growth, is taken as the end
 crates/atomos-cli/tests/acceptance/desktop_shell.rs	Duration::from_secs(5)	the compositor's bound on a ping's answer (its ANSWER_BOUND_US, mutter's check-alive-timeout), the subject a frozen client's and a hung part's tests wait past
 crates/atomos-cli/tests/acceptance/kiosk.rs	Duration::from_secs(10)	until: 2027-01-31	row: M0.162	a window: the screen is never to show the colour within it
 crates/atomos-cli/tests/acceptance/login.rs	Duration::from_millis(10_860)	how long a failed login ran, which its text says after its answer to two decimals of a second
@@ -773,7 +772,6 @@ crates/atomos-camera/src/pipeline/tests.rs	Duration::from_millis(6250)	the stall
 crates/atomos-camera/src/pipeline/tests.rs	Duration::from_secs(50)	the stall bound of a camera of a frame in 2 seconds, 25 periods, which the bound is asserted to be: the subject
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(42)	a paused timer's remaining time, which its live item is asserted to stand at
 crates/atomos-clocks-alarms/src/live.rs	Duration::from_secs(1)	the remaining time of each of more paused timers than a list holds
-crates/atomos-weather/tests/window/provider.rs	Duration::from_millis(200)	a window of the quiet wait: one that passes with no new call to the fake service is the date menu's asking done (until M0.394's event); a window with a call is followed by another, and only the liveness bound fails the test
 crates/atomos-ci/src/deadline.rs	Duration::from_mins(30)	the oracle: decision 0144's half an hour, a deadline drawn, and a stage's floor
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(1)	the subject: a fuzzing campaign asked, and a stage's bound
 crates/atomos-ci/src/deadline.rs	Duration::from_hours(8)	the oracle: the flakes stage's bound of the never measured, a night's eight hours

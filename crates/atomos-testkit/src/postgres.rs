@@ -29,7 +29,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Child, Stdio};
 use std::sync::mpsc::{self, Receiver};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_pgwire::backend::{self, Message};
@@ -39,7 +38,7 @@ use atomos_pgwire::startup::{self, Startup, Version};
 use tempfile::TempDir;
 
 use crate::said_lines;
-use crate::timeout::Timeout;
+use crate::timeout::{Deadline, Timeout};
 
 /// Where Debian's PostgreSQL 17 keeps its programs.
 const PROGRAMS: &str = "/usr/lib/postgresql/17/bin";
@@ -181,7 +180,7 @@ impl Postgres {
             .expect("unshare's standard error, a pipe");
         let said = Arc::new(Mutex::new(Vec::new()));
         let lines = heard(output, Arc::clone(&said));
-        let until = Instant::now() + Timeout::Start.duration();
+        let until = Deadline::after(Timeout::Start);
         let ready = said_lines::first_matching(&lines, |line| line.contains(READY), until);
         let server = Postgres {
             child,
@@ -208,7 +207,7 @@ impl Postgres {
     /// Where it says no such line in time: a test's own failure.
     pub fn hears(&self, words: &str) {
         let lines = self.lines.lock().unwrap_or_else(PoisonError::into_inner);
-        let until = Instant::now() + Timeout::Answer.duration();
+        let until = Deadline::after(Timeout::Answer);
         let heard = said_lines::first_matching(&lines, |line| line.contains(words), until);
         assert!(
             heard.is_some(),

@@ -565,7 +565,7 @@ fn a_wait_for_the_machine_s_address_is_woken_when_its_session_comes_up() {
         let task = name.recv().expect("named");
         let futex = "futex".parse().expect("a call of the kernel's table");
         assert!(
-            task.asleep_in(futex, bound),
+            task.asleep_in(futex, atomos_testkit::timeout::Timeout::Answer),
             "the wait waits on the condition variable"
         );
         bring_up(&machine);

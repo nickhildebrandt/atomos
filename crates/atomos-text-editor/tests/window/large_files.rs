@@ -1447,7 +1447,7 @@ fn within_step(what: &str, done: impl Fn() -> bool) {
 /// or twice the others' turns.
 fn idle_after(what: &str) -> (Duration, Duration, usize) {
     let began = Instant::now();
-    let within = atomos_testkit::own_time::Within::new(STEP.duration());
+    let within = atomos_testkit::own_time::Within::new(STEP);
     let context = glib::MainContext::default();
     let mut longest = Duration::ZERO;
     let mut turns = 0;

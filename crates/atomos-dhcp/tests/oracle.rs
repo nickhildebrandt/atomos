@@ -469,7 +469,7 @@ fn kea() -> Child {
 fn kea_says(word: &str, server: &Child, within: Timeout) {
     let mut growth =
         atomos_testkit::watched::Growth::watched(Path::new("/run/kea.out"), Some(server.id()));
-    let deadline = Instant::now() + within.duration();
+    let deadline = atomos_testkit::timeout::Deadline::after(within);
     while !kea_said().contains(word) {
         assert!(
             growth.awaited(deadline),

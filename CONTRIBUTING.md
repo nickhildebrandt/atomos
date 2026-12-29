@@ -6899,9 +6899,11 @@ again to write it (`atomos_syscall_process::file::openat2`,
     (`atomos_desktop_testkit::wait`). A window
     test waits through that one module and no copy of it: for a state
     (`until`), a signal (`for_signal`), a property's change
-    (`for_notify`), a frame (`next_frame`), a future (`completed`) or the
-    end of a burst that says no end, a window with nothing new
-    (`until_quiet`), each under one liveness bound; `drained` runs only
+    (`for_notify`), a frame (`next_frame`) or a future (`completed`),
+    each under one liveness bound; a test that judges what a fake was
+    asked hands the party it judges a fake of its own, which no other
+    party's asking reaches (M0.394: the Weather's search provider tests);
+    `drained` runs only
     what is ready at once, a
     handler's or an idle's effect, never one that comes later; and a fake's
     thread that changes what a test waits on says so (`announce`), since a
@@ -9511,7 +9513,13 @@ Two rules govern them, and the second is the one that gets forgotten:
   its subject and stays a literal. A category is a guard against a hang,
   never a judgement of speed: how long a test takes is judged by
   statistics over its own runs on the machine, where only a real outlier
-  fails (Q-269, the owner, 2026-10-25; the driver's judge, §10).
+  fails (Q-269, the owner, 2026-10-25; the driver's judge, §10). The test
+  kit's own waits take a category too, every one of them -- a wait a
+  caller repeats under one bound, as a watch of a file's growth, takes a
+  `timeout::Deadline`, which only a category makes --, and each that took
+  a bare bound until roadmap M0.514 shows in its documentation a call that
+  compiles beside its twin with a bare `Duration` or `Instant`, which does
+  not (`compile_fail`); a test holds each pair the same but for the bound.
 
 ### A test never reaches the services of the machine it runs on
 

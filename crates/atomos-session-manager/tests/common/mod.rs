@@ -152,7 +152,7 @@ impl Journal {
     pub(crate) fn awaited(&self, message: &Catalogued, datum: &str) {
         self.changed.awaited(
             &format!("{} naming {datum:?}", message.name),
-            Timeout::Answer.duration(),
+            Timeout::Answer,
             || self.of(message).iter().any(|text| text.contains(datum)),
         );
     }
@@ -492,7 +492,7 @@ impl Session {
     /// never does.
     #[track_caller]
     pub(crate) fn awaited(&self, what: &str, done: impl FnMut() -> bool) {
-        self.changed.awaited(what, Timeout::Answer.duration(), done);
+        self.changed.awaited(what, Timeout::Answer, done);
     }
 
     /// A call of `member` of the manager's interface by `client`, with

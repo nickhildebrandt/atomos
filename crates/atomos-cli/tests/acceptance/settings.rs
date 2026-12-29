@@ -94,7 +94,7 @@ pub(crate) fn the_settings_show_the_sound_card(
     let monitored = line_followed_as(
         ("ada", port, key),
         "stdbuf -oL pw-mon -N",
-        ("the machine's card", Timeout::Start.duration()),
+        ("the machine's card", Timeout::Start),
         |line| line.contains(CARD),
     );
     println!("PipeWire's word of the card: {monitored}");

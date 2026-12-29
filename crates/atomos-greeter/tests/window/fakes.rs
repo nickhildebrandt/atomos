@@ -542,7 +542,7 @@ impl Drop for Daemon {
     /// connection served and no transaction running, an answer's timeout
     /// at most -- the greeter, made after the daemon, is gone first.
     fn drop(&mut self) {
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         while self
             .served
             .served

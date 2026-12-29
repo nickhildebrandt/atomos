@@ -328,7 +328,7 @@ impl Daemon {
     /// Waits for `done`, an answer's timeout at most, saying the daemon's
     /// log where it does not come.
     fn until(&self, what: &str, done: impl Fn() -> bool) {
-        let within = Within::new(Timeout::Answer.duration());
+        let within = Within::new(Timeout::Answer);
         while !done() {
             assert!(
                 !within.passed(),
@@ -367,7 +367,7 @@ impl Drop for Daemon {
 /// globals come, through atomos's client of `PipeWire`'s protocol.
 fn declared_input(directory: &Path) -> Result<String, String> {
     let opened = std::fs::File::open(directory).map_err(|error| atomos_error::said(&error))?;
-    let within = Within::new(Timeout::Answer.duration());
+    let within = Within::new(Timeout::Answer);
     let mut connection = Connection::open(
         opened.as_fd(),
         SOCKET,

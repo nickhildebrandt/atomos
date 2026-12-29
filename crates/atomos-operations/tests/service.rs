@@ -614,7 +614,7 @@ fn state_of(service: &mut Service<Gated>, id: &str) -> String {
 /// work's detail.
 fn until(service: &mut Service<Gated>, id: &str, state: &str) {
     let mut last = (String::new(), String::new());
-    TOLD.awaited(&format!("{id} to be {state}"), PATIENCE, || {
+    TOLD.awaited(&format!("{id} to be {state}"), Timeout::Answer, || {
         let _ = service.runs_ended();
         last = listed(service)
             .into_iter()
@@ -630,7 +630,7 @@ fn until(service: &mut Service<Gated>, id: &str, state: &str) {
 
 /// Waits, taking the runs' ends in, until no work runs.
 fn idle(service: &mut Service<Gated>) {
-    TOLD.awaited("no work to run", PATIENCE, || {
+    TOLD.awaited("no work to run", Timeout::Answer, || {
         let _ = service.runs_ended();
         !service.busy()
     });
@@ -638,7 +638,7 @@ fn idle(service: &mut Service<Gated>) {
 
 /// Waits until `check` holds, as long as a test is waited for.
 fn eventually(what: &str, check: impl Fn() -> bool) {
-    TOLD.awaited(what, PATIENCE, check);
+    TOLD.awaited(what, Timeout::Answer, check);
 }
 
 /// Waits until `name` has an owner on `bus` (`owned`) or has none, looked

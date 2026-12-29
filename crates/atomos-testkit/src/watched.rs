@@ -27,6 +27,8 @@ use atomos_syscall::process::{PidfdFlags, pidfd_open};
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
+use crate::timeout::Deadline;
+
 /// Whether `holds` holds within `within`: looked at once, and again each
 /// time the kernel says one of `changes` happened in `directory`.
 ///
@@ -45,7 +47,7 @@ pub fn until(
     };
     let deadline = Instant::now() + within;
     while !holds() {
-        if !watch.awaited(deadline) {
+        if !watch.awaited_by(deadline) {
             return false;
         }
     }
@@ -83,11 +85,38 @@ impl Watch {
     /// was made or since the last wait that said one: blocked in `poll(2)`
     /// until the kernel says so. What it said is set aside unread.
     ///
+    /// Its bound is a category, never a bare instant (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::watched::Watch;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |watch: &Watch| watch.awaited(Deadline::after(Timeout::Answer));
+    /// ```
+    ///
+    /// and the same with a bare instant in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::watched::Watch;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |watch: &Watch| watch.awaited(Instant::now());
+    /// ```
+    ///
     /// # Panics
     ///
     /// Where the kernel refuses the wait.
     #[must_use]
-    pub fn awaited(&self, deadline: Instant) -> bool {
+    pub fn awaited(&self, deadline: Deadline) -> bool {
+        self.awaited_by(deadline.instant())
+    }
+
+    /// [`Watch::awaited`] by any instant: the kit's waits that share one
+    /// deadline, and its tests, which show a deadline that has passed,
+    /// which no category is.
+    #[must_use]
+    pub(crate) fn awaited_by(&self, deadline: Instant) -> bool {
         let said = crate::polled::within(deadline, |left| {
             poll(&mut [PollFd::new(&self.watch, PollFlags::IN)], Some(left))
         })
@@ -323,10 +352,36 @@ impl Growth {
     /// Once the writer's end has been said, nothing more is waited for, and
     /// every later wait answers false at once.
     ///
+    /// Its bound is a category, never a bare instant (CONTRIBUTING.md
+    /// §5d rule 35): this compiles,
+    ///
+    /// ```
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::watched::Growth;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |growth: &mut Growth| growth.awaited(Deadline::after(Timeout::Answer));
+    /// ```
+    ///
+    /// and the same with a bare instant in its place does not:
+    ///
+    /// ```compile_fail
+    /// # use std::time::{Duration, Instant};
+    /// # use atomos_testkit::watched::Growth;
+    /// # use atomos_testkit::timeout::{Deadline, Timeout};
+    /// let _waited = |growth: &mut Growth| growth.awaited(Instant::now());
+    /// ```
+    ///
     /// # Panics
     ///
     /// Where the kernel refuses the wait.
-    pub fn awaited(&mut self, deadline: Instant) -> bool {
+    pub fn awaited(&mut self, deadline: Deadline) -> bool {
+        self.awaited_by(deadline.instant())
+    }
+
+    /// [`Growth::awaited`] by any instant: the kit's waits that share one
+    /// deadline with a wait of their own on the same instant, and its tests,
+    /// which show a deadline that has passed, which no category is.
+    pub(crate) fn awaited_by(&mut self, deadline: Instant) -> bool {
         if self.ended {
             return false;
         }
@@ -363,7 +418,7 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Growth, Openings, Watch, made, until};
-    use crate::timeout::Timeout;
+    use crate::timeout::{Deadline, Timeout};
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
     /// first look is not waited for; one a thread makes after the watch
@@ -501,18 +556,18 @@ mod tests {
         let file = directory.path().join("sockets");
         std::fs::write(&file, "header\n").expect("written");
         let watch = Watch::on(&file, WatchFlags::CLOSE_NOWRITE).expect("the file is there");
-        assert!(!watch.awaited(Instant::now()), "nothing read yet");
+        assert!(!watch.awaited_by(Instant::now()), "nothing read yet");
         let reading = file.clone();
         let reader = std::thread::spawn(move || std::fs::read_to_string(reading));
         assert!(
-            watch.awaited(Instant::now() + Timeout::Answer.duration()),
+            watch.awaited(Deadline::after(Timeout::Answer)),
             "woken by the read's end"
         );
         assert_eq!(
             reader.join().expect("the reader ended").expect("read"),
             "header\n"
         );
-        assert!(!watch.awaited(Instant::now()), "said once");
+        assert!(!watch.awaited_by(Instant::now()), "said once");
         assert!(Watch::on(&directory.path().join("gone"), WatchFlags::CLOSE_NOWRITE).is_none());
     }
 
@@ -531,9 +586,9 @@ mod tests {
         let aside = directory.path().join("aside");
         std::fs::create_dir(&aside).expect("a directory aside");
         let mut growth = Growth::watched(&file, None);
-        let bound = || Instant::now() + Timeout::Answer.duration();
+        let bound = || Deadline::after(Timeout::Answer);
         assert!(
-            !growth.awaited(Instant::now()),
+            !growth.awaited_by(Instant::now()),
             "nothing written: false at the bound"
         );
         let (begun, waiting) = std::sync::mpsc::channel::<()>();
@@ -569,7 +624,7 @@ mod tests {
             std::fs::read_to_string(&file).expect("the file"),
             "made\ngrown\n"
         );
-        assert!(!growth.awaited(Instant::now()), "nothing more written");
+        assert!(!growth.awaited_by(Instant::now()), "nothing more written");
     }
 
     /// Equivalence partitioning of the files one growth watches, oracle
@@ -585,10 +640,10 @@ mod tests {
         let transcript = directory.path().join("transcript");
         std::fs::write(&serial, "").expect("made");
         let mut growth = Growth::watched_all(&[&serial, &transcript], None);
-        assert!(!growth.awaited(Instant::now()), "nothing written yet");
+        assert!(!growth.awaited_by(Instant::now()), "nothing written yet");
         std::fs::write(&transcript, "1 4 made\n").expect("made");
         assert!(
-            growth.awaited(Instant::now() + Timeout::Answer.duration()),
+            growth.awaited(Deadline::after(Timeout::Answer)),
             "woken by the second file's making"
         );
         let mut appended = std::fs::OpenOptions::new()
@@ -600,10 +655,10 @@ mod tests {
             .expect("opened");
         std::io::Write::write_all(&mut appended, b"booting\n").expect("written");
         assert!(
-            growth.awaited(Instant::now() + Timeout::Answer.duration()),
+            growth.awaited(Deadline::after(Timeout::Answer)),
             "woken by the first file's write"
         );
-        assert!(!growth.awaited(Instant::now()), "nothing more written");
+        assert!(!growth.awaited_by(Instant::now()), "nothing more written");
     }
 
     /// State transitions of the writer, oracle `pidfd_open(2)`: its end
@@ -622,19 +677,19 @@ mod tests {
             .spawn()
             .expect("cat runs");
         let mut growth = Growth::watched(&file, Some(child.id()));
-        assert!(!growth.awaited(Instant::now()), "cat waits on its input");
+        assert!(!growth.awaited_by(Instant::now()), "cat waits on its input");
         drop(child.stdin.take());
         assert!(
-            growth.awaited(Instant::now() + Timeout::Answer.duration()),
+            growth.awaited(Deadline::after(Timeout::Answer)),
             "woken by the writer's end"
         );
-        let far = Instant::now() + Timeout::Answer.duration();
+        let far = Deadline::after(Timeout::Answer);
         assert!(!growth.awaited(far), "ended: nothing more");
-        assert!(Instant::now() < far, "answered at once, not at the bound");
+        assert!(!far.passed(), "answered at once, not at the bound");
         assert!(child.wait().expect("cat ended").success());
         let mut gone = Growth::watched(&file, Some(child.id()));
         assert!(!gone.awaited(far), "a reaped writer has ended");
-        assert!(Instant::now() < far, "answered at once, not at the bound");
+        assert!(!far.passed(), "answered at once, not at the bound");
         let mut none = Growth::watched(&file, Some(u32::MAX));
         assert!(!none.awaited(far), "no process has that ID");
     }

@@ -26,7 +26,6 @@ use std::os::unix::net::{UnixDatagram, UnixListener, UnixStream};
 use std::path::Path;
 use std::process::{Child, ExitCode, ExitStatus, Stdio};
 use std::sync::mpsc;
-use std::time::Instant;
 
 use atomos_journal::message::Message;
 use atomos_journal::message::settingsd::{
@@ -251,7 +250,7 @@ fn lines(child: &mut Child) -> mpsc::Receiver<String> {
 /// Waits for the first line of `said` that starts with `prefix`, within
 /// [`Timeout::Answer`] for the whole search.
 fn seen(said: &mpsc::Receiver<String>, prefix: &str) -> String {
-    let until = Instant::now() + Timeout::Answer.duration();
+    let until = atomos_testkit::timeout::Deadline::after(Timeout::Answer);
     said_lines::first_matching(said, |line| line.starts_with(prefix), until)
         .unwrap_or_else(|| panic!("{prefix} said in time"))
 }

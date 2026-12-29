@@ -11,7 +11,6 @@
 
 use std::os::fd::OwnedFd;
 use std::process::ExitCode;
-use std::time::Duration;
 
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::KernelKind;
@@ -132,8 +131,7 @@ fn a_dummy_and_a_wireguard_card_transmit_in_the_unknown_state_they_keep() {
         card::made(name, kind)
             .and_then(|()| card::up(name))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        card::transmitting_within(name, Duration::ZERO)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        card::transmits_now(name).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let found = card::observed(name).expect("the card");
         assert_eq!(
             (found.kind.clone(), found.state, found.carrier),
@@ -254,15 +252,15 @@ fn every_kind_the_rule_names_comes_to_transmit_in_the_state_its_driver_keeps() {
 
 /// Verifies: REQ-NETLINK-9. Technique: partition. Oracle: observation.
 /// A wire's end whose peer stays down has no carrier: it never transmits,
-/// is not coming up, and the wait for it ends at its bound -- here none,
-/// the card asked once -- saying the state it last saw.
+/// is not coming up, and the card asked once says so at once, with the
+/// state it saw.
 fn a_card_whose_peer_is_down_never_transmits_and_the_wait_says_what_it_saw() {
     // A wire made with no peer named: the kernel names the peer itself and
     // leaves it down.
     card::made("lonely0", InfoKind::Veth)
         .and_then(|()| card::up("lonely0"))
         .expect("a wire's end, its peer down");
-    let waited = card::transmitting_within("lonely0", Duration::ZERO).expect_err("never transmits");
+    let waited = card::transmits_now("lonely0").expect_err("never transmits");
     assert_eq!(
         (waited.card.as_str(), waited.step.as_str()),
         ("lonely0", "transmitting within 0ns"),
