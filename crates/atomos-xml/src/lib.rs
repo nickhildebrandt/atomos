@@ -40,7 +40,10 @@
 //! which is never fetched, so that no entity of its own reaches the reader
 //! either way. The declarations of an internal subset are held to their
 //! productions and their defaults are not applied: a format whose
-//! documents declare them states its own defaults. Every reference but
+//! documents declare them states its own defaults. An attribute's type is:
+//! the value of one declared of a type other than CDATA loses its outer
+//! spaces and its runs of them (XML 1.0, section 3.3.3), a namespace's
+//! too. Every reference but
 //! XML's five predefined entities and a character's is refused, and so is
 //! an encoding other than UTF-8, a byte that is no UTF-8 wherever it
 //! stands, a character XML 1.0 cannot hold, a prefix no declaration binds,

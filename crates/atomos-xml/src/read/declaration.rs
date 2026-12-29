@@ -12,7 +12,10 @@
 //! type declaration's name and external identifier (productions 28, 75,
 //! 11 and 12), and its internal subset where it declares element types and
 //! attribute lists alone (productions 28b, 45 to 60 and 15), each held to
-//! its production and none applied.
+//! its production; of what they declare, only which attributes' types are
+//! other than CDATA is applied, to how their values normalise.
+
+use std::collections::HashMap;
 
 use crate::characters::{continues_name, is_whitespace_byte, name_length};
 use crate::error::{Construct, Invalid, Malformed};
@@ -27,6 +30,13 @@ const VERSION: &str = "1.0";
 const WORD_TYPES: [&str; 8] = [
     "CDATA", "IDREFS", "IDREF", "ID", "ENTITIES", "ENTITY", "NMTOKENS", "NMTOKEN",
 ];
+
+/// Each attribute an internal subset's attribute-list declarations
+/// declare, by its element's name and its own as written: whether its
+/// type is other than CDATA, so that its value normalises further (XML
+/// 1.0, section 3.3.3). The first declaration of an attribute binds, and
+/// later ones are passed over (section 3.3).
+pub(crate) type Types<'a> = HashMap<(&'a str, &'a str), bool>;
 
 /// A declaration's text, read from its start: what is left of it.
 struct Rest<'a>(&'a str);
@@ -68,9 +78,15 @@ impl<'a> Rest<'a> {
 
     /// A name (production 5) passed over: whether one came next.
     fn name(&mut self) -> bool {
+        self.named().is_some()
+    }
+
+    /// The name (production 5) that comes next, passed over.
+    fn named(&mut self) -> Option<&'a str> {
         let length = name_length(self.0);
-        self.0 = &self.0[length..];
-        length > 0
+        let (name, rest) = self.0.split_at(length);
+        self.0 = rest;
+        (length > 0).then_some(name)
     }
 
     /// A name token (production 7, `Nmtoken`) passed over: whether one
@@ -162,6 +178,8 @@ fn is_encoding_name(name: &str) -> bool {
 pub(crate) struct DocumentType<'a> {
     /// The name, which the root element has.
     pub(crate) name: &'a str,
+    /// The types of the attributes its internal subset declares.
+    pub(crate) types: Types<'a>,
     /// How many bytes of the text after `<!DOCTYPE` the declaration takes,
     /// its `>` among them.
     pub(crate) length: usize,
@@ -197,13 +215,15 @@ pub(crate) fn document_type(text: &str) -> Result<DocumentType<'_>, Invalid> {
             rest.spaced();
         }
     }
+    let mut types = Types::new();
     if rest.word("[") {
-        internal_subset(&mut rest)?;
+        internal_subset(&mut rest, &mut types)?;
         rest.spaced();
     }
     match rest.0.as_bytes().first() {
         Some(b'>') => Ok(DocumentType {
             name,
+            types,
             length: text.len() - rest.0.len() + 1,
         }),
         Some(_) => Err(written(())),
@@ -216,8 +236,9 @@ pub(crate) fn document_type(text: &str) -> Result<DocumentType<'_>, Invalid> {
 /// The internal subset `rest` begins with after its `[`, passed over with
 /// its `]`: element type declarations, attribute-list declarations,
 /// comments and whitespace (productions 28b, 45 to 60 and 15), each held
-/// to its production. Nothing it declares is applied: an attribute's
-/// default stays the caller's to state.
+/// to its production. Of what it declares, only each attribute's type is
+/// applied, into `types`: an attribute's default stays the caller's to
+/// state.
 ///
 /// # Errors
 ///
@@ -226,7 +247,7 @@ pub(crate) fn document_type(text: &str) -> Result<DocumentType<'_>, Invalid> {
 /// reader never reads --, [`Invalid::Syntax`] for a declaration or a
 /// comment not written as its production says and for a subset the
 /// document ends inside, and the refusal of a default's reference.
-fn internal_subset(rest: &mut Rest<'_>) -> Result<(), Invalid> {
+fn internal_subset<'a>(rest: &mut Rest<'a>, types: &mut Types<'a>) -> Result<(), Invalid> {
     loop {
         rest.spaced();
         if rest.word("]") {
@@ -237,7 +258,7 @@ fn internal_subset(rest: &mut Rest<'_>) -> Result<(), Invalid> {
         } else if rest.word("<!ELEMENT") {
             element_type(rest)?;
         } else if rest.word("<!ATTLIST") {
-            attribute_list(rest)?;
+            attribute_list(rest, types)?;
         } else if ["<!ENTITY", "<!NOTATION", "<?"]
             .iter()
             .any(|declared| rest.0.starts_with(declared))
@@ -384,21 +405,30 @@ fn quantified(rest: &mut Rest<'_>) {
 
 /// An attribute-list declaration after its `<!ATTLIST`, passed over with
 /// its `>` (productions 52 to 60): an element's name, and each attribute's
-/// name, type and default. A default's value is held to production 10 --
-/// no `<`, and references XML reads -- and not applied.
-fn attribute_list(rest: &mut Rest<'_>) -> Result<(), Invalid> {
-    if !rest.spaced() || !rest.name() {
+/// name, type and default, its type kept in `types` where none was
+/// declared before. A default's value is held to production 10 -- no `<`,
+/// and references XML reads -- and not applied.
+fn attribute_list<'a>(rest: &mut Rest<'a>, types: &mut Types<'a>) -> Result<(), Invalid> {
+    if !rest.spaced() {
         return Err(misread(rest));
     }
+    let Some(element) = rest.named() else {
+        return Err(misread(rest));
+    };
     loop {
         let spaced = rest.spaced();
         if rest.word(">") {
             return Ok(());
         }
-        if !spaced || !rest.name() || !rest.spaced() {
+        let attribute = if spaced { rest.named() } else { None };
+        let Some(attribute) = attribute else {
+            return Err(misread(rest));
+        };
+        if !rest.spaced() {
             return Err(misread(rest));
         }
-        attribute_type(rest)?;
+        let tokenized = attribute_type(rest)?;
+        types.entry((element, attribute)).or_insert(tokenized);
         if !rest.spaced() {
             return Err(misread(rest));
         }
@@ -419,10 +449,11 @@ fn attribute_list(rest: &mut Rest<'_>) -> Result<(), Invalid> {
 }
 
 /// An attribute's type (productions 54 to 59): `CDATA`, a tokenized type,
-/// a notation's names or an enumeration of name tokens.
-fn attribute_type(rest: &mut Rest<'_>) -> Result<(), Invalid> {
-    if WORD_TYPES.iter().any(|word| rest.word(word)) {
-        return Ok(());
+/// a notation's names or an enumeration of name tokens; whether it is
+/// other than `CDATA`.
+fn attribute_type(rest: &mut Rest<'_>) -> Result<bool, Invalid> {
+    if let Some(&word) = WORD_TYPES.iter().find(|&&word| rest.word(word)) {
+        return Ok(word != "CDATA");
     }
     let notation = rest.word("NOTATION");
     if notation && !rest.spaced() {
@@ -441,7 +472,7 @@ fn attribute_type(rest: &mut Rest<'_>) -> Result<(), Invalid> {
         }
         rest.spaced();
         if rest.word(")") {
-            return Ok(());
+            return Ok(true);
         }
         expect(rest, "|")?;
     }
@@ -629,6 +660,23 @@ mod tests {
             let declared = document_type(text).unwrap_or_else(|error| panic!("{text:?}: {error}"));
             assert_eq!((declared.name, declared.length), ("a", text.len()));
         }
+        let declared = document_type(
+            " a [<!ATTLIST a b NMTOKEN #IMPLIED c CDATA #IMPLIED d (x | y) 'x'>\
+             <!ATTLIST a b CDATA #IMPLIED c ID #IMPLIED><!ATTLIST p:e p:f IDREFS #IMPLIED>]>",
+        )
+        .expect("read");
+        let mut types: Vec<_> = declared.types.into_iter().collect();
+        types.sort_unstable();
+        assert_eq!(
+            types,
+            [
+                (("a", "b"), true),
+                (("a", "c"), false),
+                (("a", "d"), true),
+                (("p:e", "p:f"), true)
+            ],
+            "the first declaration of an attribute binds (section 3.3)"
+        );
         for declared in [
             " a [<!ENTITY x \"y\">]>",
             " a [<!NOTATION n SYSTEM \"n\">]>",

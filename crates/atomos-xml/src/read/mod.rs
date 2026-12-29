@@ -19,6 +19,7 @@ use atomos_text_location::{Lines, Location};
 use crate::characters::{all_held, is_whitespace};
 use crate::error::{Construct, Error, Invalid, Malformed};
 use crate::{Attribute, Bounds, Declared, Element, LONGEST_NAMESPACE, Namespace, Opened, Spaces};
+use declaration::Types;
 use namespaces::{Namespaces, XML, XMLNS};
 use tokens::{Token, Tokens};
 
@@ -164,6 +165,8 @@ struct Tree<'a, S> {
     /// Whether XML holds every character of the document, so that no
     /// construct need be looked at for one it does not.
     held: bool,
+    /// The types of the attributes the document type declares.
+    types: Types<'a>,
 }
 
 /// An attribute's name as the reader tells two apart: its namespace and
@@ -212,7 +215,7 @@ impl<'a, S> Tree<'a, S> {
                 return Err(Invalid::Repeated(abridged(attribute.name)));
             }
             names.push((Some(XMLNS), attribute.name));
-            let namespace = self.value(attribute.value)?;
+            let namespace = self.value(name, attribute)?;
             if namespace.len() > LONGEST_NAMESPACE {
                 return Err(Invalid::Namespace {
                     limit: LONGEST_NAMESPACE,
@@ -250,7 +253,7 @@ impl<'a, S> Tree<'a, S> {
             attributes.push(Attribute {
                 space: naming.space(namespace),
                 name: local.to_owned(),
-                value: self.value(attribute.value)?.into_owned(),
+                value: self.value(name, attribute)?.into_owned(),
             });
         }
         self.open.push(Open {
@@ -268,12 +271,22 @@ impl<'a, S> Tree<'a, S> {
         Ok(())
     }
 
-    /// The value `written`, normalised, of characters XML holds.
-    fn value(&self, written: &'a str) -> Result<Cow<'a, str>, Invalid> {
+    /// The value of `attribute` of the element `element`, normalised as
+    /// its type declares, of characters XML holds.
+    fn value(
+        &self,
+        element: &'a str,
+        attribute: &tokens::Literal<'a>,
+    ) -> Result<Cow<'a, str>, Invalid> {
+        let written = attribute.value;
         if !self.held && !all_held(written) {
             return Err(Invalid::Character);
         }
-        attributes::normalised(written)
+        let value = attributes::normalised(written)?;
+        Ok(match self.types.get(&(element, attribute.name)) {
+            Some(true) => attributes::tokenized(value),
+            _ => value,
+        })
     }
 
     /// The innermost element closed, and its declarations out of scope.
@@ -612,6 +625,7 @@ fn document<R: Resolver>(
         namespaces: Namespaces::default(),
         comment: None,
         held: tokens.held(),
+        types: Types::new(),
     };
     let mut declared = None;
     loop {
@@ -653,6 +667,7 @@ fn document<R: Resolver>(
             Token::DocumentType(name) => {
                 let begun = !tree.open.is_empty() || tree.root.is_some();
                 declared = Some(document_type(name, taken, declared, begun).map_err(refused)?);
+                tree.types = tokens.types();
             }
             Token::Comment(written) => tree.commented(written, bounds).map_err(refused)?,
             Token::Instruction => {}
