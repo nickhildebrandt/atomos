@@ -28,7 +28,11 @@
 //! compile every crate, the atomos Desktop's among them, `tests` for the
 //! stages that run the tests of crates, and `by-hand` for none: a tool of a
 //! measurement done by hand, which `ci/host-setup.sh` installs with every
-//! row and no preflight asks for -- comma-separated.
+//! row and no preflight asks for -- comma-separated. Before the reason, a
+//! row whose program one crate alone starts names its owned spellings in
+//! keyed columns, `owner:`, `spellings:`, `through:` and `unreached:`,
+//! which the one reader keeps for atomos-conformance's rule C-SPELLINGS-1
+//! and nothing here reads.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -37,7 +41,7 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_accounts::subid;
-use atomos_conformance::tools::{FORM, HOST_SETUP, Kind, LIST, Malformed};
+use atomos_conformance::tools::{HOST_SETUP, Kind, LIST, Malformed};
 use atomos_debian::status;
 use atomos_directories::{Base, Directories};
 use atomos_output::Output;
@@ -378,9 +382,10 @@ pub fn state(root: &Path, stages: &[Stage], look: &dyn Fn() -> Host) -> Result<V
 ///
 /// # Errors
 ///
-/// A row out of the form: a column missing, empty or one too many, an
-/// unknown kind, stage, setting or toolchain, a cargo program or a program
-/// without a version, a toolchain or a package with one, a name twice.
+/// The first row out of the form: a column missing, empty or one too many,
+/// an unknown kind, stage, setting or toolchain, a cargo program or a
+/// program without a version, a toolchain or a package with one, a name
+/// twice.
 pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
     atomos_conformance::tools::read(text, &|word| {
         stages(word).map_err(|unknown| atomos_error::said(&unknown))
@@ -428,7 +433,7 @@ pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
         source,
     })?;
     let tools = read(&text)?;
-    FORM.declared(&text).map_err(Error::Undeclared)?;
+    atomos_conformance::tools::declared(&text).map_err(Error::Undeclared)?;
     Ok(tools)
 }
 

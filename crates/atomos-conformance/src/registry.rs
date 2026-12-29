@@ -65,10 +65,17 @@ use crate::{CHANGE_RULES, RULES};
 /// amended 2026-12-25); §12's, a value a reader keeps from signed or
 /// peer input bounded where it is taken or kept per authority (C-KEPT-1),
 /// which each site's state-based property and review hold -- what a value
-/// is kept from is no form a rule of the tree reads; and §12d's, every
+/// is kept from is no form a rule of the tree reads; §12d's, every
 /// store of data about a person naming its `DataKind` (C-PRIVACY-1,
 /// decision 0445 §2), held by review until roadmap M7.117's conformance
-/// rule and image check hold it and its id moves to [`crate::RULES`].
+/// rule and image check hold it and its id moves to [`crate::RULES`]; and
+/// the three held by rows of the owned spellings' tables, which the rule
+/// over them holds (C-SPELLINGS-1, decision 0412 point 10): one verifier
+/// of units (C-HELPERS-5, `ci/tools.tsv`'s systemd), the service manager's
+/// method named by its client alone (C-PROCESS-3, `ci/technologies.tsv`'s
+/// "the service manager's methods", its call granted to one file by
+/// `ci/owners.tsv`), and the screen lock's switches named by no part of
+/// atomos (R22.61, `docs/desktop/settings.tsv`'s `refused` rows).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -93,6 +100,9 @@ pub(crate) const STATED: &[&str] = &[
     "C-HELPERS-2",
     "C-KEPT-1",
     "C-PRIVACY-1",
+    "C-HELPERS-5",
+    "C-PROCESS-3",
+    "R22.61",
 ];
 
 /// The ids of the registry: the rules over one tree, the rules over a

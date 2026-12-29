@@ -8,8 +8,11 @@
 //! C library's starters, atomos-syscall's own -- by its resolved path,
 //! wherever it is not granted. Two ways have no path a refusal can name,
 //! and this rule finds them, in every Rust file under `crates/` and
-//! `fuzz/`; a third, a transient unit asked of the service manager, is the
-//! positive set of C-PROCESS-3 ([`crate::transient`]):
+//! `fuzz/`; a third, a transient unit asked of the service manager
+//! (C-PROCESS-3), is the client's `start_transient_unit`, which the owner
+//! table grants the Console's host service's `shell.rs` alone, and its
+//! method's name an owned spelling of the client's
+//! ([`crate::spellings`]):
 //!
 //! - **A system call's number.** `syscall` handed the number of `execve`,
 //!   `execveat`, `fork`, `vfork`, `clone` or `clone3` -- by the C library's
