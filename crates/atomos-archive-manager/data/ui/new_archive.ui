@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- File Roller 44.8's new archive dialog, src/ui/new-archive-dialog.ui and -->
+<!-- File Roller's new archive dialog, src/ui/new-archive-dialog.ui and -->
 <!-- src/fr-new-archive-dialog.c, without its encryption and volume rows (the porting -->
 <!-- specification, D3 and D4). -->
 <interface domain="atomos-archive-manager">

@@ -1,8 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-window-slot.c`,
+//! `src/nautilus-files-view.c`; ported to Rust, one tab bound to its browser.
+//!
 //! A tab of Files's window: the place it shows with its own history and
 //! search, the banners over it, and its items in the grid or the list, or
-//! the page that says why there are none (GNOME Files 52.alpha's
+//! the page that says why there are none (GNOME Files's
 //! `NautilusWindowSlot` with its `NautilusFilesView`,
 //! `src/nautilus-window-slot.c` and `src/nautilus-files-view.c`).
 //!

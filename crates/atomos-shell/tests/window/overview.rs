@@ -1437,8 +1437,8 @@ fn the_strip_shows_for_more_than_two_workspaces() {
     );
     assert_eq!(overview.input_region().len(), 3);
     // A search hides it, as gnome-shell's ControlsManager hides its
-    // thumbnails while searching (js/ui/overviewControls.js:549, main at
-    // 119761e5); cleared, it shows again.
+    // thumbnails while searching (js/ui/overviewControls.js:549); cleared,
+    // it shows again.
     overview.search().set_text("cl");
     until_undrained("the strip hidden", || !state.strip_shown());
     until_undrained("hidden", || !strip.is_drawable());

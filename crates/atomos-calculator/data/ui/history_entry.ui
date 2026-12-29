@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
 <!-- A row of the history pane: the answer as its title, in tabular
-     figures, and the equation under it, dimmed. GNOME Calculator 51.1's
+     figures, and the equation under it, dimmed. GNOME Calculator's
      src/ui/history-entry.blp set the equation and the answer side by side
      on one line of the tape; the pane has the width of a sidebar, so the
      answer, the text the row is used for, comes first and is never cut. -->

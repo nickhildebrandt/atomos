@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `console`: `src/kgx-terminal.c`, `src/kgx-utils.h`; ported to Rust, a link read
+//! before it is opened, a `www.` name an address and a hyperlink's scheme one a pattern finds.
+//!
 //! The links a terminal shows, and what opening one opens.
 //!
 //! A terminal has links of two kinds. A program marks one explicitly with

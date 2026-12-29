@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! A value with where it is written, read by the deserializer as any field
 //! is: `Spanned<String>` where a `String` would be.
 //!

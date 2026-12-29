@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-new-folder-dialog.c`,
+//! `src/nautilus-rename-file-popover.c`; ported to Rust as one dialog's
+//! subclass for both names.
+//!
 //! The name dialog's subclass.
 
 use std::cell::{Cell, RefCell};

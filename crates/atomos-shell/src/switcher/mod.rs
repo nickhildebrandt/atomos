@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/altTab.js`, `js/ui/switcherPopup.js`; ported to Rust and GTK 4,
+//! the choice and the keyboard the compositor's.
+//!
 //! The window switcher: gnome-shell's `AppSwitcherPopup`
-//! (`js/ui/altTab.js`, `js/ui/switcherPopup.js`, main at 9f080c59) -- the
+//! (`js/ui/altTab.js`, `js/ui/switcherPopup.js`) -- the
 //! apps' icons in a rounded dark box, each named under it, the chosen one
 //! highlighted. The compositor chooses while Alt is held and keeps the
 //! keyboard; this window only shows its entries, centred and never

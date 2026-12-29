@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-thumbnails.c`; ported to Rust, the
+//! thumbnails made by atomos's own confined helper.
+//!
 //! The thumbnails a window's items show, made by the confined thumbnailer
-//! a few at a time (GNOME Files 52.alpha's `src/nautilus-thumbnails.c`,
+//! a few at a time (GNOME Files's `src/nautilus-thumbnails.c`,
 //! which runs gnome-desktop's thumbnailers in bubblewrap; atomos decodes
 //! in its own helper, confined by decision 0139's layers).
 //!

@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! A place of the places popover (GNOME Weather 50.0's `LocationRow`
+//! Follows `gnome-weather`: `src/app/locationRow.ts`, `src/app/world.ts`; ported to Rust over
+//! `atomos-places`' table, a place its identifier.
+//!
+//! A place of the places popover (GNOME Weather's `LocationRow`
 //! properties, `src/app/locationRow.ts`, and the rows `buildLocation` made,
 //! `src/app/world.ts`): a place kept or found, or the current location --
 //! its name, its state and country (F12), and whether its forecast is shown.

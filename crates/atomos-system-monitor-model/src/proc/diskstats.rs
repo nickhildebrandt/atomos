@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! `/proc/diskstats` (the kernel's `Documentation/admin-guide/iostats.rst`):
 //! each block device's sectors read and written since boot. A sector here
 //! is always 512 bytes, whatever the device's own.

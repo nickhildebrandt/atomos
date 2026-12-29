@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The folder pane's subclass: its template, its properties, its actions
 //! and its signal.
 

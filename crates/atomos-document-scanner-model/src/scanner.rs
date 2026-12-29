@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The scanners as the scan service names them (decision 0224;
 //! `crates/atomos-scand/data/de.ts13.atomos.Scanner.varlink`): a scanner,
 //! what one can do, a scan asked for and its progress, and every refusal

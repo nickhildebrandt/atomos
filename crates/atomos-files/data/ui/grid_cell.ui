@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- GNOME Files 52.alpha's grid cell (src/resources/ui/nautilus-grid-cell.blp): the item's -->
+<!-- GNOME Files's grid cell (src/resources/ui/nautilus-grid-cell.blp): the item's -->
 <!-- icon over its name, laid out by the cell's own measure (src/grid_cell/imp.rs). -->
 <!-- Upstream's emblems, its captions and its tooltip of a name cut short are not -->
 <!-- ported. -->

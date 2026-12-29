@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The headless screen: the desktop drawn on the GPU into a framebuffer
 //! nobody scans out, presented at the vertical blanks a display of the
 //! chosen refresh rate would have, and turned off -- nothing drawn -- for

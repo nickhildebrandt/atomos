@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `nautilus`: `src/nautilus-directory.c`; the place read whole
+//! again and its changes said from the two readings.
+//!
 //! A place read again, kept as it is shown: what a reading of the place a
 //! view shows changes of the items it lists. Upstream's directory reports
 //! the files added, changed and gone, and its view applies each to the

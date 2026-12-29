@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The history of a window's calculations: GNOME Calculator 51.1's
+//! The history of a window's calculations: GNOME Calculator's
 //! src/math-history.vala, `insert_entry`, `load_entry` and `clear`, and
 //! the port's cap, search and tape. Upstream has no test of them; each
 //! test derives its expectation from the upstream lines it cites, or from

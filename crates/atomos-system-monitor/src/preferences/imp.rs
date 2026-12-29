@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/prefsdialog.cpp`; ported to Rust as a GTK 4 subclass.
+//!
 //! The preferences' subclass: its template's rows and the settings they
 //! change.
 

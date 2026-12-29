@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-shell`: `js/ui/lightbox.js`; its fade factor alone, the protected layer above
+//! everything atomos's own.
+//!
 //! The protected dialog on the screen (roadmap M22.227; the
 //! rulebook's R18.6): one layer the compositor keeps above everything for
 //! the windows of the Prompt role alone, and the input given to it alone.

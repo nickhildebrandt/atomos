@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
-<!-- Ported from GNOME System Monitor's Resources page (data/interface.ui, main at
-     d464bed8): a graph of the last minute for the processors, memory and swap, the
+<!-- Ported from GNOME System Monitor's Resources page (data/interface.ui):
+     a graph of the last minute for the processors, memory and swap, the
      network and the disks, each with its legend. Upstream's expanders, whose state was
      four settings, are headings: every graph is always shown. The legends flow, so that
      a machine of many processors wraps its entries rather than widening the window

@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/sound-chooser.vala`, `data/ui/sound-chooser.ui`,
+//! `src/alarm-sound-model.vala`; ported to Rust as gtk-rs's subclass, a toast for a failed
+//! preview added.
+//!
 //! The sound chooser's subclass.
 
 use std::cell::RefCell;

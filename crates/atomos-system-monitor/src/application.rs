@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/application.cpp`, `src/interface.cpp`, `src/main.cpp`;
+//! ported to Rust, the actions, the primary menu and the about dialog the kit's.
+//!
 //! The application: what the System Monitor is, its command line and its
 //! window (upstream's `GsmApplication`, `src/application.cpp`). Its actions
 //! are the kit's: `app.quit`, `app.about`, `app.shortcuts` and `app.help`,
