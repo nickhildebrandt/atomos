@@ -114,14 +114,14 @@ use atomos_syscall::fs::{self, AtFlags, Mode, OFlags, ResolveFlags};
 use atomos_syscall::uinput::{KEY_ENTER, KEY_P, KEY_R, KEY_T};
 use atomos_syscall_process::Errno;
 
-use super::app_memory::{self, App};
 use super::resize::{self, Person};
 use crate::command::Settings;
 use crate::injection::{self, Blanks, Hardware, Timing, Typing};
+use crate::starts::{App, kit};
 use crate::input::Uinput;
 use crate::journal_reader::{self, Journals};
 use crate::machine::Machine;
-use crate::manager::{Manager, Units};
+use crate::manager::{Manager, Starts};
 use crate::memory;
 use crate::pace::Wall;
 use crate::record::{Measure, Record, Unit, Verdict};
@@ -1065,7 +1065,7 @@ fn record(claim: Use, verdict: Verdict, measures: Vec<Measure>, evidence: Vec<St
 /// The claim `claim` asked of `machine`.
 #[must_use]
 pub fn run(claim: Use, machine: &Machine, settings: &Settings) -> Record {
-    asked(claim, machine, settings, &app_memory::kit())
+    asked(claim, machine, settings, &kit())
 }
 
 /// The claim `claim` asked of `machine`, the Camera found among the kit's
@@ -1118,7 +1118,7 @@ pub fn measured(
     claim: Use,
     (unit, seconds): (&str, Duration),
     drive: &mut (impl Typing + Timing),
-    units: &mut impl Units,
+    units: &mut impl Starts,
     watched: &mut impl Watched,
 ) -> Record {
     let ended = |verdict, why: String| record(claim, verdict, Vec::new(), vec![why]);
@@ -1289,7 +1289,7 @@ fn started(
     claim: Use,
     (unit, seconds): (&str, Duration),
     drive: &mut (impl Typing + Timing),
-    units: &mut impl Units,
+    units: &mut impl Starts,
     watched: &mut impl Watched,
     followed: &mut Followed,
 ) -> Outcome {
@@ -1344,7 +1344,7 @@ type Viewing = (i64, u32, Asked, Option<u64>, Option<u64>);
 fn viewing(
     unit: &str,
     drive: &mut (impl Typing + Timing),
-    units: &mut impl Units,
+    units: &mut impl Starts,
     watched: &mut impl Watched,
     followed: &mut Followed,
 ) -> Result<Viewing, Outcome> {
