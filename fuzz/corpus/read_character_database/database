@@ -1,0 +1,62 @@
+# BidiBrackets-18.0.0.txt
+# BidiMirroring-18.0.0.txt
+# @missing: 0000..10FFFF; <none>
+0028; 0029
+# DerivedBidiClass-18.0.0.txt
+# @missing: 0000..10FFFF; Left_To_Right
+# DerivedCombiningClass-18.0.0.txt
+# @missing: 0000..10FFFF; Not_Reordered
+# DerivedCoreProperties-18.0.0.txt
+# @missing: 0000..10FFFF; InCB; None
+094D ; InCB; Linker
+# DerivedGeneralCategory-18.0.0.txt
+# @missing: 0000..10FFFF; Cn
+# DerivedJoiningGroup-18.0.0.txt
+# @missing: 0000..10FFFF; No_Joining_Group
+# DerivedJoiningType-18.0.0.txt
+# @missing: 0000..10FFFF; U
+# EastAsianWidth-18.0.0.txt
+# @missing: 0000..10FFFF; N
+# emoji-data.txt
+# Version: 18.0
+2764 ; Emoji
+# GraphemeBreakProperty-18.0.0.txt
+# @missing: 0000..10FFFF; Other
+# IndicSyllabicCategory-18.0.0.txt
+# @missing: 0000..10FFFF; Other
+# LineBreak-18.0.0.txt
+# @missing: 0000..10FFFF; XX
+# NormalizationTest-18.0.0.txt
+@Part1 # Character by character test
+00C0;00C0;0041 0300;00C0;0041 0300;
+# PropertyValueAliases-18.0.0.txt
+# @missing: 0000..10FFFF; Bidi_Paired_Bracket; <none>
+# @missing: 0000..10FFFF; Bidi_Paired_Bracket_Type; n
+bc ; L ; Left_To_Right
+bpt; n ; None
+ccc; 0; NR ; Not_Reordered
+ea ; N ; Neutral
+gc ; Cn ; Unassigned
+GCB; XX ; Other
+InCB; Linker ; Linker
+InCB; None ; None
+InSC; Other ; Other
+jg ; No_Joining_Group ; No_Joining_Group
+jt ; U ; Non_Joining
+lb ; XX ; Unknown
+SB ; XX ; Other
+sc ; Latn ; Latin
+sc ; Zzzz ; Unknown
+vo ; R ; Rotated
+WB ; XX ; Other
+# ScriptExtensions-18.0.0.txt
+0041 ; Latn
+# Scripts-18.0.0.txt
+# @missing: 0000..10FFFF; Unknown
+0041 ; Latin
+# SentenceBreakProperty-18.0.0.txt
+# @missing: 0000..10FFFF; Other
+# VerticalOrientation-18.0.0.txt
+# @missing: 0000..10FFFF; R
+# WordBreakProperty-18.0.0.txt
+# @missing: 0000..10FFFF; Other

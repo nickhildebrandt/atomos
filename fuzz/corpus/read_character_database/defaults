@@ -1,0 +1,5 @@
+# LineBreak-18.0.0.txt
+# @missing: 0000..10FFFF; XX
+# @missing: 3400..4DBF; ID # a default of a block
+0028 ; OP
+0029..002A ; CP # two
