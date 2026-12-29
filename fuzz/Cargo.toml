@@ -271,6 +271,9 @@ atomos-hardware = { path = "../crates/atomos-hardware" }
 # mutated table so that the fuzzer reaches what lies behind them
 # (`read_partition_table`; archreview-r28 R28-8; C-CHECKSUMS-1).
 atomos-crc = { path = "../crates/atomos-crc" }
+# The append form of a program's state, its records read raw and with
+# each CRC-32C taken anew (`read_appended`, §5d rule 52).
+atomos-append = { path = "../crates/atomos-append" }
 atomos-image = { path = "../crates/atomos-image" }
 atomos-init = { path = "../crates/atomos-init" }
 # What an image declares its installation lays out, which atomos Setup's
@@ -1850,6 +1853,10 @@ path = "targets/read_picture_metadata.rs"
 [[bin]]
 name = "read_png"
 path = "targets/read_png.rs"
+
+[[bin]]
+name = "read_appended"
+path = "targets/read_appended.rs"
 
 [[bin]]
 name = "describe_camera"

@@ -2179,6 +2179,7 @@ can test.
 | `atomos-setting-lines` | The settings a program of atomos is handed in a file, a line for each, its name, a space and its value: the one reader and writer of that form, by which the build writes a service's settings and the service reads them, every refusal at its line (decision 0367) |
 | `atomos-monotonic` | The one monotonic clock a wait is counted on (§5d rule 28): the time a wait that asks again until a bound reads, and the pauses it takes, through one seam -- the kernel's monotonic clock and a sleep in a program, a clock only its pauses move in a test, so that the test holds the bound by its cause (§5d rule 45) |
 | `atomos-png` | The one reader of a PNG's framing: its signature and its chunks, each held to its length bound, its four letters and its CRC-32, up to its end and what follows it, and a chunk framed for writing; and the pixels of atomos's own pictures, eight bits of RGB with opacity or without, read within a bound and written |
+| `atomos-append` | The append form of a program's state (§5d rule 52): payloads framed by their length and CRC-32C, read back whole with a torn tail named by its offset and every other fault refused, and appended and cut with their data synced |
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos, its tokeniser adopted from quick-xml: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, held to every well-formedness rule of XML 1.0 and Namespaces in XML 1.0, with no document type and no entity of its own, every element and every refusal at its line and column; the document as written, and its Exclusive XML Canonicalization 1.0 (decision 0321); and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
@@ -3909,6 +3910,12 @@ inherited from the workspace, each by the crate it is:
   Castagnoli's, and `atomos-testd` a
   UDF disc's descriptor tags by its CRC-16: one table of each polynomial,
   held to the published check values once.
+- `atomos-append` depends on `atomos-crc` alone of this project: the
+  append form of rule 52, a payload framed by its length and its CRC-32C,
+  read back whole, appended and cut with its data synced, and nothing of
+  what a record means, so that every log of a program's state -- the
+  browser's history, the operations journal -- is torn, read and cut one
+  way.
 - `atomos-debian` depends on nothing of this project, and of the libraries
   on `thiserror` alone. It is Debian's own formats, read once ([decision
   0273](docs/decisions/0273-debian-s-formats-read-once.md)): a control
@@ -7084,8 +7091,10 @@ group) and fails the step that left a process running
     durability: records framed by their length and their CRC-32C
     (`atomos_crc::CASTAGNOLI`), each appended and its data synced
     (`fdatasync(2)`) before the step it records counts, and a torn tail
-    cut where it is read -- the form of the operations journal,
-    `atomos-operations`, once its train lands; what appends no state --
+    cut where it is read, and nothing else -- `atomos-append`'s form, the
+    one crate that frames, reads, appends and cuts such records, whose
+    first users are the browser's history and the operations journal;
+    what appends no state --
     the CI's records, a test's logs, a measurement's report -- and a
     record whose loss costs the next start nothing it needs -- the archive
     manager's mark of a process's hidden files, which the next start
@@ -7159,9 +7168,9 @@ links, and the places that lay hard links as data -- a build's and a kept
 tree, an unpacked and an extracted archive, the manual's oracles -- each
 under its `expect`; a test's fixture is the test kit's one place that
 links (`atomos_testkit::links::hard`). `std::fs::OpenOptions::append` is
-refused but where its file's row names it -- the append form's journal,
-once its train lands, and what appends no state or none the next start
-needs whole, each with its reason.
+refused but where its file's row names it -- `atomos-append`'s one
+opening of a file to append to, and what appends no state or none the
+next start needs whole, each with its reason.
 A writer's own crashes are tested through the module's feature
 `fault-injection` (`replacement::injected`): a test asks for a crash
 before a step of its thread's next commit, and for the staging of a file
