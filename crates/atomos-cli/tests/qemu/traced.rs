@@ -34,11 +34,13 @@
 //! runs (its stage 3 follows `atomos`, `mkdir` and `cd` alone): this test
 //! is what runs them, and the page links to it.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::{Display, mebibytes};
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::alarms::{Desktop, a_desktop_with};
+use crate::acceptance::atomos_test::image_at_most;
 use crate::acceptance::booted::claim_held;
-use crate::acceptance::desktop::its_hardware;
+use crate::acceptance::desktop::{MEMORY, its_hardware};
 use crate::acceptance::login::{a_machine_of_its_project_to_log_in_to, logged_in_as};
 
 /// The configuration's lines that put the debugger and the tracer into
@@ -164,6 +166,8 @@ fn a_desktop_session_s_debugger_traces_what_it_starts_and_nothing_else() {
     // traced), of another person's program, of a system service, and of
     // each secret holder of her session, whose environment she cannot read
     // either.
+    // The desktop machine, on its hardware ([`its_hardware`]).
+    let _machines = qemu::declared(Machines::of(1, MEMORY, Display::OF_A_MACHINE));
     let at = workspace();
     let (desktop, said) = a_desktop_with(
         &at,
@@ -331,17 +335,21 @@ fn without_a_desktop_session_nothing_of_a_person_s_traces_and_nobody_forces_a_wr
     // CAP_SYS_PTRACE -- and its gdb writes nothing into its code: under
     // `proc_mem.force_override=never` nobody, the tracer included, forces
     // a write through /proc/<pid>/mem (measured: the run's log keeps it).
+    // The machine to log in to, given what it is booted with, or what its
+    // image needs where that is more.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        mebibytes(2048).max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
-    let (_machine, port, key) = a_machine_of_its_project_to_log_in_to(
-        &at,
-        atomos_qemu::machine::mebibytes(2048),
-        |project| {
+    let (_machine, port, key) =
+        a_machine_of_its_project_to_log_in_to(&at, mebibytes(2048), |project| {
             let file = project.join("bounded.atomos.yaml");
             let mut text = std::fs::read_to_string(&file).expect("the machine's file");
             text.push_str(DEBUGGERS);
             std::fs::write(&file, text).expect("the debuggers added");
-        },
-    );
+        });
     let as_ada = |script: &str| {
         let (ran, said) = logged_in_as("ada", port, &key, script);
         assert!(ran, "{script}:\n{said}");

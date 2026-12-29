@@ -22,14 +22,15 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use super::SAVED_CONFIGURATION;
 use super::trial::{
     MARKED_GOOD, NOT_COMPLETE, assessed, built_on_trial, marked_good_without_waiting_for_the_clock,
     started_offline, started_unanswered, the_uplink_s_link,
 };
+use super::{SAVED_CONFIGURATION, memory_on_trial};
 use crate::acceptance::booted::tail;
 use crate::acceptance::building::{built_answering, signing_keys, started_from};
 use crate::acceptance::pooled::as_root;
@@ -39,6 +40,7 @@ use crate::acceptance::vm::{changed_in_its_project, root_logs_in};
 /// Verifies: REQ-UPDATE-245. Technique: fault-injection. Oracle: observation.
 #[test]
 fn a_version_on_trial_whose_network_never_answers_is_marked_good() {
+    let _machines = qemu::declared(Machines::of(1, memory_on_trial(), Display::OF_A_MACHINE));
     // The brief trialnetwork (the coordinator's ruling of 2026-12-26 17:36
     // under the owner's rule D-20261226-1701, item 1; decision 0061
     // unchanged) -- no unit `multi-user.target` or `graphical.target` waits
@@ -203,6 +205,7 @@ fn the_wait_for_the_network(port: u16, root: &Path) -> Vec<String> {
 #[test]
 #[ignore = "a measurement: run it with --ignored when how far a router's trial comes before the wait for the network fails is in question (roadmap M9.98)"]
 fn a_reflecting_router_on_trial_whose_uplink_never_answers_is_assessed_before_its_wait_fails() {
+    let _machines = qemu::declared(Machines::of(1, memory_on_trial(), Display::OF_A_MACHINE));
     // The brief trialnetwork, item 5, and its review (finding 5): where a
     // unit waited for by no target -- here the reflectors -- pulls
     // `network-online.target` in, `NetworkManager-wait-online.service`
@@ -364,6 +367,7 @@ fn the_networks_check_s(port: u16, root: &Path) -> String {
 /// Verifies: REQ-UPDATE-247. Technique: fault-injection. Oracle: observation.
 #[test]
 fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
+    let _machines = qemu::declared(Machines::of(1, memory_on_trial(), Display::OF_A_MACHINE));
     // The archreview-r78 addendum (the coordinator's ruling Q1 (a)): the
     // boot's check of a version's own networks fails nothing for the
     // world's faults. The saved machine on trial (`+3`), versions pushed
@@ -417,6 +421,7 @@ const UPLINK_PASSPHRASE: &str = "uplink-wifi";
 /// Verifies: REQ-UPDATE-247. Technique: fault-injection. Oracle: observation.
 #[test]
 fn a_version_on_trial_whose_update_network_s_profile_is_none_for_its_card_falls_back() {
+    let _machines = qemu::declared(Machines::of(1, memory_on_trial(), Display::OF_A_MACHINE));
     // The archreview-r78 addendum's breaker (the coordinator's ruling Q1
     // (a)): a version whose network configuration is broken, with the card
     // there and its link up, falls back. The saved machine on trial (`+3`),

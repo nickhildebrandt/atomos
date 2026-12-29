@@ -15,9 +15,11 @@
 //! `stable-id` naming the boot -- but that unconfined it would turn IPv6
 //! on for the loopback, which the drop-in keeps off.
 
-use atomos_testkit::qemu::workspace;
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
-use crate::acceptance::pooled::{as_root, booted_on_its_pool};
+use crate::acceptance::atomos_test::image_at_most;
+use crate::acceptance::pooled::{ORDINARY, as_root, booted_on_its_pool};
 
 /// Where a runtime drop-in over NetworkManager's unit goes.
 const DROP_INS: &str = "/run/systemd/system/NetworkManager.service.d";
@@ -99,6 +101,13 @@ fn between<'a>(said: &'a str, from: &str) -> Vec<&'a str> {
 /// (decision of `kernel_settings`, "IPv6 is not partially supported").
 #[test]
 fn network_manager_under_its_drop_in_brings_up_what_it_brings_up_unconfined() {
+    // The pooled machine, its image held to no floor, raised to what its
+    // build's record says it needs.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let (machine, port, root, _said) = booted_on_its_pool(&at);
     let at_boot = as_root(

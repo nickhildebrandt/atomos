@@ -101,6 +101,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 acceptance <memory> <tier> <jobs> <room> <scope|-> <directory> <binary> <results>\n\
     \x20   [--ignored]      the tests on standard input run, admitted by what their machines\n\
     \x20                    are given, each machine started once its memory is reserved\n\
+    \x20 declarations <directory> <binary> <history>...\n\
+    \x20                    what each test of the program declares of its machines, against\n\
+    \x20                    the most its runs held or reserved at once in the histories\n\
     \x20 adopted lock <root>, adopted unjudged <root> [<index>],\n\
     \x20 adopted advisories <root> <report.json>\n\
     \x20                    adopted code's lock, what the advisory snapshot cannot judge,\n\

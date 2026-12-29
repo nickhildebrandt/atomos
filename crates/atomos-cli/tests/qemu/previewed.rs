@@ -13,11 +13,12 @@
 //! on the kernel's announcement of it. The service runs under its
 //! `AppArmor` profile, enforced, through all of it, and is refused nothing.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 
+use crate::acceptance::atomos_test::prober;
 use crate::{
-    FIREWALL_ANSWERS, PASSPHRASE, PREVIEWED, atomos_test_told, the_prober_held_its_own_claims,
-    with_its_vault,
+    FIREWALL_ANSWERS, PASSPHRASE, PREVIEWED, atomos_test_told, the_plane,
+    the_prober_held_its_own_claims, with_its_vault,
 };
 
 #[test]
@@ -34,6 +35,8 @@ fn a_router_the_atomos_network_manager_owns_holds_every_claim_and_takes_a_late_c
     // Oracle: the daemon's and the prober's answers -- `ip` over netlink,
     // systemd's own state, the service's journal. The program is handed as
     // every other a release puts beside `atomos` is.
+    // The router, its project's plane, and the prober.
+    let _machines = qemu::declared(the_plane().and(prober()));
     let at = workspace();
     let router = with_its_vault(
         PREVIEWED,
