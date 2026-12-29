@@ -56,7 +56,7 @@ use atomos_testkit::timeout::Timeout;
 
 use common::command_lines::{atomos_words, commands_of, lines_run, refused, shown_in};
 use common::manual::{Block, blocks_of, reader};
-use common::transcript::{Shown, held};
+use common::transcript::{Shown, as_a_page_shows, block_of, held, with_output};
 
 fn main() -> ExitCode {
     atomos_testkit::network_namespace::run(&common::RESOLVERS, TESTS)
@@ -99,6 +99,14 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line",
         body: a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line,
+    },
+    Test {
+        name: "what_a_build_printed_is_written_as_a_page_shows_it",
+        body: what_a_build_printed_is_written_as_a_page_shows_it,
+    },
+    Test {
+        name: "a_page_s_transcript_is_found_by_its_command_and_its_output_written_in_place",
+        body: a_page_s_transcript_is_found_by_its_command_and_its_output_written_in_place,
     },
 ];
 
@@ -739,5 +747,91 @@ fn a_transcript_s_commands_are_its_prompted_lines_and_a_script_s_every_line() {
         refused(&refused_line[0])
             .is_some_and(|why| why.starts_with("docs/y.md:1: `atomos frobnicate` is not a command")),
         "{refused_line:?}"
+    );
+}
+
+/// Verifies: REQ-DOCS-272. Technique: partition. Oracle: specification.
+fn what_a_build_printed_is_written_as_a_page_shows_it() {
+    // Technique: partition -- a line with no time, a step's line timed in
+    // seconds and padded to its column, one naming a place of the run, one
+    // timed in minutes, a key's fingerprint, a hexadecimal digest beside a
+    // version, the summary's row the page shows through, and what follows
+    // it; a run on a loaded machine and one on an idle machine; a time
+    // written otherwise than `atomos_output::duration` writes one. Oracle:
+    // CONTRIBUTING.md section 8, what moves from run to run shown as `[..]`
+    // -- a whole duration one field -- and every other character as
+    // printed; and the transcripts' one rule, by which the page's form
+    // holds of what was printed.
+    let said = "Build gw01.atomos.yaml \u{b7} 5 steps\n \
+                \u{2713} [1/5] Read configuration            0.0 s\n \
+                \u{2713} [2/5] Open build cache in /srv/run/cache/atomos 0.4 s\n \
+                \u{2713} [3/5] Build OpenZFS 2.4.5 for the kernel 3 min 07 s\n \
+                \u{2713} [4/5] Trust the SSH host authority SHA256:BBHtZu4+/x=    0.0 s\n \
+                \u{2713} [5/5] Pin it to 0123456789abcdef0123456789ABCDEF and not 2.4.5\n\
+                \u{2502} Steps     5 run, 0 from the cache \u{2502}\n\
+                \u{2502} Took      3 min 08 s              \u{2502}\n";
+    let shown = as_a_page_shows(said, &[Path::new("/srv/run")], Some("\u{2502} Steps "));
+    assert_eq!(
+        shown,
+        "Build gw01.atomos.yaml \u{b7} 5 steps\n \
+         \u{2713} [1/5] Read configuration [..]\n \
+         \u{2713} [2/5] Open build cache in [..] [..]\n \
+         \u{2713} [3/5] Build OpenZFS 2.4.5 for the kernel [..]\n \
+         \u{2713} [4/5] Trust the SSH host authority [..] [..]\n \
+         \u{2713} [5/5] Pin it to [..] and not 2.4.5\n\
+         \u{2502} Steps     5 run, 0 from the cache \u{2502}\n\
+         ...\n"
+    );
+    assert_eq!(atomos_testkit::transcript::holds(&shown, said), Ok(()));
+    // Without a line to show through, every line, each one's time at its
+    // end left open.
+    assert_eq!(
+        as_a_page_shows("Took 0.4 s\nTook\n", &[], None),
+        "Took [..]\nTook\n"
+    );
+    // A run on a loaded machine, whose step took a minute, writes the page
+    // a run on an idle one does, and the page holds of both.
+    let idle = " \u{2713} [1/2] Build OpenZFS 0.4 s\n \u{2713} [2/2] Sign it  59.9 s\n";
+    let loaded = " \u{2713} [1/2] Build OpenZFS 1 min 03 s\n \u{2713} [2/2] Sign it  75 min 00 s\n";
+    let written = as_a_page_shows(idle, &[], None);
+    assert_eq!(written, as_a_page_shows(loaded, &[], None));
+    assert_eq!(atomos_testkit::transcript::holds(&written, idle), Ok(()));
+    assert_eq!(atomos_testkit::transcript::holds(&written, loaded), Ok(()));
+    // A time that is none as `atomos_output::duration` writes one is
+    // printed as it is.
+    assert_eq!(
+        as_a_page_shows("Took 3 min 7 s\nTook 75.0 s\n", &[], None),
+        "Took 3 min 7 s\nTook 75.0 s\n"
+    );
+}
+
+/// Verifies: REQ-DOCS-272. Technique: partition. Oracle: specification.
+fn a_page_s_transcript_is_found_by_its_command_and_its_output_written_in_place() {
+    // Technique: partition -- the command in the prose above, the fenced
+    // block that begins with it, another block before it, the page after
+    // it, and a page that opens with front matter. Oracle: the fenced block alone is the transcript, as the
+    // one reader of a page's blocks reads them, and only what it shows
+    // printed is written.
+    let page = "Type `atomos build y`:\n$ atomos build y\n\n```\n$ atomos validate x\nvalid\n```\n\n\
+                ```\n$ atomos build y\nan old line\n...\n```\n\nThe end.\n";
+    let block = block_of(Path::new("site/x.md"), page, "$ atomos build y")
+        .expect("the page's transcript of the command");
+    assert_eq!(block.text, "$ atomos build y\nan old line\n...\n");
+    assert_eq!(
+        with_output(page, &block, "built\n...\n").as_deref(),
+        Some(
+            "Type `atomos build y`:\n$ atomos build y\n\n```\n$ atomos validate x\nvalid\n```\n\n\
+             ```\n$ atomos build y\nbuilt\n...\n```\n\nThe end.\n"
+        )
+    );
+    // A page with front matter: the block is found where it is in the
+    // page, not where it is after the front matter.
+    let page = "---\nlisting: x\n---\n\n```\n$ atomos build y\nan old line\n```\n";
+    let block = block_of(Path::new("site/x.md"), page, "$ atomos build y")
+        .expect("the transcript of a page with front matter");
+    assert_eq!(&page[block.held_at.clone()], block.text);
+    assert_eq!(
+        with_output(page, &block, "built\n").as_deref(),
+        Some("---\nlisting: x\n---\n\n```\n$ atomos build y\nbuilt\n```\n")
     );
 }
