@@ -5,7 +5,7 @@
 //! many runs a suite takes, the statistic it says, the spread, and the
 //! guard by which a run on a loaded host is repeated and never counted;
 //! and the records the suites read of the compositor and of the kernel's
-//! trace ([`first_presented`], [`launched`]).
+//! trace ([`first_presented`], [`launched`], and a start's [`phases`]).
 //!
 //! ## What is gated, and what is measured
 //!
@@ -447,6 +447,279 @@ pub fn launched(trace: &str, launcher: &str, pid: i64) -> Option<i64> {
     started.checked_sub(requested)
 }
 
+/// The kernel probes a start's phases are read from ([`phases`]), as lines
+/// of tracefs's `kprobe_events`, on x86-64's system call wrappers, whose
+/// one argument is the caller's saved registers (`%si` at 104, `%di` at
+/// 112): each `openat`'s path, each `connect`'s socket and the path of a
+/// local one (`sun_path`, 2 bytes into the address), and each `sendmsg`'s
+/// socket; and the compositor's side as the fluidity harness probes it
+/// ([`tracefs::PROBES`](crate::tracefs::PROBES)), each atomic commit's call
+/// and return.
+pub const PHASE_PROBES: [&str; 5] = [
+    "p:start_open __x64_sys_openat name=+0(+104(%di)):ustring",
+    "p:start_connect __x64_sys_connect fd=+112(%di):s32 path=+2(+104(%di)):ustring",
+    "p:start_send __x64_sys_sendmsg fd=+112(%di):s32",
+    crate::tracefs::PROBES[1],
+    crate::tracefs::PROBES[2],
+];
+
+/// The events a start's phases are read from, as directories under
+/// `events/`: the probes of [`PHASE_PROBES`] in their two groups, and the
+/// event DRM delivers for a page flip, on a display with blanks and on one
+/// without (whose flips DRM's helpers answer at once).
+pub const PHASE_EVENTS: [&str; 3] = [
+    "kprobes",
+    crate::tracefs::GROUP,
+    "drm/drm_vblank_event_delivered",
+];
+/// What a start's main thread did on its way to its first frame, each in
+/// microseconds from its own `execve`, as the probes of [`PHASE_PROBES`]
+/// traced it: where the time of a start goes, said beside its figures and
+/// judging nothing.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Phases {
+    /// The end of the dynamic loader's first loading: the last library
+    /// opened before the first file that is none.
+    pub loaded: Option<i64>,
+    /// The connection to the compositor's socket.
+    pub wayland: Option<i64>,
+    /// The first font opened.
+    pub font: Option<i64>,
+    /// The first file of an icon theme opened.
+    pub icons: Option<i64>,
+    /// The first graphics driver's library opened, and its path.
+    pub driver: Option<(i64, String)>,
+    /// The last library opened.
+    pub libraries: Option<i64>,
+    /// The first render node opened (`/dev/dri`).
+    pub render_node: Option<i64>,
+    /// The first and the last file of Mesa's shader cache opened.
+    pub shader_cache: Option<(i64, i64)>,
+    /// Each message sent to the compositor from the render node's opening
+    /// -- the connection's, where none was opened -- to the presentation.
+    pub sends: Vec<i64>,
+    /// The first frame's presentation.
+    pub presented: i64,
+    /// The atomic commits, by any process, from the last message to the
+    /// compositor to the presentation.
+    pub atomics: usize,
+    /// The last atomic commit called by the presentation: its call, and its
+    /// return.
+    pub atomic: Option<(i64, Option<i64>)>,
+    /// The first page flip's event DRM delivered from that commit's call
+    /// on: its flip.
+    pub flip: Option<i64>,
+    /// The files opened in all.
+    pub opens: usize,
+}
+
+/// One probed event of the main thread: its time, and its path or socket.
+enum Probed<'a> {
+    /// A file opened.
+    Open(i64, &'a str),
+    /// A socket connected, and its path.
+    Connect(i64, &'a str, &'a str),
+    /// A message sent on a socket.
+    Send(i64, &'a str),
+}
+
+/// The task (thread) of a tracefs line: the number after the last `-` of
+/// its first word.
+fn task(line: &str) -> Option<i64> {
+    line.split_once(" [")?
+        .0
+        .trim()
+        .rsplit_once('-')?
+        .1
+        .parse()
+        .ok()
+}
+
+/// The value of the field `name` of a probe's `fields`, a string's without
+/// its quotes.
+fn field<'a>(fields: &'a str, name: &str) -> &'a str {
+    fields
+        .split_once(&format!(" {name}="))
+        .map_or("", |(_, value)| match value.strip_prefix('"') {
+            Some(quoted) => quoted.split_once('"').map_or(quoted, |(value, _)| value),
+            None => value.split_whitespace().next().unwrap_or(""),
+        })
+}
+
+/// Whether `path` is a library the dynamic loader or a driver's loader
+/// opens.
+fn library(path: &str) -> bool {
+    path.contains(".so") || path.contains("glibc-hwcaps")
+}
+
+/// The last `execve` of the process `pid` in `trace`, and its main
+/// thread's probed events from then on; none where the `execve` is not
+/// there.
+fn main_thread(trace: &str, pid: i64) -> Option<(i64, Vec<Probed<'_>>)> {
+    let mut exec = None;
+    let mut marks = Vec::new();
+    for line in trace.lines().filter(|line| task(line) == Some(pid)) {
+        if let Some((at, _)) = traced(line, "sched_process_exec") {
+            exec = Some(at);
+            marks.clear();
+        } else if let Some((at, fields)) = traced(line, "start_open") {
+            marks.push(Probed::Open(at, field(fields, "name")));
+        } else if let Some((at, fields)) = traced(line, "start_connect") {
+            marks.push(Probed::Connect(
+                at,
+                field(fields, "fd"),
+                field(fields, "path"),
+            ));
+        } else if let Some((at, fields)) = traced(line, "start_send") {
+            marks.push(Probed::Send(at, field(fields, "fd")));
+        }
+    }
+    Some((exec?, marks))
+}
+
+/// The times of DRM's marks in `trace`, by any process, in microseconds
+/// from `exec` on: the atomic commits' calls, their returns, and the
+/// page flips' events delivered.
+fn drm_marks(trace: &str, exec: i64) -> [Vec<i64>; 3] {
+    [
+        "atomic_commit",
+        "atomic_committed",
+        "drm_vblank_event_delivered",
+    ]
+    .map(|event| {
+        trace
+            .lines()
+            .filter_map(|line| traced(line, event).map(|(at, _)| at - exec))
+            .filter(|at| *at >= 0)
+            .collect()
+    })
+}
+
+/// The phases of the start of the process `pid` in `trace`, tracefs's
+/// `trace` file as read with [`PHASE_PROBES`] and `sched_process_exec`
+/// recorded on the monotonic clock (`trace_clock` `mono`), whose first
+/// frame was presented at `presented_us` of that clock; none where its
+/// `execve` is not in the trace. Only the process's main thread counts,
+/// from its last `execve`.
+#[must_use]
+pub fn phases(trace: &str, pid: i64, presented_us: i64) -> Option<Phases> {
+    let (exec, marks) = main_thread(trace, pid)?;
+    let opens: Vec<(i64, &str)> = marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Probed::Open(at, path) => Some((*at - exec, *path)),
+            Probed::Connect(..) | Probed::Send(..) => None,
+        })
+        .collect();
+    let first = |test: &dyn Fn(&str) -> bool| opens.iter().find(|(_, path)| test(path)).copied();
+    let last =
+        |test: &dyn Fn(&str) -> bool| opens.iter().rev().find(|(_, path)| test(path)).copied();
+    let other = first(&|path| !library(path)).map(|(at, _)| at);
+    let loaded = opens
+        .iter()
+        .take_while(|(at, _)| other.is_none_or(|other| *at < other))
+        .last()
+        .map(|(at, _)| *at);
+    let connected = marks.iter().find_map(|mark| match mark {
+        Probed::Connect(at, fd, path) if path.contains("wayland") => Some((*at - exec, *fd)),
+        Probed::Open(..) | Probed::Connect(..) | Probed::Send(..) => None,
+    });
+    let render_node = first(&|path| path.starts_with("/dev/dri")).map(|(at, _)| at);
+    let cache = |path: &str| path.contains("mesa_shader_cache");
+    let from = render_node.or(connected.map(|(at, _)| at));
+    let sends = marks
+        .iter()
+        .filter_map(|mark| match mark {
+            Probed::Send(at, fd) if connected.is_some_and(|(_, wayland)| wayland == *fd) => {
+                Some(*at - exec)
+            }
+            Probed::Open(..) | Probed::Connect(..) | Probed::Send(..) => None,
+        })
+        .filter(|at| from.is_some_and(|from| *at >= from) && *at <= presented_us - exec)
+        .collect::<Vec<i64>>();
+    let presented = presented_us - exec;
+    let [atomics, returns, events] = drm_marks(trace, exec);
+    let atomic = atomics.iter().rev().find(|at| **at <= presented).copied();
+    let last_send = sends.last().copied().or(from);
+    Some(Phases {
+        loaded,
+        wayland: connected.map(|(at, _)| at),
+        font: first(&|path| {
+            [".ttf", ".otf", ".ttc"]
+                .iter()
+                .any(|end| path.ends_with(end))
+        })
+        .map(|(at, _)| at),
+        icons: first(&|path| path.contains("/icons/")).map(|(at, _)| at),
+        driver: first(&|path| {
+            library(path)
+                && ["_dri.so", "libgallium", "libvulkan_"]
+                    .iter()
+                    .any(|part| path.contains(part))
+        })
+        .map(|(at, path)| (at, path.to_owned())),
+        libraries: last(&library).map(|(at, _)| at),
+        render_node,
+        shader_cache: first(&cache)
+            .zip(last(&cache))
+            .map(|((from, _), (to, _))| (from, to)),
+        atomics: atomics
+            .iter()
+            .filter(|at| last_send.is_some_and(|send| **at >= send) && **at <= presented)
+            .count(),
+        atomic: atomic.map(|at| (at, returns.iter().find(|done| **done >= at).copied())),
+        flip: atomic.and_then(|at| events.iter().find(|event| **event >= at).copied()),
+        sends,
+        presented,
+        opens: opens.len(),
+    })
+}
+
+/// `us` microseconds in milliseconds to the tenth, `none` for none.
+fn ms(us: Option<i64>) -> String {
+    us.map_or_else(
+        || "none".to_owned(),
+        |us| {
+            let sign = if us < 0 { "-" } else { "" };
+            let us = us.unsigned_abs();
+            format!("{sign}{}.{} ms", us / 1000, us % 1000 / 100)
+        },
+    )
+}
+
+impl fmt::Display for Phases {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        write!(
+            f,
+            "loaded {}, Wayland {}, first font {}, icons {}, driver {}{}, last library {}, \
+             render node {}, shader cache {} to {}, messages to the compositor from the render \
+             node on {}, the last {}, presented {}; atomic commits from the last message on {}, \
+             the last called by the presentation {} and returned {}, its flip {}; {} files \
+             opened",
+            ms(self.loaded),
+            ms(self.wayland),
+            ms(self.font),
+            ms(self.icons),
+            ms(self.driver.as_ref().map(|(at, _)| *at)),
+            self.driver
+                .as_ref()
+                .map_or_else(String::new, |(_, path)| format!(" ({path})")),
+            ms(self.libraries),
+            ms(self.render_node),
+            ms(self.shader_cache.map(|(from, _)| from)),
+            ms(self.shader_cache.map(|(_, to)| to)),
+            self.sends.len(),
+            ms(self.sends.last().copied()),
+            ms(Some(self.presented)),
+            self.atomics,
+            ms(self.atomic.map(|(at, _)| at)),
+            ms(self.atomic.and_then(|(_, done)| done)),
+            ms(self.flip),
+            self.opens
+        )
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use std::time::Duration;
@@ -455,8 +728,8 @@ mod tests {
     use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        DESCRIPTOR_SLACK, FirstPresented, GUARD, Held, Leak, Load, Median, PSS_SLACK_KIB, Runs,
-        Verdict, first_presented, judged, launched, leaks,
+        DESCRIPTOR_SLACK, FirstPresented, GUARD, Held, Leak, Load, Median, PSS_SLACK_KIB, Phases,
+        Runs, Verdict, first_presented, judged, launched, leaks, phases,
     };
 
     /// Verifies: M22.32 (SP-23's host-load guard). Technique: boundary --
@@ -712,6 +985,132 @@ mod tests {
                 1
             ),
             None
+        );
+    }
+
+    /// A line of tracefs's `trace` of the probe `event` with `fields`.
+    fn probed(task: &str, at: &str, event: &str, fields: &str) -> String {
+        format!("  {task} [000] d.... {at}: {event}: (__x64_sys_x+0x0/0x80) {fields}\n")
+    }
+
+    /// The trace of a calculator's start: process 701's `execve`s, its main
+    /// thread's marks and another thread's, and the compositor's commits.
+    fn calculator_started() -> String {
+        let app = "atomos-calculat-701";
+        let compositor = "atomos-composit-512";
+        let open =
+            |at: &str, path: &str| probed(app, at, "start_open", &format!("name=\"{path}\""));
+        [
+            "# tracer: nop\n".to_owned(),
+            "  (sd-executor)-701 [000] ..... 1000.010000: sched_process_exec: filename=/usr/lib/systemd/systemd-executor pid=701 old_pid=701\n".to_owned(),
+            probed("(sd-executor)-701", "1000.011000", "start_open", "name=\"/etc/passwd\""),
+            "  (sd-executor)-701 [000] ..... 1000.012000: sched_process_exec: filename=/usr/bin/atomos-calculator pid=701 old_pid=701\n".to_owned(),
+            open("1000.012100", "/etc/ld.so.cache"),
+            open("1000.015000", "/lib/x86_64-linux-gnu/libgtk-4.so.1"),
+            open("1000.020000", "/usr/share/locale/locale.alias"),
+            probed("pool-spawner-702", "1000.030000", "start_open", "name=\"/usr/share/fonts/a.ttf\""),
+            probed(app, "1000.060000", "start_connect", "fd=5 path=\"/run/user/1000/wayland-0\""),
+            probed(app, "1000.061000", "start_connect", "fd=6 path=\"/run/user/1000/bus\""),
+            probed(app, "1000.062000", "start_send", "fd=5"),
+            open("1000.100000", "/usr/share/icons/Adwaita/index.theme"),
+            open("1000.170000", "/lib/x86_64-linux-gnu/libgallium-25.0.7.so"),
+            open("1000.200000", "/dev/dri/renderD128"),
+            open("1000.205000", "/home/ada/.cache/mesa_shader_cache_db/index"),
+            open("1000.210000", "/lib/x86_64-linux-gnu/libGLESv2.so.2"),
+            open("1000.300000", "/usr/share/fonts/opentype/cantarell/Cantarell-VF.otf"),
+            open("1000.400000", "/home/ada/.cache/mesa_shader_cache_db/part0/mesa_cache.db"),
+            probed(app, "1000.410000", "start_send", "fd=6"),
+            probed(app, "1000.452000", "start_send", "fd=5"),
+            probed(app, "1000.600000", "start_send", "fd=5"),
+            probed(compositor, "1000.010000", "atomic_commit", "flags=0x302"),
+            probed(compositor, "1000.300000", "atomic_commit", "flags=0x302"),
+            probed(compositor, "1000.305000", "drm_vblank_event_delivered", "crtc=0"),
+            probed(compositor, "1000.460000", "atomic_commit", "flags=0x302"),
+            probed(compositor, "1000.470000", "atomic_committed", "result=0"),
+            probed(compositor, "1000.560000", "drm_vblank_event_delivered", "crtc=0"),
+            probed(compositor, "1000.580000", "atomic_commit", "flags=0x302"),
+        ]
+        .concat()
+    }
+
+    /// Verifies: M22.32 (a start's phases beside its figures). Technique:
+    /// partition -- the main thread's opens, connections and sends after
+    /// its last `execve`, another thread's open, the executor's open before
+    /// the `execve`, a library, a file that is none, the render node, the
+    /// shader cache's first and last file, another socket's send, a send
+    /// before the render node and after the presentation, the process
+    /// missing; the compositor's atomic commits and DRM's events before the
+    /// `execve`, before and after the last message, and after the
+    /// presentation; boundary -- no render node, a quote not closed, a
+    /// socket field empty, a presentation before the `execve`, no commit. Oracle:
+    /// specification -- tracefs's `kprobe` line, the probes' own fields.
+    #[test]
+    fn a_start_s_phases_are_its_main_thread_s_marks_from_its_last_execve() {
+        let trace = calculator_started();
+        let started = phases(&trace, 701, 1_000_574_000).expect("the start's phases");
+        assert_eq!(
+            started,
+            Phases {
+                loaded: Some(3000),
+                wayland: Some(48_000),
+                font: Some(288_000),
+                icons: Some(88_000),
+                driver: Some((
+                    158_000,
+                    "/lib/x86_64-linux-gnu/libgallium-25.0.7.so".to_owned()
+                )),
+                libraries: Some(198_000),
+                render_node: Some(188_000),
+                shader_cache: Some((193_000, 388_000)),
+                sends: vec![440_000],
+                presented: 562_000,
+                atomics: 1,
+                atomic: Some((448_000, Some(458_000))),
+                flip: Some(548_000),
+                opens: 10,
+            }
+        );
+        assert_eq!(
+            started.to_string(),
+            "loaded 3.0 ms, Wayland 48.0 ms, first font 288.0 ms, icons 88.0 ms, driver 158.0 ms \
+             (/lib/x86_64-linux-gnu/libgallium-25.0.7.so), last library 198.0 ms, render node \
+             188.0 ms, shader cache 193.0 ms to 388.0 ms, messages to the compositor from the \
+             render node on 1, the last 440.0 ms, presented 562.0 ms; atomic commits from the \
+             last message on 1, the last called by the presentation 448.0 ms and returned 458.0 \
+             ms, its flip 548.0 ms; 10 files opened"
+        );
+        assert_eq!(phases(&trace, 702, 1_000_574_000), None);
+        let bare = [
+            "  app-9 [000] ..... 5.000000: sched_process_exec: filename=/a pid=9 old_pid=9\n"
+                .to_owned(),
+            probed(
+                "app-9",
+                "5.001000",
+                "start_connect",
+                "fd=3 path=\"/run/user/1000/wayland-0",
+            ),
+            probed("app-9", "5.002000", "start_send", "fd=3"),
+            probed("app-9", "5.002100", "start_send", "fd="),
+        ]
+        .concat();
+        assert_eq!(
+            phases(&bare, 9, 5_002_500),
+            Some(Phases {
+                wayland: Some(1000),
+                sends: vec![2000],
+                presented: 2500,
+                ..Phases::default()
+            })
+        );
+        assert_eq!(
+            phases(&bare, 9, 4_999_000)
+                .expect("the start's phases")
+                .to_string(),
+            "loaded none, Wayland 1.0 ms, first font none, icons none, driver none, last library \
+             none, render node none, shader cache none to none, messages to the compositor from \
+             the render node on 0, the last none, presented -1.0 ms; atomic commits from the last \
+             message on 0, the last called by the presentation none and returned none, its flip \
+             none; 0 files opened"
         );
     }
 
