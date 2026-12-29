@@ -126,6 +126,10 @@ pub struct Stat {
     /// When it started, in clock ticks after the boot: with the id, what
     /// tells a process or thread from a later one given the same id.
     pub started: u64,
+    /// The major page faults it took -- each a page read from storage,
+    /// where a minor one found it in the page cache --: every thread's of
+    /// a process, its reaped children's not.
+    pub major_faults: u64,
 }
 
 /// `text`, a `/proc/<pid>/stat` line, read: none where it does not read as
@@ -142,6 +146,7 @@ pub fn stat(text: &str) -> Option<Stat> {
         flags: field(9)?,
         ticks: field(14)?.saturating_add(field(15)?),
         started: field(22)?,
+        major_faults: field(12)?,
     })
 }
 
@@ -477,6 +482,10 @@ mod tests {
             "the reaped children's 777 and 888 are not its own"
         );
         assert_eq!(read.started, 1_812);
+        assert_eq!(
+            read.major_faults, 3,
+            "the reaped children's major faults, 0, are not its own"
+        );
         // A name with spaces and parentheses: the fields begin after the
         // last parenthesis.
         let odd = stat(&line("a) (b c", 0, (1, 2), 9)).expect("read");
