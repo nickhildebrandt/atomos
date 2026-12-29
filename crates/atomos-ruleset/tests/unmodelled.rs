@@ -375,7 +375,7 @@ fn only_a_constant_set_the_ruleset_alone_fills_is_fixed() {
     // Only the sets some program may fill are asked about.
     let asked: BTreeSet<&str> = outcomes
         .iter()
-        .flat_map(|outcome| &outcome.trail.assumed)
+        .flat_map(|outcome| outcome.trail.assumed.iter())
         .filter_map(|assumption| match assumption {
             Assumption::Listed { set, .. } => Some(set.as_str()),
             Assumption::Loaded { .. } | Assumption::Carried { .. } => None,

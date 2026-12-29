@@ -533,7 +533,7 @@ fn assumed(
     (packet, model, enforced_sets): (&Packet, &Model, &BTreeSet<&str>),
 ) -> Option<Vec<String>> {
     let mut words = Vec::new();
-    for assumption in &outcome.trail.assumed {
+    for assumption in outcome.trail.assumed.iter() {
         match assumption {
             Assumption::Listed {
                 set, field, held, ..
