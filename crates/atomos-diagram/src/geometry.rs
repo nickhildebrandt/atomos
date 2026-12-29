@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! The plane a drawing is laid out in: lengths on a fixed grid of a tenth
 //! of a CSS pixel, points, rectangles and segments, and the exact tests
 //! the check is made of.

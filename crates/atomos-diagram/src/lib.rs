@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! atomos's one diagram engine (decision 0314 section 7, roadmap M14.52):
 //! every diagram atomos generates -- the release document's, the
 //! Management Plane's views, and the manual's once it moves (M14.53) -- is
@@ -27,7 +29,10 @@
 //!
 //! - [`bus`]: the network plan -- each site a cluster, each network a bus,
 //!   the routers as bars, every machine on a stub;
-//! - the layered layout, trees and sequences (parts 3 to 5 of M14.52).
+//! - [`layered`]: a directed graph in ranks -- zones and conduits,
+//!   services, backups, updates -- laid out by dagre's algorithm, adopted
+//!   (decision 0439), its cycles found by `atomos-graph`;
+//! - trees and sequences (parts 4 and 5 of M14.52).
 //!
 //! ```
 //! use atomos_diagram::drawing::{Block, Drawing, ElementId, End, Head, Kind, Line, Meaning, Node};
@@ -69,6 +74,7 @@ pub mod bus;
 pub mod check;
 pub mod drawing;
 pub mod geometry;
+pub mod layered;
 pub mod style;
 pub mod svg;
 pub mod text;

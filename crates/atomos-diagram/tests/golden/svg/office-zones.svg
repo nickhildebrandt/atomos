@@ -1,0 +1,102 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" class="diagram" id="zones" width="776.8" height="903" viewBox="0 0 776.8 903">
+<g class="edge" id="zones-guests-internet">
+<path d="M76.8 524.5 L76.8 542.5 L76.8 555.1 L167.7 770.2"/>
+<path class="arrowhead" d="M167.7 770.2 L160.5 763.5 L167.9 760.4 Z"/>
+<text class="label code" x="82.8" y="551.7">80/tcp, 443/tcp, 53/udp</text>
+</g>
+<g class="edge" id="zones-internet-gw01">
+<path d="M194.6 808.3 L194.6 826.3 L194.6 838.9 L194.6 856.9"/>
+<path class="arrowhead" d="M194.6 856.9 L190.6 847.9 L198.6 847.9 Z"/>
+<text class="label code" x="200.6" y="835.5">51820/udp</text>
+</g>
+<g class="edge" id="zones-management-servers">
+<path d="M567.3 46.1 L663.6 217.7 L663.6 230.3 L663.6 248.3 L663.6 286.4 L663.6 350.2 L663.6 362.8 L416.4 486.4"/>
+<path class="arrowhead" d="M416.4 486.4 L422.7 478.8 L426.2 486 Z"/>
+<text class="label code" x="669.6" y="270.3">22/tcp, 443/tcp</text>
+</g>
+<g class="edge" id="zones-management-staff">
+<path d="M467.1 46.1 L467.1 217.7 L467.1 230.3 L467.1 248.3"/>
+<path class="arrowhead" d="M467.1 248.3 L463.1 239.3 L471.1 239.3 Z"/>
+<text class="label code" x="473.1" y="226.9">22/tcp</text>
+</g>
+<g class="edge" id="zones-management-staff-potsdam">
+<path d="M453.7 46.1 L110.5 217.7 L110.5 230.3 L110.5 248.3"/>
+<path class="arrowhead" d="M110.5 248.3 L106.5 239.3 L114.5 239.3 Z"/>
+<text class="label code" x="116.5" y="226.9">22/tcp</text>
+</g>
+<g class="edge" id="zones-servers-internet">
+<path d="M359.6 524.5 L359.6 542.5 L359.6 555.1 L209.5 770.2"/>
+<path class="arrowhead" d="M209.5 770.2 L211.4 760.5 L217.9 765.1 Z"/>
+<text class="label code" x="365.6" y="551.7">443/tcp</text>
+</g>
+<g class="edge" id="zones-staff-internet">
+<path d="M523.9 286.4 L651.6 350.2 L651.6 362.8 L651.6 486.4 L651.6 524.5 L651.6 542.5 L651.6 555.1 L221.5 770.2"/>
+<path class="arrowhead" d="M221.5 770.2 L227.8 762.6 L231.3 769.8 Z"/>
+<text class="label code" x="657.6" y="508.4">any</text>
+</g>
+<g class="edge" id="zones-staff-printers">
+<path d="M511.9 286.4 L521.2 350.2 L521.2 362.8 L521.2 486.4"/>
+<path class="arrowhead" d="M521.2 486.4 L517.2 477.4 L525.2 477.4 Z"/>
+<text class="label code" x="527.2" y="359.4">631/tcp, 9100/tcp</text>
+</g>
+<g class="edge" id="zones-staff-potsdam-internet">
+<path d="M167.3 286.4 L246.8 350.2 L246.8 362.8 L246.8 486.4 L246.8 524.5 L246.8 542.5 L246.8 555.1 L197.5 770.2"/>
+<path class="arrowhead" d="M197.5 770.2 L195.6 760.5 L203.4 762.3 Z"/>
+<text class="label code" x="252.8" y="508.4">any</text>
+</g>
+<g class="edge" id="zones-staff-potsdam-servers">
+<path d="M99.9 286.4 L99.9 350.2 L99.9 362.8 L302.8 486.4"/>
+<path class="arrowhead" d="M302.8 486.4 L293 485.1 L297.2 478.3 Z"/>
+<text class="label code" x="105.9" y="359.4">445/tcp, 443/tcp</text>
+</g>
+<g class="edge" id="zones-staff-servers">
+<path d="M410.3 286.4 L359.6 350.2 L359.6 362.8 L359.6 486.4"/>
+<path class="arrowhead" d="M359.6 486.4 L355.6 477.4 L363.6 477.4 Z"/>
+<text class="label code" x="365.6" y="359.4">445/tcp, 443/tcp</text>
+</g>
+<g class="node external" id="zones-internet">
+<rect x="155.7" y="770.2" width="77.8" height="38.1" rx="4"/>
+<text class="title code" x="194.6" y="786.2" text-anchor="middle">internet</text>
+<text class="detail" x="194.6" y="799.9" text-anchor="middle">Internet</text>
+</g>
+<g class="node" id="zones-gw01">
+<rect x="148.5" y="856.9" width="92.2" height="38.1" rx="4"/>
+<text class="title code" x="194.6" y="872.9" text-anchor="middle">gw01</text>
+<text class="detail" x="194.6" y="886.6" text-anchor="middle">Router (active)</text>
+</g>
+<g class="node" id="zones-guests">
+<rect x="8" y="486.4" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="76.8" y="502.4" text-anchor="middle">guests</text>
+<text class="detail" x="76.8" y="516.1" text-anchor="middle">VLAN 30, 10.10.30.0/24</text>
+</g>
+<g class="node" id="zones-management">
+<rect x="441.7" y="8" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="510.5" y="24" text-anchor="middle">management</text>
+<text class="detail" x="510.5" y="37.7" text-anchor="middle">VLAN 99, 10.10.99.0/24</text>
+</g>
+<g class="node" id="zones-printers">
+<rect x="452.4" y="486.4" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="521.2" y="502.4" text-anchor="middle">printers</text>
+<text class="detail" x="521.2" y="516.1" text-anchor="middle">VLAN 40, 10.10.40.0/24</text>
+</g>
+<g class="node external" id="zones-s3">
+<rect x="603.3" y="8" width="141.8" height="38.1" rx="4"/>
+<text class="title code" x="674.2" y="24" text-anchor="middle">s3</text>
+<text class="detail" x="674.2" y="37.7" text-anchor="middle">S3 storage (Object Lock)</text>
+</g>
+<g class="node" id="zones-servers">
+<rect x="290.8" y="486.4" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="359.6" y="502.4" text-anchor="middle">servers</text>
+<text class="detail" x="359.6" y="516.1" text-anchor="middle">VLAN 20, 10.10.20.0/24</text>
+</g>
+<g class="node" id="zones-staff">
+<rect x="398.3" y="248.3" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="467.1" y="264.3" text-anchor="middle">staff</text>
+<text class="detail" x="467.1" y="278" text-anchor="middle">VLAN 10, 10.10.10.0/24</text>
+</g>
+<g class="node" id="zones-staff-potsdam">
+<rect x="41.7" y="248.3" width="137.6" height="38.1" rx="4"/>
+<text class="title code" x="110.5" y="264.3" text-anchor="middle">staff-potsdam</text>
+<text class="detail" x="110.5" y="278" text-anchor="middle">VLAN 10, 10.20.10.0/24</text>
+</g>
+</svg>
