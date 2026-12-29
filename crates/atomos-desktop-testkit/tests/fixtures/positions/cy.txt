@@ -1,0 +1,172 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `cy`:
+# 167 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	%b %d %Y
+360,800	%s/eiliad
+360	=
+360,960	ARCHIF
+360	Adio
+360,800	Adnoddau
+360,960	Ailenwi
+360,800	Amser CPU
+360,800	Amser, mewn milfedau eiliadau, rhwng diweddariadau'r golwg broses
+360,800	Amser, mewn milfedau eiliadau, rhwng diweddariadau'r graffiau
+360,800	Amser, mewn milfedau eiliadau, rhwng diweddariadau'r rhestr ddyfais
+360,980	Analluogwyd
+360,980	Anhysbys
+360,800	Ar gael
+360	Ariannol
+360,800	Arsylwr System
+360,800	Ataliwyd
+360,800	Baneri
+360,980	Bysellfwrdd
+360,960	Cadw
+360,800	Cadw'r tab a welir ar hyn o bryd
+360,960	Canlyniad Prawf
+360	Canran
+360	Cfnd
+360,960	Chris Jackson\nDafydd Harries
+360,890	Chris Jackson <chris@www.linux.org.uk>\nDafydd Harries <daf@muse.19inch.net>\nTelsa Gwynne <hobbit@aloss.ukuu.org.uk>\nBryn Salisbury <bryn@randomlyevil.org.uk>\nRhys Jones <rhys@sucs.org>
+360,890,980	Chwilio
+360,800	Cof Arhosol
+360,800	Cof Wedi ei Rannu
+360,800	Cof Ysgrifenadwy
+360,800	Colofn trefn golwg proses
+360,960	Creu _Plygell
+360,960	Creu a newid archif
+360,960	Creu'r blygell allbwn heb ofyn am gadarnhad
+360	Ctrm
+360,800	Cychwyn VM
+360,800	Cyd-destun Diogelwch
+360,800	Cyfanswm
+360,800	Cyfeiriadur
+360,800	Cyflwr
+360	Cyfr
+360	Cyfrifiannell
+360,800	Cysgu
+360,800	Dadleoliad VM
+360,800	Dafydd Harries\nRhys Jones
+360,890	Dangos Ffeiliau _Cudd
+360,800	Dangos deialog rhybudd wrth ladd prosesau
+360,800	Dangos dibyniaethau prosesau ar ffurf coeden
+360	Dangos seroau llusgol
+360	Ddb
+360,800	Defnydd
+360,960	Defnyddiwch enw gwahanol os gwelwch yn dda.
+360,800	Defnyddiwr
+360,890	Dewis _Popeth
+360,800	Di-doredig
+360,890	Diddymu
+360,960	Digwyddodd gwall wrth brofi'r archif.
+360,960	Digwyddodd gwall wrth ddileu ffeiliau o'r archif.
+360,960	Digwyddodd gwall wrth echdynnu ffeiliau.
+360,960	Dileu
+360	Dim gwerth synhwyrol i'w storio
+360,800	Diwedd VM
+360,800	Dyfais
+360,960	Echdynnu archifau i'r plygell ag enwebwyd, ac wedyn gadael y rhaglen
+360,960	Echdynnu'r archifau gan ofyn am y blygell allbwn a gorffen
+360,890	Enw
+360,800	Enw Ffeil
+360,890	Fe fydd hyn yn agor %d ffenest newydd.
+360	Ffactorol
+360,960	Ffeiliau
+360,800	Ffeiliau Agored
+360,960	Ffeiliau _dewisedig
+360,800	Galluogi/analluogi adnewyddu llyfn
+360	Gd
+360,890	Golwg Cynnwys
+360,890	Golwg Rhestr
+360	Gp
+360,890	Gwacau'r _Sbwriel
+360,890	Gwall wrth ddileu.
+360,890	Gwall wrth gopïo
+360,890	Gwall wrth symud.
+360,960	Gweld Pob _Ffeil
+360,960	Gweld fel _Plygell
+360,800	Gweld prosesau cyfredol ac arsylwi cyflwr y system
+360,890	Gwrthdroi'r drefn mewn ffenestri newydd
+360,800	Gwrthrych
+360,890	Gwyliwr plygell rhagosodedig
+360,800	Hanes CPU
+360,800	Hanes Cof a Chyfnewid
+360,800	Hanes Rhwydwaith
+360,800	ID
+360,800	Inode
+360,980	Lefel Sain
+360,890,960	Lleoliad
+360,800	Lliw rhagosodedig cyfnewid ar y graff
+360,800,890,960,980	Llwybrau byr y Bysellfwrdd
+360,890	Mae'r blygell cyrchfan o fewn y blygell gwraidd.
+360,890	Maint
+360,800	Maint VM
+360,890	Maint mwyaf delwedd ar gyfer creu lluniau cryno
+360,800	Mapiau Cof
+360,800,960	Math
+360,960	Methwyd ailenwi'r blygell
+360,960	Methwyd ailenwi'r ffeil
+360,960	Methwyd creu'r archif
+360,960	Methwyd creu'r blygell allbwn: %s.
+360,960	Methwyd cwblhau'r weithred
+360,960	Methwyd ychwanegu ffeiliau i'r archif
+360	Mynegiad wedi'i gam-ffurfio
+360,800	Neis
+360,890	Ni chewch gopïo plygell i mewn i'w hun.
+360,890	Ni chewch symud plygell i mewn i'w hun.
+360,960	Ni chynhelir y math yma o archif.
+360,890	Ni ellir ail-enwi'r eitem.
+360,960	Ni wnaethpwyd yr echdyniad
+360	OR modd did
+360,960	PLYGELL
+360,960	Plygell
+360,960	Pob archif
+360,960	Pob ffeil
+360,800	Proses amhosib ei lladd
+360,800	Prosesau
+360,960	Rhaid darparu enw archif.
+360,800	Rhedeg
+360,960	Rheolydd Archifau
+360,800	Rhith-gof
+360,800	Rhydd
+360,980	Sain
+360,890	Sbwriel
+360	Sln
+360	Syd
+360	Sylfaenol
+360,890	Symud i'r _Sbwriel
+360,980	System
+360	Telsa Gwynne\nChris Jackson\nDafydd Harries\nRhys Jones
+360	Tld
+360,800	Trefn colofnau golwg disg
+360,800	Trefn colofnau golwg proses
+360,800	Trefn ddidoli golwg proses
+360,890	Trefn ragosodedig
+360	Tynnu
+360,800	Wedi Cychwyn
+360,960	Ychwanegu ffeiliau i'r archif, ac wedyn gadael y rhaglen
+360,960	Ychwanegu ffeiliau, gofyn am enw archif, ac wedyn gadael y rhaglen
+360,890	Ydych chi'n siŵr eich bod am agor pob ffeil?
+360,800	Ymddygiad
+360,890	Yn _ôl
+360,960	Yn cyrchu'r rhestr ffeiliau
+360,960	[darllen yn unig]
+360,960	_Ailenwi
+360,890	_Cau
+360,960	_Creu
+360,800,890,960	_Cymorth
+360,890	_Dadwneud
+360,890	_Dileu
+360,960	_Echdynnu
+360,960	_Ffeiliau:
+360	_Gwyddonol
+360,800	_Mapiau Cof
+360	_Mewnosod
+360,960	_Pob ffeil
+360,960	_Profi Cywirdeb
+360,800	ffeil
+360,800	math anhysbys
+360,800	pibell
+360,800	soced lleol
+360	Ôlnod

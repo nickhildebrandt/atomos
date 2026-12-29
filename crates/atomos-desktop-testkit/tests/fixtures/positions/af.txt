@@ -1,0 +1,662 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `af`:
+# 657 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A %e %B %Y
+360	%a %R
+360	%a %R:%S
+360	%a %l:%M %p
+360	%a %l:%M:%S %p
+360	%d
+360,780	%d dae gelede
+360,780	%d dag gelede
+360,800	%d dpi
+360,800	%d dpi (hoë resolusie)
+360,800	%d dpi (konsep)
+360,800	%d dpi (verstek resolusie)
+360,780	%d jaar gelede
+360,780	%d jare gelede
+360,890	%d lêer uit gunstelinge verwyder
+360,890	%d lêers uit gunstelinge verwyder
+360,780	%d maand gelede
+360,780	%d maande gelede
+360,780	%d week gelede
+360,780	%d weke gelede
+360,980	%e %B %Y, %R
+360,980	%e %B %Y, %l:%M %p
+360,1050	%l∶%M %p
+360,1050	%s / %s
+360,1050	%s, %s
+360,960	'n Ander lêer met die selfde naam bestaan reeds in “%s”.
+360,960	'n Argief kan nie by homself gevoeg word nie.
+360,960	'n Fout het plaasgevind.
+360,960	'n Fout het voorgekom met die skrap van lêers uit die argief.
+360,960	'n Fout het voorgekom terwyl lêers uitgepak is.
+360,960	'n Fout het voorgekom tydens argieftoetsing.
+360,960	'n Gids genaamd "%s" bestaan reeds.\n\n%s
+360,890	'n Gids kan nie na homself gekopieer word nie.
+360,890	'n Gids kan nie na homself geskuif word nie.
+360,960	'n Lêer genaamd "%s" bestaan reeds.\n\n%s
+360,800,960	'n Lêer genaamd “%s” bestaan reeds.  Wil u dit vervang?
+360,1050	'n klein program waarmee jy die huidige weerstoestande vir jou stad, of enige plek ter wêreld, kan monitor.
+360	06
+360	16-bis
+360	32-bis
+360,800	4×6
+360	64-bis
+360	8-bis
+360	=
+360,960	ARGIEF
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,800	A_6
+360,1050	Aangaande _weer
+360,1024	Aanmeldvenster
+360	Absolute waarde
+360	Administrateur
+360	Afrond
+360	Aftrek [-]
+360,980	Afvoer
+360	Akkers
+360	Akkuraatheidswaarde
+360	Aktiwiteite
+360,780,800,870,890,960,980,1050	Algemeen
+360,800	Alle Bladsye Vanaf _Voerder
+360,960	Alle argiewe
+360,960	Alle lêers
+360,960	Argief nie gevind nie
+360,960	Argiefbestuurder
+360,960	Argiefbestuurder ondersteun 'n wye verskeidinheid argieflêers, insluitend:
+360,960	Argieftipe word nie ondersteun nie.
+360	Argument nie gedefinieer vir nul nie
+360,800	As u nie stoor nie, sal veranderinge permanent verlore wees.
+360,890	Asblik
+360,890	Asblik is leeg
+360	Astronomiese eenhede
+360	B_ereken
+360,980	Basluidspreker
+360,980	Battery
+360,890	Beelde groter as die grootte is (in megabisse) sal nie as duimnaelsketse getoon word nie. Die doel van hierdie instelling is om die duimnaelsketsing van groot beelde te voorkom aangesien dit lank mag neem om te laai of baie geheue mag opneem.
+360,870	Begin
+360,960	Beho_u gidsstruktuur
+360,800	Beide
+360,960	Bekyk as 'n gi_ds
+360,980	Bekyk batterystatus en verander instellings vir kragbesparing
+360,980	Bepaal hoe om te koppel aan Wi-Fi verbindings
+360,980	Bepaal hoe om te koppel aan die internet
+360	Bereken die aantal betaaltydperke wat nodig is gedurende die termyn van 'n gewone annuïteit om 'n toekomstige waarde te bereik, teen 'n periodieke rentekoers.
+360	Bereken die aantal saamgestelde tydperke wat nodig is om 'n belegging van 'n huidige waarde te vergroot na 'n toekomstige waarde, teen 'n vaste rentekoers per saamgestelde tydperk.
+360	Bereken die toekomstige waarde van 'n belegging gebaseer op 'n reeks van gelyke betalings teen 'n periodieke rentekoers oor die hoeveelheid betaaltydperke in die termyn.
+360	Bereken die verkoopprys van 'n produk, gebaseer op die produkkoste en die verwagte bruto winsgrens.
+360	Bereken resultaat
+360,780	Beskikbaar kanale
+360,890	Besoek/Deurblaai en organiseer lêers
+360	Binêr
+360,980	Bluetooth
+360,980	Bluetooth is afgeskakel
+360	Boonste balk
+360	Breukdeel
+360	Bruto winsgrens
+360	Bwg
+360	Bykomende funksies
+360	Celsius
+360	D
+360,890	Daar is g'n “%s” in hierdie gids. Miskien is dit pas geskuif of geskrap?
+360,890	Daar was 'n fout met die kopiëring van die lêer in “%s” in.
+360,890	Daar was 'n fout met die skep van die gids in %s.
+360,890	Daar was 'n fout met die skuif van die lêer in “%s” in.
+360	Dae
+360,980	Datum en tyd
+360,870	Dawid Loubser\nPieter Schoeman
+360	Deel [/]
+360	Deling deur nul is ongedefinieerd
+360	Desimaal
+360	Die aantal syfers wat na die desimale skeier verskyn
+360,890	Die bestemde gids is binne-in die brongids.
+360,800	Die gids om die lêers in stoor. Verstek is die dokumente gids indien onveranderd.
+360,800	Die hoogte van die papier in tiendes van 'n mm (of 0 vir outomatiese papierbespeuring)
+360,890	Die item kan nie uit die asblik herstel word nie
+360,890	Die item kon nie hernoem word nie.
+360,890	Die ligging blyk nie 'n gids te wees nie.
+360,960	Die lêer bestaan reeds in “%s”.  Vervanging sal die inhoud oorskryf.
+360	Die mag van nul is ongedefinieerd vir 'n negatiewe eksponent
+360,890	Die naam “%s” bestaan reeds in hierdie gids. Gebruik gerus 'n ander naam.
+360,960	Die naam “%s” is ongeldig omdat dit een of meer van die volgende karakters bevat: %s. Tik gerus 'n ander naam.
+360,890	Die naam “%s” is ongeldig. Gebruik gerus 'n ander naam.
+360,890	Die naam “%s” is te lank. Gebruik gerus 'n ander naam.
+360,960	Die ou en nuwe naam is dieselfde. Probeer eerder 'n ander naam.
+360,800	Die resolusie in kolle per duim om te gebruik as teks geskandeer word.
+360,960	Die teikengids "%s" bestaan nie.\n\nWil u dit skep?
+360,960	Die verstek wydte van die naam kolom in die lêer lys.
+360,800	Die wydte van die papier in tiendes van 'n mm (of 0 vir outomatiese papierbespeuring)
+360,870	Dinsdae
+360,890	Dit sal %d afsonderlike oortjie oopmaak.
+360,890	Dit sal %d afsonderlike oortjies oopmaak.
+360,890	Dit sal %d afsonderlike venster oopmaak.
+360,890	Dit sal %d afsonderlike vensters oopmaak.
+360,800	Dokument Skandeerder
+360,800	Dokument wysiging
+360,800	Dokumentbestuurder
+360,870	Donderdae
+360,980	Draad
+360,980	Druk 'n lys van moontlike panneelname en sluit af
+360,780,870,1050	Druk weergawe-inligting en verlaat
+360	Dubbel-dalende waardevermindering
+360,960	Eienskappe
+360	Eksponent
+360	Eksponent [^ of **]
+360,870	Elke dag
+360	Euler se getal
+360,780	FLAC
+360	Faktoriseer [Ctrl+F]
+360	Fakulteit
+360	Fakulteit [!]
+360	Finansiële termyn
+360	Formaat vir die vertoon van getalle
+360	Forseer afsluit
+360,890	Fout tydens die skuif van items na die asblik.
+360,800	Fout tydens kommunikasie met skandeerder
+360,890	Fout tydens kopiëring.
+360,890	Fout tydens skrapping.
+360,890	Fout tydens verskuiwing.
+360,890,960	Friedel Wolff\nPieter Schoeman
+360,960	GIDS
+360,960	Ge_selekteerde lêers
+360,960	Gebruik "all-files" om al die lêers in die argief in 'n enkele lys te vertoon. Gebruik "as-folder" om deur die argief as 'n gids te navigeer.
+360,960	Gebruik asseblief 'n ander naam.
+360,780	Gebruik die <b>Opneem</b> knoppie om 'n klankopname te maak
+360,960	Gebruik die kennisgewingstelsel om oor die voltooiing van die operasie in te lig
+360,980	Gebruikers
+360,980	Gedeaktiveer
+360,980	Geen Bluetooth-hardeware gevind nie
+360	Geen geskiedenis vir herdoen nie
+360	Geen geskiedenis vir ontdoen nie
+360,890	Geen resultate gevind nie
+360	Geen sinvolle waarde om te stoor nie
+360,980	Gekoppel
+360,800	Gereed om te skandeer
+360	Getalformaat
+360,890,960	Gewysig
+360,890	Gids is leeg
+360,800	Gids om lêers in te stoor
+360,960	Gidse
+360,780,870	Gister
+360,890	Gooi tans %'d lêer in asblik
+360,890	Gooi tans %'d lêers in asblik
+360	Grade
+360	Gradiane
+360	Gram
+360,1024	Groot teks
+360,890,960	Grootte
+360,890	He_rdoen
+360,890	He_rdoen die dupliseer van %d item
+360,890	He_rdoen die dupliseer van %d items
+360,890	He_rdoen die kopieer van %d item
+360,890	He_rdoen die kopieer van %d items
+360,890	He_rdoen die skuif van %d item
+360,890	He_rdoen die skuif van %d items
+360,890	He_rdoen dupliseer
+360,890	He_rdoen hernoem
+360,890	He_rdoen kopieer
+360,890	He_rdoen skep van gids
+360,890	He_rdoen skuif
+360,890	He_rdoen skuif na asblik
+360,890,960	He_rnoem
+360,890	He_rstel vanuit asblik
+360	Heelgetaldeel
+360	Heksadesimaal
+360	Hektaar
+360	Helderheid
+360,1024	Herbegin
+360	Hermien Bos\nFriedel Wolff\nPetrus Potgieter
+360,960	Hernoem
+360,960	Hernoem tans die lêers in “%s”
+360,960	Herskep die gidse in die argief gestoor
+360,960	Hierdie argieftipe kan nie gewysig word nie
+360	Hiperboliese kosinus
+360	Hiperboliese sinus
+360	Hiperboliese tangens
+360,960	Hoe om lêers te sorteer
+360	Hoek
+360,800	Hoogte van papier in tiendes van 'n mm
+360,870	Horlosies
+360,870	Horlosies vir wêreldtyd, plus wekkers, stophorlosie en 'n tydteller
+360,1024	Hoë kontras
+360,870	Huidige horlosiepaneel.
+360	Huidige waarde
+360	Hw
+360	Imaginêre deel
+360,890	Indien waar, sal lêers in nuwe vensters in omgekeerde volgorde gelys word, m.a.w. as daar volgens naam gesorteer is, sal die lêers van "z" na "a" gesorteer word in plaas van "a" na "z". Indien daar volgens grootte gesorteer is, sal die lêers dus in dalende in plaas van stygende volgorde getoon word.
+360,870	Ingestelde wêreldhorlosies
+360,890	Inhoudaansig
+360,980	Instellings
+360	Inverse [Ctrl+I]
+360	Inverse hiperboliese tangens is ongedefinieer vir waardes buite [-1, 1]
+360	Inverse kosinus is ongedefinieer vir waardes buite [-1, 1]
+360	Inverse sinus is ongedefinieer vir waardes buite [-1, 1]
+360,890	Is u seker u wil al die lêers oopmaak?
+360,800	JPEG (saamgepers)
+360	Jaart
+360,1024	Jammer, dit het nie gewerk nie. Probeer gerus weer.
+360,890	Jammer, “%s” kon nie na “%s” hernoem word nie: %s
+360	Jare
+360,960	Jy het nie die nodige regte nie.
+360,960	Jy het nie toestemming om 'n argief in hierdie gids te skep nie
+360,960	Jy moet die argiefnaam spesifiseer.
+360,890	K_nip
+360,980	Kabel uitgeprop
+360,800	Kan nie aan skandeerder koppel nie
+360,800	Kan nie bladsy %i enkodeer nie
+360,890	Kan nie die aangevraagde lêer vind nie. Kontroleer die spelling en probeer weer.
+360,890	Kan nie dié tipe liggings hanteer nie.
+360,890	Kan nie toegang tot “%s” kry nie
+360,800,890,980,1024	Kanselleer
+360,800	Kant van bladsy om te skandeer
+360,800	Kant van bladsy om te skandeer.
+360,800	Keer om
+360	Kelvin
+360,980	Kies hoe om ingepropte monitors en projektors te gebruik
+360	Kilogram
+360	Kilometer
+360,980	Klank
+360,780	Klank;Toepassing;Opneem;
+360,780	Klankopnemer
+360,780	Klankopnemer hanteer die stoor van opnames outomaties sodat jy nie daaroor hoef te bekommer nie.
+360	Koers
+360,800	Kombineer kante
+360,800	Kombineer kante (omgekeer)
+360,960	Kon nie "%s" open nie
+360,960	Kon nie argief skep nie
+360,960	Kon nie die aksie uitvoer nie
+360,960	Kon nie die argief "%s" stoor nie
+360,960	Kon nie die gids hernoem nie
+360,800	Kon nie die leêr stoor nie
+360,960	Kon nie die lêer hernoem nie
+360,960	Kon nie die lêers by die argief voeg nie
+360,890	Kon nie die oorspronklike ligging van “%s” bepaal nie\u{20}
+360,960	Kon nie die teikengids skep nie: %s.
+360	Kon nie “%s” lanseer nie
+360,890	Kon nie “%s” vertoon nie
+360,890	Kopieer tans %'d lêer na “%s”
+360,890	Kopieer tans %'d lêers na “%s”
+360,890	Kopieer tans “%s” na “%s”
+360,780	Koppel media tipes aan klankenkodeerder se vooropgestelde name.
+360,780	Koppel media tipes aan klankenkodeerder se vooropgestelde name. As geen koppeling teenwoordig is nie, sal verstek klankenkodeerder-instellings gebruik word.
+360,980	Koppel tans
+360,980	Koppeling het misluk
+360	Kosinus
+360,980	Krag
+360,960	Kry die lêerlys
+360	Kubieke meter
+360	Kwadraat [Ctrl+2]
+360,800	Kwaliteit
+360,800	Kwaliteit waarde om vir JPEG-kompressie te gebruik
+360,800	Kwaliteit waarde om vir JPEG-kompressie te gebruik.
+360,980	Laai tans
+360,960	Laai tans “%s”
+360,890	Laai tans…
+360,890	Laaste _gewysig
+360,800	Le_gal (VSA)
+360	Lengte
+360,890,960,980	Ligging
+360	Ligjare
+360	Logaritme
+360	Logaritme van nul is ongedefinieerd
+360,870	Lys van wêreldhorlosies om te vertoon.
+360,890	Lysaangesig
+360,960	Lysmodus
+360,890	Lêers
+360	M
+360,780	MP3
+360,890	Maak _asblik leeg
+360,800	Maak seker dat u skandeerder aangeskakel en gekoppel is
+360,890	Maak tans asblik leeg
+360	Maak vertoonvenster skoon [Esc]
+360,870	Maandae
+360,890	Maksimum beeldgrootte vir duimnaelsketsing
+360,870	Meet die verloop van tyd met 'n akkurate stophorlosie
+360,890	Merk _alles
+360	Meter
+360	Mikrofoon
+360	Mikrometers
+360	Mikrosekonde
+360	Millisekondes
+360	Minute
+360,960	Moenie nuwer lêers _oorskryf nie
+360,960	Moenie nuwer lêers oorskryf nie
+360	Moet 'n heelgetal hê om in faktore te ontbind
+360,780	Mono
+360	Myl
+360,870	Môre
+360,870,890,960	Naam
+360,960	Naam kolom wydte
+360	Nanometer
+360	Natuurlike logaritme
+360,870	Naweke
+360,780	Neem klank op deur die mikrofoon en speel dit terug
+360,980	Netwerk
+360,980	Nie beskikbaar nie
+360,980	Nie bestuur nie
+360,800	Nie in staat om te begin skandeer nie
+360,1024	Nie op die lys nie?
+360,890	Nuwe _gids
+360,890	Nuwe _venster
+360,960	Nuwe argief
+360,890	Nuwe gids
+360,960	Nuwe naam is leeg, tik gerus 'n naam.
+360,890	Nuwe venster
+360,870	Nuwe wekker
+360,890	Oeps! Iets het verkeerd geloop.
+360,960	Of daar in die stygende of dalende rigting gesorteer moet word. Moontlike waardes: ascending, descending.
+360,960	Of die kantbalk vertoon moet word.
+360,890	Of die navigasie venster by verstek gemaksimeer moet wees.
+360,890	Of die navigasie venster gemaksimeer moet wees
+360	Oktaal
+360,890	Omgekeerde sorteervolgorde in nuwe vensters
+360,980	Onbekend
+360	Onbekende omskakeling
+360,780	Ondersteunde klankformate:
+360	Ongeldige uitdrukking
+360,890	Onhanteerde foutboodskap: %s
+360	Ons
+360,890	Ontdoen
+360,980	Ontlaai tans
+360	Oorloop. Probeer 'n groter woordgrootte
+360	Oorsig
+360,960	Open
+360,890	Open in nuwe _venster
+360,890	Open in nuwe oor_tjie
+360,960	Open, verander en skep saamgeperste argieflêers
+360,1050	Opgestelde stede om weer voor te wys
+360,780	Opneem
+360	Oppervlakte
+360	Optel [+]
+360,780	Opus
+360,800	Outomaties
+360,1050	Outomatiese ligging
+360,800	PDF (multibladsydokument)
+360,800	PNG (verliesloos)
+360,960	Pak argiewe uit na die gespesifiseerde gids en sluit die program
+360,960	Pak argiewe uit, vra die teikengids en sluit die program
+360,960	Pak die inhoud van die argiewe in die argiefgids uit en sluit af
+360,960	Pak tans die lêers in “%s” uit
+360,960	Pak uit
+360,980	Paneel om te wys
+360,870	Paneeltoestand
+360	Periodieke betalings
+360	Periodieke rentekoers
+360	Persentasie [%]
+360	Pi [Ctrl+P]
+360,780,1050	Pieter Schoeman
+360,800	Pieter Schoeman\nLaunchpad Contributions:\n  Arthur Rilke https://launchpad.net/~arthurrilke\n  Chris Mostert https://launchpad.net/~cvmostert\n  Dawid de Jager https://launchpad.net/~gggk\n  Jacques Botha https://launchpad.net/~jacquesb\n  Johann-jlconradie https://launchpad.net/~johann-jlconradie\n  Launchpad Translations Administrators https://launchpad.net/~rosetta\n  Willem van der Colff https://launchpad.net/~wilalla
+360	Plafon
+360,1050	Plekke
+360	Pond
+360	Radiale
+360	Reguitlyn-waardevermindering
+360	Reguitlynwaardevermindering
+360,800	Resolusie van geskandeerde teks
+360	Reële deel
+360	Rln
+360	S
+360,960	S_kep
+360,960	Saampersverhouding
+360,960	Saampersverhouding gebruik wanneer lêers by 'n argief gevoeg word. Moontlike waardes: very-fast, fast, normal, maximum.
+360	Sakrekenaar
+360,870	Saterdae
+360	Seemyl
+360	Sekondes
+360	Sinus
+360	Sjs
+360,980	Skakel Bluetooth aan en af en koppel toestelle
+360,1024	Skakel af
+360,800	Skandeer tans
+360,800	Skandering het misluk
+360,800	Skanderingstoestel
+360,960	Skep _gids
+360,960	Skep en wysig 'n argief
+360,960	Skep tans “%s”
+360,960	Skep teikengids sonder om vir bevestiging te vra
+360,780,870,960	Skrap
+360,890	Skrap tans %'d lêer
+360,890	Skrap tans %'d lêers
+360,960	Skrap tans die lêers uit “%s”
+360,890	Skrap tans “%s”
+360,890	Skui_f na asblik
+360,890	Skuif tans %'d lêer na "%s"
+360,890	Skuif tans %'d lêers na "%s"
+360,890	Skuif tans “%s" na “%s”
+360,780,800,870,890,960,980,1050	Sleutelbordkortpaaie
+360,870	Sluimer
+360,780,800,870,890,960,980,1050	Sluit af
+360,890,980	Soek
+360,980	Soek na die string
+360,800	Soek tans vir skandeerders…
+360,890	Soek tans…
+360,1050	Soek vir 'n stad
+360	Som-van-die-jare-se-syfers waardevermindering
+360,870	Sondae
+360,870	Sonsondergang
+360,870	Sonsopkoms
+360,890	Sorteer
+360,960	Sorteer tipe
+360,780	Speel
+360,980	Status onbekend
+360,870	Stel terug
+360,870	Stel tydtellers om jou kos behoorlik gaar te maak
+360,870	Stel wekker
+360,870	Stel wekkers om jou wakker te maak
+360,980	Stelsel
+360,780	Stereo
+360,890	Sterre
+360,960	Stoor
+360,800	Stoor as
+360,800	Stoor dokument voor afsluiting?
+360,800	Stoor huidige dokument?
+360,960	Stoor tans “%s”
+360,780,800,870	Stop
+360,870	Stophorlosie
+360,890	Stuur tans "%s" na asblik
+360	Tangens
+360	Tangens is ongedefinieer vir hoeke wat veelvoude is van π (180°) van π/2 (90°)
+360	Temperatuur
+360	Termyn
+360,890	Terug
+360,960	Tipe
+360,800	Tipe dokument wat geskandeer word
+360,1024	Toeganklikheid
+360	Toekomstige waarde
+360	Toeps
+360,980	Toestelle
+360,960	Toets tans “%s”
+360,960	Toetsresultaat
+360,980	Toevoer
+360,980	Toevoerbronne
+360	Ton
+360,890	Tuis
+360	Tw
+360,870	Tyd is op!
+360,980	Tyd_formaat
+360,870	Tydaftelling is klaar
+360,980	Tyds_one
+360	Tydsduur
+360,870	Tydteller
+360,890	U het nie die nodige regte om “%s” te hernoem nie.
+360,890	U het nie toegangsregte vir die aangevraagde gids nie.
+360,960	Uitpak nie gedoen nie
+360,960	Uitpak suksesvol voltooi
+360	Ure
+360	V
+360	Vadem
+360,800,960	Ve_rvang
+360	Vensters
+360,980	Verander klankvolume, toevoer, afvoer en kennisgewingklanke
+360,1050	Verfris
+360	Verifieer
+360,1024	Verifiëringsfout
+360	Verifiëringsversoek
+360,780	Verlede jaar
+360,780	Verlede maand
+360,780	Verlede week
+360	Vermenigvuldig [*]
+360,890	Verstek gidskyker
+360,890	Verstek sorteervolgorde
+360,960	Verstekgids om te gebruik vir die '--add'- en '--extract'-opdragte
+360,890	Vertoon _verborge lêers
+360,960	Vertoon die grootte kolom in die hoof venster.
+360,960	Vertoon die roete kolom in die hoof venster.
+360,960	Vertoon die tipe kolom in die hoof venster.
+360,960	Vertoon die tyd kolom in die hoof venster.
+360,960	Vertoon grootte
+360,980	Vertoon inligting oor die stelsel
+360,960	Vertoon roete
+360,960	Vertoon tipe
+360,960	Vertoon tyd
+360,800	Vertoon vrystellingsweergawe
+360,800	Vertraging in millisekondes tussen bladsye
+360,960	Vervang _almal
+360,960	Vervang lêer “%s”?
+360	Vloer
+360	Voeg karakterkode in
+360,960	Voeg lêers by
+360,960	Voeg lêers by argief, vra die argiefnaam en sluit die program
+360,960	Voeg lêers by die gespesifiseerde argief en sluit die program
+360,780	Voeg opnames by
+360,960	Voeg tans die lêers by “%s”
+360	Voer rekenkundige, wetenskaplike of finansiële berekeninge uit
+360	Voet
+360,980	Volgelaai
+360	Volgende maand
+360	Volume
+360,800	Voor
+360,890	Vorentoe
+360	Vorige maand
+360,870	Vrydae
+360	W
+360,870	Wag
+360,1024	Wagwoord
+360,960	Watter kriteria gebruik moet word om lêers te sorteer. Moontlike waardes: name, size, type, time, path.
+360	Week %V
+360,870	Weekdae
+360,1050	Weer
+360,870	Wekker
+360,980	Wi-Fi
+360,870	Woensdae
+360,960	Wy_s die lêers
+360,800	Wydte van papier in tiendes van 'n mm
+360,960	Wys alle _lêers
+360,960	Wys die kantbalk
+360,870	Wys die tyd in verskillende stede regoor die wêreld
+360,890	Wys die weergawe van die program.
+360,960	Wys weergawe
+360,980	Wys weergawenommer
+360,1050	Wys weerstoestande en voorspellings
+360,870	Wêreldhorlosies
+360,1050	Wêreldmodus
+360,890	[URI…]
+360,960	[leesalleen]
+360,890	_A-Z
+360,890	_Aangaande Lêers
+360,960	_Alle lêers
+360,890	_Eerste gewysig
+360,800	_Enkel bladsy
+360,800	_Geen
+360,890	_Grootte
+360,870,890,960,980	_Hulp
+360,800,870,890,960	_Kanselleer
+360,870	_Klaar
+360,890	_Kopieer
+360,800	_Letter (VSA)
+360,960	_Lêers:
+360,980	_Naam
+360,960	_Nuwe argief
+360,960	_Nuwe gidsnaam:
+360,960	_Nuwe lêernaam:
+360,890	_Ontdoen
+360,890	_Ontdoen die dupliseer van %d item
+360,890	_Ontdoen die dupliseer van %d items
+360,890	_Ontdoen die kopieer van %d item
+360,890	_Ontdoen die kopieer van %d items
+360,890	_Ontdoen dupliseer
+360,890	_Ontdoen hernoem
+360,890	_Ontdoen kopieer
+360,890	_Ontdoen skep van gids
+360,890	_Ontdoen skuif
+360,890	_Ontdoen skuif na asblik
+360,890	_Ontdoen skuif van %d item
+360,890	_Ontdoen skuif van %d items
+360,890,960	_Open
+360,960	_Open die argief
+360,960	_Open met
+360,960	_Pak uit
+360,800	_Pasmaak
+360,890	_Plak
+360,800	_Prent
+360,800	_Roteer Insnit
+360,890,960	_Skrap
+360,960	_Slaan oor
+360,870,890	_Sleutelbordkortpaaie
+360,800,960	_Sluit
+360,800	_Stoor
+360,800	_Teks
+360,800	_Teks resolusie
+360,890	_Tipe
+360,960	_Toets integriteit
+360,800	_Veelvuldige bladsye vanaf platbed (flatbed)
+360,870	_Voeg by
+360	_Voeg in
+360,890	_Voorkeure
+360,890	_Z-A
+360	akker,akkers
+360	cm²
+360	dag,dae
+360,980	deel;deling;bluetooth;obex;
+360	duim,duime,in
+360	gelling,gellings,gal,galon,galonne,gell,gall
+360,890	gids;bestuurder;ontdek;skyf;lêerstelsel;
+360	graad,grade
+360	gradiaan,gradiane,grad
+360	gram,gramme,g
+360,960	gzip argiewe (.tar.gz, .tgz)
+360	hektaar,hektare,ha
+360,980	horlosie;tydsone;ligging;
+360,870	in
+360	jaar,jare
+360	jaart,jaarts,jt
+360	kilogram,kilogramme,kg,kgs
+360	kilometer,kilometers,km,kms
+360	kwart,kwarte,qt
+360	ligjaar,ligjare,lj,lig jaar,lig jare
+360	liter,liters,l
+360	meter,meters,m
+360	mikrometer,mikrometers,um,μm
+360	milliliter,milliliters,ml,cm³
+360	millisekonde,millisekondes
+360	minuut,minute
+360	mm²
+360	mm³,μl,ul
+360	myl,myle,myl
+360	m²
+360	m³
+360	ons,onse,oz
+360	parsek
+360	parsek,parseks,pc
+360	radiaal,radiale,rad
+360	sekonde,sekondes,s
+360	sentimeter,sentimeters,cm,cms
+360,800	skandeer;skandeerder;platbed;adf;
+360	ton,tonne,t
+360,870	tyd;tydteller;wekker;wêreldhorlosie;stophorlosie;tydsone;
+360	uur,ure
+360	vadem,vadems
+360	voet,voet,vt
+360,980	voorkeure;instelling;opstelling;
+360,1050	weer;voorspelling;
+360,960	xz argiewe (.tar.xz)
+360,960	zip argiewe (.zip)
+360,960	zip;tar;onttrek;uitpak;
+360,960	“%s” suksesvol geskep
+360,890	“%s” uit gunstelinge verwyder
+360,890	“%s”-liggings word nie ondersteun nie.

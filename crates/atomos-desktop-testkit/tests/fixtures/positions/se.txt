@@ -1,0 +1,10 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `se`:
+# 5 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,800	Automáhtalaš
+360,800	Bisset
+360,800	Launchpad Contributions:\n  Christopher Forster https://launchpad.net/~christopherforster
+360,800	Ovdabealli
+360,800	_Veahkki

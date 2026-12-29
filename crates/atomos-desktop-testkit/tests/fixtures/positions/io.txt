@@ -1,0 +1,24 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `io`:
+# 19 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360,890	Abrogez
+360,890	Eroro dum kopias.
+360,890	Eroro dum movas dokumenti ad la eskombreyo.
+360,890	Eroro dum movas.
+360,890	Eskombreyo
+360,890	Grandeso
+360,890	La elemento ne povis rinomizesar.
+360,890	Loko
+360,890	Michael Terry <mike@mterry.name>
+360,890	Mo_vez ad Eskombreyo
+360,890	Montrez _Celita Dokumenti
+360,890	Nomo
+360,890	Nova _Fenestro
+360,890	Serchez
+360,890	_Apertez
+360,890	_Desfacez
+360,890	_Efacez
+360,890	_Helpo
+360,890	_Klozez

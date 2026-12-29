@@ -1,0 +1,749 @@
+# The fixed corpus of atomos-desktop-testkit's tests/positions.rs, `ie`:
+# 744 strings, written once from the apps' catalogues and window tests as
+# they stood when the goldens were made (roadmap M22.462). The form is
+# tests/positions/corpus.rs's: the widths a string is wrapped at, a tab,
+# the string escaped as the goldens' `S` records are.
+360	%A, %-e %b %Y
+360	%B %Y
+360	%OB
+360,800	%a %H:%M
+360	%d
+360	%d %B %Y
+360,800	%d %b %H:%M
+360,800	%d dpi
+360,800	%d dpi (alt resolution)
+360,800	%d dpi (esquisse)
+360,800	%d dpi (predefinit)
+360,800	%d.%m.%y
+360	%s (%s) — Redactor de textus
+360	%s (Administrator)
+360,800	%s (PID %u)
+360	%s (nov)
+360,800	%s/s
+360	%u ex %u
+360,800	%u:%02u,%02u
+360,800	%u:%02u:%02u
+360,800	%ud%02uh
+360,800	%us%ud
+360	(Des)activar superscrition
+360	06
+360,800	4×6
+360,720	<b>Ne successat executer</b> — %s
+360,720	<b>Solmen letion</b> — Comande ha finit
+360,720	<b>Solmen letion</b> — Comande ha finit con un code %i
+360,960	ARCHIVE
+360,800	A_3
+360,800	A_4
+360,800	A_5
+360,890	Accesse e ordina files
+360,1024	Accessibilitá
+360	Activar li precedent carte
+360	Activar li sequent carte
+360	Activitás
+360,960	Ad-supra
+360,960	Adjunter
+360,960	Adjunter files
+360,960	Adjunter files ad archive specificat e salir
+360,960	Adjunter files al archive
+360,960	Adjunter files questionante li nómine del archive e salir
+360,780	Adjunter registrationes
+360,960	Adjuntion del files ad «%s»
+360	Administrator
+360	Agrandar
+360,720	Agrandar li fonde
+360,800	Alt
+360,1024	Alt contraste
+360	Altore de lineas
+360,800	Ambi
+360	Ante ca. %u annu
+360	Ante ca. %u annus
+360	Ante circa un annu
+360	Ante un hor
+360,800,890,980,1024	Anullar
+360,800	Aparate
+360,980	Aparate de exeada
+360,980	Aparate de intrada
+360,980	Aparates
+360,960	Aperter
+360,720	Aperter in li Console
+360,890	Aperter in nov _carte
+360,890	Aperter in nov _fenestre
+360,960	Aperter li local_isation del element
+360,780	Aperter li menú
+360	Aperter providet files in un nov fenestre
+360	Aperter quam li _administrator
+360,960	Aperter un archive
+360,960	Aperter un archive o crear un nov.
+360,960	Aperter, modificar e crear files de archives compresset
+360	Apertet documentes contene íngardat modificationes. Íngardat modificationes va esser perdit ínrevocabilmen.
+360,800	Apertet files
+360,720	Application
+360,960	Aquisition del liste de files
+360,960	Archive
+360,960	Archive de ti tip ne es suportat.
+360,960	Archive de ti tip ne posse esset modificat
+360,960	Archives gzip (.tar.gz, .tgz)
+360,960	Archives xz (.tar.xz)
+360,960	Archives zip (.zip)
+360,980	Aspecte
+360,720	Assecura que vu save to quo ti comande fa:\n%s
+360,720	Assignar li directoria de labor
+360,720	Assignar li original titul del fenestre
+360,980	Assurdar
+360	Atender
+360,800,890,960	Au_xilie
+360,780	Audio;Application;Registrar;
+360	Augmentar li númere al cursore
+360	Autenticar
+360	Autentication es postulat
+360,800	Automatic
+360,980	Automatic date e hora
+360	Automatic márgine
+360,890,960	Avan
+360,980	Balancie
+360,960	Barra del localisation
+360,800	Bass
+360,980	Batterie
+360,980	Bluetooth
+360,980	Bluetooth desactivat
+360,720	COMANDE
+360,800	CPU
+360,800	CPU%d
+360,720	C_luder
+360,960	C_rear
+360,800	Cache %s
+360,800	Campes de information
+360,800	Canal de atende
+360,780	Canal de audio
+360	Caracteres sin spacies
+360,890	Carga...
+360,960	Cargament de «%s»
+360,720	Cartes
+360,800	Cartes de _memorie
+360,800	Cartes de memorie
+360,980	Chargeante
+360,980	Chargeat completmen
+360	Classic Mac OS (CR)
+360	Cluder _altri cartes
+360,720,780,800,890,960,980	Cluder li carte
+360,720	Cluder li carte?
+360	Cluder li document
+360,960	Cluder li fenestre
+360,720	Cluder li fenestre?
+360	Cluder li session…
+360,720,890	Co_llar
+360	Col
+360,720	Collar
+360	Collar li textu ex li Paperiere
+360,800	Colores de CPU
+360	Compendie
+360,800	Complet detallies
+360,960	Compresset grandore
+360,960	Comun
+360,800	Comun memorie
+360,890	Con astre
+360,800	Conduida
+360,980	Conexente
+360,980	Conexet
+360,800	Conexion de rete IPv4
+360,800	Conexion de rete IPv6
+360,980	Conexion ne successat
+360,720	Console
+360,800	Contextu de securitá
+360,1024	Contrasigne
+360,890	Copiante «%s» a «%s»
+360,720	Copiar
+360	Copiar e collar
+360	Copiar li selectet textu al Paperiere
+360	Copiar omnicos al Paperiere
+360,960	Crear archive
+360,960	Crear e modificar un archive
+360,960	Crear li fólder de destination sin questionar un confirmation
+360,890,960	Crear un _fólder
+360,800	Crear un digital copie de vor fotos e documentes
+360,960	Crear un nov archive
+360,960	Creation de «%s»
+360,720	DIR-NÓMINE
+360,980	Da_te e hora
+360,980	Date e hora
+360,980	Dechargeante
+360,780,890	Defar
+360	Defar e refar
+360	Defar li precedent comande
+360,960	Deleter files o fólderes ex un archive
+360,960	Deletion de files ex «%s»
+360,960	Deselecter omnicos
+360,980	Despermisset
+360	Diminuer
+360,720	Diminuer li fonde
+360	Diminuer li númere al cursore
+360,800	Disponibil
+360,780	Disponibil canales
+360	Documentes
+360,800	Dormiente
+360	Ear
+360	Ear a linea
+360,800	Emissente
+360,720	Emulator de terminal
+360,980	Energie
+360,890	Error durante deletion.
+360,890	Error durante motion.
+360,1024	Errore de autentication
+360,890	Errore durante copiation.
+360,800	Es pret por scannar
+360,890	Esque vu vole aperter omni files?
+360	Esquisse
+360	Esquisse: %s
+360,980	Evanescer
+360,890	Exci_ser
+360	Exciser li selectet textu al Paperiere
+360,980	Exeada
+360,800	Executent
+360,720	Executer li argument de ti option in li terminal
+360,780	Exportar
+360,780	Exportar li registration
+360,960	Extension
+360,1024	Extinter
+360	Extinter…
+360,1024	Extintion
+360,960	Extraction del files ex «%s»
+360,960	Extraer files
+360,960	Extraer files ex li archive
+360,960	Extraer li archives in li specificat fólder e salir
+360,960	Extraer li archives questionante li fólder de destination e salir
+360,960	Extraer li contenete del archives in li fólder del archive e salir
+360,960	Extraher
+360,960	Extration ha compleet con success
+360,960	Extration ne esset fat
+360,780	FLAC
+360,960	FOLDER
+360	Fenestres
+360,800	Fil-nómine
+360,960	File
+360	File: %s
+360,890	Files
+360,800	Fin de VM
+360,780	Finir li registration
+360,780	Formate preferet
+360,800	Frontal
+360,980	Funde
+360,800,960	Fólder
+360,890	Fólder es vacui
+360,960	Fólderes
+360,780,960	Gardar
+360	Gardar _quam
+360,960	Gardar con un altri nómine
+360,800	Gardar li actual document?
+360,800	Gardar li document ante que printar?
+360	Gardar li modificationes de «%s»?
+360	Gardar li modificationes?
+360	Gardar quam
+360,720,780,800,890,960,980	General
+360,960	Gerentiator de archives
+360,800	Gerentie de documentes
+360,1024	Grand textu
+360,890,960	Grandore
+360,800	Grandore de VM
+360,800	Gruppe de control
+360	Hay íngardat documentes
+360,890,960	Hem
+360,780	Ho-annu
+360,780	Ho-mensu
+360,780	Ho-semane
+360,800	Hodie a %H:%M
+360,800	ID
+360	Identitá
+360,800	Inicie de VM
+360,800	Inode
+360	Inserter un emoji
+360	Intervalle de gardation automatic
+360,980	Intrada
+360,890	It es ínpossibil copiar un fólder a se self.
+360,890	It es ínpossibil mover un fólder a se self.
+360,800	JPEG (compresset)
+360	Jo
+360	Lansar un nov instantie del Redactor (anc --ignore-session)
+360	Largore de tabulator
+360,960	Largore del columne del nómine
+360	Largore del márgine
+360,800	Le_gal
+360,800	Li alimentator es vacui
+360,960	Li archive ne esset trovat
+360,960	Li criterie por ordinar files. Valore possibil: name (nómine), size (grandore), type (tip), time (hora), path (rute).
+360	Li document sta restituet
+360,890	Li element ne posse esser renominat.
+360,890	Li element ne posse esser restituet ex li Paper-corb
+360,960	Li file ja existet in «%s».  Si substituet, su contenete va esser superscrit.
+360,960	Li file ne posset esser renominat
+360	Li file sta modificat sur disco
+360,960	Li fólder de destination «%s» ne existe.\n\nEsque vu vole crear it?
+360,960	Li fólder ne posset esser renominat
+360,960	Li fólder predefinit por li comandes «--add» e «--extract»
+360,960	Li largore predefinit del columne de nómine in li liste de files.
+360,960	Li nov nómine es identic a li old, ples provide un altri.
+360,960	Li nov nómine es vacui, ples provider it.
+360,890	Li nómine «%s» es ja usat in ti-ci localisation. Ples usar un altri nómine.
+360,960	Li nómine «%s» ne es valid nam it contene adminim un de sequent caracteres: %s, ples usar un altri nómine.
+360,890	Li nómine “%s” es tro long. Ples usar un altri nómine.
+360,890	Li nómine “%s” es ínvalid. Ples usar un altri nómine.
+360,960	Li ordination secun ascension o descension. Valores possibil: ascending, descending.
+360	Li precedent mensu
+360	Li sequent mensu
+360,800	Linea de comandes
+360	Lineas
+360	Ln
+360	Ln %u, col %u
+360,890,960,980	Localisation
+360,890	Localisationes «%s» ne es suportat.
+360	Lu
+360	Luciditá
+360,800	Líber
+360,780	MP3
+360	Ma
+360	Marcar li actual linea
+360	Me
+360,800	Memorie
+360,800	Memorie e swap
+360,800	Memorie virtual
+360,1024	Menú de extintion
+360,720,800,890,960,980	Menú principal
+360	Metter ante li precedent carte
+360	Metter pos li sequent carte
+360	Microfon
+360,800	Minimal grandore
+360,890	Mo_ver in li Paper-corb
+360,960	Mode de liste
+360,890,960	Modificat
+360,800	Modification del document
+360,800	Mon_strar li velocitá de rete in bites
+360,800	Monitor del sistema
+360,980	Monitores
+360,780	Mono
+360,960	Monstra li columne de grandore in li fenestre principal.
+360,960	Monstra li columne de hora in li fenestre principal.
+360,960	Monstra li columne de rute in li fenestre principal.
+360,960	Monstra li columne de tip in li fenestre principal.
+360,960	Monstra li version
+360,890	Monstra li version del programma
+360,800	Monstrar _omni sistemas de file
+360,960	Monstrar auxilie
+360,720	Monstrar in li Files
+360,800	Monstrar li _dependenties
+360,800	Monstrar li _totales de rete in bites
+360,800	Monstrar li carte Processus
+360,800	Monstrar li carte Ressurses
+360,800	Monstrar li carte Sistemas de file
+360	Monstrar li carte de navigation
+360,960	Monstrar li contenete de un archive quam un liste de files
+360,960	Monstrar li contenete de un archive quam un structura de fólderes
+360	Monstrar li dextri márgine
+360,960	Monstrar li grandore
+360,960	Monstrar li hora
+360,720,780,800,980	Monstrar li information del version, poy surtir
+360,960	Monstrar li panel láteral
+360,960	Monstrar li panel láteral.
+360,960	Monstrar li rute
+360,800	Monstrar li version
+360,960	Monstrar li árbore de fólderes in li panel lateral
+360,800	Monstrar memorie e swap in unités IEC
+360,800	Monstrar memorie in unités IEC
+360	Monstrar numerós de lineas
+360	Monstrar spacies
+360	Movementes
+360,890	Movente «%s» a «%s»
+360	Mover al fin del document
+360	Mover al fin del sequent paragraf
+360	Mover al inicie del document
+360	Mover al inicie del precedent paragraf
+360	Mover li actual o selectet lineas a-bass
+360	Mover li actual o selectet lineas ad-up
+360	Mover li document a un nov fenestre
+360	Márgines
+360,980	Ne chargeante
+360	Ne disturbar
+360,1024	Ne es in li liste?
+360,890	Ne posse manipular ti tip de localisation.
+360,960	Ne posset adjunter files ad un archive
+360,960	Ne posset crear li archive
+360,960	Ne posset crear li fólder del destination: %s.
+360,960	Ne posset executer li operation
+360,960	Ne posset salvar li archive «%s»
+360	Ne restituer li session al inicie
+360,960	Ne s_uperscrir li plu nov files
+360,890	Ne successat acceder «%s»
+360	Ne successat aperter li file
+360,800	Ne successat codificar págine %i
+360,800	Ne successat conexer a un scannator
+360,890	Ne successat determinar li original localisation de «%s»\u{20}
+360,800	Ne successat gardar li file
+360,800	Ne successat iniciar li scannation
+360,890	Ne successat monstrar «%s»
+360,890	Ne successat renominar «%s» a «%s»: %s
+360,800	Ne successat scannar
+360,960	Ne superscrir plu nov files
+360,890	Nequant resultates de sercha
+360,800	Nice
+360,960	Nivelle de compression
+360,960	Nivelle de compression usat quande on adjunte files ad un archive. Valores possibil: very-fast (tre rapid), fast (rapid), normal, maximum.
+360,800	Normal
+360,960	Nov archive
+360,720	Nov carte
+360	Nov document
+360,720,890	Nov fenestre
+360,890	Nov fólder
+360,890	Nov nómine de file
+360	Nu
+360,980	Null aparates Bluetooth es trovat
+360,960	Null apertet archive
+360,890	Null files con astre
+360	Null recent documentes
+360,890	Null recent files
+360	Null resultates trovat
+360,800	Null scannatores detectet
+360,890,960	Nómine
+360,1024	Nómine de usator
+360,960	Númere de files
+360,890	OIS <mistresssilvara@hotmail.com>, 2016-2022
+360,800	OIS <mistresssilvara@hotmail.com>, 2018-2022
+360	OIS <mistresssilvara@hotmail.com>, 2022
+360,800	OIS, 2016
+360,960	OIS, 2016-24
+360,720,780	OIS, 2022
+360,800	O_mni processus
+360,800	Object
+360,800	Ocupat
+360,960	Omni archives
+360	Omni caracteres
+360,960	Omni files
+360,960	On deve provider un nómine del archive.
+360,960	On ne posse adjunter un archive a se self.
+360,720	On ne posse usar ambi --command e argumentes positional
+360,890	Optiones de vise
+360,780	Opus
+360,960	Original grandore
+360,800	PDF (mult págines)
+360,800	PNG (sin perde)
+360,890	Paper-corb
+360,890	Paper-corb es vacui
+360,980	Parametres
+360	Paroles
+360,780	Pausar
+360,780	Pausar li registration
+360	Personalisat fonde
+360,960	Ples usar un altri nómine.
+360	Position del dextri márgine
+360,720	Precedent carte
+360,800	Preferenties
+360,980	Pri
+360,890	Pri li _Files
+360,800	Prioritá
+360,800	Processus
+360,960	Proportion
+360,960	Proprietás
+360,960	Prova de «%s»
+360	Págine %N ex %Q
+360,800	Qualitá
+360,960	Qualmen ordinar files
+360,780	R_apid-tastes
+360,720,780,800,890,960,980	Rapid-tastes
+360,890	Recentis
+360,800	Recivente
+360,960	Recrear li fólderes contenet il li archive
+360	Redacter files textual
+360	Redaction
+360	Redactor de textu
+360	Refar li precedent comande
+360,800	Reflecter pari págines verticalmen
+360,800	Reflecter ínpari págines verticalmen
+360,960	Refriscar
+360,780	Registrar
+360,780	Registrar son med vor microfon e reproducter it
+360,780	Registration
+360,780	Registration %d
+360	Rejecter li modificationes de «%s»?
+360,780,960	Remover
+360	Remover ex li cursore til comense de un paragraf
+360	Remover ex li cursore til comense de un parol
+360	Remover ex li cursore til fin de un paragraf
+360	Remover ex li cursore til fin de un parol
+360	Remover li actual linea
+360,780	Remover li registration
+360,890	Reno_minar
+360,780	Renominar
+360,890	Renominar li file
+360,890	Renominar li fólder
+360,960	Renominar un file o fólder in un archive
+360,960	Renomination
+360,960	Renomination del files in «%s»
+360,800	Reordinar págines
+360,780	Reprender li registration
+360,780	Reproducter
+360,780	Reproducter / pausar / reprender
+360,800	Resident memorie
+360,800	Resolution de _textu
+360,800	Resolution por scannar images
+360,800	Resolution por scannar textus
+360,800	Ressurses
+360,1024	Restarta
+360,1024	Restartar
+360	Restartar…
+360	Restituer li session
+360	Restituer un cludet carte
+360,960	Resultate del prova
+360,800	Retar_de in secondes
+360,800	Retarde por scannar multiplic págines
+360,800,980	Rete
+360	Retornar al precedent session quande on lansa li Redactor
+360,890,960	Retro
+360,890	Revelar c_elat files
+360,800	Reversat
+360,720	Reverter li dimension
+360	Reverter li scale
+360	Rupter lineas
+360,800	S_toppar
+360,800	S_urtir sin gardar
+360	Sa
+360,780	Saltar 10s avan
+360,780	Saltar 10s retro
+360,780	Saltar avan
+360,780	Saltar retro
+360,960	Salva «%s»
+360,800	Salvar quam
+360	Scale
+360,800	Scannat document
+360,800	Scannation
+360,800	Scannator de documentes
+360,800	Scribil memorie
+360	Select omnicos
+360,800	Selecte un color de «%s»
+360,720	Selecter _omni
+360,890	Selecter _omnicos
+360	Selecter li actual linea
+360,960	Selecter omnicos
+360	Selectiones
+360	Semane %V
+360,720	Sequent carte
+360,800	Sercha por scannatores...
+360,890	Sercha...
+360,890,960,980	Serchar
+360	Serchar e substituer in li document
+360	Serchar in li document
+360,800	Si vu ne garda it, li modificationes va esser perdit irrevocabilmen.
+360,800	Singul _págine
+360,980	Sistema
+360,890	Sistema operativ
+360,800	Sistemas de file
+360	So
+360,980	Son
+360,780	Son-registrator
+360,800	Startat
+360	Statistica
+360,800	Statu
+360,780	Stereo
+360,980	Stil
+360	Stil de márgines
+360,800	Stoppat
+360	Substituer
+360,960	Substituer _necos
+360,960	Substituer _omni
+360,960	Substituer li file «%s»?
+360,980	Subwoofer
+360,780	Supportat formates de audio:
+360,720,780,800,890,960,980	Surtir
+360	Suspender
+360,800	Swap
+360,720	TITUL
+360,980	Tastatura
+360,720	Terminal
+360	Terminar
+360	Ti file esset modificat de un altri programma.
+360,890	Ti localisation ne apari quam un fólder.
+360,800,960	Tip
+360	Tip de _document
+360	Tip de document
+360,960	Tip de ordination
+360,960	Tip de vise
+360	Tippa por serchar
+360,890	To va aperter %d distint cartes e fenestres.
+360,890	To va aperter %d distint cartes e un fenestre.
+360,800	Total
+360,800	Total emisset
+360,800	Total recivet
+360,720,960	Trovar
+360	Trovar e substituer
+360,720	Trovar il li terminal
+360	Trovar un document a aperter
+360	Trovar un document secun su nómine
+360,800	Témpor de CPU
+360,800	US _Letter
+360,960	Un altri file con li sam nómine ja existe in «%s».
+360,890	Un error evenit creante li fólder in %s.
+360,960	Un error evenit deletente files in li archive.
+360,960	Un error evenit extrahente files.
+360,960	Un error evenit provante li archive.
+360,800	Un errore evenit communicante con scannator
+360,890	Un errore evenit movente files in li Paper-corb.
+360,890,960	Un errore evenit.
+360,960	Un file nominat «%s» ja existe.\n\n%s
+360,800,960	Un file nominat «%s» ja existe.  Esque substituer it?
+360,960	Un fólder nominat «%s» ja existe.\n\n%s
+360,720	Un simplic e convenent emulator de terminal por li ambientie GNOME.
+360,800	Unir págines (reversat)
+360,800	Unir págines de un folie
+360	Unix/Linux (LF)
+360,780	Usa li buton <b>Registrar</b> por registrar son
+360,960	Usa «all-files» por monstrar omni files in li archive in un singul liste, o 'as-folder' por navigar li archive quam un fólder.
+360	Usar li fonde del sistema
+360,960	Usar li sistema de notificationes por notificar pri completion de operationes
+360,800	Usator
+360,980	Usatores
+360,890	Vacuante li Paper-corb
+360,890	Vacuar li _Paper-corb
+360	Vacuar li _diarium
+360	Ve
+360	Vider e redacter files textual
+360,960	Vider li proprietás del archive
+360,960	Vider omni _files
+360,960	Vider quam un fó_lder
+360,960	Vise
+360,890	Vise de contenete
+360,890	Vise de liste
+360,980	Volúmine
+360,980	Vor conto
+360,780	Vorbis
+360,720	Vu colla un comande quel lansa quam un administrator
+360,890	Vu ne have necessi permissiones por renominar «%s».
+360,960	Vu ne have un permission crear un archive in ti-ci fólder
+360,960	Vu ne possede li corect permissiones.
+360,980	Wi-Fi
+360	Windows (CR+LF)
+360,780	Yer
+360,800	Yer a %H:%M
+360,980	Z_one horari
+360,800	Zombi
+360	[FILES…]
+360,890	[URI…]
+360,960	[solmen letion]
+360,890	_A-Z
+360,720,890	_Annular
+360,800,960	_Anullar
+360,890,960	_Aperter
+360,960	_Aperter li archive
+360,720	_Aperter li ligament
+360,890	_Aperter omnis
+360,960	_Aperter per
+360,720,800,890,960	_Cluder
+360,720,890	_Copiar
+360,960	_Crear archive
+360,890	_Defar
+360,890	_Defar motion
+360,890	_Defar: Copiar
+360,890	_Defar: Crear un fólder
+360,890	_Defar: Duplicar
+360,890	_Defar: Duplicar %d element
+360,890	_Defar: Duplicar %d elementes
+360,890	_Defar: Renominar
+360,890	_Defar: copiar %d element
+360,890	_Defar: copiar %d elementes
+360,890	_Defar: in li Paper-corb
+360,890	_Defar: mover %d element
+360,890	_Defar: mover %d elementes
+360,890	_Deleter
+360,890	_Deleter permanentmen
+360,780	_Exportar
+360,960	_Extraer
+360,960	_Files:
+360,800	_Finir
+360,980	_Formate de hora
+360,800	_Gardar
+360,960	_Gardar quam
+360,800	_Glatt actualisation
+360,890	_Grandore
+360,800	_Grandore de págine
+360,800	_Image
+360,960	_Mantener li structura de fólderes
+360,890	_Modificat
+360,960	_Monstrar files
+360,890	_Mover a un nov fenestre
+360,800	_Multiplic págines
+360,800	_Nov document
+360,720	_Nov fenestre
+360,960	_Nov nómine del file:
+360,960	_Nov nómine del fólder:
+360,800	_Null
+360,980	_Nómine
+360,960	_Omisser
+360,960	_Omni files
+360,800	_Omni págines ex li alimentator
+360,800	_Personal
+360,800,890	_Preferenties
+360,720	_Pri Console
+360	_Pri li Redactor de textus
+360,800	_Pri li Scannator de documentes
+360,800,960	_Proprietás
+360,960	_Provar li integritá
+360,720,800,890,960	_Rapid-tastes
+360,890	_Refar
+360,890	_Refar motion
+360,890	_Refar: Copiar
+360,890	_Refar: Crear un fólder
+360,890	_Refar: Duplicar
+360,890	_Refar: Duplicar %d element
+360,890	_Refar: Duplicar %d elementes
+360,890	_Refar: Renominar
+360,890	_Refar: copiar %d element
+360,890	_Refar: copiar %d elementes
+360,890	_Refar: in li Paper-corb
+360,890	_Refar: mover %d element
+360,890	_Refar: mover %d elementes
+360,800	_Refriscar
+360	_Rejecter
+360,800	_Rejecter li modificationes
+360	_Rejecter li modificationes e recargar
+360	_Rejecter omni
+360,960	_Remover
+360,890,960	_Renominar
+360	_Repenar
+360,800	_Resolution de image
+360,890	_Restituer ex li Paper-corb
+360,800	_Rotar li tond-area
+360,800	_Scannar
+360,800	_Scannar págines
+360,960	_Selectet files
+360,800,960	_Substituer
+360,800	_Textu
+360,890	_Tip
+360	_Trovar e substituer
+360,890	_Z-A
+360,780	ante %d annu
+360,780	ante %d annus
+360,780	ante %d die
+360,780	ante %d dies
+360,780	ante %d mensu
+360,780	ante %d mensus
+360,780	ante %d semane
+360,780	ante %d semanes
+360,720	comande;linea;cmd;lansar;executer;shell;terminal;kgx;kings cross;
+360,800	file
+360,800	local socket
+360,800	scan;scannator;scannar;flatbed;adf;
+360,800	tube
+360	write;notepad;
+360,960	zip;tar;extraer;depaccar;
+360,960	«%s» har esset creat con success
+360,890	«%s» movet al Paper-corb
+360,890	«%s» ne existe in ti-ci localisation. Fórsan it esset movet o removet?
+360,960	«%s» ne posset esset apertet
+360,780	«%s» sta removet
+360,980	Ínconosset
+360,980	Ínconosset statu
+360,980	Índisponibil
+360	Íngardat document esset restituet.
+360	Íngardat modificationes al document esset restituet.
+360	Íngardat modificationes va esser perdit irrevocabilmen.
+360,980	Íngeret
+360,800	Íninterruptibil
+360,890	Órdine
+360,890	Órdine predefinit
+360,800	ínconosset tip
+360,800	índisponibil
