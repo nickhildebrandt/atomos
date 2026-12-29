@@ -290,6 +290,25 @@ pub const SSH_HOST_KEY_OPEN: &str = "atomos-ssh-host-key-open";
 /// The unit that seals a host key made at this boot to the TPM.
 pub const SSH_HOST_KEY_SEAL: &str = "atomos-ssh-host-key-seal";
 
+/// Where `systemd-creds` writes the host key it sealed at this start: in
+/// [`SSH_HOST_KEY_SEAL`]'s own runtime directory, which systemd makes empty
+/// as the unit starts (`atomos_init::sealing::SEALED_NOW`).
+pub const SSH_HOST_KEY_SEALED_NOW: &str = "/run/atomos-ssh-host-key-seal/host.tpm";
+
+/// What `atomos-init` is asked before the host key is sealed: whether a key
+/// may be sealed at this boot (`atomos_init::boot::SEALING_ALLOWED`).
+pub const SSH_HOST_KEY_SEALING_ALLOWED: &str = "sealing-allowed";
+
+/// What `atomos-init` is asked once the host key is sealed: the sealing
+/// proven and the key put on the ESP, in one process
+/// (`atomos_init::boot::KEEP_THE_SEALED_HOST_KEY`).
+pub const SSH_HOST_KEY_KEEP: &str = "keep-the-sealed-host-key";
+
+/// What `atomos-init` is asked once the unit that opens the sealed host key
+/// stopped: whether the key is in place, and where it is not, said in the
+/// journal with the next step (`atomos_init::boot::HOST_KEY_OPENED`).
+pub const SSH_HOST_KEY_OPENED_SAID: &str = "host-key-opened";
+
 /// Where a machine's host certificate lies (decision 0268): the project's
 /// SSH host authority's signature over its host key, for its names, which
 /// `sshd` shows a client in place of the bare key (`HostCertificate`).
@@ -666,9 +685,11 @@ fn host_key(config: &Config) -> Vec<Expectation> {
 }
 
 /// What a machine whose vault keeps no host key claims of the key its TPM
-/// keeps (decision 0065): that this boot's key is the sealed one, and that
-/// the moment the image's signed PCR policy opens it in is over.
-fn sealed_to_its_tpm() -> [Expectation; 2] {
+/// keeps (decision 0065): that this boot's key is the sealed one, that what
+/// puts a sealed key on the ESP puts none whose sealing it has not seen
+/// (roadmap M4.279) and none over a sealed key PID 1 handed on (M4.278),
+/// and that the moment the image's signed PCR policy opens it in is over.
+fn sealed_to_its_tpm() -> [Expectation; 4] {
     [
         Expectation {
             // The sealed key set aside: the ESP no longer keeps it.
@@ -683,8 +704,71 @@ fn sealed_to_its_tpm() -> [Expectation; 2] {
                 argv: vec!["sh".to_owned(), "-c".to_owned(), sealed_to_the_tpm()],
             },
         },
+        Expectation {
+            // A program in atomos-init's place that refuses nothing: the
+            // claim's command succeeds, and says nothing.
+            breaker: Breaker::Commands {
+                breaks: format!("mount --bind /usr/bin/true {}", atomos_programs::INIT.path),
+                mends: format!("umount {}", atomos_programs::INIT.path),
+            },
+            id: "ssh:host_key_sealing_proven".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandRefused {
+                argv: kept_as_asked(&[]),
+                needle: format!("the sealing left no credential at {SSH_HOST_KEY_SEALED_NOW}"),
+            },
+        },
+        Expectation {
+            // The same: a program that refuses nothing.
+            breaker: Breaker::Commands {
+                breaks: format!("mount --bind /usr/bin/true {}", atomos_programs::INIT.path),
+                mends: format!("umount {}", atomos_programs::INIT.path),
+            },
+            id: "ssh:host_key_handed_kept".to_owned(),
+            level: Level::Three,
+            origin: Origin::defaulted("ssh"),
+            check: Check::CommandRefused {
+                argv: kept_as_asked(&[&format!(
+                    "--property=BindReadOnlyPaths=/dev/null:{SSH_HOST_KEY_HANDED}"
+                )]),
+                needle: format!(
+                    "PID 1 handed the sealed key on at this start ({SSH_HOST_KEY_HANDED})"
+                ),
+            },
+        },
         moment_closed_claim("ssh:sealed_moment_closed", Origin::defaulted("ssh")),
     ]
+}
+
+/// What puts the host key a start sealed on the ESP asked as a start
+/// leaves it where the result it needs did not come (systemd 257 may count
+/// a command of a unit with `PrivatePIDs=yes` done while it still runs,
+/// roadmap M24.79 as amended 2026-12-28): `atomos-init` in a transient unit
+/// of its own, whose `/run` is empty -- no credential sealed at this start,
+/// no sealed key PID 1 handed on -- but for what `more` lays there, and to
+/// which the ESP and `/etc/ssh` are read-only, so that the claim changes
+/// nothing even where the program would act. Asked without a shell:
+/// `systemd-run` passes on what the program says.
+fn kept_as_asked(more: &[&str]) -> Vec<String> {
+    let mut argv: Vec<String> = [
+        "systemd-run",
+        "--quiet",
+        "--wait",
+        "--pipe",
+        "--collect",
+        "--property=TemporaryFileSystem=/run",
+        "--property=ReadOnlyPaths=-/efi -/etc/ssh",
+    ]
+    .into_iter()
+    .map(str::to_owned)
+    .collect();
+    argv.extend(more.iter().map(|property| (*property).to_owned()));
+    argv.extend([
+        atomos_programs::INIT.path.to_owned(),
+        SSH_HOST_KEY_KEEP.to_owned(),
+    ]);
+    argv
 }
 
 /// The claim `id` that the moment the image's signed PCR policy opens what
@@ -772,7 +856,7 @@ fn sealed_to_the_tpm() -> String {
          elif systemctl is-active -q {open}; then :; \
          elif test \"$(systemctl show -P ConditionResult {open})\" = yes; then \
          said=\"$said the key sealed before did not open ($(systemctl show -P Result \
-         {open})), so this boot answers with another;\"; \
+         {open})), and is kept: no key is made in its place, and this start offers no SSH;\"; \
          elif test ! -e {SSH_HOST_KEY_NONE}; then \
          said=\"$said atomos-init neither handed the sealed key on, nor refused it, nor found \
          none (its console line says why), so this boot answers with another;\"; \
