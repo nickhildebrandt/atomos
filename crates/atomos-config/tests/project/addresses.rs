@@ -348,7 +348,7 @@ fn the_provider_answers_a_derived_address_by_the_machine_s_name() {
         desk.networks[0]
             .named_by
             .as_ref()
-            .map(|by| by.resolver.as_str()),
+            .and_then(|by| by.resolver.as_deref()),
         Some("192.168.10.1")
     );
 }
