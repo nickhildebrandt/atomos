@@ -34,6 +34,11 @@
 //!   text, where the merge driver could not run (decision 0252, amended
 //!   2026-12-28; the coordinator's ruling of that day: a silent loss of
 //!   rows is the one thing that may not happen).
+//! - **No cell says what no side said** ([`super::authored`]): in a file
+//!   `.gitattributes` merges row by row, each sentence -- or item of a list
+//!   -- of a cell the result holds otherwise than every side stands whole
+//!   in the base, ours or theirs (roadmap M3.355): a fold rebuilt thirteen
+//!   rows word by word, every key right, and every other check passed it.
 //! - **No translation is lost** ([`super::translations`]): every message
 //!   ours or theirs translated that the result's template holds is
 //!   translated in the result, catalogue by catalogue (roadmap M3.342).
@@ -69,6 +74,7 @@
 use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::fmt;
 use std::path::Path;
+use std::rc::Rc;
 use std::time::Duration;
 
 use atomos_conformance::Tree;
@@ -104,7 +110,7 @@ pub struct Revisions {
 pub type Versions = [Option<String>; 4];
 
 /// The places of the four versions.
-const BASE: usize = 0;
+pub(super) const BASE: usize = 0;
 /// Ours's place.
 pub(super) const OURS: usize = 1;
 /// Theirs's place.
@@ -448,23 +454,32 @@ pub fn commit(root: &Path, revision: &str) -> Result<String, Error> {
 /// A name that is no commit, or a commit with no parent or more than one.
 pub fn revisions(root: &Path, onto: &str, commit: &str) -> Result<Revisions, Error> {
     let theirs = self::commit(root, commit)?;
-    let parents = repository::asked(root, &["rev-list", "--parents", "-n", "1", &theirs], None)?;
+    Ok(Revisions {
+        base: parent(root, &theirs)?,
+        ours: self::commit(root, onto)?,
+        theirs,
+    })
+}
+
+/// The one parent of `commit`, by its full name: a pick's base.
+///
+/// # Errors
+///
+/// Git could not be asked, or the commit has no parent or more than one.
+pub(super) fn parent(root: &Path, commit: &str) -> Result<String, Error> {
+    let parents = repository::asked(root, &["rev-list", "--parents", "-n", "1", commit], None)?;
     let parents: Vec<String> = String::from_utf8_lossy(&parents)
         .split_whitespace()
         .skip(1)
         .map(str::to_owned)
         .collect();
-    let [base] = parents.as_slice() else {
-        return Err(Error::Unpicked {
+    match parents.as_slice() {
+        [base] => Ok(base.clone()),
+        _ => Err(Error::Unpicked {
             commit: commit.to_owned(),
             parents: parents.len(),
-        });
-    };
-    Ok(Revisions {
-        base: base.clone(),
-        ours: self::commit(root, onto)?,
-        theirs,
-    })
+        }),
+    }
 }
 
 /// What keeps the work tree from being the index: each path in conflict,
@@ -531,19 +546,16 @@ pub struct Picked {
 ///
 /// Git could not be asked, or answered out of its form.
 pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
-    let listings = [
-        repository::files(root, Some(&revisions.base))?,
-        repository::files(root, Some(&revisions.ours))?,
-        repository::files(root, Some(&revisions.theirs))?,
-        repository::files(root, None)?,
-    ];
-    let mut objects: BTreeMap<String, [Option<String>; 4]> = BTreeMap::new();
-    for (at, listing) in listings.into_iter().enumerate() {
-        // A lock is Cargo's to write, and `--locked` holds it.
-        for (object, path) in listing.into_iter().filter(|(_, path)| !is_lock(path)) {
-            objects.entry(path).or_default()[at] = Some(object);
-        }
-    }
+    let objects = listed(
+        root,
+        [
+            Some(&revisions.base),
+            Some(&revisions.ours),
+            Some(&revisions.theirs),
+            None,
+        ],
+        &mut Listings::default(),
+    )?;
     let sources = objects
         .iter()
         .filter(|(path, _)| super::translations::is_source(path))
@@ -551,7 +563,7 @@ pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
         .collect();
     let (touched, alike): (Vec<_>, Vec<_>) = objects
         .into_iter()
-        .partition(|(_, versions)| versions.iter().any(|object| *object != versions[RESULT]));
+        .partition(|(_, versions)| differs(versions));
     let catalogues = touched
         .iter()
         .filter(|(path, _)| super::translations::is_catalogue(path))
@@ -593,6 +605,79 @@ pub fn read(root: &Path, revisions: &Revisions) -> Result<Picked, Error> {
     })
 }
 
+/// A tree's files, each its object and path, as [`repository::files`]
+/// reads them, shared by each tree it is asked as.
+type Listing = Rc<Vec<(String, String)>>;
+
+/// The listings of the revisions last asked for, each its files' objects
+/// and paths as [`repository::files`] reads them: a revision asked again
+/// is not listed again. The index, which changes, is never kept.
+#[derive(Debug, Default)]
+pub(super) struct Listings {
+    /// Each listing kept, by the revision it was asked by.
+    kept: HashMap<String, Listing>,
+    /// How many trees were listed from Git.
+    pub(super) read: usize,
+}
+
+impl Listings {
+    /// Each of `trees` listed, a revision kept from before not again, and
+    /// every other kept one let go: a line of commits asks the result of
+    /// one as ours of the next, and a twin's parent as the twin before.
+    ///
+    /// # Errors
+    ///
+    /// Git could not be asked, or answered out of its form.
+    fn of(&mut self, root: &Path, trees: [Option<&str>; 4]) -> Result<[Listing; 4], Error> {
+        let mut kept: HashMap<String, Listing> = HashMap::new();
+        let mut listings: [Listing; 4] = Default::default();
+        for (at, tree) in trees.into_iter().enumerate() {
+            let known = tree.and_then(|tree| kept.get(tree).or_else(|| self.kept.get(tree)));
+            let listing = if let Some(listing) = known {
+                Rc::clone(listing)
+            } else {
+                self.read += 1;
+                Rc::new(repository::files(root, tree)?)
+            };
+            if let Some(tree) = tree {
+                kept.insert(tree.to_owned(), Rc::clone(&listing));
+            }
+            listings[at] = listing;
+        }
+        self.kept = kept;
+        Ok(listings)
+    }
+}
+
+/// The objects of every file of four trees -- the base's, ours's, theirs's
+/// and the result's, each a revision or the index where it names none -- by
+/// path, `None` where a tree has no such file; a Cargo lock left out, which
+/// is Cargo's to write and `--locked` holds. A tree `listings` holds from
+/// the trees asked before is not listed again.
+///
+/// # Errors
+///
+/// Git could not be asked, or answered out of its form.
+pub(super) fn listed(
+    root: &Path,
+    trees: [Option<&str>; 4],
+    listings: &mut Listings,
+) -> Result<BTreeMap<String, [Option<String>; 4]>, Error> {
+    let mut objects: BTreeMap<String, [Option<String>; 4]> = BTreeMap::new();
+    for (at, listing) in listings.of(root, trees)?.into_iter().enumerate() {
+        for (object, path) in listing.iter().filter(|(_, path)| !is_lock(path)) {
+            objects.entry(path.clone()).or_default()[at] = Some(object.clone());
+        }
+    }
+    Ok(objects)
+}
+
+/// Whether the four trees do not hold a file alike: one of `objects`, the
+/// base's, ours's or theirs's, is not the result's.
+fn differs(objects: &[Option<String>; 4]) -> bool {
+    objects.iter().any(|object| *object != objects[RESULT])
+}
+
 /// Whether `path` is a Cargo lock.
 fn is_lock(path: &str) -> bool {
     path == "Cargo.lock" || path.ends_with("/Cargo.lock")
@@ -600,7 +685,7 @@ fn is_lock(path: &str) -> bool {
 
 /// The text of each of `objects`, by object; one that is no text -- a
 /// NUL in it, or not UTF-8 -- is left out.
-fn texts<'a>(
+pub(super) fn texts<'a>(
     root: &Path,
     objects: impl Iterator<Item = &'a String>,
 ) -> Result<HashMap<String, String>, Error> {
@@ -672,9 +757,18 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             .map(ToString::to_string)
             .collect(),
     );
+    let tables = tables(root, None, picked.files.keys())?;
     said(
         &format!("no row {} added is lost", short(&revisions.theirs)),
-        lost(&picked.files, &tables(root, &picked)?)
+        lost(&picked.files, &tables)
+            .iter()
+            .map(ToString::to_string)
+            .collect(),
+    );
+    said(
+        "every sentence or item of a cell no side holds as it is stands whole in the base, ours \
+         or theirs",
+        super::authored::picked(&picked.files, &tables)
             .iter()
             .map(ToString::to_string)
             .collect(),
@@ -739,6 +833,73 @@ fn broken(root: &Path, stack: &str) -> Result<Vec<String>, Error> {
         .collect())
 }
 
+/// `fold check --base <base> <pin> [--twin <commit>=<twin>]...`, said on
+/// `output`: how many of its parts failed -- the translations the base
+/// holds kept at the pin ([`super::translations::pinned`]), and the cells
+/// of each commit `twins` names as its twin's pick
+/// ([`super::authored::pinned`]), each commit of the pin no twin is named for
+/// said as not judged.
+///
+/// # Errors
+///
+/// A name that is no commit, a twin that pairs nothing, or the trees could
+/// not be read.
+pub fn check_pin(
+    root: &Path,
+    base: &str,
+    pin: &str,
+    twins: &[super::Twin],
+    output: &Output,
+) -> Result<usize, Error> {
+    let [base, pin] = [commit(root, base)?, commit(root, pin)?];
+    output.note(&format!(
+        "the pin {} against its base {}: its translations, and each commit a twin is named for \
+         as that twin's pick",
+        short(&pin),
+        short(&base)
+    ));
+    let (catalogues, found) = super::translations::pinned(root, &base, &pin)?;
+    let translated = reported(
+        output,
+        &format!(
+            "every message the base translated is translated at the pin, where its template \
+             holds it ({catalogues} catalogue(s) judged)"
+        ),
+        found.iter().map(ToString::to_string).collect(),
+    );
+    let pinned = super::authored::pinned(root, &base, &pin, twins)?;
+    if !pinned.unjudged.is_empty() {
+        output.note(&format!(
+            "{} commit(s) of the pin not judged, no twin named for them:",
+            pinned.unjudged.len()
+        ));
+        for commit in &pinned.unjudged {
+            output.relayed(format!("        {}", short(commit)));
+        }
+    }
+    let what = format!(
+        "every sentence or item of a cell no side holds as it is stands whole in the base, ours \
+         or theirs, at each commit judged as its twin's pick ({} commit(s) judged)",
+        pinned.judged
+    );
+    // Nothing judged is no pass: it is said as a gap.
+    let written = if pinned.judged == 0 {
+        output.outcome(
+            Outcome::NotAsked,
+            &what,
+            "no commit of the pin has a twin named: --twin <commit>=<twin> asks it",
+        );
+        true
+    } else {
+        reported(
+            output,
+            &what,
+            pinned.found.iter().map(ToString::to_string).collect(),
+        )
+    };
+    Ok(usize::from(!translated) + usize::from(!written))
+}
+
 /// The first twelve characters of `object`'s name, as the check says a
 /// commit.
 pub(super) fn short(object: &str) -> String {
@@ -763,17 +924,22 @@ pub(super) fn reported(output: &Output, what: &str, found: Vec<String>) -> bool 
     false
 }
 
-/// The files of `picked` that `.gitattributes` of the repository at `root`
-/// merges row by row (`merge=atomos-rows`).
+/// Each of `paths` that `.gitattributes` of the repository at `root` --
+/// the work tree's, or the commit `source`'s where one is named -- merges
+/// row by row (`merge=atomos-rows`).
 ///
 /// # Errors
 ///
 /// Git could not be asked.
-fn tables(root: &Path, picked: &Picked) -> Result<BTreeSet<String>, Error> {
-    let paths: Vec<String> = picked.files.keys().cloned().collect();
+pub(super) fn tables<'p>(
+    root: &Path,
+    source: Option<&str>,
+    paths: impl IntoIterator<Item = &'p String>,
+) -> Result<BTreeSet<String>, Error> {
+    let paths: Vec<String> = paths.into_iter().cloned().collect();
     Ok(paths
         .iter()
-        .zip(super::driver::attributed(root, &paths)?)
+        .zip(super::driver::attributed(root, source, &paths)?)
         .filter(|(_, named)| named.as_deref() == Some(super::Merge::Rows.driver()))
         .map(|(path, _)| path.clone())
         .collect())
