@@ -637,7 +637,7 @@ fn copied(
                 });
             }
         };
-        *sum = atomos_crc::IEEE.update(*sum, &piece[..got]);
+        *sum = atomos_checksum::IEEE.update(*sum, &piece[..got]);
         out.write_all(&piece[..got]).map_err(Error::Write)?;
         left -= got as u64;
     }

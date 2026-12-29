@@ -136,7 +136,7 @@ fn first_header_holds(bytes: &[u8], format: Format) -> bool {
                 return false;
             }
             bytes.get(12..12 + digits + size).is_some_and(|header| {
-                atomos_crc::IEEE.checksum(header)
+                atomos_checksum::IEEE.checksum(header)
                     == u32::from_le_bytes([lead[0], lead[1], lead[2], lead[3]])
             })
         }
@@ -166,7 +166,7 @@ mod tests {
         let mut header = size.to_vec();
         header.extend_from_slice(body);
         let mut bytes = rar5::header::SIGNATURE.to_vec();
-        bytes.extend(atomos_crc::IEEE.checksum(&header).to_le_bytes());
+        bytes.extend(atomos_checksum::IEEE.checksum(&header).to_le_bytes());
         bytes.extend(header);
         bytes
     }

@@ -20,7 +20,7 @@ kind = "own"
 atomos-archive-decoder = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
-atomos-crc = { workspace = true }
+atomos-checksum = { workspace = true }
 # SHA-256 for a verity partition's hash tree, a GPT's GUIDs and a PCR's
 # measurement, and base64: the policy's (decision 0074); and a UKI's
 # Authenticode signature made and believed by the RSA keys and

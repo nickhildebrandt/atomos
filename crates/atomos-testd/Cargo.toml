@@ -28,6 +28,9 @@ kind = "own"
 # The machine's /etc/passwd and /etc/group read by the one reader of
 # them (decision 0290): an owner named by its account or group.
 atomos-accounts = { workspace = true }
+# The CRC-16 a UDF disc's descriptor tags carry, ECMA-167's: the one of
+# atomos's own code (decision 0234).
+atomos-checksum = { workspace = true }
 # A service's code coverage in a coverage run (decision 0277 §9): V8's,
 # which Node.js writes, laid over the sources in the machine and answered
 # as LCOV, by the one crate of the kind of data.
@@ -36,9 +39,6 @@ atomos-code-coverage = { workspace = true }
 # the kernel speaks it holds the kernel to: the confinement crate's one
 # value (decision 0139).
 atomos-confinement = { workspace = true }
-# The CRC-16 a UDF disc's descriptor tags carry, ECMA-167's: the one of
-# atomos's own code (decision 0234).
-atomos-crc = { workspace = true }
 # The groups every client of atomos's offers, the server's hello read for
 # the group agreed, a test server's TSIG and randomness: the policy's
 # (decision 0074). libssl3t64, which it links, is in every image:
