@@ -1,5 +1,10 @@
 #!/bin/sh
-# A stand-in for `date` in the tests of the backup's programs, which ask it
-# the moment a snapshot is named for alone: the moment the test says it is,
-# "$S/moment", as a snapshot's name says it.
+# A stand-in for `date` in the tests of the backup's programs: asked the
+# moment a snapshot is named for, the moment the test says it is,
+# "$S/moment", as a snapshot's name says it; asked a given time as a
+# moment (`-u -d @<seconds> +<format>`), the system's own `date`, which
+# reads no clock for it.
+case $* in
+    *-d*) exec /usr/bin/date "$@" ;;
+esac
 cat "$S/moment"

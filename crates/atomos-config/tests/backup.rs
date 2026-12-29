@@ -497,7 +497,10 @@ fn a_machine_backed_up_and_its_hub_claim_what_each_does() {
         "ExecStartPost=+/bin/sh /run/atomos-replayed/replay",
         "ExecStopPost=+/usr/bin/systemctl start atomos-backup-endpoint.service",
         "zfs rename \"$oldest\" \"$newest\"",
-        "[ \"${mark#*#}\" = \"${oldest#*@}\" ] || zfs destroy \"$mark\"",
+        // The machine's own chain made to confirm it: its bookmarks all
+        // destroyed, and one made of it under the newest's name.
+        "zfs destroy \"$mark\"",
+        "zfs bookmark \"$newest\" \"$dataset#${newest#*@}\"",
         "/etc/atomos/backup/datasets/data",
     ] {
         assert!(breaks.contains(needle), "{needle}: {breaks}");
@@ -734,18 +737,21 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
     };
     let text = argv.join(" ");
     for needle in [
-        "zfs create -u -p data/atomos-backups/atomos_thinning/pool/data/atomos-1",
-        "zfs create -u data/atomos-backups/atomos_thinning/pool/data/atomos-2",
-        "zfs set atomos:backup-received=1 data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-1",
+        // The earlier generation made first under the later name, and the
+        // current one's newest made last under the earliest: the chain's
+        // order, never a name's, is the thinning's.
+        "zfs create -u -p data/atomos-backups/atomos_thinning/pool/data/atomos-2",
+        "zfs create -u data/atomos-backups/atomos_thinning/pool/data/atomos-1",
+        "zfs set atomos:backup-received=1 data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-1",
         "systemctl start 'atomos-backup-thin.service'; ran=$?",
         "zfs destroy -r data/atomos-backups/atomos_thinning; [ \"$ran\" = 0 ]",
-        "*data/atomos-backups/atomos_thinning/pool/data/atomos-1*) echo \"the thinning left what is past keeping",
-        "*data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-2*) ;;",
+        "*data/atomos-backups/atomos_thinning/pool/data/atomos-2*) echo \"the thinning left what is past keeping",
+        "*data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-0*) ;;",
         // One the hub received with no time: dated by the thinning, by the
         // power to set a property it is given, and kept.
-        "zfs snapshot data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-0 && zfs snapshot",
+        "zfs snapshot data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-2 && zfs snapshot",
         "dated=$(zfs get -H -p -o value -s local atomos:backup-received \
-         data/atomos-backups/atomos_thinning/pool/data/atomos-2@atomos-0 2>/dev/null)",
+         data/atomos-backups/atomos_thinning/pool/data/atomos-1@atomos-2 2>/dev/null)",
         "case $dated in ''|*[!0-9]*) echo \"the thinning dated nothing it received with no time",
     ] {
         assert!(text.contains(needle), "{needle}: {text}");
@@ -760,7 +766,8 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
         "{breaks}\n{mends}"
     );
     // And a fetch that brings back a moment taken after the one the claim
-    // took -- the pool's own timer's -- is as good as that one.
+    // took -- the pool's own timer's -- is as good as that one: after it by
+    // the order of the machine's own bookmarks, never by a name.
     let moment = atomos_config::expectations::derive(machine_named(&machines, "files"))
         .into_iter()
         .find(|claim| claim.id == "backup:moment/data")
@@ -770,7 +777,12 @@ fn a_hub_s_thinning_must_remove_what_is_past_keeping_in_a_part_of_the_claim_s_ow
     };
     let text = argv.join(" ");
     assert!(
-        text.contains("[ -n \"$fetched\" ] && ! [ \"$fetched\" \\< \"$taken\" ]; do"),
+        text.contains(
+            "marks=$(zfs list -H -o name -t bookmark -s createtxg -d 1 data/$first) && \
+             at=$(printf '%s\\n' \"$marks\" | grep -nxF \"data/$first#$fetched\" | cut -d: -f1) \
+             && since=$(printf '%s\\n' \"$marks\" | grep -nxF \"data/$first#$taken\" | cut -d: \
+             -f1) && [ -n \"$at\" ] && [ -n \"$since\" ] && [ \"$at\" -ge \"$since\" ]; do"
+        ),
         "{text}"
     );
 }

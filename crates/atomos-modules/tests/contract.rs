@@ -586,9 +586,12 @@ const ROWS: &[Row] = &[
         // carries, published to it, carried out across its starts and
         // confirmed, and one on a pool that kept no bookmark of it, restored
         // by the machine's signature on the installation that made it
-        // (M10.43).
+        // (M10.43); and a snapshot named ten years ahead, the hub going on
+        // past it by the chain and the restore's newest the one the machine
+        // took last (M10.58).
         scenario: Tests(&[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
+            "a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest",
             "a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside",
             "a_pool_without_a_bookmark_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
         ]),
@@ -606,8 +609,10 @@ const ROWS: &[Row] = &[
         // after its record, right before it, and between moving a dataset
         // aside and making it unmountable, each carried out exactly once;
         // and a check stopped by SIGKILL with its snapshot mounted, whose
-        // key the next check lets go of first.
+        // key the next check lets go of first; and the machine's clock set
+        // ten years ahead by root for one snapshot.
         faults: Tests(&[
+            "a_snapshot_named_ten_years_ahead_stops_no_later_backup_and_is_never_the_newest",
             "a_restore_stopped_right_after_its_record_is_left_alone_at_the_next_start_and_one_stopped_right_before_it_is_recorded_then",
             "a_restore_stopped_once_it_is_recorded_is_found_carried_out_and_left_alone_at_the_next_start",
             "a_restore_stopped_right_before_its_record_is_taken_up_and_recorded_at_the_next_start",

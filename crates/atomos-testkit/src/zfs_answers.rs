@@ -211,7 +211,7 @@ pub const STEPS: &[Step] = &[
     unordered("list -H -o name -t filesystem -d 1 ROOT", &[]),
     unordered("list -H -o name -t filesystem -d 2 ROOT", &[]),
     unordered("list -H -o name -t filesystem -d 3 ROOT", &[]),
-    call("list -H -o name -t filesystem -s name -d 1 ROOT/hub/received/files"),
+    call("list -H -o name -t filesystem -s createtxg -d 1 ROOT/hub/received/files"),
     call("list -H -o name ROOT/data"),
     call("list -H -o name ROOT/nothing"),
     // The newest held, and what a hold keeps.
@@ -277,11 +277,40 @@ pub const STEPS: &[Step] = &[
         "get -H -p -o value -s local atomos:backup-received \
          ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z",
     ),
+    // A received snapshot's name marked to be judged, the snapshots listed
+    // with the mark in the order the hub received them, the mark taken away
+    // and listed again; a snapshot asked for by its name, there and not.
+    call(
+        "set atomos:backup-name-unjudged=yes \
+         ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z",
+    ),
+    call(
+        "list -H -o name,atomos:backup-name-unjudged -t snapshot -s createtxg -r \
+         ROOT/hub/received/files/data",
+    ),
+    call(
+        "inherit atomos:backup-name-unjudged \
+         ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z",
+    ),
+    call(
+        "list -H -o name,atomos:backup-name-unjudged -t snapshot -s createtxg -r \
+         ROOT/hub/received/files/data",
+    ),
+    call(
+        "list -H -o name ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T190000Z",
+    ),
+    call(
+        "list -H -o name ROOT/hub/received/files/data/atomos-20261222T183000Z@atomos-20261222T170000Z",
+    ),
     // Renamed, destroyed, and the key let go and taken up again.
     call(
         "rename ROOT/hub/received/files/data/atomos-20261222T183000Z \
          ROOT/hub/received/files/data/moved",
     ),
+    // Generations in the order they were made, whatever their names: the
+    // one made last, named first, listed last.
+    call("create -u ROOT/hub/received/files/data/atomos-20261222T170000Z"),
+    call("list -H -o name -t filesystem -s createtxg -d 1 ROOT/hub/received/files/data"),
     call("rename ROOT/data/home ROOT/data"),
     call("rename ROOT/nothing ROOT/data/elsewhere"),
     call("create -u -p ROOT/parent/child"),
@@ -580,7 +609,7 @@ mod tests {
 
         #[test]
         fn any_recorded_line_changed_to_any_other_text_is_named(
-            at in 0_usize..293,
+            at in 0_usize..324,
             text in "[ -~\t\r]{0,40}",
         ) {
             // Technique: property. Whatever one line of the recording is
@@ -631,7 +660,7 @@ mod tests {
         // of its places. Each fails at its own line, saying what was
         // answered and what the recording says: none is hidden by another.
         let recorded: Vec<&str> = lines(ANSWERS).collect();
-        assert_eq!(recorded.len(), 293);
+        assert_eq!(recorded.len(), 324);
         for (at, line) in recorded.iter().enumerate() {
             let changed = recorded
                 .iter()
@@ -666,18 +695,18 @@ mod tests {
         assert_eq!(
             held(&more, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered otherwise at line 294:\n  exit 0\nwhere the answers recorded \
+                "zfs answered otherwise at line 325:\n  exit 0\nwhere the answers recorded \
                  say:\n  (nothing more)"
                     .to_owned()
             )
         );
         let less = lines(ANSWERS)
-            .take(292)
+            .take(323)
             .fold(String::new(), |less, line| less + line + "\n");
         assert_eq!(
             held(&less, ANSWERS).map_err(|otherwise| otherwise.to_string()),
             Err(
-                "zfs answered less than the answers recorded say, which go on at line 293:\n  \
+                "zfs answered less than the answers recorded say, which go on at line 324:\n  \
                  exit 0"
                     .to_owned()
             )

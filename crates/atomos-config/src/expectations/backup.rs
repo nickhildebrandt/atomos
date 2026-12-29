@@ -251,10 +251,10 @@ fn restorable(backup: &Backup, pool: &str) -> Expectation {
 const HUB_CATCHES_UP: u32 = 240;
 
 /// The pool snapshotted once, its backups fetched back as of that moment
-/// once the hub holds it -- every fetch the newest moment the hub holds of
-/// every dataset, fetched again until it is the one taken or one taken
-/// after it, as their names say (`YYYYMMDDTHHMMSSZ`, in order as they read:
-/// the pool's own timer may have taken one since), or until
+/// once the hub holds it -- every fetch the machine's own newest that the
+/// hub holds of every dataset, fetched again until it is the one taken or
+/// one taken after it, by the order of the machine's own bookmarks, never
+/// by their names (the pool's own timer may have taken one since), or until
 /// [`HUB_CATCHES_UP`] seconds have passed by the machine's clock; a fetch
 /// that failed otherwise than by finding nothing to fetch yet
 /// ([`NOTHING_TO_FETCH`]) -- its program refused, or the unit failed before
@@ -282,7 +282,11 @@ fn fetched_and_checked(pool: &str, said: &str) -> Check {
          [ -n \"$taken\" ] && deadline=$(( $(date +%s) + {HUB_CATCHES_UP} )) && \
          until fetched=$(systemctl start {fetch} 2>/dev/null && zfs get -H -o value -s local \
          {MOMENT} \
-         {pool}/{STAGING}) && [ -n \"$fetched\" ] && ! [ \"$fetched\" \\< \"$taken\" ]; do \
+         {pool}/{STAGING}) && [ -n \"$fetched\" ] && marks=$(zfs list -H -o name -t bookmark \
+         -s createtxg -d 1 {pool}/$first) && at=$(printf '%s\\n' \"$marks\" | grep -nxF \
+         \"{pool}/$first#$fetched\" | cut -d: -f1) && since=$(printf '%s\\n' \"$marks\" | grep \
+         -nxF \"{pool}/$first#$taken\" | cut -d: -f1) && [ -n \"$at\" ] && [ -n \"$since\" ] && \
+         [ \"$at\" -ge \"$since\" ]; do \
          status=\"$(systemctl show --property=Result --value {fetch}) \
          $(systemctl show --property=ExecMainStatus --value {fetch})\"; \
          case $status in 'success '*|'exit-code {NOTHING_TO_FETCH}') ;; *) printf 'the fetch of %s \
@@ -335,13 +339,15 @@ fn moment(backup: &Backup, pool: &str) -> Expectation {
         // A hub that hands an older backup back under the newest's name, as
         // the machine's own snapshots hand it to the hub: each new snapshot
         // replaced, as soon as it is taken, by the oldest under its name, and
-        // everything between -- snapshots and bookmarks, the oldest's
-        // bookmark kept -- destroyed, so that the hub, which holds none of
-        // what is left to go on from, pulls it whole as a generation of its
-        // own and then holds and lists it as the newest, its GUID one a
-        // bookmark has. The endpoint is stopped from before the snapshot to
-        // after the replay, however the run ends, so that no pull sends the
-        // new snapshot before it is replaced.
+        // everything else -- snapshots and bookmarks -- destroyed, the
+        // replaced one bookmarked under the newest's name, so that the hub,
+        // which holds none of what is left to go on from, pulls it whole as
+        // a generation of its own and lists it as the newest, and the
+        // machine's own bookmarks -- the chain a fetch takes its newest by --
+        // confirm it: its moment marker alone tells. The endpoint is stopped
+        // from before the snapshot to after the replay, however the run
+        // ends, so that no pull sends the new snapshot before it is
+        // replaced.
         breaker: Breaker::Commands {
             breaks: format!(
                 "mkdir -p {REPLAYED} && printf '%s\\n' {} > {REPLAYED}/replay && {}",
@@ -371,9 +377,8 @@ const REPLAYED: &str = "/run/atomos-replayed";
 const REPLAYED_DROP_IN: &str = "atomos-replayed";
 
 /// What replays it: of each dataset of the pool's key, every bookmark of the
-/// backup's but the oldest snapshot's destroyed, every snapshot of the
-/// backup's but the oldest destroyed, and the oldest renamed to the newest's
-/// name.
+/// backup's and every snapshot of the backup's but the oldest destroyed,
+/// the oldest renamed to the newest's name and bookmarked under it.
 const REPLAYING: &str = r##"set -eu
 while read -r name _ key; do
     case $name in '#'*|'') continue ;; esac
@@ -385,10 +390,11 @@ while read -r name _ key; do
     shift
     for newest; do :; done
     for mark in $(zfs list -H -o name -t bookmark -d 1 "$dataset" | grep -F "#@PREFIX@"); do
-        [ "${mark#*#}" = "${oldest#*@}" ] || zfs destroy "$mark"
+        zfs destroy "$mark"
     done
     for snapshot; do zfs destroy "$snapshot"; done
     zfs rename "$oldest" "$newest"
+    zfs bookmark "$newest" "$dataset#${newest#*@}"
 done < @DATASETS@/@POOL@"##;
 
 /// Where the breaking run keeps the `ssh` that alters what the hub sends.
@@ -486,19 +492,22 @@ const THINNING: &str = "atomos_thinning";
 /// its keeping says, asked of a part of the claim's own below [`RECEIVED`]
 /// ([`THINNING`]): an earlier generation and the current one, a snapshot
 /// each, both received, by the hub's clock, at the epoch's first second,
-/// and before the current one's another with no received time. Once the
-/// unit ran, the earlier generation is gone, its snapshot past keeping and
-/// then the generation holding nothing; the current one's newest stays,
-/// however old: what the next pull continues from; and the one with no
-/// received time stays, dated by the trusted time it ran by -- by the
-/// power to set a property the hub's thinning is given. The part is taken
-/// away again however the claim ends; nothing the hub received of a
-/// machine is touched.
+/// and before the current one's another with no received time -- each
+/// generation, and each snapshot of the current one, named against the
+/// order they were made in, so that the thinning holds to that order, the
+/// chain's, never to a name. Once the unit ran, the earlier generation is
+/// gone, its snapshot past keeping and then the generation holding
+/// nothing; the current one's newest stays, however old: what the next
+/// pull continues from; and the one with no received time stays, dated by
+/// the trusted time it ran by -- by the power to set a property the hub's
+/// thinning is given. The part is taken away again however the claim
+/// ends; nothing the hub received of a machine is touched.
 fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
     let part = format!("{}/{RECEIVED}/{THINNING}/pool/data", holding.pool);
+    // Made in the order earlier, current, the names the other way round.
     let (earlier, current) = (
-        format!("{part}/{SNAPSHOT_PREFIX}1"),
         format!("{part}/{SNAPSHOT_PREFIX}2"),
+        format!("{part}/{SNAPSHOT_PREFIX}1"),
     );
     let probe = format!("{}/{RECEIVED}/{THINNING}", holding.pool);
     Expectation {
@@ -516,14 +525,14 @@ fn thinned(backup: &Backup, holding: &Holding) -> Expectation {
         check: script(format!(
             "grep -qx {keep} {SETTINGS} && {{ zfs destroy -r {probe} 2>/dev/null || true; }} && \
              zfs create -u -p {earlier} && zfs create -u {current} && zfs snapshot \
-             {current}@{SNAPSHOT_PREFIX}0 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
-             {current}@{SNAPSHOT_PREFIX}2 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
-             {current}@{SNAPSHOT_PREFIX}2 && systemctl start {thin}; ran=$?; left=$(zfs list -H \
+             {current}@{SNAPSHOT_PREFIX}2 && zfs snapshot {earlier}@{SNAPSHOT_PREFIX}1 \
+             {current}@{SNAPSHOT_PREFIX}0 && zfs set {RECEIVED_AT}=1 {earlier}@{SNAPSHOT_PREFIX}1 \
+             {current}@{SNAPSHOT_PREFIX}0 && systemctl start {thin}; ran=$?; left=$(zfs list -H \
              -o name -t all -r {part} | tr '\\n' ' '); dated=$(zfs get -H -p -o value -s local \
-             {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}0 2>/dev/null); zfs destroy -r {probe}; [ \
+             {RECEIVED_AT} {current}@{SNAPSHOT_PREFIX}2 2>/dev/null); zfs destroy -r {probe}; [ \
              \"$ran\" = 0 ] || exit 1; case $left in *{earlier}*) echo \"the thinning left what is \
              past keeping: $left\" >&2; exit 1 ;; esac; case $left in \
-             *{current}@{SNAPSHOT_PREFIX}2*) ;; *) echo \"the thinning took the newest of the \
+             *{current}@{SNAPSHOT_PREFIX}0*) ;; *) echo \"the thinning took the newest of the \
              current generation: $left\" >&2; exit 1 ;; esac; case $dated in ''|*[!0-9]*) echo \
              \"the thinning dated nothing it received with no time: $dated\" >&2; exit 1 ;; esac",
             keep = quoted(&format!("keep={}", backup.keep)),
