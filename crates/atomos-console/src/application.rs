@@ -54,6 +54,7 @@ pub static PROGRAM: Program = Program {
     close: keys::CLOSE_TAB,
     keys: &keys::TABLE,
     keyboard: Keyboard::Terminal,
+    command_line: &atomos_console_model::command_line::COMMAND_LINE,
 };
 
 /// The action its desktop entry's file action names: folders, by their
@@ -193,10 +194,11 @@ fn options(application: &adw::Application) {
         messages::OPTION_TITLE,
         Some(messages::OPTION_TITLE_VALUE),
     );
-    // Shown in the help; the model takes it off before GLib reads.
+    // Shown in the help; the model takes it off before GLib reads. No
+    // letter: upstream's `-e` is dropped (the port record's D1).
     option(
         "command",
-        b'e',
+        0,
         glib::OptionFlags::NONE,
         glib::OptionArg::String,
         messages::OPTION_COMMAND,

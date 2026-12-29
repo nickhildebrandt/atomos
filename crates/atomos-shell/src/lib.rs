@@ -40,6 +40,7 @@ pub mod calendar;
 pub mod caption;
 pub mod caption_item;
 pub mod close_dialog;
+pub mod command_line;
 pub mod connection;
 pub mod date_menu;
 pub mod day_item;

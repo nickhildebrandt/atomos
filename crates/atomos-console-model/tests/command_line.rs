@@ -2,8 +2,8 @@
 
 //! The command a terminal runs is taken off its command line before GLib
 //! reads the options: upstream's table of cases (`tests/test-utils.c`),
-//! row by row, and the port's one difference, a single word that names a
-//! program.
+//! row by row, less upstream's `-e`, which the port drops (the port
+//! record's D1).
 
 use atomos_console_model::command_line::{Filtered, Refusal, filter};
 
@@ -47,35 +47,19 @@ fn the_words_after_two_dashes_are_the_command_as_they_are() {
     );
 }
 
+/// Upstream's `-e` is dropped (the coordinator, 2026-12-27, the port
+/// record's D1): it and the words after it stay the terminal's own, for
+/// GLib's parser to refuse, and the port's tree refuses it too.
 #[test]
-fn the_words_after_e_are_the_command_and_one_line_runs_through_the_shell() {
+fn e_is_no_command_and_is_left_to_the_terminal_s_parser() {
     assert_eq!(
         filtered(&["kgx", "-e", "ls", "-al", "/"]),
-        row(&["kgx"], Some(&["ls", "-al", "/"]))
+        row(&["kgx", "-e", "ls", "-al", "/"], None)
     );
     assert_eq!(
-        filtered(&["kgx", "-e", "ls -al /"]),
-        row(&["kgx"], Some(&["/bin/sh", "-c", "ls -al /"]))
+        filtered(&["kgx", "-T", "Directory listing", "-e", "vim"]),
+        row(&["kgx", "-T", "Directory listing", "-e", "vim"], None)
     );
-    assert_eq!(
-        filtered(&["kgx", "-T", "Directory listing", "-e", "vim", "/"]),
-        row(&["kgx", "-T", "Directory listing"], Some(&["vim", "/"]))
-    );
-    // The port's difference: a word is not looked up in PATH here; the
-    // host's shell searches it.
-    assert_eq!(
-        filtered(&["kgx", "-e", "true"]),
-        row(&["kgx"], Some(&["true"]))
-    );
-    assert_eq!(
-        filtered(&["kgx", "-e", "$HOME/run"]),
-        row(&["kgx"], Some(&["/bin/sh", "-c", "$HOME/run"]))
-    );
-    assert_eq!(
-        filtered(&["kgx", "-e", ""]),
-        row(&["kgx"], Some(&["/bin/sh", "-c", ""]))
-    );
-    assert_eq!(filtered(&["kgx", "-e"]), row(&["kgx"], None));
     assert_eq!(filtered(&["kgx", "--"]), row(&["kgx"], None));
 }
 
@@ -123,8 +107,9 @@ fn command_without_a_value_or_beside_words_is_refused() {
         "upstream's item 16: the value is not taken from the next word"
     );
     assert_eq!(
-        refused(&["kgx", "--command=ls", "-e", "vim"]),
-        Some(Refusal::Both)
+        filtered(&["kgx", "--command=ls", "-e", "vim"]),
+        row(&["kgx", "-e", "vim"], Some(&["/bin/sh", "-c", "ls"])),
+        "-e is the terminal's own word, no command's"
     );
     assert_eq!(
         refused(&["kgx", "--command=ls", "--", "vim"]),

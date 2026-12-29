@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-//! The command line, through the built binary: one role, named exactly;
-//! anything else refused with a clear message and exit code 1, as is a
-//! compositor's socket `WAYLAND_DISPLAY` does not name or that is not
-//! there.
+//! The command line, through the built binary: one role, read by the
+//! tree (`atomos_shell::command_line`); anything else refused in GNU's
+//! words with the usage status, 2, before anything opens; a compositor's
+//! socket `WAYLAND_DISPLAY` does not name or that is not there refused
+//! with 1.
 
 use std::ffi::OsString;
 use std::path::PathBuf;
@@ -35,8 +36,8 @@ pub(crate) fn command_line_tests() -> Vec<Test> {
             a_socket_not_there_is_refused,
         ),
         test(
-            "command_line::the_program_says_its_version",
-            the_program_says_its_version,
+            "command_line::the_command_line_is_answered_as_its_tree_says",
+            answered,
         ),
         test(
             "command_line::a_launcher_s_words_and_variables_are_read",
@@ -116,41 +117,40 @@ fn not_started(why: &str) -> String {
     )
 }
 
+/// What the program says to a word that names no role:
+/// GNU's refusal of an operand, the roles listed, and its pointer to the
+/// help.
+const UNKNOWN: &str = "invalid argument 'dock' for 'ROLE'\nValid arguments are:\n  - 'panel'\n  \
+                       - 'overview'\n  - 'switcher'\n  - 'close-dialog'\n";
+
+/// Verifies: REQ-ARG-16. Technique: partition -- a word of no role, no
+/// word. Oracle: specification (GNU's refusal of an argument and of a
+/// missing operand, with the usage status 2).
 fn an_unknown_role_is_refused() {
+    let program = env!("CARGO_BIN_EXE_atomos-shell");
+    let pointer = format!("Try '{program} --help' for more information.\n");
     let (code, said) = run(&["dock"], &[]);
-    assert_eq!(code, Some(1));
-    assert!(
-        said.contains(&not_started(
-            "\"dock\" is no role of the desktop shell: it is one of panel, overview, switcher \
-             or close-dialog"
-        )),
-        "{said}"
-    );
+    assert_eq!(code, Some(2));
+    assert_eq!(said, format!("{program}: {UNKNOWN}{pointer}"));
     let (code, said) = run(&[], &[]);
-    assert_eq!(code, Some(1));
-    assert!(
-        said.contains(&not_started("usage: atomos-shell panel|overview|switcher")),
-        "{said}"
-    );
+    assert_eq!(code, Some(2));
+    assert_eq!(said, format!("{program}: missing role operand\n{pointer}"));
 }
 
-/// A command line that names no role is refused before anything starts:
-/// with no compositor's socket named, it is the role the program says is
-/// wrong, in its one entry and nothing else -- no display, font or bus
-/// opened, whose messages a unit failing at every start would put in the
-/// journal at each start.
+/// Verifies: REQ-ARG-16. Technique: partition -- a refused command line
+/// with no compositor's socket named. Oracle: specification (the command
+/// line is read before anything starts): a command line that names no
+/// role is refused before anything starts -- it is the role the program
+/// says is wrong, in GNU's lines and nothing else, no display, font or
+/// bus opened, whose messages a unit failing at every start would put in
+/// the journal at each start.
 fn a_wrong_command_line_is_refused_before_anything_opens() {
+    let program = env!("CARGO_BIN_EXE_atomos-shell");
     let (code, said) = run(&["dock"], &[("WAYLAND_DISPLAY", "")]);
-    assert_eq!(code, Some(1));
+    assert_eq!(code, Some(2));
     assert_eq!(
         said,
-        format!(
-            "{}\n",
-            not_started(
-                "\"dock\" is no role of the desktop shell: it is one of panel, overview, \
-                 switcher or close-dialog"
-            )
-        )
+        format!("{program}: {UNKNOWN}Try '{program} --help' for more information.\n")
     );
 }
 
@@ -198,16 +198,17 @@ fn a_socket_not_there_is_refused() {
     );
 }
 
-/// `--version` says the program and its version, as every atomos program
-/// does (decision 0068), and opens nothing.
-fn the_program_says_its_version() {
-    let output = Run::new(env!("CARGO_BIN_EXE_atomos-shell"))
-        .args(["--version"])
-        .output()
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(output.status.code(), Some(0), "{output:?}");
+/// Verifies: REQ-ARG-15. Technique: partition -- `--version`, `--help`
+/// and a word the program does not know. Oracle: specification (the tree,
+/// `atomos_shell::command_line::COMMAND_LINE`: its help, the version line
+/// of decision 0068, GNU's refusal), each answered before the program
+/// opens a display.
+fn answered() {
     assert_eq!(
-        String::from_utf8_lossy(&output.stdout),
-        format!("{}\n", atomos_version::Identity::of("atomos-shell"))
+        atomos_desktop_testkit::command_line::unanswered(
+            std::path::Path::new(env!("CARGO_BIN_EXE_atomos-shell")),
+            &atomos_shell::command_line::COMMAND_LINE,
+        ),
+        Vec::<String>::new()
     );
 }

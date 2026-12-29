@@ -60,6 +60,7 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    command_line: &atomos_clocks_model::command_line::COMMAND_LINE,
 };
 
 /// GNOME Clocks 51.0's copyright, as its about dialog states it
