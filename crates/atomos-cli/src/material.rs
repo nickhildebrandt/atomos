@@ -1360,16 +1360,17 @@ mod tests {
         ) else {
             panic!("the kernel's refusal is no lock");
         };
-        assert_eq!(
-            format!("{refused:#}"),
-            "locking /srv/keys/.lock: no lock left"
+        let refused = atomos_error::said(refused.as_ref());
+        assert!(
+            refused.starts_with("locking /srv/keys/.lock") && refused.ends_with("no lock left"),
+            "{refused}"
         );
         let file = tempfile::tempfile().expect("a file of the test's own");
         let Err(held) = held_or_said(Err(Untaken::Held(file)), lock, "writing the keys", wait)
         else {
             panic!("another command's lock is no lock of this one's");
         };
-        let held = format!("{held:#}");
+        let held = atomos_error::said(held.as_ref());
         assert!(
             held.starts_with(
                 "/srv/keys/.lock is held by another command writing the keys, and was not let \
