@@ -16198,29 +16198,24 @@ Three consequences, and each of them is checkable:
   other module buys a few tens of megabytes on disk and a new class of boot
   failure.
 - **All four repository components are read, for every target**: `main`,
-  `contrib`, `non-free` and `non-free-firmware`. What reaches an image from
-  `non-free` and `non-free-firmware` is the project's one consent for
-  everything proprietary (Q-521, amending Q-068; [decision
-  0118](docs/decisions/0118-one-consent-for-everything-proprietary.md)):
-  `proprietary: true` or `false` in its file, a choice without a default
-  that `atomos init` asks for. The build refuses an image of a project
-  without consent that holds a package of either component -- by the
-  component of the index that named it -- a package of a codec under a
-  patent pool, which Debian ships in `main` and atomos names in one list
-  of source packages (`atomos_config::proprietary`), or a package of no
-  provenance it can tell; before the first step, and again of the finished
-  image.
-- **Under that consent, every real machine carries the processor's
-  microcode**, for both vendors, loaded early from the UKI — nearly every
-  update is a published flaw of the processor — and the general firmware
+  `contrib`, `non-free` and `non-free-firmware`. *(Amended 2026-12-29: the
+  owner, D-20261229-1147-10.)* What is proprietary and serves the
+  hardware -- processor microcode, firmware, codecs under patent pools --
+  every image takes where it is well maintained and sensible: no switch, no
+  question ([decision
+  0118](docs/decisions/0118-one-consent-for-everything-proprietary.md) as
+  amended). Whoever builds an atomos image agrees to their terms; the build
+  says so in one line, and the manual's page [What is not free in an
+  image](manual/src/concepts/what-is-not-free.md) names each part.
+- **Every real machine carries the processor's microcode**, for both
+  vendors, loaded early from the UKI — nearly every update is a published
+  flaw of the processor — and the general firmware
   (`firmware-linux-nonfree`, `firmware-misc-nonfree`); each hardware
-  category its own firmware, and each graphics category the video drivers
-  that decode H.264 and HEVC. A virtual machine carries neither: the kernel
-  loads no microcode under a hypervisor, and virtual hardware needs no
-  firmware blobs. `proprietary: false` is a weakening acknowledged as
-  [`proprietary-left-out`](docs/warnings/proprietary-left-out.md), which
-  names what the machine goes without — and what it keeps: Debian builds
-  no Mesa without H.264 and H.265 in its Vulkan drivers.
+  category its own firmware, each graphics category the video drivers
+  that decode H.264 and HEVC, and a desktop session GStreamer's bad, ugly
+  and libav sets. A virtual machine carries neither microcode nor the
+  general firmware: the kernel loads no microcode under a hypervisor, and
+  virtual hardware needs no firmware blobs.
 
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:29, 04:13.)*
 Once the base is atomos's own (roadmap M24), **nothing is removed from what
@@ -16239,12 +16234,13 @@ read so:
   amended; M24.13, M24.14). Q-374 is superseded.
 - **The archive's components give way to a licence per component**:
   firmware, microcode and the codecs under a patent pool are named by the
-  licence field of their recipe or firmware file, and the one consent
-  guards them as before ([decision
+  licence field of their recipe or firmware file, and each is laid where
+  its hardware needs it, as above ([decision
   0118](docs/decisions/0118-one-consent-for-everything-proprietary.md) as
-  amended).
-- **Mesa is atomos's build** (M24.17): its H.264 and H.265 in the Vulkan
-  drivers are a build option set by that consent.
+  amended 2026-12-29).
+- **Mesa is atomos's build** (M24.17): its H.264 and H.265 are built,
+  always, once its recipe names them; until then it builds the four codecs
+  its recipe names, `av1dec,av1enc,vp9dec,jpegdec` (Q-650).
 
 ### Where software comes from
 
@@ -16271,6 +16267,17 @@ named and argued where it is added, never as a general door.
 good alternative — **as long as it comes from official Debian**. Where it comes
 from decides; whether its source is open does not.
 
+*(Amended 2026-12-29: the owner, D-20261229-1147-10.)*
+What is proprietary is taken always where it serves hardware support and
+is well maintained -- processor microcode, firmware, codecs under patent
+pools -- from its maker's official release, where its maker allows it to
+be passed on, and named on the manual's page
+[What is not free in an image](manual/src/concepts/what-is-not-free.md);
+the build says so in one line, and whoever builds an image agrees to the
+parts' terms. This is about what an image carries: what enters atomos's own
+code stays bound by §11, and NVIDIA's own driver stays out
+([Q-072](docs/QUESTIONS.md#settled)).
+
 *(Amended 2026-12-23, [decision 0300](docs/decisions/0300-the-exit-from-debian.md): the owner, voice, 02:06, 02:37.)*
 **Everything central comes from its project's official release**: the
 source pinned by SHA-256 and believed through the project's signature where
@@ -16284,7 +16291,8 @@ and icon data, the build hosts' release toolchains, Chromium's own
 toolchain, IANA's data. OpenZFS's module is no
 exception any more: it is built in the release with atomos's kernel and
 shipped finished beside it. Proprietary stays acceptable, from its maker's
-official release and behind the consent. Until stage B5 the images built
+official release, and is taken always where it serves the hardware (as
+amended 2026-12-29, above). Until stage B5 the images built
 from Debian keep the archive as written above.
 
 ### One atomos, one Debian

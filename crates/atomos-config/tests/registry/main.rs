@@ -546,7 +546,6 @@ fn the_settable_paths_are_the_values_a_file_writes_once() {
         (File::Image, "locale", true),
         (File::Project, "retention.security_evidence", true),
         (File::Image, "target", true),
-        (File::Project, "proprietary", true),
         (File::Project, "backup.every", true),
         (File::Image, "pools.name", false),
         (File::Image, "networks.socket", false),
@@ -556,6 +555,7 @@ fn the_settable_paths_are_the_values_a_file_writes_once() {
         (File::Project, "networks.subdomain", false),
         (File::Project, "administrators", false),
         (File::Project, "use", false),
+        (File::Project, "proprietary", false),
     ];
     for (file, path, expected) in cases {
         assert!(

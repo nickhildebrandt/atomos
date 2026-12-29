@@ -481,9 +481,10 @@ as R9.5 says.
   `PipelineTee`: the port's pipeline (§3).
 - **H.264 by the processor** (upstream's `x264enc` and `openh264enc`):
   H.264 in MP4, upstream's preferred format since 49, is recorded by the
-  graphics processor alone, where the project consents to patent-pool
-  formats; a card that cannot leaves the processor to libvpx's VP9, by the
-  owner's order (decision 0330).
+  graphics processor alone, whose drivers every image carries with the
+  codecs under patent pools (decision 0118 as amended); a card that cannot
+  leaves the processor to libvpx's VP9, by the owner's order (decision
+  0330).
 - **The development profile** and its icon.
 - **`ashpd`**: the portal is spoken through GDBus (decision 0150).
 - **The forced dark style's** reason stays: a viewfinder reads best on

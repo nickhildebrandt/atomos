@@ -28,7 +28,7 @@ exit: 0
 │ upstream     asked over TLS on port 853, as   every resolver `dns.upstream` names, from line 12, │
 │              dns.quad9.net                    is one atomos knows, and all prove that name       │
 │ threats      refused as the feeds list them:  this machine resolves upstream, and the project    │
-│              abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 30 of its file)        │
+│              abuse.ch Feodo Tracker (CC0      takes them (`threats`, line 29 of its file)        │
 │              1.0, for any use)                                                                   │
 │ exempt                                                                                           │
 │ api.beacondb.net, api.met.no, chromiumdash.appspot.com, deb.debian.org, digicert.com,            │
@@ -76,10 +76,10 @@ exit: 0
 │ journal      in memory, at most 64 MiB, 90    no pool is declared, so it is lost at every boot;  │
 │              days                             the journal is security evidence, and the          │
 │                                               project's `retention.security_evidence` says 90    │
-│                                               days, line 26 of its file                          │
-│ proprietary  both vendors' processor          the project's `proprietary: true`, line 24 of its  │
-│              microcode, loaded early; the     file                                               │
-│              general firmware                                                                    │
+│                                               days, line 25 of its file                          │
+│ proprietary  both vendors' processor          every image carries the proprietary parts its      │
+│              microcode, loaded early; the     hardware needs, and building it agrees to their    │
+│              general firmware                 terms (manual/src/concepts/what-is-not-free.md)    │
 │ address      192.168.1.1/24 on lan            this machine provides lan: its range's first host  │
 │ names        on lan: laptop-a as its lease;   this machine runs lan, and the project's other     │
 │              laptop-b as its lease            machines on it are asked for there, by their names │

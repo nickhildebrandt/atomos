@@ -229,8 +229,7 @@ fn a_machine_s_inputs_are_the_variables_its_configuration_holds_read_beside_its_
         at.join("atomos.project.yaml"),
         "name: two\ndescription: \"two of ${edition}\"\nsites:\n  - name: office\n    \
          timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
-         b\n    instances: one\n    file: machines/b.atomos.yaml\nproprietary: \
-         true\nretention:\n  security_evidence: 90d\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
+         b\n    instances: one\n    file: machines/b.atomos.yaml\nretention:\n  security_evidence: 90d\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
          s\n  - name: rev\n    value: r\norganisation: Example Studio\ntitle: Two \
          machines\nlanguage: en\n",
     )
@@ -292,7 +291,7 @@ fn a_project_of_three_files(at: &Path) -> (PathBuf, PathBuf) {
         "name: two\ndescription: \"two of ${edition}\"\nsites:\n  - name: office\n    \
          timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
          b\n    instances: one\n    file: machines/b.atomos.yaml\n  - name: gw\n    \
-         instances: pair\nproprietary: true\nretention:\n  security_evidence: \
+         instances: pair\nretention:\n  security_evidence: \
          90d\nvariables:\n  - name: edition\n    value: one\norganisation: Example \
          Studio\ntitle: Three machines\nlanguage: en\n",
     )

@@ -336,7 +336,6 @@ pub const WORDS: &[&str] = &[
     "preview",
     "programs",
     "project",
-    "proprietary",
     "protection",
     "prune",
     "publish",
