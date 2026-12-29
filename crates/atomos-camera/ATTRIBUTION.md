@@ -81,9 +81,10 @@ carry a notice say.
   `atomos-qr`, adopted from `rqrr` (decision 0265).
 - The development profile, its icon (`org.gnome.Snapshot.Devel.svg`) and
   its style class.
-- H.264 in MP4 and hardware encoding: a project that takes nothing
-  proprietary records royalty-free (the rulebook, R22.20); the hardware
-  encoders wait for the measurements of the test laptop (roadmap M22.33).
+- Upstream's choice of encoder: the port records by the catalogue of
+  encodings, H.264 in MP4 on the graphics processor where the card encodes
+  it (the rulebook, R22.20, `src/pipeline/`); the hardware encoders'
+  measurements wait for the test laptop (roadmap M22.33).
 - `camerabin`, `wrappercamerabinsrc` and `glsinkbin`: the port's pipeline
   is the base and good plugins' alone (`src/pipeline/`).
 - The meson build, the GResource bundle, the Flatpak manifests, the
