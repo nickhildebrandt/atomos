@@ -31,6 +31,7 @@ mod plan;
 mod pulling;
 mod qemu;
 pub(crate) mod record;
+mod reloading;
 mod report;
 mod requests;
 mod running;
@@ -75,8 +76,8 @@ pub(crate) use building::expired;
 /// The phases of a test's steps on its timeline (`ATOMOS_TIMINGS`, roadmap
 /// M15.49), what `cargo xtask bench` sums a test by: the prober started, the
 /// machine started, its claims asked from inside and from the networks, the
-/// operator's tests, the floods counted, the services measured, the claims
-/// broken, the disturbances.
+/// operator's tests, the floods counted, the names asked again after a
+/// reload, the services measured, the claims broken, the disturbances.
 const PROBER_STARTED: Timed = Timed::phase("prober");
 /// The machine under test started.
 const MACHINE_STARTED: Timed = Timed::phase("start");
@@ -88,6 +89,8 @@ const ASKED_OUTSIDE: Timed = Timed::phase("asked-outside");
 const OPERATOR_TESTS: Timed = Timed::phase("operator-tests");
 /// Its connection table counted around each flood.
 const FLOODS: Timed = Timed::phase("floods");
+/// Each lease's name asked again once it reloaded its resolver.
+const RELOADS: Timed = Timed::phase("reloaded");
 /// Its services stopped and what of their code ran read, in a coverage run.
 const MEASURED: Timed = Timed::phase("measured");
 /// Each claim that held broken, asked, mended and asked again.
