@@ -424,6 +424,10 @@ impl Bytes {
             if part.is_empty() {
                 continue;
             }
+            // Ordering: Relaxed -- the area's word is copied out as itself; the
+            // area publishes nothing to this thread's other memory, and what
+            // another process may write meanwhile is ordered by no access here
+            // (SC-19).
             let loaded = granules
                 .get(index)
                 .ok_or(Errno::INVAL)?
@@ -437,6 +441,8 @@ impl Bytes {
         }
         let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
         for (chunk, granule) in into_body.as_chunks_mut::<8>().0.iter_mut().zip(whole) {
+            // Ordering: Relaxed -- each word copied out as itself; the area
+            // publishes nothing to this thread's other memory (SC-19).
             *chunk = granule.load(Ordering::Relaxed).to_ne_bytes();
         }
         Ok(())
@@ -464,6 +470,9 @@ impl Bytes {
                 continue;
             }
             let granule = granules.get(index).ok_or(Errno::INVAL)?;
+            // Ordering: Relaxed -- the word's other bytes kept by one atomic
+            // update of it alone; the area publishes nothing to other memory,
+            // and a reader orders its reading by its own means (SC-19).
             let _kept = granule.try_update(Ordering::Relaxed, Ordering::Relaxed, |old| {
                 let mut bytes = old.to_ne_bytes();
                 bytes
@@ -474,6 +483,8 @@ impl Bytes {
         }
         let whole = granules.get(body.0..body.0 + body.1).ok_or(Errno::INVAL)?;
         for (chunk, granule) in from_body.as_chunks::<8>().0.iter().zip(whole) {
+            // Ordering: Relaxed -- each word copied in as itself; the area
+            // publishes nothing to other memory (SC-19).
             granule.store(u64::from_ne_bytes(*chunk), Ordering::Relaxed);
         }
         Ok(())

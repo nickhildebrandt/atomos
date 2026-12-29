@@ -351,6 +351,8 @@ impl Legacy for Clocked {
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
         static RUNS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+        // Ordering: Relaxed -- a count apart from every earlier run's is all it
+        // gives; it publishes no data.
         let runs = RUNS.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let now = std::time::SystemTime::now()
             .duration_since(std::time::UNIX_EPOCH)

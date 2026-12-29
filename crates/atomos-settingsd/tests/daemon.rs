@@ -352,6 +352,8 @@ fn the_battery_warns_low_then_critical_and_the_mains_withdraws_it() {
     let mut machine = laptop_serving();
     let power = machine.power.take().expect("the power service");
     awaited("the subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read: the calls read after it
+        // are behind their own mutex, the orders go to it by channel.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     let call = power.calls.lock().expect("the calls")[0].clone();
@@ -883,6 +885,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
     let machine = laptop_serving();
     let power = machine.power.as_ref().expect("the power service");
     awaited("the subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read: nothing the service
+        // wrote is read on seeing it, the orders going to it by channel.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 1
     });
     power.order(Power::Raw(
@@ -899,6 +903,8 @@ fn a_call_from_the_power_service_is_passed_over_and_a_message_cut_short_ends_it(
         "the power service's subscription ended (the peer ended the connection in the middle of a message): subscribed again at once",
     );
     awaited("the second subscription", || {
+        // Ordering: Relaxed -- a count whose own value is all that is read; nothing the service
+        // wrote is read on seeing it.
         power.subscribed.load(std::sync::atomic::Ordering::Relaxed) == 2
     });
 }
