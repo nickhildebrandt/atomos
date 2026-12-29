@@ -12,7 +12,6 @@ mod common;
 use std::os::fd::AsFd as _;
 
 use atomos_wayland::clipboard_history::CLIPBOARD_HISTORY_VERSION;
-use atomos_wayland::selection::SECRET_MARK;
 use atomos_wayland_protocols::atomos_clipboard_history::client::atomos_clipboard_history_v1::{
     self, AtomosClipboardHistoryV1,
 };
@@ -21,6 +20,7 @@ use atomos_wayland_protocols::ext_data_control::client::ext_data_control_offer_v
 use atomos_wayland_protocols::ext_data_control::client::ext_data_control_source_v1::{
     self, ExtDataControlSourceV1,
 };
+use atomos_wayland_protocols::selection::SECRET_MARK;
 use wayland_client::Proxy as _;
 use wayland_client::backend::ObjectId;
 use wayland_client::protocol::wl_data_device;

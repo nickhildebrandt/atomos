@@ -5,16 +5,19 @@
 //! mode is on ([`crate::pipeline::Pipeline::read_codes`]), and a code read
 //! is shown in a sheet over the viewfinder -- its text without what hides
 //! or reorders it ([`crate::codes::visible`]), which part it is of a
-//! message cut into several, Copy to Clipboard, and Open Link where it is
-//! a link the model offers to open ([`atomos_camera_model::code`]).
+//! message cut into several, Copy to Clipboard -- marked as a secret where
+//! the code's format carries one -- and Open Link where it is a link the
+//! model offers to open ([`atomos_camera_model::code`]).
 //! Nothing is done with a code until the person acts.
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::capture::Mode;
 use atomos_camera_model::code::{self, Content};
+use atomos_desktop_kit::clipboard;
+use atomos_gettext::Message;
 use atomos_journal::Priority;
-use atomos_journal::message::camera::CAMERA_NOT_HANDED_ON;
+use atomos_journal::message::camera::{CAMERA_CODE_NOT_COPIED, CAMERA_NOT_HANDED_ON};
 
 use super::Window;
 use crate::codes;
@@ -80,11 +83,25 @@ impl Window {
         self.imp().code.borrow().clone()
     }
 
-    /// Copies the code's text, as it is, to the clipboard.
+    /// Copies the code's text, as it is, to the clipboard: as a secret
+    /// where its format carries one ([`Content::holds_secret`]), so that
+    /// the clipboard's history never keeps it.
     pub(super) fn copy_code(&self) {
-        if let Some(content) = self.code() {
+        if let Some(content) = self.code()
+            && let Some(told) = copied_told(self.copied(&content))
+        {
+            self.toast(&translated(told));
+        }
+    }
+
+    /// `content`'s text put on the clipboard: as a secret, through the
+    /// kit, where its format carries one; as plain text otherwise.
+    fn copied(&self, content: &Content) -> Result<(), glib::BoolError> {
+        if content.holds_secret() {
+            clipboard::copy_secret(self, content.text())
+        } else {
             gtk::prelude::WidgetExt::clipboard(self).set_text(content.text());
-            self.toast(&translated(messages::COPIED));
+            Ok(())
         }
     }
 
@@ -115,6 +132,48 @@ impl Window {
                     }
                 }
             ),
+        );
+    }
+}
+
+/// What a person is told of a code's copy: that it was copied, where it
+/// was; nothing where the clipboard refused it -- the journal is told
+/// instead --, so that nobody pastes what the clipboard held before,
+/// believing it the code.
+fn copied_told(copied: Result<(), glib::BoolError>) -> Option<Message> {
+    match copied {
+        Ok(()) => Some(messages::COPIED),
+        Err(error) => {
+            atomos_journal::say(
+                Priority::Warning,
+                &CAMERA_CODE_NOT_COPIED,
+                format_args!(
+                    "a code's secret could not be copied: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::copied_told;
+    use crate::messages;
+
+    /// Verifies: R22.37. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_copy_is_told_only_where_it_was_made() {
+        assert_eq!(copied_told(Ok(())), Some(messages::COPIED));
+        assert_eq!(
+            copied_told(Err(glib::BoolError::new(
+                "the clipboard refused it",
+                file!(),
+                "a_copy_is_told_only_where_it_was_made",
+                line!(),
+            ))),
+            None
         );
     }
 }
