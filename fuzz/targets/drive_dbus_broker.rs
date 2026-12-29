@@ -27,12 +27,14 @@
 //! users, units and connections. A user may hold at most two
 //! connections: a new one beyond is refused, and the slot taken by a user
 //! of its own instead. A connection is read only while the broker admits
-//! a read of it -- what waits in it, and its user's reserve or its user's
-//! part of what the users share, each leave room for as many descriptors
-//! as one read brings --, as the event loop reads it; what the bus holds
-//! never passes what is charged to its users, nor what its connections
-//! can hold, each descriptor once, and what is charged never what they
-//! share (decision 0240, amended 2026-12-28).
+//! a read of it -- what waits in it, and its place's reserve or its part
+//! of what the users share, each leave room for as many descriptors as one
+//! read brings --, as the event loop reads it; what the bus holds never
+//! passes what is charged to its users, nor what its connections can hold,
+//! each descriptor once, and what is charged never what they share; and
+//! every connection of a place -- a unit, or a connection of no unit --
+//! none of whose connections holds descriptors waiting is read (decision
+//! 0240, amended 2026-12-28 and 2026-12-29).
 //!
 //! **The budgets** (decision 0240) are lowered, so that a few records reach
 //! each of them: `RequestName`, `AddMatch` and calls waiting for replies
@@ -138,20 +140,27 @@ const STARTS: u8 = 0x20;
 const HELD: usize = PEERS * (1 + CONNECTION_DESCRIPTORS + 3 * MAX_DESCRIPTORS) + LIMITS.outbox_fds;
 
 /// The descriptors the users share: what can be charged to them at once
-/// -- each of the four connections its socket and its user's reserve of
+/// -- each of the four connections its socket and its place's reserve of
 /// [`CONNECTION_DESCRIPTORS`], and what the pool holds of the users': what
 /// waits in a connection, at most [`CONNECTION_DESCRIPTORS`], and what its
 /// outbox's three charges and its messages waiting for a start hold, a
 /// message's at most each -- and a user to come, its socket and its
 /// reserve: so that a user of its own is always admitted, whatever the
-/// others hold.
+/// others hold; and within its share, what the three others' sockets and
+/// reserves leave among four users and one to come. That share holds a
+/// user's two connections, too: the room a user of its own needs leaves
+/// a user's share no bound below its cap of connections, so the target
+/// never meets a refusal for a user's share -- the broker's unit tests
+/// and the ledger's model test do.
 const SHARED: usize = 1 << 14;
 
 const _: () = assert!(
     SHARED
         >= (PEERS + 1) * (1 + CONNECTION_DESCRIPTORS)
-            + PEERS * (CONNECTION_DESCRIPTORS + 4 * MAX_DESCRIPTORS),
-    "a user of its own is always admitted"
+            + PEERS * (CONNECTION_DESCRIPTORS + 4 * MAX_DESCRIPTORS)
+        && (SHARED - (PEERS - 1) * (1 + CONNECTION_DESCRIPTORS)) / (PEERS + 1)
+            >= LIMITS.connections * (1 + CONNECTION_DESCRIPTORS),
+    "a user of its own is always admitted, and a user's every connection within its share"
 );
 
 /// The longest message the bus makes of its own: twice its longest answer,
@@ -226,25 +235,37 @@ fn principal(choice: u8, place: usize) -> (u32, Option<String>) {
 
 /// A connection of `user` accepted and judged to be of `unit`: its
 /// `Hello` is answered once it is. One its user may not hold -- as many
-/// connections as one user may, or its share of descriptors spent -- is
+/// connections as one user may, or the room what is charged leaves -- is
 /// refused for exactly that, and the connection made as a user of its
-/// own, `alone`, instead.
-fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u32) -> PeerId {
+/// own, `alone`, instead; none is refused for its user's share
+/// ([`SHARED`]). The connection,
+/// and who it acts for.
+fn connected(
+    broker: &mut Broker,
+    (user, unit): (u32, Option<String>),
+    alone: u32,
+) -> (PeerId, (u32, Option<String>)) {
     let made = |uid| Credentials {
         uid,
         gids: atomos_bus_policy::Groups::default(),
         pid: Some(2),
         pidfd: None,
     };
-    let peer = match broker.connect(made(user)) {
-        Ok(peer) => peer,
+    let (peer, user) = match broker.connect(made(user)) {
+        Ok(peer) => (peer, user),
         Err(Unadmitted::Connections {
             user: refused,
             connections,
         }) => {
             assert_eq!(refused, user);
             assert_eq!(connections, LIMITS.connections);
-            broker.connect(made(alone)).expect("a user of its own")
+            (
+                broker.connect(made(alone)).expect("a user of its own"),
+                alone,
+            )
+        }
+        Err(share @ Unadmitted::Share { .. }) => {
+            panic!("a user's connection refused within its share: {share}")
         }
         Err(Unadmitted::Descriptors {
             user: refused,
@@ -255,17 +276,39 @@ fn connected(broker: &mut Broker, (user, unit): (u32, Option<String>), alone: u3
             assert_eq!(refused, user);
             assert_eq!((charged, shared), (broker.descriptors_charged(), SHARED));
             assert!(charged + needed > shared);
-            broker.connect(made(alone)).expect("a user of its own")
+            (
+                broker.connect(made(alone)).expect("a user of its own"),
+                alone,
+            )
         }
     };
     let identity = Identity {
-        unit: unit.map(|unit| Placement {
+        unit: unit.clone().map(|unit| Placement {
             slices: vec!["app.slice".to_owned()],
             unit,
         }),
     };
     broker.identify(peer, Ok(identity));
-    peer
+    (peer, (user, unit))
+}
+
+/// The property, of what the broker shows (decision 0240, amended
+/// 2026-12-29): every connection of a place -- a user's unit, or a
+/// connection of no unit -- none of whose connections holds descriptors
+/// waiting is read, where what waits in it admits a read; and none past
+/// [`CONNECTION_DESCRIPTORS`] waiting.
+fn every_place_is_read(broker: &Broker, peers: &[PeerId], who: &[(u32, Option<String>)]) {
+    for (peer, principal) in peers.iter().zip(who) {
+        let waiting = broker.descriptors_waiting(*peer).expect("connected");
+        let quiet = peers.iter().zip(who).all(|(other, each)| {
+            let same = other == peer || (principal.1.is_some() && each == principal);
+            !same || broker.descriptors_waiting(*other) == Some(0)
+        });
+        assert!(!broker.admits_read(*peer) || waiting + MAX_DESCRIPTORS <= CONNECTION_DESCRIPTORS);
+        if quiet {
+            assert!(broker.admits_read(*peer));
+        }
+    }
 }
 
 /// One run: four connections registered, then the records.
@@ -284,10 +327,12 @@ fn exercise(data: &[u8]) {
         (SHARED + RESERVED_DESCRIPTORS) as u64,
     );
     let mut peers = Vec::with_capacity(PEERS);
+    let mut who = Vec::with_capacity(PEERS);
     let mut streams = vec![Vec::new(); PEERS];
     for place in 0..PEERS {
         let choice = u8::try_from(place * 5).expect("small");
-        let peer = connected(&mut broker, principal(choice, place), 2000);
+        let (peer, principal) = connected(&mut broker, principal(choice, place), 2000);
+        who.push(principal);
         let mut hello = Message::method_call(atomos_dbus::specified::BUS_PATH, "Hello")
             .and_then(|hello| hello.with_interface(BUS))
             .and_then(|hello| hello.with_destination(BUS.word()))
@@ -315,7 +360,7 @@ fn exercise(data: &[u8]) {
         let peer = peers[which];
         if record & 0x80 != 0 {
             broker.hang_up(peer);
-            peers[which] = connected(
+            (peers[which], who[which]) = connected(
                 &mut broker,
                 principal(record >> 2, which),
                 3000 + which as u32,
@@ -359,13 +404,15 @@ fn exercise(data: &[u8]) {
                 .iter()
                 .position(|each| *each == ended)
                 .expect("the bus ends one of the connections, once");
-            peers[place] = connected(&mut broker, principal(0, place), 4000 + place as u32);
+            (peers[place], who[place]) =
+                connected(&mut broker, principal(0, place), 4000 + place as u32);
             streams[place].clear();
         }
         within_budget(&broker, &peers, data.len());
         assert!(broker.descriptors_held() <= HELD && broker.descriptors_shared() == SHARED);
         assert!(broker.descriptors_held() <= broker.descriptors_charged());
         assert!(broker.descriptors_charged() <= SHARED);
+        every_place_is_read(&broker, &peers, &who);
         for (place, (each, stream)) in peers.iter().zip(streams.iter_mut()).enumerate() {
             if place != STALLED || place == which {
                 drain(&mut broker, *each, stream);
