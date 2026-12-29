@@ -37,24 +37,19 @@ pub fn statement_name(statement: &Statement) -> String {
 
 /// The files of a release beside its signatures, each its name and its
 /// bytes, in this order: the build's list, `CHECKS.txt`, and the build's
-/// statement as [`Statement::written`] writes it. `sum` gives a file's
-/// SHA-256.
-///
-/// # Errors
-///
-/// Where the statement's sum could not be had.
-pub fn published<E>(
-    release: &Release,
-    sum: impl Fn(&[u8]) -> Result<Digest, E>,
-) -> Result<Vec<(String, Vec<u8>)>, E> {
+/// statement as [`Statement::written`] writes it, which `CHECKS.txt` names
+/// by its SHA-256, the one of atomos's own code (`atomos-cryptography`).
+#[must_use]
+pub fn published(release: &Release) -> Vec<(String, Vec<u8>)> {
     let statement = release.statement();
     let written = statement.written();
-    let checks = text(release, &sum(written.as_bytes())?);
-    Ok(vec![
+    let sum = Digest::of_content(written.as_bytes());
+    let checks = text(release, &sum);
+    vec![
         (SUMS.to_owned(), release.bytes()),
         (CHECKS.to_owned(), checks.into_bytes()),
         (statement_name(statement), written.into_bytes()),
-    ])
+    ]
 }
 
 /// `CHECKS.txt` of `release`, its statement's SHA-256 `statement_sum`.
@@ -125,12 +120,6 @@ mod tests {
         )
     }
 
-    /// A sum that is a fixed function of the bytes: their length, in the
-    /// digits of a SHA-256.
-    fn length(bytes: &[u8]) -> Digest {
-        Digest::of_text(&format!("{:064x}", bytes.len())).expect("a digest")
-    }
-
     fn release(statement: Statement) -> Release {
         let sums = Sums::read(format!("{A}  {PACKAGE}\n").as_bytes()).expect("a list");
         released(sums, statement, COMMIT).expect("released")
@@ -141,14 +130,15 @@ mod tests {
         // Specification (the coordinator's ruling (c), decision 0115 as
         // amended 2026-12-24): the commit, the one build, the stage-3 run,
         // its statement by name and sum, and the list; the statement
-        // published as it is written.
-        let sum = |bytes: &[u8]| Ok::<_, ()>(length(bytes));
+        // published as it is written, its sum the SHA-256 of those bytes
+        // (the one SHA-256, held to FIPS 180-4's vectors in
+        // atomos-cryptography's own tests).
         let tested = statement("atomos-build4", "stage3-20261222T1800Z", (1, 2));
-        let files = published(&release(tested.clone()), sum).expect("published");
+        let files = published(&release(tested.clone()));
         let names: Vec<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
         assert_eq!(names, [SUMS, CHECKS, "provenance.atomos-build4.json"]);
         let checks = String::from_utf8(files[1].1.clone()).expect("text");
-        let tested_sum = format!("{:064x}", tested.written().len());
+        let tested_sum = crate::digest::of_bytes(tested.written().as_bytes());
         assert_eq!(
             checks,
             format!(
@@ -177,30 +167,14 @@ mod tests {
         // Invariant (determinism): the same inputs give the same files;
         // metamorphic: another run named is said in CHECKS.txt, and the
         // list stays the same bytes.
-        let sum = |bytes: &[u8]| Ok::<_, ()>(length(bytes));
-        let once = published(&release(statement("atomos-build4", "run-1", (1, 2))), sum);
-        let again = published(&release(statement("atomos-build4", "run-1", (1, 2))), sum);
+        let once = published(&release(statement("atomos-build4", "run-1", (1, 2))));
+        let again = published(&release(statement("atomos-build4", "run-1", (1, 2))));
         assert_eq!(once, again);
-        let other = published(&release(statement("atomos-build4", "run-2", (1, 2))), sum);
-        let (once, other) = (once.expect("published"), other.expect("published"));
+        let other = published(&release(statement("atomos-build4", "run-2", (1, 2))));
         assert_eq!(once[0], other[0]);
         assert!(
             String::from_utf8_lossy(&other[1].1).contains("\nstage-3 run run-2 tested.\n"),
             "{other:?}"
-        );
-    }
-
-    #[test]
-    fn a_sum_that_cannot_be_had_publishes_nothing() {
-        // Fault injection: the statement's sum fails, and the failure is
-        // the answer, no file written (oracle: the error passed through).
-        let failing = |_: &[u8]| -> Result<Digest, &'static str> { Err("no sum") };
-        assert_eq!(
-            published(
-                &release(statement("atomos-build4", "run-1", (1, 2))),
-                failing
-            ),
-            Err("no sum")
         );
     }
 }

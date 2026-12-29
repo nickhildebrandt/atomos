@@ -1661,7 +1661,7 @@ fn bzip2_and_zstandard_zip_entries_are_read_and_held_to_their_checksums() {
         ),
         (93, b"Zstandard inside a ZIP archive, as 7-Zip writes it"),
     ] {
-        let sum = atomos_crc::IEEE.checksum(data);
+        let sum = atomos_checksum::IEEE.checksum(data);
         let good = root.path().join(format!("good-{method}.zip"));
         packed_zip(&good, "a.txt", method, data, sum);
         let out = root.path().join(format!("out-{method}"));
