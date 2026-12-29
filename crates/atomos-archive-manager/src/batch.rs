@@ -12,6 +12,7 @@
 use std::path::{Path, PathBuf};
 
 use adw::prelude::*;
+use atomos_archive_manager_model::command_line::Batch;
 use atomos_archive_manager_model::format;
 use atomos_archive_manager_model::path::EntryPath;
 use atomos_archive_manager_model::reading::{self, Reader};
@@ -24,40 +25,11 @@ use crate::session::probe;
 use crate::window::Window;
 use crate::window::operations::{self, Which, alert, failed};
 
-/// What the options asked.
-#[expect(
-    clippy::struct_excessive_bools,
-    reason = "one field for each of the command line's options, as GLib parses them"
-)]
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Batch {
-    /// `--add-to`: the archive files are added to.
-    pub add_to: Option<PathBuf>,
-    /// `--add`: add files, asking the archive's name.
-    pub add: bool,
-    /// `--extract-to`: the folder archives are extracted into.
-    pub extract_to: Option<PathBuf>,
-    /// `--extract`: extract archives, asking where to.
-    pub extract: bool,
-    /// `--extract-here`: extract archives beside themselves.
-    pub extract_here: bool,
-    /// `--default-dir`: the folder `--add` and `--extract` start in.
-    pub default_dir: Option<PathBuf>,
-    /// `--force`: make the destination folder without asking.
-    pub force: bool,
-    /// `--notify`: a notification at the end.
-    pub notify: bool,
-}
-
-impl Batch {
-    /// Whether the batch adds files, rather than extracting archives.
-    #[must_use]
-    pub const fn adds(&self) -> bool {
-        self.add_to.is_some() || self.add
-    }
-}
-
-/// The batch operation the options ask for, if any.
+/// The batch operation the options ask for, if any: the model's
+/// [`Batch`], which the command line's tree reads it into
+/// (`atomos_archive_manager_model::command_line`); GLib's option parser
+/// fills it here until the own application library reads the tree
+/// (05-uiapplication1).
 #[must_use]
 pub fn from_options(options: &glib::VariantDict) -> Option<Batch> {
     let path = |name: &str| options.lookup::<PathBuf>(name).ok().flatten();
@@ -71,8 +43,7 @@ pub fn from_options(options: &glib::VariantDict) -> Option<Batch> {
         force: options.contains("force"),
         notify: options.contains("notify"),
     };
-    let asked = batch.adds() || batch.extract_to.is_some() || batch.extract || batch.extract_here;
-    asked.then_some(batch)
+    batch.asked()
 }
 
 /// Runs `batch` on `paths` in a new window, which reads archives by

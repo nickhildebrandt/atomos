@@ -6,6 +6,9 @@
 //! process's; nothing but the application's making names a GDK type, so
 //! that what the test finds is what the kit registered.
 
+#[path = "common/line.rs"]
+mod line;
+
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
 
@@ -31,6 +34,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    command_line: &line::LINE,
 };
 
 /// The transformations GDK registers as its types are first used, by the
