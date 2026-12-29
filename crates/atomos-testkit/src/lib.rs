@@ -119,6 +119,8 @@
 //! reads its protocol message by message: [`postgres`].
 //! And the message udev sends of a device it has handled, as a test sends
 //! it: [`udev`].
+//! And a [`control_group`] a test makes beneath its own and enters, marked
+//! delegated, released as it is dropped.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -135,6 +137,7 @@ pub mod case;
 pub mod changed;
 pub mod claims;
 pub mod contention;
+pub mod control_group;
 pub mod credentials;
 pub mod dbus_daemon;
 pub mod descriptors;

@@ -428,6 +428,11 @@ const TESTS: &[common::Named] = &[
         limits::ended_past_its_limit,
     ),
     (
+        "a program a loaded processor keeps waiting is credited its waits and not ended, and one \
+         asleep under the same load is ended at its limit",
+        limits::credited_its_waits_for_a_loaded_processor,
+    ),
+    (
         "a module's dpkg step runs in the sandbox behind the trait, and hears its refusal as a \
          module's",
         module::as_a_module_runs_it,
