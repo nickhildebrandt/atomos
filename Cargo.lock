@@ -116,6 +116,7 @@ dependencies = [
  "atomos-aosh-feature-flags",
  "atomos-aosh-pcre2",
  "atomos-aosh-printf",
+ "atomos-aosh-sys",
  "atomos-aosh-tempfile",
  "atomos-aosh-util",
  "atomos-aosh-wcstringutil",
@@ -184,6 +185,10 @@ dependencies = [
 [[package]]
 name = "atomos-aosh-sys"
 version = "0.1.0"
+dependencies = [
+ "libc",
+ "nix",
+]
 
 [[package]]
 name = "atomos-aosh-tempfile"

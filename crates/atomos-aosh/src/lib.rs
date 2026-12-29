@@ -64,6 +64,7 @@ pub mod terminal;
 pub mod termsize;
 pub mod text_face;
 pub mod threads;
+pub mod timeout;
 pub mod timer;
 pub mod tinyexpr;
 pub mod tokenizer;
