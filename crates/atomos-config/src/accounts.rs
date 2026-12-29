@@ -396,7 +396,8 @@ pub struct OfServices {
 }
 
 /// What `config`'s own services are given ([`OfServices`]): an account
-/// each, and the groups atomos gives the devices their words grant.
+/// each but one its project granted root, which runs as root, and the
+/// groups atomos gives the devices their words grant.
 #[must_use]
 pub fn of_services(config: &Config) -> OfServices {
     let granted = config
@@ -407,6 +408,7 @@ pub fn of_services(config: &Config) -> OfServices {
         accounts: config
             .services
             .iter()
+            .filter(|service| !service.as_root())
             .map(|service| service.name.value.clone())
             .collect(),
         groups: crate::schema::devices::own_groups(granted)

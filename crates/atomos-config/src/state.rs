@@ -884,12 +884,15 @@ pub const BESIDE_VAR: [Written; 10] = [
 /// its file's name -- names, `marked` what the unit says as
 /// [`OPERATOR_SERVICE`]: as [`class`] has it, or a dataset of its own
 /// ([`OPERATORS`]) where the unit is a service the project declares and the
-/// directory its own name. None for one this model does not know.
+/// directory its own name or one below it -- where what its program makes
+/// outside it is kept (D-26), in the same dataset. None for one this model
+/// does not know.
 #[must_use]
 pub fn class_in(unit: &str, marked: Option<&str>, directory: &str) -> Option<Class> {
     class(directory).or_else(|| {
         let name = directory.split(':').next().unwrap_or(directory);
-        (marked == Some(name) && unit.strip_suffix(".service") == Some(name))
+        let own = name.split('/').next().unwrap_or(name);
+        (marked == Some(own) && unit.strip_suffix(".service") == Some(own))
             .then_some(Class::OwnDataset(&OPERATORS))
     })
 }
@@ -1313,6 +1316,10 @@ mod tests {
         assert_eq!(class_in("page.service", Some("page"), "other"), None);
         assert_eq!(class_in("other.service", Some("page"), "page"), None);
         assert_eq!(class_in("page.service", None, "page"), None);
+        // A directory below its own, in the same dataset; and only below.
+        assert_eq!(class_in("page.service", Some("page"), "page/etc/page"), gap);
+        assert_eq!(class_in("page.service", Some("page"), "pages/etc"), None);
+        assert_eq!(class_in("page.service", Some("page"), "other/page"), None);
         // What the model knows stays as it knows it.
         assert_eq!(
             class_in("kea.service", Some("kea"), "kea"),
