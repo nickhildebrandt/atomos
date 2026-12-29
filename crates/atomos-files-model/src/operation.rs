@@ -66,7 +66,7 @@
 
 use std::ffi::{OsStr, OsString};
 use std::fs::{File, FileTimes, Metadata, Permissions};
-use std::io::{self, Read as _, Write as _};
+use std::io;
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
@@ -1333,7 +1333,9 @@ impl<'a> Run<'a> {
         kept(target, &metadata).map_err(writing(to))
     }
 
-    /// Copies what `source` holds into `target`, in chunks.
+    /// Copies what `source` holds into `target`, in chunks
+    /// ([`atomos_syscall::fs::copy_whole`]), the cancel flag read before
+    /// each and the progress said after it.
     fn copy_data(
         &mut self,
         source: &File,
@@ -1341,47 +1343,18 @@ impl<'a> Run<'a> {
         from: &Path,
         to: &Path,
     ) -> Result<(), Error> {
-        let (mut read_at, mut written_at) = (0, 0);
-        loop {
-            self.cancelled()?;
-            let copied = atomos_syscall::fs::copy_file_range(
-                source,
-                &mut read_at,
-                target,
-                &mut written_at,
-                CHUNK,
-            );
-            match copied {
-                Ok(0) => return Ok(()),
-                Ok(copied) => self.advanced(copied),
-                Err(Errno::XDEV | Errno::INVAL | Errno::OPNOTSUPP | Errno::NOSYS)
-                    if written_at == 0 =>
-                {
-                    return self.copy_by_reading(source, target, from, to);
-                }
-                Err(error) => return Err(writing(to)(error)),
-            }
-        }
-    }
-
-    /// Copies what `source` holds into `target` by reading and writing, in
-    /// chunks: where the kernel cannot copy between the two.
-    fn copy_by_reading(
-        &mut self,
-        mut source: &File,
-        mut target: &File,
-        from: &Path,
-        to: &Path,
-    ) -> Result<(), Error> {
-        let mut buffer = vec![0_u8; CHUNK];
-        loop {
-            self.cancelled()?;
-            let read = source.read(&mut buffer).map_err(reading(from))?;
-            if read == 0 {
-                return Ok(());
-            }
-            target.write_all(&buffer[..read]).map_err(writing(to))?;
-            self.advanced(read);
+        self.cancelled()?;
+        let cancel = self.cancel;
+        let copied = atomos_syscall::fs::copy_whole(source, (target, 0), CHUNK, |bytes| {
+            self.advanced(bytes);
+            cancelled(cancel).is_ok()
+        });
+        match copied {
+            Ok(_) => Ok(()),
+            Err(atomos_syscall::fs::Copying::Stopped { .. }) => Err(Error::Cancelled),
+            Err(atomos_syscall::fs::Copying::Read(error)) => Err(reading(from)(error)),
+            Err(atomos_syscall::fs::Copying::Write(error)) => Err(writing(to)(error)),
+            Err(atomos_syscall::fs::Copying::Copy(error)) => Err(writing(to)(error)),
         }
     }
 
