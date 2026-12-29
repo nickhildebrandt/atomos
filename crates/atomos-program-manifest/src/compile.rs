@@ -80,18 +80,18 @@ impl Walls<'_> {
     /// -- the sound stack's session manager, which hears udev in the
     /// machine's namespace by [`Network::Kernel`], talks on it. Any other
     /// program that tells systemd says what it reaches by its network, the
-    /// socket among it.
+    /// socket among it. And the families it is granted beside them
+    /// ([`ProgramManifest::families`]).
     fn also(self) -> Vec<AddressFamily> {
-        let mut also = match (self.program.session.is_some(), self.program.netlink) {
-            (true, _) => vec![AddressFamily::Unix, AddressFamily::Netlink],
-            (false, true) => vec![AddressFamily::Netlink],
-            (false, false) => Vec::new(),
+        let mut also = if self.program.session.is_some() {
+            vec![AddressFamily::Unix, AddressFamily::Netlink]
+        } else {
+            Vec::new()
         };
+        also.extend(self.program.families.iter().copied());
         // One that holds tells systemd it is ready over a local socket, and
         // a program of a person's session talks on the person's bus, one.
-        if (self.program.kind == Kind::Holding || self.program.persons_own.is_some())
-            && !also.contains(&AddressFamily::Unix)
-        {
+        if self.program.kind == Kind::Holding || self.program.persons_own.is_some() {
             also.push(AddressFamily::Unix);
         }
         also
@@ -207,6 +207,7 @@ impl Walls<'_> {
         if self.program.loader().is_some() {
             lines.push(Line::directive("AppArmorProfile", &self.program.name));
         }
+        lines.extend(self.program.executes.directives());
         lines
     }
 

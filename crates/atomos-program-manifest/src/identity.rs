@@ -261,6 +261,20 @@ pub enum Root {
     /// `CAP_MAC_ADMIN` alone. It runs once to its end at every start, holds
     /// that one capability and opens no socket.
     Policy,
+    /// A project's own service whose project granted it root, as a finding
+    /// it acknowledged with its reason (the owner's F2, 2026-12-22 22:23:
+    /// "full root only where narrower rights provably don't do"). The one
+    /// case not argued here but by the project, and the one besides the
+    /// container host's that reaches the network: a process of root's that
+    /// reaches systemd's or D-Bus's socket is an administrator of the
+    /// machine, whatever its capabilities, so this is full root and said
+    /// so -- its capabilities stay those it is granted and the rest of the
+    /// baseline holds, which keeps what it does by mistake narrower than
+    /// what it may do on purpose. It keeps running, the first of a PID
+    /// namespace of its own: told to stop by `SIGTERM` where it handles it,
+    /// and killed by systemd once the stop's time has run out where it
+    /// does not.
+    Granted,
 }
 
 impl Root {
@@ -311,7 +325,8 @@ impl Root {
             | Self::VaultOpened
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Granted => None,
         }
     }
 
@@ -330,11 +345,17 @@ impl Root {
 
     /// Whether it reaches the network -- a socket of a family beside the
     /// local ones and netlink: the container host, by its exception
-    /// (Q-550), and NetworkManager until atomos's own network manager
-    /// takes its place (M21.27). No other case of root does.
+    /// (Q-550); NetworkManager until atomos's own network manager takes its
+    /// place (M21.27); and a project's service granted root, whatever its
+    /// program's network and families say, as any service does, its project
+    /// having acknowledged it the machine's administrator so
+    /// ([`Root::Granted`]). No other case of root does.
     #[must_use]
     pub fn reaches_the_network(self) -> bool {
-        matches!(self, Self::ContainerHost | Self::NetworkManager)
+        matches!(
+            self,
+            Self::ContainerHost | Self::NetworkManager | Self::Granted
+        )
     }
 
     /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
@@ -360,7 +381,8 @@ impl Root {
             | Self::DeviceVaultRecord
             | Self::HostKeyMaking => true,
             // The container host reaches the network by its exception, and
-            // by nothing of its case (Q-550).
+            // by nothing of its case (Q-550); a project's service granted
+            // root by its project's ([`Root::reaches_the_network`]).
             Self::Storage
             | Self::PoolUpkeep
             | Self::JournalRetention
@@ -373,7 +395,8 @@ impl Root {
             | Self::ContainerHost
             | Self::Install
             | Self::VaultOpened
-            | Self::Policy => false,
+            | Self::Policy
+            | Self::Granted => false,
         }
     }
 
@@ -445,7 +468,8 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Granted => None,
         }
     }
 
@@ -488,7 +512,8 @@ impl Root {
             | Self::HostKeyMaking
             | Self::DeviceVault
             | Self::DeviceVaultRecord
-            | Self::Policy => None,
+            | Self::Policy
+            | Self::Granted => None,
         }
     }
 
@@ -603,6 +628,12 @@ impl Root {
             Self::Policy => {
                 "loads a service's AppArmor profile into the kernel's policy, root's alone to \
                  write with CAP_MAC_ADMIN, before the service starts under it"
+            }
+            Self::Granted => {
+                "is a service of the project's own that its project granted root, a finding it \
+                 acknowledged with its reason (the owner's F2): full root, as a process of \
+                 root's that reaches systemd's socket administers the machine, with no \
+                 capability beyond those it is granted and the rest of the baseline kept"
             }
         }
     }
