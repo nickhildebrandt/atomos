@@ -254,14 +254,19 @@ impl PacketBuilder {
             largest_acked: sent.largest_acked,
             time_sent: now,
             size,
+            // The path marks it as it takes it (`PathData::sent`).
+            delivery: None,
             ack_eliciting,
             retransmits: sent.retransmits,
             stream_frames: sent.stream_frames,
         };
 
-        connection
-            .path
-            .sent(exact_number, packet, &mut connection.spaces[space_id]);
+        connection.path.sent(
+            space_id,
+            exact_number,
+            packet,
+            &mut connection.spaces[space_id],
+        );
         connection.stats.path.sent_packets += 1;
         connection.reset_keep_alive(now);
         if size != 0 {
