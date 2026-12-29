@@ -85,8 +85,9 @@ words, a `Conclusion` the program exits by -- and changes what follows.
 - **Colours by the one policy.** `ok`, `FAILED` and `ignored` coloured by
   `atomos-output`'s look, where its one policy says so (`NO_COLOR`,
   `TERM=dumb`, a terminal), never by anstream's; the report written to
-  standard output through `atomos_output::answer`, which ends the program as
-  every tool ends where its reader has gone.
+  standard output through the process's one display, `atomos_output::Output`,
+  made at the harness's entry, which ends the program as every tool ends
+  where its reader has gone.
 - **libtest's lines.** A test's line is `test NAME ... ok`, said whole
   once the test has ended -- the harness holds no test's output back, as
   libtest's capture does, so a line the test writes comes before its own --

@@ -216,6 +216,7 @@ pub(crate) fn rights(
         (&original, changed),
         (&guard, &written),
         APPOINTING,
+        output,
     )?;
     crate::register::listed(project, logging, output)?;
     output.summary(&summary);
