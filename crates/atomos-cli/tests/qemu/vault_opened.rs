@@ -481,15 +481,16 @@ fn ran_on_without_its_secrets(
     );
     // The reason, as a person at the console reads it: the keyring's alarm
     // of a vault that did not open (its stream carries the message's name,
-    // decision 0256), naming its cause as the vault gives it -- the
-    // passphrase refused, not another way to fail; the line's priority is
-    // the journal's to keep, not the screen's to show.
-    let refused = atomos_error::said(&atomos_vault::Error::Passphrase);
+    // decision 0256), naming its cause as the keyring says it -- the
+    // passphrase refused (`PassphraseRefused`), not another way to fail;
+    // the line's priority is the journal's to keep, not the screen's to
+    // show.
+    let refused = "the passphrase it was given does not open it";
     assert!(
         said.lines().any(|line| {
             line.contains("atomos-keyring")
                 && line.contains(VAULT_NOT_OPENED)
-                && line.contains(&refused)
+                && line.contains(refused)
         }) && !said.contains("<2>[keyring-vault-not-opened]"),
         "{}",
         tail(&said)
