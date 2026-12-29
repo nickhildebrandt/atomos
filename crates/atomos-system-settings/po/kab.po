@@ -132,6 +132,15 @@ msgstr "Talqayt n warrum d ileqman n yiseɣẓanen"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
 
+msgid "Appearance"
+msgstr "Timeẓri"
+
+msgid "Change your background image or the UI colors"
+msgstr ""
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr ""
+
 msgid "Battery Level"
 msgstr "Aswir n weẓru"
 
@@ -446,6 +455,39 @@ msgstr ""
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr ""
+
+msgid "Style"
+msgstr "Aɣanib"
+
+msgid "_Default"
+msgstr "Amezwer (_D)"
+
+msgid "Da_rk"
+msgstr "Ub_rik"
+
+msgid "Background"
+msgstr "Agilal"
+
+msgid "_Add Picture…"
+msgstr "Ṭṭef t_awlaft…"
+
+msgid "Select Picture"
+msgstr "Fren tugna"
+
+msgid "Remove Background"
+msgstr "Kkes agilal"
+
+msgid "Background removed"
+msgstr "Agilal yettwakkes"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d n ugilal yettwakkes"
+msgstr[1] "%d yigilalen ttwakksen"
+
+msgid "_Undo"
+msgstr "Err-d (_U)"
 
 msgid "This setting is not available yet."
 msgstr ""

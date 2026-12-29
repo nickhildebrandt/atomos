@@ -128,6 +128,15 @@ msgstr "Avadanlıq məlumatları və proqram versiyaları"
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "cihaz;sistem;məlumat;host;adı;yadaş;prosessor;versiya;varsayılan;tətbiq;tərcih;cd;dvd;usb;səs;video;disk;çıxarıla;bilən;media;avto;icra;winver;"
 
+msgid "Appearance"
+msgstr "Görünüş"
+
+msgid "Change your background image or the UI colors"
+msgstr "Arxa fon şəklinizi və ya istifadəçi interfeysi rənglərini dəyişin"
+
+msgid "Background;Wallpaper;Screen;Desktop;Style;Light;Dark;Appearance;"
+msgstr "Arxa;Fon;Divar;Kağızı;Ekran;Masa;Üstü;Tərz;Açıq;Tünd;Görünüş;"
+
 msgid "Battery Level"
 msgstr "Batareya səviyyəsi"
 
@@ -452,6 +461,39 @@ msgstr "Bağlantı kəsilib"
 msgctxt "Bluetooth device"
 msgid "Not Set Up"
 msgstr "Qurulmayıb"
+
+msgid "Style"
+msgstr "Tərz"
+
+msgid "_Default"
+msgstr "_Varsayılan"
+
+msgid "Da_rk"
+msgstr "_Qaranlıq"
+
+msgid "Background"
+msgstr "Arxa fon"
+
+msgid "_Add Picture…"
+msgstr "_Şəkil əlavə et…"
+
+msgid "Select Picture"
+msgstr "Şəkil seç"
+
+msgid "Remove Background"
+msgstr "Arxa fonu yığışdır"
+
+msgid "Background removed"
+msgstr "Arxa fon yığışdırıldı"
+
+#. Translators: %d is the number of backgrounds deleted.
+msgid "%d background removed"
+msgid_plural "%d backgrounds removed"
+msgstr[0] "%d arxa plan yığışdırıldı"
+msgstr[1] "%d arxa plan yığışdırıldı"
+
+msgid "_Undo"
+msgstr "_Geri qaytar"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "This setting is not available yet."
