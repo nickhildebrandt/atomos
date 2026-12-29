@@ -48,6 +48,13 @@
 //!   snapshot this machine keeps: the landing's judgement of the
 //!   toolchain's currency ([`crate::toolchain::landed`]; the coordinator's
 //!   ruling of 2026-12-24 11:50, decision 3).
+//! - **The landing brings no debt past its day**: no row of a list of
+//!   `ci/` past its last day that the stack does not hold, and -- where the
+//!   stack holds some -- at least one of them ended, so that a block that
+//!   mends a part of them lands; the quarantine's rows count as every
+//!   list's until its verdict narrows what they hold (decision 0424
+//!   point 5) -- the landing's judgement of the calendar, which a block's
+//!   stages never make ([`crate::expiry::landed`]; decision 0412 point 6).
 //! - **Both locks are current**: the fuzz targets' resolved with
 //!   `--locked`, the workspace's by the compile.
 //! - **The whole workspace compiles** (`cargo check --workspace
@@ -69,7 +76,7 @@ use atomos_output::{Outcome, Output};
 
 use super::Error;
 use crate::process::Program;
-use crate::{repository, snapshot, toolchain};
+use crate::{expiry, repository, snapshot, toolchain};
 
 /// How long cargo may take to resolve the fuzz targets' lock.
 const RESOLVING: Duration = Duration::from_secs(600);
@@ -692,11 +699,8 @@ pub fn check(root: &Path, onto: &str, commit: &str, output: &Output) -> Result<u
             unlocked(root, Path::new("fuzz/Cargo.toml")),
         );
     }
-    if let Some(found) = toolchain_held(root, &revisions.ours)? {
-        said(
-            "the toolchain's pin is no lower than the stack's, and current (roadmap M24.9)",
-            found,
-        );
+    for (what, found) in calendar(root, &revisions)? {
+        said(&what, found);
     }
     said(
         "the whole workspace compiles, its lock current",
@@ -773,6 +777,48 @@ fn tables(root: &Path, picked: &Picked) -> Result<BTreeSet<String>, Error> {
         .filter(|(_, named)| named.as_deref() == Some(super::Merge::Rows.driver()))
         .map(|(path, _)| path.clone())
         .collect())
+}
+
+/// The landing's judgements of the calendar, which a block's stages never
+/// make (decision 0412 point 6): the toolchain's pin against `stack`'s and
+/// the machine's toolchain snapshot, where the index holds one, and the
+/// lists' debts against the day, the index's against the stack's, but for
+/// a pick that undoes a landed commit exactly -- each what it holds, and
+/// what of it does not hold.
+///
+/// # Errors
+///
+/// The stack, the index or the pick's change could not be read.
+fn calendar(root: &Path, revisions: &Revisions) -> Result<Vec<(String, Vec<String>)>, Error> {
+    let mut parts = Vec::new();
+    if let Some(found) = toolchain_held(root, &revisions.ours)? {
+        parts.push((
+            "the toolchain's pin is no lower than the stack's, and current (roadmap M24.9)"
+                .to_owned(),
+            found,
+        ));
+    }
+    let landing = expiry::landed(
+        root,
+        &revisions.ours,
+        expiry::Pick {
+            base: &revisions.base,
+            theirs: &revisions.theirs,
+        },
+        crate::clock::today(),
+    )?;
+    let what = "the landing brings no debt of the lists of ci/ past its day, and ends one \
+                where the stack holds some (decision 0412 point 6; the coordinator's ruling of \
+                2026-12-29 10:50)";
+    let what = match &landing.undoes {
+        None => what.to_owned(),
+        Some(commit) => format!(
+            "{what}, or undoes a landed commit exactly: the pick undoes {}",
+            commit.chars().take(12).collect::<String>()
+        ),
+    };
+    parts.push((what, landing.refused));
+    Ok(parts)
 }
 
 /// The landing's check of the toolchain's pin against `stack`'s and the

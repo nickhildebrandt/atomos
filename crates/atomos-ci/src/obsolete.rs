@@ -12,9 +12,12 @@
 //! wrote yet is today's. A row the rule refuses fails the job.
 //!
 //! A run leaves out what [`left_out`] says: the tests of every row the rule
-//! admits whose day has not passed, judged the same way as the run starts,
-//! so that no run leaves out what the job would refuse -- a run of named
-//! stages without the contract stage among them too. Each job that runs
+//! admits, judged the same way as the run starts, so that no run leaves
+//! out what the job would refuse -- a run of named stages without the
+//! contract stage among them too. A row past its day is admitted all the
+//! same: the day is judged where work lands, by `cargo xtask fold check`,
+//! and in the release tier's `contract/expiry` ([`crate::expiry`];
+//! decision 0412 point 6), never by a block's stages. Each job that runs
 //! test programs is handed libtest's `--skip` and each test's full name in
 //! [`VARIABLE`], one word a line, and the run says each test it leaves out
 //! by its number, its name and its row, in its events and in its summary.
@@ -180,10 +183,7 @@ fn entered(root: &Path) -> Result<BTreeMap<String, Day>, Error> {
         .filter_map(|line| {
             let (commit, seconds) = line.split_once(' ')?;
             let seconds: i64 = seconds.parse().ok()?;
-            Some((
-                commit.to_owned(),
-                Day::from_unix_days(seconds.div_euclid(86_400)),
-            ))
+            Some((commit.to_owned(), Day::from_unix_seconds(seconds)))
         })
         .collect();
     let objects: Vec<String> = commits
@@ -217,7 +217,7 @@ fn names(text: &str) -> Vec<String> {
 /// written to `log`; how the job comes out.
 #[must_use]
 pub fn run(root: &Path, log: File, named: Option<&str>) -> Outcome {
-    let (lines, outcome) = said(root, named, crate::rules::today());
+    let (lines, outcome) = said(root, named, crate::clock::today());
     crate::run::written(log, &lines);
     outcome
 }
@@ -279,8 +279,7 @@ pub fn numbered(left: &[Left]) -> Vec<String> {
 }
 
 /// What a run of the repository at `root` leaves out on `today`, against
-/// the base `named`: the tests of every row the rule admits whose day has
-/// not passed.
+/// the base `named`: the tests of every row the rule admits.
 ///
 /// # Errors
 ///
@@ -303,7 +302,7 @@ pub fn for_run(root: &Path, plan: &Plan, named: Option<&str>) -> Result<Vec<Left
     if leaving(plan).is_empty() {
         return Ok(Vec::new());
     }
-    left_out(root, named, crate::rules::today())
+    left_out(root, named, crate::clock::today())
 }
 
 /// The value of [`VARIABLE`] for `left`: libtest's words, one a line.
@@ -715,20 +714,13 @@ mod tests {
         assert_eq!(left.len(), 1);
         assert_eq!(handed(&left), "--skip\ntests::old_case");
         assert_eq!(numbered(&left), lines[2..]);
-        // Past its day, nothing is left out and the job fails.
+        // Past its day, the same is left out and the same refused: the
+        // day is judged where work lands and in the release tier, never by
+        // a block's stages (decision 0412 point 6).
         let later = day("2027-01-08");
-        assert_eq!(
-            left_out(root, Some("HEAD"), later).expect("read"),
-            Vec::<Left>::new()
-        );
-        let (lines, outcome) = said(root, Some("HEAD"), later);
-        assert!(matches!(outcome, Outcome::Failed(_)), "{lines:?}");
-        assert!(
-            lines
-                .iter()
-                .any(|line| line.contains("FAIL") && line.contains("ended on 2027-01-07")),
-            "{lines:?}"
-        );
+        assert_eq!(left_out(root, Some("HEAD"), later).expect("read"), left);
+        let (again, judged) = said(root, Some("HEAD"), later);
+        assert_eq!((again, judged), (lines, outcome));
         // A decision the change registers itself is no fact on paper: the
         // base's register is read, never the index's.
         staged(
