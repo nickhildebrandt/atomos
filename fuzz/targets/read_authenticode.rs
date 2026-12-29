@@ -3,7 +3,7 @@
 //! Verifies: REQ-SIGN-200, REQ-SIGN-52, REQ-SIGN-53. Technique: property. Oracle: invariant, relation.
 //!
 //! A signed image as the installer's signature check reads it (`atomos
-//! install`, `Vouching::vouches_for`, of a file named on its command line):
+//! install`, `Vouching::vouched`, of a file named on its command line):
 //! `atomos_image::authenticode::signed`, the image read apart into what its
 //! signature covers and the `SignedData` its certificate table holds, on
 //! the headers the one PE reader reads (`read`); and an image read for
