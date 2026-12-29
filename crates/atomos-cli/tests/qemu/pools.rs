@@ -368,9 +368,12 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
     // never forced, and said at the error level; the health check fails
     // with OpenZFS's own reason, and exactly the claims of its health and
     // its disks fail, the trim trimming the disk it can write. The member
-    // back, ZFS resilvers it and every claim holds. Then Q-265: every place
-    // it writes to filled, and every claim holding again once it is
-    // emptied.
+    // back, ZFS resilvers it and every claim holds. Then the pool filled
+    // by hand: the catalogue's check of its room, applied to what root
+    // reads of the root dataset, fine before, a fault full -- the room
+    // watch failing with it -- and fine emptied, the watch passing again
+    // (REQ-OBSERVE-389; measurement 0203). Then Q-265: every place it writes to filled, and
+    // every claim holding again once it is emptied.
     a_mirror_absent_a_member_and_back(&workspace());
 }
 

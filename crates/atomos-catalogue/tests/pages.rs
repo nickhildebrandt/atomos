@@ -246,18 +246,19 @@ fn index() -> String {
     page.push_str(
         "\n## The table of thresholds\n\nThe one table: each row the one place its numbers are \
          written, in the quantity's base unit. It judges the items of `atomos status` on the \
-         machine and colours the Resource Monitor's and `resmon`'s figures, and the fleet's rules \
-         are generated from it. A row no check judges by colours a figure alone. A reading at a \
-         bound, or past it the worse way, is given the bound's verdict.\n\n| Row | Quantity | Unit \
-         | Worse | Notice | Warning | Fault | Read | Judges | Source |\n| --- | --- | --- | --- | \
-         --- | --- | --- | --- | --- | --- |\n",
+         machine, and each row says who reads it: the checks that judge by it and a crate of \
+         atomos's that reads it itself. A row neither a check nor a crate reads is not kept: a \
+         figure's colour or a fleet's rule takes its row in with what reads it. A reading at a \
+         bound, or past it the worse way, is given the bound's verdict.\n\n| Row | Quantity | \
+         Unit | Worse | Notice | Warning | Fault | Read | Read by | Source |\n| --- | --- | --- | \
+         --- | --- | --- | --- | --- | --- | --- |\n",
     );
     for row in THRESHOLDS {
         let bound = |verdict: Verdict| {
             row.bound(verdict)
                 .map_or_else(|| "--".to_owned(), |bound| bound.at.to_string())
         };
-        let judges: Vec<String> = ENTRIES
+        let read_by: Vec<String> = ENTRIES
             .iter()
             .filter(|entry| {
                 entry.check.is_some_and(
@@ -265,15 +266,16 @@ fn index() -> String {
                 )
             })
             .map(|entry| format!("[{}]({}.md)", entry.id, entry.id))
+            .chain(
+                row.readers
+                    .iter()
+                    .map(|reader| format!("`{}`: {}", reader.name, cell(reader.reads))),
+            )
             .collect();
-        let judges = if judges.is_empty() {
-            "a figure's colour".to_owned()
-        } else {
-            judges.join(", ")
-        };
+        let read_by = read_by.join("; ");
         let _ = writeln!(
             page,
-            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {judges} | {} |",
+            "| `{}` | {} | {} | {} | {} | {} | {} | {} | {read_by} | {} |",
             row.name,
             cell(row.quantity),
             row.measure.word(),
@@ -333,7 +335,8 @@ fn the_runtime_catalogue_s_pages_are_what_its_entries_and_rows_say() {
 fn a_page_says_each_problem_verdict_s_remedy_and_every_vector() {
     // A threshold check's page, a states check's and a marks check's: each
     // says every remedy its check gives and every vector, and each row of
-    // the table names the checks that judge by it.
+    // the table names who reads it: the checks that judge by it, and a
+    // crate.
     for entry in ENTRIES {
         let check = entry.check.expect("a check");
         let page = page(entry);
@@ -360,8 +363,7 @@ fn a_page_says_each_problem_verdict_s_remedy_and_every_vector() {
             row.name
         );
     }
-    assert!(index.contains("[pool-room](pool-room.md)"));
-    assert!(index.contains("a figure's colour"));
+    assert!(index.contains("[pool-room](pool-room.md); `atomos-modules`: the storage module's"));
     // A word read empty is said so, and a sensor without a mark is absent.
     let pool = page(&atomos_catalogue::runtime::entries::POOL_HEALTH);
     assert!(pool.contains("| an empty word | unknown |"), "{pool}");
