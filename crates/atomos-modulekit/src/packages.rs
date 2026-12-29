@@ -31,6 +31,7 @@
 
 use std::collections::BTreeMap;
 
+use crate::base::Laid;
 use crate::build::Build;
 use crate::rootfs::Rootfs;
 use crate::sandbox::{Dpkg, HANDED, Refusal, Sandbox, Wanted};
@@ -240,6 +241,9 @@ impl Installation {
     /// files laid, so that dpkg has a shell, a C library and itself to run
     /// with; dpkg then installs the essential packages in one run that takes
     /// no dependency for granted, and each batch of the rest after them.
+    /// Notes the base laid from Debian's packages ([`Laid::Debian`]): the
+    /// build's record of it, which the accounts the base fixes are read
+    /// from.
     ///
     /// # Errors
     ///
@@ -262,6 +266,7 @@ impl Installation {
         let files: Vec<Wanted> = root.all().map(|chosen| chosen.file.clone()).collect();
         build.sandbox.fetch(&files)?;
         let laid = packages.extract(build.image, &root.essential)?;
+        build.image.note_base(Laid::Debian);
         Ok(Self { asked, laid })
     }
 
@@ -432,6 +437,7 @@ mod tests {
     use std::sync::Mutex;
 
     use super::{BUILT, Chosen, Installation, Packages, Root, VARIABLES, Variant};
+    use crate::base::Laid;
     use crate::build::Build;
     use crate::rootfs::Rootfs;
     use crate::sandbox::{Grant, HANDED, Holder, Refusal, Sandbox, Wanted};
@@ -574,6 +580,9 @@ mod tests {
         .expect("chosen");
         assert_eq!(root.laid(), ["usr/share/dpkg", "usr/share/libc6"]);
         assert!(image.exists("/usr/share/libc6"), "laid before dpkg runs");
+        // The build's record of the base: laid from Debian's packages.
+        assert_eq!(image.take_base(), Some(Laid::Debian));
+        assert_eq!(image.base(), None, "taken once");
         assert_eq!(
             *extracting.fetched.lock().expect("nothing else holds it"),
             ["dpkg_1_amd64.deb", "libc6_1_amd64.deb", "adduser_1_all.deb"]
