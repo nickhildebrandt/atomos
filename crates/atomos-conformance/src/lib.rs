@@ -77,6 +77,7 @@ mod generated_code;
 mod gtk;
 mod hardening;
 mod helpers;
+pub mod imports;
 mod inventory;
 mod journal_readers;
 mod language;
