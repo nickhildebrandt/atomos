@@ -201,8 +201,8 @@ fn by_the_service(place: &Path, source: &Path, to: &Path, round: usize) -> Durat
             journal: journal.as_fd(),
             destination: destination.as_fd(),
             folders: &folders,
-            proven: Operation::Copy.destination(),
         },
+        Operation::Copy.destination(),
         &Request {
             operation: Operation::Copy,
             resumed: None,

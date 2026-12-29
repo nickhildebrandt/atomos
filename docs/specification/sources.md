@@ -254,7 +254,7 @@ entered by the block that adds it.
 | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | - | in force | REQ-QUIC-1, REQ-QUIC-2, REQ-QUIC-3, REQ-QUIC-4, REQ-QUIC-5, REQ-QUIC-6, REQ-QUIC-7, REQ-QUIC-8, REQ-QUIC-9, REQ-QUIC-10, REQ-QUIC-11, REQ-QUIC-12, REQ-QUIC-13, REQ-QUIC-14, REQ-QUIC-15 |
 | [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-26 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8 |
 | [0334](../decisions/0334-the-document-store.md) | - | in force | REQ-DOC-1, REQ-DOC-2, REQ-DOC-3, REQ-DOC-4, REQ-DOC-5, REQ-DOC-6, REQ-DOC-7, REQ-DOC-8, REQ-DOC-9, REQ-DOC-10, REQ-DOC-11, REQ-DOC-12, REQ-DOC-13 |
-| [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-8, REQ-OPS-9, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17 |
+| [0335](../decisions/0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md) | - | in force | REQ-OPS-1, REQ-OPS-2, REQ-OPS-3, REQ-OPS-4, REQ-OPS-5, REQ-OPS-6, REQ-OPS-8, REQ-OPS-9, REQ-OPS-11, REQ-OPS-12, REQ-OPS-13, REQ-OPS-14, REQ-OPS-15, REQ-OPS-16, REQ-OPS-17, REQ-PERM-288 |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | - | in force | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | - | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20, REQ-CRYPTO-262 |
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-24 | in force | R4.6, R14.3, R18.9, R22.14, R23.2, R23.17, R23.18, REQ-CONFIG-253 |
@@ -2247,7 +2247,7 @@ entered by the block that adds it.
 | M21.42 | - | in force | REQ-FIREWALL-212 |
 | M22.1 | amended 2026-12-23 | in force | REQ-DEP-64, REQ-DEP-215, REQ-DEP-216, REQ-IMAGE-239, R6.3, R6.5, R14.1, R14.2, R22.1, R22.2, R22.43 |
 | M22.2 | amended 2026-12-23 | in force | REQ-PERM-76, REQ-PERM-82, REQ-SYSCALL-30, REQ-SYSCALL-68, R22.35 |
-| M22.3 | amended 2026-12-23 | in force | REQ-PERIPHERAL-79, REQ-PERM-92, REQ-PERM-93, REQ-SEC-131, REQ-SEC-135, REQ-SEC-136, REQ-SEC-173, REQ-SEC-174, REQ-SEC-175, REQ-SEC-176, R1.4, R18.1, R18.4, R18.5, R22.14, R22.15, R22.46, R22.51, R22.52 |
+| M22.3 | amended 2026-12-23 | in force | REQ-PERIPHERAL-79, REQ-PERM-92, REQ-PERM-93, REQ-PERM-288, REQ-SEC-131, REQ-SEC-135, REQ-SEC-136, REQ-SEC-173, REQ-SEC-174, REQ-SEC-175, REQ-SEC-176, R1.4, R18.1, R18.4, R18.5, R22.14, R22.15, R22.46, R22.51, R22.52 |
 | M22.4 | amended 2026-12-20 | superseded by Q-590 | REQ-BUS-94, REQ-BUS-105, REQ-BUS-106 |
 | M22.5 | amended 2026-12-23 | in force | REQ-PERM-99, R22.33, R22.34, R22.37 |
 | M22.6 | amended 2026-12-23 | in force | R22.11, R22.25, R22.26, R22.27, R22.29, R22.31, R22.42, R22.43, R22.57 |

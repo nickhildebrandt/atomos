@@ -1018,8 +1018,8 @@ impl<R: Runner> Service<R> {
                             journal: journal.as_fd(),
                             destination: files.destination.as_fd(),
                             folders: &folders,
-                            proven: files.proven,
                         },
+                        files.proven,
                         &request,
                         &control,
                     )

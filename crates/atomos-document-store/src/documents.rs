@@ -151,9 +151,11 @@ pub enum Error {
         /// What it may not do.
         what: String,
     },
-    /// A descriptor opened for writing alone: nothing a document can be
-    /// read through.
-    #[error("the descriptor is opened for writing alone")]
+    /// A descriptor opened for writing alone, or in the access mode `3`:
+    /// nothing a document can be read through.
+    #[error(
+        "the descriptor cannot be read through: it is opened for writing alone, or for neither"
+    )]
     Unreadable,
     /// The kernel did not say what the descriptor is, or where.
     #[error("what the descriptor is, or where, cannot be told")]
@@ -331,7 +333,8 @@ impl Target {
     ///
     /// # Errors
     ///
-    /// [`Error::Unreadable`] for a descriptor opened for writing alone,
+    /// [`Error::Unreadable`] for a descriptor that cannot read -- opened
+    /// for writing alone, or in the access mode that reads nothing --,
     /// [`Error::Unresolved`] where the kernel does not say what or where it
     /// is, [`Error::NoFile`] for anything but a regular file -- a link held
     /// by its path among them -- [`Error::Unreached`] where its name
@@ -339,7 +342,8 @@ impl Target {
     /// file by now.
     pub fn of_file(file: &OwnedFd) -> Result<Self, Error> {
         let flags = fcntl_getfl(file).map_err(Error::Unresolved)?;
-        if !flags.contains(OFlags::PATH) && flags.contains(OFlags::WRONLY) {
+        // Its access mode read whole, by the one reader.
+        if !flags.contains(OFlags::PATH) && atomos_syscall::io::Access::of(flags).is_none() {
             return Err(Error::Unreadable);
         }
         let status = fstat(file).map_err(Error::Unresolved)?;
@@ -469,9 +473,12 @@ pub fn proven(file: &OwnedFd) -> Permissions {
     let (read, write) = if flags.contains(OFlags::PATH) {
         (through(Access::READ_OK), through(Access::WRITE_OK))
     } else {
+        // Its access mode read whole: writing alone, and the mode that
+        // reads and writes nothing, read nothing.
+        let opened = atomos_syscall::io::Access::of(flags);
         (
-            !flags.contains(OFlags::WRONLY),
-            flags.contains(OFlags::RDWR),
+            opened.is_some(),
+            opened == Some(atomos_syscall::io::Access::ReadWrite),
         )
     };
     let mut proven = Permissions::empty();
@@ -999,6 +1006,17 @@ mod tests {
             proven(&opened(home.path(), "a", &write_only)),
             Permissions::empty()
         );
+        // The access mode 3, judged as reading and writing at the open,
+        // reads and writes nothing through the descriptor: it proves
+        // nothing (as before `Access::of`, by `read && write`: a
+        // regression test of the one reader, not of a gap).
+        let neither = atomos_syscall::fs::open(
+            home.path().join("a"),
+            OFlags::WRONLY | OFlags::RDWR,
+            Mode::empty(),
+        )
+        .expect("opened");
+        assert_eq!(proven(&neither), Permissions::empty());
         // A path descriptor proves what the kernel lets the person do
         // through it.
         let path = atomos_syscall::fs::open(home.path().join("a"), OFlags::PATH, Mode::empty())
@@ -1088,6 +1106,14 @@ mod tests {
         // Written alone: nothing to read.
         let write_only = opened(home.path(), "a.txt", OpenOptions::new().write(true));
         assert_eq!(Target::of_file(&write_only).err(), Some(Error::Unreadable));
+        // The access mode 3, which reads and writes nothing.
+        let neither = atomos_syscall::fs::open(
+            home.path().join("a.txt"),
+            OFlags::WRONLY | OFlags::RDWR,
+            Mode::empty(),
+        )
+        .expect("opened");
+        assert_eq!(Target::of_file(&neither).err(), Some(Error::Unreadable));
         // A file held by its path with no link followed is the file; a link
         // held so is no file.
         let path_only = |name: &str| {

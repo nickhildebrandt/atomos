@@ -142,11 +142,23 @@ pub enum Access {
 }
 
 impl Access {
-    /// The access mode an open file's status flags hold for it.
-    const fn mode(self) -> OFlags {
-        match self {
-            Self::Read => OFlags::RDONLY,
-            Self::ReadWrite => OFlags::RDWR,
+    /// The access an open file's status flags `flags` hold
+    /// ([`fcntl_getfl`](crate::fs::fcntl_getfl)), read from its access mode
+    /// whole -- `O_ACCMODE`'s two bits, never one of them alone: none for
+    /// writing alone (`O_WRONLY`), and none for the mode `3`, which
+    /// open(2) takes for a file that is neither read nor written through
+    /// the descriptor, though it was judged as if both were asked
+    /// (`ioctl` alone, as some drivers use it). A path alone (`O_PATH`)
+    /// has no access mode, and is none either.
+    #[must_use]
+    pub fn of(flags: OFlags) -> Option<Self> {
+        if flags.contains(OFlags::PATH) {
+            return None;
+        }
+        match flags & (OFlags::WRONLY | OFlags::RDWR) {
+            OFlags::RDONLY => Some(Self::Read),
+            OFlags::RDWR => Some(Self::ReadWrite),
+            _ => None,
         }
     }
 }
@@ -169,7 +181,7 @@ impl Kind {
             Self::Folder | Self::File(_) if flags.contains(OFlags::PATH) => {
                 Err(Inheritance::PathAlone { number })
             }
-            Self::File(access) if flags & (OFlags::WRONLY | OFlags::RDWR) != access.mode() => {
+            Self::File(access) if Access::of(flags) != Some(access) => {
                 Err(Inheritance::Access { number, access })
             }
             Self::Socket | Self::Folder | Self::File(_) => Ok(()),
@@ -762,7 +774,29 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{FdFlags, Inheritance, Inherited, counted_threads};
+    use super::{Access, FdFlags, Inheritance, Inherited, counted_threads};
+    use crate::fs::{Mode, OFlags};
+
+    /// Technique: partition (each access mode open(2) takes, and a path
+    /// alone). Oracle: open(2) -- the flags the kernel hands back for a
+    /// file opened each way: reading and reading and writing are the two
+    /// accesses, and writing alone, the mode `3` that reads and writes
+    /// nothing, and a path alone none.
+    #[test]
+    fn a_file_s_access_is_read_from_its_access_mode_whole() {
+        let place = tempfile::tempdir().expect("a directory");
+        let path = place.path().join("file");
+        std::fs::write(&path, b"").expect("written");
+        let access = |flags: OFlags| {
+            let opened = crate::fs::open(path.as_path(), flags, Mode::empty()).expect("opened");
+            Access::of(crate::fs::fcntl_getfl(&opened).expect("its flags"))
+        };
+        assert_eq!(access(OFlags::RDONLY), Some(Access::Read));
+        assert_eq!(access(OFlags::RDWR), Some(Access::ReadWrite));
+        assert_eq!(access(OFlags::WRONLY), None);
+        assert_eq!(access(OFlags::WRONLY | OFlags::RDWR), None, "the mode 3");
+        assert_eq!(access(OFlags::PATH), None);
+    }
 
     /// What systemd handed, as `take_inherited` would have taken it: one
     /// pipe's reading end for each of `names`.

@@ -15,8 +15,8 @@
 //! systemd's stop, at the end of the session -- once every run has
 //! stopped in order. `--version` says its version.
 //!
-//! `atomos-operations copy <count> <service> <proven>` is a copy's helper,
-//! and `atomos-operations clean <count> <service> <proven>` the helper
+//! `atomos-operations copy <count> <service> <granted>` is a copy's helper,
+//! and `atomos-operations clean <count> <service> <granted>` the helper
 //! that removes what an ended work staged and nothing else, which the
 //! service starts of its own program for each run (`running::Helpers`),
 //! `<service>` its own process's ID: handed the service's standard error
@@ -25,8 +25,11 @@
 //! the sources are in --, it asks the kernel to kill it when the service
 //! ends, and ends at once where the service has ended already; it takes
 //! its descriptors and confines itself before it reads a byte of them,
-//! Landlock granting it what its operation does beneath those folders of
-//! what the app proved there (`<proven>`, `proof`) and nothing else
+//! Landlock granting it what its operation does beneath the destination
+//! of what the service granted its run there (`<granted>`: of what the
+//! app proved, `proof`, what the run takes, `running::granted`), beneath
+//! each source folder the rule an app's confinement grants a folder for
+//! reading by, and nothing else
 //! (`running::Operation`); then it reads the request -- one of that
 //! operation, or it ends --, runs it, tells how far it is and how it
 //! ended, and waits on its channel until the service ends it -- or the
@@ -78,10 +81,10 @@ fn main() -> ExitCode {
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
     }
-    if let [mode, count, service, proven] = arguments.as_slice()
+    if let [mode, count, service, granted] = arguments.as_slice()
         && let Some(operation) = Operation::of(mode)
     {
-        helper(operation, count, service, proven);
+        helper(operation, count, service, granted);
     }
     let out = &mut atomos_journal::Process;
     match run(&arguments, out) {
@@ -101,12 +104,12 @@ fn main() -> ExitCode {
 }
 
 /// A helper of `operation`, handed `count` folders by the service of
-/// process ID `service`, the app having `proven` what it may beneath the
+/// process ID `service`, which `granted` it what its run takes beneath the
 /// destination: confined first thing, granted what the operation does
 /// there of that and no more, and then its work. It never returns: the
 /// service ends it, or its end; where it was handed nothing it can take,
 /// or the service has ended, it ends at once.
-fn helper(operation: Operation, count: &str, service: &str, proven: &str) -> ! {
+fn helper(operation: Operation, count: &str, service: &str, granted: &str) -> ! {
     // Killed by the kernel as the service ends, however it ends: a helper
     // that outlived it would write on beside the run that goes on with its
     // work. A service that ended before it was asked is no longer its
@@ -128,13 +131,13 @@ fn helper(operation: Operation, count: &str, service: &str, proven: &str) -> ! {
         .ok()
         .and_then(|count| running::given(count).ok());
     // Rights the kernel does not name are none the service grants.
-    let proven = proven.parse().ok().and_then(AccessFs::from_bits);
-    let (Some(mut given), Some(proven)) = (given, proven) else {
+    let granted = granted.parse().ok().and_then(AccessFs::from_bits);
+    let (Some(mut given), Some(granted)) = (given, granted) else {
         // Handed nothing it can take: nothing is left to do.
         std::process::exit(0)
     };
-    running::confine(&given, operation, proven);
-    running::serve(&mut given, operation, proven)
+    running::confine(&given, operation, granted);
+    running::serve(&mut given, operation)
 }
 
 /// The service run, until it is stopped: which signal stopped it.

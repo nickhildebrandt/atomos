@@ -155,7 +155,13 @@ impl Gated {
 }
 
 impl Runner for Gated {
-    fn run(&self, handed: &Handed<'_>, request: &Request, control: &copying::Control) -> Ran {
+    fn run(
+        &self,
+        handed: &Handed<'_>,
+        _proven: AccessFs,
+        request: &Request,
+        control: &copying::Control,
+    ) -> Ran {
         self.pass("start");
         if let Some(why) = self
             .broken
@@ -2618,10 +2624,13 @@ fn what_the_service_takes_as_proven_is_what_the_app_s_own_confinement_allows() {
 /// and writing in a folder the app may write, moved into the destination,
 /// where its confinement lets it make, remove and move files in but not
 /// write them, and removed there). Oracle: specification (decision 0335
-/// §3, amended 2026-12-24) -- the limit the proofs leave: where a file
-/// proof was opened no descriptor tells, so the service takes reading,
-/// writing and cutting as proven, and the rule that a folder is granted to
-/// an app for writing whole, never moving without writing, holds it.
+/// §3, amended 2026-12-24 and 2026-12-29) -- the limit the proofs leave:
+/// where a file proof was opened no descriptor tells, so the service takes
+/// reading, writing and cutting as proven. Such an app's domain grants a
+/// part of a folder -- moving files in without writing them --, which the
+/// one rule an app is granted a folder by never lays (`FolderGrant`,
+/// REQ-PERM-288; roadmap M22.3): this test builds the domain by hand to
+/// show what the rule keeps from happening.
 #[test]
 fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() {
     let place = directory();
@@ -2705,11 +2714,13 @@ fn a_file_proof_opened_elsewhere_and_moved_in_proves_what_only_the_rule_holds() 
 /// Verifies: REQ-OPS-13. Technique: attack (an app whose confinement
 /// lets it list the source folder and not read the files in it hands that
 /// folder, opened for reading, with a copy out of it). Oracle:
-/// specification (decision 0335 §3, amended 2026-12-24) -- the limit the
-/// proofs leave: a folder opened for reading proves listing it alone, the
-/// helper is granted reading its files, and the copy is made; the rule
-/// that a folder is granted to an app for reading whole, never to list
-/// alone, holds it (M22.3).
+/// specification (decision 0335 §3, amended 2026-12-24 and 2026-12-29) --
+/// the limit the proofs leave: a folder opened for reading proves listing
+/// it alone, the helper is granted reading its files, and the copy is
+/// made. Such an app's domain grants a part of a folder, which the one
+/// rule an app is granted a folder by never lays (`FolderGrant`,
+/// REQ-PERM-288, whose own tests hold it; roadmap M22.3): this test
+/// builds the domain by hand to show what the rule keeps from happening.
 #[test]
 fn a_source_folder_the_app_may_only_list_is_copied_whole_as_only_the_rule_holds() {
     let place = Place::new(HOST);
@@ -2757,7 +2768,7 @@ fn a_source_folder_the_app_may_only_list_is_copied_whole_as_only_the_rule_holds(
     assert!(
         running::Operation::Copy
             .source()
-            .contains(AccessFs::READ_FILE),
+            .is_some_and(|grant| grant.access().contains(AccessFs::READ_FILE)),
         "the helper reads the files beneath a source folder"
     );
     let mut handed = proven(&place.to());

@@ -6,7 +6,10 @@ Q-629; the coordinator's R45-2) · **Amends:** [decision
 and [decision
 0209](0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md)
 · **Amended** 2026-12-24 (fileservicegrants): what a proof proves, the
-helper's grants per operation, watchers shared per unit (§2, §3, §4)
+helper's grants per operation, watchers shared per unit (§2, §3, §4);
+2026-12-29 (grantproofs): the rule a folder is granted to an app by is
+one function, a file proof's access mode read whole, cutting granted to
+the run that goes on within a file alone (§3, §4)
 
 ## Context
 
@@ -136,6 +139,56 @@ privilege kept by construction.
    helper reaches the folders through the app's own descriptors,
    read-only binds and all, as the same person. The paths name the folders for the person and
    for the app, which hands them again after a restart.
+
+   **Amended 2026-12-29 (grantproofs): the rule is one function, and
+   what is inferred says so.** A security review asked whether an app
+   can be confined so (the review's two points: a source folder listed
+   and its files read; a file proof's writing and cutting taken from
+   making, renaming and removing). Every place that makes an app's file
+   rules was read: no app is confined by Landlock yet (M22.3 is unbuilt;
+   the profile's `confinement` section holds no key; every helper an
+   app starts is granted nothing beneath a folder, `beneath: &[]`; the
+   operations helper, a build's program actions and the USB admission
+   service's own domain are no app); the
+   document store's views judge every request by the view it came on,
+   never by the process, so a view's descriptor handed to the service
+   gives its helper exactly the app's permissions -- a document's
+   folder an app holds `write` alone on is listed and its file read by
+   nobody --, and a view's folder holds no proof, as nothing but the
+   document's own name is made there. So no app can be in either shape
+   today. Each is held for the apps to come by construction: an app's
+   confinement grants a folder by `atomos_confinement::layers::FolderGrant`
+   alone, `Reading` (listing, reading files) or `Writing` (all of the
+   rule's list), its `rule` the one function that makes a folder's rule
+   (REQ-PERM-288); the operations helper reads a source by that very
+   rule, and the two inferences -- a listed source read whole, a file
+   proof moved in written whole -- name it in the code where they are
+   made (`running::Operation::source`, `proof`). The attack tests build
+   such a domain by hand, to show what the rule keeps from happening.
+   The file proof's reading and writing are read from its access mode
+   whole, `O_ACCMODE`'s two bits (`atomos_syscall::io::Access::of`, the
+   one reader the helpers' hand-over and the document store share): the
+   mode `3`, which open(2) judges as reading and writing and Landlock as
+   neither, proves neither. It was refused before as well -- the file
+   proof by the cut, which `ftruncate` answers `EINVAL` on a descriptor
+   that cannot write, the document store by its `read && write` --, but
+   by a bit test that read one of the two bits: no gap is closed, the
+   refusal now has its true reason and the mode one reader. Showing reading per source was weighed: a
+   folder opened for reading shows listing alone, a file read shows that
+   file alone, and a descriptor per file is refused above; cutting the
+   grant to the app's own rules waits for those rules to exist (M22.3's
+   profile keys), and the profile, which the service can read, holds
+   none yet.
+   The guarantee is the app's, as the service judges callers by their
+   unit, and holds for the domains atomos lays: a process of an app's
+   unit that confines itself further, or a person's program confined by
+   a tool that is not atomos's, may hold a part of a folder, and the
+   service would act for it with the rights of the whole grant -- no
+   such process holds a bus connection and a part today (every helper of
+   an app is granted nothing beneath a folder). This is an accepted,
+   named residual (the coordinator, 2026-12-29): a boundary an app draws
+   inside its own unit is not atomos's to guard, as the app's own grant
+   is never passed.
 4. **Each job runs in a confined helper**: the service's own program
    started again (`atomos-operations copy <count> <service>`), holding
    the job's journal, open for appending, and the folders, and nothing
@@ -163,7 +216,19 @@ privilege kept by construction.
    a folder is opened by `openat2` with `RESOLVE_BENEATH`,
    `RESOLVE_NO_SYMLINKS` and `RESOLVE_NO_MAGICLINKS`, its last name acted
    on from the folder above it. A parser or an encoder of a later kind
-   runs in such a helper too, never in the service.
+   runs in such a helper too, never in the service. **Amended
+   2026-12-29 (grantproofs):** the helper's last argument is what the
+   service grants its run beneath the destination (`<granted>`,
+   `running::granted`): of what the app proved, what the operation does,
+   and cutting a file only where the journal says the run goes on from
+   the middle of one -- the one file a copy cuts, back to its checkpoint;
+   a fresh run, one that goes on between two files, and a cleaning cut
+   nothing. The app still proves cutting with every copy, as any copy
+   may be interrupted within a file and gone on with after the app is
+   gone. A journal the service cannot read starts no helper: its run is
+   broken. Beneath each source folder a copy's helper is granted the
+   rule an app's confinement grants a folder for reading by
+   (`FolderGrant::Reading`).
 5. **Each piece of work has a journal** in
    `$XDG_STATE_HOME/atomos/operations`, made before the app is answered:
    its first line `atomos-operations-journal`, the format's name alone

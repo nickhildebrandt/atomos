@@ -484,7 +484,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
     // takes none and ends before too.
     let copying = Operation::Copy.destination().bits().to_string();
     let unknown = (1_u64 << 63).to_string();
-    for (count, service, proven, end) in [
+    for (count, service, granted, end) in [
         (
             "1",
             parent.as_str(),
@@ -518,7 +518,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
                 OsStr::new("copy"),
                 OsStr::new(count),
                 OsStr::new(service),
-                OsStr::new(proven),
+                OsStr::new(granted),
             ],
             descriptors: &[
                 (standard_error.as_fd(), 2),
@@ -535,7 +535,7 @@ fn the_program_as_a_helper_handed_no_request_ends_at_once() {
         assert_eq!(
             helper.wait_within(PATIENCE).expect("waited for"),
             Some(end),
-            "{count} {service} {proven}"
+            "{count} {service} {granted}"
         );
     }
 }
@@ -658,14 +658,14 @@ fn a_helper_whose_channel_closes_while_it_copies_ends_at_once_and_records_nothin
     )]
     let standard_error = std::io::stderr();
     let service = std::process::id().to_string();
-    let proven = Operation::Copy.destination().bits().to_string();
+    let granted = Operation::Copy.destination().bits().to_string();
     let mut helper = Helper::start(&Program {
         path: Path::new(PROGRAM),
         arguments: &[
             OsStr::new("copy"),
             OsStr::new("2"),
             OsStr::new(&service),
-            OsStr::new(&proven),
+            OsStr::new(&granted),
         ],
         descriptors: &[
             (standard_error.as_fd(), 2),

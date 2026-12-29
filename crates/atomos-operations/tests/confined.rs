@@ -116,7 +116,8 @@ fn main() -> std::process::ExitCode {
 /// outside its folders), `beneath` (read a file in the source folder it
 /// was handed), `write` (make a file there), `make` (make a file in the
 /// destination), `folder` (make a folder there), `remove` (remove the
-/// file staged there), `socket` (make one) or `map` (take 2 GiB of
+/// file staged there), `cut` (open that file for writing and cut it),
+/// `socket` (make one) or `map` (take 2 GiB of
 /// addresses) -- and how many folders it was handed. Never returns: it waits on its channel until it is ended.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
@@ -127,7 +128,7 @@ fn probe(arguments: &[String]) -> ! {
     let said = match lay(argument(0), &given) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
-            "work" => running::serve(&mut given, Operation::Copy, AccessFs::all()),
+            "work" => running::serve(&mut given, Operation::Copy),
             "ready" => Some("ok".to_owned()),
             "open" => Some(outcome(File::open("/etc/hostname").map(drop))),
             "beneath" => Some(outcome(
@@ -156,6 +157,11 @@ fn probe(arguments: &[String]) -> ! {
             "remove" => Some(outcome(
                 atomos_syscall::fs::unlinkat(&given.files[0], STAGED, AtFlags::empty())
                     .map_err(std::io::Error::from),
+            )),
+            "cut" => Some(outcome(
+                atomos_syscall::fs::openat(&given.files[0], STAGED, OFlags::WRONLY, Mode::empty())
+                    .map_err(std::io::Error::from)
+                    .and_then(|staged| File::from(staged).set_len(3)),
             )),
             "write" => Some(outcome(
                 atomos_syscall::fs::openat(
@@ -234,6 +240,16 @@ fn lay(layers: &str, given: &running::Given) -> Result<(), layers::Error> {
                     &given.files,
                     Operation::Copy,
                     proof::LISTING | proof::FILE,
+                ))?;
+            }
+            if named.contains(&"uncut") {
+                // What a copy's run is granted whose journal says no file
+                // is gone on with from its middle (`running::granted`,
+                // whose own tests hold it).
+                restrict_access(&running::grants(
+                    &given.files,
+                    Operation::Copy,
+                    Operation::Copy.destination().difference(AccessFs::TRUNCATE),
                 ))?;
             }
             if named.contains(&"cleaning") {
@@ -625,6 +641,11 @@ fn landlock_grants_the_helper_its_folders_alone_and_without_it_more_opens() -> R
         ("privileges,access", "beneath", "ok"),
         ("privileges,access", "make", "ok"),
         ("privileges,access", "folder", "ok"),
+        // A copy's run cuts a file only where it goes on from the middle
+        // of one: any other writes and cuts nothing.
+        ("privileges,access", "cut", "ok"),
+        ("privileges,uncut", "cut", "refused 13"),
+        ("privileges,uncut", "make", "ok"),
         // An app that proved files alone has no folder made for it, by the
         // helper's own layers as by the grants alone.
         ("privileges,files", "folder", "refused 13"),

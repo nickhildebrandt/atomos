@@ -30,13 +30,23 @@
 //! folder holds beneath every folder inside it, so a right shown in the
 //! destination holds wherever the work goes beneath it.
 //!
-//! **What the proofs leave** holds by the rule the app's confinement
-//! keeps -- a folder is granted for reading whole or for writing whole,
-//! never a part (decision 0335 §3, roadmap M22.3): reading the files
-//! beneath a source folder, which a folder opened for reading does not
-//! show; a file proof opened in another folder and moved in (`REFER`),
-//! whose reading, writing and cutting were fixed where it was opened; and
-//! a folder renamed between the reads of the names, which are read one
+//! The file proof's reading and writing are read from its access mode
+//! whole (`atomos_syscall::io::Access`): the mode `3`, which open(2)
+//! judges as reading and writing and which reads and writes nothing, is
+//! no proof of either. It was refused before as well, by the cut
+//! (`ftruncate` answers `EINVAL` on a descriptor that cannot write); the
+//! access mode read whole gives the refusal its true reason.
+//!
+//! **What the proofs leave** holds by the one rule an app's confinement
+//! grants a folder by -- for reading whole or for writing whole, never a
+//! part (`atomos_confinement::layers::FolderGrant`; decision 0335 §3,
+//! REQ-PERM-288, roadmap M22.3): reading the files beneath a source
+//! folder, which a folder opened for reading does not show
+//! (`running::Operation::source`); a file proof opened in another folder
+//! and moved in (`REFER`), whose reading, writing and cutting were fixed
+//! where it was opened, and which are taken to hold in the destination
+//! because moving a file in is granted with writing it whole alone; and a
+//! folder renamed between the reads of the names, which are read one
 //! after another. The names compare as paths while the app cannot mount,
 //! which Landlock refuses every confined process.
 //!
@@ -48,6 +58,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::OsStringExt as _;
 
 use atomos_syscall::fs::{AtFlags, CWD, FileType, Mode, OFlags};
+use atomos_syscall::io::Access;
 use atomos_syscall::landlock::AccessFs;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{self, Existing, Name};
@@ -228,11 +239,11 @@ pub fn proven(destination: &OwnedFd, proofs: &[OwnedFd]) -> Result<AccessFs, Unp
 }
 
 /// The file proof `proof`, `length` bytes long, held to be open for
-/// reading and writing and cut to its length: judged by the confinement
-/// of the app that opened it.
+/// reading and writing -- its access mode read whole -- and cut to its
+/// length: judged by the confinement of the app that opened it.
 fn cut(proof: &OwnedFd, length: u64) -> Result<(), Unproven> {
     let flags = atomos_syscall::fs::fcntl_getfl(proof).map_err(Unproven::Flags)?;
-    if flags.contains(OFlags::PATH) || !flags.contains(OFlags::RDWR) {
+    if Access::of(flags) != Some(Access::ReadWrite) {
         return Err(Unproven::NotReadWrite);
     }
     proof
@@ -342,6 +353,7 @@ mod tests {
     use std::os::fd::{AsFd as _, OwnedFd};
 
     use atomos_syscall::fs::{Mode, OFlags};
+    use atomos_syscall::landlock::AccessFs;
 
     use super::{FILE, FOLDER, LINK, LISTING, NAME, Unproven, made, proven, readable};
 
@@ -380,8 +392,8 @@ mod tests {
 
     /// Verifies: REQ-OPS-13. Technique: error guessing (a proof that is
     /// none: named still, removed elsewhere or by another name, of two of
-    /// a kind, not open to read and write, of no kind; a destination as a
-    /// path alone, or no folder). Oracle: specification.
+    /// a kind, of no kind; a destination as a path alone, or no folder).
+    /// Oracle: specification.
     #[test]
     fn what_proves_nothing_is_refused_saying_why() {
         let (place, destination) = folder();
@@ -439,24 +451,6 @@ mod tests {
             proven(&destination, &[OwnedFd::from(read)]),
             Err(Unproven::NoProof)
         );
-        // A file proof open for writing alone.
-        let name = place.path().join("write-only");
-        let write_only: OwnedFd = File::create(&name).expect("made").into();
-        let inode = atomos_syscall::fs::fstat(&write_only)
-            .expect("its status")
-            .st_ino;
-        let proof_name = place.path().join(format!("{NAME}{inode}"));
-        atomos_syscall_process::replacement::moved(
-            atomos_syscall_process::replacement::Name::path(&name),
-            atomos_syscall_process::replacement::Name::path(&proof_name),
-            atomos_syscall_process::replacement::Existing::Replaced,
-        )
-        .expect("renamed");
-        fs::remove_file(&proof_name).expect("removed");
-        assert_eq!(
-            proven(&destination, &[write_only]),
-            Err(Unproven::NotReadWrite)
-        );
         // The destination itself, as a path alone and as no folder.
         let path = atomos_syscall::fs::open(
             place.path(),
@@ -471,5 +465,121 @@ mod tests {
             .expect("opened")
             .into();
         assert_eq!(readable(&file), Err(Unproven::NoFolder));
+    }
+
+    /// Verifies: REQ-OPS-13. Technique: partition (each access mode a
+    /// file proof can be opened in: reading alone, writing alone, the mode
+    /// `3`, which reads and writes nothing, and reading and writing).
+    /// Oracle: specification -- its access mode is read whole, and only
+    /// reading and writing proves reading and writing.
+    #[test]
+    fn a_file_proof_proves_reading_and_writing_by_its_access_mode_whole() {
+        let (place, destination) = folder();
+        // Made, opened as `flags` say, renamed to its proof's name and
+        // removed, as an app makes a proof.
+        let proof = |flags: OFlags| {
+            let name = place.path().join("made");
+            fs::write(&name, b"").expect("made");
+            let opened =
+                atomos_syscall::fs::open(name.as_path(), flags, Mode::empty()).expect("opened");
+            let inode = atomos_syscall::fs::fstat(&opened)
+                .expect("its status")
+                .st_ino;
+            let proof_name = place.path().join(format!("{NAME}{inode}"));
+            atomos_syscall_process::replacement::moved(
+                atomos_syscall_process::replacement::Name::path(&name),
+                atomos_syscall_process::replacement::Name::path(&proof_name),
+                atomos_syscall_process::replacement::Existing::Refused,
+            )
+            .expect("renamed");
+            fs::remove_file(&proof_name).expect("removed");
+            proven(&destination, &[opened])
+        };
+        assert_eq!(proof(OFlags::RDONLY), Err(Unproven::NotReadWrite));
+        assert_eq!(proof(OFlags::WRONLY), Err(Unproven::NotReadWrite));
+        assert_eq!(
+            proof(OFlags::WRONLY | OFlags::RDWR),
+            Err(Unproven::NotReadWrite),
+            "the mode 3"
+        );
+        assert_eq!(proof(OFlags::RDWR), Ok(LISTING | FILE));
+    }
+
+    /// Verifies: REQ-OPS-13. Technique: partition (the access mode `3`,
+    /// made as an app confined to list the destination and make, rename,
+    /// remove and cut files there, but neither read nor write them, makes
+    /// it: open(2) takes it as asking both and Landlock judges it as asking
+    /// neither), a regression test of the refusal's reason -- such a proof
+    /// was refused before too, as not cut (`EINVAL`), so it closes no gap.
+    /// Oracle: specification (decision 0335 §3, amended 2026-12-29) -- the
+    /// file proof's access mode is read whole: the proof shows neither
+    /// reading nor writing, and is refused as such, while the app itself
+    /// may write no file there.
+    #[test]
+    fn a_file_proof_opened_to_neither_read_nor_write_proves_neither() {
+        let place = tempfile::tempdir().expect("a folder");
+        let to = place.path().to_owned();
+        let rule = atomos_syscall::fs::open(
+            to.as_path(),
+            OFlags::PATH | OFlags::DIRECTORY,
+            Mode::empty(),
+        )
+        .expect("opened");
+        let making =
+            AccessFs::READ_DIR | AccessFs::MAKE_REG | AccessFs::REMOVE_FILE | AccessFs::TRUNCATE;
+        let (destination, file, written) = std::thread::spawn(move || {
+            use atomos_syscall::fs::AtFlags;
+            use atomos_syscall::landlock::{self, AccessNet, Handled, Scope};
+            use atomos_syscall_process::replacement::{self, Existing, Name};
+            // A thread's own no_new_privs and domain, as an app's.
+            atomos_syscall::thread::set_no_new_privs(true).expect("set");
+            let ruleset = landlock::landlock_create_ruleset(Handled {
+                fs: AccessFs::all(),
+                net: AccessNet::empty(),
+                scoped: Scope::empty(),
+            })
+            .expect("a ruleset");
+            landlock::landlock_add_path_beneath(&ruleset, making, &rule).expect("a rule");
+            landlock::landlock_restrict_self(&ruleset).expect("confined");
+            let destination = atomos_syscall::fs::open(
+                to.as_path(),
+                OFlags::RDONLY | OFlags::DIRECTORY,
+                Mode::empty(),
+            )
+            .expect("listed");
+            let file = atomos_syscall::fs::openat(
+                &destination,
+                "made",
+                OFlags::WRONLY | OFlags::RDWR | OFlags::CREATE | OFlags::EXCL,
+                Mode::from_bits_truncate(0o600),
+            )
+            .expect("made in the access mode 3");
+            let name = format!(
+                "{}{}",
+                NAME,
+                atomos_syscall::fs::fstat(&file).expect("its status").st_ino
+            );
+            replacement::moved(
+                Name::in_directory(destination.as_fd(), "made"),
+                Name::in_directory(destination.as_fd(), name.as_str()),
+                Existing::Refused,
+            )
+            .expect("renamed");
+            atomos_syscall::fs::unlinkat(&destination, name.as_str(), AtFlags::empty())
+                .expect("removed");
+            // The app itself may not write a file there.
+            let written = atomos_syscall::fs::openat(
+                &destination,
+                "written",
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
+                Mode::from_bits_truncate(0o600),
+            )
+            .map(drop);
+            (destination, file, written)
+        })
+        .join()
+        .expect("the confined thread ended");
+        assert_eq!(written, Err(atomos_syscall_process::Errno::ACCESS));
+        assert_eq!(proven(&destination, &[file]), Err(Unproven::NotReadWrite));
     }
 }
