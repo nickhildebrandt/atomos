@@ -6,7 +6,7 @@ use crate::builtins::Error;
 use crate::history::in_private_mode;
 use crate::history::{self, History, history_id};
 use crate::reader::commandline_get_state;
-use crate::{err_fmt, err_str};
+use crate::{error_format, error_text};
 
 use super::prelude::*;
 
@@ -64,7 +64,7 @@ struct Options {
     case_sensitive: bool,
     null_terminate: bool,
     reverse: bool,
-    color: ColorEnabled,
+    color: Colour,
 }
 
 /// Note: Do not add new flags that represent subcommands. We're encouraging people to switch to
@@ -87,7 +87,7 @@ const LONG_OPTIONS: &[WOption] = &[
     wopt(L!("clear"), ArgType::NoArgument, '\x04'),
     wopt(L!("merge"), ArgType::NoArgument, '\x05'),
     wopt(L!("reverse"), ArgType::NoArgument, 'R'),
-    wopt(L!("color"), ArgType::RequiredArgument, COLOR_OPTION_CHAR),
+    wopt(L!("color"), ArgType::RequiredArgument, COLOUR_OPTION_CHAR),
 ];
 
 /// Remember the history subcommand and disallow selecting more than one history subcommand.
@@ -98,7 +98,7 @@ fn set_hist_cmd(
     streams: &mut IoStreams,
 ) -> bool {
     if *hist_cmd != HistCmd::None {
-        err_fmt!(
+        error_format!(
             Error::COMBO_EXCLUSIVE,
             hist_cmd.to_wstr(),
             sub_cmd.to_wstr()
@@ -119,14 +119,14 @@ fn check_for_unexpected_hist_args(
 ) -> bool {
     if opts.search_type.is_some() || opts.show_time_format.is_some() || opts.null_terminate {
         let subcmd_str = opts.hist_cmd.to_wstr();
-        err_str!("subcommand takes no options")
+        error_text!("subcommand takes no options")
             .subcmd(cmd, subcmd_str)
             .finish(streams);
         return true;
     }
     if !args.is_empty() {
         let subcmd_str = opts.hist_cmd.to_wstr();
-        err_fmt!(Error::UNEXP_ARG_COUNT, 0, args.len())
+        error_format!(Error::UNEXP_ARG_COUNT, 0, args.len())
             .subcmd(cmd, subcmd_str)
             .finish(streams);
         return true;
@@ -194,7 +194,7 @@ fn parse_cmd_opts(
             'n' => match fish_wcstol(w.woptarg.unwrap()) {
                 Ok(x) => opts.max_items = Some(x as _), // todo!("historical behavior is to cast")
                 Err(_) => {
-                    err_fmt!(Error::NOT_NUMBER, w.woptarg.unwrap())
+                    error_format!(Error::NOT_NUMBER, w.woptarg.unwrap())
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -225,8 +225,8 @@ fn parse_cmd_opts(
                 }
                 w.remaining_text = L!("");
             }
-            COLOR_OPTION_CHAR => {
-                opts.color = ColorEnabled::parse_from_opt(streams, cmd, w.woptarg.unwrap())?;
+            COLOUR_OPTION_CHAR => {
+                opts.color = Colour::read(streams, cmd, w.woptarg.unwrap())?;
             }
             _ => {
                 panic!("unexpected retval from WGetopter");
@@ -301,11 +301,11 @@ pub fn history(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr])
             // be handled only by the history function's interactive delete feature.
             if opts.search_type.unwrap_or(history::SearchType::Exact) != history::SearchType::Exact
             {
-                err_str!("builtin history delete only supports --exact").finish(streams);
+                error_text!("builtin history delete only supports --exact").finish(streams);
                 return Err(STATUS_INVALID_ARGS);
             }
             if !opts.case_sensitive {
-                err_str!("builtin history delete --exact requires --case-sensitive")
+                error_text!("builtin history delete --exact requires --case-sensitive")
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
             }
@@ -334,7 +334,7 @@ pub fn history(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr])
             }
 
             if in_private_mode(parser.vars()) {
-                err_str!("can't merge history in private mode")
+                error_text!("can't merge history in private mode")
                     .cmd(cmd)
                     .finish(streams);
                 return Err(STATUS_INVALID_ARGS);

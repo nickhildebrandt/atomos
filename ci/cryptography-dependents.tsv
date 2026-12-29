@@ -41,3 +41,9 @@ dependency	phf_generator/fastrand	normal	non-security	the seed a perfect hash is
 dependency	phf_shared/siphasher	normal	non-security	the perfect hash of a table built at compile time
 dependency	picky-asn1/oid	normal	non-security	the object identifiers of the ASN.1 types tss-esapi reads a TPM's public areas into, no key's or secret's
 dependency	picky-asn1-x509/oid	normal	non-security	the same identifiers, in the X.509 types tss-esapi names
+file	crates/atomos-aosh/src/builtins/fish_indent.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
+file	crates/atomos-aosh/src/builtins/math.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
+file	crates/atomos-aosh/src/builtins/path.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
+file	crates/atomos-aosh/src/builtins/string/escape.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
+file	crates/atomos-aosh/src/builtins/test.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)
+file	crates/atomos-aosh/src/tests/prelude.rs	test	test	the cases of a property test, drawn by a seeded generator: the Shell links no proptest (decision 0441)

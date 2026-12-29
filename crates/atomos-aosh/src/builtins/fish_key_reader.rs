@@ -16,7 +16,7 @@ use libc::{STDIN_FILENO, VEOF, VINTR};
 use crate::{
     builtins::Error,
     common::{get_program_name, shell_modes},
-    err_fmt, err_str,
+    error_format, error_text,
     input::{
         CharEvent, ImplicitEvent, InputEventQueue, InputEventQueuer as _, KeyEvent,
         QueryResultEvent, match_key_event_to_key,
@@ -209,13 +209,13 @@ fn parse_flags(
                 *verbose = true;
             }
             ';' => {
-                err_fmt!(Error::UNEXP_OPT_ARG, w.argv[w.wopt_index - 1])
+                error_format!(Error::UNEXP_OPT_ARG, w.argv[w.wopt_index - 1])
                     .cmd(L!("fish_key_reader"))
                     .finish(streams);
                 return ControlFlow::Break(Err(STATUS_CMD_ERROR));
             }
             '?' => {
-                err_fmt!(Error::UNKNOWN_OPT, w.argv[w.wopt_index - 1])
+                error_format!(Error::UNKNOWN_OPT, w.argv[w.wopt_index - 1])
                     .cmd(L!("fish_key_reader"))
                     .finish(streams);
                 return ControlFlow::Break(Err(STATUS_CMD_ERROR));
@@ -226,7 +226,7 @@ fn parse_flags(
 
     let argc = args.len() - w.wopt_index;
     if argc != 0 {
-        err_fmt!("Expected no arguments, got %d", argc).finish(streams);
+        error_format!("Expected no arguments, got %d", argc).finish(streams);
         return ControlFlow::Break(Err(STATUS_CMD_ERROR));
     }
 
@@ -249,7 +249,7 @@ pub fn fish_key_reader(
     }
 
     if streams.stdin_fd() < 0 || !isatty(streams.stdin_fd()) {
-        err_str!("Stdin must be attached to a tty.").finish(streams);
+        error_text!("Stdin must be attached to a tty.").finish(streams);
         return Err(STATUS_CMD_ERROR);
     }
 

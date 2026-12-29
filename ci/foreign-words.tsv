@@ -153,3 +153,6 @@ crates/atomos-zfs/src/codes.rs:err	OpenZFS's zfs_errno_t (ZFS_ERR_*) and ZPOOL_S
 crates/atomos-zfs/src/codes.rs:initialize	OpenZFS's EZFS_NO_INITIALIZE, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/codes.rs:initializing	OpenZFS's EZFS_INITIALIZING, named as libzfs.h 2.4.5 names it
 crates/atomos-zfs/src/pool.rs:err	OpenZFS's ZPOOL_STATUS_COMPATIBILITY_ERR, one of the statuses zpool status -x counts healthy, as libzfs.h 2.4.5 names it
+crates/atomos-aosh/src/builtins/mod.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)
+crates/atomos-aosh/src/builtins/set_color.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)
+crates/atomos-aosh/src/builtins/shared/misc.rs:set_color	the atomos Shell's builtin set_color, which a person types: fish's name, which the language keeps (the coordinator's ruling 7 of 2026-12-29)

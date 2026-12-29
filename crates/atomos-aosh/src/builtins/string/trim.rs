@@ -1,11 +1,20 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use super::*;
+//! `string trim`: the given characters, white space by default, taken from
+//! the start and the end of each input.
 
-pub struct Trim<'args> {
-    chars_to_trim: &'args wstr,
+use super::{OptionRefused, StringSubCommand, arguments};
+use crate::builtins::prelude::*;
+
+/// `string trim`'s switches and the characters it trims.
+pub(super) struct Trim<'args> {
+    /// `--chars`: the characters trimmed.
+    characters: &'args wstr,
+    /// `--left`: trimmed at the start.
     left: bool,
+    /// `--right`: trimmed at the end.
     right: bool,
+    /// `--quiet`: nothing written, the status alone.
     quiet: bool,
 }
 
@@ -13,7 +22,7 @@ impl Default for Trim<'_> {
     fn default() -> Self {
         Self {
             // from " \f\n\r\t\v"
-            chars_to_trim: L!(" \x0C\n\r\x09\x0B"),
+            characters: L!(" \x0C\n\r\x09\x0B"),
             left: false,
             right: false,
             quiet: false,
@@ -30,13 +39,17 @@ impl<'args> StringSubCommand<'args> for Trim<'args> {
     ];
     const SHORT_OPTIONS: &'static wstr = L!("c:lrq");
 
-    fn parse_opt(&mut self, c: char, arg: Option<&'args wstr>) -> Result<(), StringError<'_>> {
-        match c {
-            'c' => self.chars_to_trim = arg.unwrap(),
-            'l' => self.left = true,
-            'r' => self.right = true,
-            'q' => self.quiet = true,
-            _ => return Err(StringError::UnknownOption),
+    fn parse_opt(
+        &mut self,
+        option: char,
+        argument: Option<&'args wstr>,
+    ) -> Result<(), OptionRefused<'_>> {
+        match (option, argument) {
+            ('c', Some(argument)) => self.characters = argument,
+            ('l', _) => self.left = true,
+            ('r', _) => self.right = true,
+            ('q', _) => self.quiet = true,
+            _ => return Err(OptionRefused::UnknownOption),
         }
         Ok(())
     }
@@ -54,18 +67,18 @@ impl<'args> StringSubCommand<'args> for Trim<'args> {
             self.right = true;
         }
 
-        let mut ntrim = 0;
+        let mut trimmed = 0;
 
-        let to_trim_end = |str: &wstr| -> usize {
-            str.chars()
+        let to_trim_end = |text: &wstr| -> usize {
+            text.chars()
                 .rev()
-                .take_while(|&c| self.chars_to_trim.contains(c))
+                .take_while(|&c| self.characters.contains(c))
                 .count()
         };
 
-        let to_trim_start = |str: &wstr| -> usize {
-            str.chars()
-                .take_while(|&c| self.chars_to_trim.contains(c))
+        let to_trim_start = |text: &wstr| -> usize {
+            text.chars()
+                .take_while(|&c| self.characters.contains(c))
                 .count()
         };
 
@@ -78,18 +91,18 @@ impl<'args> StringSubCommand<'args> for Trim<'args> {
                 0
             };
 
-            ntrim += trim_start + trim_end;
+            trimmed += trim_start + trim_end;
             if !self.quiet {
                 streams.out.append(&arg[trim_start..arg.len() - trim_end]);
                 if want_newline {
                     streams.out.append('\n');
                 }
-            } else if ntrim > 0 {
+            } else if trimmed > 0 {
                 return Ok(());
             }
         }
 
-        if ntrim > 0 {
+        if trimmed > 0 {
             Ok(())
         } else {
             Err(STATUS_CMD_ERROR)
@@ -99,37 +112,54 @@ impl<'args> StringSubCommand<'args> for Trim<'args> {
 
 #[cfg(test)]
 mod tests {
-    use crate::builtins::{STATUS_CMD_ERROR, STATUS_CMD_OK};
-    use crate::tests::prelude::*;
-    use crate::validate;
+    use crate::builtins::prelude::*;
+    use crate::builtins::shared::tests::script;
+    use crate::builtins::string::tests::each_holds;
 
+    /// Verifies: REQ-SHELL-162. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string-trim.rst`: white space, or the `--chars`
+    /// given, trimmed from both ends, or from `--left` or `--right` alone;
+    /// status 0 where something was trimmed.
     #[test]
-    #[rustfmt::skip]
-    fn plain() {
-        let _serial = serial();
-        test_init();
-        validate!(["string", "trim"], STATUS_CMD_ERROR, "");
-        validate!(["string", "trim", ""], STATUS_CMD_ERROR, "\n");
-        validate!(["string", "trim", " "], STATUS_CMD_OK, "\n");
-        validate!(["string", "trim", "  \x0C\n\r\t"], STATUS_CMD_OK, "\n");
-        validate!(["string", "trim", " a"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "a "], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", " a "], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-l", " a"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-l", "a "], STATUS_CMD_ERROR, "a \n");
-        validate!(["string", "trim", "-l", " a "], STATUS_CMD_OK, "a \n");
-        validate!(["string", "trim", "-r", " a"], STATUS_CMD_ERROR, " a\n");
-        validate!(["string", "trim", "-r", "a "], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-r", " a "], STATUS_CMD_OK, " a\n");
-        validate!(["string", "trim", "-c", ".", " a"], STATUS_CMD_ERROR, " a\n");
-        validate!(["string", "trim", "-c", ".", "a "], STATUS_CMD_ERROR, "a \n");
-        validate!(["string", "trim", "-c", ".", " a "], STATUS_CMD_ERROR, " a \n");
-        validate!(["string", "trim", "-c", ".", ".a"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", ".", "a."], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", ".", ".a."], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", "\\/", "/a\\"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", "\\/", "a/"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", "\\/", "\\a/"], STATUS_CMD_OK, "a\n");
-        validate!(["string", "trim", "-c", "", ".a."], STATUS_CMD_ERROR, ".a.\n");
+    fn trim_takes_the_characters_from_the_ends_asked() {
+        each_holds(&[
+            (&["trim"], STATUS_CMD_ERROR, ""),
+            (&["trim", ""], STATUS_CMD_ERROR, "\n"),
+            (&["trim", " "], STATUS_CMD_OK, "\n"),
+            (&["trim", "  \x0C\n\r\t"], STATUS_CMD_OK, "\n"),
+            (&["trim", " a"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "a "], STATUS_CMD_OK, "a\n"),
+            (&["trim", " a "], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-l", " a"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-l", "a "], STATUS_CMD_ERROR, "a \n"),
+            (&["trim", "-l", " a "], STATUS_CMD_OK, "a \n"),
+            (&["trim", "-r", " a"], STATUS_CMD_ERROR, " a\n"),
+            (&["trim", "-r", "a "], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-r", " a "], STATUS_CMD_OK, " a\n"),
+            (&["trim", "-c", ".", " a"], STATUS_CMD_ERROR, " a\n"),
+            (&["trim", "-c", ".", "a "], STATUS_CMD_ERROR, "a \n"),
+            (&["trim", "-c", ".", " a "], STATUS_CMD_ERROR, " a \n"),
+            (&["trim", "-c", ".", ".a"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", ".", "a."], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", ".", ".a."], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", "\\/", "/a\\"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", "\\/", "a/"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", "\\/", "\\a/"], STATUS_CMD_OK, "a\n"),
+            (&["trim", "-c", "", ".a."], STATUS_CMD_ERROR, ".a.\n"),
+            (&["trim", "-q", "a", " b"], STATUS_CMD_OK, ""),
+            (&["trim", "-q", "a"], STATUS_CMD_ERROR, ""),
+        ]);
+    }
+
+    /// Verifies: REQ-SHELL-162. Technique: partition. Oracle: specification.
+    /// fish's `doc_src/cmds/string.rst`: a last line of standard input without
+    /// its newline is written without one.
+    #[test]
+    fn trim_keeps_a_missing_final_newline_of_standard_input() {
+        let answer = script("printf ' a \\n b' | string trim", None);
+        assert_eq!(
+            (answer.status, answer.output.as_str()),
+            (STATUS_CMD_OK, "a\nb")
+        );
     }
 }

@@ -2,7 +2,7 @@
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
 //! Implementation of the pwd builtin.
 use super::prelude::*;
-use crate::{builtins::Error, env::Environment as _, err_fmt, wutil::wrealpath};
+use crate::{builtins::Error, env::Environment as _, error_format, wutil::wrealpath};
 
 // The pwd builtin. Respect -P to resolve symbolic links. Respect -L to not do that (the default).
 const SHORT_OPTIONS: &wstr = L!("LPh");
@@ -38,7 +38,7 @@ pub fn pwd(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> 
     }
 
     if w.wopt_index != argc {
-        err_fmt!(Error::UNEXP_ARG_COUNT, 0, argc - 1)
+        error_format!(Error::UNEXP_ARG_COUNT, 0, argc - 1)
             .cmd(cmd)
             .finish(streams);
         return Err(STATUS_INVALID_ARGS);
@@ -52,7 +52,7 @@ pub fn pwd(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> 
         match wrealpath(&pwd) {
             Ok(real_pwd) => pwd = real_pwd,
             Err(error) => {
-                err_fmt!("%s failed: %s", "realpath", error.to_string())
+                error_format!("%s failed: %s", "realpath", error.to_string())
                     .cmd(cmd)
                     .finish(streams);
                 return Err(STATUS_CMD_ERROR);

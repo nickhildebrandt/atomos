@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-2.0-only
 // Modified for atomos (the atomos Shell, aosh) on 2026-12-29 (GPLv2 2(a) notice).
-use crate::err_str;
+use crate::error_text;
 
 // Implementation of the contains builtin.
 use super::prelude::*;
@@ -75,7 +75,7 @@ pub fn contains(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]
             }
         }
     } else {
-        err_str!("Key not specified").cmd(cmd).finish(streams);
+        error_text!("Key not specified").cmd(cmd).finish(streams);
     }
 
     Err(STATUS_CMD_ERROR)

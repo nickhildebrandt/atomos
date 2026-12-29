@@ -1204,3 +1204,7 @@ crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(12)	the fault's l
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
 crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_hours(24)	a file's modification time, a day after the epoch, which path mtime writes as 86400
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(1_000_000)	a modification time in the future, which path mtime -R writes as negative
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(7)	a moment after the epoch, whose seconds since it are positive
+crates/atomos-aosh/src/builtins/path.rs	Duration::from_secs(5)	a moment before the epoch, whose seconds since it are negative

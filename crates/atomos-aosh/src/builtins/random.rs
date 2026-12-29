@@ -3,7 +3,7 @@
 use super::prelude::*;
 
 use crate::builtins::Error;
-use crate::{err_fmt, err_str, wutil};
+use crate::{error_format, error_text, wutil};
 use atomos_aosh_util::get_seeded_rng;
 use rand::rngs::SmallRng;
 use rand::{Rng as _, RngExt as _};
@@ -66,7 +66,9 @@ pub fn random(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
     let i = w.wopt_index;
     if arg_count >= 1 && argv[i] == "choice" {
         if arg_count == 1 {
-            err_str!("nothing to choose from").cmd(cmd).finish(streams);
+            error_text!("nothing to choose from")
+                .cmd(cmd)
+                .finish(streams);
             return Err(STATUS_INVALID_ARGS);
         }
 
@@ -77,14 +79,18 @@ pub fn random(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
     fn parse_ll(streams: &mut IoStreams, cmd: &wstr, num: &wstr) -> Result<i64, wutil::Error> {
         let res = fish_wcstol(num);
         if res.is_err() {
-            err_fmt!(Error::NOT_NUMBER, num).cmd(cmd).finish(streams);
+            error_format!(Error::NOT_NUMBER, num)
+                .cmd(cmd)
+                .finish(streams);
         }
         res
     }
     fn parse_ull(streams: &mut IoStreams, cmd: &wstr, num: &wstr) -> Result<u64, wutil::Error> {
         let res = fish_wcstoul(num);
         if res.is_err() {
-            err_fmt!(Error::NOT_NUMBER, num).cmd(cmd).finish(streams);
+            error_format!(Error::NOT_NUMBER, num)
+                .cmd(cmd)
+                .finish(streams);
         }
         res
     }
@@ -128,7 +134,7 @@ pub fn random(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
             match parse_ull(streams, cmd, argv[i + 1]) {
                 Err(_) => return Err(STATUS_INVALID_ARGS),
                 Ok(0) => {
-                    err_fmt!("%s must be a positive integer", "STEP")
+                    error_format!("%s must be a positive integer", "STEP")
                         .cmd(cmd)
                         .finish(streams);
                     return Err(STATUS_INVALID_ARGS);
@@ -142,7 +148,9 @@ pub fn random(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) 
             }
         }
         _ => {
-            err_str!(Error::TOO_MANY_ARGUMENTS).cmd(cmd).finish(streams);
+            error_text!(Error::TOO_MANY_ARGUMENTS)
+                .cmd(cmd)
+                .finish(streams);
             return Err(STATUS_CMD_ERROR);
         }
     }

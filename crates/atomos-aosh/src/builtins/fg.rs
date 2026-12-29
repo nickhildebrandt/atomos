@@ -8,7 +8,7 @@ use crate::parser::ParserEnvSetMode;
 use crate::reader::{reader_save_screen_state, reader_write_title};
 use crate::tokenizer::tok_command;
 use crate::{env::EnvMode, tty_handoff::TtyHandoff};
-use crate::{err_fmt, err_str};
+use crate::{error_format, error_text};
 use atomos_aosh_common::STDIN_FD;
 use atomos_aosh_util::perror;
 use libc::STDIN_FILENO;
@@ -18,7 +18,7 @@ use super::prelude::*;
 
 /// Builtin for putting a job in the foreground.
 pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> BuiltinResult {
-    let opts = HelpOnlyCmdOpts::parse(argv, parser, streams)?;
+    let opts = HelpOnlyCmdOpts::read(argv, parser, streams)?;
 
     let Some(&cmd) = argv.first() else {
         return Err(STATUS_INVALID_ARGS);
@@ -42,7 +42,9 @@ pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> B
                 && ((job.is_stopped() || !job.is_foreground()) && job.wants_job_control())
         }) {
             None => {
-                err_str!(Error::NO_SUITABLE_JOBS).cmd(cmd).finish(streams);
+                error_text!(Error::NO_SUITABLE_JOBS)
+                    .cmd(cmd)
+                    .finish(streams);
                 return Err(STATUS_INVALID_ARGS);
             }
             Some((pos, j)) => {
@@ -60,9 +62,9 @@ pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> B
         }
 
         let err = if found_job {
-            err_str!("Ambiguous job")
+            error_text!("Ambiguous job")
         } else {
-            err_fmt!("'%s' is not a job", argv[optind])
+            error_format!("'%s' is not a job", argv[optind])
         };
         err.cmd(cmd).full_trailer(parser).finish(streams);
 
@@ -75,7 +77,7 @@ pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> B
                 if j.as_ref()
                     .is_none_or(|(_pos, j)| !j.is_constructed() || j.is_completed())
                 {
-                    err_fmt!("No suitable job: %d", pid)
+                    error_format!("No suitable job: %d", pid)
                         .cmd(cmd)
                         .finish(streams);
                     job_pos = None;
@@ -84,7 +86,7 @@ pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> B
                     let (pos, j) = j.unwrap();
                     job_pos = Some(pos);
                     job = if !j.wants_job_control() {
-                        err_fmt!("Can't put job %d, '%s' to foreground because it is not under job control",
+                        error_format!("Can't put job %d, '%s' to foreground because it is not under job control",
                                         pid,
                                         j.command()
                                     )
@@ -112,11 +114,14 @@ pub fn fg(parser: &mut Parser, streams: &mut IoStreams, argv: &mut [&wstr]) -> B
     if streams.err_is_redirected {
         streams
             .err
-            .appendln(&sprintf!(FG_MSG, job.job_id(), job.command()));
+            .appendln(&sprintf!(FOREGROUND_MESSAGE, job.job_id(), job.command()));
     } else {
         // If we aren't redirecting, send output to real stderr, since stuff in sb_err won't get
         // printed until the command finishes.
-        eprintf!("%s\n", sprintf!(FG_MSG, job.job_id(), job.command()));
+        eprintf!(
+            "%s\n",
+            sprintf!(FOREGROUND_MESSAGE, job.job_id(), job.command())
+        );
     }
 
     let ft = tok_command(job.command());
