@@ -58,7 +58,11 @@ fn the_desktop_s_apps_starts_measured_warm_cold_and_under_load() {
         port,
         key,
         ..
-    } = a_desktop_machine(&at).session();
+    } = crate::acceptance::desktop::a_desktop_machine_asking(
+        &at,
+        &[crate::acceptance::desktop::FRAME_RECORDS],
+    )
+    .session();
     let root = at.join("keys/ssh-root");
     starts::the_app_starts_measured(&machine, port, (&key, &root));
     machine

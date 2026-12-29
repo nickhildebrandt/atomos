@@ -345,6 +345,11 @@ pub(crate) fn app_started(
         .expect("an app of the kit has an identifier")
         .word();
     let path = atomos_activation::object_path(name);
+    let _ = as_root(
+        port,
+        root,
+        "journalctl -b -q --no-pager -n 1 -o cat --cursor-file=/root/scratch-records.cursor",
+    );
     as_root(port, root, &trace_started(cache));
     let since = presentations(port, root);
     let said = as_ada(
@@ -407,6 +412,37 @@ pub(crate) fn app_started(
     });
     if let Some(phases) = phases(&trace, pid, at) {
         println!("{MEASURED} phases: {} {}: {phases}", app.name, cache.word());
+        let lines = as_root(
+            port,
+            root,
+            &format!(
+                "journalctl -b -q --no-pager -o cat --cursor-file=/root/scratch-records.cursor \
+                 _EXE=/usr/lib/atomos/atomos-compositor --identifier={} MESSAGE_ID={}",
+                super::compositor::IDENTIFIER,
+                atomos_journal::message::compositor::COMPOSITOR_FRAME_RECORDS.id()
+            ),
+        );
+        match atomos_compositor_interface::frame_record::read(&lines) {
+            Ok(records) => {
+                for record in records.iter().filter(|record| record.dispatch_us >= exec) {
+                    println!(
+                        "{MEASURED} scratch frame: {} {}: frame {} dispatched {:.1} ms from spawn \
+                         (late {:.1}), cpu {:.1} ms, gpu {:?}, submitted {:?}, drawn {:?}, presented {}",
+                        app.name,
+                        cache.word(),
+                        record.frame,
+                        (record.dispatch_us - exec) as f64 / 1000.0,
+                        record.lateness_us as f64 / 1000.0,
+                        record.cpu_us as f64 / 1000.0,
+                        record.gpu_us,
+                        record.submit_us.map(|us| (us - exec) / 1000),
+                        record.drawn_us.map(|us| (us - exec) / 1000),
+                        record.presented.is_some(),
+                    );
+                }
+            }
+            Err(error) => println!("{MEASURED} scratch frame: unread: {}", atomos_error::said(&error)),
+        }
         println!(
             "{MEASURED} scratch running: {} {}: {}",
             app.name,
