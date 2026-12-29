@@ -2657,6 +2657,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/quorum.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/radios.rs | major | Q-144 | the simulated access points of the WLANs the machine joins |
 | crates/atomos-testd/src/read_cost.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
+| crates/atomos-testd/src/reloaded.rs | major | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md); [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): asks a lease's name once the resolver's reload is done, so an error passes a name a reload lost |
 | crates/atomos-testd/src/scanners/ | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
 | crates/atomos-testd/src/segment.rs | major | Q-144 | a TCP segment made and read by hand |
 | crates/atomos-testd/src/service_manager.rs | major | [0277](../decisions/0277-the-project-s-own-tests-and-one-result-record.md); Q-230 | a module of a crate with critical code, at its crate's level |
