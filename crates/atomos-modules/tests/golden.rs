@@ -657,14 +657,7 @@ fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to(
 /// the program's own reader of its settings, and the account database.
 #[test]
 fn updates_asks_a_server_s_cluster_before_it_restarts_as_an_account_of_its_own() {
-    let mut member = common::cluster().swap_remove(1);
-    member.published = pushed_to().published;
-    member.updates =
-        atomos_config::project::image("node2.atomos.yaml", "updates: { reachable_from: [lab] }\n")
-            .expect("it reads")
-            .updates;
-    assert!(member.receives_pushes());
-    let built = built_assembled(member);
+    let built = built_assembled(a_pushed_server());
     let settings =
         atomos_update::settings::read(built.text(atomos_update::settings::FILE).as_bytes())
             .expect("read");
@@ -691,6 +684,42 @@ fn updates_asks_a_server_s_cluster_before_it_restarts_as_an_account_of_its_own()
     }
     // A machine of no cluster has neither the account nor the units.
     assert!(!account(&built_assembled(pushed_to())));
+}
+
+/// A server of a site's cluster that versions are pushed to, its second
+/// member: k3s and the units of its cluster's turn.
+fn a_pushed_server() -> atomos_config::schema::Config {
+    let mut member = common::cluster().swap_remove(1);
+    member.published = pushed_to().published;
+    member.updates =
+        atomos_config::project::image("node2.atomos.yaml", "updates: { reachable_from: [lab] }\n")
+            .expect("it reads")
+            .updates;
+    assert!(member.receives_pushes());
+    member
+}
+
+/// Requirement: REQ-UPDATE-246 -- the boot of a server of a site's cluster
+/// waits for no network: k3s, after `network-online.target`, and the
+/// cluster's renewal, after k3s, are each waited for by no target, so that
+/// a server whose uplink never answers still completes its boot.
+/// Technique: scenario -- a pushed server built as a build builds it.
+/// Oracle: the image's audit
+/// (`atomos_engine::audit::no_boot_target_waits_for_the_network`), over
+/// what the k3s and updates modules write, which no unit is excused from.
+#[test]
+fn a_server_of_a_site_s_cluster_starts_without_waiting_for_its_network() {
+    let built = built_assembled(a_pushed_server());
+    for unit in [
+        atomos_config::project::K3S_UNIT,
+        atomos_config::schema::update::RENEWAL,
+    ] {
+        let path = format!("/etc/systemd/system/{unit}");
+        assert!(built.image.exists(&path), "{path}");
+    }
+    if let Err(refused) = atomos_engine::audit::no_boot_target_waits_for_the_network(&built.image) {
+        panic!("{}", atomos_error::said(&refused));
+    }
 }
 
 #[test]
