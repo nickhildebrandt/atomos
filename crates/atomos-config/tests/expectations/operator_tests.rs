@@ -980,8 +980,9 @@ fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
     // Q-146, roadmap M3.151 -- requirement: nothing of a test's sources
     // ships, so where a source lies on the build machine changes no byte
     // of what the image says. Technique: equivalence of two configurations
-    // that differ only in a test's file's source -- relative and absolute,
-    // the machine's file and the project's. Oracles: the two worlds, byte
+    // that differ only in a test's file's source -- two of the project's
+    // files, the machine's file and the project's (an absolute source is
+    // refused before, D-20261224-1424-2). Oracles: the two worlds, byte
     // for byte; and the type the world is read into, destructured whole,
     // which holds no field a source could be kept in.
     use atomos_config::expectations::wire::{Fixture, world, world_read};
@@ -1001,7 +1002,7 @@ fn a_test_s_file_s_source_is_no_part_of_the_image_s_world() {
         world(&config)
     };
     let here = of("readings.csv", "tests/shared.csv");
-    let elsewhere = of("/home/someone/exports/token", "elsewhere/shared.csv");
+    let elsewhere = of("exports/token", "elsewhere/shared.csv");
     assert_eq!(here.as_bytes(), elsewhere.as_bytes());
     for written in [&here, &elsewhere] {
         assert!(!written.contains("readings.csv\tmachine"), "{written}");

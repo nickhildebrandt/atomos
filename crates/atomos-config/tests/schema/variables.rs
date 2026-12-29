@@ -194,6 +194,52 @@ fn a_working_directory_without_a_command_is_refused() {
     );
 }
 
+/// Verifies: REQ-RESOURCE-84.
+#[test]
+fn a_file_of_the_build_machine_is_refused_and_the_refusal_says_both_ways() {
+    // D-20261224-1424-2 and R68-10: a variable's file is the project's;
+    // technique: partition of `file:` (absolute, climbing out by `..`,
+    // empty; a relative path and one with `./` the boundary that passes);
+    // oracle: the refusal at `file`, naming the project and the vault.
+    for (written, problem) in [
+        (
+            "/etc/hostname",
+            "a source on the build machine, outside the project",
+        ),
+        (
+            "../VERSION",
+            "the source climbs out of the configuration's directory",
+        ),
+        (
+            "versions/../../VERSION",
+            "the source climbs out of the configuration's directory",
+        ),
+        ("\"\"", "no source path"),
+    ] {
+        let error = expect_invalid(&format!("variables:\n  - name: a\n    file: {written}\n"));
+        assert_eq!(error.field, "variables.file", "{written}");
+        assert_eq!(error.problem, problem, "{written}");
+        assert_eq!(
+            (error.location.line, error.location.column),
+            (3, 11),
+            "{written}"
+        );
+        assert!(
+            error.remedy.contains("put the file into the project")
+                && error.remedy.contains("it belongs in the vault"),
+            "{}",
+            error.remedy
+        );
+    }
+    for written in ["VERSION", "./VERSION", "versions/VERSION"] {
+        atomos_config::schema::variables::declared(
+            FILE,
+            &format!("variables:\n  - name: a\n    file: {written}\n"),
+        )
+        .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+    }
+}
+
 #[test]
 fn a_time_limit_without_a_command_is_refused() {
     // Only a command can take long; a file is read and a value is written.

@@ -1320,11 +1320,11 @@ const fn granted() -> UnitGrant {
 
 /// A path in each of systemd's directories, and each directory itself.
 fn in_systemd_s_directories() -> Vec<String> {
-    atomos_config::schema::UNIT_DIRECTORIES
+    atomos_objects::UNIT_DIRECTORIES
         .iter()
-        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
-        .chain(atomos_config::schema::PRESET_DIRECTORIES)
-        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+        .chain(atomos_objects::GENERATOR_DIRECTORIES)
+        .chain(atomos_objects::PRESET_DIRECTORIES)
+        .chain(atomos_objects::SHUTDOWN_AND_SLEEP_DIRECTORIES)
         .flat_map(|directory| {
             [
                 (*directory).to_owned(),
@@ -1598,11 +1598,11 @@ fn the_grant_places_a_unit_s_file_or_link_in_systemd_s_directories_and_nothing_e
 #[test]
 fn a_link_or_a_file_above_systemd_s_directories_is_refused_and_a_directory_is_not() {
     let mut ancestors: BTreeSet<String> = BTreeSet::new();
-    for directory in atomos_config::schema::UNIT_DIRECTORIES
+    for directory in atomos_objects::UNIT_DIRECTORIES
         .iter()
-        .chain(atomos_config::schema::GENERATOR_DIRECTORIES)
-        .chain(atomos_config::schema::PRESET_DIRECTORIES)
-        .chain(atomos_config::schema::SHUTDOWN_AND_SLEEP_DIRECTORIES)
+        .chain(atomos_objects::GENERATOR_DIRECTORIES)
+        .chain(atomos_objects::PRESET_DIRECTORIES)
+        .chain(atomos_objects::SHUTDOWN_AND_SLEEP_DIRECTORIES)
     {
         let key = directory.trim_start_matches('/');
         ancestors.extend(

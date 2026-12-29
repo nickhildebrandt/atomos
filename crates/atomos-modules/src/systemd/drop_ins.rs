@@ -1687,7 +1687,7 @@ const SLICE_BOUNDS: [&str; 6] = [
 /// one beside what a service does; [`Error::Tree`], naming it.
 pub fn carried(rootfs: &mut Rootfs, carried: &Carried<'_>) -> Result<(), Error> {
     if !carried.path.starts_with('/')
-        || atomos_config::schema::in_systemd_s_directories(carried.path)
+        || atomos_objects::in_systemd_s_directories(carried.path)
         || carried.path.starts_with("/run/")
         || carried.path.split('/').any(|part| part == "..")
         || carried
