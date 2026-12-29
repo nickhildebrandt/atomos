@@ -1213,3 +1213,4 @@ crates/atomos-aosh/src/autoload.rs	Duration::from_secs(15)	the moment a path fil
 crates/atomos-aosh/src/timer.rs	Duration::from_micros(500)	a wall-clock time the time table formats, set as a snapshot's moment
 crates/atomos-aosh/src/timer.rs	Duration::from_secs(90)	a time converted to minutes, the unit's subject
 crates/atomos-aosh/src/timer.rs	Duration::from_micros(2_000_005)	the duration a timeval of 2 s and 5 us converts to, the conversion's subject
+crates/atomos-aosh/src/input/input.rs	Duration::from_millis(10)	the query timeout and the wait for a readable descriptor handed to the input queue, whose end the tests expect, and the interval of the signal that interrupts its wait: the subject
