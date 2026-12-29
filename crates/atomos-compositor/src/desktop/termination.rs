@@ -105,8 +105,9 @@ use std::os::fd::{AsFd, BorrowedFd};
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 
+use atomos_app_id::AppId;
 use atomos_journal::Priority;
-use atomos_peer::unit::{self, APP_SLICE, AppId, Placement};
+use atomos_peer::unit::{self, APP_SLICE, Placement};
 use atomos_peer::{Refusal, Roots, UserUnit, fdinfo};
 use atomos_syscall::process::pidfd_send_signal;
 use atomos_syscall_process::Errno;
@@ -162,7 +163,7 @@ pub(crate) fn placed(process: &impl AsFd, uid: u32, placing: &Placing) -> Option
 
 /// The app a client whose process ran where `placed` says as it
 /// connected is of: the app whose own unit, an instance or a scope of it
-/// that unit is, its ID as [`unit::app_named`] reads it of the unit's name
+/// that unit is, its ID as [`atomos_app_id::app_named`] reads it of the unit's name
 /// and [`AppId`] takes it; none for a process anywhere else, one whose unit
 /// could not be told, and one gone before it was read.
 #[must_use]
@@ -170,7 +171,7 @@ pub(crate) fn app_of(placed: Option<&Placed>) -> Option<AppId> {
     match placed? {
         // A run is made only of a unit `Placement::app` read as an app's,
         // which reads its name so.
-        Placed::App(run) => unit::app_named(&run.unit)?.parse().ok(),
+        Placed::App(run) => atomos_app_id::app_named(&run.unit)?.parse().ok(),
         Placed::Alone(_) => None,
     }
 }
@@ -456,8 +457,9 @@ mod tests {
     use std::os::unix::fs::MetadataExt as _;
     use std::path::{Path, PathBuf};
 
+    use atomos_app_id::AppId;
     use atomos_journal::Priority;
-    use atomos_peer::unit::{AppId, Error, Placement};
+    use atomos_peer::unit::{Error, Placement};
     use atomos_peer::{Refusal, fdinfo};
     use atomos_syscall_process::Errno;
     use atomos_wayland::access::{Alone, AppRun, Placed};
