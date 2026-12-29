@@ -13,6 +13,8 @@ use atomos_conformance::{Tree, pathspec};
 
 use crate::process::{self, Program};
 
+pub use crate::change_history::{Changed, authored, changed_between, changes_of};
+
 /// How long Git may take to answer.
 const WITHIN: Duration = Duration::from_secs(300);
 
@@ -791,6 +793,10 @@ pub enum Malformed {
     /// A field of a raw difference that is not a header with its paths.
     #[error("a raw difference's entry that is not a header and its paths: {0:?}")]
     Raw(String),
+    /// An answer of `log --no-walk` that does not name each commit asked
+    /// for once, in the order asked.
+    #[error("an answer that does not name each of the commits asked for once, in order: {0}")]
+    Unanswered(String),
 }
 
 /// The lines of each file under `crates/` that the working tree at `root`
@@ -1225,6 +1231,9 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
 /// changed, its path, and the path a rename or a copy took it from.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RawChange {
+    /// The mode and the object on the old side, `000000` and zeros where
+    /// the path was added.
+    pub old: (String, String),
     /// The mode on the new side, `000000` where the path was taken out.
     pub mode: String,
     /// The object on the new side, as long as Git wrote it.
@@ -1296,6 +1305,7 @@ pub fn raw(said: &[u8]) -> Result<Vec<RawChange>, Malformed> {
             _ => None,
         };
         changes.push(RawChange {
+            old: ((*old_mode).to_owned(), (*old_object).to_owned()),
             mode: (*mode).to_owned(),
             object: (*object).to_owned(),
             status: letter,
@@ -1406,7 +1416,7 @@ pub fn changes(root: &Path, path: &str) -> Result<Vec<(String, u64)>, Error> {
 /// # Errors
 ///
 /// A line that is not a commit and whole seconds.
-fn stamps(said: &[u8], arguments: &[&str]) -> Result<Vec<(String, u64)>, Error> {
+pub(crate) fn stamps(said: &[u8], arguments: &[&str]) -> Result<Vec<(String, u64)>, Error> {
     stamped(said).map_err(|source| Error::Malformed {
         asked: format!("git {}", arguments.join(" ")),
         source,
@@ -2163,23 +2173,32 @@ mod tests {
     /// Oracle: specification (git-diff(1), "Raw output format").
     #[test]
     fn a_raw_difference_is_read_path_by_path_a_rename_with_where_it_came_from() {
-        let changed = |mode: &str, object: &str, status: char, from: Option<&str>, path: &str| {
-            super::RawChange {
-                mode: mode.to_owned(),
-                object: object.to_owned(),
-                status,
-                from: from.map(str::to_owned),
-                path: path.to_owned(),
-            }
-        };
+        let changed =
+            |old: (&str, &str), new: (&str, &str), status: char, from: Option<&str>, path: &str| {
+                let (mode, object) = new;
+                super::RawChange {
+                    old: (old.0.to_owned(), old.1.to_owned()),
+                    mode: mode.to_owned(),
+                    object: object.to_owned(),
+                    status,
+                    from: from.map(str::to_owned),
+                    path: path.to_owned(),
+                }
+            };
         let said = b":100644 100644 aaaa bbbb M\0a.rs\0:000000 100644 0000 cccc A\0b c.rs\0\
                      :100644 100644 dddd eeee R087\0old/x.pem\0new/x.pem\0";
         assert_eq!(
             super::raw(said),
             Ok(vec![
-                changed("100644", "bbbb", 'M', None, "a.rs"),
-                changed("100644", "cccc", 'A', None, "b c.rs"),
-                changed("100644", "eeee", 'R', Some("old/x.pem"), "new/x.pem"),
+                changed(("100644", "aaaa"), ("100644", "bbbb"), 'M', None, "a.rs"),
+                changed(("000000", "0000"), ("100644", "cccc"), 'A', None, "b c.rs"),
+                changed(
+                    ("100644", "dddd"),
+                    ("100644", "eeee"),
+                    'R',
+                    Some("old/x.pem"),
+                    "new/x.pem"
+                ),
             ])
         );
         assert_eq!(super::raw(b""), Ok(Vec::new()));
@@ -2867,7 +2886,8 @@ mod tests {
                     said.extend_from_slice(name.as_bytes());
                     said.push(0);
                 }
-                expected.push(super::RawChange { mode, object, status, from, path });
+                let old = ("100644".to_owned(), "0000".to_owned());
+                expected.push(super::RawChange { old, mode, object, status, from, path });
             }
             prop_assert_eq!(super::raw(&said), Ok(expected));
         }

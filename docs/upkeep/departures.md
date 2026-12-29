@@ -15,10 +15,11 @@ an interim form where the lasting one can be built (D-20261226-1701).
 ## Trigger
 
 - **A debt's day comes near**: the lint stage says each debt in its last
-  14 days; a debt past its day fails C-LISTS-1 in stage 1 today, and a
-  row of `ci/obsolete.tsv` past its day the contract stage's job
-  `contract/obsolete` (the rule written for D-20261224-0210, CONTRIBUTING
-  §9, item 3); PF6 asks where the clock judges.
+  14 days and each past its day; a debt past its day -- a row of
+  `ci/obsolete.tsv` among them (the rule written for D-20261224-0210,
+  CONTRIBUTING §9, item 3) -- is refused where work lands, by `cargo
+  xtask fold check`, and in the release tier, by `contract/expiry`, never
+  by a block's stages (decision 0412 point 6, PF6 answered (a)).
 - **A test in quarantine** reaches its last day, seven days after it
   entered (decision 0358), or passes 300 times in a row.
 - **A row of `ci/obsolete.tsv`** reaches its day, at most 14 days.
@@ -61,7 +62,10 @@ an interim form where the lasting one can be built (D-20261226-1701).
 1. Ask first whether the right form can be built now; if it can, it is
    built and nothing is listed (D-20261227-1526-3).
 2. Write the row in the list whose rule it breaches, in the list's
-   columns: `until: <YYYY-MM-DD>` no more than 92 days ahead with `row:
+   columns: `until: <YYYY-MM-DD>` no more than 92 days after the day of
+   the commit that writes it -- its author's day in UTC, which a rebase, a
+   pick and an amend keep, so that a commit amended days later is
+   written anew with `git commit --amend --reset-author` -- with `row:
    M<milestone>.<item>`, the roadmap row whose work ends it; or `granted:
    Q-<n>` where the owner granted it. Its reason says why.
 3. A pause kept as a debt needs its grant in `ci/owners.tsv` beside its row
@@ -87,37 +91,41 @@ an interim form where the lasting one can be built (D-20261226-1701).
 2. Where it cannot, the day is moved later only by the owner's grant, a
    settled question the row then names (`granted: Q-<n>`); C-LISTS-2
    refuses a day moved later without one, commit by commit.
-3. A row past its day is never deleted to make a gate green: the work, or
-   the grant, ends it.
+3. A row past its day is never deleted to make a landing pass: the work,
+   or the grant, ends it.
 
 ### Many rows on one day
 
 On 2027-01-31, 2027-03-22 and 2027-03-24/25 hundreds of rows end at once
 (of `ci/pauses.tsv`, `ci/root-examples.tsv`, `ci/said-tests.tsv`,
-`ci/cli-standard-gaps.tsv` among others), and on each such day every tree
-turns red in stage 1 until they are ended. Their carriers are told 14
-days ahead by the lint stage's notes; the coordinator orders their blocks
-so that each lands before its day. Moving the judgement to where work
-lands is PF6, and the block clockonce, held on the owner's answer.
+`ci/cli-standard-gaps.tsv` among others). No tree in flight turns red on
+such a day; from it every landing that ends none of them is refused, and
+so is every release, until they are ended. Their carriers are told 14 days ahead by the lint
+stage's notes; the coordinator orders their blocks so that each lands
+before its day.
 
 ## Checks after
 
 - C-LISTS-1 in stage 1: every list declared, every row of its columns,
-  every debt within 92 days and tied to an open roadmap row, every grant a
-  settled question.
+  every debt tied to an open roadmap row and its day, where a commit
+  writes it, within 92 days of that commit's day, every grant a settled
+  question.
+- `cargo xtask fold check` at every landing: no debt past its day the
+  stack does not hold, and one of the stack's ended where it holds some;
+  `contract/expiry` in the release tier: no debt past its day.
 - C-LISTS-2 over the change, commit by commit: no day moved later and no
   figure raised without a grant.
 - C-QUARANTINE-1 and C-QUARANTINE-2 for the quarantine.
-- The obsolete list's rule (`atomos_conformance::obsolete`): a row past
-  its day, more than 14 days after its first commit, or naming no test of
-  the tree, fails.
+- The obsolete list's rule (`atomos_conformance::obsolete`): a row more
+  than 14 days after its first commit, or naming no test of the tree,
+  fails.
 
 ## Automatic or a person's
 
 | What | Today | Once built |
 | --- | --- | --- |
 | the notice 14 days ahead | automatic, in the lint stage's notes | a dated item to the carrier (watchall) |
-| a row past its day | automatic, stage 1 fails | judged where work lands, if the owner answers PF6 (a) (clockonce) |
+| a row past its day | automatic: the landing and the release refused, a note in stage 1 (clockonce) | the same |
 | one place for every departure | about 30 lists of one grammar | one ledger on one type (departuresledger) |
 | ending a departure | the carrier's block | the same |
 | a later day | the owner's grant | the same |
@@ -125,8 +133,12 @@ lands is PF6, and the block clockonce, held on the owner's answer.
 ## Undo
 
 A row ended by a block comes back with the block's revert, with its old
-day; past that day, stage 1 fails at once. A grant is withdrawn only by
-the owner.
+day. A revert lands whatever the calendar where its change is the exact
+inverse of the block's, judged on the trees (the coordinator's ruling of
+2026-12-29 10:50; decision 0424 point 7); one with a line more is held
+as every landing is. A row it brings back past its day is then the
+carrier's to end again, as the landing's notes and the release tier say.
+A grant is withdrawn only by the owner.
 
 ## Records written
 
@@ -139,15 +151,18 @@ the owner.
 
 ## Signs of failure
 
-- Stage 1 fails C-LISTS-1 on a debt past its day, naming the list, the
-  row and the day.
+- `cargo xtask fold check` refuses a landing that brings a debt past its
+  day or ends none of the stack's, or the release tier's
+  `contract/expiry` fails on one, naming the list, the row and the day;
+  the lint stage notes it in every run before.
 - C-LISTS-2 fails on a day moved later or a figure raised without a grant.
 - A quarantined test fails every gate again after its seven days.
 - The lint stage's notes list many rows of one day: a cliff day comes.
 
 ## Deadlines
 
-- a debt: at most 92 days ahead, told 14 days before;
+- a debt: at most 92 days after the day of the commit that writes it,
+  told 14 days before;
 - a quarantined test: seven days after it entered;
 - an obsolete row: at most 14 days;
 - a double of a core technology: its own last day, at most three months
