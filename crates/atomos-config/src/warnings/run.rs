@@ -542,4 +542,23 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         remedy: "What the requirement's row says: free room or move the cache, give the build more \
                  memory, let a time daemon synchronise the clock, or let the machine reach the \
                  archive through the proxy the environment names.";
+
+    /// A link a program action laid that starts, names or masks a unit,
+    /// taken back: a service runs only as its module enables it (Q-398,
+    /// decision 0326 point 14).
+    ENABLEMENT_TAKEN_BACK = "enablement-taken-back", Build, Information, Tree, None,
+        "A unit a program action enabled is left as its module decides",
+        says: "A program the build ran for an action laid a link that starts a unit -- in a \
+               `.wants`, `.requires` or `.upholds` directory --, names it again as an alias, or \
+               masks it, beside the system's units. The link is taken \
+               back:\n\n```text\nnote[enablement-taken-back]: \
+               /etc/systemd/system/multi-user.target.wants/example.service starts, names or masks \
+               example.service: taken back, as a service runs only as its module enables it \
+               (Q-398)\n```",
+        matters: "A service runs only as its module enables it (Q-398): enabling a unit is a \
+                  decision of the configuration, which a module's typed declaration makes, never a \
+                  side effect of a program run in the build (decision 0326 point 14). The unit \
+                  file itself is lifted as a unit, which the module that runs it enables.",
+        remedy: "Nothing, unless the unit is meant to run: then enable it as its module does, by \
+                 the configuration.";
 }

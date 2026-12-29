@@ -133,7 +133,7 @@ mod tree_places;
 pub mod undeclared;
 
 pub use accounts::{Accounts, NoAccounts};
-pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Provenance, Resource};
+pub use declaration::{Catalogue, Declared, Frame, NoCatalogue, Observed, Provenance, Resource};
 pub use effect::{Authentication, Effect, Method, Request, Status};
 pub use footprint::{Claim, Footprint, Grants, Need, Place, Read, Resolved};
 pub use formats::key_value_quoted;

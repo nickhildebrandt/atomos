@@ -2537,4 +2537,191 @@ note: what each means and what to do: https://atomos.ts13.de/manual/reference/wa
         remedy: "Nothing now: build the image again on or after the day the note names, so that it \
                  takes the release. A browser at Google's newest release says nothing at all but \
                  the fact in the report, where the step lists every image's browser.";
+
+    /// A program action left what every machine of the image would share
+    /// and none may: a private key, a keystore, an SSH host key, or the
+    /// bytes of a secret it was granted, raw, in base64 or in hexadecimal
+    /// (decision 0326 points 9 and 14, roadmap M15.95).
+    GENERATED_SECRET = "generated-secret", Security, Refused, Tree, None,
+        "A program action left a key or a secret's bytes in the tree",
+        says: "A program the build ran for an action -- a project's command, a recipe's tools -- \
+               left in its layer a file that every machine of the image would share and none may: \
+               a private key in a text form keys are kept in, a keystore (Java's JKS or JCEKS, \
+               PKCS #12, a Lucene codec's keystore), one of OpenSSH's host keys, or the bytes of a \
+               secret the action was granted -- as they are, in base64, standard or URL-safe, or \
+               in hexadecimal. It names the path and what it found there, never the \
+               bytes:\n\n```text\nerror[generated-secret]: /etc/example/certs/http.p12 holds a \
+               keystore (PKCS #12): every machine of the image would share it (decision 0326 point \
+               14)\nerror[generated-secret]: /opt/example/licence.log holds the bytes of the \
+               secret vendor-licence, in base64: a secret granted to an action never reaches its \
+               results (decision 0326 point 9)\n```",
+        matters: "A key made in the build is the same key on every machine built from the \
+                  configuration, and whoever reads one image holds it for all of them; a granted \
+                  secret that reaches the tree reaches every machine of the project (decision 0326 \
+                  points 9 and 14, the study `foreignsoftware`'s D-13 and section 4.2, where an \
+                  installer's script made a CA's key, a keystore and a password inside the build). \
+                  Lifting reads every file the action left \
+                  ([lifting](../build/sandbox.md#what-an-action-left-lifted)) and searches it for \
+                  these forms and for each granted secret's bytes -- a log or a cache the image \
+                  drops too, for a granted secret: the action wrote it out; what the search cannot \
+                  see -- a hash of the secret, a ciphertext, a compressed member -- is why a \
+                  secret's grant taints the action's results too (point 10).",
+        remedy: "Make the key where it belongs: on the machine, at its first start, by the service \
+                 that uses it -- `keys: [generate]` hands a key the configuration needs to its \
+                 operator ([decision 0013](../decisions/0013-generated-key-material.md)), and the \
+                 vault holds a secret a machine is given. Where the program wrote a secret it was \
+                 given into a log or a file it keeps, change its switches so that it does not; a \
+                 secret is handed to a command as a file to read, never to keep.";
+
+    /// A program action laid a path naming the kernel of the machine the
+    /// build ran on: what it built is that machine's, not the image's
+    /// (decision 0326 point 14, the study's section 4.2).
+    BUILD_HOST_LEAKED = "build-host-leaked", Security, Refused, Tree, None,
+        "A program action laid a path naming the build machine's kernel",
+        says: "A program the build ran for an action left a path one of whose components is the \
+               release of the kernel the build machine runs -- or ends in it after a `-` --, such \
+               as kernel modules built for it or its \
+               headers:\n\n```text\nerror[build-host-leaked]: \
+               /usr/lib/modules/6.12.122+deb13-cloud-amd64/misc/vboxdrv.ko names the release of \
+               the build machine's kernel, 6.12.122+deb13-cloud-amd64: the build machine's, which \
+               no machine of the image runs, so the path leads nowhere there (decision 0326 point \
+               14)\n```\n\nA release that is also one of the image's own kernels says nothing of \
+               the build machine and is not refused.",
+        matters: "What the program built is the build machine's, not the image's: modules for a \
+                  kernel the image does not boot, headers that pull a whole kernel package in. The \
+                  study `foreignsoftware` measured it (section 4.2: an installer built its modules for \
+                  the build host's kernel, by `uname -r`), and the same image built on another \
+                  machine would differ (section 13).",
+        remedy: "Build for the image's kernel, which the build names, never for the kernel the \
+                 build runs on: a step that asks `uname` takes what the sandbox answers -- one \
+                 machine on every host --, and a module of atomos's own is built by its recipe for \
+                 the image's kernel.";
+
+    /// A program action laid an activation point or a trust anchor of the
+    /// closed list -- a generator, PAM, sudoers, a trust store and the rest
+    /// -- that has no typed form: held until acknowledged, path by path
+    /// (decision 0326 point 13).
+    ACTIVATION_POINT_LAID = "activation-point-laid", Security, Held(High), Tree, Some("path"),
+        "A program action laid an activation point or a trust anchor",
+        says: "A program the build ran for an action laid a file in one of the places of atomos's \
+               closed list of activation points and trust anchors, kept in one place (decision \
+               0326 point 13): a systemd generator, a drop-in for every unit of a type \
+               (`service.d/`), systemd-tmpfiles' configuration beyond a directory made, a udev \
+               rule that runs a program or starts a unit (`RUN`, `PROGRAM`, `IMPORT{program}`, \
+               `IMPORT{file}`, `SYSTEMD_WANTS`), modprobe's `install` or `remove`, a bus's \
+               activation file, a binary format of binfmt.d(5), the dynamic loader's preload list \
+               or search path, PAM, the name service switch, sudo's configuration, polkit's \
+               actions and rules, a store of trusted certificate authorities, dpkg's or apt's \
+               configuration -- in `/etc`, `/usr/local` or `/usr` alike. It is laid as any other \
+               file is, within what the action claims and by an owner the accounts know, and held \
+               besides:\n\n```text\nwarning[activation-point-laid]: /etc/sudoers.d/example is \
+               sudo's configuration: it runs or is trusted outside every review (decision 0326 \
+               point 13); a project that means it acknowledges this path for the facts its finding \
+               names\n```\n\nThe facts it is acknowledged for are the file's digest; for a link, \
+               its target and the digest of the file it leads to -- the layer's, or the tree's \
+               below it -- so that bytes changed behind the link lapse the acknowledgement too. A \
+               link there that leads to no file -- to a link, a directory or nothing, or through a \
+               link -- is refused ([landed-out-of-place](landed-out-of-place.md)): no bytes there \
+               can be acknowledged.",
+        matters: "A file there runs a program, or is trusted, outside every review: at every boot, \
+                  at every event, for every login, in every process. atomos renders such things \
+                  itself through their typed forms, as it renders a person's declaration, and an \
+                  action's bytes reach them only where no typed form can exist and a person said \
+                  so, path by path (the study `foreignsoftware`'s D-11, inverted from a deny list \
+                  to an allow list by its security review's S-4). Where a typed form exists, the \
+                  file is refused instead ([landed-out-of-place](landed-out-of-place.md)), the \
+                  refusal saying how a project declares what it meant: a kernel parameter naming a \
+                  program the kernel runs as root (`core_pattern`, `modprobe`, `poweroff_cmd`, \
+                  `hotplug`) is a `Sysctl` resource of the project's own, and the service \
+                  manager's own configuration (`system.conf`, `user.conf` and their drop-ins, \
+                  whose `DefaultEnvironment=` reaches every service) a `DropIn` resource on the \
+                  manager (decision 0326 point 13, amended 2026-12-29).\n\nWhat remains: an \
+                  acknowledged file that itself names another -- PAM's `@include`, sudo's \
+                  `@includedir`, the loader's `include` -- is acknowledged for its own bytes, not \
+                  for what it names one level deeper; a file it names that lies on the closed list \
+                  is held on its own, one that does not is not.",
+        remedy: "Prefer the typed form: a unit, a drop-in for the one unit, a kernel parameter, a \
+                 module's options. Where none exists and the file is what the action is for, \
+                 acknowledge it for its path with the reason; the acknowledgement names these \
+                 bytes, and a changed file is asked again.";
+
+    /// A program action laid something where it may not: outside what it
+    /// claims, in a typed kind's place and not in its form, an activation
+    /// point that has a typed form, what the package step owns, or a
+    /// program, library or link leading into a place a booted machine
+    /// writes (decision 0326 points 13 and 14, the study's D-30).
+    LANDED_OUT_OF_PLACE = "landed-out-of-place", Security, Refused, Tree, None,
+        "A program action laid something where it may not land",
+        says: "A program the build ran for an action laid a path that bytes atomos did not write \
+               may not reach (decision 0326 points 13 and 14, the study `foreignsoftware`'s D-11 \
+               and D-30), and says which rule it broke:\n\n- outside what the action claims -- its \
+               `outputs` -- where it is not granted to write the tree;\n- where a typed kind lives \
+               -- a unit's, a drop-in's, a kernel parameter's, a kernel module's or \
+               systemd-tmpfiles' place -- and not in that kind's form, so that its writer cannot \
+               render it again;\n- an activation point that has a typed form, the kernel's \
+               `core_pattern`;\n- what the package step owns: dpkg's database, apt's sources and \
+               keyrings;\n- a unit's program, a link, or a `PATH` or `LD_LIBRARY_PATH` that leads \
+               into `/var`, `/home`, `/srv`, `/tmp`, `/run` or a pool's dataset, places a booted \
+               machine writes;\n- a link where a file is read for where it reaches -- a user's \
+               unit, an `environment.d` file -- that leads to no file, or one at, above or within \
+               their directories that would lead that reading past them.\n\n```text\n\
+               error[landed-out-of-place]: \
+               /root/.npm/_logs/debug-0.log may not be laid by this action: it lies outside what \
+               the action claims\nerror[landed-out-of-place]: /etc/systemd/system/example.service \
+               may not be laid by this action: it runs /var/lib/example/bin/example, from a place \
+               a booted machine writes (D-30)\n```",
+        matters: "An action's bytes land only where it says they will -- what it claims, and typed \
+                  kinds atomos renders again through the same schema and policy as a person's \
+                  declaration -- so that one writer decides every object and every byte that runs \
+                  is reviewed (decision 0326 point 13). A program run from a place the machine \
+                  writes is a program the image does not hold: a self-updater replaces it, and \
+                  nothing signed vouches for it (D-30).",
+        remedy: "Claim what the action makes in its `outputs`; declare a unit, a kernel parameter \
+                 or a module's setting as its kind rather than a file in its place; take what the \
+                 package step owns to the package step; install programs and libraries under \
+                 `/usr` or `/opt` and keep only state in `/var`.";
+
+    /// A program action left a file owned by an identifier no account or
+    /// group of the image has (decision 0326 point 18).
+    OWNER_NOT_ALLOCATED = "owner-not-allocated", Security, Refused, Tree, None,
+        "A program action left a file whose owner no account is",
+        says: "A program the build ran for an action left a file or a directory owned by a user or \
+               group identifier that no account or group of the image has, the action's own among \
+               them:\n\n```text\nerror[owner-not-allocated]: /opt/example/bin/example is owned by \
+               1001:1001, an identifier no account or group of the image has, which the first \
+               account made later would own (decision 0326 point 18)\n```",
+        matters: "An identifier nobody has is the identifier of whoever is given it next: the \
+                  first account the machine makes later would own the file (decision 0326 point \
+                  18, the study `foreignsoftware`'s D-34 and its security review's S-15; the \
+                  study's lab found an archive's files owned by `1001:1001`). A file the action \
+                  owns is root's, or an account's the accounts' owner gives its identifier: an \
+                  account the action made is lifted as a contribution to the accounts, and its \
+                  files are kept by its name.",
+        remedy: "Have the program lay its files as root, or as an account the action makes or the \
+                 configuration declares; an archive unpacked keeps the owners its maker had unless \
+                 it is told not to (`tar --no-same-owner`).";
+
+    /// A file or a directory a program action laid that every account may
+    /// write, a directory without its sticky bit (decision 0326 point 14).
+    WORLD_WRITABLE_LAID = "world-writable-laid", Security, Held(Medium), Tree, Some("path"),
+        "A program action laid a path every account may write",
+        says: "A program the build ran for an action left a file every account of the machine may \
+               write, or a directory every account may write without the sticky bit that keeps one \
+               account from taking away another's files (chmod(1), \"Restricted deletion flag\") \
+               -- laid, or made at every boot by a `d` line of systemd-tmpfiles' it laid, which \
+               names the line's path as the subject. It is kept as laid until \
+               acknowledged:\n\n```text\nwarning[world-writable-laid]: /opt/example/cache is a \
+               directory every account may write, without the sticky bit: any account may change \
+               or take away what it holds\n```",
+        matters: "A path every account may write lets any program running on the machine, under \
+                  any account, change what the software reads or runs from it -- an installer's \
+                  `chmod 777` or a `umask` left at `000` is enough (decision 0326 point 14, the \
+                  study `foreignsoftware`'s D-11a: one finding per root cause). The image's own \
+                  audit sees the finished tree; this finding names the action that laid it, when \
+                  the build ran it.",
+        remedy: "Change the program's switches or the action so that it lays the path with the \
+                 mode it needs -- `0755` for a directory only its owner writes, a directory of the \
+                 service's own under `/var/lib` declared in its module for what the service writes \
+                 at run time -- or, where every account must write there, give the directory its \
+                 sticky bit (`1777`, as `/tmp` has) and acknowledge the path with the reason.";
 }

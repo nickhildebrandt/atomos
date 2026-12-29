@@ -264,7 +264,7 @@ entered by the block that adds it.
 | [0334](../decisions/0334-the-document-store.md) | - | in force | REQ-DOC-1, REQ-DOC-2, REQ-DOC-3, REQ-DOC-4, REQ-DOC-5, REQ-DOC-6, REQ-DOC-7, REQ-DOC-8, REQ-DOC-9, REQ-DOC-10, REQ-DOC-11, REQ-DOC-12, REQ-DOC-13, REQ-DOC-14 |
 | [0322](../decisions/0322-cbor-read-and-written-once.md) | - | in force | REQ-ACME-16, REQ-CBOR-1, REQ-CBOR-2, REQ-CBOR-3, REQ-CBOR-4, REQ-CBOR-5, REQ-CBOR-6, REQ-CBOR-7, REQ-CBOR-8, REQ-CBOR-9, REQ-CBOR-10 |
 | [0382](../decisions/0382-quinn-proto-adopted-as-atomos-quic.md) | amended 2027-01-01 | in force | REQ-QUIC-1, REQ-QUIC-2, REQ-QUIC-3, REQ-QUIC-4, REQ-QUIC-5, REQ-QUIC-6, REQ-QUIC-7, REQ-QUIC-8, REQ-QUIC-9, REQ-QUIC-10, REQ-QUIC-11, REQ-QUIC-12, REQ-QUIC-13, REQ-QUIC-14, REQ-QUIC-15, REQ-QUIC-16, REQ-QUIC-19, REQ-QUIC-20 |
-| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-30 | in force | REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8, REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
+| [0326](../decisions/0326-a-project-s-build-time-commands.md) | amended 2026-12-30 | in force | REQ-BUILD-758, REQ-BUILD-759, REQ-BUILD-760, REQ-BUILD-761, REQ-BUILD-762, REQ-BUILD-763, REQ-BUILD-764, REQ-BUILD-765, REQ-ECOSYSTEM-1, REQ-ECOSYSTEM-3, REQ-ECOSYSTEM-4, REQ-ECOSYSTEM-6, REQ-ECOSYSTEM-7, REQ-ECOSYSTEM-8, REQ-ECOSYSTEM-9, REQ-ECOSYSTEM-10, REQ-ECOSYSTEM-11, REQ-ECOSYSTEM-12, REQ-ECOSYSTEM-13, REQ-ECOSYSTEM-14 |
 | [0384](../decisions/0384-kms-v2-at-the-pinned-k3s-the-plugin-s-core-and-one-protobuf-wire.md) | amended 2026-12-30 | in force in part; superseded in part by its amendment of 2026-12-30 and [0148](../decisions/0148-k3s-the-cluster-of-a-site.md) | REQ-KMS-6, REQ-KMS-7, REQ-KMS-8, REQ-KMS-9, REQ-KMS-10, REQ-FORMAT-252, REQ-FORMAT-253 |
 | [0385](../decisions/0385-atomos-acme-the-acme-protocol-for-both-ends.md) | amended 2026-12-28 | in force | REQ-ACME-1, REQ-ACME-2, REQ-ACME-3, REQ-ACME-4, REQ-ACME-5, REQ-ACME-6, REQ-ACME-7, REQ-ACME-8, REQ-ACME-9, REQ-ACME-10, REQ-ACME-11, REQ-ACME-12, REQ-ACME-13, REQ-ACME-14, REQ-ACME-15, REQ-ACME-16, REQ-ACME-17, REQ-ACME-18, REQ-ACME-19, REQ-ACME-20, REQ-ACME-21, REQ-ACME-23, REQ-ACME-22, REQ-CRYPTO-262 |
 | [0329](../decisions/0329-apps-offer-actions-on-files-a-kind-of-0262-s-providers.md) | amended 2026-12-27 | in force | R4.6, R14.3, R18.9, R22.14, R23.2, R23.17, R23.18, REQ-CONFIG-253, R24.4 |
@@ -2220,6 +2220,7 @@ entered by the block that adds it.
 | M15.77 | amended 2026-12-26 | in force | REQ-BUILD-304, REQ-BUILD-547, REQ-BUILD-726 |
 | M15.78 | amended 2026-12-26 | in force | REQ-BUILD-303, REQ-BUILD-304, REQ-BUILD-305, REQ-BUILD-306, REQ-BUILD-548, REQ-BUILD-727, REQ-BUILD-729, REQ-BUILD-730 |
 | M15.93 | amended 2026-12-24 | in force | REQ-BUILD-557, REQ-BUILD-558, REQ-PERM-187, REQ-PERM-188, REQ-PERM-189, REQ-PERM-190, REQ-PERM-191, REQ-PERM-192 |
+| M15.95 | amended 2026-12-29 | in force | REQ-BUILD-559, REQ-BUILD-758, REQ-BUILD-759, REQ-BUILD-760, REQ-BUILD-761, REQ-BUILD-762, REQ-BUILD-763, REQ-BUILD-764, REQ-BUILD-765 |
 | M15.122 | - | in force | REQ-BUILD-782, REQ-BUILD-783 |
 | M15.155 | - | in force | REQ-BUILD-785 |
 | M15.158 | - | in force | REQ-MODULE-252 |
