@@ -119,6 +119,18 @@ pub(crate) const RULE: Rule = Rule {
             doc-valid-idents is one a documentation comment writes",
     // Positive (decision 0279): each row is matched to what it names.
     class: Class::Positive,
+    spellings: &[
+        // A word of Clippy's key `doc-valid-idents`, another program's file.
+        crate::Spelling {
+            text: "valid",
+            unreached: Some(crate::classes::FOREIGN),
+        },
+        // A key of Cargo's lock file.
+        crate::Spelling {
+            text: "version",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[""],

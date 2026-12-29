@@ -54,6 +54,16 @@ pub(crate) const CAUSES: Rule = Rule {
     // Positive (decision 0279): every error's message and fields, read
     // from the syntax tree, against the paragraph's form: the cause once.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "from",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+        crate::Spelling {
+            text: "source",
+            unreached: Some(crate::classes::LIBRARY),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

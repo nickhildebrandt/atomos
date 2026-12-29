@@ -100,6 +100,10 @@ pub(crate) const RULE: Rule = Rule {
     // CONTRIBUTING §7): the list held to the targets the manifest builds
     // and to what each raw target calls.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "path",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[MANIFEST, "fuzz/targets/", LIST],

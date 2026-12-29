@@ -1038,6 +1038,12 @@ pub(crate) const WORDS_RULE: Rule = Rule {
     // Positive (decision 0279): the ledger's tables of the words are the
     // code's list, matched to it word for word.
     class: Class::Positive,
+    // A word of the ledger's rows, matched to the code's vocabulary
+    // (atomos_conformance::faults): a page's word, which no type reaches.
+    spellings: &[crate::Spelling {
+        text: "yes",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: WORDS_PLACES,
@@ -1110,6 +1116,12 @@ pub(crate) const ENTRIES_RULE: Rule = Rule {
     // the vocabulary, the order of the places makes it an escape, and its
     // remedy is typed by a remedy's word and a row that exists.
     class: Class::Positive,
+    // A word of the ledger's rows, matched to the code's vocabulary
+    // (atomos_conformance::faults): a page's word, which no type reaches.
+    spellings: &[crate::Spelling {
+        text: "workload",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: ENTRIES_PLACES,

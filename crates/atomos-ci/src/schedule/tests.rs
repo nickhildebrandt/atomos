@@ -1033,6 +1033,9 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // reader and writer of a machine's histories, as the budgets'
         // record is.
         "crates/atomos-ci/src/history",
+        // The reasons a rule's spellings give, which the origin rule's
+        // spellings name (C-RULES-2's module): its rule's part.
+        "crates/atomos-conformance/src/classes",
         "crates/atomos-conformance/src/lib.rs",
         "crates/atomos-conformance/src/manifests",
         // The rule's reader of the records, never the register's.

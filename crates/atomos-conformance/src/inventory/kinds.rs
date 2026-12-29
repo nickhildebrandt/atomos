@@ -133,6 +133,10 @@ pub(crate) const RULE: Rule = Rule {
     // A property over the inventory of the tests (decision 0279): the
     // table equals what the tree holds of each kind.
     class: Class::TestRegistry,
+    spellings: &[crate::Spelling {
+        text: "yes",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
