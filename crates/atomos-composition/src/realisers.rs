@@ -128,6 +128,39 @@ impl Registered {
     }
 }
 
+/// A realiser of this crate realised a resource at a time, registered for
+/// its kind: one match from its kind to the function of its module
+/// `realiser_<kind>`, which reaches no other kind's (each its own epoch,
+/// decision 0275 point 7). It lives here, in the module no realiser
+/// reaches, for that reason.
+#[derive(Debug, Clone, Copy)]
+enum BuiltOne {
+    /// A file, whole, `realiser_file`.
+    File,
+    /// A directory, `realiser_directory`.
+    Directory,
+    /// A symbolic link, `realiser_link`.
+    Link,
+}
+
+impl Realiser for BuiltOne {
+    fn kind(&self) -> ResourceKind {
+        match self {
+            Self::File => ResourceKind::File,
+            Self::Directory => ResourceKind::Directory,
+            Self::Link => ResourceKind::Link,
+        }
+    }
+
+    fn realise(&self, resource: &Resource, view: &mut dyn View) -> Result<Patch, Refusal> {
+        match self {
+            Self::File => crate::realiser_file::realise(resource, view),
+            Self::Directory => crate::realiser_directory::realise(resource, view),
+            Self::Link => crate::realiser_link::realise(resource),
+        }
+    }
+}
+
 /// A realiser of this crate realised a set at a time, registered for its
 /// kind: one match from its kind to the function of its module
 /// `realiser_<kind>`, which reaches no other kind's (each its own epoch,
@@ -210,19 +243,24 @@ impl Realisers {
         Ok(Self { by_kind })
     }
 
-    /// The realisers this crate holds, one a kind: the kernel's parameters'
-    /// and modules', each a set at a time (roadmap M3.138), the kind of a
+    /// The realisers this crate holds, one a kind: a file's, a directory's
+    /// and a link's, each a resource at a time (roadmap M3.139), and the
+    /// kernel's parameters' and modules', each a set at a time (roadmap
+    /// M3.138), the kind of a
     /// module `realiser_<kind>` whose epoch the build script worked out
     /// ([`realised`]; a test holds the two lists to each other). A module's
     /// step realises through these until the engine's executor does
     /// (roadmap M15.79).
     #[must_use]
     pub fn built() -> Self {
+        let ones = [BuiltOne::File, BuiltOne::Directory, BuiltOne::Link]
+            .into_iter()
+            .map(|realiser| (realiser.kind(), Registered::One(Box::new(realiser))));
+        let sets = [BuiltSet::Sysctl, BuiltSet::KernelModule]
+            .into_iter()
+            .map(|realiser| (realiser.kind(), Registered::Set(Box::new(realiser))));
         Self {
-            by_kind: [BuiltSet::Sysctl, BuiltSet::KernelModule]
-                .into_iter()
-                .map(|realiser| (realiser.kind(), Registered::Set(Box::new(realiser))))
-                .collect(),
+            by_kind: ones.chain(sets).collect(),
         }
     }
 
@@ -329,7 +367,7 @@ impl Realisers {
 
 #[cfg(test)]
 mod tests {
-    use super::{BuiltSet, Realisers, Registered, epoch_in, realised};
+    use super::{BuiltOne, BuiltSet, Realisers, Registered, epoch_in, realised};
     use crate::node::ResourceKind;
 
     /// Verifies: REQ-BUILD-728, REQ-RESOURCE-63. Technique: equivalence --
@@ -346,10 +384,14 @@ mod tests {
         let mut found = realised();
         found.sort_unstable();
         assert_eq!(registered, found);
-        assert_eq!(found, ["kmod", "sysctl"]);
+        assert_eq!(found, ["directory", "file", "kmod", "link", "sysctl"]);
         assert_eq!(
             format!("{:?}", Registered::Set(Box::new(BuiltSet::Sysctl))),
             "Set(Sysctl)"
+        );
+        assert_eq!(
+            format!("{:?}", Registered::One(Box::new(BuiltOne::Link))),
+            "One(Link)"
         );
     }
 

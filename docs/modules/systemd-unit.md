@@ -918,7 +918,7 @@ there; the property is held by construction rather than by searching the
 code for unit text (archreview-r16 R16-5). The image's tree itself -- the
 module kit's `Rootfs`, which every module and the engine write through --
 refuses a file, a link or a hard link in any of systemd's directories
-(`atomos_config::schema::in_systemd_s_directories`: those it reads units
+(`atomos_objects::in_systemd_s_directories`: those it reads units
 from, `UNIT_DIRECTORIES`, the list the configuration's own rule against a
 file copied there reads too, those it runs generators from,
 `GENERATOR_DIRECTORIES`, the managers' environment generators among

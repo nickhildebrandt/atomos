@@ -69,6 +69,11 @@ impl View for World {
         Some([2; 32])
     }
 
+    fn download(&mut self, _: &Name) -> Option<Vec<u8>> {
+        self.asked += 1;
+        Some(b"downloaded".to_vec())
+    }
+
     fn source_date(&mut self) -> u64 {
         self.asked += 1;
         1_700_000_000

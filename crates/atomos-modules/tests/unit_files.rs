@@ -62,12 +62,10 @@ fn every_unit_an_example_s_image_holds_reads_back_through_the_typed_form() {
     for machine in &common::every_example_machine() {
         let (_, image) = common::example(machine);
         for (path, entry) in image.entries() {
-            let in_units = atomos_config::schema::UNIT_DIRECTORIES
-                .iter()
-                .any(|directory| {
-                    path.strip_prefix(directory.trim_start_matches('/'))
-                        .is_some_and(|rest| rest.starts_with('/'))
-                });
+            let in_units = atomos_objects::UNIT_DIRECTORIES.iter().any(|directory| {
+                path.strip_prefix(directory.trim_start_matches('/'))
+                    .is_some_and(|rest| rest.starts_with('/'))
+            });
             if let (true, Content::File(bytes)) = (in_units, &entry.content) {
                 read_back_through_the_typed_form(
                     &format!("{machine}: /{path}"),
