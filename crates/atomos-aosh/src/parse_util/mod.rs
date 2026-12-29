@@ -34,7 +34,7 @@ use crate::{
         ERROR_NOT_PID, ERROR_NOT_STATUS, INVALID_BREAK_MESSAGE, INVALID_CONTINUE_MESSAGE,
         INVALID_PIPELINE_CMD_MESSAGE, ParseError, ParseErrorCode, ParseErrorList, ParseIssue,
         ParseKeyword, ParseTokenType, ParseTreeFlags, PipelinePosition, StatementDecoration,
-        UNKNOWN_BUILTIN_ERR_MSG, parse_error_offset_source_start,
+        UNKNOWN_BUILTIN_ERROR_MESSAGE, parse_error_offset_source_start,
     },
     prelude::*,
     tokenizer::{Tok, TokFlags, TokenType, Tokenizer, comment_end, is_token_delimiter, quote_end},
@@ -1504,7 +1504,7 @@ fn detect_errors_in_decorated_statement(
             ) && !builtin_exists(unexp_command)
             {
                 errored = append_syntax_error(parse_errors, source_start, source_length, || {
-                    sprintf!(UNKNOWN_BUILTIN_ERR_MSG, unexp_command)
+                    sprintf!(UNKNOWN_BUILTIN_ERROR_MESSAGE, unexp_command)
                 });
             }
         }

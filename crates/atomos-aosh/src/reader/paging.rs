@@ -196,7 +196,7 @@ mod tests {
         with_pager("ec^", &many, |reader| {
             assert!(reader.selection_is_at_top());
             for (index, at_top) in [(0, true), (1, false), (5, false), (18, false)] {
-                reader.pager.selected_completion_idx = Some(index);
+                reader.pager.selected_completion_index = Some(index);
                 let data = &mut *reader.data;
                 data.pager
                     .update_rendering(&mut data.current_page_rendering);

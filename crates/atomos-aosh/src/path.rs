@@ -8,7 +8,7 @@ use crate::env::{EnvMode, EnvSetMode, EnvStack, Environment, FALLBACK_PATH};
 use crate::expand::expand_tilde;
 use crate::flog::{flog, flogf};
 use crate::prelude::*;
-use crate::wutil::{normalize_path, path_normalize_for_cd, waccess, wdirname, wstat};
+use crate::wutil::{normalise_path, path_normalize_for_cd, waccess, wdirname, wstat};
 use atomos_aosh_widestring::{HOME_DIRECTORY, wcs2osstring, wcs2zstring};
 use nix::errno::Errno;
 use nix::unistd::{AccessFlags, access};
@@ -365,7 +365,7 @@ pub fn path_apply_cdpath(dir: &wstr, wd: &wstr, env_vars: &dyn Environment) -> V
             if abspath.is_empty() {
                 continue;
             }
-            abspath = normalize_path(&abspath, true);
+            abspath = normalise_path(&abspath, true);
 
             let mut whole_path = abspath;
             append_path_component(&mut whole_path, dir);

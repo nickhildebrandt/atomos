@@ -21,7 +21,7 @@ use super::{
     read_generation_count,
 };
 use crate::{
-    complete::{CompletionRequestOptions, complete, complete_load, sort_and_prioritize},
+    complete::{CompletionRequestOptions, complete, complete_load, sort_and_prioritise},
     editable_line::{Edit, line_at_cursor, range_of_line_at_cursor},
     env::Environment,
     flog::{flog, flogf},
@@ -465,7 +465,7 @@ fn autosuggest_from_completions(
         }
         WString::new()
     } else {
-        sort_and_prioritize(&mut completions, complete_flags);
+        sort_and_prioritise(&mut completions, complete_flags);
         let comp = &completions[0];
 
         // Prefer icase history over smartcase/icase completions.

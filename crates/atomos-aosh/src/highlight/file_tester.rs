@@ -22,7 +22,7 @@ use crate::{
     path::path_apply_working_directory,
     redirection::RedirectionMode,
     threads::assert_is_background_thread,
-    wutil::{dir_iter::DirIter, fish_wcstoi, normalize_path, waccess, wbasename, wdirname, wstat},
+    wutil::{dir_iter::DirIter, fish_wcstoi, normalise_path, waccess, wbasename, wdirname, wstat},
 };
 
 /// How a path is tested.
@@ -257,7 +257,7 @@ fn is_potential_path(
         let mut path = path_apply_working_directory(&path_fragment, working_directory);
         let must_be_full_dir = path.chars().next_back() == Some('/');
         if flags.for_cd {
-            path = normalize_path(&path, true);
+            path = normalise_path(&path, true);
         }
         if !checked_paths.insert(path.clone()) {
             continue;

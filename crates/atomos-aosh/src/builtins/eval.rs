@@ -38,7 +38,7 @@ pub fn eval(parser: &mut Parser, streams: &mut IoStreams, args: &mut [&wstr]) ->
     let read_limit = parser.scope().read_limit;
     let stdout_fill = filled(&mut ios, streams.out_is_piped, read_limit, STDOUT_FILENO)?;
     // Of course the same applies to stderr.
-    let stderr_fill = filled(&mut ios, streams.err_is_piped, read_limit, STDERR_FILENO)?;
+    let stderr_fill = filled(&mut ios, streams.error_is_piped, read_limit, STDERR_FILENO)?;
 
     let res = parser.eval_with(&new_cmd, &ios, streams.job_group.as_ref(), BlockType::Top);
     let status = if res.was_empty {
