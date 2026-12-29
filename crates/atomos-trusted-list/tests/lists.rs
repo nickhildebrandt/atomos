@@ -450,10 +450,15 @@ fn every_departure_from_the_signature_s_profile_is_refused_by_name() {
 /// -- in each place a certificate someone else issued is read: a
 /// service's identity in Iceland's list, the signature's key information,
 /// and an authority of the organisation's. Oracle: refusal by name, with
-/// `read_der`'s words -- the list, its signature or the anchors are
-/// refused, and no certificate is passed over as though it were not there.
+/// the binding's words for it (`TRAILING`) -- the list, its signature or
+/// the anchors are refused, and no certificate is passed over as though it
+/// were not there.
 #[test]
 fn a_certificate_with_a_byte_after_it_is_refused_by_name_where_it_is_read() {
+    /// What atomos-openssl says of bytes after a certificate's one DER
+    /// encoding, which it refuses before anything reads the certificate
+    /// (`Refusal::TrailingBytes`, X.690 10).
+    const TRAILING: &str = "bytes after the one DER encoding";
     let text = String::from_utf8(fixture("is")).expect("UTF-8");
     let lotl = lotl();
     let iceland = national(&fixture("is"), &lotl).expect("verified");
@@ -494,7 +499,7 @@ fn a_certificate_with_a_byte_after_it_is_refused_by_name_where_it_is_read() {
         .map(|_| ())
         .expect_err("refused");
     assert!(matches!(&error, Error::Identity(_)), "{}", said(&error));
-    assert!(said(&error).contains("bytes after it"), "{}", said(&error));
+    assert!(said(&error).contains(TRAILING), "{}", said(&error));
     let [signer] = written("ds:X509Certificate")
         .try_into()
         .expect("one signer");
@@ -504,10 +509,10 @@ fn a_certificate_with_a_byte_after_it_is_refused_by_name_where_it_is_read() {
         "{}",
         said(&error)
     );
-    assert!(said(&error).contains("bytes after it"), "{}", said(&error));
+    assert!(said(&error).contains(TRAILING), "{}", said(&error));
     let error = list::anchors(&lotl, vec![iceland], vec![appended(&service)]).expect_err("refused");
     assert!(matches!(&error, Error::Organisation(_)), "{}", said(&error));
-    assert!(said(&error).contains("bytes after it"), "{}", said(&error));
+    assert!(said(&error).contains(TRAILING), "{}", said(&error));
 }
 
 /// Verifies: REQ-SIGN-154. Technique: fault injection on the signature's
