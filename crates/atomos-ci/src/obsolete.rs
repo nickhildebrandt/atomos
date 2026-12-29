@@ -328,11 +328,11 @@ pub fn environment(left: &[Left]) -> [(String, String); 2] {
 
 /// The stages whose steps hand every test program they run the words of
 /// [`VARIABLE`]: the shell script's that run cargo's test steps (the
-/// README's, the manual's and the transcripts' in `contract` and
-/// `docbuild`) and the coverage's measurement, and the driver's flakes
-/// rounds (`flakes::rounds::words`). The doc
-/// tests are rustdoc's, which no row names; `effect` runs claims, which no
-/// row leaves out.
+/// README's in `contract`) and the coverage's measurement, the driver's
+/// jobs of the manual's examples and the transcripts in `docbuild`, and
+/// its flakes rounds (`flakes::rounds::words`). The doc tests are
+/// rustdoc's, which no row names; `effect` runs claims, which no row
+/// leaves out.
 pub const LEAVING: [Stage; 6] = [
     Stage::Contract,
     Stage::Docbuild,
@@ -343,13 +343,20 @@ pub const LEAVING: [Stage; 6] = [
 ];
 
 /// The jobs of `plan` that leave out what a run leaves out: the script's
-/// stages of [`LEAVING`], and the driver's flakes rounds.
+/// stages of [`LEAVING`], the driver's tests of the affected and mechanism
+/// stages, the docbuild stage's jobs that run test programs, and its
+/// flakes rounds.
 #[must_use]
 pub fn leaving(plan: &Plan) -> Vec<&Job> {
     plan.jobs
         .iter()
         .filter(|job| {
-            matches!(job.work, Work::Legacy { .. } | Work::Flakes) && LEAVING.contains(&job.stage)
+            let tests = match &job.work {
+                Work::Legacy { .. } | Work::Flakes | Work::Tests { .. } => true,
+                Work::Docbuild(docbuild) => docbuild.runs_tests(),
+                _ => false,
+            };
+            tests && LEAVING.contains(&job.stage)
         })
         .collect()
 }
@@ -870,8 +877,9 @@ mod tests {
             ids,
             [
                 "contract/legacy",
-                "docbuild/legacy",
-                "affected/legacy",
+                "docbuild/transcripts",
+                "docbuild/manual-examples",
+                "affected/tests",
                 "coverage/legacy",
                 "flakes/rounds"
             ]
@@ -882,8 +890,9 @@ mod tests {
             ids,
             [
                 "contract/legacy",
-                "docbuild/legacy",
-                "mechanism/legacy",
+                "docbuild/transcripts",
+                "docbuild/manual-examples",
+                "mechanism/tests",
                 "coverage/legacy",
                 "flakes/rounds"
             ]
@@ -894,8 +903,9 @@ mod tests {
         assert_eq!(
             title,
             format!(
-                "2 test(s) left out by {LIST}, of contract/legacy, docbuild/legacy, \
-                 affected/legacy, coverage/legacy, flakes/rounds"
+                "2 test(s) left out by {LIST}, of contract/legacy, docbuild/transcripts, \
+                 docbuild/manual-examples, \
+                 affected/tests, coverage/legacy, flakes/rounds"
             )
         );
         assert_eq!(
@@ -908,7 +918,7 @@ mod tests {
         assert_eq!(section(&feature, &[]), None);
         assert_eq!(section(&commit, &left), None);
         let said = events(&feature, &left);
-        assert_eq!(said.len(), 10, "two tests, five jobs");
+        assert_eq!(said.len(), 12, "two tests, six jobs");
         let first: atomos_json::Value = atomos_json::from_str(&said[0]).expect("JSON");
         assert_eq!(
             first,
@@ -924,7 +934,7 @@ mod tests {
                 "until": "2027-01-07",
             })
         );
-        let last: atomos_json::Value = atomos_json::from_str(&said[9]).expect("JSON");
+        let last: atomos_json::Value = atomos_json::from_str(&said[11]).expect("JSON");
         assert_eq!(last["job"], "flakes/rounds");
         assert_eq!(last["number"], 2);
         assert_eq!(events(&commit, &left), Vec::<String>::new());

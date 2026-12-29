@@ -37,4 +37,4 @@ ATOMOS_SYSROOT = { value = "target/sysroot", relative = true }
 # whole tree at every commit, optimised a little and compiled apart from the
 # product.
 [alias]
-xtask = "run --quiet --profile tooling --package atomos-xtask --"
+xtask = "run --locked --quiet --profile tooling --package atomos-xtask --"

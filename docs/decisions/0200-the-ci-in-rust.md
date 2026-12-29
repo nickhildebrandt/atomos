@@ -205,7 +205,9 @@ stay the commands; the driver starts `atomos-manual-build` in the
 product's own debug profile, where the crates
 it links are built already, rather than in the `tooling` profile, which
 would compile them a second time. The alias is
-`xtask = "run --quiet --profile tooling --package atomos-xtask --"`, the
+`xtask = "run --locked --quiet --profile tooling --package atomos-xtask --"` (its
+`--locked` since 2026-12-29, roadmap M0.87: the lock held as every cargo
+the driver starts holds it), the
 profile `[profile.tooling] inherits = "dev", opt-level = 1`: the full parse
 of the repository's Rust takes 0.39 s at opt-level 1 against 1.70 s in dev
 (measured for the research). (*Amended 2026-12-24*, block oneparse,

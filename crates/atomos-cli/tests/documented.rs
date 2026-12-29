@@ -103,17 +103,18 @@ const TESTS: &[Test] = &[
 ];
 
 /// The brain, `docs/`: its pages, and the projects of `docs/listings/` its
-/// transcripts run on -- by the path ci/affected.py reads to run this test
+/// transcripts run on -- by the path the affected selection reads to run this test
 /// again when one of them changes.
 const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs");
 
 /// The website's sources, whose start page plays transcripts of its own
-/// (`site/terminals.md`), by the path ci/affected.py reads to run this test
+/// (`site/terminals.md`), by the path the affected selection reads to run this test
 /// again when one of them changes.
 const SITE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site");
 
-/// The manual, its pages and its guide to writing them, by the path
-/// ci/affected.py reads to run this test again when one of them changes.
+/// The manual, its pages and its guide to writing them, by the path the
+/// affected selection reads to run this test again when one of them
+/// changes.
 const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 
 /// The places of `docs/` whose pages are records -- of a decision, a
@@ -122,7 +123,7 @@ const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
 const RECORDS: [&str; 3] = ["docs/decisions", "docs/measurements", "docs/planning"];
 
 /// The example projects a transcript may name, `examples/`, and whose
-/// READMEs are pages of their own, by the path ci/affected.py reads to run
+/// READMEs are pages of their own, by the path the affected selection reads to run
 /// this test again when one of them changes.
 const EXAMPLES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../examples");
 

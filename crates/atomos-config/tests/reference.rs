@@ -36,7 +36,7 @@ use atomos_yaml::events::Event;
 use common::refusals::refused_at;
 use common::schema::{ANY, Kind, every_field};
 
-/// The reference, from this crate's directory: a path ci/affected.py reads,
+/// The reference, from this crate's directory: a path the affected selection reads,
 /// so that a change to it runs this test again (M0.27).
 const REFERENCE: &str = "../../docs/schema/reference";
 

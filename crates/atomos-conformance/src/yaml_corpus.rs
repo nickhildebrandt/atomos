@@ -40,7 +40,8 @@ const CONSTANT: &str = "PLACES";
 
 /// One climb of those from atomos-yaml's directory to the repository's
 /// root that every place's literal begins with: written once, since a
-/// literal of both names the root, which ci/affected.py refuses (M0.27).
+/// literal of both names the root, which the affected selection refuses
+/// (M0.27).
 const CLIMB: &str = "../";
 
 /// The fuzzing corpora: inputs made to be refused, no YAML of the project.
@@ -200,8 +201,6 @@ fn check(tree: &Tree) -> Vec<Finding> {
 }
 
 /// The list the cases share: a directory and a single file.
-// Each case's text on a line of its own: ci/affected.py reads a literal
-// by its line, and a place a line began with would be one it read.
 const LIST_OF_TWO: &str =
     "const PLACES: [&str; 2] = [\n    \"../../docs/schema\",\n    \"../../site/site.yaml\",\n];\n";
 
@@ -352,7 +351,7 @@ mod tests {
         assert_eq!(climbs(), DIRECTORY.split('/').count());
         assert!(LIST.starts_with(&format!("{DIRECTORY}/")));
         // Each literal from the climb, written once: the climbs in a
-        // literal would name the root to ci/affected.py.
+        // literal would name the root to the affected selection.
         let to_root = CLIMB.repeat(climbs());
         let from = |path: &str| from_root(&format!("{to_root}{path}")).map(str::to_owned);
         assert_eq!(from("docs").as_deref(), Some("docs"));
