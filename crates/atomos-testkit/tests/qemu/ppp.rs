@@ -16,11 +16,14 @@ use std::collections::BTreeMap;
 
 use atomos_image::initramfs::Content as Entry;
 use atomos_syscall_process::Errno;
-use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
+use atomos_testkit::qemu::{Machine, Machines, booted_from, declared, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured_script;
-use super::{Parts, add_with_its_libraries, disk_guest, machine, reported, uki_of, vm_disk};
+use super::{
+    Parts, SMALL_GUEST_MEMORY, add_with_its_libraries, disk_guest, machine, reported, uki_of,
+    vm_disk,
+};
 
 /// PPP's modules, below the kernel's `kernel/` directory, in the order
 /// each needs the one before: the header compression `ppp_generic` links,
@@ -88,6 +91,11 @@ fn refused(errno: Errno) -> String {
 /// Verifies: REQ-SYSCALL-4. Technique: scenario, partition. Oracle: observation.
 #[test]
 fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses_what_it_must() {
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let disk = vm_disk(&at, &ppp_guest_image(&parts), Vec::new());
@@ -95,7 +103,7 @@ fn the_kernel_s_ppp_carries_a_pppoe_session_s_channel_through_a_unit_and_refuses
         &super::firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },

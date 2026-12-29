@@ -18,13 +18,15 @@
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 
+use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::{PLANE, image_at_most};
 use crate::acceptance::booted::tail;
 use crate::acceptance::pooled::{
-    as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
+    ORDINARY, as_root, booted_on_its_pool, pooled_built_laying, pooled_started_as,
 };
 use crate::acceptance::slots::{
     Braking, Laying, Started, after_the_last, until_said, updated_braked,
@@ -97,6 +99,7 @@ fn claims() -> [String; 3] {
 /// the loader took is said.
 #[test]
 fn a_pooled_machine_s_service_runs_under_its_profile_enforced_and_its_claims_break_by_name() {
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let (mut machine, port, root, said) = booted_on_its_pool(&at);
     machine.judged_by_its_journal(BY_THE_JOURNAL);
@@ -289,6 +292,16 @@ fn uncompiled() -> Vec<u8> {
     .into_bytes()
 }
 
+/// The pooled machine, as its tests here start it, declared: one at a
+/// time, on the floor of its image (`on_what_it_needs`).
+fn the_pooled_machine() -> Machines {
+    Machines::of(
+        1,
+        ORDINARY.memory.max(image_at_most()),
+        Display::OF_A_MACHINE,
+    )
+}
+
 /// Verifies: STD-SEC-77, M4.9. Technique: fault-injection. Oracle:
 /// systemd's word and the parser's.
 ///
@@ -298,6 +311,7 @@ fn uncompiled() -> Vec<u8> {
 /// failing, naming the profile.
 #[test]
 fn a_profile_that_does_not_compile_fails_its_loader_and_its_service_never_starts() {
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let spoiled =
         [Laid::file(&format!("{PROFILES}/{}", profile()), 0o644, uncompiled()).expect("a place")];
@@ -378,6 +392,14 @@ const STARTED_AGAIN: &str = "[trial-fall-back] the version that runs is on trial
 /// it fell back.
 #[test]
 fn a_version_on_trial_whose_profile_refuses_its_own_service_falls_back() {
+    // The version before runs its project's plane: its pooled version's
+    // memory raised to the plane's floor its image carries
+    // (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(PLANE),
+        Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let spoiled = [Laid::file(
         &format!("{PROFILES}/{}", profile()),
@@ -487,6 +509,8 @@ fn unenforced() -> Vec<Laid> {
 #[test]
 #[ignore = "a measurement: run it with --ignored when what the enforced profiles' loading costs a boot is asked again (roadmap M4.9)"]
 fn what_loading_an_enforced_profile_costs_the_boot_is_measured_in_pairs() {
+    // Each boot let go of before the next.
+    let _machines = qemu::declared(the_pooled_machine());
     let at = workspace();
     let own = crate::acceptance::pooled::pooled_built(&at);
     let configuration = at.join("pooled.atomos.yaml");

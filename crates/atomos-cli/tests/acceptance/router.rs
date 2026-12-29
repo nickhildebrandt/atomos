@@ -182,6 +182,13 @@ pub(crate) fn router_client_and_world_built(
     (router, vault_secret(&project, "passphrase_router"))
 }
 
+/// The memory the router is described with ([`the_router`]), in mebibytes:
+/// the least it is given, which the floor its image carries raises to the
+/// Management Plane's (`atomos_config::requirements::PLANE_MEMORY`) where it
+/// runs the plane, as a test of it declares its machine
+/// (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(2048);
+
 /// The router of `at`, opened by `own`, its way out on `way_out` and its
 /// two private cards each on a wire it makes, for the client to connect to
 /// -- and told that the claims `failing_where_it_boots` fail where it boots
@@ -197,7 +204,7 @@ pub(crate) fn the_router(
     on_what_it_needs(
         at,
         machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
+            memory: MEMORY,
             disks: vec![booted_from(&started_from(at))],
             cards: vec![
                 card(UPLINK_CARD, None, way_out),

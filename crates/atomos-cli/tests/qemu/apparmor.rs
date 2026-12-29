@@ -27,13 +27,16 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
+use atomos_qemu::machine::Display;
 use atomos_test_image::fitting::Laid;
 use atomos_test_world::refusal::{Fields, Record};
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, Machines, workspace};
 
 use crate::acceptance::building::{laying, output};
-use crate::acceptance::desktop::{DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started};
-use crate::acceptance::pooled::{pooled_built_laying_as, pooled_started_as};
+use crate::acceptance::desktop::{
+    self, DesktopMachine, PROCESSORS, a_desktop_built, a_desktop_started,
+};
+use crate::acceptance::pooled::{ORDINARY, pooled_built_laying_as, pooled_started_as};
 use crate::common::fixtures::PROVIDING;
 use crate::{Timeout, plain, tail};
 
@@ -103,6 +106,13 @@ const ATOMOS_S_OWN: [(&str, &str, &str); 0] = [];
 /// daemon Debian profiles too one Debian's profile allows.
 #[test]
 fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
+    // A router whose project's plane runs on it: its memory raised to the
+    // plane's floor its image carries (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::plane_at_most()),
+        Display::OF_A_MACHINE,
+    ));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let own = pooled_built_laying_as(&at, &[], &PROVIDING);
@@ -134,6 +144,7 @@ fn a_router_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
 /// holds.
 #[test]
 fn a_desktop_s_profiles_load_in_its_guest_and_its_services_keep_to_the_trace() {
+    let _machines = qemu::declared(Machines::of(1, desktop::MEMORY, Display::Vga));
     let debian_s = atomos_testkit::oracle::path(PROFILES);
     let at = workspace();
     let key = a_desktop_built(&at);

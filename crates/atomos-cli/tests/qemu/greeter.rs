@@ -21,7 +21,8 @@
 //! groups, the journal lines -- is printed under a line that starts with
 //! `READ greeter`.
 
-use atomos_testkit::qemu::{plain, workspace};
+use atomos_qemu::machine::Display;
+use atomos_testkit::qemu::{self, Machines, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::realtime::{Seated, a_seated_desktop};
@@ -129,6 +130,12 @@ fn main_pids(seated: &Seated) -> (String, String) {
 /// processes, and the compositor's and the daemon's own lines.
 #[test]
 fn a_desktop_machine_s_login_screen_is_a_unit_its_compositor_and_the_login_daemon_answer_alone() {
+    // The seated desktop, as `acceptance::desktop` gives its machine.
+    let _machines = qemu::declared(Machines::of(
+        1,
+        crate::acceptance::desktop::MEMORY,
+        Display::Vga,
+    ));
     let at = workspace();
     let seated = a_seated_desktop(&at);
     let (uid, screen_pid, compositor_pid) = greeter_started(&seated);

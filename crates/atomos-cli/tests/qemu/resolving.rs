@@ -3,9 +3,9 @@
 //! Where a machine asks about names, one derived answer (roadmap M3.188),
 //! on a running machine: a server behind somebody else's router.
 
-use atomos_testkit::qemu::workspace;
+use atomos_testkit::qemu::{self, workspace};
 
-use crate::acceptance::atomos_test::atomos_test_told;
+use crate::acceptance::atomos_test::{a_boot_of_atomos_test, atomos_test_told};
 use crate::acceptance::projects::{RESOLVING, with_its_vault};
 use crate::acceptance::vaulted::PASSPHRASE;
 
@@ -20,6 +20,7 @@ fn a_server_behind_somebody_s_router_asks_the_resolvers_it_names_through_its_own
     // prober standing as the router and the world behind it (Q-275). Every
     // claim is broken and mended too; the world disturbed is the routers'
     // tests'.
+    let _machines = qemu::declared(a_boot_of_atomos_test());
     let at = workspace();
     let project = with_its_vault(
         RESOLVING,

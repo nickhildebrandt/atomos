@@ -140,24 +140,27 @@ fn pooled_booted(
 /// How many processors and how much memory the pooled machine is started
 /// with.
 #[derive(Debug, Clone, Copy)]
-struct Shape {
+pub(crate) struct Shape {
     /// Its logical processors.
     processors: u32,
-    /// Its memory, in mebibytes.
-    mebibytes: u64,
+    /// Its memory, in mebibytes: what a test of it declares its machine at
+    /// (`atomos_testkit::qemu::Machines`) -- the least it is given, which
+    /// its build's record or its image's floor may raise
+    /// ([`on_what_it_needs`]).
+    pub(crate) memory: std::num::NonZeroU64,
 }
 
 /// The pooled machine as every test of it starts it: one processor, 2 GiB.
-const ORDINARY: Shape = Shape {
+pub(crate) const ORDINARY: Shape = Shape {
     processors: 1,
-    mebibytes: 2048,
+    memory: machine::mebibytes(2048),
 };
 
 /// The pooled machine a load is measured on: eight processors, so that
 /// writers and readers run at once, and 4 GiB.
-const LOADED: Shape = Shape {
+pub(crate) const LOADED: Shape = Shape {
     processors: 8,
-    mebibytes: 4096,
+    memory: machine::mebibytes(4096),
 };
 
 /// The pooled machine built in `at` for a test, signed with the same key
@@ -267,7 +270,7 @@ fn started_in(
                 machine::Machine {
                     processors: std::num::NonZeroU32::new(shape.processors)
                         .expect("a machine has a processor"),
-                    memory: atomos_qemu::machine::mebibytes(shape.mebibytes),
+                    memory: shape.memory,
                     clock: clock.cloned(),
                     disks: std::iter::once(booted_from(&started_from(at)))
                         .chain(beside.iter().cloned())
@@ -2485,9 +2488,9 @@ fn the_machine_measured(port: u16, root: &Path) -> String {
 /// 16 GiB, the shape of the machines whose fork bomb's claim failed when it
 /// was asked again after its mend (the keeper of 2026-12-25 and the router
 /// of 2026-12-26).
-const ATTACKED: Shape = Shape {
+pub(crate) const ATTACKED: Shape = Shape {
     processors: 1,
-    mebibytes: 16_384,
+    memory: machine::mebibytes(16_384),
 };
 
 /// Where [`attacks_asked_again_measured`] hands each attack's claim, its

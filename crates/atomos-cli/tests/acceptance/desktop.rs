@@ -431,6 +431,12 @@ fn started_and_its_port(
     (powered_on, port)
 }
 
+/// The memory of the machine's hardware ([`its_hardware`]), in mebibytes,
+/// for the software rasteriser: what a test of a desktop declares its
+/// machine at (`atomos_testkit::qemu::Machines`), shown on the screen it
+/// is started with.
+pub(crate) const MEMORY: std::num::NonZeroU64 = machine::mebibytes(3072);
+
 /// The processors of the machine's hardware ([`its_hardware`]): two, for
 /// the software rasteriser.
 pub(crate) const PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::new(2).expect("two");
@@ -444,7 +450,7 @@ pub(crate) const PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::new(2)
 /// its network is there.
 pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Machine {
     machine::Machine {
-        memory: machine::mebibytes(3072),
+        memory: MEMORY,
         processors: PROCESSORS,
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         display: machine::Display::OF_A_MACHINE,

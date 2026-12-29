@@ -31,11 +31,12 @@ use atomos_config::schema::update::{FALLBACK, REBOOT, RECEIVER};
 use atomos_cryptography::tls::admission::Asked;
 use atomos_cryptography::tls::{Pin, Pinned, Uninterrupted};
 use atomos_peer::peak::Peak;
+use atomos_qemu::machine::Display;
 use atomos_testkit::line::Line;
-use atomos_testkit::qemu::{Machine, Said, plain, workspace};
+use atomos_testkit::qemu::{self, Machine, Machines, Said, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::atomos_test::broke_as_it_should;
+use crate::acceptance::atomos_test::{broke_as_it_should, image_at_most};
 use crate::acceptance::booted::{every_claim_it_makes_about_itself, tail};
 use crate::acceptance::shares::{every_part_within_its_share, held_as_its_units_stopped};
 use crate::acceptance::slots::{
@@ -172,6 +173,14 @@ const UPDATED: [&str; 3] = [
     "updates:clock_wait_unprivileged",
 ];
 
+/// The machine pushed to, one at a time, as `acceptance::slots` starts it:
+/// on the harness's memory, which its build's record raises
+/// (`on_what_it_needs`) -- declared at no less than `atomos test` gives an
+/// image.
+fn pushed_to() -> Machines {
+    Machines::of(1, qemu::MEMORY.max(image_at_most()), Display::OF_A_MACHINE)
+}
+
 #[test]
 fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_first() {
     // Decision 0098, research/update-compatibility.md section 5: the
@@ -179,6 +188,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
     // publication to another machine left it, and a version of the
     // generation after published -- the barrier pushed first, started and
     // marked good, and only then the version asked for.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
@@ -242,6 +252,7 @@ fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_fir
 /// the updater, the keyring and a slot written held within their shares.
 #[test]
 fn two_publications_at_once_one_is_taken_and_the_other_refused_with_who_began_it() {
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let (update, _) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
@@ -299,6 +310,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     // whole where it had all of it -- and run again:
     // it waits for what the machine runs, pushes only the hops it still
     // needs, and ends on the version asked for.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let (update, barrier) = a_generation_behind(&at);
     let Started { machine, port } = update.started(&at);
@@ -421,6 +433,7 @@ fn a_push_whose_line_is_cut_in_its_system_is_taken_up_and_the_rest_alone_carried
     // partition, the UKI and the conversation around them alone, counted
     // at the line. The version is written once, starts and is marked good,
     // every claim holding.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
@@ -515,6 +528,7 @@ fn a_rest_changed_under_the_same_name_is_refused_never_stitched_and_written_whol
     // not noted as one not to be taken again. The copy mended, the
     // publication run a third time: the system asked from its start,
     // written whole, started and marked good.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let update = updated(&at, Update::AsBuilt);
     let Started { machine, port } = update.started(&at);
@@ -583,6 +597,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
     // machine's receiver admits the administrators for its own name alone. Neither reads a
     // report, nothing is written; the machine runs on, every claim
     // holding, each breaker broke it.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);
@@ -637,6 +652,7 @@ fn a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_
 
 #[test]
 fn a_uki_another_project_signed_is_refused_before_anything_is_written() {
+    let _machines = qemu::declared(pushed_to());
     // Roadmap M8.51, decision 0078 as amended 2026-12-27: the version
     // pushed is the project's in every way the push checks -- its manifest
     // signed by the administrator, its UKI the one the record holds -- but
@@ -712,6 +728,7 @@ fn a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is
     // nothing written; the machine runs on, every claim holding, each
     // breaker broke it. The two at once, each its receiver's instance, and
     // each says what it held as it ends.
+    let _machines = qemu::declared(pushed_to());
     let at = workspace();
     let update = updated_breaking(&at, Update::AsBuilt, [true, false]);
     let Started { machine, port } = update.started(&at);

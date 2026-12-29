@@ -20,9 +20,12 @@
 //! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
-use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, workspace};
+use atomos_testkit::qemu::{
+    self, Machine, Machines, booted_from, card, credential, described, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
+use crate::acceptance::atomos_test::{image_at_most, prober};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
@@ -33,10 +36,10 @@ use crate::acceptance::building::{
 use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
 use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
-use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
+use crate::acceptance::mirrored::{self, a_mirror_absent_a_member_and_back};
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
 use crate::acceptance::pooled::{
-    a_move_s_place_taken_between_is_refused_on_openzfs,
+    ATTACKED, LOADED, ORDINARY, a_move_s_place_taken_between_is_refused_on_openzfs,
     answers_the_backup_s_calls_as_openzfs_was_recorded, attacks_asked_again_measured,
     copies_measured, imports_its_own_pool_after_its_power_is_cut,
     its_pool_created_during_a_stop_is_whole_or_made_anew, journal_at_its_largest_measured,
@@ -53,6 +56,22 @@ use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::acceptance::vm::root_logs_in;
 use crate::common;
+
+/// The memory the machine with an encrypted pool is started with, in
+/// mebibytes.
+const ENCRYPTED: std::num::NonZeroU64 = machine::mebibytes(2048);
+
+/// `count` pooled machines at once, each started with `memory` -- a shape
+/// of `acceptance::pooled` -- which its build's record raises
+/// (`on_what_it_needs`): declared at no less than `atomos test` gives an
+/// image.
+fn pooled(count: u64, memory: std::num::NonZeroU64) -> Machines {
+    Machines::of(
+        count,
+        memory.max(image_at_most()),
+        machine::Display::OF_A_MACHINE,
+    )
+}
 
 #[test]
 fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_after() {
@@ -72,6 +91,8 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
     // Its pool is OpenZFS's, whose module loads under `module.sig_enforce=1`
     // signed alone: built with a db key, and started on firmware that
     // enrols it.
+    // One machine at a time: each boot's is gone before the next.
+    let _machines = qemu::declared(Machines::of(1, ENCRYPTED, machine::Display::OF_A_MACHINE));
     let at = workspace();
     let configuration =
         kept_in_its_project(&at, |fixture| common::fixtures::kept_encrypted(&fixture));
@@ -93,7 +114,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 &enrolled_firmware(&at.join("keys"), &at),
                 &workspace,
                 &machine::Machine {
-                    memory: atomos_qemu::machine::mebibytes(2048),
+                    memory: ENCRYPTED,
                     disks: vec![booted_from(&started_from(&at))],
                     cards: vec![card("52:54:00:00:04:05", Some(0x10), network)],
                     // Beside its passphrase, the image's key the stand-in
@@ -176,6 +197,7 @@ fn a_machine_with_a_pool_loads_the_openzfs_its_build_signed() {
     //
     // A machine of a project whose vault its hypervisor opens: its build
     // makes the machine's own passphrase, which the hypervisor is handed.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     loads_the_openzfs_its_build_signed(&workspace());
 }
 
@@ -185,6 +207,7 @@ fn a_machine_with_a_pool_keeps_its_base_serving_through_the_attack_round() {
     // attack round -- each attack of the catalogue made after every other
     // claim, the pool filled among them, and each held -- on a start of its
     // own (measurement 0240, amended 2026-12-26).
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     withstands_the_attack_round(&workspace());
 }
 
@@ -195,6 +218,7 @@ fn a_machine_with_a_pool_answers_the_backup_s_calls_as_openzfs_was_recorded() {
     // call the programs make, made by root of the machine's own OpenZFS
     // below a dataset of their own, answered as recorded; and once below
     // an encrypted parent, which answers otherwise, named by its line.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     answers_the_backup_s_calls_as_openzfs_was_recorded(&workspace());
 }
 
@@ -204,6 +228,7 @@ fn a_move_onto_a_place_another_writer_filled_is_refused_on_a_machine_s_pool() {
     // file systems without RENAME_NOREPLACE) held on OpenZFS, where
     // atomos's own data lies: a directory filled meanwhile is a name
     // taken, as a person's replace says it, whatever rename(2) answers.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     a_move_s_place_taken_between_is_refused_on_openzfs(&workspace());
 }
 
@@ -215,6 +240,7 @@ fn a_machine_whose_power_is_cut_imports_its_own_pool_at_the_next_start_without_f
     // host ID the machine ID's on its ESP. And the binding's own tests
     // passing on the machine, where `/dev/zfs` opens (CONTRIBUTING §3,
     // ZF-2, ZF-9, ZF-10).
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     imports_its_own_pool_after_its_power_is_cut(&workspace());
 }
 
@@ -231,6 +257,7 @@ fn a_dataset_its_pool_lost_is_said_and_held_and_never_made_again_empty() {
     // and a mount that fails for another reason fails the check (the
     // breakers); every dataset is made once, at the first start, and
     // recorded; and a second image that names a new dataset makes it once.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     holds_what_needs_a_dataset_its_pool_lost(&workspace());
 }
 
@@ -243,6 +270,13 @@ fn an_update_on_trial_whose_pool_lost_a_dataset_is_kept_and_says_it() {
     // before loses its service's dataset as it stops for the update; the
     // version after, on trial, holds the dataset's mount and its service,
     // says the dataset missing, and is marked good.
+    // The version before runs its project's plane: its pooled version's memory raised to the
+    // plane's floor its image carries (`on_what_it_needs`).
+    let _machines = qemu::declared(Machines::of(
+        1,
+        ORDINARY.memory.max(crate::acceptance::atomos_test::PLANE),
+        machine::Display::OF_A_MACHINE,
+    ));
     keeps_an_update_on_trial_whose_pool_lost_a_dataset(&workspace());
 }
 
@@ -252,6 +286,7 @@ fn a_pool_another_host_left_imported_is_refused_and_nothing_of_it_mounted() {
     // imported last and did not export -- its disks moved after a failure --
     // is refused at start by name, GUID and that host's ID, never forced,
     // and nothing of it is mounted: taking it over is a person's (M19.37).
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     refuses_a_pool_another_host_left_imported(&workspace());
 }
 
@@ -265,6 +300,7 @@ fn a_pool_created_during_a_shutdown_is_whole_or_made_anew_and_imported_at_the_ne
     // to start in the shutdown nor after -- the import, still to start, is
     // cancelled rather than started with the ESP gone -- and the start
     // after imports the pool, by the GUID its ESP keeps.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     its_pool_created_during_a_stop_is_whole_or_made_anew(&workspace());
 }
 
@@ -280,6 +316,9 @@ fn a_pool_whose_guid_cannot_be_kept_is_let_go_and_the_next_start_keeps_it() {
     // holds; on it, the creation asked under a name a person took for a pool
     // of their own is refused by ZFS for it, and on a disk saying a physical
     // block of none is refused naming the file.
+    // Two: the first start's machine, powered off, is held -- its
+    // reservation with it -- until the test ends, as the next is started.
+    let _machines = qemu::declared(pooled(2, ORDINARY.memory));
     keeps_at_the_next_start_a_pool_whose_guid_it_could_not_keep(&workspace());
 }
 
@@ -292,7 +331,8 @@ fn a_device_vault_its_pool_lost_holds_ssh_and_is_never_made_anew() {
     // the error level, holds the SSH server and runs the rest; put back,
     // the host key is the one before. At every start its two units run
     // under their AppArmor profiles, enforced, and nothing is refused
-    // (roadmap M4.9).
+    // (roadmap M4.9). Each start let go of before the next.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     never_makes_anew_a_device_vault_it_lost(&workspace());
 }
 
@@ -306,6 +346,13 @@ fn a_mirror_started_without_a_member_is_imported_degraded_and_heals_once_it_is_b
     // back, ZFS resilvers it and every claim holds. Then Q-265: every place
     // it writes to filled, and every claim holding again once it is
     // emptied.
+    // Three: each start of the mirror, powered off, is held -- its
+    // reservation with it -- until the test ends, as the next is started.
+    let _machines = qemu::declared(Machines::of(
+        3,
+        mirrored::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     a_mirror_absent_a_member_and_back(&workspace());
 }
 
@@ -322,6 +369,13 @@ fn a_raidz_is_refused_short_of_a_disk_imported_without_two_refused_without_all_a
     // forced, exactly the claims of its health and its
     // disks failing; every disk absent, the import refuses the pool once a
     // minute has passed; all back, ZFS resilvers them and every claim holds.
+    // Five: each start but the first, which is gone before the next, is
+    // held powered off -- its reservation with it -- until the test ends.
+    let _machines = qemu::declared(Machines::of(
+        5,
+        mirrored::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     a_raidz_short_absent_gone_and_back(&workspace());
 }
 
@@ -332,6 +386,7 @@ fn a_machine_with_a_pool_keeps_its_journal_there_across_a_restart_of_journald() 
     // restarts read from the pool after it. No seal is asked of it: journald
     // seals nothing until atomos seals the journal itself (Q-439 as amended
     // 2026-12-22, roadmap M4.123).
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     keeps_its_journal_on_the_pool_across_a_restart(&workspace());
 }
 
@@ -341,6 +396,7 @@ fn a_journal_flooded_on_a_full_pool_loses_no_line_in_silence_and_takes_lines_aga
     // the claims' own load on a full pool, and a flood beyond it may lose
     // lines for seconds -- never in silence: journald, unrestarted, takes
     // lines again once the flood ends, and said what it did not keep.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     keeps_its_journal_through_a_flood_on_a_full_pool(&workspace());
 }
 
@@ -349,6 +405,16 @@ fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
     // Decision 0094, the review of 2026-12-16 (finding 5): each kept place
     // claimed to outlive the reboot, what it held there after it, and each
     // claim broken and mended.
+    // The gateway runs its project's plane: `atomos test` boots it on the
+    // plane's floor, beside the prober.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            crate::acceptance::atomos_test::PLANE,
+            machine::Display::OF_A_MACHINE,
+        )
+        .and(prober()),
+    );
     kept_through_a_reboot(&workspace());
 }
 
@@ -360,6 +426,7 @@ fn openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool() {
     // with eight processors, its release and its kernel; and what each
     // implementation of AES-GCM costs. Every outcome is printed as
     // `MEASURED defects`, a machine a defect ended started anew.
+    let _machines = qemu::declared(pooled(1, LOADED.memory));
     openzfs_defects_measured(&workspace());
 }
 
@@ -369,6 +436,7 @@ fn a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before
     // until OpenZFS mends its issue 19739 -- a copy shares no block -- and a
     // pool that holds blocks cloned before reads them through a reboot and
     // frees them.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     reads_and_frees_what_was_cloned_before_cloning_was_off(&workspace());
 }
 
@@ -378,6 +446,7 @@ fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with
     // Measurement 0348: a copy of 1, 16 and 256 MiB with cloning on and
     // off, five rounds each, its time and the room it takes, printed as
     // `MEASURED cloning`.
+    let _machines = qemu::declared(pooled(1, LOADED.memory));
     copies_measured(&workspace());
 }
 
@@ -388,6 +457,7 @@ fn the_journal_s_rooms_are_measured_where_journald_s_files_are_its_largest() {
     // sixteen rounds on a pool of 12 GiB, at the least room, below it, and
     // at the most with a service logging besides, printed as `MEASURED
     // journal`.
+    let _machines = qemu::declared(pooled(1, ORDINARY.memory));
     journal_rooms_measured(&workspace());
 }
 
@@ -399,6 +469,7 @@ fn what_journald_s_file_size_costs_a_reader_and_the_least_room_at_its_largest_jo
     // journald's most of 4 GiB read whole at 128 MiB files and at
     // FILE_MOST, five times each, and exhaustion:disk_fill asked eight
     // times at the least room there, printed as `MEASURED`.
+    let _machines = qemu::declared(pooled(1, LOADED.memory));
     journal_at_its_largest_measured(&workspace());
 }
 
@@ -409,6 +480,7 @@ fn the_fork_bomb_s_claim_holds_asked_again_after_its_mend_twenty_times_in_one_bo
     // bomb's claim asked, broken, mended and asked again in twenty rounds of
     // one boot, ten quiet and ten beside processes spinning in the workload,
     // on one processor and 16 GiB.
+    let _machines = qemu::declared(pooled(1, ATTACKED.memory));
     attacks_asked_again_measured(&workspace(), &["fork_bomb"], 20);
 }
 
@@ -419,6 +491,7 @@ fn every_other_attack_s_claim_holds_asked_again_after_its_mend_four_times_in_one
     // other attack of the catalogue asked, broken, mended and asked again in
     // four rounds of one boot, two quiet and two beside processes spinning
     // in the workload.
+    let _machines = qemu::declared(pooled(1, ATTACKED.memory));
     attacks_asked_again_measured(
         &workspace(),
         &[

@@ -255,6 +255,12 @@ pub(crate) fn the_prober_built(world_at: &Path) {
     built(world_at, &prober.display().to_string(), true, None);
 }
 
+/// The memory the prober is given where it stands as the world
+/// ([`the_world`]), in mebibytes, as `atomos test` gives it
+/// ([`atomos_test_world::PROBER_MEMORY`]): what a test with a world
+/// declares its machine at (`atomos_testkit::qemu::Machines`).
+pub(crate) const MEMORY: std::num::NonZeroU64 = atomos_test_world::PROBER_MEMORY;
+
 /// The prober built in `world_at` ([`the_prober_built`]), standing as the
 /// world on the way out `way_out` of the machine whose file is `machine`
 /// and nowhere else (Q-144), its card `its_card` on the wire it makes there:
@@ -307,7 +313,7 @@ pub(crate) fn the_world(
     })
     .collect();
     machine::Machine {
-        memory: atomos_qemu::machine::mebibytes(1536),
+        memory: MEMORY,
         disks: vec![booted_from(&started_from(world_at))],
         cards: vec![card(its_card, None, wire(world_at, 0, true))],
         handed,

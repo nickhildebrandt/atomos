@@ -150,6 +150,7 @@ mod serial_paths;
 
 use std::collections::BTreeMap;
 use std::io::Cursor;
+use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 
 use atomos_debian::relation::{self, Relation};
@@ -167,7 +168,9 @@ use atomos_oci::fetch::Fetcher;
 use atomos_qemu::machine::{self};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::evidence::{Phase, phase};
-use atomos_testkit::qemu::{Firmware, Machine, booted_from, described, esp, plain, workspace};
+use atomos_testkit::qemu::{
+    Firmware, Machine, Machines, booted_from, declared, described, esp, plain, workspace,
+};
 use atomos_testkit::timeout::Timeout;
 
 use devices::{cards_in, disks_in, handed_in, in_qemu_s_words, in_slots, placed};
@@ -189,6 +192,14 @@ struct Parts {
 
 /// The package whose dependency is the kernel an image of the release gets.
 const KERNEL: &str = "linux-image-amd64";
+
+/// What a guest here is given, in mebibytes, unless it is given
+/// [`SMALL_GUEST_MEMORY`]: what a test that starts one declares it at
+/// ([`declared`]).
+const GUEST_MEMORY: NonZeroU64 = machine::mebibytes(2048);
+
+/// What a guest here is given that a gibibyte holds, in mebibytes.
+const SMALL_GUEST_MEMORY: NonZeroU64 = machine::mebibytes(1024);
 
 /// The most a test reads of a file on an ESP it made itself: FAT's
 /// largest, as the test knows every file there.
@@ -989,7 +1000,7 @@ fn boot(at: &Path, disk: &Path) -> String {
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(disk)],
             ..described(at)
         },
@@ -1014,6 +1025,11 @@ fn reported(said: &str) -> std::collections::BTreeMap<&str, &str> {
 
 #[test]
 fn an_image_built_here_boots_on_real_firmware_and_a_real_kernel() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let big = noise(900_000);
@@ -1263,6 +1279,11 @@ fn add_the_line(fs: &mut Initramfs, line: &str) {
 
 #[test]
 fn atomos_init_brings_up_the_overlay_and_hands_over() {
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
 
@@ -1385,6 +1406,11 @@ fn a_boot_that_cannot_continue_says_why_and_what_comes_next_and_stops() {
     // is atomos Setup from the boot menu. Technique: state transition, a
     // failed boot to a stopped machine; oracle: the owner's words
     // (D-20261224-1352) and `atomos_init::boot::cannot_start`.
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     build_initless_image(
@@ -1545,6 +1571,11 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
     // that nothing but systemd-boot stands between them and the stub.
     // systemd-boot hands the UKI it starts no options of its own
     // (`image_start`, systemd 257), so the kernel gets the image's line.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (disk, line) = the_shipped_init_s_disk(&parts, &at);
@@ -1553,7 +1584,7 @@ fn a_firmware_s_load_options_end_at_systemd_boot_and_the_image_s_line_holds() {
         &firmware,
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },
@@ -1576,6 +1607,11 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
     // stub takes the two for one line, and the kernel puts its console --
     // and atomos-init's last words -- where the test can read them, which a
     // line of the data alone leaves on a screen this machine does not have.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (disk, _) = the_shipped_init_s_disk(&parts, &at);
@@ -1585,7 +1621,7 @@ fn a_uki_started_with_a_firmware_s_load_options_stops_and_says_why() {
         &firmware,
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },
@@ -1620,6 +1656,11 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
     // Secure Boot on, the UKI started by the entry itself with a command
     // line of the entry's -- a shell for an init, the lockdown lifted: the
     // stub drops it for the line the signature covers.
+    let _machines = declared(Machines::of(
+        1,
+        GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
     let (disk, line) = the_shipped_init_s_disk(&parts, &at);
@@ -1629,7 +1670,7 @@ fn under_secure_boot_the_image_s_line_holds_whatever_an_entry_hands_the_uki() {
         &firmware,
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(2048),
+            memory: GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },
@@ -1688,7 +1729,7 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
         &firmware(at),
         at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![esp(&at.join("esp"))],
             ..described(at)
         },
@@ -1726,6 +1767,11 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
     // ESP it names, our qcow2 around both -- read by OVMF and QEMU, which are
     // what a hypervisor would run it with. And a data partition behind the ESP,
     // which the kernel has to find where the table put it.
+    let _machines = declared(Machines::of(
+        1,
+        SMALL_GUEST_MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let parts = Parts::fetched();
 
@@ -1748,7 +1794,7 @@ fn a_vm_disk_boots_through_its_own_partition_table() {
         &firmware(&at),
         &at,
         &machine::Machine {
-            memory: machine::mebibytes(1024),
+            memory: SMALL_GUEST_MEMORY,
             disks: vec![booted_from(&disk)],
             ..described(&at)
         },
@@ -2055,6 +2101,11 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
     // process, listening at the address it is told -- which
     // `listening::started` proves, as `kept::with_ssh_forwarded` has it --
     // and a client then reaches QEMU there.
+    let _machines = declared(Machines::of(
+        1,
+        atomos_testkit::qemu::MEMORY,
+        machine::Display::OF_A_MACHINE,
+    ));
     let at = workspace();
     let firmware = firmware(&at);
     let (machine, port) = atomos_testkit::listening::started(
@@ -2087,6 +2138,10 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
     drop(machine);
     assert!(reached.is_ok(), "{reached:?}");
 }
+
+/// What a machine described for QEMU to take is given, in mebibytes: it is
+/// held before its first instruction.
+const HELD_MEMORY: NonZeroU64 = machine::mebibytes(256);
 
 proptest::proptest! {
     // Each case starts QEMU and swtpm: a few dozen are what a run of the
@@ -2137,6 +2192,16 @@ proptest::proptest! {
             proptest::sample::select(vec![machine::Sound::None, machine::Sound::Hda]),
         ),
     ) {
+        // Declared once for all its cases, at the most one of them is given
+        // -- one machine at a time, each case's stopped before the next
+        // starts, on a display or not -- and held to the test's end: the run
+        // holds a test to its one declaration, and one given back would leave
+        // the machines of the cases after it undeclared.
+        static DECLARED: std::sync::OnceLock<atomos_testkit::qemu::Declared> =
+            std::sync::OnceLock::new();
+        DECLARED.get_or_init(|| {
+            declared(Machines::of(1, HELD_MEMORY, machine::Display::VirtioVga))
+        });
         // The description's own refusals are its unit tests'; here every
         // machine is one it tells, and QEMU is asked whether it takes it --
         // every file of it in a directory whose name holds what QEMU reads
@@ -2154,7 +2219,7 @@ proptest::proptest! {
             accelerator,
             processor,
             processors: std::num::NonZeroU32::new(processors).expect("one at least"),
-            memory: machine::mebibytes(256),
+            memory: HELD_MEMORY,
             identity: if bench {
                 atomos_testkit::qemu::bench(&at)
             } else {

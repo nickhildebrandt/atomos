@@ -11,7 +11,7 @@ use atomos_provider_simulator::Proof;
 use atomos_qemu::machine::{self, Card};
 use atomos_test_world::early::EarlyTasks;
 use atomos_testkit::qemu::{
-    self, Machine, Said, Transcript, booted_from, credential, described, workspace,
+    self, Machine, Machines, Said, Transcript, booted_from, credential, described, workspace,
 };
 use atomos_testkit::timeout::Timeout;
 
@@ -22,6 +22,10 @@ use crate::acceptance::building::{
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, its_provider, named, vaulted, vaulted_built, vaulted_card, vaulted_office,
 };
+
+/// The memory the machine is booted in, in mebibytes: 8 GiB, short of the
+/// plane's floor, which its breaker raises it to.
+const BOOTED_IN: u64 = 8192;
 
 /// The claims of the machine's hardware reader, each of which holds the
 /// machine to the floor its image carries (`atomos-update hardware`).
@@ -198,12 +202,25 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
     // the command line set `pid_max` first. Its breaker is the command line
     // without `sysctl.kernel.pid_max=`, which leaves the journal 4,915 tasks
     // against 9,441 (decision 0152 §4).
+    // One machine at a time: in 8 GiB, then on its floor.
+    let _machines = qemu::declared(
+        Machines::of(
+            1,
+            machine::mebibytes(BOOTED_IN),
+            machine::Display::OF_A_MACHINE,
+        )
+        .or(Machines::of(
+            1,
+            crate::acceptance::atomos_test::PLANE,
+            machine::Display::OF_A_MACHINE,
+        )),
+    );
     let at = workspace();
     let configuration = vaulted(&at, |fixture| fixture);
     let own = vaulted_built(&at, &configuration);
     its_raw_disk(&at);
 
-    let short = the_vaulted_machine_booted(&at, "short", &own, (8192, false));
+    let short = the_vaulted_machine_booted(&at, "short", &own, (BOOTED_IN, false));
     the_early_units_share_one_figure(short.transcript(), "short");
     for claim in HARDWARE {
         assert!(
@@ -224,7 +241,7 @@ fn a_plane_machine_of_8_gib_is_told_short_of_its_floor_and_on_its_floor_is_not()
         "the reader did not say the floor it fell short of: {told:?}"
     );
 
-    let floored = the_vaulted_machine_booted(&at, "floored", &own, (8192, true));
+    let floored = the_vaulted_machine_booted(&at, "floored", &own, (BOOTED_IN, true));
     the_early_units_share_one_figure(floored.transcript(), "floored");
     the_disk_classes_are_recorded_as_the_kernel_shows_them(&floored);
     for claim in HARDWARE {
