@@ -166,6 +166,7 @@ pub mod bus;
 pub mod card;
 pub mod case;
 pub mod changed;
+pub mod child_output;
 pub mod claims;
 pub mod command_line;
 pub mod contention;

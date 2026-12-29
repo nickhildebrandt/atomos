@@ -249,8 +249,11 @@ pub const JOB: &str = "job";
 /// (CONTRIBUTING §6b). What the process exits with. The desktop's fluidity
 /// harness is handed its words before any display is made: it makes the
 /// process's one itself, since how much it says is its command line's to
-/// ask (`--verbose`) -- a second, unused, would hold a ticker awake for the
-/// harness's whole run.
+/// ask (`--verbose`), and a process has one display of its streams.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the entry cargo xtask's program calls makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 pub fn main(arguments: Vec<OsString>) -> ExitCode {
     match harness_words(&arguments) {
         Some(words) => crate::frametrace::main(&words),
@@ -2026,6 +2029,10 @@ fn ran(
 }
 
 /// `work` done as [`ran`] does it, where its stage counts no work.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a job of the task makes its own display at the task's entry (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> Outcome {
     use plan::Work;
     // A program it runs ends on a signal this program noted, never on a
@@ -2116,6 +2123,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
             },
             log,
             within,
+            // The job's own display, made here at the task's entry as the
+            // runner's are (CONTRIBUTING.md §6b, ci/owners.tsv).
+            &Output::new(false),
         ),
         // The absolute budgets, on the machine the stage waits to be quiet,
         // their record kept in the run's history.

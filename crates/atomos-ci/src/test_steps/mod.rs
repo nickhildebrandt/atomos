@@ -260,12 +260,18 @@ pub enum Error {
 /// The job of `stage` -- affected or mechanism -- over the repository at
 /// `root`, in the run `within`, what it says written to `log`.
 #[must_use]
-pub fn run(root: &Path, stage: Stage, log: File, within: &Within) -> Outcome {
+pub fn run(
+    root: &Path,
+    stage: Stage,
+    log: File,
+    within: &Within,
+    output: &atomos_output::Output,
+) -> Outcome {
     let mut log = log;
     let mut say = |line: &str| {
         let _ = writeln!(log, "{line}");
     };
-    match ran(root, stage, within, &mut say) {
+    match ran(root, stage, within, output, &mut say) {
         Ok(outcome) => outcome,
         Err(error) => {
             let said = atomos_error::said(&error);
@@ -290,6 +296,7 @@ fn ran(
     root: &Path,
     stage: Stage,
     within: &Within,
+    output: &atomos_output::Output,
     say: &mut dyn FnMut(&str),
 ) -> Result<Outcome, Error> {
     let asked = asked(&|name| std::env::var(name).ok())?;
@@ -363,7 +370,7 @@ fn ran(
             .map_err(|error| atomos_error::said(&error))
         },
     );
-    let ran = run_steps(root, within, &asked, &steps, directory.path())?;
+    let ran = run_steps(root, within, &asked, &steps, directory.path(), output)?;
     kept_for_judging(&within.run, directory.path(), &steps);
     let said: Vec<said::Said> = steps
         .iter()
@@ -965,6 +972,7 @@ fn run_steps(
     asked: &Asked,
     steps: &[Step],
     directory: &Path,
+    output: &atomos_output::Output,
 ) -> Result<Ran, Error> {
     let kept = kept_tier(within.tier, std::env::var("ATOMOS_CI_KEPT").ok());
     let names: Vec<String> = steps.iter().map(|step| step.name.clone()).collect();
@@ -1010,12 +1018,7 @@ fn run_steps(
         order: schedule::Order::Slowest,
         ends_at_red: false,
     };
-    let ended = schedule::run(
-        &setting,
-        &lines,
-        &mut Admission::new(Some(pool)),
-        &atomos_output::Output::new(false),
-    );
+    let ended = schedule::run(&setting, &lines, &mut Admission::new(Some(pool)), output);
     for number in numbers {
         let read = |extension: &str| {
             std::fs::read_to_string(directory.join(format!("{number}.{extension}"))).ok()
@@ -1910,7 +1913,13 @@ mod tests {
     ) -> (Outcome, String) {
         let log = within.history.with_extension("log");
         let file = std::fs::File::create(&log).expect("its log");
-        let outcome = super::run(root, stage, file, within);
+        let outcome = super::run(
+            root,
+            stage,
+            file,
+            within,
+            &atomos_output::Output::kept(false).0,
+        );
         (outcome, std::fs::read_to_string(&log).expect("its log"))
     }
 
@@ -2142,6 +2151,7 @@ mod tests {
             &asked,
             &[skipped, refused],
             root,
+            &atomos_output::Output::kept(false).0,
         )
         .expect("ran");
         assert_eq!(

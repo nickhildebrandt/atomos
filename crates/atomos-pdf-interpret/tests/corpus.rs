@@ -31,9 +31,13 @@
 //! A panic and an overrun are caught page by page and named; an abort ends
 //! the test's process, and the output the harness captured with it. So
 //! before each file is read its path is written to a file of its own
-//! ([`atomos_pdf_lab::gate::Reading`]), whose place the gate says at its
-//! start on the standard error: after an abort, that file names the file
-//! being interpreted. A run that read every file removes it.
+//! ([`atomos_pdf_lab::gate::Reading`]), `interpretation-gate-reading` in
+//! cargo's temporary directory for the tests (`CARGO_TARGET_TMPDIR`,
+//! `target/tmp` beneath the target directory): after an abort, that file
+//! names the file being interpreted. A run that read every file removes
+//! it. Its place is said here, not by the gate: a line the gate wrote past
+//! the harness's capture would stand in every job's log, a green run's too
+//! (CONTRIBUTING §6b).
 //!
 //! Behind the `network` feature: its suite's stages lay the corpus from
 //! the files' origins before it runs (CONTRIBUTING §5d rule 33).
@@ -254,7 +258,7 @@ fn every_corpus_file_chosen_interprets_every_page_with_no_panic_and_in_time() {
         &manifest,
         &laid,
         Reach::of_tier(std::env::var_os(TIER).as_deref()),
-        Reading::said_in(
+        Reading::beneath(
             Path::new(env!("CARGO_TARGET_TMPDIR")),
             "interpretation gate",
         ),

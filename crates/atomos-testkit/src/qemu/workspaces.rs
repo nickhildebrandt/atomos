@@ -299,15 +299,21 @@ impl Workspace {
 }
 
 impl Drop for Workspace {
+    #[expect(
+        clippy::print_stderr,
+        reason = "a test's own lines, which cargo's test harness holds and shows with the test, \
+                  are no tool's output (CONTRIBUTING.md §6b)"
+    )]
     fn drop(&mut self) {
         // The test's record first, from its consoles here: kept whether it
         // passed or failed ([`crate::evidence`]). A passed test whose record
         // could not be kept fails for it, its workspace kept as every failed
-        // test's is; one that failed already says it beside its own failure.
+        // test's is; one that failed already says it beside its own failure,
+        // among the lines libtest holds and shows with the failed test.
         let passed = !std::thread::panicking();
         match crate::evidence::end(passed) {
             Err(unkept) if passed => panic!("{}", atomos_error::said(&unkept)),
-            Err(unkept) => atomos_output::Output::new(false).error(&atomos_error::said(&unkept)),
+            Err(unkept) => eprintln!("error: {}", atomos_error::said(&unkept)),
             Ok(()) if passed => {
                 let _ = std::fs::remove_dir_all(&self.path);
                 let _ = std::fs::remove_file(&self.named);

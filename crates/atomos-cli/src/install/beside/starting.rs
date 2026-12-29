@@ -517,7 +517,7 @@ mod tests {
             ready,
             &uki_at,
             (true, at),
-            &atomos_output::Output::new(false),
+            &atomos_output::Output::kept(false).0,
         )
         .expect("installed");
         let held = |name: &str| variable(&efivars, name).map(|held| held[4..].to_vec());

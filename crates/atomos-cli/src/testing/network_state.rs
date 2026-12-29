@@ -174,7 +174,7 @@ mod tests {
         // Oracle: docs/boot/testd.md, "The prober's state beside a failure"
         // -- the machine is asked `network` as the failed line is heard,
         // once each claim.
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let counting = Counting::said(&output, 4);
         let mut telling = prober_answers(&output, (&counting, None));
         let mut image = Line {
@@ -203,7 +203,7 @@ mod tests {
         // Technique: error guessing -- the machine's line silent. Oracle:
         // the module's own rule: the run goes on, why is noted, and the
         // prober's patience pays one wait.
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let counting = Counting::said(&output, 3);
         let mut telling = prober_answers(&output, (&counting, None));
         let mut image = Line {
@@ -241,6 +241,14 @@ mod tests {
                 "the machine was not asked what its network held as firewall:routes/private->dmz \
               failed: it did not answer before"
             ]
+        );
+        assert!(
+            kept.status().ends_with(
+                "\nnote: the machine was not asked what its network held as \
+                 firewall:routes/admin->dmz failed: it did not answer before\n"
+            ),
+            "{}",
+            kept.status()
         );
     }
 }
