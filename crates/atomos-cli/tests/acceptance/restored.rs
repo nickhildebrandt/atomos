@@ -55,7 +55,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{
-    built_answering, built_as, enrolled_firmware, output, started_from, the_keys_of,
+    built_answering, built_as, enrolled_firmware, output, setup_credential, started_from,
+    the_keys_of,
 };
 use super::kept::vault_secret;
 use super::login::handed_as;
@@ -240,7 +241,10 @@ fn keeper_started(at: &Path, wires: &Path, own: &str) -> Machine {
             memory: machine::mebibytes(MEMORY),
             disks: vec![booted_from(&started_from(at))],
             cards: vec![card(KEEPER_CARD, Some(0x10), end(wires, KEEPER, FILES))],
-            credentials: vec![credential("atomos.vault", own)],
+            // Beside its passphrase, the image's key the stand-in for atomos
+            // Setup installs its vault with at the first start
+            // (D-20261224-0120).
+            credentials: vec![credential("atomos.vault", own), setup_credential(at, own)],
             ports: vec![asked(at)],
             directory: enclosing(&[at, wires]),
             ..described(at)
@@ -305,7 +309,13 @@ fn files_started(first: &Path, (run, wires): (&Path, &Path), disk: &Path, own: &
                                     },
                                 ),
                             ],
-                            credentials: vec![credential("atomos.vault", own)],
+                            // Beside its passphrase, the image's key the
+                            // stand-in for atomos Setup installs its vault
+                            // with at the first start (D-20261224-0120).
+                            credentials: vec![
+                                credential("atomos.vault", own),
+                                setup_credential(first, own),
+                            ],
                             ports: vec![asked(run)],
                             directory: enclosing(&[run, wires]),
                             ..described(run)
