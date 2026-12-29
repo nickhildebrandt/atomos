@@ -4345,6 +4345,81 @@ Examples:
   $ cargo xtask __schedule ended mutation
       the end of the mutation job's run recorded, as its service stops
 
+==> cargo xtask __selection <==
+Usage: cargo xtask __selection [OPTION]... COMMAND [ARGUMENT]...
+Measure the per-test function map, and replay the choice of tests by it
+
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Commands:
+  backtest                    Replay the choice of tests by the map over lanes'
+                              changes
+  measure                     Measure the functions each recorded test runs,
+                              alone
+
+==> cargo xtask __selection backtest <==
+Usage: cargo xtask __selection backtest [OPTION]...
+Replay the choice of tests by the map over lanes' changes
+
+Each change of --blocks chosen by the map of --map and by the crates --reach
+says it reaches, and the reds --reds recorded held against both: what each
+choice runs and what it would have missed. A map of another tree than the
+change's base is refused.
+
+      --map=FILE              the per-test function map: written by measure,
+                              read by backtest
+      --blocks=FILE           the lanes' changes replayed, a row each: the
+                              lane, its base and the commit it handed
+      --reach=FILE            the crates each file reaches, as crate-level
+                              affected chooses them
+      --reds=FILE             the reds the lanes' gates recorded, a row each:
+                              the lane, the crate, the program, the test
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
+==> cargo xtask __selection measure <==
+Usage: cargo xtask __selection measure [OPTION]...
+Measure the functions each recorded test runs, alone
+
+Every test of the test programs --targets names, from the step --recording
+holds, run alone in a coverage build within --within seconds, --jobs at once,
+its runs made in --run with the tools of --tools: the functions each ran, keyed
+by Git's name of the tree, written to --map. A test that needs the machine's
+network (--machine-bound) runs there.
+
+      --recording=FILE        the recording of the test step whose programs'
+                              tests are measured
+      --targets=FILE          the test programs measured, one path a line of
+                              FILE
+      --machine-bound=FILE    the list of the tests that need the machine's
+                              network
+      --run=DIRECTORY         make each test's coverage run in DIRECTORY
+      --tools=DIRECTORY       the directory holding the coverage build's
+                              llvm-profdata and llvm-cov
+      --jobs=COUNT            run COUNT programs at once at the most
+      --within=SECONDS        how long it is given to end, in whole seconds: at
+                              most a week where a machine is asked; setup
+                              corpus's, where that is shorter than the bound of
+                              the bytes it fetches
+      --map=FILE              the per-test function map: written by measure,
+                              read by backtest
+  -v, --verbose               say everything every step logs, between the steps
+      --json                  answer as one JSON document on standard output
+      --help                  display this help and exit
+
+Exit status:
+ 0  if what was asked was done and holds
+ 1  if it failed, or what was asked does not hold
+ 3  if the command line is wrong; nothing was done
+
 ==> cargo xtask __shares <==
 Usage: cargo xtask __shares [OPTION]... SHARES RUN
 Read the measured machines' records off their shares
