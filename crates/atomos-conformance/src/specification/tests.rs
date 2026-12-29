@@ -149,7 +149,17 @@ fn each_kind_of_reference_resolves_where_the_repository_holds_it() {
         "CONTRIBUTING.md",
         "## §7a The test strategy\n\n### The trace\n",
     );
-    tree.insert("docs/escapes.md", "| ESC-2 | x |\n");
+    // The ledger's entry ESC-2, and ESC-3 in the first column of a table
+    // that is not its entries': an escape is an entry, as the ledger's one
+    // reader reads it.
+    let columns = crate::escapes::ENTRIES;
+    let ledger = format!(
+        "| ESC-3 | x |\n| --- | --- |\n\n| {} |\n|{}\n| ESC-2 |{}\n",
+        columns.join(" | "),
+        " --- |".repeat(columns.len()),
+        " a |".repeat(columns.len() - 1)
+    );
+    tree.insert(crate::escapes::LEDGER, ledger);
     tree.insert_link("docs/linked.md");
     let index = super::Index::new(&tree, BTreeSet::from(["REQ-CI-8".to_owned()]));
     let resolved = |cell: &str| {
@@ -185,6 +195,10 @@ fn each_kind_of_reference_resolves_where_the_repository_holds_it() {
             .is_some_and(|said| said.starts_with("names no record"))
     );
     assert_eq!(index.unresolved("Q-115"), None);
+    // An id the ledger never gives names no escape: ESC-01's leading
+    // nought.
+    assert_eq!(references("ESC-01"), Vec::<Reference>::new());
+    assert_eq!(references("ESC-2"), [Reference::Escape("ESC-2".to_owned())]);
 }
 
 /// Verifies: REQ-CI-69. Technique: partition. Oracle: specification.
