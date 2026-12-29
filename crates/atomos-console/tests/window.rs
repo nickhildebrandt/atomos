@@ -1989,8 +1989,9 @@ fn handed_on(launch: std::process::Child) {
     assert!(launch.wait().expect("reaped").success());
 }
 
-/// The command's words are taken off before GLib reads the options, and
-/// handed on as `--argv`.
+/// The command's words after `--` are taken off before GLib reads the
+/// options, and handed on as `--argv`; upstream's `-e` is left to GLib,
+/// which refuses it.
 fn command_line() {
     let words = |words: &[&str]| {
         words
@@ -2003,7 +2004,7 @@ fn command_line() {
             "atomos-console",
             "-T",
             "Job",
-            "-e",
+            "--",
             "vim",
             "/etc/hosts"
         ])),
@@ -2018,6 +2019,10 @@ fn command_line() {
     assert_eq!(
         application::arguments_of(&words(&["atomos-console", "--tab"])),
         Ok(words(&["atomos-console", "--tab"]))
+    );
+    assert_eq!(
+        application::arguments_of(&words(&["atomos-console", "-e", "vim"])),
+        Ok(words(&["atomos-console", "-e", "vim"]))
     );
 }
 
@@ -2047,5 +2052,13 @@ fn program() {
     assert_eq!(
         String::from_utf8_lossy(&output.stderr),
         "Cannot use both --command and positional parameters\n"
+    );
+    // Upstream's `-e` is dropped (the port record's D1): neither the
+    // pre-filter nor GLib's parser takes it.
+    let output = ran(Run::new(program).args(["-e", "true"]));
+    assert_eq!(output.status.code(), Some(1), "{output:?}");
+    assert!(
+        String::from_utf8_lossy(&output.stderr).contains("Unknown option -e"),
+        "{output:?}"
     );
 }

@@ -35,6 +35,7 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use atomos_activation::Request;
+use atomos_arguments::{Command, SUCCESS, USAGE};
 use atomos_desktop_kit::label::Label;
 use atomos_desktop_kit::operations::{Operation, Operations, Scope, launcher};
 use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
@@ -122,8 +123,23 @@ const fn peer_program(
         close: program::CLOSE_WINDOW,
         keys: &[],
         keyboard: Keyboard::Application,
+        command_line: &PEER_LINE,
     }
 }
+
+/// The root of the dock's test apps' command line: the program alone, with
+/// `--help` and `--version`.
+static PEER_ROOT: Command = Command {
+    exits: &[&SUCCESS, &USAGE],
+    ..Command::named("atomos-shell-dock-test", "an app of the dock's test")
+};
+
+/// The dock's test apps' command line.
+static PEER_LINE: atomos_arguments::Program = atomos_arguments::Program {
+    root: &PEER_ROOT,
+    usage: USAGE.status,
+    exits: &[&SUCCESS, &USAGE],
+};
 
 pub(crate) fn dock_progress_tests() -> Vec<Test> {
     vec![test(
