@@ -131,7 +131,9 @@ atomos-instance-listener = { path = "../crates/atomos-instance-listener" }
 # tests (`read_ci_test_log`, decision 0259 §9), the sanitizers'
 # reports, their runs' record and their finds (`read_sanitizer_report`,
 # `read_sanitizer_finds`, decision 0259 §10), and what the coverage
-# stage's settlement reads (`read_coverage`, measurement 0243).
+# stage's settlement reads (`read_coverage`, measurement 0243), and what
+# the selection of tests by the functions they ran reads
+# (`read_selection_inputs`, roadmap M0.614).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -2511,6 +2513,10 @@ path = "targets/read_sanitizer_finds.rs"
 [[bin]]
 name = "list_git_index"
 path = "targets/list_git_index.rs"
+
+[[bin]]
+name = "read_selection_inputs"
+path = "targets/read_selection_inputs.rs"
 
 [[bin]]
 name = "read_ci_command"
