@@ -720,6 +720,23 @@ pub(crate) enum BuiltWith<'a> {
     Written(&'a str),
 }
 
+impl<'a> BuiltWith<'a> {
+    /// The vault a test that follows a build opens a copy of, and the
+    /// passphrase that opens it where the test need not ask for one: the
+    /// machine's own vault the build `carried`, by the passphrase the build
+    /// had; or, where it carried none, the vault `beside` the
+    /// configuration, whose passphrase is asked for.
+    pub(crate) fn after_a_build(
+        carried: Option<&'a (String, SecretBox<str>)>,
+        beside: &'a Path,
+    ) -> (Self, Option<&'a SecretBox<str>>) {
+        match carried {
+            Some((own, passphrase)) => (Self::Written(own), Some(passphrase)),
+            None => (Self::File(beside), None),
+        }
+    }
+}
+
 /// The copy of the vault `built_with` a test opens in place of it (Q-170):
 /// the vault opened with its passphrase -- asked for, or read from standard input
 /// under `--yes` -- and sealed under one of the run's own, which is answered

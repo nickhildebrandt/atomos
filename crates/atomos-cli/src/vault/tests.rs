@@ -1524,6 +1524,35 @@ fn a_test_s_copy_of_a_machine_s_vault_opens_under_its_own_passphrase_only() {
     );
 }
 
+/// A test that follows a build opens a copy of the machine's own vault the
+/// build carried, by the passphrase the build had; where the build carried
+/// none, a copy of the vault beside the configuration, whose passphrase is
+/// asked for (Q-170, round 15). Technique: partition -- a vault carried,
+/// or none. Oracle: `BuiltWith::after_a_build`'s documentation.
+#[test]
+fn a_test_after_a_build_opens_the_vault_it_carried_by_the_build_s_passphrase() {
+    let beside = Path::new("/project/atomos.project.vault");
+    let carried = (
+        "the machine's own vault".to_owned(),
+        SecretBox::new(Box::from("the build's passphrase")),
+    );
+    let (built_with, opened) = BuiltWith::after_a_build(Some(&carried), beside);
+    assert!(
+        matches!(built_with, BuiltWith::Written("the machine's own vault")),
+        "{built_with:?}"
+    );
+    assert_eq!(
+        opened.map(SecretBox::expose_secret),
+        Some("the build's passphrase")
+    );
+    let (built_with, opened) = BuiltWith::after_a_build(None, beside);
+    assert!(
+        matches!(built_with, BuiltWith::File(file) if file == beside),
+        "{built_with:?}"
+    );
+    assert!(opened.is_none(), "its passphrase asked for");
+}
+
 #[test]
 fn a_vault_not_there_or_damaged_is_said_by_its_file() {
     let at = tempfile::Builder::new()

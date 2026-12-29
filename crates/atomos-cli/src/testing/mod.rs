@@ -689,10 +689,8 @@ impl Built {
         asked: &Asked<'_>,
         output: &Output,
     ) -> Result<(), Error> {
-        let (vault, opened) = match &self.made.vault {
-            Some((own, passphrase)) => (crate::vault::BuiltWith::Written(own), Some(passphrase)),
-            None => (crate::vault::BuiltWith::File(&self.vault), None),
-        };
+        let (vault, opened) =
+            crate::vault::BuiltWith::after_a_build(self.made.vault.as_ref(), &self.vault);
         let asked = &Asked {
             vault: Some(vault),
             opened,

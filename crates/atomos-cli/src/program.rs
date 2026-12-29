@@ -491,10 +491,7 @@ fn build_and_test(
     // The vault the build carried: beside the configuration, or the
     // machine's own of a project, opened by the passphrase the build had.
     let beside = vault::beside(place.home());
-    let (carried, opened) = match &made.vault {
-        Some((own, passphrase)) => (vault::BuiltWith::Written(own), Some(passphrase)),
-        None => (vault::BuiltWith::File(&beside), None),
-    };
+    let (carried, opened) = vault::BuiltWith::after_a_build(made.vault.as_ref(), &beside);
     let tested = match wanted {
         Wanted::ATest => testing::after_a_build(
             &made.uki,
