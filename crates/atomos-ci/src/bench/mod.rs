@@ -85,6 +85,7 @@
 pub mod archive;
 pub mod base;
 pub mod bounds;
+pub mod engine;
 pub mod host;
 pub mod instructions;
 pub mod operator;
@@ -114,6 +115,7 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
        cargo xtask bench --synthetic <scale> --into <directory>
        cargo xtask bench --measure-synthetic <atomos> --into <directory> [--rounds <n>]
        cargo xtask bench --count-validate <checkout> --into <directory>
+       cargo xtask bench --count-engine <checkout> --into <directory>
        cargo xtask bench base <checkout>
 
   --before <checkout>     the version compared with: a checkout whose target/release holds
@@ -145,6 +147,12 @@ usage: cargo xtask bench --before <checkout> --candidate <checkout> --into <dire
                           executes over a copy of its docs/schema/reference made in --into's
                           directory, counted by Valgrind's callgrind and judged by the
                           checkout's ci/budgets.tsv, validate-instructions-reference
+  --count-engine <checkout>
+                          the instructions one render of each template the checkout's
+                          target/release/atomos-manual-build engine render pins executes,
+                          counted by Valgrind's callgrind at 20 renders and at 40 in --into's
+                          directory and judged by the checkout's ci/budgets.tsv,
+                          engine-instructions-*
   base <checkout>         the commit the release tier's bench compares <checkout> with, and
                           why: the release before, main -- the checkout's, else fetched
                           from the repository it was cloned from -- or, where no release
@@ -210,6 +218,15 @@ pub enum Command {
         /// The checkout.
         checkout: PathBuf,
         /// The directory the count is made in.
+        into: PathBuf,
+    },
+    /// The instructions the template engine executes on each template a
+    /// checkout's `atomos-manual-build` pins counted, and judged
+    /// ([`engine`]).
+    CountEngine {
+        /// The checkout.
+        checkout: PathBuf,
+        /// The directory the counts are made in.
         into: PathBuf,
     },
     /// The synthetic heavy user project written ([`synthetic`]).
@@ -279,7 +296,7 @@ pub enum Misused {
     #[error("--synthetic and --measure-synthetic take --into alone, and --rounds")]
     Synthetic,
     /// The count asked with other options than its directory.
-    #[error("--count-validate takes --into alone")]
+    #[error("--count-validate and --count-engine each take --into alone")]
     Counted,
     /// `base` without its one checkout.
     #[error("base names one checkout, and nothing else")]
@@ -319,6 +336,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
     let mut synthetic = None;
     let mut measure = None;
     let mut count_of = None;
+    let mut engine_of = None;
     let mut words = arguments.iter();
     while let Some(word) = words.next() {
         let mut value = || {
@@ -343,6 +361,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
             "--base" => base = Some(value()?),
             "--measure-synthetic" => measure = Some(PathBuf::from(value()?)),
             "--count-validate" => count_of = Some(place()?),
+            "--count-engine" => engine_of = Some(place()?),
             "--synthetic" => {
                 let given = value()?;
                 synthetic = Some(
@@ -353,15 +372,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
                         .ok_or(Misused::Scale(given))?,
                 );
             }
-            "--seed-room" => {
-                let given = value()?;
-                seed_room = given
-                    .parse::<u64>()
-                    .ok()
-                    .filter(|gibibytes| *gibibytes <= 1024)
-                    .ok_or(Misused::Room(given))?
-                    * GIB;
-            }
+            "--seed-room" => seed_room = room_asked(value()?)?,
             "--scenario" => {
                 let name = value()?;
                 if scenario::named(&name).is_none() {
@@ -373,8 +384,14 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         }
     }
     if let Some(checkout) = count_of {
+        return match (&before, &candidate, synthetic, &measure, &engine_of, into) {
+            (None, None, None, None, None, Some(into)) => Ok(Command::Count { checkout, into }),
+            _ => Err(Misused::Counted),
+        };
+    }
+    if let Some(checkout) = engine_of {
         return match (&before, &candidate, synthetic, &measure, into) {
-            (None, None, None, None, Some(into)) => Ok(Command::Count { checkout, into }),
+            (None, None, None, None, Some(into)) => Ok(Command::CountEngine { checkout, into }),
             _ => Err(Misused::Counted),
         };
     }
@@ -408,6 +425,16 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         base,
         seed_room,
     }))
+}
+
+/// A room of whole gibibytes up to a tebibyte, in bytes.
+fn room_asked(given: String) -> Result<u64, Misused> {
+    given
+        .parse::<u64>()
+        .ok()
+        .filter(|gibibytes| *gibibytes <= 1024)
+        .map(|gibibytes| gibibytes * GIB)
+        .ok_or(Misused::Room(given))
 }
 
 /// A count of [`ROUNDS`], even.
@@ -496,6 +523,9 @@ fn main_with(arguments: &[String], output: &Output, valgrind: &Path) -> ExitCode
                 ExitCode::FAILURE
             }
         },
+        Ok(Command::CountEngine { checkout, into }) => {
+            engine_status(engine::counted(valgrind, &checkout, &into), output)
+        }
         Ok(Command::Run(asked)) => {
             // Noted, as the driver notes them, so that a run asked to end
             // ends its runs' groups first; where the kernel would not take
@@ -931,18 +961,25 @@ fn compare(asked: &Asked, output: &Output, valgrind: &Path) -> Result<ExitCode, 
 }
 
 /// The instructions the candidate's `atomos validate` executes over its
-/// reference project, counted by `valgrind` ([`instructions`]): held within
-/// its row's bound, and beyond it slower, failing the bench as a scenario
-/// slower does.
+/// reference project ([`instructions`]) and its template engine on each
+/// template its `atomos-manual-build` pins ([`engine`]), counted by
+/// `valgrind`: each held within its row's bound, and any beyond it slower,
+/// failing the bench as a scenario slower does.
 fn counted_candidate(asked: &Asked, output: &Output, valgrind: &Path) -> Result<Came, Error> {
     let counted =
         instructions::counted(valgrind, &asked.candidate, &asked.into.join("instructions"))?;
     output.note(counted.said().trim_end());
-    Ok(if counted.held() {
-        Came::Held
-    } else {
-        Came::Slower
-    })
+    let rendered = engine::counted(valgrind, &asked.candidate, &asked.into.join("engine"))?;
+    for count in &rendered {
+        output.note(count.said().trim_end());
+    }
+    Ok(
+        if counted.held() && rendered.iter().all(|count| count.held()) {
+            Came::Held
+        } else {
+            Came::Slower
+        },
+    )
 }
 
 /// The status of a count `counted` alone: the CI's, 0 within its bound and
@@ -952,6 +989,28 @@ fn count_status(counted: instructions::Counted) -> ExitCode {
         ExitCode::SUCCESS
     } else {
         ExitCode::FAILURE
+    }
+}
+
+/// The status of the engine's counts `counted` alone, each said: the CI's,
+/// 0 where every count is within its bound, 1 where one is beyond it or
+/// none was made.
+fn engine_status(counted: Result<Vec<engine::Rendered>, Error>, output: &Output) -> ExitCode {
+    match counted {
+        Ok(counts) => {
+            for rendered in &counts {
+                output.answer(&rendered.said());
+            }
+            if counts.iter().all(|rendered| rendered.held()) {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(error) => {
+            output.error(&atomos_error::said(&error));
+            ExitCode::FAILURE
+        }
     }
 }
 

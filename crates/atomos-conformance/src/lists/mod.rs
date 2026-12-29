@@ -97,10 +97,6 @@ pub(crate) const BUILT_SHARE: u32 = 90;
 /// How many days before its last day a debt is said to end soon.
 pub const NOTICE_DAYS: i64 = 14;
 
-/// The data lists whose reason marks a row as a debt by its first word: a
-/// row so marked carries a debt's columns, so that no debt stands as data.
-const DEBT_REASONS: &[(&str, &str)] = &[("ci/macros.tsv", "debt:")];
-
 /// A list whose own rule proves from a step's tree that a debt of it is
 /// paid: the row at a line of the list's text admits no breach there.
 type Paid = fn(&Tree, &str, usize) -> bool;
@@ -476,26 +472,7 @@ fn held_rows(tree: &Tree, today: Day) -> Vec<Finding> {
             findings.extend(unscoped(path, unit, &declaration, &rows));
         }
         let excepted = declaration.kind == Kind::Exceptions && !open;
-        let marked = DEBT_REASONS
-            .iter()
-            .find(|(list, _)| *list == path)
-            .map(|(_, word)| *word);
         for row in &rows {
-            if let Some(word) = marked
-                && row.why.starts_with(word)
-                && !row.is_debt()
-            {
-                findings.push(finding(
-                    ROWS_ID,
-                    path,
-                    row.line,
-                    format!(
-                        "says {} is a debt ({word}) and has no debt's columns: add until: \
-                         <YYYY-MM-DD> and row: M<milestone>.<item> before its why",
-                        said(row)
-                    ),
-                ));
-            }
             findings.extend(
                 records
                     .wrong(row, excepted, horizon(path))

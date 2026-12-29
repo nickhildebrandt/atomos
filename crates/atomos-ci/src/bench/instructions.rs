@@ -106,7 +106,7 @@ pub fn counted(valgrind: &Path, checkout: &Path, into: &Path) -> Result<Counted,
 
 /// The count a callgrind file `text` sums its run to: its `summary:` line,
 /// the one event callgrind counts unless asked for more, its instructions.
-fn summary(text: &str) -> Option<u64> {
+pub(super) fn summary(text: &str) -> Option<u64> {
     text.lines()
         .find_map(|line| line.strip_prefix("summary: "))
         .and_then(|count| count.trim().parse().ok())
@@ -120,11 +120,22 @@ fn summary(text: &str) -> Option<u64> {
 /// [`Error::Prepared`]: the table unread, or [`ROW`] not there or not of
 /// that form.
 pub fn bound(table: &Path) -> Result<u64, Error> {
+    bound_of(table, ROW)
+}
+
+/// The bound of the row `row` in the table at `table`: a count gate of
+/// instructions, held at most to a whole number.
+///
+/// # Errors
+///
+/// [`Error::Prepared`]: the table unread, or `row` not there or not of
+/// that form.
+pub(super) fn bound_of(table: &Path, row: &str) -> Result<u64, Error> {
     let text = std::fs::read_to_string(table).map_err(file(table, "read"))?;
     budgets::read(&text)
         .into_iter()
         .flatten()
-        .find(|budget| budget.id == ROW)
+        .find(|budget| budget.id == row)
         .and_then(|budget| match (budget.gate, budget.unit, budget.bound) {
             (Gate::Count, Unit::Instructions, Bound::AtMost(most))
                 if most.thousandths() % 1000 == 0 =>
@@ -136,7 +147,7 @@ pub fn bound(table: &Path) -> Result<u64, Error> {
         .ok_or_else(|| Error::Prepared {
             said: format!("reading {}", table.display()),
             why: format!(
-                "it holds no row {ROW} of a count gate of instructions, `<= <n>` a whole number"
+                "it holds no row {row} of a count gate of instructions, `<= <n>` a whole number"
             ),
         })
 }
