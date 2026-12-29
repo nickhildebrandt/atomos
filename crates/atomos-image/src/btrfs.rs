@@ -1225,13 +1225,13 @@ fn superblock(filesystem: &Filesystem<'_>, layout: &Layout, at: u64) -> Vec<u8> 
 /// CRC-32C, the Castagnoli polynomial btrfs checksums with: the register
 /// started at all ones and inverted at the end.
 fn crc32c(bytes: &[u8]) -> u32 {
-    atomos_crc::CASTAGNOLI.checksum(bytes)
+    atomos_checksum::CASTAGNOLI.checksum(bytes)
 }
 
 /// The hash a directory entry is keyed by: CRC-32C of the name from `!1`,
 /// as btrfs computes it.
 fn name_hash(name: &str) -> u32 {
-    atomos_crc::CASTAGNOLI.update(!1, name.as_bytes())
+    atomos_checksum::CASTAGNOLI.update(!1, name.as_bytes())
 }
 
 #[cfg(test)]
