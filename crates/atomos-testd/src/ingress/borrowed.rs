@@ -570,6 +570,10 @@ pub(super) mod tests {
             Err("unasked".to_owned())
         }
 
+        fn refused(&mut self, _: u32) -> Result<Option<String>, String> {
+            Err("unasked".to_owned())
+        }
+
         fn verdicts(
             &mut self,
             known: &[[u8; 6]],
