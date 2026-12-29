@@ -1039,9 +1039,23 @@ says why ([atomos-init](../boot/atomos-init.md)), and so does every
 failure after it: emergency and rescue mode, by a drop-in that starts
 `atomos-consoles.service` before their shell, and a session that cannot
 start -- its compositor's restarts past systemd's start limit -- by the
-session's `OnFailure=`. The unit runs `atomos-init
+session's `OnFailure=`, and every unit whose failure halts the machine --
+decision 0065's barrier, the early key's units -- by its own `OnFailure=`
+(the [unit module](systemd-unit.md)'s `Halted`; point 3 as amended
+2026-12-28). The unit runs `atomos-init
 consoles-onto-the-screen`, which the build lays in the image's root for
-it. The compositor reads
+it. A shutdown waits for it and never cancels it
+(`Before=shutdown.target`, no `Conflicts=`, `Slice=system.slice`, which no
+shutdown stops as it stops a layer's slice): a unit whose failure halts the
+machine queues its start before the halt, whose shutdown would otherwise
+cancel it, so that the consoles are on the screen before the machine
+stops. A shutdown begun otherwise puts nothing on the screen: a session
+that outlives its stop time in a power-off fails and starts the unit as
+well, and the program asks systemd's manager on its private socket -- its
+one local socket, root's alone (`Root::Consoles`) -- whether the machine
+stops (`SystemState`) and whether a failed unit stops it as it fails
+(`FailureAction`), leaving the consoles off the screen where the machine
+stops for no failure. The compositor reads
 the logo from the firmware's table (`/sys/firmware/acpi/bgrt`), draws it
 where the firmware did as its first frame, and fades the session in
 through it -- from its first frame, as it starts no client of its own to

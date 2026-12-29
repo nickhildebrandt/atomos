@@ -239,7 +239,9 @@ impl Root {
     #[must_use]
     pub fn local_sockets(self) -> bool {
         match self {
-            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power => true,
+            Self::Vault | Self::EarlyKey | Self::PasswordAgent | Self::Power | Self::Consoles => {
+                true
+            }
             // The container host reaches the network by its exception, and
             // by nothing of its case (Q-550).
             Self::Storage
@@ -247,7 +249,6 @@ impl Root {
             | Self::HostKey
             | Self::Update
             | Self::VaultPassphrase
-            | Self::Consoles
             | Self::ConsoleHolder
             | Self::Sizing
             | Self::ClusterAuthorities
@@ -327,7 +328,9 @@ impl Root {
             Self::Consoles => {
                 "puts the consoles back on the screen where a failure would leave the \
                  firmware's logo there: the framebuffer's device is root's until udev gives it \
-                 to its group, which a failed boot may not have reached"
+                 to its group, which a failed boot may not have reached; and asks systemd's \
+                 manager, which answers root alone on its private socket, whether the machine \
+                 stops for a failure, the consoles left off the screen where it does not"
             }
             Self::ConsoleHolder => {
                 "holds the session's console as the leader of its own session, which no \

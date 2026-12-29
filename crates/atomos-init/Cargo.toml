@@ -19,6 +19,11 @@ role = "service"
 kind = "own"
 
 [dependencies]
+# The manager's private socket, spoken to by D-Bus's one client and asked
+# by the one client of `org.freedesktop.systemd1`: whether the machine
+# stops for a failure, before the consoles go on the screen (decision
+# 0269 point 3, as amended 2026-12-28).
+atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The ESP read and written in place -- the names a power cut left on one
 # file forgotten before it is mounted, a sealed key spread onto each of the
@@ -43,6 +48,9 @@ atomos-syscall = { workspace = true }
 # entry's counted name moved without replacing another (rename(2)'s
 # RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
+# The manager's `SystemState` and a unit's `FailureAction`, asked by the
+# one client of `org.freedesktop.systemd1` (atomos-dbus above).
+atomos-systemd-client = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).
 atomos-version = { workspace = true }

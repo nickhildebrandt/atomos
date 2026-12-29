@@ -275,14 +275,17 @@ fn laid_with_the_signer(at: &Path) -> Vec<Laid> {
             .write(path, &read_out_of_the_system(at, path), mode)
             .unwrap_or_else(|why| panic!("{path}: {}", atomos_error::said(&why)));
     }
-    let step = atomos_modules::apt::installing(
-        Step::new(
-            atomos_modules::signer::ID,
-            "Install the signer",
-            atomos_modules::limits::INSTALLS,
-        ),
-        atomos_modules::signer::LINKS.iter().copied(),
-    );
+    // A machine with no desktop: decision 0065's barrier halts it with its
+    // reason on its consoles, which are on its screen.
+    let step =
+        atomos_modules::systemd::Halted::OnItsConsoles.carry(atomos_modules::apt::installing(
+            Step::new(
+                atomos_modules::signer::ID,
+                "Install the signer",
+                atomos_modules::limits::INSTALLS,
+            ),
+            atomos_modules::signer::LINKS.iter().copied(),
+        ));
     atomos_modules::signer::install(&mut image, &step, &admissions())
         .unwrap_or_else(|why| panic!("the signer written: {}", atomos_error::said(&why)));
     let mut laid: Vec<Laid> = image

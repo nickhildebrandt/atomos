@@ -712,9 +712,15 @@ thing --
 `atomos-init consoles-onto-the-screen` maps the consoles as above and
 says so, `0`; a mapping the kernel refuses is said, `1`; any other line
 is refused, `2` -- and the unit `atomos-consoles.service` runs it, as
-root with no capability. The unit is started by a drop-in over
-`emergency.service` and `rescue.service`, before their shell, and by the
-desktop's session once it failed for good (`OnFailure=`).
+root with no capability. First it asks systemd's manager, on its private
+socket, whether the machine stops and, where it does, whether a failed
+unit stops it as it fails (`FailureAction`): a shutdown begun otherwise -- a power-off, which a
+session that outlives its stop time fails in -- leaves the consoles off
+the screen, said, `0`; where the manager cannot be asked, they are put on
+the screen, saying why. The unit is started by a drop-in over
+`emergency.service` and `rescue.service`, before their shell, by the
+desktop's session once it failed for good (`OnFailure=`), and by every
+unit whose failure halts the machine (`OnFailure=`), before it stops.
 
 Its second word holds a console. A compositor's session holds no terminal
 ([decision 0293](../decisions/0293-the-graphics-device-s-five-rules.md),
