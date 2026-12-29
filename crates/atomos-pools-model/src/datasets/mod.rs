@@ -73,6 +73,7 @@ use atomos_journal::message::pools::{
 use crate::acts::Told;
 
 pub mod held;
+pub mod things;
 
 /// The user property of a pool's root dataset its record is: atomos's own
 /// namespace, which ZFS keeps as a user property and inherits to nothing

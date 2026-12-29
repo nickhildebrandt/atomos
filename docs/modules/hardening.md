@@ -686,8 +686,13 @@ A manifest says its profile is enforced (`ProgramManifest::apparmor`,
 nothing). The first is the ARC's sizing, `atomos-zfs-arc`, on every machine
 with a pool: its trace is whole -- the share it reads -- and it writes the
 one parameter its unit lets it (the coordinator's ruling of 2026-12-29 on
-block apparmorenforced; the vault's record units follow on their own line).
-For such a unit the unit builder writes:
+block apparmorenforced). The device vault's two units follow, wherever a
+pool keeps the device vault: `atomos-device-vault-record`, which reads its
+pool's record through libzfs -- `/dev/zfs` and what libzfs reads of the
+module beside it, the grant of `Device::Zfs` -- and tells the keyring at its
+one socket, and `atomos-device-vault-kept`, the gate that asks there; each
+runs under its profile from its first start, with no debt row
+(D-20261225-0413-3). For such a unit the unit builder writes:
 
 - `AppArmorProfile=<name>`, without `-`, in its `[Service]`, and
   `Requires=` and `After=` its loader;

@@ -16,8 +16,8 @@ not open is never worked around -- a wrong passphrase is asked again -- and
 never takes the machine down (Q-499; decision 0152 §7 as amended
 2026-12-26): see [a vault that does not open](#a-vault-that-does-not-open).
 
-Once it is open, the keyring opens the device vault on the first pool
-— or makes it, on a first boot — and answers: NetworkManager for the secrets
+Once it is open, the keyring opens the device vault on the first pool and
+answers: NetworkManager for the secrets
 its profiles leave to an agent ([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md)),
 systemd for the credentials of the units it starts — the SSH host key, which
 the host key agent holds for `sshd`,
@@ -25,10 +25,110 @@ the host key agent holds for `sshd`,
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
 each as the tables the build wrote say, and nobody else.
 
-Where it makes the device vault, it says so as a warning, naming its file.
-The keyring reads no fact today that tells a first boot from a later one whose
-file is gone; on that one, what the machine kept is lost, and comes back only
-from its backup.
+### A device vault made once, and never made anew
+
+The device vault's file is made once, where the record of what its pool
+was given holds it planned ([decision 0033](../decisions/0033-the-runtime-vault.md)
+as amended 2026-12-27, as ported 2026-12-29; the owner's
+D-20261225-0413-3, "never created empty"). That record -- the user property
+`atomos:made` of the pool's root, `atomos_pools_model::datasets` -- is
+atomos's one record of what was made; its entry for the device vault is a
+thing made in its dataset, `<pool>/atomos-keyring#vault`, planned by the
+pool's creation itself, in the same property it writes the pool's own entry
+with, and on the pool that keeps the device vault alone. Where the file is
+not there as the keyring starts, the keyring neither opens nor makes it,
+and holds back every give and keep that reaches it until the start says
+which it is. The record is ZFS's to read, and the keyring neither links ZFS
+nor holds a power of it, so two units ask it on a socket of its own,
+`/run/atomos-keyring/device`, each told apart by the unit its process runs
+in (`atomos-peer`), as the keyring's other sockets tell who asks -- never by
+what it says:
+
+- **`atomos-device-vault-record.service`** runs `atomos-pools vault <pool>
+  <dataset>`, the pool's program, root in the machine's user namespace
+  where ZFS answers (`Root::DeviceVaultRecord`, a case of its own: shown
+  the keyring's one socket of `/run`, a PID namespace of its own,
+  refused the calls that need a capability and those that change what the
+  kernel grants it, as the keyring's units are,
+  [decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)
+  as amended 2026-12-27; `systemd-analyze security` scores it 1.2, under
+  its ceiling of 1.5, `DEVICE_VAULT_RECORD_EXPOSURE`). It reads the record and says one of two words:
+  `make`, where the entry is planned -- the keyring makes the device vault
+  then, empty, said at the info level as `keyring-device-vault-made`, and
+  the act records the entry made once the keyring answers it made or kept --
+  and `lost`, where the entry is made or found, or is absent on a pool that
+  has a record. A record that cannot be read, or does not read as one, is
+  said by the act at the error level, and nothing is asked. A start cut
+  after the pool's creation and before the making finds the entry planned
+  and makes the device vault, said once; one cut after the making and
+  before the record finds the file there and the entry planned: the keyring
+  opens it, answers it kept, and the entry is recorded made, nothing made.
+  The keyring never makes the device vault where a file is there, readable
+  or not, and leaves that file as it is.
+- **`atomos-device-vault-kept.service`**, the device vault's gate, runs
+  `atomos-keyring kept` once the other had its turn: it ends well where the
+  keyring keeps the device vault, with 69 -- declared its success, as the
+  vault's gate's measured state is -- where it is refused, and fails only
+  where the keyring does not answer. The keyring's verdict, each said once
+  at the error level on the console and in the journal as its own message
+  of the catalogue, which the alert and the keyring's status name:
+  - **lost** (`keyring-device-vault-lost`), only where the record's act
+    said `lost`: what it kept -- the SSH host key, the router pair's
+    certificates -- is gone, and nothing written in its directory;
+  - **not open** (`keyring-device-vault-not-open`), where the directory
+    configured for it is not on its pool at this start -- the pool not
+    imported, the dataset not mounted --, from the keyring's start: nothing
+    is lost, and no device vault is ever kept in memory in its place;
+  - **not made** (`keyring-device-vault-not-made`), where the making failed
+    at this start: the record still holds it planned, and the next start
+    makes it;
+  - **not known** (`keyring-device-vault-not-known`), otherwise: the
+    record's act failed, was not started, ran out of its time or could not
+    reach the keyring, so the machine's storage gave no answer; said naming
+    `atomos-device-vault-record.service`, whose journal says why, and never
+    taken for a loss.
+
+A machine with no pool at all keeps the device vault in memory, as Q-114
+has it, and says so (`keyring-device-vault-in-memory`).
+
+Every unit that hands the keyring something to keep, and the SSH host key's
+agent, requires the gate, starts after it and starts only where the keyring
+holds the device vault open -- its marks' directory,
+`/run/atomos-keyring/kept`, is there exactly then
+(`ConditionPathIsDirectory=`): made as the keyring opens or makes it, and
+gone with the keyring's runtime directory when the keyring ends; the socket
+that gives secrets would not do, as it is there wherever the vault is open
+-- by the unit module's rule for what hands over and the SSH module's
+agent; and `ssh.service` asks the same of a drop-in of its conditions,
+beside its package's own: where the device vault is refused, no host key is
+made anew (`sshd-keygen.service` is not started) and the SSH server does
+not start -- skipped, never failed, and no dependency failed -- while the
+keyring and everything else run. The server is a check of the boot's
+assessment (Q-383): skipped, it holds no version on trial back for the
+machine's state, which is never the version's, and `boot-complete.target`
+is reached; a server that fails for any other cause holds it back as
+before. A give of an entry a unit keeps is refused with the same cause. A
+router pair member's certificate is issued at every start from the pair's
+authority in the vault (decision 0128) and given; only its keeping fails,
+said as a warning.
+
+The ways back: where the device vault is not open, the pool brought back
+and the machine started again; where it is not made, what the entry names
+mended and the machine started again; where it is not known, what the
+record unit's journal names. Where it is lost, none yet: the site's backup
+hub keeps the device vault's dataset, which `atomos restore` does not put
+back -- it puts back the datasets of the pool's key, never the early key's
+-- and a device vault is given up only by a person's act that says so,
+which atomos does not have yet. Each refusal says on the console the device
+vault's file or directory, that the SSH server is held and why, and its way
+back.
+
+Until the SSH host key is born in the TPM (block 04-hostkeytpm1), a pooled
+machine keeps its host key in the device vault alone, so a machine whose
+device vault is refused serves no SSH: the console stays the way in, and
+Setup. Its tests read such a start at its console, and ask what needs a
+shell of a start whose pool is let go while it runs, where the same lines
+of each act run.
 
 And it is the internal CA on the machine (Q-201). Where a table gives a unit one
 of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
@@ -218,8 +318,8 @@ never a halt:
   beneath it; the early key's halt is storage's own failure, not an upper
   layer's. The one exception is the machine's measured state, where the
   early unit ends with 69, declared its success, and halts nothing: the
-  device vault's and the journal's datasets stay shut -- the device vault
-  kept in memory and the journal in `/run` for that start, the alarm on the
+  device vault's and the journal's datasets stay shut -- no device vault
+  held, and the journal in `/run` for that start, the alarm on the
   console and in that journal -- as `atomos-early-key.service` starts only
   where the early unit's socket is there
   (`ConditionPathExists=/run/atomos-early/give`).

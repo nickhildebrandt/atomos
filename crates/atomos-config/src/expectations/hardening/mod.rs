@@ -213,7 +213,8 @@ pub const SESSION_MANAGER_UNIT: &str = "atomos-session-manager.service";
 pub const CEILING: &str = "X-AtomosExposure";
 
 /// The system services whose `AppArmor` profile is enforced (roadmap M4.9;
-/// decision 0323 as amended 2026-12-29): each runs under its profile,
+/// decision 0323 as amended 2026-12-29) -- the ARC's sizing, and the device
+/// vault's two units (D-20261225-0413-3): each runs under its profile,
 /// loaded into the kernel by a unit of its own before it starts
 /// ([`atomos_program_manifest::facts::profile_loader`]) and attached by
 /// `AppArmorProfile=` without `-`, so that it never runs unconfined -- each
@@ -221,7 +222,11 @@ pub const CEILING: &str = "X-AtomosExposure";
 /// which atomos-modules' tests hold to this list on every example. No row
 /// of [`UNPROFILED`] names one: its processes are profiled, and
 /// `hardening:apparmor/every_process_profiled` finds them enforced.
-pub const ENFORCED: &[&str] = &[crate::schema::storage::ARC_UNIT];
+pub const ENFORCED: &[&str] = &[
+    crate::schema::storage::ARC_UNIT,
+    crate::schema::vault::RECORD_UNIT,
+    crate::schema::vault::KEPT_UNIT,
+];
 
 /// The units of [`ENFORCED`] a machine of `config` runs.
 #[must_use]
@@ -1685,9 +1690,17 @@ const ONCE: [&str; 4] = [
 /// `ingress:privilege_unheld` holds to having no process left; or the
 /// journal's retention, which its timer starts every hour; or the unit that
 /// lays a cluster's authorities down before k3s starts, which k3s requires:
-/// stopped, it would stop k3s with it.
+/// stopped, it would stop k3s with it; or the device vault's two units,
+/// which ask the keyring once a boot and whose verdict is the vault's claim
+/// (`vault:device_vault_kept`); or the loader of an enforced profile, which
+/// runs once before the unit it loads for, whose work is that unit's claim
+/// (`hardening:apparmor/enforced/<profile>`), and which the unit requires:
+/// held stopped, it would stop that unit with it, and what requires that.
 fn once(unit: &str) -> bool {
     ONCE.contains(&unit)
+        || unit.starts_with(&atomos_program_manifest::facts::profile_loader(""))
+        || unit == crate::schema::vault::RECORD_UNIT
+        || unit == crate::schema::vault::KEPT_UNIT
         || unit == crate::project::AUTHORITIES_UNIT
         || unit == retention_unit()
         || unit == units::UNIT
@@ -1774,6 +1787,13 @@ fn confined_daemons(config: &Config) -> Vec<String> {
     // The keyring runs where it opens the vault at boot.
     if config.vault_opened_at_boot().is_some() {
         daemons.push(KEYRING.to_owned());
+    }
+    // And the device vault's gate, where a pool keeps it, which asks the
+    // keyring over its socket, confined as it is, and the unit that reads
+    // its pool's record and tells the keyring (D-20261225-0413-3).
+    if config.device_vault_pool().is_some() {
+        daemons.push(crate::schema::vault::KEPT_UNIT.to_owned());
+        daemons.push(crate::schema::vault::RECORD_UNIT.to_owned());
     }
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision

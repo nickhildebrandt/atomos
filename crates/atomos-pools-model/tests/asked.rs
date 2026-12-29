@@ -41,6 +41,7 @@ fn what_is_asked_is_the_guid_kept_or_an_act() {
                 external: false,
             },
             properties: Vec::new(),
+            planned: Vec::new(),
         })
     );
     // A pool named as a member is carried, or as the question's verb, is a

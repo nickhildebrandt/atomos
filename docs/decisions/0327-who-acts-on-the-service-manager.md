@@ -15,7 +15,13 @@ away" made every local-socket case's),
 [0202](0202-atomos-s-own-power-service.md) (2026-12-27: the empty
 battery's power-off over the system bus, no longer the private socket;
 the coordinator's ruling on the power service, folds2) · **Paragraphs:**
-§12, §12b · roadmap M4.132, M22.73
+§12, §12b · roadmap M4.132, M22.73, M19.69 · **Amended 2026-12-27**
+(D-20261225-0413-3; as ported 2026-12-29 under the coordinator's
+rulings): the device vault's gate a case of its own, narrower than the
+keyring's, and the pool's act that reads its record a case of its own,
+`Root::DeviceVaultRecord`, in the machine's user namespace -- point 4's one
+exception -- shown the keyring's one socket
+([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate))
 
 ## Context
 
@@ -193,7 +199,14 @@ units that seal to the TPM, each while it runs -- led them to the manager.
    it any unit with every capability -- the trace this opens is one it
    had; what it opens beyond is to the processes of root's without the
    manager, which share the machine's PIDs: the early key alone, for as
-   long as it runs.
+   long as it runs. **Its one exception** (2026-12-29, the port of
+   vaultkept): `Root::DeviceVaultRecord`, the pool's act that reads the
+   device vault's record and says one word to the keyring, runs in the
+   machine's user namespace (`Root::machine_users`, said in its unit by a
+   comment line in place of `PrivateUsers=yes`), as ZFS answers there
+   alone; what this point closes stays closed by its PID namespace of its
+   own and its `/run`, which shows it the keyring's one socket alone
+   ([below](#amended-2026-12-27-d-20261225-0413-3-a-narrower-case-for-the-device-vaults-gate)).
 5. **The claim `hardening:manager_out_of_reach`**, on every image (a
    security invariant, class S of decision 0279: the absence is the
    property): every running unit atomos wrote for the machine that is
@@ -221,6 +234,8 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | An administrator, at the console or over SSH | root | P (`systemctl`) | anything | systemd: uid 0 | as it ships; run0 below for everyone else |
 | The machine keyring (`atomos-keyring`, `Root::Vault`) | root, no capability | B | `TryRestartUnit` of a unit whose credential it renewed; NetworkManager's secret agent | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4). The machine keyring stays a service of the machine (the coordinator's reading of 22:27); B closes per unit with atomos's broker's policy (M22.37), which tells its unit apart, where dbus-daemon's tells uids |
 | Its early half (`Root::EarlyKey`) | root, no capability | N | its own readiness | systemd: its own unit | P, V out of reach; in a user namespace of its own since the early key is derived and reads no pool (point 4 closed) |
+| The device vault's gate (`Root::DeviceVault`, 2026-12-27) | root, no capability | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket it asks at; in a user and a PID namespace of its own: narrower than `Root::Vault` in every respect (below) |
+| The pool's act that reads the device vault's record (`atomos-device-vault-record.service`, `Root::DeviceVaultRecord`, 2026-12-29) | root, `CAP_SYS_ADMIN` (`zfs set` of the record), `/dev/zfs` alone of the devices, the machine's user namespace -- point 4's one exception (`Root::machine_users`) | none | -- | -- | P, V, B out of reach; of `/run` the keyring's one socket alone, where it says one of two words, `make` or `lost`, which the keyring admits from this unit alone, by its peer; a PID namespace of its own (`ProtectProc=invisible`), so no other process's root opens to it through `/proc` (below) |
 | The serial line's password agent (`Root::PasswordAgent`) | root, no capability | none | -- | -- | P, V out of reach; of `/run` the password agents' directory alone, where the sockets it answers on are. **Stays root, a prompt of the machine** (the coordinator, 2026-12-24, as it read the machine keyring at 22:27; archreview-r22's F-8 "moves off root" not taken, A2's M1 "keep" taken): systemd's askers make their answer sockets root's alone (`umask 0177` at `bind`, `src/shared/ask-password-api.c`), and so does the keyring (mode 0600), so an agent under an account of its own would answer none of them |
 | The power service (`atomos-power`, `Root::Power`) | root, no capability, a user namespace of its own | B | `StartUnit` of `poweroff.target`, `replace-irreversibly`, at an empty battery (decision 0202, M22.73) | systemd: uid 0 -- every method, not only this one | P, V: out of reach (points 1, 4); of `/run` the notify socket, the bus's directory and logind's records, read-only. While the bus hangs no orderly power-off: said at `emerg`, asked again until the battery is gone; the pool stays whole, unsaved work is lost (point 3). B closes per unit with atomos's broker's policy (M22.37), as the keyring's row |
 | The keyring, its early half and the agent, by signal | root | S | `SIGRTMIN+3..6` halt, power off, reboot, kexec; `SIGTERM` re-execute | the kernel: the same uid | open while they share the machine's PID namespace (§12b); closes once they find who asks them without `/proc/<pid>` (a pidfd's `PIDFD_GET_INFO`, Linux 6.13) and take `PrivatePIDs=yes` |
@@ -239,6 +254,64 @@ sandbox (`+`, `Outside::AsksTheManager`).
 | The dialog service (`atomos-prompt`, 0297 point 1) | its own account | none | -- | -- | P refused by uid; nothing of the manager's is its |
 | A person's own units (01-sessionunits, 01-authority's r29 and r31 addenda) | the person; the person's bus account | B | start, stop, restart of their own units | the authority | queued |
 | Any other service | not root | P, B | -- | P: systemd refuses by uid; B: polkit, today none, then the authority | -- |
+
+## Amended 2026-12-27 (D-20261225-0413-3): a narrower case for the device vault's gate
+
+The device vault's gate, `atomos-device-vault-kept.service`, asks the
+keyring once, over its socket in the keyring's runtime directory, which is
+root's alone, whether it holds the device vault open. Written as
+`Root::Vault`, the keyring's case, it would share the machine's processes
+and reach the bus; it needs neither. It is a case of its own,
+`Root::DeviceVault`: local sockets alone, the one socket of the keyring's
+it asks at shown of a `/run` of its own (point 2), a user namespace of its
+own (point 4), a PID namespace of its own (`PrivatePIDs=yes`,
+`ProtectProc=invisible`), no bus (point 3) and no capability -- every part
+narrower than `Root::Vault`, a narrowing, which the unit module's tests
+assert, so that nobody widens it unseen.
+
+**Who reads the record** (as ported 2026-12-29; the coordinator's rulings
+to the port of vaultkept, ruling R). Whether the device vault was made
+before is the record's to say, the record of what its pool was given
+(decision 0033 as amended 2026-12-27; `atomos_pools_model::datasets`). In a
+user namespace of its own ZFS shows no pool (the measurement above, again
+on 2026-12-27: `atomos-pools` there answered "no such pool"), so no unit of
+the keyring's can read it, and none is widened to. The pool's program reads
+it in the machine's user namespace, where ZFS answers: the act
+`atomos-pools vault`, in `atomos-device-vault-record.service`, ordered
+after the keyring and before the gate. Not in Storage's case, which opens
+no socket at all (`RestrictAddressFamilies=none`) and would widen every
+pool's unit were it given one: a case of its own, `Root::DeviceVaultRecord`
+-- root with `CAP_SYS_ADMIN`, which `zfs set` of the record needs, `/dev/zfs`
+alone of the devices, local sockets alone, a `/run` of its own that shows
+the keyring's one socket and nothing else, a PID namespace of its own
+(`ProtectProc=invisible`), no bus, nothing that falls back. It is point 4's
+one exception: it runs in the machine's user namespace, not one of its own,
+said by `Root::machine_users` and in its unit by a comment line in place of
+`PrivateUsers=yes`, as ZFS answers there alone; what point 4 closes stays
+closed by its PID namespace -- no other process's root, working directory
+or descriptors open to it through `/proc/<pid>` -- and by its `/run`, which
+shows it the one socket. It says there one of two words:
+`make`, where the record holds the device vault planned, and `lost`, where
+it holds it made or found, or holds nothing of it on a pool that has a
+record; it then records the device vault made once the keyring answers that
+it is made or kept. The keyring admits the two words from that one unit
+alone, and `kept` from the gate alone, by the unit the peer's process runs
+in, as the kernel names it by its pidfd (decision 0216) -- never by
+anything the peer says -- and no word gives a secret, lists one or opens
+anything: `make` makes a device vault where its file is not there and
+refuses where one is, readable or not, leaving it as it is; `lost` moves
+only a device vault not yet decided, and one that is open stays open.
+
+Why the pool's program speaks to the keyring, rather than a fact laid under
+`/run` that a unit of the keyring's would read: one program reads and
+writes the record, so there is one source of what was made before and no
+second copy of it that could say otherwise; the keyring's own units stay
+narrow and read no pool; and a loss is the grave statement -- what a
+person restores or installs over --, so it is said only on a witness, the
+word `lost` from the one program that read the record. Where nothing is
+said -- the pool's unit failed, was not started, ran out of its time or
+could not reach the socket -- the gate refuses the device vault as not
+known, never as lost.
 
 ## Alternatives
 

@@ -135,6 +135,7 @@ use atomos_modulekit::module::{Error, Legacy, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_objects::KernelDirectory;
+use atomos_pools_model::datasets::things;
 use atomos_program_manifest::{
     AddressFamily, Capability, Device, Enforcement, Exception, Failing, Kind, Network, Output,
     ProgramManifest, Restart, Root, Stopped, User,
@@ -1043,7 +1044,7 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
     );
     for declared in &pools {
         let pool = declared.name;
-        created(build.image, declared)?;
+        created(build.image, declared, &planned(step, pool))?;
         // What has no key of its own: made by the import, where it is not
         // there yet.
         let plain: Vec<String> = datasets
@@ -1120,6 +1121,19 @@ fn set_up_the_pools(step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
     }
     zed(build.image)
+}
+
+/// What the creation of the pool `pool` plans in its record: the device
+/// vault, where `step` keeps it on that pool (decision 0033 as amended
+/// 2026-12-27), and nothing else.
+fn planned(step: &Step, pool: &str) -> Vec<String> {
+    step.inputs
+        .get(DEVICE_VAULT)
+        .and_then(|kept| kept.split_once(' '))
+        .filter(|(kept_on, _)| *kept_on == pool)
+        .map(|_| things::key(&dataset(pool, DEVICE_VAULT_DATASET), things::VAULT))
+        .into_iter()
+        .collect()
 }
 
 /// The rules of `file`, [`OWNERS`] or [`HOMES_OWNED`]: each place the
@@ -1275,9 +1289,9 @@ fn arc_limited(image: &mut Rootfs, pools: &[Declared<'_>]) -> Result<(), Error> 
 /// cut short left on a member, and keeps the GUID. Not the right to override
 /// permissions: root owns every disk's node and, with `umask=0077`, every
 /// file of the ESP.
-fn created(image: &mut Rootfs, declared: &Declared<'_>) -> Result<(), Error> {
+fn created(image: &mut Rootfs, declared: &Declared<'_>, planned: &[String]) -> Result<(), Error> {
     let pool = declared.name;
-    let start = create(declared);
+    let start = create(declared, planned);
     let mut program = ProgramManifest::new(
         create_unit(pool).trim_end_matches(".service"),
         format!("Create the pool {pool} at the machine's first start"),
@@ -1325,9 +1339,11 @@ fn recorded_in() -> &'static str {
         .map_or(RECORD, |(directory, _)| directory)
 }
 
-/// What creates the pool `declared`, the unit's one argument vector: see
-/// [`created`].
-fn create(declared: &Declared<'_>) -> Vec<String> {
+/// What creates the pool `declared`, its record planning each of `planned`
+/// -- the device vault, on its pool (decision 0033 as amended 2026-12-27;
+/// `atomos_pools_model::datasets::things`) --, the unit's one argument
+/// vector: see [`created`].
+fn create(declared: &Declared<'_>, planned: &[String]) -> Vec<String> {
     [
         CHECKER,
         "create",
@@ -1343,6 +1359,7 @@ fn create(declared: &Declared<'_>) -> Vec<String> {
             .iter()
             .map(|(property, value)| format!("{property}={value}")),
     )
+    .chain(planned.iter().cloned())
     .collect()
 }
 
@@ -1940,7 +1957,7 @@ mod tests {
             external,
         };
         assert_eq!(
-            super::create(&declared("1", "0", false)),
+            super::create(&declared("1", "0", false), &[]),
             [
                 super::CHECKER,
                 "create",
@@ -1953,7 +1970,7 @@ mod tests {
             ]
         );
         assert_eq!(
-            super::create(&declared("2", "1", true))[2..6],
+            super::create(&declared("2", "1", true), &[])[2..6],
             ["data", "2", "1", "external"]
         );
         let loading = |datasets: &[String], early: bool| {
