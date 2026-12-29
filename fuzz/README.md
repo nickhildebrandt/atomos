@@ -633,9 +633,19 @@ governor is on demand, which is every laptop. It costs throughput, and for a
 smoke run throughput is not the point. For a real campaign, switch the governor
 as AFL suggests.
 
-`cargo xtask ci fuzz` does a run of the same thing, `ATOMOS_FUZZ_SECONDS`
-long (two minutes unless named), by name only: fuzzing is in no tier ([decision
-0059](../docs/decisions/0059-the-test-strategy.md)). The coverage-guided runs
+`cargo xtask ci fuzz` does a run of the same thing for every target, a
+campaign `ATOMOS_FUZZ_SECONDS` long (two minutes unless named), by name only:
+fuzzing is in no tier ([decision
+0059](../docs/decisions/0059-the-test-strategy.md)). As many targets run at once
+as the cores the driver grants the stage, each only where the host has its
+memory free, and each for its share of the campaign on a processor of its own:
+the time one of the host's processors gave it when every target ran at once,
+which took a build host's memory ([measurement 0519](../docs/measurements/0519-the-fuzz-stage-admitted-by-the-machine.md)).
+Each run says the executions AFL made and its share of a processor; a target
+below half the executions of its last runs is listed as not fuzzed enough, no
+failure, for the server's campaigns to take first.
+`ATOMOS_FUZZ_TARGETS=read_a,read_b cargo xtask ci fuzz` fuzzes those alone: a
+change's own targets. The coverage-guided runs
 happen on the server around the clock, and anything they find becomes a corpus
 entry and a regression test, which then runs in stages 2 and 3.
 

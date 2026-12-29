@@ -28,7 +28,10 @@
 //! acceptance tests lays its control groups through the driver, its guests
 //! weighed above its builds ([`control_groups`]). Its tests are run by the
 //! driver, admitted by the memory their machines are given, each machine
-//! started once its memory is reserved ([`admission`]). A whole run starts by
+//! started once its memory is reserved ([`admission`]); the fuzz stage's
+//! runs of AFL are admitted alike, by the processors and the host's free
+//! memory, each target given its share of the campaign ([`fuzzing`]). A
+//! whole run starts by
 //! sweeping the build directories of what no build reads any more, and
 //! every run holds them against a sweep from its start to its end
 //! ([`sweep`]). Every run opens its events with what it is -- the tree it
@@ -146,6 +149,7 @@ pub mod flakes;
 pub mod fold;
 pub mod format;
 pub mod frametrace;
+pub mod fuzzing;
 pub mod generate;
 pub mod hardware;
 pub mod history;
