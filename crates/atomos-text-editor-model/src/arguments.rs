@@ -1,7 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/editor-application.c`, `src/main.c`; ported to Rust, a
+//! position belonging to the file before it or after it.
+//!
 //! The command line's files: which to open, where in each, and whether
-//! standard input is read into a document (GNOME Text Editor 51.0's
+//! standard input is read into a document (GNOME Text Editor's
 //! `editor_application_command_line`, `src/editor-application.c`, and
 //! `check_early_opts`, `src/main.c`).
 //!

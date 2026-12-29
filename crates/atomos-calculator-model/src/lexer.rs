@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/equation-lexer.vala`; ported to Rust, names classified by
+//! the names handed in.
+//!
 //! Tokens of an expression: lib/equation-lexer.vala, GNOME Calculator's
 //! `PreLexer` and `Lexer`.
 //!

@@ -1,10 +1,11 @@
-# Porting GNOME Calculator 51.1
+# Porting GNOME Calculator
 
 The porting specification of `atomos-calculator` and
 `atomos-calculator-model` ([the playbook](../porting.md), step 0.2): the map
 of upstream's files to Rust modules, and the list of upstream's bugs and
 weaknesses the port fixes (**F**) or leaves to a product decision (**D**).
-It was written from the 51.1 release, its issues and its tests before the
+It was written from upstream at the point the manifest follows
+(`crates/atomos-calculator/Cargo.toml`), its issues and its tests before the
 first line of the port; the crates' own documentation says what each module
 is now, and `ATTRIBUTION.md` beside each manifest what it ports. Where the
 port departs from this plan, the crate's documentation is right and this
@@ -12,7 +13,7 @@ page is the record of what was planned.
 
 ## 1. Architecture map
 
-### 1.1 Upstream structure (51.1)
+### 1.1 Upstream structure
 - `lib/` = static library `libcalculator` (lib/meson.build) linked by the app, gcalccmd, search provider and tests. Dependencies: gio, glib, gobject, **gtk4, gtksourceview-5, libadwaita** (only for MathEquation), libsoup-3 + libxml-2 (only currency providers), mpc, mpfr, gmp, posix.
 - `src/` = the app (`gnome-calculator`) + `gcalccmd`. Upstream build requires gtk4 >= 4.17.0, libadwaita >= 1.8.alpha, gtksourceview-5 >= 5.3.0, glib >= 2.72, gee-0.8 (meson.build:113,126,127).
 - Global mutable state upstream (must disappear in Rust): `Number.precision` (static, default 1000 bits, set to settings `precision` = 2000 at window creation, gnome-calculator.vala:70), `Number.error` / `Number.error_code` (static error channel, read/written by the solver thread and the UI thread), `Serializer.fixed_max` (static, 2^precision), `Parser.CONSTANTS` (static table), `FunctionManager`/`UnitManager`/`CurrencyManager` singletons, MPFR global flags (never cleared, see 13).
@@ -63,7 +64,7 @@ Upstream `MathEquation` mixes four concerns into a `GtkSource.Buffer` subclass a
 
 ## 13. Improvement list (bugs and weaknesses the port should fix)
 
-Legend: **F** = fix silently (bug, no visible design change), **D** = needs a product decision (behaviour visible to users). Issue links: https://gitlab.gnome.org/GNOME/gnome-calculator/-/issues/N. "48.1" = observed on the build VM, "insp." = by code inspection of 51.1.
+Legend: **F** = fix silently (bug, no visible design change), **D** = needs a product decision (behaviour visible to users). Issue links: https://gitlab.gnome.org/GNOME/gnome-calculator/-/issues/N. "48.1" = observed on the build VM, "insp." = by code inspection of upstream at the point the manifest follows (`crates/atomos-calculator/Cargo.toml`).
 
 ### 13.1 Correctness and robustness of the engine
 1. **F** MPFR overflow/underflow flags are never cleared -> after one overflow every later result is "Overflow error" (insp., number.vala:355, no `mpfr_clear_flags` anywhere). Clear per evaluation / evaluate per thread / test results instead of global flags.
@@ -93,7 +94,7 @@ Legend: **F** = fix silently (bug, no visible design change), **D** = needs a pr
 
 Found after the list was numbered (archreview-r23 R23-2, 2026-12-23); numbered on from 43, so that the items code cites keep their numbers:
 
-44. **F** `log(x; b)`, `log x` and `log_b x` are `ln x / ln b`, three roundings (number.vala, `logarithm`), so an exact power misses its exponent: of 1,064 powers `b^k` (b 2, 3, 10, 16; k 2 to 39; 53 to 4,096 bits) the quotient misses `k` in 171 and falls below it in 119, and `floor(log(3^27;3))` is 26 on 51.1's `--solve`, `floor(log(3^39;3))` 38, `floor(log(10^31;10))` 30. Port (`number::logarithm`): exact where the logarithm is rational -- decided exactly from the operands' powers of two and odd parts, by a continued fraction of GMP's divisions -- and otherwise rounded once: MPFR's `log2` and `log10` for the bases 2 and 10, Ziv's loop on the quotient for any other base; `ctrm` and `term` take the same function.
+44. **F** `log(x; b)`, `log x` and `log_b x` are `ln x / ln b`, three roundings (number.vala, `logarithm`), so an exact power misses its exponent: of 1,064 powers `b^k` (b 2, 3, 10, 16; k 2 to 39; 53 to 4,096 bits) the quotient misses `k` in 171 and falls below it in 119, and `floor(log(3^27;3))` is 26 on upstream's `--solve` at the point the manifest follows (`crates/atomos-calculator-model/Cargo.toml`), `floor(log(3^39;3))` 38, `floor(log(10^31;10))` 30. Port (`number::logarithm`): exact where the logarithm is rational -- decided exactly from the operands' powers of two and odd parts, by a continued fraction of GMP's divisions -- and otherwise rounded once: MPFR's `log2` and `log10` for the bases 2 and 10, Ziv's loop on the quotient for any other base; `ctrm` and `term` take the same function.
 45. **F** `tan` and `tanh` of a complex number keep the evaluation inside one call of MPC 1.3.1 for seconds to minutes as the imaginary (for `tanh` the real) part grows -- 11 s at 10^6, a minute at 10^7 on a loaded build machine -- which no cancel reaches (mpc-1.3.1 src/tan.c). Port: that part is bounded at 2^16 (`budget::TANGENT_PART`, measurement 0233), beyond which the operand is refused as too large; an interim bound until the Calculator links MPC 1.4.1 (1.4.0 leaks).
 46. **F** `gcd` and `lcm` fold their arguments in a loop with no budget step, so `lcm` of thousands of large integers runs on after a cancel. Port: one step of the budget for each argument folded in.
 47. **F** A complex quotient whose operands' parts lie far apart keeps the evaluation inside one call of MPC for seconds to minutes -- `(1+i)/(2^(10^9)+i)` 111 s at 2,000 bits on MPC 1.3.1 (archreview-r53), past a minute on 1.4.1 too (archreview-r43) -- which no cancel reaches: MPC widens its working precision until it decides each part's rounding, about as many bits as the parts lie apart (mpc-1.3.1 src/div.c). Port: the binades between the dividend's parts and twice those between the divisor's are bounded at 2^23 (`budget::QUOTIENT_SPREAD`, `number::quotient_spread`, measurement 0233), beyond which the operand is refused as too large -- for `/`, a reciprocal, a root of a negative degree, a negative power and a complex logarithm to a base; a real or imaginary divisor, which MPC divides part by part, and a dividend of zero are never refused. MPC's other complex functions of an argument whose parts lie far apart stay open (measurement 0233, its amendment of 2026-12-25).
@@ -187,7 +188,7 @@ unification read it), written with step 1 of the desktop unification.
 | Preferences (R23.10) | `win.preferences`, Ctrl+, | the kit's `app.preferences` (`Program::preferences`), Ctrl+, | fixed |
 | Quit (R7.1) | `app.quit` asks "Close All?" where several windows are open | the Calculator's `app.quit` replaces the kit's: it has the session keep every window and quits through the kit's `program::quit`, which closes each window's dialogs before the window, and asks nothing: the session opens every window again, so that quitting loses nothing | fixed: upstream's question guarded windows that were lost, which they no longer are |
 | Help (R23.11) | `app.help`, F1: `help:gnome-calculator` in Yelp | the kit's `app.help`, F1: the local manual's page `desktop/calculator` | fixed |
-| About (R23.12) | `Adw.AboutDialog` with upstream's developers, documenters and an exchange-rate legal section | the kit's about dialog: atomos, Nick Hildebrandt, upstream's five developers credited by name (without Robert Roth's address), GNOME Calculator 51.1's GPL-3.0-or-later, and the libraries GMP, MPFR, MPC and GtkSourceView with their Debian copyright files; the exchange-rate section is gone with the currencies | fixed |
+| About (R23.12) | `Adw.AboutDialog` with upstream's developers, documenters and an exchange-rate legal section | the kit's about dialog: atomos, Nick Hildebrandt, upstream's five developers credited by name (without Robert Roth's address), GNOME Calculator's GPL-3.0-or-later, and the libraries GMP, MPFR, MPC and GtkSourceView with their Debian copyright files; the exchange-rate section is gone with the currencies | fixed |
 | Keys (R7.3, R23.9) | AdwShortcutsDialog from `math-shortcuts.blp` | one table (`keys::TABLE`, the kit's `Shortcut`), which the kit sets and builds the dialog from; it lists every common key with the kit's key, Preferences' and F10, F9 for the history pane, the tabs' keys (Ctrl+T, Ctrl+W the tab, and on a window's only tab the window, as its close button, Shift+Ctrl+T, Ctrl+Page Up/Down), the views' (Ctrl+Alt+B, S, P, F, C) and the keypad's (Ctrl+Alt+K) | fixed; Ctrl+T opens a tab (R23.9) and so no longer writes τ, which the constants' list and the word `tau` still do; the tabs keep libadwaita's keys but Alt+1..0, which write subscript digits, and Ctrl+Home, Ctrl+End and their Shift forms, the display's: a named departure from R23.3 |
 | Breakpoints (R23.7) | `max-width: 699px` on the advanced, financial and programming keypads | the desktop's two-column width (`atomos_layout::Breakpoint::TwoColumn`), `max-width: 720sp`, on the keypads; the window's narrow and compact widths (`max-width: 600sp`, `400sp`) for the header and the tabs, and no breakpoint of its own for the history: the kit's utility pane follows the window's widths by itself (R23.7, roadmap M22.184), beside the keys above the two-column width, over them below it and a bottom sheet from the narrow width down, in both hidden until asked for. A wide mode's default width is 740sp for the keys and 280sp for the pane, and the window's clamp lets the keys grow to 740, so that a wide mode opens with its keys in two columns beside the history, as upstream's 700 opened wider than its 699px | fixed |
 | Smallest size (R23.7) | `height-request` 616 | 360 by 294 in every view: the keys scroll below the display, which stays in sight; the window opens at its content's height, and takes each view's while the person has not sized it | fixed, see below |

@@ -1,8 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-text-editor`: `src/shortcuts-dialog.ui`, `src/editor-window.c`,
+//! `src/editor-page.c`, `src/editor-source-view.c`; ported to Rust as one table, from which
+//! the keys are set and the kit's shortcuts dialog is built.
+//!
 //! The Text Editor's keys: one table of what each does, the keys it takes,
 //! where they act, and the section and title the shortcuts dialog shows it
-//! under (GNOME Text Editor 51.0's `src/shortcuts-dialog.ui` and the
+//! under (GNOME Text Editor's `src/shortcuts-dialog.ui` and the
 //! bindings of `src/editor-window.c`, `src/editor-page.c` and
 //! `src/editor-source-view.c`). The keys are set from it and the shortcuts
 //! dialog is built from it, so that neither can name a key the other does

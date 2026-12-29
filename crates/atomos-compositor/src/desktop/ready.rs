@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The overview's component, held ready: the overview and its elements --
 //! the search, the dock, the workspaces' strip -- come in one frame, the
 //! first press of Super after a start as every later one (the owner,

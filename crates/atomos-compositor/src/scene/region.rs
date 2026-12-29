@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! A region of an output: pixels as a list of rectangles that never
 //! overlap, as `cairo_region_t` and pixman's regions are to Clutter, cut to
 //! what damage needs. The rectangles never overlapping is what lets a

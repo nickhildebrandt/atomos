@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
+//! atomos's own.
+//!
 //! One configuration file of the bus's, read: dbus-daemon(1)'s
 //! "CONFIGURATION FILE" format, the subset the policy compiler takes
 //! ([`super`]), by the one XML reader, `atomos-xml`.

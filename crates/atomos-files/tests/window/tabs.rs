@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! Files's tabs (the rulebook's R23.3, roadmap M22.23's tab slice), held to
-//! the rule and to GNOME Files 52.alpha's `NautilusWindow`: a new tab opens
+//! the rule and to GNOME Files's `NautilusWindow`: a new tab opens
 //! the shown tab's place beside it; each tab keeps its own place, history
 //! and selection, and the header follows the tab shown; folders opened
 //! together open in a tab each, more than upstream's five asked first;

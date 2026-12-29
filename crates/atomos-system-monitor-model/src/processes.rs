@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-system-monitor`: `src/proctable.cpp`, `src/procinfo.cpp`; ported to Rust,
+//! the search matching words as text and the tree a forest whatever the order.
+//!
 //! The Processes page's table: each process of a [`Sample`] as a row, its
 //! processor share and its storage rates taken from the sample before
 //! (upstream's `src/proctable.cpp`, `update_info`), which rows are shown,

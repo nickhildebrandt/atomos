@@ -1,11 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-clocks`: `src/search-provider.vala`; ported to Rust over the one table of
+//! places, a query in words or naming a zone.
+//!
 //! What the shell's search asks of the Clocks (decision 0262; the owner,
 //! 2026-12-20 ~23:42: "Clocks provides times and zones"): the places whose
 //! time a query asks for, from the one table of places
 //! ([`atomos_places::Table`], decision 0206) -- never a second list.
 //!
-//! GNOME Clocks 51.0's `src/search-provider.vala` matched a query against
+//! GNOME Clocks' `src/search-provider.vala` matched a query against
 //! libgweather's cities alone. Here a query may also ask in words --
 //! "time in Berlin", "Berlin time" -- and name a zone: the words that
 //! only say what is asked (the Clocks' search keywords, such as "time",

@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `file-roller`: `src/fr-window.c`, `src/glib-utils.c`, `src/file-utils.c`; ported
+//! to Rust, without GLib's collation keys.
+//!
 //! Names as a person meets them: the order of a list (upstream sorted by
 //! `g_utf8_collate_key_for_filename`, so that `file2` comes before
 //! `file10`), the search's match, and the check of a new name typed for an

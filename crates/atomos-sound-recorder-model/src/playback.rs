@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `vocalis`: `src/recordingListWidget.ts`, `src/row.ts`; ported to Rust, both seeks
+//! seeking and landing within the recording.
+//!
 //! Where a seek lands (upstream's `seek-backward` and `seek-forward`
 //! handlers, `src/recordingListWidget.ts`), in `GStreamer`'s nanoseconds.
 //!

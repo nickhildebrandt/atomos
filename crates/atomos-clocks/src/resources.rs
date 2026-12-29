@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The Clocks' own icons and sounds, compiled into the program as one
 //! GResource (decision 0109): the in-window symbolic icons of GNOME Clocks
-//! 51.0 (`data/gtk/icons/`), its 22 alarm sounds and the timer's sound
+//! (`data/gtk/icons/`), its 22 alarm sounds and the timer's sound
 //! (`data/sounds/`), in `data/resources/clocks.gresource`, which GLib's
 //! compiler makes in the oracle test that holds it, and `ATOMOS_BLESS=1`
 //! writes there.

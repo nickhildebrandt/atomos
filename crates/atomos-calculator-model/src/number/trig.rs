@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `lib/number.vala`; ported to Rust, exact zeros where the float
+//! would leave a residue, an angle too large refused.
+//!
 //! The circular and hyperbolic functions of lib/number.vala, in the angle
 //! unit the expression is evaluated in.
 //!

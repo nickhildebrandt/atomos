@@ -1,5 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `mutter`: `src/backends/meta-monitor-manager.c`; read in behaviour and not translated,
+//! a change by hand checked whole before it is tried.
+//!
 //! A change made by hand, taken back unless it is confirmed (decision
 //! 0341).
 //!

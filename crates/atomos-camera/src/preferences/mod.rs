@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `snapshot`: `src/widgets/preferences_window.rs`,
+//! `data/resources/ui/preferences_window.ui`; ported to Rust, every choice what the machine
+//! and the camera offer.
+//!
 //! The preferences (upstream's `PreferencesWindow`,
 //! `src/widgets/preferences_window.rs`): the shutter's sound, the
 //! composition guidelines, the viewfinder's mirror, the resolution and

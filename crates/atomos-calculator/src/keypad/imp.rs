@@ -1,5 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! Follows `gnome-calculator`: `src/ui/buttons-basic.blp`, `src/ui/buttons-advanced.blp`,
+//! `src/ui/buttons-financial.blp`; ported to Rust, one widget for the three panels that show
+//! the grid.
+//!
 //! The keypad's subclass.
 
 use gtk::subclass::prelude::*;

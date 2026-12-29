@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+//! atomos's own.
+//!
 //! The person's picture, which the Users page shows (decision 0241),
 //! decoded in the confined decode helper (decision 0247), never in the
 //! Settings' process: a picture a person chose may come from anywhere,
