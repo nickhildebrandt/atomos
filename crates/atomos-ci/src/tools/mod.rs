@@ -26,7 +26,11 @@
 //! tests of crates, and `by-hand` for none: a tool of a measurement done by
 //! hand, which `ci/host-setup.sh` installs with every row and no preflight
 //! asks for -- comma-separated, the file that starts or uses it, which the
-//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why.
+//! lists' rule C-LISTS-3 holds to the tree and nothing here reads, and why;
+//! before the reason, a row whose program one crate alone starts names its
+//! owned spellings in keyed columns, `owner:`, `spellings:`, `through:` and
+//! `unreached:`, which atomos-conformance's rule C-SPELLINGS-1 reads and
+//! nothing here does.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsString;
@@ -39,6 +43,7 @@ use atomos_debian::status;
 use atomos_directories::{Base, Directories};
 use atomos_output::Output;
 use atomos_syscall_process::process::Signal;
+use atomos_tsv::declaration::{self, Column, Declaration};
 
 use crate::model::Stage;
 use crate::process::Program;
@@ -451,37 +456,97 @@ pub fn scope(words: &str) -> Result<Vec<Stage>, crate::model::Unstaged> {
         .collect())
 }
 
-/// The columns of a row of the list, as its header declares them.
-/// `used by` names the file that starts or uses the tool, which the lists'
-/// rule C-LISTS-3 holds to the tree (`# subjects:`); nothing here reads it.
-const TOOLS_FORM: atomos_tsv::Form<6> =
-    atomos_tsv::Form::new(["kind", "name", "version", "stages", "used by", "why"]);
+/// The columns of a row of the list, as its header declares them: beside
+/// what the driver reads, `used by`, the file that starts or uses the
+/// tool, which the lists' rule C-LISTS-3 holds to the tree (`# subjects:`)
+/// and nothing here reads; and a program's spellings that one crate alone
+/// writes -- its owner, the spellings, the owner's function every other
+/// place starts it through, and why no construction reaches them --, which
+/// atomos-conformance's rule over the owned spellings reads
+/// (C-SPELLINGS-1).
+const COLUMNS: [&str; 10] = [
+    "kind",
+    "name",
+    "version",
+    "stages",
+    "used by",
+    "[owner:]",
+    "[spellings:]",
+    "[through:]",
+    "[unreached:]",
+    "why",
+];
+
+/// The declaration a row of the list is read by: its [`COLUMNS`], each as
+/// `# columns:` writes it.
+fn declaration() -> Declaration {
+    Declaration {
+        kind: declaration::Kind::Data,
+        columns: COLUMNS
+            .iter()
+            .map(|column| {
+                column
+                    .strip_prefix('[')
+                    .and_then(|keyed| keyed.strip_suffix(":]"))
+                    .map_or_else(
+                        || Column::Named((*column).to_owned()),
+                        |key| Column::Keyed(key.to_owned()),
+                    )
+            })
+            .collect(),
+        whole: None,
+        // What `used by` names is the lists' rule's to resolve, never the
+        // reading of a row's.
+        subjects: Vec::new(),
+    }
+}
 
 /// The list's text read: its rows, in order. A line that starts with `#`
-/// and a blank line are no row.
+/// and a blank line are no row; the keyed columns of the owned spellings
+/// are read, and left, by atomos-conformance.
 ///
 /// # Errors
 ///
-/// A row out of the form: a column missing, empty or one too many, an
-/// unknown kind, stage, setting or toolchain, a cargo program or a program
-/// without a version, a toolchain or a package with one, a name twice.
+/// The first row out of the form: a column missing, empty or one too many,
+/// an unknown kind, stage, setting or toolchain, a cargo program or a
+/// program without a version, a toolchain or a package with one, a name
+/// twice.
 pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
+    let (rows, misread) = atomos_tsv::list::rows(text, &declaration());
+    let first_misread = misread.first().map(|(line, why)| Malformed {
+        line: *line,
+        why: atomos_error::said(why),
+    });
     let mut tools: Vec<Tool> = Vec::new();
-    for row in TOOLS_FORM.rows(text) {
-        let row = row.map_err(|refused| Malformed {
-            line: refused.line,
-            why: atomos_error::said(&refused.misfit),
-        })?;
+    for row in rows {
+        if let Some(misread) = first_misread
+            .as_ref()
+            .filter(|misread| misread.line < row.line)
+        {
+            return Err(misread.clone());
+        }
         let wrong = |why: String| Malformed {
             line: row.line,
             why,
         };
-        let [kind, name, version, stages, used_by, why] = &row.values;
+        // The declaration names five columns before the reason, so a row
+        // read by it has each.
+        let mut named = row.named();
+        let mut column = || named.next().unwrap_or_default();
+        let (kind, name, version, stages, used_by) =
+            (column(), column(), column(), column(), column());
+        let why = &row.why;
         let kind = Kind::ALL
             .into_iter()
-            .find(|known| known.word() == *kind)
+            .find(|known| known.word() == kind)
             .ok_or_else(|| wrong(format!("unknown kind {kind:?}")))?;
-        let version = (*version != "-").then(|| (*version).to_owned());
+        if row.until.is_some() || row.ended_by.is_some() || row.granted.is_some() {
+            return Err(wrong(
+                "a tool's row is owed nothing: take its `until:`, `row:` and `granted:` off"
+                    .to_owned(),
+            ));
+        }
+        let version = (version != "-").then(|| version.to_owned());
         if matches!(kind, Kind::Cargo | Kind::Program) != version.is_some() {
             return Err(wrong(format!(
                 "a {} row names {}",
@@ -493,13 +558,13 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
                 }
             )));
         }
-        if kind == Kind::Setting && !SETTINGS.contains(name) {
+        if kind == Kind::Setting && !SETTINGS.contains(&name) {
             return Err(wrong(format!("unknown setting {name:?}")));
         }
-        if kind == Kind::Memory && *name != GUESTS {
+        if kind == Kind::Memory && name != GUESTS {
             return Err(wrong(format!("unknown memory {name:?}, not {GUESTS:?}")));
         }
-        if kind == Kind::Toolchain && !TOOLCHAINS.contains(name) {
+        if kind == Kind::Toolchain && !TOOLCHAINS.contains(&name) {
             return Err(wrong(format!("unknown toolchain {name:?}")));
         }
         let mut needed: Vec<Stage> = Vec::new();
@@ -519,21 +584,21 @@ pub fn read(text: &str) -> Result<Vec<Tool>, Malformed> {
         }
         if tools
             .iter()
-            .any(|tool| tool.kind == kind && tool.name == *name)
+            .any(|tool| tool.kind == kind && tool.name == name)
         {
             return Err(wrong(format!("{} {name} is listed twice", kind.word())));
         }
         tools.push(Tool {
             kind,
-            name: (*name).to_owned(),
+            name: name.to_owned(),
             version,
             stages: needed,
-            written: (*stages).to_owned(),
-            used_by: (*used_by).to_owned(),
-            why: (*why).to_owned(),
+            written: stages.to_owned(),
+            used_by: used_by.to_owned(),
+            why: why.clone(),
         });
     }
-    Ok(tools)
+    first_misread.map_or(Ok(tools), Err)
 }
 
 /// Why the list could not be had.
@@ -577,7 +642,7 @@ pub fn read_file(path: &Path) -> Result<Vec<Tool>, Error> {
         source,
     })?;
     let tools = read(&text)?;
-    TOOLS_FORM.declared(&text).map_err(Error::Undeclared)?;
+    atomos_tsv::list::declaration(&text, &COLUMNS).map_err(Error::Undeclared)?;
     Ok(tools)
 }
 

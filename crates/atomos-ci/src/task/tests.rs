@@ -1861,7 +1861,7 @@ fn the_fix_writes_the_owner_table_s_entries_beneath_the_root_alone() {
     write(
         formats,
         b"# kind: data\n\
-          # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\twhy\n\
+          # columns:\tformat\towner\taccess\tlibraries\tfuzz\t[foreign:]\t[tests:]\t[standard:]\t[versions:]\t[spellings:]\t[beside:]\t[through:]\t[unreached:]\twhy\n\
           a format\tatomos-a\tsees\tpng\t-\twhy\n",
     );
     let (written, unmended) = fixed(root, &every()).expect("fixed");
