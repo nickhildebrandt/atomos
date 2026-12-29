@@ -15,10 +15,12 @@
 //! the window tests on the harness's headless display -- a component
 //! still builds its window, and its state is fed by the test.
 
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_arguments::Invocation;
 use atomos_desktop_kit::program::LOCALE_DIRECTORY;
 use atomos_desktop_kit::translation;
 use atomos_journal::message::desktop::APP_RESOURCES_NOT_REGISTERED;
@@ -33,6 +35,7 @@ use atomos_shell_model::text;
 
 use crate::calendar::Calendar;
 use crate::close_dialog::CloseDialog;
+use crate::command_line::COMMAND_LINE;
 use crate::connection::{self, Shell};
 use crate::handed::Handed;
 use crate::launcher_entry;
@@ -71,24 +74,29 @@ static FAILED: std::sync::atomic::AtomicBool = std::sync::atomic::AtomicBool::ne
 /// Runs the program with the process's arguments; its exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if let Some(status) = atomos_version::answered(&arguments, "atomos-shell") {
-        return glib::ExitCode::from(status);
-    }
     // The command line is read before anything starts: a component started
-    // with one that names no role ends at once and says so in one entry,
+    // with one that names no role ends at once and says so in GNU's words,
     // having opened no display, font or bus -- its unit starting it again
-    // and again costs the journal that entry each time, and nothing more.
-    let role = match role_of(&arguments) {
-        Ok(role) => role,
-        Err(error) => {
-            atomos_journal::say(
-                Priority::Error,
-                &SHELL_COMPONENT_NOT_STARTED,
-                atomos_error::said(&error),
-            );
-            return glib::ExitCode::FAILURE;
-        }
+    // and again costs the journal those lines each time, and nothing more.
+    match atomos_output::invoked(
+        &COMMAND_LINE,
+        &atomos_version::Identity::of(COMMAND_LINE.root.name),
+    ) {
+        ControlFlow::Continue(invocation) => invoked(&invocation),
+        ControlFlow::Break(ended) => glib::ExitCode::from(ended),
+    }
+}
+
+/// Runs the component `invocation` names; its exit code. An invocation
+/// that names no one role -- which the tree's reading never gives -- ends
+/// with the usage status before anything opens.
+fn invoked(invocation: &Invocation) -> glib::ExitCode {
+    let Some(role) = invocation
+        .operand::<Role>(0)
+        .ok()
+        .and_then(|roles| roles.first().copied())
+    else {
+        return glib::ExitCode::from(COMMAND_LINE.usage);
     };
     // The person's settings the unit handed it, judged before they are
     // read.
@@ -159,30 +167,6 @@ pub fn application() -> adw::Application {
         .build();
     application.connect_startup(|_| styled());
     application
-}
-
-/// What is wrong with the command line.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Usage {
-    /// It named no role, or more than one.
-    #[error("usage: atomos-shell panel|overview|switcher")]
-    Count,
-    /// It named a role that is none.
-    #[error(transparent)]
-    Unknown(#[from] crate::role::Unknown),
-}
-
-/// The role the arguments name: exactly one.
-///
-/// # Errors
-///
-/// [`Usage::Count`] where they are not one, [`Usage::Unknown`] where the
-/// one is no role.
-pub fn role_of(arguments: &[String]) -> Result<Role, Usage> {
-    match arguments {
-        [role] => Ok(role.parse()?),
-        _ => Err(Usage::Count),
-    }
 }
 
 /// The shell's own icons in the displays' icon themes, where their
@@ -584,8 +568,24 @@ pub fn listen_on(
 
 #[cfg(test)]
 mod tests {
-    use super::{Usage, ended, role_of};
-    use crate::role::{Role, Unknown};
+    use atomos_arguments::Invocation;
+
+    use super::{ended, invoked};
+    use crate::command_line::COMMAND_LINE;
+
+    /// Verifies: REQ-ARG-16. Technique: boundary -- an invocation of no
+    /// role, which only a hand-made invocation is. Oracle: specification
+    /// (the tree's usage status; nothing opened before it).
+    #[test]
+    fn an_invocation_of_no_role_ends_with_the_usage_status() {
+        let invocation = Invocation {
+            path: vec![COMMAND_LINE.root],
+            given: Vec::new(),
+            operands: Vec::new(),
+            assigned: Vec::new(),
+        };
+        assert_eq!(invoked(&invocation), glib::ExitCode::from(2));
+    }
 
     #[test]
     fn a_component_that_did_not_fail_ends_as_its_application_said() {
@@ -595,21 +595,5 @@ mod tests {
         // the process's end.
         assert_eq!(ended(glib::ExitCode::SUCCESS), glib::ExitCode::SUCCESS);
         assert_eq!(ended(glib::ExitCode::FAILURE), glib::ExitCode::FAILURE);
-    }
-
-    #[test]
-    fn exactly_one_role_is_named() {
-        assert_eq!(role_of(&["panel".to_owned()]), Ok(Role::Panel));
-        assert_eq!(role_of(&[]), Err(Usage::Count));
-        assert_eq!(
-            role_of(&["dock".to_owned()]),
-            Err(Usage::Unknown(Unknown {
-                given: "dock".to_owned()
-            }))
-        );
-        assert_eq!(
-            role_of(&["panel".to_owned(), "x".to_owned()]),
-            Err(Usage::Count)
-        );
     }
 }
