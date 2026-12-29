@@ -550,22 +550,14 @@ pub fn range_of(user: &User) -> Range<u32> {
     }
 }
 
-/// The number a name leads to in a range (Q-125): the first eight bytes of
-/// its SHA-256, as a number, taken modulo the range's length. atomos's one
-/// numbering by name: an account's id, a machine's host on a network of the
-/// plan, a link's port ([`crate::project::Link::led`]).
-///
-/// A digest rather than a count, so that nothing about any other account,
-/// machine or link goes into it; this one, because a later change of it
-/// would renumber every account, host and link on every machine.
+/// The number a name leads to in a range (Q-125), the one derivation
+/// ([`atomos_composition::identifiers::derived`]) over a range written
+/// without its end. atomos's one numbering by name: an account's id, a
+/// machine's host on a network of the plan, a link's port
+/// ([`crate::project::Link::led`]).
 #[must_use]
 pub fn derived(name: &str, range: Range<u32>) -> u32 {
-    let digest = atomos_cryptography::digest::content(name.as_bytes());
-    let mut first = [0u8; 8];
-    first.copy_from_slice(&digest[..8]);
-    let length = u64::from(range.end - range.start);
-    // In range: a remainder is less than the length, which a u32 holds.
-    range.start + u32::try_from(u64::from_be_bytes(first) % length).unwrap_or(0)
+    atomos_composition::identifiers::derived(name, &(range.start..=range.end.saturating_sub(1)))
 }
 
 /// The first id from `from` on, round to the start of `range` again, that
@@ -857,6 +849,8 @@ mod tests {
             assert!(PEOPLE.contains(&derived(name, PEOPLE)), "{name}");
             assert!(SERVICES.contains(&derived(name, SERVICES)), "{name}");
         }
+        // Boundary: a range of one number.
+        assert_eq!(derived("alice", 7..8), 7);
     }
 
     /// Each account read on its own, so that two that would share a number

@@ -450,9 +450,11 @@ dependencies = [
 name = "atomos-composition"
 version = "0.1.0"
 dependencies = [
+ "atomos-accounts",
  "atomos-cryptography",
  "atomos-elf",
  "atomos-epoch",
+ "atomos-error",
  "atomos-graph",
  "atomos-kernel-modules",
  "atomos-objects",
