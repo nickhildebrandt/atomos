@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	b3fe791ce8f82a16
+inputs	5a11729df0e63a48
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -272,6 +272,7 @@ workspace	atomos-scene 0.1.0	-
 workspace	atomos-search 0.1.0	-
 workspace	atomos-search-feed 0.1.0	-
 workspace	atomos-search-feed-interface 0.1.0	-
+workspace	atomos-search-interface 0.1.0	-
 workspace	atomos-secret 0.1.0	-
 workspace	atomos-secret-patterns 0.1.0	scan
 workspace	atomos-secret-service 0.1.0	-
@@ -324,6 +325,7 @@ workspace	atomos-toolchain-file 0.1.0	-
 workspace	atomos-tpm 0.1.0	-
 workspace	atomos-tpm-model 0.1.0	-
 workspace	atomos-tree-digest 0.1.0	-
+workspace	atomos-tree-walk 0.1.0	-
 workspace	atomos-trial-generator 0.1.0	-
 workspace	atomos-trusted-list 0.1.0	-
 workspace	atomos-tsv 0.1.0	-
@@ -936,6 +938,7 @@ workspace-tests	atomos-scene 0.1.0	-
 workspace-tests	atomos-search 0.1.0	-
 workspace-tests	atomos-search-feed 0.1.0	-
 workspace-tests	atomos-search-feed-interface 0.1.0	-
+workspace-tests	atomos-search-interface 0.1.0	-
 workspace-tests	atomos-secret 0.1.0	-
 workspace-tests	atomos-secret-patterns 0.1.0	scan
 workspace-tests	atomos-secret-service 0.1.0	-
@@ -988,6 +991,7 @@ workspace-tests	atomos-toolchain-file 0.1.0	-
 workspace-tests	atomos-tpm 0.1.0	-
 workspace-tests	atomos-tpm-model 0.1.0	-
 workspace-tests	atomos-tree-digest 0.1.0	-
+workspace-tests	atomos-tree-walk 0.1.0	-
 workspace-tests	atomos-trial-generator 0.1.0	-
 workspace-tests	atomos-trusted-list 0.1.0	-
 workspace-tests	atomos-tsv 0.1.0	-
@@ -1534,6 +1538,7 @@ release	atomos-scand 0.1.0	-
 release	atomos-search 0.1.0	-
 release	atomos-search-feed 0.1.0	-
 release	atomos-search-feed-interface 0.1.0	-
+release	atomos-search-interface 0.1.0	-
 release	atomos-secret 0.1.0	-
 release	atomos-secret-patterns 0.1.0	-
 release	atomos-secret-service 0.1.0	-
@@ -1578,6 +1583,7 @@ release	atomos-toolchain-file 0.1.0	-
 release	atomos-tpm 0.1.0	-
 release	atomos-tpm-model 0.1.0	-
 release	atomos-tree-digest 0.1.0	-
+release	atomos-tree-walk 0.1.0	-
 release	atomos-trial-generator 0.1.0	-
 release	atomos-tsv 0.1.0	-
 release	atomos-tui 0.1.0	-

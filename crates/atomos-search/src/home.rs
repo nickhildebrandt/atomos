@@ -7,12 +7,12 @@
 //!
 //! The home is the root of the one descriptor walk's tree
 //! ([`atomos_tree_walk::Root`]): a directory is opened by its path from the
-//! home with `openat2(2)`, beneath it (`RESOLVE_BENEATH`) and following no
-//! symbolic link (`RESOLVE_NO_SYMLINKS`), and kept only where it lies on the
-//! home's own mount or a granted dataset's -- the mount `statx(2)` names it
-//! on: so a dataset is walked into, and any other file system mounted
-//! beneath the home is not, and is held closed, as `RESOLVE_NO_XDEV` would
-//! refuse it. A dataset is known by its mount, not by its path, so that a
+//! home, name by name with `openat(2)`, following no symbolic link
+//! (`O_NOFOLLOW`) and never above the home (a name `..` refused), and kept
+//! only where it lies on the home's own mount or a granted dataset's -- the
+//! mount `statx(2)` names it on: so a dataset is walked into, and any other
+//! file system mounted beneath the home is not, and is held closed
+//! ([`Errno::XDEV`]). A dataset is known by its mount, not by its path, so that a
 //! directory above it renamed -- which moves the mount with it -- leaves it
 //! a dataset where it went. A dataset's root is opened once, beneath the
 //! home, and its mount kept only where it is a mount's root: a name the
@@ -36,7 +36,7 @@ use atomos_search_feed_interface::EVENTS;
 use atomos_syscall::fs::FileHandle;
 use atomos_syscall::fs::fanotify::{self, MarkFlags};
 use atomos_syscall_process::Errno;
-use atomos_tree_walk::Root;
+use atomos_tree_walk::{Descent, Root};
 
 use crate::names::Identity;
 
@@ -144,6 +144,23 @@ impl Home {
         self.root
             .opened(path)
             .map(|directory| self.marked(directory))
+    }
+
+    /// A descent through the home for one thread of a walk
+    /// ([`Root::descent`]).
+    #[must_use]
+    pub fn descent(&self) -> Descent<'_> {
+        self.root.descent()
+    }
+
+    /// The directory at `path` beneath the home opened by `descent`, as
+    /// [`Home::opened`] opens it from the home -- and marked as it marks.
+    ///
+    /// # Errors
+    ///
+    /// As [`Home::opened`]'s.
+    pub fn opened_by(&self, descent: &mut Descent<'_>, path: &[u8]) -> Result<OwnedFd, Errno> {
+        descent.opened(path).map(|directory| self.marked(directory))
     }
 }
 

@@ -2,8 +2,8 @@
 
 //! The walk over generated trees: every entry seen once, whatever the
 //! number of threads, and no symbolic link followed -- out of the root
-//! least of all -- even where a directory is swapped for a link while the
-//! tree is walked.
+//! least of all -- even where a directory is swapped for a link, or renamed
+//! out of the tree, while the tree is walked, kept by a descent or not.
 
 use std::collections::BTreeSet;
 use std::fs;
@@ -12,6 +12,7 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 
 use atomos_syscall::malformed::Unreadable;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_tree_walk::{Root, entries, walk};
 use proptest::collection::vec;
@@ -88,8 +89,10 @@ fn walked(root: &Root, threads: usize) -> Vec<String> {
     let ended = walk(
         threads,
         Vec::new(),
-        |path: &Vec<u8>| {
-            root.opened(path)
+        || root.descent(),
+        |descent, path: &Vec<u8>| {
+            descent
+                .opened(path)
                 .map_err(Unreadable::from)
                 .and_then(|directory| entries(&directory))
         },
@@ -171,7 +174,8 @@ fn a_directory_swapped_for_a_link_while_walked_is_never_walked_through() {
     let ended = walk(
         1,
         Vec::new(),
-        |path: &Vec<u8>| {
+        || root.descent(),
+        |descent, path: &Vec<u8>| {
             if path == b"a" {
                 moved(
                     Name::path(&root_path.join("a")),
@@ -181,7 +185,8 @@ fn a_directory_swapped_for_a_link_while_walked_is_never_walked_through() {
                 .expect("moved");
                 std::os::unix::fs::symlink(&outside, root_path.join("a")).expect("a link");
             }
-            root.opened(path)
+            descent
+                .opened(path)
                 .map_err(Unreadable::from)
                 .and_then(|directory| entries(&directory))
         },
@@ -204,6 +209,143 @@ fn a_directory_swapped_for_a_link_while_walked_is_never_walked_through() {
     );
     assert!(ended.is_continue());
     assert_eq!(seen, [b"a".to_vec()]);
-    assert_eq!(refused.len(), 1, "a's reading fails");
-    assert_eq!(refused[0].0, b"a");
+    assert_eq!(
+        refused,
+        [(b"a".to_vec(), Unreadable::Kernel(Errno::NOTDIR))],
+        "a's reading fails"
+    );
+}
+
+/// Verifies: R18.2. Technique: state-transition. Oracle: invariant.
+///
+/// A directory renamed out of the tree while the tree is walked, and kept by
+/// no descent, is not walked further: a directory a descent does not keep is
+/// reached from the root again, name by name, so one read before its move
+/// leaves its own directories unread after it. (A kept one is held as it
+/// was opened: the next test.) Inputs: state transition, on the caller's
+/// thread, which reads the root's directories before theirs -- `a` read with
+/// its directory `b` named, then `a` renamed beside the root before `b` is
+/// read, `a` being the last name of its own reading and so kept by none;
+/// and `c` renamed beside the root after the root's reading named it and
+/// before `c` is read. Judged by: the walk sees nothing beneath `a/b` or `c`
+/// -- their readings fail with `ENOENT` -- and every name read before the
+/// moves.
+#[test]
+fn a_directory_renamed_out_of_the_tree_while_walked_is_not_walked_further() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let root_path = scratch.path().join("root");
+    fs::create_dir_all(root_path.join("a/b")).expect("a folder");
+    fs::write(root_path.join("a/b/sentinel"), b"").expect("a sentinel");
+    fs::create_dir_all(root_path.join("c")).expect("a folder");
+    fs::write(root_path.join("c/sentinel"), b"").expect("a sentinel");
+    let opened = OwnedFd::from(fs::File::open(&root_path).expect("opened"));
+    let root = Root::new(opened).expect("a root");
+    let away = |name: &str| {
+        moved(
+            Name::path(&root_path.join(name)),
+            Name::path(&scratch.path().join(name)),
+            Existing::Refused,
+        )
+        .expect("moved");
+    };
+    let mut seen = Vec::new();
+    let mut refused = Vec::new();
+    let ended = walk(
+        0,
+        Vec::new(),
+        || root.descent(),
+        |descent, path: &Vec<u8>| {
+            match path.as_slice() {
+                b"a/b" => away("a"),
+                b"c" => away("c"),
+                _ => {}
+            }
+            descent
+                .opened(path)
+                .map_err(Unreadable::from)
+                .and_then(|directory| entries(&directory))
+        },
+        |path, read| match read {
+            Ok(read) => {
+                let mut next = Vec::new();
+                for entry in read {
+                    let mut inner = path.clone();
+                    if !inner.is_empty() {
+                        inner.push(b'/');
+                    }
+                    inner.extend_from_slice(&entry.name);
+                    if entry.is_directory() {
+                        next.push(inner.clone());
+                    }
+                    seen.push(inner);
+                }
+                ControlFlow::Continue(next)
+            }
+            Err(errno) => {
+                refused.push((path, errno));
+                ControlFlow::Continue(Vec::new())
+            }
+        },
+    );
+    assert!(ended.is_continue());
+    seen.sort();
+    assert_eq!(seen, [b"a".to_vec(), b"a/b".to_vec(), b"c".to_vec()]);
+    refused.sort_by(|one, other| one.0.cmp(&other.0));
+    assert_eq!(
+        refused,
+        [
+            (b"a/b".to_vec(), Unreadable::Kernel(Errno::NOENT)),
+            (b"c".to_vec(), Unreadable::Kernel(Errno::NOENT))
+        ]
+    );
+    assert!(
+        scratch.path().join("a/b/sentinel").exists(),
+        "a went away whole"
+    );
+}
+
+/// Verifies: R18.2. Technique: state-transition. Oracle: invariant.
+///
+/// A directory a descent keeps open is the one its name named when it was
+/// opened: swapped for a link to a folder outside the root while it is kept,
+/// the descent goes on in the directory it holds and never through the
+/// link, where the path from the root is refused at the link. Inputs: state
+/// transition -- `a/b/x` opened by a descent, which keeps `a` and `a/b`; then
+/// `a` renamed beside the root and a link to the outside folder, which holds
+/// an `a/b/y` of its own, put in its place; then `a/b/y` opened by the
+/// descent and from the root. Judged by: the descent's `a/b/y` holds the
+/// tree's own file and not the outside's sentinel; the root's answers
+/// `ENOTDIR`.
+#[test]
+fn a_kept_directory_swapped_for_a_link_is_never_walked_through() {
+    let scratch = tempfile::tempdir().expect("a scratch folder");
+    let outside = scratch.path().join("outside");
+    fs::create_dir_all(outside.join("b/y")).expect("outside");
+    fs::write(outside.join("b/y/sentinel"), b"").expect("a sentinel");
+    let root_path = scratch.path().join("root");
+    fs::create_dir_all(root_path.join("a/b/x")).expect("a folder");
+    fs::create_dir_all(root_path.join("a/b/y")).expect("a folder");
+    fs::write(root_path.join("a/b/y/own"), b"").expect("a file");
+    let opened = OwnedFd::from(fs::File::open(&root_path).expect("opened"));
+    let root = Root::new(opened).expect("a root");
+    let mut descent = root.descent();
+    descent.opened(b"a/b/x").expect("opened, a and a/b kept");
+    moved(
+        Name::path(&root_path.join("a")),
+        Name::path(&scratch.path().join("moved")),
+        Existing::Refused,
+    )
+    .expect("moved");
+    std::os::unix::fs::symlink(&outside, root_path.join("a")).expect("a link");
+    let names: Vec<Vec<u8>> = entries(descent.opened(b"a/b/y").expect("from the kept a/b"))
+        .expect("read")
+        .into_iter()
+        .map(|entry| entry.name)
+        .collect();
+    assert_eq!(
+        names,
+        [b"own".to_vec()],
+        "the tree's own a/b/y, never the link's"
+    );
+    assert_eq!(root.opened(b"a/b/y").map(drop), Err(Errno::NOTDIR));
 }
