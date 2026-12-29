@@ -41,9 +41,10 @@
 //! an attribute not set apart by whitespace or with a `<` in its value,
 //! `]]>` in text, an end tag of another element, a comment holding `--`
 //! (section 2.5), an XML declaration anywhere but at the document's start,
-//! of a version other than 1.0 or not written as its production says
-//! (section 2.8), a processing instruction's target `xml` in another case,
-//! a reserved prefix or namespace declared, a prefix bound to no namespace.
+//! of a version that is no 1.x -- a document of version 1.x is read as one
+//! of 1.0 -- or not written as its production says (section 2.8), a
+//! processing instruction's target `xml` in another case, a reserved prefix
+//! or namespace declared, a prefix bound to no namespace.
 //! The tokeniser that cuts a document into its constructs is adopted from
 //! quick-xml (`ATTRIBUTION.md`). Processing instructions are passed over in
 //! the resolved tree, and kept in the document as written, counted among

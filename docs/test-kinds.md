@@ -270,6 +270,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-paint | no -- every module is held through the public interface the PDF engine, the drawing kit and the image editor draw by: tiles against the whole page, blend modes against the W3C formulas, groups, glyphs, images, paints and stops | yes | yes | yes |
 | atomos-scene | yes | yes | yes | yes |
 | atomos-pdf-lab | yes | yes | yes | yes |
+| atomos-suites | yes | yes | yes | yes |
+| atomos-corpora | yes | yes | yes | no -- it reads no format of its own: files kept by their SHA-256, each held to its pin as a whole; the table it lays is `atomos-suites`', fuzzed by `read_suites`; a member of a ZIP or tar archive is read by `atomos-archive-read` and `atomos-archive-decoder`, fuzzed there; and a collection's archive by its tests' own readers, fuzzed there |
 | atomos-directories | yes | yes | yes | yes |
 | atomos-pdf-image | no -- every module held through its public interface, by the tests of `tests/`, as the interpreter decodes an image through the syntax | yes | yes | yes |
 | atomos-pdf-interpret | yes | yes | yes | yes |

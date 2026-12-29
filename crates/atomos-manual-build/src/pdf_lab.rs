@@ -3,33 +3,28 @@
 //! `cargo xtask pdf-lab ...`: the PDF engine's corpus (decision 0254
 //! section 8, roadmap M22.193). `survey` writes the corpus table from the
 //! sources table, every source listed at its pinned version and every file
-//! fetched for its digest; `lay` lays the files the parse-level gate reads
-//! in the run's tier into the store before the gate runs, which reads them
-//! offline; `fill` fetches every file the table pins into the store, each
-//! kept only where it is that file; `seeds` writes the files the table
-//! makes seeds into the corpus of the fuzz target that reads a whole file.
-//! The three keep the files in one store, `target/pdf-corpus` where they
-//! are not told otherwise.
+//! fetched for its digest; `fill` fetches every file the table pins into
+//! the store, each kept only where it is that file; `seeds` writes the
+//! files the table makes seeds into the corpus of the fuzz target that
+//! reads a whole file. Both keep the files in the one store of the pinned
+//! corpora a host keeps (`atomos_corpora::store`, decision 0442) where they
+//! are not told otherwise, which `cargo xtask corpora lay` lays the files
+//! the parse-level gate reads into before the gate runs
+//! ([`crate::corpora`]).
 
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
-use std::time::Duration;
 
+use atomos_corpora::store::{Pinned, Store};
 use atomos_oci::fetch::Scheduler;
 use atomos_output::Output;
-use atomos_pdf_lab::manifest::{self, Gate, Manifest, Reach};
-use atomos_pdf_lab::store::{self, Store};
+use atomos_pdf_lab::manifest::{self, Entry, Gate, Manifest};
 use atomos_pdf_lab::survey::{self, Hosts};
 
 use crate::PdfLabTask;
 
 /// The corpus table, beneath the workspace.
 pub(crate) const CORPUS: &str = "crates/atomos-pdf-lab/data/corpus.tsv";
-
-/// Where `lay`, `fill` and `seeds` keep the files beneath the target
-/// directory where they are not told otherwise: the one store, which the
-/// parse gate reads where `lay` says it is.
-pub(crate) const STORE: &str = "pdf-corpus";
 
 /// What the tasks read and where they reach: the three tables, the
 /// scheduler every file is fetched through and the hosts the survey asks
@@ -102,9 +97,11 @@ pub(crate) enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The lay did not end within its bound.
-    #[error("the parse gate's files were not laid")]
-    Lay(#[source] store::Error),
+    /// Where this user's cache is, nothing says, and no store is named.
+    #[error(
+        "neither XDG_CACHE_HOME nor HOME says where this user's cache is, and no store is named"
+    )]
+    Homeless,
     /// Files could not be had.
     #[error("{count} of the corpus's files could not be had, the first {first}")]
     Unfilled {
@@ -116,40 +113,29 @@ pub(crate) enum Error {
 }
 
 /// `what` done with the corpus of `lab`: a table written into the
-/// `workspace`, a store beneath `target`, where none is named.
+/// `workspace`, the files kept in the host's one store beneath `cache` --
+/// atomos's own directory of this user's cache, where one is known --
+/// where no store is named.
 pub(crate) fn task(
     what: &PdfLabTask,
     lab: &Lab,
-    (workspace, target): (&Path, &Path),
+    (workspace, cache): (&Path, Option<&Path>),
     output: &Output,
 ) -> Result<(), Error> {
+    let store = |named: &Option<PathBuf>| {
+        named
+            .clone()
+            .or_else(|| cache.map(|cache| cache.join(atomos_suites::STORE)))
+            .ok_or(Error::Homeless)
+    };
     match what {
         PdfLabTask::Survey { into } => surveyed(
             lab,
             &into.clone().unwrap_or_else(|| workspace.join(CORPUS)),
             output,
         ),
-        PdfLabTask::Lay { into, tier, within } => laid(
-            lab,
-            &into.clone().unwrap_or_else(|| target.join(STORE)),
-            Reach::of_tier(tier.as_deref().map(std::ffi::OsStr::new)),
-            (
-                within.map_or(Duration::MAX, Duration::from_secs),
-                store::SAID_EVERY,
-            ),
-            output,
-        ),
-        PdfLabTask::Fill { into } => filled_all(
-            lab,
-            &into.clone().unwrap_or_else(|| target.join(STORE)),
-            output,
-        ),
-        PdfLabTask::Seeds { store } => seeds(
-            lab,
-            workspace,
-            &store.clone().unwrap_or_else(|| target.join(STORE)),
-            output,
-        ),
+        PdfLabTask::Fill { into } => filled_all(lab, &store(into)?, output),
+        PdfLabTask::Seeds { store: named } => seeds(lab, workspace, &store(named)?, output),
     }
 }
 
@@ -184,83 +170,21 @@ fn surveyed(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
     Ok(())
 }
 
-/// The files the parse-level gate reads at `reach` laid into the store at
-/// `into` ([`Store::lay`]) within the bound of the bytes it fetches or
-/// `most`, whichever is the shorter: what it lacks and that bound said
-/// first, where it stands said each `every` it runs on -- each minute, by
-/// the task ([`store::SAID_EVERY`]) -- and once it is laid the store's
-/// place answered on standard output, which the gate is named in
-/// [`store::VARIABLE`]. A file of a source a `.link` names that could not
-/// be had is said and left out: it lies on a third party's server, which
-/// may be gone, and the gate reads such a source's files as they were
-/// laid. Every other file is laid, or the task fails.
-fn laid(
-    lab: &Lab,
-    into: &Path,
-    reach: Reach,
-    (most, every): (Duration, Duration),
-    output: &Output,
-) -> Result<(), Error> {
-    let manifest = lab.manifest()?;
-    let files = manifest.parse_gate(reach);
-    let store = Store::at(into);
-    let lacking = store.lacking(&files);
-    output.note(&format!(
-        "laying the parse gate's {} files in {}: {} lacking, {} bytes, within {} s",
-        files.len(),
-        into.display(),
-        lacking.files,
-        lacking.bytes,
-        lacking.bound(lab.scheduler.settings()).min(most).as_secs()
-    ));
-    let filled = store
-        .lay(&files, &lab.scheduler, (most, every), &mut |progress| {
-            output.note(&format!("laying the parse gate's files: {progress}"));
-        })
-        .map_err(Error::Lay)?;
-    let (linked, unhad): (Vec<_>, Vec<_>) = filled.failed.iter().partition(|(path, _)| {
-        files
-            .iter()
-            .any(|entry| &entry.path == path && manifest.linked(entry))
-    });
-    for (path, error) in &linked {
-        output.note(&format!(
-            "left out, as the server its link names did not give it: {path}: {}",
-            atomos_error::said(error)
-        ));
-    }
-    if let Some((path, error)) = unhad.first() {
-        return Err(Error::Unfilled {
-            count: unhad.len(),
-            first: format!("{path}: {}", atomos_error::said(error)),
-        });
-    }
-    output.note(&format!(
-        "{} files there already, {} fetched",
-        filled.present, filled.fetched
-    ));
-    output.answer(&format!("{}\n", into.display()));
-    Ok(())
-}
-
 /// `files` fetched into `store` through `lab`'s scheduler, what was there
 /// and what was fetched said.
-fn filled(
-    lab: &Lab,
-    store: &Store,
-    files: &[&manifest::Entry],
-    output: &Output,
-) -> Result<(), Error> {
-    let filled = store.fill(files, &lab.scheduler, &|_| ());
+fn filled(lab: &Lab, store: &Store, files: &[&Entry], output: &Output) -> Result<(), Error> {
+    let pinned: Vec<Pinned> = files.iter().map(|entry| entry.pinned()).collect();
+    let filled = store.fill(&pinned, &lab.scheduler, &|_| ());
     output.note(&format!(
         "{} files there already, {} fetched",
         filled.present, filled.fetched
     ));
     match filled.failed.first() {
         None => Ok(()),
-        Some((path, error)) => Err(Error::Unfilled {
+        // Every error of the store names its file, or the place it is kept.
+        Some((_, error)) => Err(Error::Unfilled {
             count: filled.failed.len(),
-            first: format!("{path}: {}", atomos_error::said(error)),
+            first: atomos_error::said(error),
         }),
     }
 }
@@ -268,7 +192,7 @@ fn filled(
 /// Every file `lab`'s corpus table pins fetched into the store at `into`.
 fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
     let manifest = lab.manifest()?;
-    let files: Vec<&manifest::Entry> = manifest.entries().iter().collect();
+    let files: Vec<&Entry> = manifest.entries().iter().collect();
     filled(lab, &Store::at(into), &files, output)
 }
 
@@ -280,16 +204,18 @@ fn filled_all(lab: &Lab, into: &Path, output: &Output) -> Result<(), Error> {
 /// Every seed is read before anything there is touched.
 fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(), Error> {
     let manifest = lab.manifest()?;
-    let files: Vec<&manifest::Entry> = manifest.used_by(Gate::Seed).collect();
+    let files: Vec<&Entry> = manifest.used_by(Gate::Seed).collect();
     let store = Store::at(store);
     filled(lab, &store, &files, output)?;
     let mut read = BTreeMap::new();
     for entry in files {
         // Filled a moment ago, and held to its digest again as it is read.
-        let bytes = store.read(entry).map_err(|error| Error::Unfilled {
-            count: 1,
-            first: format!("{}: {}", entry.path, atomos_error::said(&error)),
-        })?;
+        let bytes = store
+            .read(&entry.pinned())
+            .map_err(|error| Error::Unfilled {
+                count: 1,
+                first: atomos_error::said(&error),
+            })?;
         read.insert(entry.seed_name(), bytes);
     }
     let directory = workspace.join(manifest::SEED_CORPUS);
@@ -320,17 +246,14 @@ fn seeds(lab: &Lab, workspace: &Path, store: &Path, output: &Output) -> Result<(
 }
 
 #[cfg(test)]
-mod tests {
-    use std::time::Duration;
-
+pub(crate) mod tests {
     use atomos_oci::fetch::{Scheduler, Settings};
     use atomos_output::Output;
-    use atomos_pdf_lab::manifest::{Digest, Reach, SEED_CORPUS};
-    use atomos_pdf_lab::store::{SAID_EVERY, Store};
+    use atomos_pdf_lab::manifest::{Digest, SEED_CORPUS};
     use atomos_pdf_lab::survey::Hosts;
     use atomos_testkit::hosted::{Fault, Hosted};
 
-    use super::{Error, Lab, laid, task};
+    use super::{Error, Lab, task};
     use crate::PdfLabTask;
 
     /// The terms of the tests' tables.
@@ -375,7 +298,7 @@ mod tests {
     }
 
     /// A ZIP archive of the files `a.pdf` and `b.pdf`, both `bytes`.
-    fn zip(bytes: &[u8]) -> Vec<u8> {
+    pub(crate) fn zip(bytes: &[u8]) -> Vec<u8> {
         let mut writer =
             atomos_archive::zip::Writer::new(std::io::Cursor::new(Vec::new())).expect("a writer");
         for name in ["a.pdf", "b.pdf"] {
@@ -403,171 +326,6 @@ mod tests {
         )
     }
 
-    /// Verifies: REQ-PDF-247, REQ-PDF-27. Technique: scenario.
-    /// Oracle: the lay's definition -- the parse gate's files laid in the
-    /// store, one of a server a link names that is gone said and left
-    /// out; one of a source's own host that cannot be had fails the task,
-    /// and so do tables that do not read.
-    #[test]
-    fn a_lay_lays_the_gate_s_files_and_leaves_out_only_a_gone_link_s() {
-        let host = Hosted::start();
-        host.host("/one.zip", zip(b"%PDF-small"), Fault::default());
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let (output, kept) = Output::kept(false);
-        let store = directory.path().join("store");
-        let lab = |corpus: String| Lab {
-            terms: TERMS.to_owned(),
-            sources: format!(
-                "gone\topen\tv1\thttps://e.org/gone\tlinks .\tparse\tx\n\
-                 one\topen\tv1\thttps://e.org/one\tarchive {}\tparse\tx\n",
-                host.url("/one.zip")
-            ),
-            corpus,
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
-            hosts: Hosts::published(),
-        };
-        let row = |path: &str, bytes: &[u8], origin: &str, member: &str| {
-            format!(
-                "{path}\t{}\t{}\t{origin}\t{member}\tparse\n",
-                Digest::of(bytes),
-                bytes.len()
-            )
-        };
-        let gone = row("gone/g.pdf", b"%PDF-gone", &host.url("/gone.pdf"), "-");
-        let one = row("one/a.pdf", b"%PDF-small", &host.url("/one.zip"), "a.pdf");
-        laid(
-            &lab(format!("{gone}{one}")),
-            &store,
-            Reach::Whole,
-            (Duration::MAX, SAID_EVERY),
-            &output,
-        )
-        .expect("laid");
-        // The store's place alone answered, for the gate to be named it;
-        // the file of the gone server said, and left out.
-        assert_eq!(kept.answered(), format!("{}\n", store.display()));
-        assert!(
-            kept.status()
-                .contains("left out, as the server its link names did not give it: gone/g.pdf: "),
-            "{}",
-            kept.status()
-        );
-        let held =
-            |bytes: &[u8]| std::fs::metadata(Store::at(&store).place(&Digest::of(bytes))).is_ok();
-        assert!(held(b"%PDF-small"));
-        assert!(!held(b"%PDF-gone"));
-        // Laid in the run's tier, by the task: what is laid stays laid,
-        // nothing of it fetched again.
-        task(
-            &PdfLabTask::Lay {
-                into: Some(store.clone()),
-                tier: Some("release".to_owned()),
-                within: None,
-            },
-            &lab(format!("{gone}{one}")),
-            (directory.path(), directory.path()),
-            &output,
-        )
-        .expect("laid in the run's tier");
-        assert!(
-            kept.status().contains("1 files there already, 0 fetched"),
-            "{}",
-            kept.status()
-        );
-        let lost = row("one/c.pdf", b"%PDF-lost", &host.url("/one.zip"), "c.pdf");
-        // Within no time at all, as its job may bound it: it ends at once,
-        // where it stood said.
-        let cut = task(
-            &PdfLabTask::Lay {
-                into: Some(store.clone()),
-                tier: Some("release".to_owned()),
-                within: Some(0),
-            },
-            &lab(format!("{gone}{one}{lost}")),
-            (directory.path(), directory.path()),
-            &output,
-        );
-        assert!(
-            matches!(
-                &cut,
-                Err(Error::Lay(atomos_pdf_lab::store::Error::Overran(stood))) if stood.bound == Duration::ZERO
-            ),
-            "{cut:?}"
-        );
-        let unfilled = laid(
-            &lab(format!("{gone}{one}{lost}")),
-            &store,
-            Reach::Whole,
-            (Duration::MAX, SAID_EVERY),
-            &output,
-        );
-        assert!(
-            matches!(&unfilled, Err(Error::Unfilled { count: 1, first }) if first.starts_with("one/c.pdf: ")),
-            "{unfilled:?}"
-        );
-        let unread = laid(
-            &lab("nothing".to_owned()),
-            &store,
-            Reach::Whole,
-            (Duration::MAX, SAID_EVERY),
-            &output,
-        );
-        assert!(matches!(unread, Err(Error::Manifest(_))), "{unread:?}");
-    }
-
-    /// Verifies: REQ-PDF-247. Technique: fault injection. Oracle: the
-    /// task's definition -- a lay slower than its period says where it
-    /// stands while it runs, before the file it waits for is whole.
-    #[test]
-    fn a_slow_lay_says_where_it_stands_while_it_runs() {
-        let host = Hosted::start();
-        let bytes = vec![b'%'; 64];
-        // Two seconds a file: past the period below, within the bound.
-        host.host(
-            "/slow.pdf",
-            bytes.clone(),
-            Fault {
-                slow: Some(32),
-                ..Fault::default()
-            },
-        );
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let (output, kept) = Output::kept(false);
-        let lab = Lab {
-            terms: TERMS.to_owned(),
-            sources: "slow\topen\tv1\thttps://e.org/slow\tlinks .\tparse\tx\n".to_owned(),
-            corpus: format!(
-                "slow/s.pdf\t{}\t64\t{}\t-\tparse\n",
-                Digest::of(&bytes),
-                host.url("/slow.pdf")
-            ),
-            scheduler: Scheduler::new(Settings {
-                attempts: 1,
-                ..Settings::default()
-            }),
-            hosts: Hosts::published(),
-        };
-        let store = directory.path().join("store");
-        laid(
-            &lab,
-            &store,
-            Reach::Whole,
-            (Duration::MAX, Duration::from_millis(400)),
-            &output,
-        )
-        .expect("laid");
-        assert!(
-            kept.status()
-                .contains("laying the parse gate's files: 0 of 1 files, 0 of 64 bytes, after "),
-            "{}",
-            kept.status()
-        );
-        assert!(kept.status().contains("0 files there already, 1 fetched"));
-    }
-
     /// Verifies: REQ-PDF-49, REQ-PDF-28. Technique: scenario.
     /// Oracle: the tasks' definitions -- the survey writes the table that
     /// reads with the sources, a file given twice held once and a file
@@ -580,7 +338,7 @@ mod tests {
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let output = Output::new(false);
-        let places = (directory.path(), directory.path());
+        let places = (directory.path(), Some(directory.path()));
         let table = directory.path().join("corpus.tsv");
         task(
             &PdfLabTask::Survey {
@@ -595,7 +353,13 @@ mod tests {
         assert!(corpus.ends_with(&rows(&host)), "{corpus}");
         let lab = lab(&host, "/one.zip", &corpus);
         task(&PdfLabTask::Fill { into: None }, &lab, places, &output).expect("filled");
-        assert!(directory.path().join("pdf-corpus/sha256").is_dir());
+        assert!(
+            directory
+                .path()
+                .join(atomos_suites::STORE)
+                .join("sha256")
+                .is_dir()
+        );
         // A seed of a former table, and a seed of the fuzz target's own.
         let seeds = directory.path().join(SEED_CORPUS);
         std::fs::create_dir_all(&seeds).expect("made");
@@ -636,7 +400,7 @@ mod tests {
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let output = Output::new(false);
-        let places = (directory.path(), directory.path());
+        let places = (directory.path(), Some(directory.path()));
         let seeds_of = || {
             task(
                 &PdfLabTask::Seeds { store: None },
@@ -671,8 +435,8 @@ mod tests {
         // trusts it when filling, and the seed is refused as it is read,
         // before the seed of a former table there is touched.
         std::fs::write(seeds.join("corpus-old.pdf"), b"%PDF-old").expect("a former seed");
-        let place = atomos_pdf_lab::store::Store::at(&directory.path().join(super::STORE))
-            .place(&Digest::of(b"%PDF-small"));
+        let place = atomos_corpora::store::Store::at(&directory.path().join(atomos_suites::STORE))
+            .place(&Digest::of(b"%PDF-small").0);
         std::fs::write(&place, b"%PDF-SMALL").expect("changed in its place");
         let unread_seed = seeds_of();
         assert!(
@@ -694,7 +458,7 @@ mod tests {
         hayro(&host);
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let output = Output::new(false);
-        let places = (directory.path(), directory.path());
+        let places = (directory.path(), Some(directory.path()));
         let table = directory.path().join("corpus.tsv");
         // The archive's one file is empty, which the table cannot hold: the
         // source gives no file, and the table is not written.
@@ -748,6 +512,14 @@ mod tests {
             matches!(unwritable, Err(Error::Write { .. })),
             "{unwritable:?}"
         );
+        // No store named, and no cache known to keep the host's in.
+        let homeless = task(
+            &PdfLabTask::Seeds { store: None },
+            &lab(&host, "/one.zip", &rows(&host)),
+            (directory.path(), None),
+            &output,
+        );
+        assert!(matches!(homeless, Err(Error::Homeless)), "{homeless:?}");
     }
 
     /// Verifies: REQ-PDF-28. Technique: equivalence partitioning.

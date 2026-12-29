@@ -4,8 +4,10 @@
 //! path, its SHA-256 and size, where it is fetched from, its source and
 //! the terms it comes under, and the gates that use it (decision 0254
 //! section 8, roadmap M22.193). The files themselves are never committed:
-//! the store fetches each from its origin and keeps it only where its size
-//! and digest are the manifest's ([`crate::store`]).
+//! the one store of the pinned corpora fetches each from its origin and
+//! keeps it only where its size and digest are the manifest's
+//! (`atomos_corpora::store`, decision 0442), each as [`Entry::pinned`] pins
+//! it.
 //!
 //! The manifest is three tables of the crate's `data/`, each a row a line,
 //! its columns separated by a tab, `#` beginning a comment:
@@ -30,6 +32,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_corpora::store::{Packing, Pinned};
 use atomos_uri::Reference;
 
 /// The terms table as the crate carries it.
@@ -256,6 +259,20 @@ impl Entry {
         )
     }
 
+    /// The file as the one store of the pinned corpora keeps it
+    /// (`atomos_corpora::store`): named by its path, fetched from its
+    /// origin or out of the archive there, held to its SHA-256 and size.
+    #[must_use]
+    pub fn pinned(&self) -> Pinned {
+        Pinned {
+            name: self.path.clone(),
+            origin: self.origin.clone(),
+            member: self.member.clone(),
+            sha256: self.digest.0,
+            size: self.size,
+        }
+    }
+
     /// The name it is written under as a seed in [`SEED_CORPUS`]: its path,
     /// [`SEED_PREFIX`] before it and every character but a letter, a digit,
     /// `.` and `_` a `-` -- a `/` and a space among them -- so that a seed
@@ -274,32 +291,6 @@ impl Entry {
             })
             .collect();
         format!("{SEED_PREFIX}{name}")
-    }
-}
-
-/// How an archive that holds corpus files is packed, by its URL's end: what
-/// the store and the survey read a member out of.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Packing {
-    /// A ZIP archive: `.zip`.
-    Zip,
-    /// A tar archive packed with gzip: `.tar.gz` or `.tgz`.
-    TarGz,
-}
-
-impl Packing {
-    /// How the archive at `url` is packed, or none where its end names no
-    /// packing the lab reads.
-    #[must_use]
-    pub fn of(url: &str) -> Option<Self> {
-        let lower = url.to_ascii_lowercase();
-        let extension = lower.rsplit_once('.').map(|(_, extension)| extension);
-        match extension {
-            Some("zip") => Some(Self::Zip),
-            Some("tgz") => Some(Self::TarGz),
-            Some("gz") if lower.ends_with(".tar.gz") => Some(Self::TarGz),
-            _ => None,
-        }
     }
 }
 
@@ -810,7 +801,7 @@ impl Manifest {
     /// themselves from the repository's host, never from an archive of
     /// gibibytes or a third party's server a `.link` names, which would
     /// make a stage's verdict another host's. The files the preparation
-    /// lays (`cargo xtask pdf-lab lay`) and the files the corpus gates read
+    /// lays (`cargo xtask corpora lay`) and the files the corpus gates read
     /// -- the parse-level gate and the interpretation gate, by
     /// [`crate::gate::read_laid`] -- are these, chosen here alone.
     #[must_use]

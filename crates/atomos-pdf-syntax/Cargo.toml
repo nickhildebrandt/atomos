@@ -50,13 +50,16 @@ thiserror = { workspace = true }
 # The zlib streams the tests write, by the one encoder of every compressed
 # stream of atomos (C-FORMATS-1).
 atomos-archive-encoder = { features = ["deflate"], workspace = true }
+# The one store of the pinned corpora as the stage laid it, which the gate
+# reads offline (decision 0442).
+atomos-corpora = { workspace = true }
 # An error the parse gate meets said whole, its causes under it (§5d rule
 # 39).
 atomos-error = { workspace = true }
 # The corpus files the parse-level gate reads, pinned by their digests and
-# laid into the lab's store by the stage before the gate reads them
-# offline, by the lab's one reading of the laid store (decision 0254
-# section 8, M22.193).
+# laid into the one store by the stage before the gate reads them offline,
+# by the lab's one reading of the laid store (decision 0254 section 8,
+# M22.193).
 atomos-pdf-lab = { workspace = true }
 # A bound on reading counted in the reading thread's own time, in the
 # categories of §7 (§5d rules 35 and 45).

@@ -4,8 +4,8 @@
 //! section 8, REQ-PDF-247), written once for every gate that reads it: the
 //! parse-level gate (`atomos-pdf-syntax`'s `tests/corpus.rs`) and the
 //! interpretation gate (`atomos-pdf-interpret`'s). Each reads the files
-//! [`Manifest::parse_gate`] chooses at its reach from the store
-//! `ATOMOS_PDF_CORPUS` names ([`Laid`]), offline, and hands each file's
+//! [`Manifest::parse_gate`] chooses at its reach from the one store of the
+//! pinned corpora `ATOMOS_CORPORA` names ([`Laid`], decision 0442), offline, and hands each file's
 //! bytes to a reading of its own -- the syntax's, the interpreter's --
 //! whose panics, overruns and counts are the gate's own ([`read_laid`]).
 //!
@@ -24,10 +24,11 @@
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_corpora::laid::Laid;
+use atomos_corpora::store::{self, LAY};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::manifest::{Entry, Manifest, Reach};
-use crate::store::{self, LAY, Laid};
 
 /// The file that names the corpus file a gate is reading, so that an
 /// abort, which ends the process before the gate can say anything, leaves
@@ -219,7 +220,7 @@ pub fn read_laid<'m>(
         unlinked: Vec::new(),
     };
     for entry in files {
-        match laid.read(entry) {
+        match laid.read(&entry.pinned()) {
             Ok(bytes) => {
                 reading.now(&entry.path)?;
                 read(entry, bytes);

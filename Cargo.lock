@@ -660,6 +660,7 @@ dependencies = [
  "atomos-roadmap",
  "atomos-secret-patterns",
  "atomos-statistics",
+ "atomos-suites",
  "atomos-synthetic",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -1242,6 +1243,25 @@ dependencies = [
  "atomos-testkit",
  "atomos-uri",
  "proptest",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-corpora"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-methods",
+ "atomos-archive-read",
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-oci",
+ "atomos-suites",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
+ "proptest",
+ "tempfile",
  "thiserror",
 ]
 
@@ -2898,6 +2918,7 @@ dependencies = [
  "atomos-cli",
  "atomos-compliance",
  "atomos-config",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-desktop-entry",
  "atomos-directories",
@@ -2919,6 +2940,7 @@ dependencies = [
  "atomos-removal",
  "atomos-roadmap",
  "atomos-s3-generator",
+ "atomos-suites",
  "atomos-syscall-process",
  "atomos-sysroot",
  "atomos-terminal-text",
@@ -3636,6 +3658,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-budget",
  "atomos-checksum",
+ "atomos-corpora",
  "atomos-error",
  "atomos-paint",
  "atomos-pdf-font",
@@ -3657,6 +3680,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-diff",
  "atomos-error",
@@ -3684,6 +3708,7 @@ dependencies = [
  "atomos-archive-encoder",
  "atomos-archive-methods",
  "atomos-budget",
+ "atomos-corpora",
  "atomos-error",
  "atomos-pdf-lab",
  "atomos-testkit",
@@ -4933,6 +4958,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-suites"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-testkit",
+ "atomos-tsv",
+ "atomos-uri",
+ "hex",
+ "proptest",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-synthetic"
 version = "0.1.0"
 dependencies = [
@@ -5886,8 +5924,10 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-archive-methods",
  "atomos-archive-read",
+ "atomos-corpora",
  "atomos-cryptography",
  "atomos-error",
+ "atomos-suites",
  "atomos-testkit",
  "atomos-text-location",
  "memchr",

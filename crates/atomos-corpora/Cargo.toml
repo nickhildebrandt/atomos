@@ -1,0 +1,58 @@
+[package]
+name = "atomos-corpora"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The pinned corpora the tests read (decision 0442): one store a host keeps that keeps each file by its SHA-256 -- the public test collections, and the PDF engine's corpus files, each fetched whole or read out of a ZIP or tar archive -- laid before the tests by `cargo xtask corpora lay` through the workspace's one fetch scheduler within a bound its bytes give, saying where it stands while it is slow; and the store as laid, read by a test offline and held to its pin -- a file not laid naming the lay, a damaged one its place; never shipped"
+
+[package.metadata.atomos]
+domain = "test"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A tar archive packed with gzip that holds a pinned file, unpacked by the
+# one bounded decoder (roadmap M4.80), on the system's zlib (decision
+# 0039).
+atomos-archive-decoder = { features = ["deflate"], workspace = true }
+# The compression methods' names, the one type of each, which the encoder
+# and the decoder select by (the coordinator's ruling R1 of 2026-12-27).
+atomos-archive-methods = { workspace = true }
+# A ZIP or tar archive that holds a pinned file, read under atomos's own
+# bounds (decisions 0114, 0135).
+atomos-archive-read = { workspace = true }
+# SHA-256, every file held to its pin when it is read back (decision
+# 0074).
+atomos-cryptography = { workspace = true }
+# Why an archive's member could not be read, said with its causes in one
+# line (§5d rule 39).
+atomos-error = { workspace = true }
+# The workspace's one fetch scheduler, which fetches a file named by its
+# digest and size into its place, resumes a transfer cut short and keeps
+# the file only once it is that file (PF-3).
+atomos-oci = { workspace = true }
+# The public test collections, each pinned by its row (decision 0442).
+atomos-suites = { workspace = true }
+# A file taken into the store kept by the one replacement of a file's
+# content, synced before it is named (§5d rule 52).
+atomos-syscall-process = { workspace = true }
+# A digest written as hexadecimal digits: the one place (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# Files hosted on the loopback, what the store is laid from in its tests;
+# a test's own network without a way out; the configuration every
+# property test runs by (§5d rule 51).
+atomos-testkit = { workspace = true }
+# When a lay says where it stands, over any period and time (§7).
+proptest = { workspace = true }
+# A store of each test's own, removed with it.
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

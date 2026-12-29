@@ -118,6 +118,10 @@ atomos-secret-patterns = { workspace = true }
 # The statistics every measurement is judged in, defined once (decision
 # 0343): the judge's median and spread, the bench's shift and its interval.
 atomos-statistics = { workspace = true }
+# The public test collections the upstream watch reads for newer versions,
+# by the one reader of their table (decision 0442): a leaf of the table's
+# reader, so that the driver still builds while the product does not.
+atomos-suites = { workspace = true }
 # The synthetic heavy user project, which the bench writes and measures
 # (decision 0279 section 4): a pure leaf, so that the driver still builds
 # while the product does not.

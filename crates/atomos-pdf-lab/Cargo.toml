@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and fetched into a store by their SHA-256 -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped"
+description = "The PDF engine's reference lab (decision 0254 section 8): the corpora pinned file by file with their sources and terms, surveyed from the sources and kept by their SHA-256 in the one store of the pinned corpora (`atomos-corpora`, decision 0442) -- the files a gate reads laid there by the stage before it, and read offline -- and the measures atomos's drawings and texts are judged by against the reference engines' -- shift-tolerant pixel agreement, SSIM, the consensus of PDFium and MuPDF, text F1 and order; and one generator of the hostile files of the engine's bounds; never shipped"
 
 [package.metadata.atomos]
 domain = "tools"
@@ -27,6 +27,9 @@ atomos-archive-methods = { workspace = true }
 # A ZIP or tar archive that holds a corpus file, read under atomos's own
 # bounds (decisions 0114, 0135).
 atomos-archive-read = { workspace = true }
+# The one store of the pinned corpora (decision 0442): each corpus file
+# kept there by its SHA-256, laid before the gates, read by them offline.
+atomos-corpora = { workspace = true }
 # SHA-256, every file's pin (decision 0074).
 atomos-cryptography = { workspace = true }
 # The longest common subsequence two texts' order is judged by: the
@@ -48,9 +51,8 @@ atomos-output = { workspace = true }
 # (ci/formats.tsv).
 atomos-picture = { workspace = true }
 atomos-picture-loader = { workspace = true }
-# A file kept in the store, and the name of the file a corpus gate is
-# reading, by the one replacement of a file's content, synced before it is
-# named (§5d rule 52).
+# The name of the file a corpus gate is reading, by the one replacement
+# of a file's content, synced before it is named (§5d rule 52).
 atomos-syscall-process = { workspace = true }
 # A file's path escaped into the URL it is fetched from by the one percent
 # encoder (RFC 3986, decision 0366).

@@ -13,10 +13,11 @@
 //! seed chooses of the files fetched whole from their origins, stage 3,
 //! where the driver says the release tier (`ATOMOS_CI_TIER=release`), every
 //! file ([`Manifest::parse_gate`]). The gate fetches nothing: the stage's
-//! preparation lays those files into the lab's store before any test
-//! starts -- the driver's job `cargo xtask pdf-corpus lay`, which
-//! `ci/legacy.sh` runs for every crate whose tests take the lab -- and
-//! names it in `ATOMOS_PDF_CORPUS`; the gate reads them offline, its step
+//! preparation lays those files into the one store of the pinned corpora
+//! (`atomos_corpora`, decision 0442) before any test starts -- `cargo
+//! xtask corpora lay`, which the driver runs for every crate whose tests
+//! take that crate (`atomos_ci::corpora`) -- and names it in
+//! `ATOMOS_CORPORA`; the gate reads them offline, its step
 //! in a network of its own, by the lab's one reading of the laid store
 //! ([`atomos_pdf_lab::gate`]), whose tests over stores of their own are the
 //! lab's. A file not laid fails the gate naming the lay, and one not the
@@ -25,7 +26,7 @@
 //! lay said it could not have. By hand, the whole of it in one line:
 //!
 //! ```text
-//! ATOMOS_PDF_CORPUS=$(cargo xtask pdf-lab lay) cargo test -p atomos-pdf-interpret --features network --test corpus
+//! ATOMOS_CORPORA=$(cargo xtask corpora lay) cargo test -p atomos-pdf-interpret --features network --test corpus
 //! ```
 //!
 //! A panic and an overrun are caught page by page and named; an abort ends
@@ -47,13 +48,13 @@ use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_budget::{Budget, Limits as BudgetLimits};
+use atomos_corpora::laid::Laid;
 use atomos_paint::list::{Item, Kind};
 use atomos_pdf_font::Fonts;
 use atomos_pdf_font::substitute::SystemFonts;
 use atomos_pdf_interpret::{Purpose, interpret};
 use atomos_pdf_lab::gate::{Reading, Sorted, read_laid};
 use atomos_pdf_lab::manifest::{Manifest, Reach, TIER};
-use atomos_pdf_lab::store::{self, Laid};
 use atomos_pdf_syntax::context::{Context, Limits};
 use atomos_pdf_syntax::diagnostic::Code;
 use atomos_pdf_syntax::document::Document;
@@ -245,8 +246,8 @@ fn gated(bytes: Vec<u8>, totals: &mut Totals) -> Ended {
 #[test]
 fn every_corpus_file_chosen_interprets_every_page_with_no_panic_and_in_time() {
     let manifest = Manifest::pinned().expect("the pinned manifest reads");
-    let laid = Laid::named(std::env::var_os(store::VARIABLE))
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let laid =
+        Laid::from_environment().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     let mut totals = Totals::default();
     let mut panicked = Vec::new();
     let mut overran = Vec::new();
