@@ -4,7 +4,8 @@
 //! of steps taken in a world of its own, its checks asked once, each act
 //! done and the machine settled after it -- every derived claim that held
 //! asked again until it holds again -- and a machine that does not settle
-//! failing the act at the bound, naming the claim that did not hold again.
+//! failing the act at the bound, naming the claim that did not hold again;
+//! the worlds beside each other, as many at once as the host holds.
 
 use atomos_testkit::qemu::workspace;
 
@@ -67,6 +68,10 @@ fn a_test_s_steps_are_taken_in_a_world_of_its_own_each_act_settled_and_its_last_
             );
         }
     }
+    // The worlds beside each other, as many at once as the host held; the
+    // two tests that write one file each still saw their own line alone.
+    let tests = TESTS.map(|(test, _)| format!("tests:{test}"));
+    worlds_beside_each_other(&said, &tests.each_ref().map(String::as_str));
     // The service answered from the network after its restart, and after
     // DHCP was taken away and came back: the act settled, then the check.
     assert!(said.contains("tests.steps.latency"), "{said}");
@@ -114,5 +119,81 @@ fn a_machine_that_does_not_settle_after_a_step_fails_it_naming_the_claim_that_di
         "step 1 before it did not hold",
     ] {
         assert!(collapsed.contains(part), "{part}:\n{said}");
+    }
+    // One world, sized and timed as every run of tests of steps is.
+    worlds_beside_each_other(&said, &["tests:the-spare-is-stopped-for-good"]);
+}
+
+/// The seconds of a span as `atomos test` says it at the start of `said`
+/// -- `12.0 s` or `7 min 05 s` -- and what follows it.
+fn seconds_said(said: &str) -> Option<(f64, &str)> {
+    let (first, rest) = said.split_once(' ')?;
+    if let Some(rest) = rest.strip_prefix('s') {
+        return Some((first.parse().ok()?, rest));
+    }
+    let (seconds, rest) = rest.strip_prefix("min ")?.split_once(' ')?;
+    let rest = rest.strip_prefix('s')?;
+    let whole = first.parse::<u32>().ok()? * 60 + seconds.parse::<u32>().ok()?;
+    Some((f64::from(whole), rest))
+}
+
+/// That a run, which said `said`, took the tests of steps `tests` in worlds
+/// beside each other, as many at once as the host held (REQ-TEST-876): it
+/// said how many and by what, and each world's own time -- and as many
+/// worlds began before the first of them ended as it said it would take at
+/// once: those of the first wave, read from when each world began and how
+/// long it took, not from its start being the first's.
+#[expect(
+    clippy::print_stderr,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are \
+              no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn worlds_beside_each_other(said: &str, tests: &[&str]) {
+    let collapsed = said.split_whitespace().collect::<Vec<_>>().join(" ");
+    let worlds = tests.len();
+    let plural = if worlds == 1 { "" } else { "s" };
+    let sized = format!("note: {worlds} world{plural} of tests of steps, ");
+    let at_once = collapsed
+        .split_once(&sized)
+        .and_then(|(_, rest)| rest.split_once(" at once at the most: the host has "))
+        .and_then(|(count, _)| count.parse::<usize>().ok());
+    let Some(at_once) = at_once else {
+        panic!("no sizing of the worlds:\n{said}");
+    };
+    // When each world began, from when the first began, and when it ended.
+    let spans: Vec<(f64, f64)> = tests
+        .iter()
+        .map(|test| {
+            collapsed
+                .split_once(&format!("note: {test}'s world began "))
+                .and_then(|(_, rest)| seconds_said(rest))
+                .and_then(|(began, rest)| {
+                    let (took, _) = seconds_said(rest.strip_prefix(" after the first and took ")?)?;
+                    Some((began, began + took))
+                })
+                .unwrap_or_else(|| panic!("{test}'s world's time was not said:\n{said}"))
+        })
+        .collect();
+    let first_ended = spans
+        .iter()
+        .map(|(_, ended)| *ended)
+        .fold(f64::INFINITY, f64::min);
+    let together = spans
+        .iter()
+        .filter(|(began, _)| *began < first_ended)
+        .count();
+    assert_eq!(
+        together,
+        at_once.min(worlds),
+        "the worlds that began before the first ended ({spans:?}):\n{said}"
+    );
+    // What the run said of its worlds, kept in the test's own output as
+    // well: a run that passed keeps no workspace, and measurement 0435
+    // reads each world's time from here.
+    for note in collapsed
+        .split("note: ")
+        .filter(|note| note.contains("world"))
+    {
+        eprintln!("note: {}", note.trim_end());
     }
 }

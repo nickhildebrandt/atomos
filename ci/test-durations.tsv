@@ -1199,3 +1199,6 @@ crates/atomos-reactor/src/worker.rs	Duration::from_nanos(1)	how far short of the
 crates/atomos-reactor/tests/measure.rs	Duration::from_secs(3)	how long the measurement keeps one thread from its loop, past every answer the other threads give
 crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(10)	the fault's length is what the test is about
 crates/atomos-cli/tests/qemu/host_taken.rs	Duration::from_secs(12)	the fault's length is what the test is about
+crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(425)	how long a world took, which the run says beside it
+crates/atomos-cli/src/testing/steps.rs	Duration::from_millis(1500)	when a world began after the first, which the run says beside it
+crates/atomos-cli/src/testing/steps.rs	Duration::from_secs(12)	how long a world took, which the run says beside it

@@ -20,7 +20,7 @@ use super::disturbing::{Disturbance, Disturbed};
 use super::handing::{copied, devices, instance_root, logins, stood_for};
 use super::measuring::{recorded, services};
 use super::record::{Phase, Recorder};
-use super::report::{Answer, BrokenClaim};
+use super::report::Answer;
 use super::summary::summary;
 use super::{
     Asked, Beside, Boot, Carried, Declared, disturbing, enrolling, leaving, plan,
@@ -171,7 +171,7 @@ fn asked_and_recorded(
     };
     // The claims left out, each by its id, and those left unbroken.
     let ids = (left_ids.as_str(), &unbroken);
-    let boot = boot((path, &display, carried), (asked, recorder), &made, ids);
+    let boot = boot((path, &display, carried), asked, &made, ids);
 
     let mut windows = Windows::of(run, carried.wires.len(), capture);
     let ((image_said, prober_said, disturbed, answers), images) =
@@ -230,7 +230,7 @@ fn asked_and_recorded(
     seen?;
     came_back(output, &display, &disturbed, run)?;
     if breaking {
-        broke(output, &boot, run, (&prober_said, &stepped.broken))?;
+        broke(output, (&boot, recorder), run, (&prober_said, &stepped))?;
     }
     Ok(())
 }
@@ -267,7 +267,7 @@ struct Made<'a> {
 /// left unbroken kept for the run's own breaking.
 fn boot<'a>(
     (path, display, carried): (&'a Path, &'a str, &'a Carried),
-    (asked, recorder): (&Asked<'a>, &'a Recorder<'a>),
+    asked: &Asked<'a>,
     made: &Made<'a>,
     (left_ids, unbroken): (&'a str, &'a BTreeMap<String, String>),
 ) -> Boot<'a> {
@@ -295,7 +295,7 @@ fn boot<'a>(
         capture: made.capture,
         neighbours: asked.neighbours,
         found: asked.found,
-        recorder,
+        kept: super::Kept::began(),
     }
 }
 
@@ -484,16 +484,16 @@ pub(super) fn lines_of<'a>(ids: impl Iterator<Item = &'a String>) -> String {
 }
 
 /// The breaking run (Q-239): the image booted once more, each claim that held
-/// broken, asked, mended and asked again -- each line heard by the boot's
-/// recorder as it is said, and every claim's entry taken into the record, each
-/// test of steps' as its last check came out in the test's own world,
+/// broken, asked, mended and asked again -- each line heard by the test's
+/// `recorder` as it is said, and every claim's entry taken into the record,
+/// each test of steps' as its last check came out in the test's own world,
 /// `stepped` -- with a failure where one did not hold before anything was
 /// broken, held while broken or did not hold again ([`verdict`]).
 fn broke(
     output: &Output,
-    boot: &Boot<'_>,
+    (boot, recorder): (&Boot<'_>, &Recorder<'_>),
     run: &Path,
-    (first, stepped): (&str, &[BrokenClaim]),
+    (first, stepped): (&str, &super::steps::Stepped),
 ) -> Result<(), Error> {
     let display = boot.display;
     let at = run.join("broken");
@@ -505,13 +505,12 @@ fn broke(
             (boot.carried, boot.unbroken),
             &at,
             (image, prober),
-            boot.recorder.listening(Phase::Breaking),
+            recorder.listening(Phase::Breaking),
         )
     })?;
     let mut broken = report::every_broken(&said);
-    broken.extend(stepped.iter().cloned());
-    boot.recorder
-        .broken(&broken, boot.unbroken, &boot.carried.claims)?;
+    broken.extend(stepped.broken.iter().cloned());
+    recorder.broken(&broken, boot.unbroken, &boot.carried.claims)?;
     output.summary(&broken_summary(display, &broken));
     verdict(display, &broken, run)
 }
@@ -615,7 +614,6 @@ mod tests {
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
-        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -643,7 +641,7 @@ mod tests {
         };
         let kept = super::boot(
             (&path, "files.efi", &carried),
-            (&asked, &recorder),
+            &asked,
             &made(Some(&shadow), true),
             ("wire:a\n", &unbroken),
         );
@@ -657,7 +655,7 @@ mod tests {
         assert!(kept.capture);
         let plain = super::boot(
             (&path, "files.efi", &carried),
-            (&asked, &recorder),
+            &asked,
             &made(None, false),
             ("", &unbroken),
         );
@@ -795,7 +793,6 @@ mod tests {
         let asked = asked_plainly(&asking);
         let enrolled =
             crate::testing::enrolling::enrolled(Some(&at.join("keys")), "files").expect("enrolled");
-        let recorder = Recorder::new(None, Subject::new("files", (&path, None, None), at), "");
         let stood = super::super::handing::Stood {
             provided: None,
             fed: None,
@@ -824,7 +821,7 @@ mod tests {
         let setup: &[u8] = b"\x7fELF setup";
         let sealed = super::boot(
             (&path, "files.efi", &carried),
-            (&asked, &recorder),
+            &asked,
             &made((Some(&shadow), Some(setup)), true),
             ("wire:a\n", &unbroken),
         );
@@ -840,7 +837,7 @@ mod tests {
         assert!(sealed.capture);
         let plain = super::boot(
             (&path, "files.efi", &carried),
-            (&asked, &recorder),
+            &asked,
             &made((None, None), false),
             ("", &unbroken),
         );

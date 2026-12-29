@@ -15,7 +15,7 @@ use std::time::Duration;
 use atomos_output::Output;
 
 use super::broker::{Broker, Event};
-use super::ledger::Ledger;
+use super::ledger::{Beside, Ledger};
 use super::{
     CONFIGURATION, Error, LIBRARY_PATH, MEASUREMENT, ORACLES, PLACED, Run, Runner, TIER, Test,
     UNMEASURED, UNSTARTED, Unplaced, linked, needs, placed, placed_names, processes, run, test,
@@ -961,6 +961,7 @@ fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
                 ticket,
                 account,
                 mebibytes,
+                beside: Beside::Held,
                 answer: std::sync::Arc::new(ours),
             })
             .expect("asked");
@@ -990,6 +991,66 @@ fn a_run_stuck_on_the_same_requests_at_two_looks_refuses_the_last_holder() {
              to free it: this test's machines are refused\n",
         ]
     );
+}
+
+/// Verifies: REQ-CI-641, REQ-TEST-876. Technique: state transition
+/// (the worlds of one test, asking apart, more than the room holds,
+/// at one look and the next). Oracle: specification: a world that
+/// waits for its test's other worlds to end is never refused for
+/// them, and is granted at their end.
+#[test]
+fn worlds_asking_apart_wait_through_every_look_for_each_other_s_end() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let here = directory.path();
+    let run_of = asked(here, here, None, here);
+    let (sender, events) = std::sync::mpsc::channel();
+    let mut ledger = Ledger::new(100);
+    ledger.admit(0, 60);
+    let mut runner = Runner {
+        run: &run_of,
+        output: &Output::kept(false).0,
+        broker: Broker::listening(Some(here), sender.clone()).expect("listening"),
+        events,
+        sender,
+        ledger,
+        running: std::collections::BTreeMap::new(),
+        answers: std::collections::BTreeMap::new(),
+        stuck: None,
+        others: false,
+        looked_at: std::time::Instant::now(),
+        most: 0,
+    };
+    let mut theirs = Vec::new();
+    for ticket in 1..=3 {
+        let (ours, their) = UnixStream::pair().expect("a pair");
+        runner
+            .handled(Event::Asked {
+                ticket,
+                account: 0,
+                mebibytes: 60,
+                beside: Beside::Apart,
+                answer: std::sync::Arc::new(ours),
+            })
+            .expect("asked");
+        runner.settled().expect("settled");
+        theirs.push(their);
+    }
+    for _ in 0..3 {
+        runner.looked(None).expect("a look");
+        assert_eq!(runner.stuck, None, "the first world ends without them");
+    }
+    assert_eq!(runner.ledger.waiting(), vec![2, 3]);
+    for (ended, next) in [(1, 2), (2, 3)] {
+        runner.handled(Event::Gone(ended)).expect("its end");
+        runner.settled().expect("settled");
+        assert!(!runner.ledger.waiting().contains(&next), "{next} granted");
+    }
+    drop(runner);
+    for mut their in theirs {
+        let mut said = String::new();
+        their.read_to_string(&mut said).expect("read");
+        assert_eq!(said, "granted\n");
+    }
 }
 
 /// Verifies: REQ-CI-641. Technique: state transition (the host's free
@@ -1025,6 +1086,7 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
             ticket: 1,
             account: 0,
             mebibytes: 50,
+            beside: Beside::Held,
             answer: std::sync::Arc::new(ours),
         })
         .expect("asked");
@@ -1053,6 +1115,7 @@ fn a_machine_waits_while_the_host_has_not_its_memory_free_and_is_granted_once_it
             ticket: 2,
             account: 0,
             mebibytes: 1,
+            beside: Beside::Held,
             answer: std::sync::Arc::new(ours),
         })
         .expect("asked");
@@ -1250,6 +1313,7 @@ fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_e
             ticket: 9,
             account: 4,
             mebibytes: 1,
+            beside: Beside::Held,
             answer: std::sync::Arc::new(answer),
         },
         &mut runner,
@@ -1263,6 +1327,7 @@ fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_e
             ticket: 9,
             account: 4,
             mebibytes: 4097,
+            beside: Beside::Held,
             answer: std::sync::Arc::new(answer),
         },
         &mut runner,
@@ -1279,6 +1344,7 @@ fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_e
             ticket: 10,
             account: 4,
             mebibytes: 4097,
+            beside: Beside::Held,
             answer: std::sync::Arc::new(answer),
         },
         &mut runner,
@@ -1299,7 +1365,7 @@ fn a_request_of_no_test_and_a_line_that_is_no_request_are_refused_and_a_signal_e
     );
     assert_eq!(
         unread,
-        "refused \"release\\n\" is no request: reserve <account> <mebibytes>\n"
+        "refused \"release\\n\" is no request: reserve <account> <mebibytes> [apart]\n"
     );
     runner
         .handled(Event::Gone(9))

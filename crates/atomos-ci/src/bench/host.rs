@@ -60,20 +60,22 @@ pub struct Shared {
 
 /// The processor time of a process and of the children it waited for --
 /// `utime`, `stime`, `cutime` and `cstime` -- from its `/proc/<pid>/stat`'s
-/// text, in seconds, as the driver's one reader of it says them
-/// ([`crate::processor_time::process`]).
+/// text, in seconds, as the one reader of it says them
+/// ([`atomos_syscall_process::processor_time::process`]).
 #[must_use]
 pub fn own_of(stat: &str) -> Option<f64> {
-    let process = crate::processor_time::process(stat)?;
+    let process = atomos_syscall_process::processor_time::process(stat)?;
     Some(tick_seconds(process.own.checked_add(process.children)?))
 }
 
 /// Every processor's busy time from `/proc/stat`'s text, in seconds: all
-/// but idle and the wait for input and output, as the driver's one reader
-/// of it says them ([`crate::processor_time::machine`]).
+/// but idle and the wait for input and output, as the one reader of it
+/// says them ([`atomos_syscall_process::processor_time::machine`]).
 #[must_use]
 pub fn busy_of(stat: &str) -> Option<f64> {
-    Some(tick_seconds(crate::processor_time::machine(stat)?.busy))
+    Some(tick_seconds(
+        atomos_syscall_process::processor_time::machine(stat)?.busy,
+    ))
 }
 
 /// The one-minute load average from `/proc/loadavg`'s text: a count of
