@@ -254,9 +254,9 @@ fn script(files: &[(std::path::PathBuf, bool)]) -> String {
          for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
          echo 0 > /proc/sys/net/ipv4/conf/$scope/rp_filter; done\n\
          echo 1 > /proc/sys/net/ipv4/ip_forward\nip link set lo up\n\
-         namespaced client unshare --net sleep 600\n\
-         namespaced other unshare --net sleep 600\n\
-         namespaced world unshare --net sleep 600\n\
+         namespaced client unshare --net sleep infinity\n\
+         namespaced other unshare --net sleep infinity\n\
+         namespaced world unshare --net sleep infinity\n\
          for side in $client $other $world; do nsenter --net=/proc/$side/ns/net sh -c \
          'for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
          done; ip link set lo up'; done\n\
@@ -589,16 +589,34 @@ const MATCHING: &str = "the_kernel_matches_an_interface_s_pattern_where_the_eval
 /// name.
 const SENDING: &str = "the_kernel_decides_what_the_machine_sends_where_the_evaluation_says";
 
-/// The test `name` run again as root of a user, mount and network
+/// The test `name` run again as root of a user, mount, network and process
 /// namespace of its own, where the wires its script makes are in its own
-/// network, which it waits on.
+/// network, which it waits on, within its bound of 900 seconds, whose
+/// `timeout` is the namespace's first process: what the script leaves --
+/// the holders of the script's namespaces, which wait as long as the
+/// script needs them, however long a loaded machine takes to send every
+/// packet -- ends with it, whatever ends it (`pid_namespaces(7)`).
 #[expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn namespaced(name: &str) {
-    let out = atomos_testkit::run::command("timeout")
-        .args(["900", "unshare", "--map-root-user", "--mount", "--net"])
+    // The bound is the namespace's first process: `unshare --fork` waits
+    // out `SIGTERM` while its child runs, and a signal from outside reaches
+    // a namespace's first process only where that process handles it, so a
+    // bound around `unshare` would end nothing.
+    let out = atomos_testkit::run::command("unshare")
+        .args([
+            "--map-root-user",
+            "--mount",
+            "--net",
+            "--pid",
+            "--fork",
+            "--kill-child",
+            "--mount-proc",
+            "timeout",
+            "900",
+        ])
         .arg(std::env::current_exe().expect("the test's own binary"))
         .args([
             "--exact",
@@ -796,7 +814,7 @@ fn patterned_script(files: &[(std::path::PathBuf, bool)]) -> String {
          for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
          echo 0 > /proc/sys/net/ipv4/conf/$scope/rp_filter; done\n\
          ip link set lo up\n\
-         namespaced client unshare --net sleep 600\n\
+         namespaced client unshare --net sleep infinity\n\
          C=\"nsenter --net=/proc/$client/ns/net\"\n\
          for scope in all default; do echo 1 | $C tee \
          /proc/sys/net/ipv6/conf/$scope/disable_ipv6 > /dev/null; done\n\
@@ -1039,8 +1057,8 @@ fn sending_script(files: &[(std::path::PathBuf, bool)]) -> String {
          mount --bind {accounts} /etc/passwd\n\
          for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; done\n\
          echo 0 > /proc/sys/net/ipv4/icmp_ratelimit\nip link set lo up\n\
-         namespaced client unshare --net sleep 600\n\
-         namespaced world unshare --net sleep 600\n\
+         namespaced client unshare --net sleep infinity\n\
+         namespaced world unshare --net sleep infinity\n\
          for side in $client $world; do nsenter --net=/proc/$side/ns/net sh -c \
          'for scope in all default; do echo 1 > /proc/sys/net/ipv6/conf/$scope/disable_ipv6; \
          done; ip link set lo up'; done\n\
