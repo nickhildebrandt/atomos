@@ -1010,18 +1010,20 @@ mod tests {
             original_id: answer.id,
             ..request.signature.clone()
         };
-        signature.mac = atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&SECRET))
-            .expect("a key")
-            .sign(
-                &atomos_dns::tsig::covered(
-                    Some(&request.signature.mac),
-                    &unsigned,
-                    &request.key,
-                    &signature,
+        let tag: [u8; atomos_cryptography::mac::LENGTH] =
+            atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&SECRET))
+                .expect("a key")
+                .sign(
+                    &atomos_dns::tsig::covered(
+                        Some(&request.signature.mac),
+                        &unsigned,
+                        &request.key,
+                        &signature,
+                    )
+                    .expect("covered"),
                 )
-                .expect("covered"),
-            )
-            .expect("signed");
+                .expect("signed");
+        signature.mac = tag.to_vec();
         atomos_dns::tsig::signed(&unsigned, &request.key, &signature).expect("a signed answer")
     }
 
