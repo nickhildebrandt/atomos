@@ -18,14 +18,14 @@ use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::colour as measured;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::picture;
+use atomos_desktop_testkit::{picture, typing};
 use atomos_journal::message::shell::SHELL_BUS_NOT_REACHED;
 use atomos_journal::{Priority, Recording};
 use atomos_palette::Accent;
 use atomos_shell::application;
 use atomos_shell::connection::Request;
 use atomos_shell::date_menu::{self, DateMenu, OPEN_ENTRY};
-use atomos_shell::overview::{LAUNCH_SEARCH, OPEN_RESULT, Overview};
+use atomos_shell::overview::{DEFAULT_RESULT, LAUNCH_SEARCH, OPEN_RESULT, Overview};
 use atomos_shell::panel::{self, RUN_LIVE_ACTION};
 use atomos_shell::provided::Provided;
 use atomos_shell::provided_item::ProvidedItem;
@@ -37,11 +37,14 @@ use atomos_shell::wall_clock;
 use atomos_shell_interface::interface::Interface;
 use atomos_shell_interface::serving::Served;
 use atomos_shell_model::clock::Format;
+use atomos_shell_model::desktop::{Client, Event};
 use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, SEARCH, Time};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
-use crate::{descendants, drained, looks, registered, said, state, test, texts, until_undrained};
+use crate::{
+    descendants, drained, looks, registered, said, state, test, texts, told, until_undrained,
+};
 
 pub(crate) fn providers_tests() -> Vec<Test> {
     vec![
@@ -68,6 +71,10 @@ pub(crate) fn providers_tests() -> Vec<Test> {
         test(
             "providers::a_section_answering_last_takes_its_provider_s_place",
             a_section_answering_last_takes_its_provider_s_place,
+        ),
+        test(
+            "providers::a_return_before_the_answer_opens_the_folder_marked_first",
+            a_return_before_the_answer_opens_the_folder_marked_first,
         ),
         test(
             "providers::a_late_or_unreadable_answer_is_passed_over",
@@ -775,12 +782,13 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview.open_result(0, Some(9));
     drained();
     assert_eq!(calls.borrow().len(), before);
-    // Nothing found anywhere: no section, and the search says so.
+    // Nothing found anywhere: no section, and the search says so once
+    // every provider answered -- the Clocks, not there, with an error.
     state.search("zzz");
     until_undrained("the search's answer", || calls.borrow().len() > before);
-    drained();
+    until_undrained("every provider's answer", || state.no_results());
     assert_eq!(provided.sections().n_items(), 0);
-    assert!(state.no_results());
+    assert!(!state.answers_awaited());
     // An empty text asks nobody, and forgets the last query.
     let before = calls.borrow().len();
     state.search("");
@@ -898,6 +906,121 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     assert!(held.borrow().is_empty());
     overview.close();
     drop((files, clocks));
+}
+
+/// `letters` typed into `entry` as GTK's text takes a typed letter
+/// (`gtk_text_enter_text`): what is selected replaced by it, each inserted
+/// at the cursor.
+fn typed_into(entry: &gtk::SearchEntry, letters: &str) {
+    let text = entry
+        .delegate()
+        .and_downcast::<gtk::Text>()
+        .unwrap_or_else(|| panic!("no text in the search entry"));
+    for letter in letters.chars() {
+        if text.selection_bounds().is_some() {
+            text.delete_selection();
+        }
+        let mut at = text.position();
+        text.insert_text(&letter.to_string(), &mut at);
+        text.set_position(at);
+    }
+}
+
+/// The calls to `method` that `held` holds, taken out of it.
+fn taken_calls(
+    held: &RefCell<Vec<gio::DBusMethodInvocation>>,
+    method: &str,
+) -> Vec<gio::DBusMethodInvocation> {
+    let (taken, kept): (Vec<_>, Vec<_>) = held
+        .take()
+        .into_iter()
+        .partition(|call| call.method_name() == method);
+    held.replace(kept);
+    taken
+}
+
+/// The folder the Files find for "filesgrid".
+const FOLDER: &str = "file:///home/ada/filesgrid";
+
+/// Verifies: R21.7, R23.4, M22.738. Technique: state-transition (letters
+/// typed before the shell hears the overview opened, Return before the
+/// provider's answer). Oracle: specification (the entry's text, the wait
+/// shown, the mark, and the result the provider is asked to open).
+///
+/// Every letter typed after Super is the search's, in order, those typed
+/// before the shell hears the overview opened -- its first frame slow --
+/// too; and Return belongs to the words typed: pressed before a provider
+/// answered them, it waits for the answer, which the overview shows, and
+/// then opens what is marked first, of whatever kind -- here the Files'
+/// folder, no app being found (the coordinator, 2026-12-29: "filesgrid"
+/// typed, Return before the answer, nothing opened).
+fn a_return_before_the_answer_opens_the_folder_marked_first() {
+    let (state, asked) = state();
+    let provided = state.provided();
+    let files = played(FILES);
+    let held = holding(&files, FILES_PATH);
+    provided.reach_on(&bus(), declared());
+    let overview = Overview::new(&registered(), &state);
+    overview.set_default_size(1024, 640);
+    overview.hold_ready();
+    until_undrained("the overview held ready", || overview.is_mapped());
+    // Typed before the shell hears the overview opened, then after.
+    typed_into(&overview.search(), "files");
+    let mut client = Client::new();
+    told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
+    typed_into(&overview.search(), "grid");
+    assert_eq!(overview.search().text(), "filesgrid");
+    // Return before the Files answered: nothing opens yet, and the
+    // overview shows it waits.
+    assert!(typing::enter(&overview.search()));
+    until_undrained("the Files asked for the words typed", || {
+        held.borrow().iter().any(|call| {
+            call.method_name() == "GetInitialResultSet"
+                && call.parameters().print(false).contains("'filesgrid'")
+        })
+    });
+    assert!(state.answers_awaited());
+    assert!(!state.no_results());
+    // Nothing opened yet: the overview, which an opened result leaves,
+    // stays.
+    assert!(
+        !asked.borrow().contains(&Request::SetOverview(false)),
+        "{:?}",
+        asked.borrow()
+    );
+    for call in taken_calls(&held, "GetInitialResultSet") {
+        let words = call.parameters().print(false).to_string();
+        let found: Vec<&str> = if words.contains("'filesgrid'") {
+            vec![FOLDER]
+        } else {
+            Vec::new()
+        };
+        call.return_value(Some(&(found,).to_variant()));
+    }
+    // The answer came: the folder, marked first, is what opens.
+    until_undrained("the folder opened", || {
+        held.borrow()
+            .iter()
+            .any(|call| call.method_name() == "ActivateResult")
+    });
+    let opened = taken_calls(&held, "ActivateResult")
+        .into_iter()
+        .next()
+        .unwrap_or_else(|| panic!("no result opened"));
+    let identifier: Option<String> = opened.parameters().child_value(0).get();
+    assert_eq!(identifier.as_deref(), Some(FOLDER));
+    opened.return_value(None);
+    assert_eq!(asked.borrow().last(), Some(&Request::SetOverview(false)));
+    assert!(!state.answers_awaited());
+    let marked: Vec<Option<(u32, u32)>> = descendants(overview.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
+        .filter(|row| row.has_css_class(DEFAULT_RESULT))
+        .map(|row| row.action_target_value().and_then(|target| target.get()))
+        .collect();
+    assert_eq!(marked, [Some((0, 0))]);
+    overview.close();
+    drop(files);
 }
 
 /// An introspection of the live items whose `GetItems` answers nothing,
@@ -1128,13 +1251,13 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     let bare = glib::Object::builder::<SearchSection>()
         .property("name", "Files")
         .build();
-    let row = atomos_shell::overview::section(bare.upcast_ref(), 0);
+    let row = atomos_shell::overview::section(bare.upcast_ref(), 0, false);
     assert!(
         row.downcast_ref::<gtk::ListBoxRow>()
             .is_some_and(|row| row.child().is_some())
     );
     // Anything but a section gets an empty row.
-    let row = atomos_shell::overview::section(&glib::Object::new::<glib::Object>(), 0);
+    let row = atomos_shell::overview::section(&glib::Object::new::<glib::Object>(), 0, false);
     assert!(
         row.downcast_ref::<gtk::ListBoxRow>()
             .is_some_and(|row| row.child().is_none())

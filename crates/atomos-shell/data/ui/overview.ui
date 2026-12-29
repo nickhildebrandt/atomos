@@ -266,6 +266,30 @@
                     </style>
                   </object>
                 </child>
+                <child type="overlay">
+                  <!-- Where gnome-shell says "Searching…" while a provider
+                       owes its answer and nothing is found yet
+                       (search.js:868-879): a spinner in its place, so that
+                       a Return pressed meanwhile is seen to wait for the
+                       answer of what was typed. -->
+                  <object class="GtkSpinner">
+                    <property name="halign">center</property>
+                    <property name="valign">center</property>
+                    <property name="width-request">32</property>
+                    <property name="height-request">32</property>
+                    <property name="can-target">false</property>
+                    <binding name="visible">
+                      <lookup name="answers-awaited" type="AtomosShellState">
+                        <lookup name="state">AtomosShellOverview</lookup>
+                      </lookup>
+                    </binding>
+                    <binding name="spinning">
+                      <lookup name="answers-awaited" type="AtomosShellState">
+                        <lookup name="state">AtomosShellOverview</lookup>
+                      </lookup>
+                    </binding>
+                  </object>
+                </child>
               </object>
             </child>
             <child>

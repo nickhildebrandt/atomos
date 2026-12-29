@@ -280,8 +280,8 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
     // Requirement: the panel's launches report a missing bus plainly (the
     // shellglue brief, item 4). Technique: error guessing on the one
     // dependency a launch has; oracle: the label the person reads, in
-    // gnome-shell's words, cleared when the overview opens again, and the
-    // failure said to the journal as a warning.
+    // gnome-shell's words, cleared as the overview is left, before it
+    // opens again, and the failure said to the journal as a warning.
     let state = State::new();
     let asked = Rc::new(RefCell::new(Vec::new()));
     state.set_sink(Box::new({
@@ -313,11 +313,16 @@ fn without_a_bus_the_overview_says_the_launch_failed() {
         "{:?}",
         asked.borrow()
     );
-    // Left and opened again: what was said is gone.
+    // Left, the window held ready for the next opening -- shown still,
+    // hidden by the compositor --: what was said is gone before it opens
+    // again, and stays gone once it has.
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    until_undrained("the overview left", || !overview.is_visible());
+    until_undrained("the failure gone with the overview left", || {
+        !overview.launch_failure().is_visible()
+    });
+    assert!(overview.is_visible());
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
-    until_undrained("the overview shown again", || overview.is_visible());
+    assert!(state.overview());
     assert!(!overview.launch_failure().is_visible());
     overview.destroy();
 }

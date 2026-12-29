@@ -122,7 +122,7 @@ pub(crate) fn overview_tests() -> Vec<Test> {
             "overview::a_sender_under_check_leaves_with_its_waiting_updates",
             a_sender_under_check_leaves_with_its_waiting_updates,
         ),
-        test("overview::started_hidden", overview_started_hidden),
+        test("overview::started_held_ready", overview_started_held_ready),
         test(
             "overview::a_launch_that_fails_is_said",
             a_launch_that_fails_is_said,
@@ -279,9 +279,13 @@ fn windows_captions_and_the_dock() {
             .iter()
             .all(|area| area.width < 1024 || area.height < 100)
     );
-    // The overview left hides the window.
+    // The overview left keeps the window shown -- the compositor hides it
+    // and holds it ready (its `ready`) -- and makes it what the next opening
+    // shows: what was typed cleared.
+    search.set_text("clo");
     told(&state, &mut client, vec![Event::Overview { shown: 0 }]);
-    assert!(!overview.is_visible());
+    assert!(overview.is_visible());
+    assert_eq!(search.text(), "");
     overview.destroy();
 }
 
@@ -1208,7 +1212,15 @@ fn a_sender_under_check_leaves_with_its_waiting_updates() {
     );
 }
 
-fn overview_started_hidden() {
+/// Verifies: R21.7, M22.738. Technique: state-transition. Oracle:
+/// specification.
+///
+/// The component draws its window whole as it starts, before the overview
+/// is ever shown -- the owner's of 2026-12-29: the first opening as whole
+/// as every later one --: mapped and laid out, the areas told the
+/// compositor, which hides it until the overview opens, and its dock's
+/// apps read after that first frame (R12.4).
+fn overview_started_held_ready() {
     let application = registered();
     for window in application.windows() {
         window.destroy();
@@ -1220,14 +1232,21 @@ fn overview_started_hidden() {
         &crate::fixture("data"),
         atomos_shell::handed::Handed::HERS,
     );
-    until_undrained("the apps read", || state.dock().n_items() == 6);
+    // Read after its first frame, which nobody sees (R12.4) -- none as it
+    // starts --, and drawn into the next.
+    assert_eq!(state.dock().n_items(), 0);
+    until_undrained("the dock's apps read", || state.dock().n_items() == 6);
     let shown: Vec<Overview> = application
         .windows()
         .into_iter()
         .filter_map(|window| window.downcast::<Overview>().ok())
         .collect();
     assert_eq!(shown.len(), 1);
-    assert!(!shown[0].is_visible());
+    assert!(!state.overview());
+    until_undrained("the window drawn unseen", || {
+        shown[0].is_mapped() && shown[0].areas().is_some()
+    });
+    assert_eq!(shown[0].search().text(), "");
     for window in shown {
         window.destroy();
     }

@@ -915,6 +915,11 @@ impl Desktop {
     /// What the first of the buttons pressed does before its client hears
     /// of it; whether the press is the compositor's alone.
     fn first_press(&mut self, button: u32, logo: bool) -> bool {
+        if self.awaits_overview_component() {
+            // The overview asked for and not yet seen (`ready`): the press
+            // is the compositor's, and nothing beneath hears of it.
+            return true;
+        }
         let picked = self.pick(self.pointer.x, self.pointer.y);
         if picked.is_none() && self.is_prompting() {
             // Outside the protected dialog: the compositor's, and nothing

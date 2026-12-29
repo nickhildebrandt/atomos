@@ -35,7 +35,7 @@ const SEARCHED: &str = "busctl --user call de.ts13.atomos.Search /de/ts13/atomos
 /// The service's own call that answers once its index has taken in every
 /// change of the home made before it (`atomos_search::interface::CATCH_UP`),
 /// for `busctl` after its options.
-const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
+pub(crate) const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
                          de.ts13.atomos.Search.Index1 CatchUp";
 
 /// What the feed's service answers a home that is no home dataset atomos

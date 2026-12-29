@@ -255,8 +255,12 @@ pub fn start(
         }
         Role::Overview => {
             let overview = Overview::new(application, &state);
-            // The apps are read after the first frame (R12.4), and again
-            // whenever one is installed or removed.
+            // The apps are read after the first frame (R12.4) -- which
+            // nobody sees, held ready (`Overview::hold_ready`), and which the
+            // compositor asks for only once the session's first picture is
+            // revealed: the frame after the read, answered while it is
+            // hidden, draws the dock's apps unseen --, and again whenever
+            // one is installed or removed.
             glib::idle_add_local_once(glib::clone!(
                 #[weak]
                 state,
@@ -269,7 +273,9 @@ pub fn start(
             ));
             listen_to_launchers(&state);
             reach_providers(&state, Role::Overview, installed);
-            overview.set_visible(false);
+            // Drawn whole now, unseen, and held ready for the first press
+            // of Super (`Overview::hold_ready`).
+            overview.hold_ready();
         }
         Role::Switcher => {
             let switcher = Switcher::new(application, &state);

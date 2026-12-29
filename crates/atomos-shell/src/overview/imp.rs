@@ -56,6 +56,9 @@ pub struct Overview {
     /// How many times it was opened: a launch says its failure only to the
     /// opening it was asked in.
     pub(super) opened: Cell<u64>,
+    /// The text a Return was pressed in while a provider still owed its
+    /// answer to it: what is marked first opens once every answer came.
+    pub(super) entered: RefCell<Option<String>>,
 }
 
 #[glib::object_subclass]
@@ -183,9 +186,9 @@ impl ObjectImpl for Overview {
     fn constructed(&self) {
         self.parent_constructed();
         let overview = self.obj().clone();
-        // The results follow the search's text; Enter launches the first
-        // result of what is typed, though GTK says the text changed a
-        // moment later (R23.4).
+        // The results follow the search's text; Enter opens what is marked
+        // first among the results of what is typed, though GTK says the
+        // text changed a moment later (R23.4), once they came.
         let search = atomos_desktop_kit::search::Search::new(
             &self.search,
             glib::clone!(
@@ -197,23 +200,35 @@ impl ObjectImpl for Overview {
         search.on_enter(glib::clone!(
             #[weak]
             overview,
-            move || {
-                let _ =
-                    overview.activate_action("overview.activate-result", Some(&0_u32.to_variant()));
+            move || overview.enter()
+        ));
+        let provided = overview.state().provided();
+        provided.connect_answering_notify(glib::clone!(
+            #[weak]
+            overview,
+            move |provided| {
+                if !provided.answering() {
+                    overview.answers_came();
+                }
             }
         ));
-        let sections = overview.state().provided().sections();
+        let sections = provided.sections();
         self.sections.bind_model(
             Some(&sections),
             glib::clone!(
                 #[weak]
                 sections,
+                #[weak]
+                overview,
                 #[upgrade_or_else]
                 || gtk::ListBoxRow::new().upcast(),
-                move |item| super::section(
-                    item,
-                    sections.find(item).unwrap_or(gtk::INVALID_LIST_POSITION)
-                )
+                move |item| {
+                    let position = sections.find(item).unwrap_or(gtk::INVALID_LIST_POSITION);
+                    // The first result of the first section is what Enter
+                    // opens where no app was found.
+                    let first = position == 0 && overview.state().results().n_items() == 0;
+                    super::section(item, position, first)
+                }
             ),
         );
     }

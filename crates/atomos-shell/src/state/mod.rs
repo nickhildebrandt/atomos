@@ -282,14 +282,21 @@ impl State {
     }
 
     /// Whether the search found nothing, decided again: a text searched,
-    /// and neither an app nor a provider's section found for it.
+    /// and neither an app nor a provider's section found for it -- while a
+    /// provider still owes its answer, awaited, else none.
     fn found_again(&self) {
         let imp = self.imp();
-        let none = imp.searching.get()
+        let nothing = imp.searching.get()
             && imp.results.n_items() == 0
             && imp.provided.sections().n_items() == 0;
+        let answering = imp.provided.answering();
+        let none = nothing && !answering;
         if imp.no_results.replace(none) != none {
             self.notify_no_results();
+        }
+        let awaited = nothing && answering;
+        if imp.answers_awaited.replace(awaited) != awaited {
+            self.notify_answers_awaited();
         }
     }
 

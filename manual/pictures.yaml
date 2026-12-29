@@ -62,8 +62,8 @@ pictures:
     caption: "The world clocks come from the Clocks and the weather from Weather; a place whose time zone the system does not know shows no time."
   - id: shell-search-providers
     source: crates/atomos-shell/tests/golden/overview-providers/window.png
-    alt: "The overview searched for no: below the entry, the results of Files, its icon and name at the left, five files beside it, notes.txt to nougat.txt, in ~."
-    caption: "Each app's results stand under its name and icon, five at most; clicking Files opens its own search with what was typed."
+    alt: "The overview searched for no: under the entry, Files' icon and name, beside them five files, notes.txt to nougat.txt, the first on a lighter band."
+    caption: "Each app's results stand under its name and icon, five at most; the marked first result is what Return opens, and clicking Files opens its own search with what was typed."
   - id: text-editor-window
     source: crates/atomos-text-editor/tests/golden/window/window.png
     alt: "Text Editor with one empty new document titled New Document, marked Draft, with the Open button and the new tab button at the left of the header bar."

@@ -35,6 +35,13 @@ pub struct Provided {
     /// Whether any date-menu entry is held.
     #[property(get)]
     pub(super) has_date_entries: Cell<bool>,
+    /// Whether a search provider still owes its answer to the text
+    /// searched last: each is waited for at most the providers' deadline,
+    /// for its results and again for their descriptions.
+    #[property(get)]
+    pub(super) answering: Cell<bool>,
+    /// How many providers owe their answer to the text searched last.
+    pub(super) owed: Cell<usize>,
     /// The providers declared.
     pub(super) providers: RefCell<Vec<Declared>>,
     /// The session bus, once reached.
@@ -65,6 +72,8 @@ impl Default for Provided {
             sections: gio::ListStore::new::<SearchSection>(),
             has_live_items: Cell::new(false),
             has_date_entries: Cell::new(false),
+            answering: Cell::new(false),
+            owed: Cell::new(0),
             providers: RefCell::default(),
             bus: RefCell::default(),
             live: RefCell::default(),

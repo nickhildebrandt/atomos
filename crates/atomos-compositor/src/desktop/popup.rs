@@ -268,6 +268,30 @@ impl Desktop {
             .push((Priority::Info, &COMPOSITOR_GRAB_REFUSED, line));
     }
 
+    /// Dismisses the popups over the window `root` -- shown, or granted the
+    /// grab and not yet shown --, the topmost first: the overview's
+    /// component's menus as the overview is left, which hides the
+    /// component's window but keeps it shown (`ready`), so that no menu
+    /// nobody sees keeps the keyboard.
+    pub(super) fn dismiss_popups_over(&mut self, root: &WlSurface) {
+        let over: Vec<usize> = (0..self.popups.len())
+            .rev()
+            .filter(|index| {
+                let popup = &self.popups[*index];
+                (popup.location.is_some() || popup.grab.is_some())
+                    && self.window_under(&popup.popup).as_ref() == Some(root)
+            })
+            .collect();
+        for index in over {
+            let popup = &mut self.popups[index];
+            popup.location = None;
+            popup.grab = None;
+            popup.popup.send_popup_done();
+            self.changed = Changed::Places;
+            self.pointer.stale = true;
+        }
+    }
+
     /// Dismisses every popup holding a grab, the topmost first.
     pub fn dismiss_popups(&mut self) {
         for popup in self

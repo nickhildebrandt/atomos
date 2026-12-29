@@ -2460,6 +2460,35 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
     coordinator's reading of the owner's "unsaved work is asked about",
     2026-12-24; the owner's "the rest moves up at once" holds for the
     clients that go within the fade).
+  - **The overview opens whole** (the owner, 2026-12-29 11:10, on the test
+    laptop: "Das darf auf gar keinen Fall sein"; M22.738). The overview and
+    its elements -- the search, the dock, the workspaces' strip -- come in
+    one frame, the first press of Super after a start as every later one.
+    The component draws its window whole as it starts -- after the
+    session's first picture: the compositor sends its first configure once
+    the content is revealed (the coordinator's ruling of 2026-12-29) --,
+    before a person can press, and keeps it shown; the compositor hides it
+    while the overview is left and answers its frames, so that what
+    changes meanwhile -- an app installed, a scale, the dock's running
+    apps -- is drawn before it shows. An opening whose component has drawn
+    nothing yet waits for its first picture, at most the handover's three
+    seconds, past which it opens without it and says so.
+  - **Every letter typed after Super is the search's** (the coordinator,
+    2026-12-29: of "filesgrid" typed at once only "d" arrived; M22.738):
+    in the order typed, those typed before the overview's first frame too
+    -- held by the compositor while it awaits the component, and handed on
+    once the component has the keyboard --, and the search keeps the
+    letters it has when it takes the keyboard's focus, selecting none.
+  - **Return opens what is marked first, of whatever kind** (the
+    coordinator, 2026-12-29: "filesgrid" typed, Return before the answer,
+    nothing opened; M22.738): the first app found, else the first result
+    of the first provider's section -- a folder of Files --, marked as
+    gnome-shell marks its default result. Return belongs to the words
+    typed: where no app was found and a provider still owes its answer to
+    them, it waits for every answer, at most the providers' deadline for
+    the results and again for their descriptions, the overview showing it
+    waits where gnome-shell says "Searching…"; words typed after it, or
+    the overview left, take it back.
   - **Alt+Tab** shows the applications' icons, an application of several
     windows with a list of them, always of every workspace, with no
     setting. An application chosen stands for its most recently used
@@ -2488,7 +2517,7 @@ the desktop shell's or Settings' block before it lands, in the kind named.)*
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario |
+  | [0232](../decisions/0232-the-compositor-draws-the-overview.md); M22.152; M22.153; M22.738 | in force; not met until M22.153 | interaction.operability | major | test: state-transition, scenario |
 - **R21.8 The search ranks from use** (roadmap M22.49, research
   central-search §4.1 and §4.2; the owner's central search of 2026-12-20,
   [decision 0205](../decisions/0205-the-central-search-s-names-index.md)).
@@ -2850,11 +2879,22 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   | [0289](../decisions/0289-the-pointer-on-the-cursor-plane-committed-at-the-latch-s-deadline.md); M22.9; M22.102 | in force; not met until M22.9 | performance.time-behaviour | major | test: boundary, scenario |
 - **R22.29** No damage, no render, no commit; exact `FB_DAMAGE_CLIPS` on
   every commit; frame callbacks only to visible surfaces on lit outputs
-  (FL-5, SP-12, SP-14).
+  (FL-5, SP-12, SP-14) -- and to the overview's component held ready while
+  the overview is left, whose next showing leaves it no time to draw
+  (R21.7's "The overview opens whole"; M22.738). That exception is the
+  coordinator's ruling of 2026-12-29 on the block's review: kept, as the
+  owner's "after an app is installed or the theme or a display changes it
+  is made ready again" can be met only by drawing the hidden component,
+  and a toolkit that draws only what changed asks for no frame at rest;
+  answering only on a change the shell announces was weighed and not
+  taken. Measured at rest, the component held ready woke not once in a
+  minute, and the compositor no more often than without it
+  ([0193](../measurements/0193-the-memory-of-a-desktop-session.md),
+  amendment of 2026-12-29).
 
   | Source | Status | Quality | Level | Verified by |
   | --- | --- | --- | --- | --- |
-  | M22.6; M22.9 | in force; not met until M22.6 | performance.resource-utilisation | major | test: boundary, property |
+  | M22.6; M22.9; M22.738 | in force; not met until M22.6 | performance.resource-utilisation | major | test: boundary, property |
 - **R22.30** An output that is off owns no timer and no frame clock; a
   pending frame waits for the power-on event (SP-13).
 

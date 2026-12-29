@@ -624,6 +624,15 @@ impl Desktop {
         self.handover.handed
     }
 
+    /// Whether the content is revealed: the handover frame is gone from
+    /// it and no passage moves it, or the screen was never handed over.
+    #[must_use]
+    pub(super) fn content_revealed(&self) -> bool {
+        let handover = &self.handover.handover;
+        !self.handover.handed
+            || (!handover.is_waiting() && !handover.is_moving() && handover.coverage() <= 0.0)
+    }
+
     /// Whether the screen may be given up: the handover frame covers it
     /// whole, or it was never handed over.
     #[must_use]
@@ -694,6 +703,11 @@ impl Desktop {
                     Judged::AtOnce(basis).said(self.handover.handover.passage_us),
                 ));
             }
+            if passed.revealed {
+                // The overview's component draws after the content, now
+                // (`ready`).
+                self.configure_held_once_revealed();
+            }
             let (message, how) = if passed.revealed {
                 (&COMPOSITOR_CONTENT_REVEALED, "revealed")
             } else {
@@ -725,6 +739,9 @@ impl Desktop {
             return false;
         }
         self.changed = Changed::Places;
+        // Revealed at once away from the front: the overview's component
+        // draws now (`ready`).
+        self.configure_held_once_revealed();
         self.said.push((
             Priority::Warning,
             &COMPOSITOR_REVEALED_AT_THE_DEADLINE,
