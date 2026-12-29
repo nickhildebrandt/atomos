@@ -8718,14 +8718,17 @@ Two rules govern them, and the second is the one that gets forgotten:
   (2026-12-22) that an exception goes soon and cannot be forgotten --
   each in a column of its own after the path, and after the column
   naming its lines where it has one:
-  `until: <YYYY-MM-DD>`, its last day, no more than 92 days ahead, and
+  `until: <YYYY-MM-DD>`, its last day, no more than three calendar months
+  after the day of the commit that writes it, and
   `row: M<row>`, the roadmap row whose work removes it, or `granted:
   Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
-  and lists of exceptions") fails every gate once the day has passed or the
+  and lists of exceptions") fails every gate once the
   row is built (90 % or more) while the entry stands (roadmap M0.124,
-  M0.161) -- and holds code that stands for a time only alike:
-  `ci/temporary-code.tsv`, a row a path with its `until:` and `row:`
-  columns (the move's program, roadmap M3.251), whose path the lint stage's
+  M0.161), and every landing and release is refused once the day has
+  passed (§10, "The calendar where work lands") -- and holds code that
+  stands for a time only alike: `ci/temporary-code.tsv`, a row a path with
+  its `until:` and `row:` columns (the move's program, roadmap M3.251),
+  whose path the lint stage's
   rule C-TEMPORARY-1 holds to code the tree still has;
   `ci/coverage-machines.tsv`, code only a running machine reaches whose
   machines are measured (roadmap M0.101), each with the QEMU tests that
@@ -10554,7 +10557,9 @@ as authors, a checkable format is the only way to keep the history legible.
   and after every pick, whether Git stopped or not, `cargo xtask fold
   check` holds the stack: no line the block deleted kept, no line both
   added standing twice, no translation either side held lost (roadmap
-  M3.342), the rules, both locks current, the whole workspace compiled.
+  M3.342), the rules, the toolchain's pin, no debt of the lists past its
+  day brought and one ended where the stack holds some (§10, "The calendar
+  where work lands"), both locks current, the whole workspace compiled.
   The same merges are **Git's own merge drivers** (decision 0252,
   amended 2026-12-28): `.gitattributes` is the one table
   of how each shared file is merged -- `merge=atomos-rows`,
@@ -10606,18 +10611,22 @@ red with it. So:
    removes it and the owner's own grant of the row (`granted: Q-<n>`;
    whether he grants such rows by this rule in advance is his open
    question Q-657). The last day is at most 14 days after the author's day of the
-   first commit that wrote the row, read from Git; no lane moves it. The
-   contract stage's job `contract/obsolete` refuses a row past its day or
+   first commit that wrote the row, read from Git; no lane moves it. A row
+   past its day is refused where work lands and in the release tier, as
+   every debt of a list (§10, "The calendar where work lands"; decision
+   0412 point 6, which keeps this rule there). The
+   contract stage's job `contract/obsolete` refuses a row
    beyond its 14 days (a commit's day ahead of the run's counting as
    today), a name that is no test of the tree, one the base has not, one
    libtest's `--skip` would match in another test too, or in a program
    whose tests no `#[test]` names, an `#[ignore]`d test, a decision or a
    roadmap row the base does not hold or shows built, and a test its
    class forbids (point 4). The driver judges the same as a run starts
-   and leaves out the tests of every row it admits whose day has not
-   passed: every test program of the script's stages is handed `--skip`
-   and the test's full name, and the run says each test it left out by
-   its number, its name and its row in its summary and in
+   and leaves out the tests of every row it admits, one past its day too,
+   which no block's stage judges: every test program of the script's
+   stages is handed `--skip` and the test's full name, and the run says
+   each test it left out by its number, its name and its row in its
+   summary and in
    `events.jsonl`. Every stage still exits by its own verdict. The
    coverage stage runs the left-out tests of each row in a pass of their
    own, whose verdict it tolerates, joins what that pass reached and names
@@ -12198,9 +12207,10 @@ exception list, and a row of a data list that says so -- is a **debt** or
 stands by the owner's **grant**, in columns of the rule's own before the
 why (at the row's end in a list without one), in this order:
 
-- `until: <YYYY-MM-DD>`, the debt's last day, no more than 92 days ahead,
-  and `row: M<milestone>.<item>`, the roadmap row whose work ends it --
-  both, or neither;
+- `until: <YYYY-MM-DD>`, the debt's last day, no more than three calendar
+  months after the day of the commit that writes it (a row written on 27
+  December may end on 27 March), and `row: M<milestone>.<item>`,
+  the roadmap row whose work ends it -- both, or neither;
 - `granted: Q-<n>`, a settled question of `docs/QUESTIONS.md`: a standing
   exception the owner granted, or a later day or a rise the owner granted.
   A question carries its date; a grant is never written as a bare date.
@@ -12212,20 +12222,28 @@ A data list whose reasons mark a debt by their first word --
 declaration; a row not of its columns -- an empty column, one too many, a
 key misspelt or out of place; a data row without its reason; an exception
 that is neither a debt nor a grant; a row marked a debt by its reason
-without a debt's columns; a debt past its day or more than 92
-days ahead; a debt whose row no milestone of the roadmap holds (its table
-of what was dropped or changed names a row again, and is not it), whose
-row has no Done column or says no share of it, whose row shows built
+without a debt's columns; a debt whose row no milestone of the roadmap
+holds (its table of what was dropped or changed names a row again, and is
+not it), whose row has no Done column or says no share of it, whose row
+shows built
 -- 90 % or more, where a row built and landed waits for stage 3 -- or
 whose row is closed unbuilt by the roadmap's own mark, a word and a day
 in bold, `**Dropped <YYYY-MM-DD>**`, or `Merged`, `Superseded`,
 `Replaced`, `Folded` or `Absorbed` with the rows its work went to, where
 no work of it is left to end the debt; and a grant that names no settled
-question fail. The driver says
-each debt in its last 14 days. A roadmap row the plan counts no days and
-no share for (Days 0, Done 0) is closed by its mark, so that a debt tied
-to it is never read as waiting on open work: the test of the roadmap's
-reader in atomos-conformance names each such row without a mark, but for
+question fail; and, commit by commit, a last day a commit writes -- a
+row whose subject and day the tree before has not -- before the author's
+day of that commit in UTC, or more than three calendar months (the
+quarantine's seven days) after it -- a day a rebase, a pick and an amend keep (`git commit
+--amend --reset-author` writes it anew), the index's the run's day and no
+commit's later than the run's: a commit's verdict is the same whatever
+day it is judged on, but for one whose author's day is ahead of the
+run's, held to the run's day until that day comes. The driver says each
+debt in its last 14 days, and each past its day. A roadmap row the plan
+counts no days and no share for (Days 0, Done 0) is closed by its mark,
+so that a debt tied to it is never read as waiting on open work: the test
+of the roadmap's reader in atomos-conformance names each such row without
+a mark, but for
 the rows whose own work goes on, each named there with why.
 
 **Rules over a change** -- C-LISTS-2, C-QUARANTINE-1 and every rule that
@@ -12262,6 +12280,35 @@ named in the rule and said as a `NOTE`; where nothing is before -- no
 commit yet, or `HEAD` `develop`'s first and no tracked file changed --
 there is nothing to compare.
 The lint's verdict names the base and every step it judged.
+
+**The calendar where work lands.** Whether a debt is past its last day
+is no question of the tree: the calendar answers it, and a block's
+stages never ask it, so that their verdict does not change because a day
+came -- on a day many debts end at once no tree in flight turns red. It
+is judged where work lands and where a release is made, as the
+toolchain's currency is (§2; decision 0412 point 6, the coordinator's
+answer (a) to its PF6, 2026-12-27 20:45, made under the owner's
+D-20261227-1953-6, which keeps the owner's rule that a row past its day
+fails, D-20261224-0210 item 3, at the landing and in the release tier):
+`cargo xtask fold check` judges each pick's result against the stack,
+by the coordinator's ruling of 2026-12-29 10:50 -- a landing brings no
+debt past its day, and ends at least one where `develop` holds some: it
+refuses a pick that brings a debt past its day the stack does not hold,
+whoever wrote it, and -- where the stack holds some -- a pick that ends
+none of them, so that a block that mends a part of them lands. A
+row of `ci/quarantine.tsv` counts as every list's until 01-redcourse
+builds decision 0424 point 5, under which a row of it past its day
+holds only the landings that change its test program's crate. The
+release tier's job `contract/expiry` fails on every debt past its day
+(decision 0412 point 9). Both judge by one function,
+`atomos_conformance::lists::expired`. A block's commit is judged as one
+pick. A revert goes first (decision 0424 point 7; the same ruling): a
+pick whose change is the exact inverse of a commit the stack landed --
+the same files, each put back as it was, judged on the trees and never
+on the message -- lands whatever the calendar; a revert with one line
+more is judged as every landing is. A row past its
+day is never deleted to make a landing pass: the work that ends it, or
+the owner's grant of a later day, does.
 
 **C-LISTS-2** (class B, stage 1) compares each step of the change with
 the tree before it.
@@ -12406,9 +12453,11 @@ standing grants §10 names.
 
 **Enforcement:** the CI's driver itself (`cargo xtask ci`, [decision
 0200](docs/decisions/0200-the-ci-in-rust.md)), with `atomos-conformance`'s
-rules C-LISTS-1 and C-LISTS-2 for the lists above; `ci/run-all.sh` only
-hands it its arguments. Stage output follows §6: a failure names the
-stage, the file, what was expected, and what to do about it.
+rules C-LISTS-1 and C-LISTS-2 for the lists above, and for the lists'
+calendar `cargo xtask fold check` and the release tier's job
+`contract/expiry`; `ci/run-all.sh` only hands it its arguments. Stage
+output follows §6: a failure names the stage, the file, what was expected,
+and what to do about it.
 
 ## §11 Licence
 
