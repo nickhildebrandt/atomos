@@ -88,7 +88,9 @@
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the
 //!   repository's merge drivers ([`crate::fold::driver`]), and the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
-//!   ([`crate::tools`]);
+//!   ([`crate::tools`]); a check fails for the drivers only where `--for`
+//!   names no stage, since no stage merges in the checkout, and names what
+//!   fails it in its last lines;
 //! - `cargo xtask fold rows|locks|numbers|derived <path>...`, the same as
 //!   Git's merge driver runs it (`--driver %O %A %B %P`), `fold check
 //!   --onto <stack> <commit>` and `fold check --base <base> <pin>` -- a
@@ -416,8 +418,10 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 setup [--check] [--for <stage>[,...]]\n\
     \x20                    the repository's merge drivers, and the host's tools, as\n\
     \x20                    ci/tools.tsv lists them: those of the stages or groups named\n\
-    \x20                    (all, compile, workspace, tests), or of every stage; and the\n\
-    \x20                    sysroot, for stages that compile\n\
+    \x20                    (all, compile, workspace, tests), or of every stage, and the\n\
+    \x20                    sysroot, for stages that compile; with --for, a check holds the\n\
+    \x20                    machine to the stages' tools alone: no stage merges in the\n\
+    \x20                    checkout, so a driver lacking is only said\n\
     \x20 fold rows|locks|numbers|derived <path>..., fold check --onto <stack> <commit>\n\
     \x20                    a batch folded: a conflicted index, lock, file of counts or derived\n\
     \x20                    file merged three ways, and the stack checked after a pick; with\n\
@@ -2274,13 +2278,14 @@ fn shares(arguments: &[String], output: &Output) -> ExitCode {
     }
 }
 
-/// `setup`'s command line read: whether only to look, and the stages to
-/// set up for -- every stage where `--for` names none.
+/// `setup`'s command line read: whether only to look, and the stages
+/// `--for` names -- none where it is not given: every stage, and the
+/// checkout itself, which a developer folds in.
 ///
 /// # Errors
 ///
 /// What is wrong with it, said.
-pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
+pub fn read_setup(arguments: &[String]) -> Result<(bool, Option<Vec<Stage>>), Misused> {
     let mut check = false;
     let mut stages: Option<Vec<Stage>> = None;
     let mut words = arguments.iter();
@@ -2294,7 +2299,7 @@ pub fn read_setup(arguments: &[String]) -> Result<(bool, Vec<Stage>), Misused> {
             other => return Err(Misused::Setup(other.to_owned())),
         }
     }
-    Ok((check, stages.unwrap_or_else(|| Stage::ALL.to_vec())))
+    Ok((check, stages))
 }
 
 /// Whether the sysroot of the workspace at `root` is its pins, where the
@@ -2312,27 +2317,35 @@ fn laid(root: &Path, check: bool) -> Result<bool, Error> {
     Ok(!check && crate::sysroot::laying(root).run_in_place()?.success())
 }
 
-/// Whether `cargo xtask setup` set up all it was asked: each of `done` --
-/// the repository's merge drivers, the host's tools, a list that declares
-/// every tool --, then the sysroot laid (`laid`), asked only where a stage
-/// set up `compiles` and the rest is done: a stage that compiles nothing,
-/// such as stage 1's, never needs a sysroot, and one that compiles is
-/// refused without it.
+/// Why `cargo xtask setup` did not set up all it was asked: `failed`, the
+/// reasons of [`setup_failures`] -- the repository's merge drivers, the
+/// host's tools, a list that declares every tool --, then the sysroot not
+/// laid (`laid`), asked only where a stage set up `compiles` and nothing
+/// else failed: a stage that compiles nothing, such as stage 1's, never
+/// needs a sysroot, and one that compiles is refused without it. Empty
+/// where the setup is whole.
 ///
 /// # Errors
 ///
 /// What laying the sysroot met.
 fn whole(
-    done: [bool; 3],
+    failed: Vec<String>,
     compiles: bool,
     laid: impl FnOnce() -> Result<bool, Error>,
-) -> Result<bool, Error> {
-    Ok(done.iter().all(|done| *done) && (!compiles || laid()?))
+) -> Result<Vec<String>, Error> {
+    if !failed.is_empty() || !compiles || laid()? {
+        return Ok(failed);
+    }
+    Ok(vec![
+        "the sysroot a stage that compiles links against is not its pins: `cargo xtask sysroot \
+         lay` lays it"
+            .to_owned(),
+    ])
 }
 
 /// `cargo xtask setup`.
 fn setup(arguments: &[String], output: &Output) -> ExitCode {
-    let (check, stages) = match read_setup(arguments) {
+    let (check, named) = match read_setup(arguments) {
         Ok(read) => read,
         Err(error) => {
             usage_error(output, &atomos_error::said(&error));
@@ -2346,50 +2359,141 @@ fn setup(arguments: &[String], output: &Output) -> ExitCode {
             // The repository's merge drivers first: its own configuration,
             // which no clone carries over, and no host's tools.
             let drivers = drivers(&root, check, output)?;
-            let set_up = tools::setup(&root, check, &stages, output, &tools::Host::this)?;
+            let scoped = named.is_some();
+            if let Some(unheld) = drivers_unheld(scoped, &drivers) {
+                output.note(&unheld);
+            }
+            let stages = named.unwrap_or_else(|| Stage::ALL.to_vec());
+            let left = tools::setup(&root, check, &stages, output, &tools::Host::this)?;
             // What the list fails to declare no setup can install: said, and
             // the setup fails, so that the list is mended.
             let listed = tools::read_file(&root.join(tools::LIST))?;
             let undeclared = oracle_tools::undeclared_here(&root, &listed, &stages)?;
             if !undeclared.is_empty() {
-                output.error(&oracle_tools::said(&undeclared));
+                output.note(&oracle_tools::noted(&undeclared));
             }
             // Then the sysroot, where a stage set up for compiles.
             let compiles = stages.iter().any(|stage| stage.compiles());
-            whole([drivers, set_up, undeclared.is_empty()], compiles, || {
-                laid(&root, check)
-            })
+            whole(
+                setup_failures(check, scoped, &drivers, &left, &undeclared),
+                compiles,
+                || laid(&root, check),
+            )
         });
     match result {
-        Ok(true) => ExitCode::SUCCESS,
-        Ok(false) => ExitCode::FAILURE,
+        Ok(reasons) if reasons.is_empty() => ExitCode::SUCCESS,
+        Ok(reasons) => {
+            for reason in &reasons {
+                output.error(reason);
+            }
+            ExitCode::FAILURE
+        }
         Err(error) => failed(output, &atomos_error::said(&error)),
     }
 }
 
+/// What a setup notes of the fold's merge drivers its repository's
+/// configuration lacks, `drivers`, where it is `scoped` -- `--for` named
+/// its stages -- and so holds the checkout to none of them: Git runs them
+/// only where it merges in the checkout, at a fold, a merge, a pick or a
+/// rebase, which no stage does. None where the setup holds the checkout to
+/// them ([`setup_failures`]), or nothing is lacking.
+#[must_use]
+pub fn drivers_unheld(scoped: bool, drivers: &[String]) -> Option<String> {
+    (scoped && !drivers.is_empty()).then(|| {
+        format!(
+            "this repository's configuration lacks the fold's merge drivers, needed only where \
+             Git merges in this checkout -- a fold, a merge, a pick or a rebase -- which none of \
+             the stages named does: {}; `cargo xtask setup` writes them",
+            drivers.join("; ")
+        )
+    })
+}
+
+/// Why a setup -- `check`, its check -- fails, a closing line for each
+/// reason, by name: the fold's merge drivers the repository's
+/// configuration lacks, `drivers`, where the checkout is set up as a whole
+/// (where it is `scoped`, `--for` naming its stages, only noted:
+/// [`drivers_unheld`]); the installer that failed, and what a setup can
+/// give that this machine lacks of the stages' at the end, `left`; and what
+/// the list fails to declare of the oracle groups', `undeclared`. Empty
+/// where nothing fails.
+#[must_use]
+pub fn setup_failures(
+    check: bool,
+    scoped: bool,
+    drivers: &[String],
+    left: &tools::Left,
+    undeclared: &[oracle_tools::Undeclared],
+) -> Vec<String> {
+    let mut failed = Vec::new();
+    if !drivers.is_empty() && !scoped {
+        failed.push(format!(
+            "this repository's configuration lacks the fold's merge drivers, which a checkout \
+             set up without --for is held to, since Git runs them at every merge, pick and \
+             rebase in it: {}; `cargo xtask setup` writes them",
+            drivers.join("; ")
+        ));
+    }
+    if let Some(installer) = &left.failed {
+        failed.push(installer.clone());
+    }
+    if !left.lacking.is_empty() {
+        failed.push(format!(
+            "this machine lacks {} thing(s) of {} a setup can give: {}",
+            left.lacking.len(),
+            tools::LIST,
+            tools::named(&left.lacking)
+        ));
+    }
+    if !undeclared.is_empty() {
+        failed.push(format!(
+            "{} does not declare {} thing(s) the oracle groups run: {}",
+            tools::LIST,
+            undeclared.len(),
+            undeclared
+                .iter()
+                .map(|one| one.need.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        ));
+    }
+    let ended = if check { "the check" } else { "the setup" };
+    failed
+        .into_iter()
+        .map(|reason| format!("{ended} fails: {reason}"))
+        .collect()
+}
+
 /// The fold's merge drivers in the configuration of the repository at
-/// `root` (`crate::fold::driver`), written where one is lacking -- or,
-/// `check`, only said: whether every one is the fold's at the end, Git
-/// having written what it was asked to.
+/// `root` (`crate::fold::driver`), written where one is lacking, each
+/// written over said -- or, `check`, only looked at: what the
+/// configuration lacks of them at the end, Git having written what it was
+/// asked to, which the caller says ([`drivers_unheld`],
+/// [`setup_failures`]).
 ///
 /// # Errors
 ///
 /// Git could not be asked, or refused to write.
-pub fn drivers(root: &Path, check: bool, output: &Output) -> Result<bool, crate::fold::Error> {
+pub fn drivers(
+    root: &Path,
+    check: bool,
+    output: &Output,
+) -> Result<Vec<String>, crate::fold::Error> {
     let lacking = crate::fold::driver::unconfigured(root)?;
     if lacking.is_empty() {
         output.note("this repository's configuration defines the fold's merge drivers");
-        return Ok(true);
-    }
-    for lacked in &lacking {
-        output.note(&format!("this repository's configuration: {lacked}"));
+        return Ok(lacking);
     }
     if check {
-        return Ok(false);
+        return Ok(lacking);
     }
     crate::fold::driver::configure(root)?;
-    output.note("the fold's merge drivers written into this repository's configuration");
-    Ok(true)
+    output.note(&format!(
+        "the fold's merge drivers written into this repository's configuration, where {}",
+        lacking.join("; ")
+    ));
+    Ok(Vec::new())
 }
 
 /// `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
