@@ -3905,6 +3905,7 @@ dependencies = [
  "atomos-graph",
  "atomos-hardware",
  "atomos-json",
+ "atomos-objects",
  "atomos-release-index",
  "atomos-testkit",
  "atomos-tree-digest",
