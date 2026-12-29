@@ -17,8 +17,8 @@ use std::path::Path;
 use atomos_ip_address::Family;
 use atomos_network_plan::Authentication;
 use atomos_network_plan::{
-    Addressing, BondMode, Country, InterfaceName, LinkKind, Plan, Renewal, Rule, Span, Veto, WORLD,
-    WayOut, Work, read,
+    Addressing, BondMode, Country, InterfaceName, LinkKind, MacvlanMode, Plan, Renewal, Rule, Span,
+    Veto, WORLD, WayOut, Work, read,
 };
 use atomos_settings::{Address, Declared, Mode, Place, Settings, plan, profiles};
 use proptest::prelude::{Just, Strategy, prop_assert_eq, proptest};
@@ -251,6 +251,36 @@ fn networks_that_come_to_one_link_s_name_are_refused_at_the_build() {
 }
 
 #[test]
+fn networks_above_ports_that_come_to_one_port_s_name_are_refused_at_the_build() {
+    // Two networks each untagged beside a VLAN on a socket of its own: each
+    // socket is named as its network's port, and the names shorten to one.
+    let mut networks = declared();
+    networks[0].name = "networkalpha-1".to_owned();
+    networks.extend([
+        plain("networkalpha-2", Address::Dhcp),
+        Declared {
+            vlan: Some(30),
+            ..plain("voice", Address::Dhcp)
+        },
+    ]);
+    let settings = Settings::read(
+        "hostname: gw01\nnetworks:\n  - network: networkalpha-1\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: false\n  - network: guests\n    socket: \
+         a4:bb:6d:00:1f:02\n    tagged: true\n  - network: networkalpha-2\n    socket: \
+         a4:bb:6d:00:1f:0a\n    tagged: false\n  - network: voice\n    socket: \
+         a4:bb:6d:00:1f:0a\n    tagged: true\n  - network: office\n    socket: \
+         a4:bb:6d:00:1f:09\n    tagged: false\n",
+    )
+    .expect("settings");
+    let refused = plan(&networks, &[], &settings, None).expect_err("one name twice");
+    assert_eq!(
+        atomos_error::said(&refused),
+        "the networks make a network plan the Network Manager would refuse: the network plan \
+         declares the link networkalp_port twice"
+    );
+}
+
+#[test]
 fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
     let made = planned(&declared(), &settings("gw01"));
     assert_eq!(made.machine, "gw01");
@@ -259,10 +289,14 @@ fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
         .iter()
         .map(|link| (link.name.word(), &link.kind))
         .collect();
-    assert_eq!(links.len(), 3, "{links:?}");
-    assert_eq!(links[0], ("guests", &vlan("private", 40)));
+    assert_eq!(links.len(), 4, "{links:?}");
+    assert_eq!(links[0], ("guests", &vlan("private_port", 40)));
     assert_eq!(links[1], ("office", &LinkKind::Wireless));
-    assert_eq!(links[2], ("private", &LinkKind::Ethernet));
+    // The socket carries `guests` tagged as well: `private` is a link of its
+    // own above it, which the kernel hands none of the VLAN's frames
+    // (measurement 0487), and the socket is named as its port.
+    assert_eq!(links[2], ("private", &above("private_port")));
+    assert_eq!(links[3], ("private_port", &LinkKind::Ethernet));
     let networks: Vec<(&str, &str, Addressing, Option<WayOut>)> = made
         .networks
         .iter()
@@ -309,6 +343,15 @@ fn a_socket_is_its_network_s_card_and_a_tagged_network_a_vlan_on_it() {
     assert!(made.sessions.is_empty() && made.vrrp.is_empty());
 }
 
+/// The `passthru` macvlan link of a network untagged on `parent`, a port
+/// that carries a VLAN as well.
+fn above(parent: &str) -> LinkKind {
+    LinkKind::Macvlan {
+        parent: parent.to_owned().try_into().expect("a link's name"),
+        mode: MacvlanMode::Passthru,
+    }
+}
+
 /// A VLAN device of `id` on `parent`.
 fn vlan(parent: &str, id: u16) -> LinkKind {
     LinkKind::Vlan {
@@ -335,17 +378,18 @@ fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
         assert_eq!(
             links,
             [
-                ("guests", &vlan("private", 40), None),
+                ("guests", &vlan("private_port", 40), None),
                 ("office", &LinkKind::Wireless, None),
+                ("private", &above("private_port"), None),
                 (
-                    "private",
+                    "private_port",
                     &LinkKind::Bond {
                         mode: BondMode::Lacp
                     },
                     None
                 ),
-                ("private_0", &LinkKind::Ethernet, Some("private")),
-                ("private_1", &LinkKind::Ethernet, Some("private")),
+                ("private_port_0", &LinkKind::Ethernet, Some("private_port")),
+                ("private_port_1", &LinkKind::Ethernet, Some("private_port")),
             ]
         );
         assert!(
@@ -370,7 +414,7 @@ fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
         wiring.bonds[0].mode = mode;
         let made = planned(&declared(), &wiring);
         assert_eq!(
-            made.links[2].kind,
+            made.links[3].kind,
             LinkKind::Bond { mode: said },
             "{mode:?}"
         );
@@ -381,8 +425,9 @@ fn a_bond_s_members_are_named_after_it_and_carry_nothing_of_their_own() {
     assert_eq!(
         names,
         [
-            "a_very_long_n_0",
-            "a_very_long_n_1",
+            "a_very_lon_po_0",
+            "a_very_lon_po_1",
+            "a_very_lon_port",
             "a_very_long_net",
             "guests",
             "office"
@@ -468,7 +513,8 @@ fn a_pppoe_session_is_dialled_over_its_port_its_vlan_device_or_its_bond() {
             "external_port_1",
             "external_vlan",
             "guests",
-            "private"
+            "private",
+            "private_port"
         ]
     );
     assert_eq!(

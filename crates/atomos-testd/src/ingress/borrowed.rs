@@ -137,7 +137,7 @@ impl Borrowing {
             (frame, 1)
         });
         let ran = asked
-            .verdicts(&self.known(), &mut frames)
+            .verdicts(&self.known(), true, &mut frames)
             .map_err(|why| format!("{name}: not asked: {why}"))?;
         let ended = clock.now();
         let verdicts: Vec<u32> = ran.verdicts.iter().map(|(verdict, _)| *verdict).collect();
@@ -573,6 +573,7 @@ pub(super) mod tests {
         fn verdicts(
             &mut self,
             known: &[[u8; 6]],
+            _: bool,
             frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<Ran, String> {
             if self.refused {

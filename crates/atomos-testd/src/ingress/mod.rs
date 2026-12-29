@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The XDP ingress program asked of the kernel that runs it (decision
-//! 0086): `xdp-verdicts`, `xdp-attached` and `xdp-judged`; and the units
+//! 0086): `xdp-verdicts`, `xdp-attached`, `xdp-judged` and
+//! `xdp-uncarried`, whose breaker is the daemon's own commands `xdp-carry`
+//! and `xdp-uncarry`; and the units
 //! around it -- each network's Kea serving what the program protects,
 //! `xdp-served`, on its own interface alone across a stop and a start,
 //! `dhcp-restarted`, after a card plugged in, `xdp-late-port`, and after a
@@ -28,8 +30,12 @@
 //! - `stopped`: runs of the program stopped and continued while they run,
 //!   in a process of their own -- what `atomos_ingress::xdp::runs` relies
 //!   on, asked as part of `xdp-verdicts`.
+//! - `uncarried`: a DHCP message tagged for a VLAN the port does not
+//!   carry, run through the live program, and its breaker's entries in the
+//!   live table -- asked through `atomos-ingress`'s loader, under a
+//!   directory of pins it is handed.
 //! - `kernel`: the kernel and the units asked, the one file here that asks
-//!   them.
+//!   them otherwise.
 
 mod borrowed;
 pub(crate) mod frames;
@@ -42,6 +48,7 @@ mod restarted;
 mod returned;
 mod served;
 mod stopped;
+mod uncarried;
 mod unheld;
 mod units;
 
@@ -58,8 +65,8 @@ use atomos_ingress_definition::protected::{REFUSED, read_refusal};
 
 use crate::answer::Answer;
 use frames::{
-    ACK, FIN, SYN, arp_request, claiming, discovery, from_port, hardware_length, headed, made_up,
-    segment, sent_from, tagged, unicast_discovery,
+    ACK, FIN, SYN, announcement, arp_request, claiming, discovery, from_port, hardware_length,
+    headed, made_up, segment, sent_from, serviced, tagged, to_a_client, to_port, unicast_discovery,
 };
 
 /// The kernel's verdict that drops a frame (`XDP_DROP`).
@@ -165,9 +172,9 @@ pub(crate) trait Kernel {
     /// Each frame run as often as it says, in order, as arriving on
     /// [`LOOPBACK`], on an instance of the image's program of its own,
     /// loaded afresh: every protection set for the network that arrives
-    /// untagged on the loopback, [`PORT_NETWORK`], and for the one tagged
-    /// for [`VLAN`] there, [`VLAN_NETWORK`] -- and `known` holding a lease
-    /// on both.
+    /// tagged for [`VLAN`] on the loopback, [`VLAN_NETWORK`], and -- where
+    /// `untagged` -- for the one that arrives untagged there,
+    /// [`PORT_NETWORK`]; `known` holding a lease on each.
     ///
     /// # Errors
     ///
@@ -175,6 +182,7 @@ pub(crate) trait Kernel {
     fn verdicts(
         &mut self,
         known: &[[u8; 6]],
+        untagged: bool,
         frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
     ) -> Result<Ran, String>;
 
@@ -234,18 +242,43 @@ pub(crate) fn card_returned(arguments: &[String]) -> Result<(), String> {
 /// The command [`card_returned`] answers to.
 pub(crate) const CARD_RETURNED: &str = returned::COMMAND;
 
-/// The command `verb` run with `arguments`: [`STOPPED_RUNS`], [`HELD_BACK`]
-/// or [`CARD_RETURNED`], each as its own function runs it.
+/// The entry of a VLAN the port does not carry made in the live program's
+/// table, on every interface the network the arguments name arrives on
+/// (`uncarried`): `ingress:uncarried`'s breaker.
+pub(crate) const CARRY: &str = uncarried::CARRY;
+
+/// That entry taken away again: the breaker's mending.
+pub(crate) const UNCARRY: &str = uncarried::UNCARRY;
+
+/// Every command of the ingress program's, [`verb`] runs each.
+pub(crate) const VERBS: [&str; 5] = [STOPPED_RUNS, HELD_BACK, CARD_RETURNED, CARRY, UNCARRY];
+
+/// The live program's table under its pins' directory.
+fn pinned() -> uncarried::Pinned<'static> {
+    uncarried::Pinned {
+        pins: Path::new(atomos_ingress_definition::layout::PINS),
+    }
+}
+
+/// The command `verb` run with `arguments`: [`STOPPED_RUNS`], [`HELD_BACK`],
+/// [`CARD_RETURNED`], [`CARRY`] or [`UNCARRY`], each as its own function
+/// runs it.
 ///
 /// # Errors
 ///
-/// What the command failed with; a `verb` that is none of the three is
+/// What the command failed with; a `verb` that is none of [`VERBS`] is
 /// said as such.
 pub(crate) fn verb(verb: &str, arguments: &[String]) -> Result<(), String> {
     match verb {
         STOPPED_RUNS => stopped_runs(arguments),
         HELD_BACK => held_back(arguments),
         CARD_RETURNED => card_returned(arguments),
+        CARRY | UNCARRY => uncarried::verb(
+            verb == CARRY,
+            arguments,
+            &mut kernel::Machine,
+            &mut pinned(),
+        ),
         other => Err(format!("{other} is no command of the ingress program's")),
     }
 }
@@ -259,6 +292,7 @@ pub(crate) fn about(kind: &str, fields: &[&str]) -> Option<Answer> {
         late::KIND => late::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         remade::KIND => remade::about(fields, &mut kernel::Machine, &mut kernel::Machine),
         judged::KIND => judged::about(fields, &mut kernel::Machine),
+        uncarried::KIND => uncarried::about(fields, &mut kernel::Machine, &mut pinned()),
         unheld::KIND => unheld::about(fields, &mut kernel::Machine),
         "xdp-verdicts" | "xdp-attached" => about_with(
             kind,
@@ -284,12 +318,16 @@ fn about_with(
     })
 }
 
-/// A run of frames on an instance of its own, the clients that hold a
-/// lease there, the verdict each frame is to get -- none where any will do
-/// -- and the sources whose records of the port's network it is to keep.
+/// A run of frames on an instance of its own, whether the port carries a
+/// network untagged there, the clients that hold a lease there, the verdict
+/// each frame is to get -- none where any will do -- and the sources whose
+/// records of the port's network it is to keep.
 struct Scenario {
     /// What it shows, for a failure to say.
     name: &'static str,
+    /// Whether the port carries [`PORT_NETWORK`] untagged beside the
+    /// [`VLAN`].
+    untagged: bool,
     /// The clients that hold a lease.
     known: Vec<[u8; 6]>,
     /// The frames, each with the verdict it is to get.
@@ -378,7 +416,9 @@ fn early() -> Vec<(Vec<u8>, u32)> {
 /// and never made known by being seen again, a VLAN's frames judged on its
 /// port as the VLAN's -- behind a tag within its tag as well -- a client's
 /// source borrowed to ask for others, messages to a server from any port,
-/// and a flood of made-up sources that keeps every record there was.
+/// messages to a server tagged for a VLAN the port does not carry
+/// ([`not_carried_scenarios`]), and a flood of made-up sources that keeps
+/// every record there was.
 fn scenarios() -> Vec<Scenario> {
     // Five at once, and the sixth beyond.
     let client = (0..6)
@@ -418,54 +458,178 @@ fn scenarios() -> Vec<Scenario> {
     vec![
         Scenario {
             name: "the early drops",
+            untagged: true,
             known: Vec::new(),
             frames: each(early()),
             kept: Vec::new(),
         },
         Scenario {
             name: "a client with a lease",
+            untagged: true,
             known: vec![CLIENT],
             frames: each(client),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a newcomer's own budget",
+            untagged: true,
             known: Vec::new(),
             frames: each(one_newcomer),
             kept: vec![(Class::Newcomer, made_up_by(0x0a, 0))],
         },
         Scenario {
             name: "newcomers seen twice",
+            untagged: true,
             known: Vec::new(),
             frames: each(twice),
             kept: Vec::new(),
         },
         Scenario {
             name: "a VLAN judged on its port",
+            untagged: true,
             known: vec![CLIENT],
             frames: each(on_the_vlan(burst)),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a tag within a VLAN's tag",
+            untagged: true,
             known: vec![CLIENT],
             frames: each(tagged_twice(burst)),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a client's source borrowed",
+            untagged: true,
             known: vec![CLIENT],
             frames: each(borrowed()),
             kept: vec![(Class::Newcomer, CLIENT), (Class::Dhcp, CLIENT)],
         },
         Scenario {
             name: "a server's port asked from any other",
+            untagged: true,
             known: vec![CLIENT],
             frames: each(from_any_port()),
             kept: vec![(Class::Dhcp, CLIENT)],
         },
-        flood(),
     ]
+    .into_iter()
+    .chain(not_carried_scenarios())
+    .chain([flood()])
+    .collect()
+}
+
+/// Frames tagged for a VLAN the port does not carry, on a port that
+/// carries a network untagged and on one that carries the [`VLAN`] alone.
+fn not_carried_scenarios() -> [Scenario; 2] {
+    [
+        Scenario {
+            name: "a VLAN the port does not carry",
+            untagged: true,
+            known: vec![CLIENT],
+            frames: each(not_carried()),
+            kept: vec![(Class::Dhcp, CLIENT)],
+        },
+        Scenario {
+            name: "a VLAN the port does not carry, on a port of no untagged network",
+            untagged: false,
+            known: vec![CLIENT],
+            frames: each(not_carried_beside_no_untagged()),
+            kept: Vec::new(),
+        },
+    ]
+}
+
+/// A VLAN no network of the instance's is on, the one the tests of tags
+/// within tags use.
+const UNCARRIED: u16 = 99;
+
+/// The VLANs no network of the instance's is on: [`UNCARRIED`], and the
+/// highest an 802.1Q tag names.
+const NOT_CARRIED: [u16; 2] = [UNCARRIED, 4094];
+
+/// Frames tagged for a VLAN the port carries for no network, each a DHCP
+/// message dropped -- to a server, from a client's port or any other, and
+/// behind a priority tag or with the [`VLAN`]'s tag within, and a server's
+/// answer to a client -- and an LLDP announcement dropped; and each other
+/// frame -- a segment, a martian's, a datagram to another port, a broadcast
+/// -- judged as `untagged` frames are on the port. Then the same behind a
+/// service tag of 802.1ad's numbered as the [`VLAN`], which names no VLAN
+/// device the kernel finds: its DHCP messages and its announcement
+/// dropped, and the rest judged as the port's, a martian's among them.
+fn not_carried_each(untagged: bool) -> Vec<(Vec<u8>, u32)> {
+    let vlan = VLAN;
+    let ordinary = segment(CLIENT, (SENDER, OWN), SYN);
+    let martian = segment(CLIENT, (Ipv4Addr::LOCALHOST, OWN), SYN);
+    let twice = |frame: &[u8], inner: u16, outer: u16| tagged(&tagged(frame, inner), outer);
+    // The port's own network's early drop, or no network's to judge.
+    let early = if untagged { DROP } else { PASS };
+    NOT_CARRIED
+        .into_iter()
+        .flat_map(|other| {
+            [
+                (tagged(&discovery(CLIENT, 1), other), DROP),
+                (
+                    tagged(&from_port(&discovery(made_up_by(0x70, 0), 2), 1234), other),
+                    DROP,
+                ),
+                (twice(&discovery(CLIENT, 3), other, 0), DROP),
+                (twice(&discovery(CLIENT, 4), vlan, other), DROP),
+                (tagged(&to_a_client(&discovery(CLIENT, 5)), other), DROP),
+                (twice(&to_a_client(&discovery(CLIENT, 6)), other, 0), DROP),
+                (tagged(&announcement(HOST), other), DROP),
+                (tagged(&ordinary, other), PASS),
+                (tagged(&martian, other), early),
+                (tagged(&to_port(&discovery(CLIENT, 7), 69), other), PASS),
+                (tagged(&arp_request(HOST), other), PASS),
+            ]
+        })
+        .chain([
+            (serviced(&discovery(CLIENT, 8), vlan), DROP),
+            (serviced(&to_a_client(&discovery(CLIENT, 9)), vlan), DROP),
+            (serviced(&announcement(HOST), vlan), DROP),
+            (serviced(&ordinary, vlan), PASS),
+            (serviced(&martian, vlan), early),
+        ])
+        .collect()
+}
+
+/// [`not_carried_each`] on a port that carries a network untagged; then
+/// more of the client's discoveries tagged so than its five at once,
+/// dropped, and the port's own network untouched by them -- its client's
+/// five at once let through and not a sixth -- and a tag within the
+/// [`VLAN`]'s tag still read through.
+fn not_carried() -> Vec<(Vec<u8>, u32)> {
+    let ordinary = segment(CLIENT, (SENDER, OWN), SYN);
+    not_carried_each(true)
+        .into_iter()
+        .chain((0..6).map(|index| (tagged(&discovery(CLIENT, index), UNCARRIED), DROP)))
+        .chain((0..6).map(|index| {
+            (
+                discovery(CLIENT, index),
+                if index < 5 { PASS } else { DROP },
+            )
+        }))
+        .chain([(tagged(&tagged(&ordinary, UNCARRIED), VLAN), PASS)])
+        .collect()
+}
+
+/// [`not_carried_each`] on a port that carries the [`VLAN`] alone; while a
+/// frame of no tag -- or of a priority tag alone -- is no network's of the
+/// machine's on the port and passes, a martian's and a discovery among
+/// them, and the [`VLAN`]'s client is let through.
+fn not_carried_beside_no_untagged() -> Vec<(Vec<u8>, u32)> {
+    let martian = segment(CLIENT, (Ipv4Addr::LOCALHOST, OWN), SYN);
+    not_carried_each(false)
+        .into_iter()
+        .chain([
+            (martian.clone(), PASS),
+            (tagged(&martian, 0), PASS),
+            (discovery(CLIENT, 2), PASS),
+            (tagged(&discovery(CLIENT, 3), VLAN), PASS),
+            (tagged(&martian, VLAN), DROP),
+        ])
+        .collect()
 }
 
 /// A VLAN's frames, judged on its port by the VLAN's budgets: a client's
@@ -516,13 +680,13 @@ fn tagged_twice(burst: u32) -> Vec<(Vec<u8>, u32)> {
         (tagged(&twice(&ordinary, 0, 0), vlan), DROP),
         (cut, DROP),
         (twice(&discovery(CLIENT, 1), 0, vlan), PASS),
-        (twice(&newcomer(0x32, 0), 99, vlan), PASS),
+        (twice(&newcomer(0x32, 0), UNCARRIED, vlan), PASS),
         (twice(&newcomer(0x32, 1), vlan, 0), PASS),
     ];
     let rest = (2..burst).map(move |index| (twice(&newcomer(0x32, index), 0, vlan), PASS));
     let beyond = [
         (twice(&newcomer(0x38, 0), 0, vlan), DROP),
-        (twice(&newcomer(0x38, 1), 99, vlan), DROP),
+        (twice(&newcomer(0x38, 1), UNCARRIED, vlan), DROP),
         (twice(&newcomer(0x38, 2), vlan, 0), DROP),
         (twice(&discovery(CLIENT, 2), 0, vlan), PASS),
         (newcomer(0x34, 0), PASS),
@@ -573,6 +737,7 @@ fn flood() -> Scenario {
     let discoveries = (0..FLOODED).map(|index| (discovery(made_up_by(0xd0, index), index), None));
     Scenario {
         name: "a flood of made-up sources",
+        untagged: true,
         known: vec![CLIENT],
         frames: Box::new(
             std::iter::once((arp_request(HOST), Some(PASS)))
@@ -690,7 +855,7 @@ fn verdicts(asked: &mut dyn Kernel, clock: &dyn atomos_monotonic::Clock) -> Answ
             wanted.push(verdict);
             (frame, 1)
         });
-        let ran = match asked.verdicts(&scenario.known, &mut frames) {
+        let ran = match asked.verdicts(&scenario.known, scenario.untagged, &mut frames) {
             Ok(ran) => ran,
             Err(why) => return Answer::Failed(format!("not asked: {why}")),
         };
@@ -712,7 +877,7 @@ fn verdicts(asked: &mut dyn Kernel, clock: &dyn atomos_monotonic::Clock) -> Answ
             ran.took.as_millis()
         );
     }
-    let costs = match asked.verdicts(&[], &mut measured().into_iter()) {
+    let costs = match asked.verdicts(&[], true, &mut measured().into_iter()) {
         Ok(ran) => match ran.verdicts[..] {
             [(PASS, passed), (DROP, dropped)] => format!(
                 "a frame passed costs {} ns, a frame dropped {} ns{}",
@@ -901,14 +1066,15 @@ mod tests {
 
     /// The run of the flood, the last scenario, and of the measured frames
     /// after it.
-    const FLOOD_RUN: usize = 8;
-    const MEASURED_RUN: usize = 9;
+    const FLOOD_RUN: usize = 10;
+    const MEASURED_RUN: usize = 11;
     /// And of the first borrowing after them.
-    const BORROWED_RUN: usize = 10;
+    const BORROWED_RUN: usize = 12;
 
     /// A stand-in for the kernel: what it shows, the tag and digest it
-    /// gives, what each run comes to -- each run's frames counted -- and
-    /// what the stopped runs come to, and the frame they were handed.
+    /// gives, what each run comes to -- each run's frames counted, and
+    /// whether its port carried a network untagged -- and what the stopped
+    /// runs come to, and the frame they were handed.
     struct Stand {
         port: Result<String, String>,
         cards: Option<Result<Vec<(String, u32)>, String>>,
@@ -918,6 +1084,7 @@ mod tests {
         digest: Result<String, String>,
         runs: Vec<Result<Ran, String>>,
         asked: Vec<usize>,
+        untagged: Vec<bool>,
         looked_at: Vec<String>,
         stopped: Result<Stopped, String>,
         stopped_frames: Vec<Vec<u8>>,
@@ -960,9 +1127,11 @@ mod tests {
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
+            untagged: bool,
             frames: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<Ran, String> {
             self.asked.push(frames.count());
+            self.untagged.push(untagged);
             self.runs.remove(0)
         }
 
@@ -1058,6 +1227,7 @@ mod tests {
             digest: Ok(COMPILER.object_sha256.to_owned()),
             runs,
             asked: Vec::new(),
+            untagged: Vec::new(),
             looked_at: Vec::new(),
             stopped: Ok(stopped_right()),
             stopped_frames: Vec::new(),
@@ -1087,8 +1257,34 @@ mod tests {
         // Each borrowing's flood and its owner's asking after it.
         assert_eq!(
             kernel.asked,
-            [17, 6, 5, 40, 25, 26, 11, 21, flood, 2, 5 + 45, 6 + 25]
+            [
+                17,
+                6,
+                5,
+                40,
+                25,
+                26,
+                11,
+                21,
+                40,
+                32,
+                flood,
+                2,
+                5 + 45,
+                6 + 25
+            ]
         );
+        // Every run on a port that carries its network untagged as well,
+        // but the one of a port that carries the VLAN alone.
+        let vlan_alone: Vec<usize> = kernel
+            .untagged
+            .iter()
+            .enumerate()
+            .filter(|(_, untagged)| !**untagged)
+            .map(|(run, _)| run)
+            .collect();
+        assert_eq!(vlan_alone, [9]);
+        assert_eq!(kernel.untagged.len(), kernel.asked.len());
         assert_eq!(MEASURED, 100_000);
         // The stopped runs are handed the frame measured to pass.
         assert_eq!(kernel.stopped_frames, [passing()]);
@@ -1200,6 +1396,90 @@ mod tests {
                 "newcomers seen twice: the kernel gave 1 verdicts for 40 frames".to_owned()
             ))
         );
+        // A frame tagged for a VLAN the port does not carry let through as
+        // the port's own network's, or as no network's on a port that
+        // carries the VLAN alone.
+        for (run, said) in [
+            (
+                8,
+                "a VLAN the port does not carry: frame 1 passed where dropped",
+            ),
+            (
+                9,
+                "a VLAN the port does not carry, on a port of no untagged network: frame 1 \
+                 passed where dropped",
+            ),
+        ] {
+            let mut runs = right();
+            if let Ok(ran) = &mut runs[run] {
+                ran.verdicts[0].0 = PASS;
+            }
+            assert_eq!(
+                about_with("xdp-verdicts", &[], &mut stand(runs), &Moved::new()),
+                Some(Answer::Failed(said.to_owned()))
+            );
+        }
+    }
+
+    #[test]
+    fn a_dhcp_message_or_an_announcement_tagged_for_a_vlan_its_port_does_not_carry_is_dropped() {
+        // To a server or to a client, or an LLDP announcement, behind a
+        // priority tag or with the VLAN's tag within, from any port, on a
+        // port with its own network untagged and on one without, and behind
+        // a service tag whatever its number -- while every other frame
+        // tagged so is judged as an untagged one, a segment passing.
+        // The first tag that names a VLAN -- uncarried where it is a
+        // service tag, whatever its number -- and whether what lies behind
+        // the tags is read by a packet socket of DHCP's or LLDP's.
+        let read = |frame: &[u8]| -> (Option<bool>, bool) {
+            let mut named = None;
+            let mut at = 12;
+            while let Some(tpid @ ([0x81, 0x00] | [0x88, 0xa8])) = frame.get(at..at + 2) {
+                let vid = u16::from_be_bytes([frame[at + 2], frame[at + 3]]) & 0x0fff;
+                if vid != 0 {
+                    named = named.or(Some(
+                        tpid == [0x88, 0xa8] || super::NOT_CARRIED.contains(&vid),
+                    ));
+                }
+                at += 4;
+            }
+            let ip = &frame[at + 2..];
+            let udp = &ip[usize::from(ip[0] & 0x0f) * 4..];
+            let dhcp = frame[at..at + 2] == [0x08, 0x00]
+                && ip[9] == 17
+                && matches!(udp[2..4], [0, 67 | 68]);
+            (named, dhcp || frame[at..at + 2] == [0x88, 0xcc])
+        };
+        for frames in [
+            super::not_carried(),
+            super::not_carried_beside_no_untagged(),
+        ] {
+            let tagged_so: Vec<(bool, u32)> = frames
+                .iter()
+                .filter_map(|(frame, verdict)| {
+                    let (named, to_a_server) = read(frame);
+                    named
+                        .is_some_and(|uncarried| uncarried)
+                        .then_some((to_a_server, *verdict))
+                })
+                .collect();
+            let to_servers: Vec<u32> = tagged_so
+                .iter()
+                .filter(|(to_a_server, _)| *to_a_server)
+                .map(|(_, verdict)| *verdict)
+                .collect();
+            assert!(to_servers.len() >= 17);
+            assert!(to_servers.iter().all(|verdict| *verdict == DROP));
+            let others: Vec<u32> = tagged_so
+                .iter()
+                .filter(|(to_a_server, _)| !*to_a_server)
+                .map(|(_, verdict)| *verdict)
+                .collect();
+            assert!(others.len() >= 10);
+            assert!(others.contains(&PASS));
+        }
+        assert_eq!(super::NOT_CARRIED, [99, 4094]);
+        assert!(!super::NOT_CARRIED.contains(&super::VLAN));
     }
 
     #[test]
@@ -1569,6 +1849,7 @@ mod tests {
             "xdp-late-port",
             "xdp-vlan-remade",
             "xdp-judged",
+            "xdp-uncarried",
         ] {
             assert_eq!(about(kind, &[]), None, "{kind}");
         }
@@ -1598,5 +1879,12 @@ mod tests {
             super::verb("unheld", &[]),
             Err("unheld is no command of the ingress program's".to_owned())
         );
+        // The breaker's two, called amiss, say how they are called.
+        for (verb, said) in [
+            (super::CARRY, "called as xdp-carry <interface> <vlan>"),
+            (super::UNCARRY, "called as xdp-uncarry <interface> <vlan>"),
+        ] {
+            assert_eq!(super::verb(verb, &[]), Err(said.to_owned()));
+        }
     }
 }

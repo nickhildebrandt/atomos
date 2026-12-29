@@ -174,6 +174,7 @@ mod tests {
         fn verdicts(
             &mut self,
             _: &[[u8; 6]],
+            _: bool,
             _: &mut dyn Iterator<Item = (Vec<u8>, u32)>,
         ) -> Result<crate::ingress::Ran, String> {
             Err("not asked".to_owned())
@@ -209,7 +210,7 @@ mod tests {
         // Nothing else of the kernel's is asked.
         assert!(kernel.tag().is_err() && kernel.digest().is_err());
         assert!(kernel.shown("eth1").is_err() && kernel.refused(5).is_err());
-        assert!(kernel.verdicts(&[], &mut std::iter::empty()).is_err());
+        assert!(kernel.verdicts(&[], true, &mut std::iter::empty()).is_err());
     }
 
     #[test]
