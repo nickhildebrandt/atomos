@@ -567,7 +567,7 @@ pub(crate) fn restore(
     // Again under the lock, from what the guard read: in step meanwhile,
     // nothing is put back, and that is said.
     let standing = guard.written.standing(project, guard.read.as_deref())?;
-    route.run(putting, || put_back(&mut guard, &standing, &key))?;
+    route.run(putting, || put_back(&mut guard, &standing, &key, output))?;
     said(output, &vault, &standing, false);
     Ok(())
 }
@@ -596,7 +596,7 @@ pub(crate) fn accept(project: &Path, rehearsal: Rehearsal, output: &Output) -> R
     // Again under the lock, from what the guard read.
     let mut guard = Guard::taken(project)?;
     let accepting = guard.written.accepting(project, guard.read.as_deref())?;
-    guard.put_in_place(&accepting.replacements)?;
+    guard.put_in_place(&accepting.replacements, output)?;
     accepting.said(output, &vault, false);
     Ok(())
 }
@@ -664,6 +664,7 @@ pub(super) fn put_back(
     guard: &mut Guard,
     standing: &Standing,
     key: &PrivateKey,
+    output: &Output,
 ) -> Result<(), Error> {
     let Some((copy, newest)) = guard.written.newest() else {
         return Ok(());
@@ -729,9 +730,9 @@ pub(super) fn put_back(
                 ours.put_from(&theirs, name)?;
             }
         }
-        guard.write_back(&ours)
+        guard.write_back(&ours, output)
     } else {
-        guard.put_back(&newest)
+        guard.put_back(&newest, output)
     }
 }
 

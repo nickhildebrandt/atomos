@@ -830,7 +830,7 @@ fn push_char(out: &mut Vec<u8>, code: u32) -> Option<()> {
 
 #[cfg(test)]
 mod tests {
-    use atomos_testkit::run::test_output;
+    use atomos_testkit::child_output::test_output;
     use atomos_testkit::timeout::Timeout;
     use atomos_text_location::Location;
     use proptest::prelude::{Strategy, any, prop_oneof, proptest};

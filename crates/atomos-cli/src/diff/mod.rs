@@ -90,7 +90,7 @@ pub(crate) fn command(arguments: &DiffArguments, output: &Output) -> Result<(), 
         answered.machines.push(member);
     }
     if *json {
-        atomos_output::answer(
+        output.answer(
             &envelope::written(&answered, &found(&now.reminders))
                 .context("writing the answer as JSON")?,
         );

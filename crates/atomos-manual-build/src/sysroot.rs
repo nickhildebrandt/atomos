@@ -1011,7 +1011,7 @@ mod tests {
             &workspace,
             &root,
             &with(&store, registry, &components),
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let read = |name: &str| {
@@ -1041,7 +1041,7 @@ mod tests {
         // over the test archive. Oracle: the pins and lock list as written,
         // and the files as laid.
         let directory = tempfile::tempdir().expect("a directory");
-        let (registry, output) = (registry(true), Output::new(false));
+        let (registry, output) = (registry(true), Output::kept(false).0);
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let [zfs, own] = &pins;
         assert_eq!(
@@ -1101,7 +1101,7 @@ mod tests {
         // refusing recipe, and the pin's bytes under another key. Oracle:
         // the pins, and the error's kind.
         let directory = tempfile::tempdir().expect("a directory");
-        let (registry, output) = (registry(true), Output::new(false));
+        let (registry, output) = (registry(true), Output::kept(false).0);
         let (workspace, root, store, pins) = pinned(directory.path(), &registry);
         let components = two(&refusing);
         std::fs::write(
@@ -1201,7 +1201,7 @@ mod tests {
         // Oracle: the pin, the store's answers, and the error's kind and
         // both keys.
         let directory = tempfile::tempdir().expect("a directory");
-        let (registry, output) = (registry(true), Output::new(false));
+        let (registry, output) = (registry(true), Output::kept(false).0);
         let (workspace, root, store) = (
             directory.path().join("workspace"),
             directory.path().join("sysroot"),
@@ -1279,7 +1279,7 @@ mod tests {
             directory.path().join("workspace"),
             directory.path().join("sysroot"),
         );
-        let (registry, output) = (registry(true), Output::new(false));
+        let (registry, output) = (registry(true), Output::kept(false).0);
         let store = directory.path().join("store");
         let components = [openzfs(&made)];
         let making = with(&store, &registry, &components);
@@ -1507,7 +1507,7 @@ mod tests {
             directory.path().join("workspace"),
             directory.path().join("sysroot"),
         );
-        let (registry, output) = (registry(true), Output::new(false));
+        let (registry, output) = (registry(true), Output::kept(false).0);
         let store = directory.path().join("store");
         let components = [Component {
             making: Making::Line {
