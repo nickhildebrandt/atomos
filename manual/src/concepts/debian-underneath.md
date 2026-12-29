@@ -150,7 +150,7 @@ says it too.
 
 ## Related
 
-- [What is not free: one consent](what-is-not-free.md)
+- [What is not free in an image](what-is-not-free.md)
 - [Building from a record](building-from-a-record.md)
 - [How a build fetches](how-a-build-fetches.md)
 - [The build cache](the-build-cache.md)

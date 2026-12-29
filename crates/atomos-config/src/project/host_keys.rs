@@ -401,7 +401,7 @@ mod tests {
              Europe/Berlin\nnetworks:\n  - name: private\n    range: 192.168.10.0/24\n    \
              subdomain: lan\nmachines:\n  - name: gw01\n    instances: one\n  - name: files\n    \
              instances: one\n  - name: desk\n    instances: many\n  - name: edge\n    instances: \
-             pair\nproprietary: true\n{tail}"
+             pair\n{tail}"
         )
     }
 
@@ -454,7 +454,7 @@ mod tests {
                      {GW}\n"
                 ),
                 "host_keys.key",
-                "line 22 already",
+                "line 21 already",
             ),
             (
                 "host_keys:\n  - machine: gw01\n    key: ssh-rsa AAAAB3NzaC1yc2E=\n".to_owned(),

@@ -63,6 +63,7 @@ pub const REMOVALS: &[Refusal] = &[
     Refusal::of::<LoggedBy>(),
     Refusal::of::<Deduplication>(),
     Refusal::of::<OwnAccess>(),
+    Refusal::of::<Proprietary>(),
 ];
 
 /// A removal, as a value: what [`REMOVALS`] lists of each.
@@ -340,6 +341,24 @@ impl Removal for ProjectFirewall {
          acknowledged as `threat-feed-left-out` (Q-518, decision 0100). Take it out";
     const BESIDE: &'static [&'static str] = &["machines"];
     const PATHS: &'static [(&'static str, &'static str)] = &[("project", "firewall")];
+}
+
+/// The project's `proprietary`, its one consent for everything proprietary
+/// (Q-521): removed on 2026-12-29 (the owner, D-20261229-1147-10; decision
+/// 0118 as amended). Every image carries the proprietary parts its hardware
+/// needs, and building one agrees to their terms ([`crate::proprietary`]).
+#[derive(Debug, Clone, Copy)]
+pub enum Proprietary {}
+
+impl Removal for Proprietary {
+    const KEY: &'static str = "proprietary";
+    const WHY: &'static str = "proprietary is no key any more: every image carries the \
+         proprietary parts its hardware needs -- processor microcode, firmware, codecs under \
+         patent pools -- and building one agrees to their terms, as \
+         manual/src/concepts/what-is-not-free.md says (the owner's decision of 2026-12-29, \
+         decision 0118 as amended). Take it out";
+    const BESIDE: &'static [&'static str] = &["machines"];
+    const PATHS: &'static [(&'static str, &'static str)] = &[("project", "proprietary")];
 }
 
 /// A service's `ports`, the port numbers it answered on: removed on

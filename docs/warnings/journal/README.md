@@ -2395,7 +2395,7 @@ As a video starts, the Camera says its codec, its container and its sound, the e
 
 ### What to do
 
-Nothing, where the entry is information. Where it warns, the image lacks a decoder of the codec the entry names: an image with the project's consent to patent-pool formats carries one for H.264.
+Nothing, where the entry is information. Where it warns, the image lacks a decoder of the codec the entry names. Every image carries one for H.264: where the entry names H.264, report it as a defect of atomos.
 
 ## camera-video-encoder-failed
 
