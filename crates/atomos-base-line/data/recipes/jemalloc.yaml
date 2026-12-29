@@ -122,18 +122,18 @@ build:
         define: LG_VADDR
         records: "48"
 profile:
-  # Tuning row (M24.55): its project's release as it is; no measurement
-  # has been made for it -- owed to 05-benchcommand, jemalloc being one of
-  # the line's hot libraries. Its configure adds its own -O3
-  # -funroll-loops before the environment's CFLAGS whatever they hold
-  # (configure.ac:31-43, configure.ac:1456-1462). What it learns of a
-  # processor by running a program at configure time reaches no byte of
-  # the build machine's: the virtual address bits and the page sizes are
-  # the switches above (configure.ac:541-621, configure.ac:2028-2136); the
-  # rdtscp run-check's define is read only where sched_getcpu is absent,
-  # and glibc has it (include/jemalloc/internal/os/posix/cpu.h:73-84); the
-  # asm volatile, __int128 and condition-variable run-checks ask nothing
-  # of a processor (configure.ac:646-676, configure.ac:2242-2275).
+  # Tuning row (M24.55): its project's release as it is; no measurement has
+  # been made for it -- owed to M24.55, an A/B of `cargo xtask bench
+  # command`, jemalloc being one of the line's hot libraries. Its configure
+  # adds its own -O3 -funroll-loops before the environment's CFLAGS whatever
+  # they hold (configure.ac:31-43, configure.ac:1456-1462). What it learns
+  # of a processor by running a program at configure time reaches no byte of
+  # the build machine's: the virtual address bits and the page sizes are the
+  # switches above (configure.ac:541-621, configure.ac:2028-2136); the
+  # rdtscp run-check's define is read only where sched_getcpu is absent, and
+  # glibc has it (include/jemalloc/internal/os/posix/cpu.h:73-84); the asm
+  # volatile, __int128 and condition-variable run-checks ask nothing of a
+  # processor (configure.ac:646-676, configure.ac:2242-2275).
   kept: "its project's release flags, its configure's own -O3 -funroll-loops, taken as they are; no measurement has been made for this recipe"
   # The flags its project's configuration sets for its release; it sets
   # them before the environment's CFLAGS whatever those hold.

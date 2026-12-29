@@ -88,10 +88,10 @@ build:
         verified_in: ["lib/Makefile:65-115", "lib/README.md:153-157"]
         reason: {row: M24.18}
 profile:
-  # Tuning row (M24.55): its project's release as it is; no measurement
-  # has been made for it -- owed to 05-benchcommand, lz4 being one of the
-  # line's hot libraries. Its Makefile puts its own -O3 before the CFLAGS
-  # (lib/Makefile:52).
+  # Tuning row (M24.55): its project's release as it is; no measurement has
+  # been made for it -- owed to M24.55, an A/B of `cargo xtask bench
+  # command`, lz4 being one of the line's hot libraries. Its Makefile puts
+  # its own -O3 before the CFLAGS (lib/Makefile:52).
   kept: "its project's release flags, its Makefile's -O3, taken as they are; no measurement has been made for this recipe"
   # The flags its project's Makefile sets for its release; it sets them
   # before the environment's CFLAGS whatever those hold.

@@ -75,12 +75,12 @@ build:
         conditional: LIBFFI_BUILD_VERSIONED_SHLIB_GNU
 profile:
   # Tuning row (M24.55): libffi's own configure sets no level: it puts the
-  # CFLAGS back as they were given after AC_PROG_CC (configure.ac:36-44),
-  # so a build given none compiles unoptimised. The line names Autoconf's
-  # -O2, which that configure computes and discards, as its release flags:
-  # no level of its project's own to keep. No measurement has been made
-  # for it -- owed to 05-benchcommand, libffi being one of the line's hot
-  # libraries.
+  # CFLAGS back as they were given after AC_PROG_CC (configure.ac:36-44), so
+  # a build given none compiles unoptimised. The line names Autoconf's -O2,
+  # which that configure computes and discards, as its release flags: no
+  # level of its project's own to keep. No measurement has been made for it
+  # -- owed to M24.55, an A/B of `cargo xtask bench command`, libffi being
+  # one of the line's hot libraries.
   kept: "no level of its project's own: its configure discards Autoconf's -O2, which the line names; no measurement has been made for this recipe"
   # Autoconf's flags, which its configure computes and puts back; the
   # line's CFLAGS name them.

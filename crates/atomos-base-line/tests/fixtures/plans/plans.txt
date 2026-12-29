@@ -4160,7 +4160,7 @@ output development link /usr/lib/libopus.so -> libopus.so.0
 output development file /usr/lib/pkgconfig/opus.pc 0644
 effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
 == pcre2 10.50 (pcre2-10.50, cmake build)
-tuning: kept -- its project's release: CMake's Release; the zeroed stack's cost is not settled (measurement 0449), so the hardening stays until the rerun on the test laptop (brief 05-benchcommand) decides
+tuning: kept -- its project's release: CMake's Release, with the common part's zeroed stack, whose cost the rerun on the test laptop measured not above the hardening rule's 1 %: the build without it was slower (x1.015, x1.054), the cause not established (measurement 0449)
 switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:348@pcre2-10.50 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
 switch -DBUILD_STATIC_LIBS=OFF -- CMakeLists.txt:350@pcre2-10.50 -- row M24.18 -- held: BUILD_STATIC_LIBS OFF
 switch -DPCRE2_BUILD_PCRE2_8=ON -- CMakeLists.txt:352@pcre2-10.50 -- row M24.18 -- held: PCRE2_BUILD_PCRE2_8 ON

@@ -93,9 +93,9 @@ build:
         verified_in: ["lib/Makefile:17,47-49"]
         reason: {row: M24.18}
 profile:
-  # Tuning row (M24.55): its project's release as it is; no measurement
-  # has been made for it -- owed to 05-benchcommand, zstd being one of the
-  # line's hot libraries.
+  # Tuning row (M24.55): its project's release as it is; no measurement has
+  # been made for it -- owed to M24.55, an A/B of `cargo xtask bench
+  # command`, zstd being one of the line's hot libraries.
   kept: "its project's release flags, its Makefile's -O3, taken as they are; no measurement has been made for this recipe"
   # The flags its project's configuration sets for its release where the
   # environment names none, which the line's CFLAGS would replace.
