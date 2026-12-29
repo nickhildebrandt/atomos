@@ -259,6 +259,7 @@ pub(super) fn a_machine_beside(directory: &Path, keys: &Path, name: &str) -> sup
             measured: crate::testing::measuring::Measured::default(),
             uki,
             warnings: Vec::new(),
+            files: crate::sarif::Files::default(),
             vault: Some((directory.join("vault"), passphrase)),
             class: None,
             lock: None,
@@ -496,6 +497,34 @@ fn a_report_of_the_code_that_ran_is_only_a_coverage_run_s() {
         file: directory.path().join("tap"),
     }];
     assert!(super::recording(&claims, false).expect("begun").is_some());
+}
+
+/// Verifies: REQ-CLI-131. Technique: partition. Oracle: specification.
+#[test]
+fn the_findings_are_no_report_the_record_of_a_run_writes() {
+    // What decides it: decision 0281, R9 -- the findings are the command's, written from what
+    // it said; the record of the run writes a test's reports alone (decision 0277 §6).
+    let directory = tempfile::tempdir().expect("a directory");
+    let sarif = Report {
+        format: ReportFormat::Sarif,
+        file: directory.path().join("findings.sarif"),
+    };
+    assert!(ReportFormat::Sarif.of_findings());
+    assert!(
+        super::recording(std::slice::from_ref(&sarif), false)
+            .expect("begun")
+            .is_none()
+    );
+    let tap = Report {
+        format: ReportFormat::Tap,
+        file: directory.path().join("tap"),
+    };
+    let recording = super::recording(&[sarif.clone(), tap], false)
+        .expect("begun")
+        .expect("a record");
+    recording.finished().expect("written");
+    assert!(directory.path().join("tap").exists(), "the test's report");
+    assert!(!sarif.file.exists(), "the record writes no findings");
 }
 
 #[test]
@@ -973,6 +1002,7 @@ fn a_class_s_second_device_is_booted_only_where_a_machine_of_its_project_runs_it
             measured: crate::testing::measuring::Measured::default(),
             uki: directory.path().join("image.efi"),
             warnings: Vec::new(),
+            files: crate::sarif::Files::default(),
             vault: None,
             class: class.map(str::to_owned),
             lock: None,
@@ -1126,6 +1156,7 @@ fn a_neighbour_whose_test_s_file_is_gone_from_beside_it_is_refused_before_it_boo
             measured: crate::testing::measuring::Measured::default(),
             uki,
             warnings: Vec::new(),
+            files: crate::sarif::Files::default(),
             vault: None,
             class: None,
             lock: None,

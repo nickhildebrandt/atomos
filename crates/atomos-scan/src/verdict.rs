@@ -337,6 +337,7 @@ mod tests {
                 })
                 .collect(),
             supplied: Vec::new(),
+            analysed: Vec::new(),
             browsers: Vec::new(),
         }
     }

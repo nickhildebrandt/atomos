@@ -618,7 +618,7 @@ pub struct Attached {
     /// by.
     pub sha256: String,
     /// What it is to the copy, as CycloneDX names the type of a reference to
-    /// it: `bom`, or `exploitability-statement`.
+    /// it: `bom`, `exploitability-statement` or `static-analysis-report`.
     pub kind: &'static str,
 }
 

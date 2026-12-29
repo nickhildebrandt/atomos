@@ -783,6 +783,28 @@ fn supplied_sections(summary: &mut Summary, image: &Image) {
             summary.row(supplied_row(unheld));
         }
     }
+    if !image.analysed.is_empty() {
+        summary.section("What the project's own scanners left open");
+        for run in &image.analysed {
+            summary.row(analysed_row(run));
+        }
+    }
+}
+
+/// A run of a scanner of the project's own, as a row of the table: the
+/// tool and its run, the log and the copy it is of, and what it leaves
+/// open (decision 0281, R7; roadmap M4.107).
+fn analysed_row(run: &atomos_scan::supplied::Analysed) -> [String; 2] {
+    [
+        format!(
+            "{} run {}: {} of {}",
+            run.tool(),
+            run.run,
+            run.document,
+            run.subject
+        ),
+        run.said(),
+    ]
 }
 
 /// What a supplier states of `vulnerability`, `stated`, as a row of the
@@ -899,6 +921,7 @@ mod tests {
     use atomos_scan::level::Weighing;
     use atomos_scan::verdict::Verdict;
 
+    use super::analysed_row;
     use super::{
         Machine, anchored, browsed, documents, excepted, held_by, maintained, plural, reproduced,
         reproduction, row, stated_row, supplied_row, taking, verb, whole,
@@ -1268,6 +1291,37 @@ mod tests {
                     "./vendor/shop.cdx.json of /usr/local/bin/shop".to_owned(),
                     "a: no feed; b: no feed".to_owned()
                 ],
+            ]
+        );
+    }
+
+    /// Verifies: REQ-SCAN-78. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_project_scanner_s_run_is_shown_with_what_it_leaves_open() {
+        // What decides it: REQ-SCAN-78 -- one finding per run and subject, its count and its
+        // rules -- shown as the step says it: the tool and its run, the log and its copy.
+        use atomos_scan::supplied::{Analysed, Ruled};
+        let run = Analysed {
+            subject: "/usr/local/bin/shop".to_owned(),
+            document: "reports/shop.sarif".to_owned(),
+            sha256: "cd".repeat(32),
+            run: 1,
+            tool: "CodeQL".to_owned(),
+            version: None,
+            completed: true,
+            open: 2,
+            rules: vec![Ruled {
+                rule: Some("js/xss".to_owned()),
+                open: 2,
+            }],
+            suppressed: 0,
+            bearing: true,
+        };
+        assert_eq!(
+            analysed_row(&run),
+            [
+                "CodeQL run 1: reports/shop.sarif of /usr/local/bin/shop".to_owned(),
+                "2 results open: js/xss (2)".to_owned()
             ]
         );
     }

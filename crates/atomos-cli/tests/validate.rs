@@ -23,9 +23,16 @@ use atomos_testkit::timeout::Timeout;
               `validate`"
 )]
 mod common;
+// The findings written as SARIF, a seam of their own.
+#[path = "validate/findings.rs"]
+mod findings;
 // The settings files that each belong to one machine, a seam of their own.
 #[path = "validate/per_machine.rs"]
 mod per_machine;
+// The office project the findings and the storage design's examples are
+// copied from.
+#[path = "validate/projects.rs"]
+mod projects;
 // The storage design's examples held to their golden copies, a seam of
 // their own.
 #[path = "validate/storage.rs"]
@@ -2124,50 +2131,6 @@ fn digest_said(at: &std::path::Path, machine: &str, id: &str) -> String {
         .to_owned()
 }
 
-/// A project of a router and a server, written into a directory of its own:
-/// one of each test's, which `test` names. The router acknowledges its
-/// state in memory, by the digest its stop says.
-fn office_project(test: &str) -> tempfile::TempDir {
-    let temporary = tempfile::Builder::new()
-        .prefix(&format!("atomos-project-{test}-"))
-        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a directory of the test's own");
-    let at = temporary.path();
-    let router = "networks:\n  - network: lan\n    role: provider\n    socket: pci-0000:00:10.0\n    \
-                  tagged: false\n  - network: uplink\n    role: consumer\n    address: dhcp\n    \
-                  socket: pci-0000:00:11.0\n    tagged: false\ndns:\n  upstream: [9.9.9.9, \
-                  149.112.112.112]\nvault:\n  unlock: passphrase\n";
-    for (file, text) in [
-        (
-            "atomos.project.yaml",
-            "name: office\ndomain: office.example.com\nsites:\n  - name: berlin\n    timezone: \
-             Europe/Berlin\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: lan\n    range: 192.168.10.0/24\n    \
-             vlan: 10\nmachines:\n  - name: gw\n    instances: one\n  - name: files\n    \
-             instances: one\n",
-        ),
-        ("gw.atomos.yaml", router),
-        (
-            "files.atomos.yaml",
-            "networks:\n  - network: lan\n    role: consumer\n    address: 192.168.10.5\n    \
-             socket: pci-0000:00:10.0\n    tagged: false\n",
-        ),
-    ] {
-        std::fs::write(at.join(file), text).expect("written");
-    }
-    atomos_config::recommended::write(at).expect("its choices written");
-    let digest = digest_said(at, "gw", "state-in-memory");
-    let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
-    std::fs::write(
-        at.join("gw.atomos.yaml"),
-        format!(
-            "{gw}acknowledge:\n  - warning: state-in-memory\n    digest: {digest}\n    because: \
-             the router fetches its feeds again at every start\n"
-        ),
-    )
-    .expect("written");
-    temporary
-}
-
 /// Requirement: one machine validated is read with every machine of its
 /// project, since what it needs in its project may be on another (Q-464;
 /// the review of moduleclosure, finding 1), and a machine that does not
@@ -2177,7 +2140,7 @@ fn office_project(test: &str) -> tempfile::TempDir {
 /// Oracle: the refusal names the broken file, after the route of the
 /// machine given, and nothing is said valid.
 fn one_machine_validated_reads_every_machine_and_each_says_its_own_fault() {
-    let temporary = office_project("needs");
+    let temporary = projects::office_project("needs");
     let at = temporary.path();
     std::fs::write(at.join("gw.atomos.yaml"), "networks: [\n").expect("a broken machine");
     for given in ["files", "gw"] {
@@ -2204,7 +2167,7 @@ fn one_machine_validated_reads_every_machine_and_each_says_its_own_fault() {
 }
 
 fn a_project_validates_machine_by_machine_or_one_by_its_name() {
-    let temporary = office_project("named");
+    let temporary = projects::office_project("named");
     let at = temporary.path();
     let every = atomos()
         .args(["validate"])
@@ -2275,7 +2238,7 @@ fn a_project_validates_machine_by_machine_or_one_by_its_name() {
 fn a_machine_s_file_is_read_as_its_project_reads_it() {
     // Alone, a machine's file has neither a name nor the networks it is on:
     // named, it is the machine of the project beside it that it describes.
-    let temporary = office_project("file");
+    let temporary = projects::office_project("file");
     let at = temporary.path();
     let file = atomos()
         .args(["validate", "files.atomos.yaml", "--expectations"])
@@ -2347,7 +2310,7 @@ fn every_machine_of_a_project_held_by_its_findings_is_said_in_one_run() {
     // Decision 0154: the router keeps its threat feeds in memory and the
     // file server keeps data nothing backs up, neither acknowledged -- both
     // said, the second machine read although the first was held.
-    let temporary = office_project("held");
+    let temporary = projects::office_project("held");
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
@@ -2391,7 +2354,7 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
     // Technique: state of two machines, both held by it, the second by it
     // alone. Oracle: the count of its stop in what the command said, and
     // the second machine's own held finding said where it is not answered.
-    let temporary = office_project("said-once");
+    let temporary = projects::office_project("said-once");
     let at = temporary.path();
     let administrator = an_administrator(at);
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
@@ -2473,7 +2436,7 @@ fn a_machine_held_is_said_although_a_later_one_is_refused_otherwise() {
     // The router, read first, is held by its state in memory; the file
     // server after it is refused for a source it does not have. Both are
     // said.
-    let temporary = office_project("held-then-refused");
+    let temporary = projects::office_project("held-then-refused");
     let at = temporary.path();
     let gw = std::fs::read_to_string(at.join("gw.atomos.yaml")).expect("written");
     let (unacknowledged, _) = gw
@@ -2511,7 +2474,7 @@ fn validate_refuses_an_acknowledgement_nothing_answers_as_build_does() {
     // Decision 0154, one path: root over SSH, which nothing of this file
     // raises, is refused here as the build refuses it; the machine's memory
     // is shown by its hardware alone, and left to what reads it.
-    let temporary = office_project("stale");
+    let temporary = projects::office_project("stale");
     let at = temporary.path();
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
     let acknowledged = |stale: &str| {
@@ -2554,7 +2517,7 @@ fn the_project_s_acknowledgements_answer_its_own_lines_and_one_nothing_answers_i
     // `lan` lets its clients reach each other, which the router raises at
     // the project's line and the project acknowledges; its DNSSEC is the
     // router's line, which the project cannot answer for.
-    let temporary = office_project("acknowledged");
+    let temporary = projects::office_project("acknowledged");
     let at = temporary.path();
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("written");
     std::fs::write(
@@ -2730,6 +2693,22 @@ fn main() -> ExitCode {
 
 /// This target's tests, each named as its function is.
 const TESTS: &[Test] = &[
+    Test {
+        name: "a_finding_is_written_as_sarif_at_the_line_that_raised_it",
+        body: findings::a_finding_is_written_as_sarif_at_the_line_that_raised_it,
+    },
+    Test {
+        name: "validate_refuses_a_report_of_a_test",
+        body: findings::validate_refuses_a_report_of_a_test,
+    },
+    Test {
+        name: "a_build_and_a_test_held_by_a_finding_write_it_as_sarif",
+        body: findings::a_build_and_a_test_held_by_a_finding_write_it_as_sarif,
+    },
+    Test {
+        name: "an_advisory_and_a_refusal_are_written_as_sarif_at_their_lines",
+        body: findings::an_advisory_and_a_refusal_are_written_as_sarif_at_their_lines,
+    },
     Test {
         name: "a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it",
         body: a_stateless_network_bound_nowhere_is_refused_as_its_build_refuses_it_and_settings_bind_it,

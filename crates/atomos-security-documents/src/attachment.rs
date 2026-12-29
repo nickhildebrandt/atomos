@@ -7,9 +7,10 @@
 //!
 //! - **Read by its content** ([`read`]): a document attached to a subject
 //!   is whatever its bytes are -- a CycloneDX document, read as a bill of
-//!   materials and as statements on vulnerabilities, or an OpenVEX
-//!   document of statements -- and anything else is refused naming the
-//!   formats read ([`FORMATS`]). Every one is a third party's
+//!   materials and as statements on vulnerabilities, an OpenVEX document
+//!   of statements, or a SARIF log of what a scanner of the project's own
+//!   found in it (roadmap M4.107) -- and anything else is refused naming
+//!   the formats read ([`FORMATS`]). Every one is a third party's
 //!   ([`Writer::ThirdParty`]): atomos's own namespace stripped, its
 //!   references held to it, its author "author unverified".
 //! - **Bound or not** ([`Document::integrity`]): a document that names the
@@ -41,19 +42,21 @@ use crate::cyclonedx::{self, Component, Target};
 use crate::evidence::{Digest, Integrity, Origin, Reference, Writer};
 use crate::openvex;
 use crate::purl::Purl;
+use crate::sarif;
 use crate::statement::Statement;
 
 /// The formats a document attached to a subject is read in, as a refusal
 /// names them.
-pub const FORMATS: &str = "CycloneDX JSON 1.4 to 1.7, or OpenVEX 0.2.0";
+pub const FORMATS: &str = "CycloneDX JSON 1.4 to 1.7, OpenVEX 0.2.0, or SARIF 2.1.0";
 
 /// The most bytes a document attached to a subject is read to: the larger
 /// of the readers' bounds, each of which holds its own format to its own.
-pub const BYTES: usize = if cyclonedx::BYTES > openvex::BYTES {
-    cyclonedx::BYTES
-} else {
-    openvex::BYTES
-};
+pub const BYTES: usize = larger(larger(cyclonedx::BYTES, openvex::BYTES), sarif::BYTES);
+
+/// The larger of `one` and `other`.
+const fn larger(one: usize, other: usize) -> usize {
+    if one > other { one } else { other }
+}
 
 /// The context an OpenVEX document names, as far as it tells the format
 /// from others of JSON-LD: every version's begins so.
@@ -68,6 +71,9 @@ pub enum Document {
     CycloneDx(Box<cyclonedx::Document>),
     /// An OpenVEX document: statements on vulnerabilities.
     OpenVex(Box<openvex::Document>),
+    /// A SARIF log: what a scanner found in the subject, its runs' open
+    /// results (roadmap M4.107).
+    Sarif(Box<sarif::Document>),
 }
 
 /// What a document is to the subject it is attached to, as the bill of the
@@ -79,6 +85,9 @@ pub enum Referenced {
     /// Statements on whether vulnerabilities affect it, and nothing of
     /// what it holds (`exploitability-statement`).
     ExploitabilityStatement,
+    /// What a scanner found in it, or in what it is made from
+    /// (`static-analysis-report`).
+    StaticAnalysisReport,
 }
 
 impl Referenced {
@@ -88,6 +97,7 @@ impl Referenced {
         match self {
             Self::BillOfMaterials => "bom",
             Self::ExploitabilityStatement => "exploitability-statement",
+            Self::StaticAnalysisReport => "static-analysis-report",
         }
     }
 }
@@ -107,6 +117,9 @@ pub enum Error {
     /// It is OpenVEX, and does not read.
     #[error("it is no OpenVEX document atomos reads")]
     OpenVex(#[source] openvex::Error),
+    /// It is SARIF, and does not read.
+    #[error("it is no SARIF log atomos reads")]
+    Sarif(#[source] sarif::Error),
     /// It says of nothing what it is about: a CycloneDX bill without
     /// `metadata.component`, or a CycloneDX document of no component and
     /// no vulnerability.
@@ -130,6 +143,8 @@ struct Probe {
     /// JSON-LD's `@context`, where it is a text.
     #[serde(rename = "@context")]
     context: Option<Context>,
+    /// SARIF's `runs`, whatever they hold: the reader judges them.
+    runs: Option<IgnoredAny>,
 }
 
 /// A JSON-LD context, as far as a probe tells formats apart: its text, or
@@ -175,7 +190,7 @@ impl<'de> Deserialize<'de> for Context {
 
 /// The document `input` holds, recognised by its content and read as a
 /// third party's: a CycloneDX document by its `bomFormat`, an OpenVEX one
-/// by its JSON-LD `@context`.
+/// by its JSON-LD `@context`, a SARIF log by its `runs`.
 ///
 /// # Errors
 ///
@@ -209,10 +224,13 @@ pub fn read(input: &[u8]) -> Result<Document, Error> {
                     ),
                 });
             }
+            None if probe.runs.is_some() => {
+                Document::Sarif(Box::new(sarif::read(input).map_err(Error::Sarif)?))
+            }
             None => {
                 return Err(Error::Unknown {
-                    why: "a JSON object with neither CycloneDX's `bomFormat` nor JSON-LD's \
-                          `@context`"
+                    why: "a JSON object with neither CycloneDX's `bomFormat`, JSON-LD's \
+                          `@context` nor SARIF's `runs`"
                         .to_owned(),
                 });
             }
@@ -229,12 +247,13 @@ impl Document {
         match self {
             Self::CycloneDx(document) => &document.origin,
             Self::OpenVex(document) => &document.origin,
+            Self::Sarif(document) => &document.origin,
         }
     }
 
     /// What it is to its subject: a CycloneDX document of components, or of
     /// no vulnerability, is a bill; one of vulnerabilities alone, and an
-    /// OpenVEX document, are statements.
+    /// OpenVEX document, are statements; a SARIF log is a scanner's report.
     #[must_use]
     pub fn referenced(&self) -> Referenced {
         match self {
@@ -245,11 +264,14 @@ impl Document {
             }
             Self::CycloneDx(_) => Referenced::BillOfMaterials,
             Self::OpenVex(_) => Referenced::ExploitabilityStatement,
+            Self::Sarif(_) => Referenced::StaticAnalysisReport,
         }
     }
 
     /// The SHA-256 digests it names of what it describes: CycloneDX's
-    /// subject's, each OpenVEX product's.
+    /// subject's, each OpenVEX product's; none of a SARIF log, which names
+    /// what it analysed -- the sources, typically -- and never what the
+    /// copy is.
     ///
     /// # Errors
     ///
@@ -274,15 +296,25 @@ impl Document {
                 .flat_map(|statement| &statement.products)
                 .filter_map(|product| product.identity.sha256())
                 .collect()),
+            Self::Sarif(_) => Ok(BTreeSet::new()),
         }
     }
 
     /// Which bytes it is about, held to the digests of its subject's,
     /// `subject` -- one file's, or each file's of a tree: bound where it
     /// names one of them, unbound where it names none, refused where it
-    /// names others alone.
+    /// names others alone. A SARIF log is bound where it analysed one of
+    /// them, and unbound otherwise: what else it analysed is what the copy
+    /// is made from, never another release of it.
     #[must_use]
     pub fn integrity(&self, subject: &BTreeSet<Digest>) -> Integrity {
+        if let Self::Sarif(log) = self {
+            return if log.named().intersection(subject).next().is_some() {
+                Integrity::Bound
+            } else {
+                Integrity::Unbound
+            };
+        }
         let named = self.named().unwrap_or_default();
         judged(&named, subject)
     }
@@ -539,6 +571,9 @@ impl<'a> Subject<'a> {
                         }
                     }
                 }
+                // A scanner's log states nothing of a vulnerability: its runs
+                // are counted where the advisory step joins them.
+                Document::Sarif(_) => {}
             }
         }
         (stated, unscoped)
@@ -820,7 +855,10 @@ mod tests {
                 atomos_error::said(&refused)
             );
         }
-        assert_eq!(FORMATS, "CycloneDX JSON 1.4 to 1.7, or OpenVEX 0.2.0");
+        assert_eq!(
+            FORMATS,
+            "CycloneDX JSON 1.4 to 1.7, OpenVEX 0.2.0, or SARIF 2.1.0"
+        );
         let mapped = read(&bytes(&json!({"@context": {"@vocab": "x"}}))).expect_err("refused");
         assert!(
             mapped
@@ -835,6 +873,47 @@ mod tests {
             "{}",
             atomos_error::said(&numbered)
         );
+    }
+
+    /// Verifies: REQ-SCAN-78. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_scanner_s_sarif_log_is_read_as_a_report_bound_where_it_analysed_the_copy() {
+        // What decides it: decision 0281, R2 -- a project scanner's SARIF beside a subject, read
+        // as a third party's -- and R3, held to what it is about: a log names what it analysed,
+        // bound where that is the copy's bytes, and otherwise none of what the copy is, never
+        // another release of it; CycloneDX's `static-analysis-report` is what it is to its
+        // subject. It states nothing of a vulnerability. A log that does not read is refused by
+        // the SARIF reader.
+        let log = |sha256: &Digest| {
+            json!({
+                "version": "2.1.0",
+                "runs": [{
+                    "tool": {"driver": {"name": "Analyser"}},
+                    "artifacts": [{"location": {"uri": "src/main.rs"},
+                        "hashes": {"sha-256": sha256.to_string()}}],
+                    "results": [{"ruleId": "R1", "message": {"text": "a"}}]
+                }]
+            })
+        };
+        let of_the_copy = read(&bytes(&log(&copy()))).expect("a log");
+        assert!(matches!(of_the_copy, Document::Sarif(_)));
+        assert_eq!(of_the_copy.referenced(), Referenced::StaticAnalysisReport);
+        assert_eq!(of_the_copy.referenced().word(), "static-analysis-report");
+        assert_eq!(of_the_copy.origin().writer, Writer::ThirdParty);
+        assert_eq!(of_the_copy.named(), Ok(BTreeSet::new()));
+        let copied = BTreeSet::from([copy()]);
+        assert_eq!(of_the_copy.integrity(&copied), Integrity::Bound);
+        let of_its_sources = read(&bytes(&log(&Digest::of(b"fn main() {}")))).expect("a log");
+        assert_eq!(of_its_sources.integrity(&copied), Integrity::Unbound);
+        let documents = [of_the_copy];
+        let (stated, unscoped) = Subject {
+            digests: &copied,
+            documents: &documents,
+        }
+        .stated();
+        assert!(stated.is_empty() && unscoped.is_empty());
+        let runless = read(&bytes(&json!({"version": "2.1.0", "runs": []})));
+        assert!(matches!(runless, Err(Error::Sarif(_))), "{runless:?}");
     }
 
     #[test]

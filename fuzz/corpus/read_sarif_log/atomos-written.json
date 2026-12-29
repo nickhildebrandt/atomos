@@ -1,0 +1,47 @@
+{
+  "$schema": "https://docs.oasis-open.org/sarif/sarif/v2.1.0/errata01/os/schemas/sarif-schema-2.1.0.json",
+  "version": "2.1.0",
+  "runs": [
+    {
+      "tool": {
+        "driver": {
+          "name": "atomos",
+          "version": "0.1.0",
+          "rules": [
+            {
+              "id": "clients-not-isolated",
+              "shortDescription": {"text": "A network's clients reach each other unfiltered"},
+              "properties": {"tags": ["security"], "page": "docs/warnings/clients-not-isolated.md"}
+            }
+          ]
+        }
+      },
+      "results": [
+        {
+          "ruleId": "clients-not-isolated",
+          "ruleIndex": 0,
+          "level": "warning",
+          "message": {"text": "lan's clients reach each other"},
+          "locations": [
+            {
+              "physicalLocation": {
+                "artifactLocation": {"uri": "atomos.project.yaml", "uriBaseId": "%SRCROOT%"},
+                "region": {"startLine": 14, "startColumn": 5}
+              },
+              "logicalLocations": [
+                {"name": "isolation", "fullyQualifiedName": "networks.isolation", "kind": "property"}
+              ]
+            }
+          ],
+          "partialFingerprints": {"atomosFinding/v1": "6b5c"},
+          "suppressions": [
+            {"kind": "external", "status": "accepted", "justification": "the phones of the VLAN call each other"}
+          ],
+          "properties": {"severity": "high", "subject": "lan"}
+        }
+      ],
+      "columnKind": "unicodeCodePoints",
+      "automationDetails": {"id": "atomos validate/"}
+    }
+  ]
+}

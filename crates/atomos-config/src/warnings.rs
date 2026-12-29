@@ -894,6 +894,22 @@ entries! {
     SUPPLIER_DOCUMENT_UNASSESSED = "supplier-document-unassessed", Security, Held(High), Image,
         Some("document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json`"),
         "A supplier's document holds part of the image from the advisory step";
+    /// A run of a scanner of the project's own -- its SARIF log attached to
+    /// a copy with `security_documents` (decision 0281, R2 and R7; roadmap
+    /// M4.107) -- that leaves results open bearing on security or
+    /// correctness, or that may: of a rule tagged neither way, or of none.
+    /// Or a run that did not end, which says nothing of what is open. Once
+    /// for each run and copy, with its count and its rules (Q-617); what the
+    /// log suppresses itself is counted open all the same -- a log raises a
+    /// finding and never lowers one. Its facts the log's digest and each
+    /// rule's count, so that another run of the scanner asks again.
+    SCANNER_RESULTS_OPEN = "scanner-results-open", Security, Held(High), Image,
+        Some("run, by the copy, where the configuration names the log, and the tool -- `/usr/local/bin/shop reports/shop.sarif CodeQL`"),
+        "A scanner of the project's own leaves results open in a copy";
+    /// The same of a run whose open results bear on neither security nor
+    /// correctness, as their rules' tags say: information (decision 0154).
+    SCANNER_RESULTS_NOTED = "scanner-results-noted", Scan, Information, Image, None,
+        "A scanner of the project's own leaves results open that bear on neither security nor correctness";
     /// A browser of the finished image behind its maker's newest release
     /// of the channel it follows (roadmap M4.257, decision 0162): past the
     /// day the one upstream watch's intake had a release it lacks due --
@@ -932,9 +948,19 @@ pub struct Said {
 /// machine of a project takes from it ([`crate::project::FromTheProject`]).
 #[must_use]
 pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool {
+    raised_in_the_project(&config.from_the_project, warning)
+}
+
+/// Whether `warning` is raised at a line of the project's file, of a
+/// machine that takes `from_the_project` from it: at one of those values,
+/// whose place is a line of the project's file.
+#[must_use]
+pub fn raised_in_the_project(
+    from_the_project: &[crate::project::FromTheProject],
+    warning: &Warning,
+) -> bool {
     warning.at.as_ref().is_some_and(|(field, location)| {
-        config
-            .from_the_project
+        from_the_project
             .iter()
             .any(|owned| owned.at == *location && field.starts_with(owned.field))
     })

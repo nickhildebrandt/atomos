@@ -256,6 +256,7 @@ Each held entry's own impact:
 | [`browser-behind`](browser-behind.md) | high, critical where a release it lacks is due at once, as every urgent finding weighs |
 | [`processor-vulnerable`](processor-vulnerable.md) | high |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | high |
+| [`scanner-results-open`](scanner-results-open.md) | high |
 
 ## Acknowledging a finding
 
@@ -371,6 +372,65 @@ rather than left to answer nothing:
 | --- | --- |
 | `large-boot-image` | No boot image carries its system: there is no network boot (Q-404, [decision 0063](../decisions/0063-one-machine-type.md)), and every machine reads its system from its slot |
 | `databases-in-memory` | No machine runs a PostgreSQL of its own: PostgreSQL runs only through CloudNativePG in k3s (Q-362, the owner's decision of 2026-12-16; [roadmap M5.9](../planning/roadmap.md)) |
+
+## Findings for code scanning
+
+`atomos validate`, `atomos build` and `atomos test` write the findings they
+say as SARIF 2.1.0 where `--report sarif=<file>` asks, so that a forge's code
+scanning shows each on the line of the file that raised it
+([decision 0281](../decisions/0281-what-software-s-suppliers-and-tools-say-about-it.md),
+R9; roadmap M4.106) -- whether the configuration holds or not:
+
+```
+atomos validate --report sarif=findings.sarif
+```
+
+- **Each finding a result, each entry a rule**: the rule's identifier is the
+  entry's, the name of its page here, and its description the entry's
+  title; a finding of security carries the tag `security`. Its level is
+  the word the command labels it with -- `error` for a refusal and for a
+  finding the command stopped at, `warning` for what is held or met,
+  `note` for information -- and its severity, where the risk analysis
+  weighed one, a property beside it. A finding said and then stopped at is
+  one result, an error.
+- **At its line**: the file a person edits -- the machine's, or the
+  project's for a value the machine takes from it -- by a path relative to
+  the folder the command ran in (`%SRCROOT%`, written as that folder's
+  `file:` URI), its line and column counted in characters, and the field
+  that raised it. A forge reads the paths from the repository's root: run
+  the command there. A finding of no line is shown at its file's first, as
+  GitHub takes no result without one; a choice not written at the line it
+  goes after.
+- **One identity across runs**: the file, the entry and the subject -- what
+  an acknowledgement answers; of an entry without subjects the field that
+  raised it, else its words -- never the line, so that a line added above
+  it is still the same finding (`partialFingerprints`,
+  `atomosFinding/v1`).
+- **An acknowledged finding is suppressed**, `external`, with the
+  configuration's reason as its justification; one an acknowledgement
+  answers no more says why, and is not.
+- **The most severe first**: errors, then warnings by severity, then notes;
+  GitHub keeps the first 5,000 results of a run.
+- **A need of a module no machine meets** refuses the project as a finding
+  it stopped at does: the run ended as asked, and the need, which has no
+  line, is an error beside the run (`toolExecutionNotifications`).
+- **A run that failed otherwise** -- a disk full, a claim of a test that did
+  not hold -- after it judged every machine it read lists all it found and
+  says that it failed (`executionSuccessful: false`, and why). One that
+  failed before has not found all there is: it writes no report, leaves an
+  earlier one as it was, and says so, so that a forge closes nothing it did
+  not look at again.
+- **One category per command and what it was asked** (`atomos
+  build/machines/gw.atomos.yaml/`, `atomos validate/` for the folder it
+  runs in): a forge keeps the last upload of each category, so that the
+  reports of two machines or two projects, each a job of its own, never
+  take each other's place, and the findings of `validate` and `build` of
+  one project are shown side by side.
+
+`atomos scan` writes none: decision 0281's R9 asks SARIF of `validate`,
+`build` and `test` alone. Whether the software-advisory step writes the
+findings of a finished image as SARIF too is open until the step runs after
+every build (roadmap M0.34).
 
 ## What a running machine checks
 
@@ -506,3 +566,5 @@ space of the identifiers here.
 | [`browser-behind`](browser-behind.md) | security | The image's browser is behind its maker's newest release | held until acknowledged | browser's package, by its name and the version held -- `chromium 156.0.8078.159-1~deb13u1` |
 | [`browser-release-pending`](browser-release-pending.md) | security | The image's browser lacks a release the intake takes within its week | information | -- |
 | [`supplier-document-unassessed`](supplier-document-unassessed.md) | security | A supplier's document holds part of the image from the advisory step | held until acknowledged | document, by the copy and where the configuration names it -- `/usr/local/bin/shop vendor/shop.cdx.json` |
+| [`scanner-results-open`](scanner-results-open.md) | security | A scanner of the project's own leaves results open in a copy | held until acknowledged | run, by the copy, where the configuration names the log, and the tool -- `/usr/local/bin/shop reports/shop.sarif CodeQL` |
+| [`scanner-results-noted`](scanner-results-noted.md) | the scan | A scanner of the project's own leaves results open that bear on neither security nor correctness | information | -- |
