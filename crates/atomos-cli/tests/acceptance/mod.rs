@@ -40,6 +40,7 @@ pub(crate) mod entries;
 pub(crate) mod frames;
 pub(crate) mod gestures;
 pub(crate) mod graphics_device;
+pub(crate) mod hangs;
 pub(crate) mod help;
 pub(crate) mod hosted_sound;
 pub(crate) mod inhibitions;
