@@ -363,10 +363,10 @@ pub fn serve(
             supervisor.tell("WATCHDOG=1");
             beaten = clock.boot();
         }
-        // The next round, or sooner the moment a check waiting is due, or
-        // the watchdog's next beat.
+        // The next round, or sooner the moment a check waiting is due, a
+        // quiet connection is to be ended, or the watchdog's next beat.
         let since = clock.now().duration_since(status.at).unsigned_abs();
-        let mut next = ROUND.saturating_sub(since);
+        let mut next = server.quiet_until(clock.now(), ROUND.saturating_sub(since));
         if server.checking() {
             next = next.min(server::CHECKED.saturating_sub(since));
         }
