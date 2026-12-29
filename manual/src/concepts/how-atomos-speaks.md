@@ -276,7 +276,7 @@ sums the timeline by:
 | Command | Phases |
 | --- | --- |
 | A build | `check`, `fetch`, `plan`, `step` (with the `module` that does it), `assemble`, `pack`, `boot` (the initial file system and the unified kernel image), `output`, `record`, `keys` and `cache` |
-| A test | `prober` (the prober started), `start` (the machine under test started), `asked-inside` and `asked-outside` (its claims asked from inside the machine and by the prober), `operator-tests`, `floods`, `broken`, `disturbed` and, in [a coverage run](how-a-machine-is-tested.md#a-coverage-run), `measured` (its services stopped and their coverage read) |
+| A test | `prober` (the prober started), `start` (the machine under test started), `asked-inside` and `asked-outside` (its claims asked from inside the machine and by the prober), `operator-tests`, `floods`, `reloaded` (each lease's name asked again once the machine reloaded its resolver), `broken`, `disturbed` and, in [a coverage run](how-a-machine-is-tested.md#a-coverage-run), `measured` (its services stopped and their coverage read) |
 
 A step that no phase names is `other`.
 

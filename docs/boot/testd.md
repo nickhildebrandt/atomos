@@ -156,6 +156,7 @@ unescaped is part of the field it is in.
 | `routed` | lookups, eight fields each, one at least: the destination; the link a forwarded packet arrives on and its source, or `-` and `-` for a packet the machine sends; the mark it carries or `-`; the link it must leave by; the router it must go through or `-`; the table of the route that must answer, or `-`, and its metric, or `-` where the claim leaves it to the route's writer -- a metric of no table is refused. The claim is that the kernel's lookup of each (`RTM_GETROUTE` with `RTM_F_FIB_MATCH`, the rules and tables asked as the packet would ask them, `atomos_netlink::route::lookup_message`) is answered by a route that leaves by that link -- through that router, of that table, at that metric, where each is named; a refusal of the kernel's, such as an unreachable route, fails it, naming the refusal |
 | `sent-refused` | link, address; the claim is that one UDP datagram to the address's discard port, sent from a socket bound to the link (`SO_BINDTODEVICE`) so that it leaves by that link whatever the routes say, is refused by the kernel before it leaves (`EPERM`, the firewall's drop in `output`); a datagram sent, or another refusal, fails it. Not `ping`: Debian's says nothing of a send the firewall refused |
 | `name-refused`, `name-held` | network, a whole name -- as the network qualifies it, or, for `lease_name_in_its_subdomain`, the public one under the instance's domain -- and the hardware addresses to ask from -- one, or two for `name-held`, each claim's its own; the claim is that a client of the prober's own, a `macvlan` card of the last address in a network namespace of its own beside the wire, asking DHCP for the name's first label (busybox's `udhcpc -x hostname:`), is not given it: fifteen seconds later the router's resolver answers it with none of that client's addresses (`dig`). `name-held` first has a client of the first address ask for it, and waits until the router answers it with that client's address; then the second asks, and the name is still the first's alone. Each client gives its lease back after (`-R`), and its namespace is taken away ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
+| `names-reloaded` | network, a whole name under the network's domain, the hardware address to ask from; asked of both machines in turn. The prober's half: a client of its own, as `name-refused`'s, asks DHCP for the name's first label and keeps the lease -- it gives nothing back, and the claim asked again takes the client away and makes it afresh, from the same address, which Kea hands the lease it holds -- and the claim holds once the router's resolver answers the name with that client's address, asked once a second for fifteen seconds (`dig`); it says the address. The machine's half: once the prober's half held, `atomos test` tells the machine [`reloaded <name>`](#asked-on-its-line), and the claim fails, as the prober's, where the machine says the name was lost: its daemon says `elsewhere` of the kind in its own round ([decision 0076](../decisions/0076-lease-names-read-from-kea-s-leases.md)) |
 | `exposed`, `exposed-not` | network, the network whose address of this machine is asked, the ports joined by commas or `-` for none; the claim is that nmap, from that network, finds exactly those ports answering -- every TCP port, and of UDP the ports named and the ones a scanner can tell answering -- or, `exposed-not`, none of them. DHCP's port, `udp/67`, is not scanned: a server answers a client that is not relayed at the client's port, 68, never at the port nmap's DHCPINFORM waits at (RFC 2131, 4.1), so a scanner finds every DHCP server silent. It answers where the prober stood on the network as the machine's client and the machine's server handed it an address -- told by the server identifier handed with it (RFC 2131, 4.3.1), which is to be the machine's address there, since any server on the link answers a broadcast; asked afresh in a round after the first and of a claim asked by its id -- and from any other network never. `port-open udp/67` from the network itself is asked the same way. Asked at 15,000 ports a second, each twice: fourteen seconds a scan on a machine that drops what it does not answer ([measurement 0060](../measurements/0060-every-port-from-every-network.md)). Each probe is a SYN nmap sends itself, on either clock: a probe that connects holds one of the 1,014 sockets nmap watches until it is answered or given up, so that where answers come slowly -- on the virtual clock, or across a link the `delay` disturbance holds -- a scan by connecting ran at a thousand ports a second ([measurement 0199](../measurements/0199-the-switch-holds-a-degraded-link.md), its amendment). On the virtual clock each probe is waited for two seconds at the least, as the emulated machine answers later than nmap would wait, and nmap counts by the wall clock the prober sets to the machine's ([measurement 0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md)) |
 | `encrypted`, `encrypted-not` | network, the network whose address of this machine is asked, `tcp/<port>`; the claim is that OpenSSL's client, from that network, makes a handshake there, whatever the certificate -- or, `encrypted-not`, connects and makes none. A port that does not answer fails either |
 | `latency`, `latency-not` | network, the network whose address of this machine is asked, `tcp/<port>`, milliseconds; the claim is that a TCP connection there, made from that network, is made within that many milliseconds -- the middle of five, each closed before the next, timed as `time-connections <address> <port>` inside the network's namespace -- or, `latency-not`, takes longer. A connection not made at all fails either |
@@ -1320,6 +1321,7 @@ mark
 restart readings.service
 sample
 endured
+reloaded atomos-reloaded.lan.example.org
 ```
 
 **`ask`** is a round of its own: every claim answered again, with the same
@@ -1422,12 +1424,32 @@ that one exchange, and again for a claim asked again while the machine
 settles and for each asked by its id. An exchange no server answers waits
 out the client's every try, three of two seconds; asked once for each claim
 of a network, they had been a round's minute. The names a client of a network
-asks for (`name-refused`, `name-held`, [above](#the-file-it-reads)) are asked all beside each
+asks for (`name-refused`, `name-held`, `names-reloaded`, [above](#the-file-it-reads)) are asked all beside each
 other, each from hardware addresses of its own -- a card and a network
 namespace named by the address, `ask` and its twelve digits: each waits
 fifteen seconds for the service that names the leases, and a network's
 three one after another had been forty-five seconds of every round (stage
 3 at 4ddb22d9, and at c4329a0a).
+
+**`reloaded <name>`**, to the machine's own daemon, reloads its resolver
+and asks it the name of a lease the prober keeps (`names-reloaded`): the
+name asked of the resolver on the loopback (`dig @127.0.0.1`), which must
+answer it with an address; then `systemctl reload unbound.service`, which
+returns once Unbound's own reload is done, before the reload systemd queued
+for the service that names the leases (`ReloadPropagatedFrom=`); then
+`systemd-run --wait` of a transient unit ordered after that service
+(`After=atomos-lease-names.service`), which systemd starts only once no job
+of the service's is left in its queue -- its own word that the reload is
+done, and no clock; then the name asked again, which must be answered with
+the same addresses. Each step is given its time: a minute for the reload,
+a minute for the queue, ten seconds for each question. It says `TESTD
+reloaded <name>`, or after a tab why not -- the name answered with nothing
+before, so that there was nothing to see reloaded; a step that failed, and
+how; or what the resolver answered after, beside what it answered before.
+`atomos test` asks it once the prober's round held the claim, after the
+first rounds, after each disturbance's round -- not within a degraded
+link's, where the prober's answer stands --, and in the breaking run each
+time the prober held the claim it broke or mended.
 
 **`reboot`** starts the machine again, cleanly, as `systemctl reboot` does,
 after saying `TESTD rebooting`; the daemon answers on the way up as at the
