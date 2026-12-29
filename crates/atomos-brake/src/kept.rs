@@ -38,6 +38,8 @@
 use std::collections::BTreeSet;
 use std::fmt;
 
+use atomos_dns::name::is_name;
+
 /// Where the image carries them.
 pub const IN_IMAGE: &str = "/etc/atomos/entries";
 
@@ -216,7 +218,8 @@ impl Kept {
 
 /// Whether `name` names an entry of `kind`: a database its cluster's name
 /// and its own, `<cluster>/<database>`, a mount its workload's and its
-/// volume's, `<workload>/<volume>`, any other one name ([`is_name`]).
+/// volume's, `<workload>/<volume>`, any other one name -- each by the
+/// project's one name rule ([`atomos_dns::name::is_name`], decision 0271).
 fn named(kind: Kind, name: &str) -> bool {
     let two = matches!(kind, Kind::Database | Kind::Mount);
     match (two, name.split_once('/')) {
@@ -228,20 +231,7 @@ fn named(kind: Kind, name: &str) -> bool {
 
 /// The longest name: one DNS label, since a machine's name becomes its host
 /// name and `<name>.<domain>`.
-pub const NAME: usize = 63;
-
-/// Whether `text` is a name by the one grammar every name the operator gives
-/// follows -- the project's and so an entry's: lowercase letters, digits and
-/// hyphens, a letter first, no hyphen last, `longest` characters at most.
-#[must_use]
-pub fn is_name(text: &str, longest: usize) -> bool {
-    text.len() <= longest
-        && text.starts_with(|first: char| first.is_ascii_lowercase())
-        && !text.ends_with('-')
-        && text
-            .bytes()
-            .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
-}
+pub const NAME: usize = atomos_dns::name::LONGEST_LABEL;
 
 #[cfg(test)]
 mod tests {

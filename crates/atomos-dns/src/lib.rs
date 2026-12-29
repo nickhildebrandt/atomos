@@ -4,10 +4,18 @@
 //! section 4).
 //!
 //! - [`name`]: a domain name -- its labels, the bounds RFC 1035 sets them,
-//!   its text and its order -- and the one reader of a name compressed by
-//!   pointers.
+//!   its text and its order -- the one reader of a name compressed by
+//!   pointers, and the one rule of a host name's text (RFC 1123) and of a
+//!   name of the project's.
 //! - [`message`]: a message's header, its questions and its records, read
-//!   from any bytes and written uncompressed.
+//!   from any bytes and written uncompressed, and the reply to a query.
+//! - [`edns`]: what a message says in EDNS's OPT record (RFC 6891), its
+//!   Extended DNS Errors among it (RFC 8914).
+//! - [`dnssec`]: DNSSEC's records -- a zone's key and its tag, a signature
+//!   over a set and what it is computed over, the proof of what is not
+//!   there (RFC 4034) -- the signing and verifying the caller's.
+//! - [`presentation`]: a record as the line a zone file holds (RFC 1035
+//!   section 5.1), as Unbound's `local-data` reads it.
 //! - [`tsig`]: a transaction signature's framing (RFC 8945): the record
 //!   split off a message, what its MAC is computed over, and a message
 //!   signed with one -- the MAC itself is the caller's.
@@ -24,18 +32,29 @@
 //! follows at most [`name::MOST_POINTERS`] of them and is at most 255
 //! bytes on the wire, a label at most 63.
 //!
-//! The crate opens nothing and holds no state: mDNS's browse, dyndns's
-//! update, the threat feeds' questions, DHCP's option 119, the test
-//! daemon's resolvers and provider and the engine's test world each open
-//! their own socket and hand it bytes -- or, for [`tcp`]'s framing, the
-//! stream, which it reads and writes and does nothing else with.
+//! The crate opens nothing and holds no state: an exchange with a server
+//! over a socket is `atomos-dns-exchange`'s, above it -- the time
+//! service's, the threat feeds', the dynamic DNS client's and the
+//! configuration's probe's -- and mDNS's browse, DHCP's option 119, the
+//! test daemon's resolvers and provider and the engine's test world each
+//! open their own socket and hand it bytes -- or, for [`tcp`]'s framing,
+//! the stream, which it reads and writes and does nothing else with.
 
 #![forbid(unsafe_code)]
 
+pub mod dnssec;
+pub mod edns;
 pub mod message;
 pub mod name;
+pub mod presentation;
 pub mod tcp;
 pub mod tsig;
+
+/// The port DNS is asked on, over UDP and TCP alike (RFC 1035 section 4.2).
+pub const PORT: u16 = 53;
+
+/// The port DNS over TLS is asked on (RFC 7858 section 3.1).
+pub const TLS_PORT: u16 = 853;
 
 /// Why bytes or text are no DNS message or name, or a value is none a
 /// message carries: the rule broken, and the byte it was found at -- of the
@@ -109,6 +128,11 @@ pub enum Fault {
     /// A host name's label that begins or ends with a hyphen (RFC 952).
     #[error("a host name's label that begins or ends with a hyphen")]
     HyphenAtLabelEdge,
+    /// A host name whose last label is a number as `inet_aton(3)` reads
+    /// one, which no top-level domain is (RFC 1123 section 2.1, RFC 3696
+    /// section 2): `127.1` is an address, never a host's name.
+    #[error("a host name whose last label is a number")]
+    NumberAsTopLabel,
     /// A backslash in a name's text followed by neither a character nor
     /// three digits.
     #[error("a backslash that escapes nothing")]
@@ -165,6 +189,37 @@ pub enum Fault {
     /// 4.2).
     #[error("a signing time beyond 48 bits")]
     TimeBeyond48Bits,
+    /// A message with more than one OPT record, which a server answers
+    /// FORMERR (RFC 6891 section 6.1.1).
+    #[error("a message with more than one OPT record")]
+    OptTwice,
+    /// A record of another type read as EDNS's OPT.
+    #[error("a record that is no OPT read as one")]
+    NoOpt,
+    /// An EDNS attribute whose code, length or value runs past its
+    /// record's data (RFC 6891 section 6.1.2), or an Extended DNS Error
+    /// shorter than its info code (RFC 8914 section 2).
+    #[error("an EDNS attribute that runs past its record's data")]
+    AttributePastData,
+    /// An Extended DNS Error's text that is no UTF-8 (RFC 8914 section 2).
+    #[error("an Extended DNS Error's text that is no UTF-8")]
+    TextNotUtf8,
+    /// A type bitmap whose windows are out of order, empty, longer than 32
+    /// octets, past the data's end or ending in a zero octet (RFC 4034
+    /// section 4.1.2).
+    #[error("a type bitmap that breaks RFC 4034's rules")]
+    TypeBitmap,
+    /// A record handed for a signature over a set it is not of: another
+    /// type than the signature covers, an owner of fewer labels than it
+    /// says (RFC 4034 section 3.1.3), or another owner or class than the
+    /// set's other records.
+    #[error("a record of another set than its signature covers")]
+    NotTheSet,
+    /// A record of a type whose data holds names DNSSEC's canonical form
+    /// writes in lower case (RFC 4034 section 6.2) and this crate does not
+    /// read.
+    #[error("a record whose canonical form this crate cannot write")]
+    CanonicalFormUnread,
 }
 
 impl Fault {

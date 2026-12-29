@@ -24,12 +24,12 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Client, Uninterrupted};
 use atomos_dns::message::{
-    self, CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_FORMERR,
+    CLASS_ANY, CLASS_IN, Data, Flags, Message, OPCODE_UPDATE, Question, RCODE_FORMERR,
     RCODE_NOERROR, RCODE_NOTAUTH, RCODE_NOTIMP, RCODE_NOTZONE, RCODE_REFUSED, RCODE_SERVFAIL,
     Record, TYPE_A, TYPE_SOA,
 };
 use atomos_dns::name::Name;
-use atomos_dns::tcp;
+use atomos_dns_exchange::{Answer, Unanswered};
 
 use crate::tsig::{self, Key, Unbelieved, Unsigned};
 
@@ -39,10 +39,6 @@ pub const TTL: u32 = 60;
 
 /// How long a server is waited for.
 const PATIENCE: Duration = Duration::from_secs(10);
-
-/// DNS over TLS's port (RFC 7858 section 3.1): where the zone's primary is
-/// asked when the block names no other.
-pub const PORT: u16 = 853;
 
 /// What a primary that takes no DNS over TLS needs, as the program says it.
 const NEEDED: &str = "the zone's primary takes updates over DNS over TLS (RFC 7858), with a \
@@ -129,7 +125,8 @@ pub const NOT_ZONE: &str = "NOTZONE: the domain is not in the zone";
 pub struct Server {
     /// Its name or its IPv4 address, which its certificate proves.
     pub host: String,
-    /// [`PORT`] unless the block says otherwise.
+    /// DNS over TLS's, [`atomos_dns::TLS_PORT`] (RFC 7858 section 3.1),
+    /// unless the block says otherwise.
     pub port: u16,
 }
 
@@ -150,7 +147,7 @@ impl FromStr for Server {
             }),
             None => Ok(Self {
                 host: written.to_owned(),
-                port: PORT,
+                port: atomos_dns::TLS_PORT,
             }),
         }
     }
@@ -158,8 +155,10 @@ impl FromStr for Server {
 
 impl Server {
     /// One message there, over TLS by `client` for the name or the address
-    /// the server is asked by, and its answer.
-    fn exchange(&self, client: &Client, message: &[u8]) -> Result<Vec<u8>, Error> {
+    /// the server is asked by, and its answer: one exchange over the stream
+    /// (`atomos-dns-exchange`), the answer held to the message's id and its
+    /// zone, which stands where a question does (RFC 2136 section 2.3).
+    fn exchange(&self, client: &Client, message: &[u8]) -> Result<Answer, Error> {
         let server = format!("{}:{}", self.host, self.port);
         let unreachable = |source| Error::Unreachable {
             server: server.clone(),
@@ -199,19 +198,13 @@ impl Server {
             })?;
         // A message this crate makes is never longer than its length can
         // say: `Message::bytes` and TSIG's signing refuse one first.
-        tcp::write(&mut stream, message).map_err(unreachable)?;
-        let answer = tcp::read(&mut stream)
-            .map_err(unreachable)?
-            .ok_or_else(|| {
-                unreachable(std::io::Error::new(
-                    std::io::ErrorKind::UnexpectedEof,
-                    "the server ended the connection without an answer",
-                ))
+        let answer =
+            atomos_dns_exchange::ask_on(&mut stream, message).map_err(|refused| match refused {
+                Unanswered::Unreached(source) => unreachable(source),
+                Unanswered::Query(error) | Unanswered::Unreadable(error) => Error::Malformed(error),
+                Unanswered::Unasked => Error::Stranger,
             })?;
         stream.close();
-        if answer.get(0..2) != message.get(0..2) {
-            return Err(Error::Stranger);
-        }
         Ok(answer)
     }
 }
@@ -257,8 +250,8 @@ pub fn zone_of(
     let answer = server.exchange(client, &signed)?;
     // Believed first, as an update's answer is: an unsigned SOA could name
     // any zone.
-    tsig::verify(&answer, key, &mac, now)?;
-    zone_in(&answer, domain)
+    tsig::verify(&answer.bytes, key, &mac, now)?;
+    zone_in(&answer.message, domain)
 }
 
 /// The zone a server's answer to the question for `domain`'s SOA names: one
@@ -267,13 +260,14 @@ pub fn zone_of(
 ///
 /// # Errors
 ///
-/// [`Error`] where the answer is not one, or names no zone the domain is in.
-pub fn zone_in(answer: &[u8], domain: &str) -> Result<String, Error> {
-    let read = message::read(answer)?;
+/// [`Error`] where the domain is no name, or the answer names no zone the
+/// domain is in.
+pub fn zone_in(answer: &Message, domain: &str) -> Result<String, Error> {
     let domain = named(domain)?;
-    read.answers
+    answer
+        .answers
         .iter()
-        .chain(&read.authorities)
+        .chain(&answer.authorities)
         .filter(|record| matches!(record.data, Data::StartOfAuthority { .. }))
         .map(|record| &record.name)
         .find(|zone| !zone.is_root() && domain.is_within(zone))
@@ -341,8 +335,8 @@ pub fn send(
     let answer = server.exchange(client, &signed)?;
     // Believed first: an unsigned "refused" is as much anybody's as an
     // unsigned "done".
-    tsig::verify(&answer, key, &mac, now)?;
-    match message::read(&answer)?.flags.rcode() {
+    tsig::verify(&answer.bytes, key, &mac, now)?;
+    match answer.message.flags.rcode() {
         RCODE_NOERROR => Ok(()),
         RCODE_REFUSED => Err(Error::Refused("REFUSED: the key may not update this name")),
         RCODE_NOTAUTH => Err(Error::Refused(
@@ -362,38 +356,52 @@ pub fn send(
 mod tests {
     use std::net::Ipv4Addr;
 
-    use atomos_dns::message::{CLASS_IN, TYPE_SOA};
+    use atomos_dns::message::{
+        CLASS_IN, Data, Flag, Message, Question, RCODE_NXDOMAIN, Record, TYPE_SOA,
+    };
     use atomos_dns::name::Name;
 
-    use super::{Error, PORT, Portless, Server, message, zone_in};
+    use super::{Error, Portless, Server, message, zone_in};
 
-    /// `text` on the wire, which it is.
-    fn wire(text: &str) -> Vec<u8> {
-        text.parse::<Name>().expect("a name").wire().to_vec()
-    }
-
-    /// An answer to the SOA question for `asked`, with the SOA of the zone
-    /// `written` in its authority section, as a server answers for a name
-    /// that has no SOA of its own.
-    fn soa(asked: &str, written: &[u8]) -> Vec<u8> {
-        let mut answer = vec![0, 7, 0x84, 0x03, 0, 1, 0, 0, 0, 1, 0, 0];
-        answer.extend_from_slice(&wire(asked));
-        answer.extend_from_slice(&TYPE_SOA.to_be_bytes());
-        answer.extend_from_slice(&CLASS_IN.to_be_bytes());
-        answer.extend_from_slice(written);
-        answer.extend_from_slice(&TYPE_SOA.to_be_bytes());
-        answer.extend_from_slice(&CLASS_IN.to_be_bytes());
-        answer.extend_from_slice(&3600u32.to_be_bytes());
-        // The primary's name and the mailbox, the root's for brevity, and the
-        // five numbers.
-        answer.extend_from_slice(&22u16.to_be_bytes());
-        answer.extend_from_slice(&[0; 22]);
+    /// The answer to the SOA question for `asked`, with the SOA of the zone
+    /// `zone` in its authority section, as a server answers for a name that
+    /// has no SOA of its own: NXDOMAIN, with authority.
+    fn soa(asked: &str, zone: &str) -> Message {
+        let query = Message {
+            id: 7,
+            questions: vec![Question {
+                name: asked.parse().expect("a name"),
+                kind: TYPE_SOA,
+                class: CLASS_IN,
+            }],
+            ..Message::default()
+        };
+        let mut answer = Message::reply_to(&query);
+        answer.flags = answer
+            .flags
+            .with(Flag::Authoritative, true)
+            .with_rcode(RCODE_NXDOMAIN);
+        // The primary's name and the mailbox, the root's for brevity.
+        answer.authorities.push(Record {
+            name: zone.parse().expect("a zone"),
+            class: CLASS_IN,
+            ttl: 3600,
+            data: Data::StartOfAuthority {
+                primary: Name::root(),
+                mailbox: Name::root(),
+                serial: 0,
+                refresh: 0,
+                retry: 0,
+                expire: 0,
+                minimum: 0,
+            },
+        });
         answer
     }
 
     #[test]
     fn the_zone_is_one_the_domain_is_in() {
-        let zone = |asked, zone| zone_in(&soa(asked, &wire(zone)), "Office.Example.com.").ok();
+        let zone = |asked, zone| zone_in(&soa(asked, zone), "Office.Example.com.").ok();
         assert_eq!(
             zone("office.example.com", "example.com"),
             Some("example.com".to_owned())
@@ -405,7 +413,7 @@ mod tests {
         assert_eq!(zone("office.example.com", "ample.com"), None);
         // And the root's, which nobody updates a name through.
         assert!(matches!(
-            zone_in(&soa("office.example.com", &[0]), "office.example.com"),
+            zone_in(&soa("office.example.com", "."), "office.example.com"),
             Err(Error::NoZone(_))
         ));
     }
@@ -439,7 +447,7 @@ mod tests {
             );
         }
         assert!(matches!(
-            zone_in(&soa("example.com", &wire("example.com")), "."),
+            zone_in(&soa("example.com", "example.com"), "."),
             Err(Error::Root)
         ));
         assert!(matches!(
@@ -450,13 +458,13 @@ mod tests {
 
     #[test]
     fn a_server_is_a_host_and_a_port_where_not_dns_over_tls_s() {
-        assert_eq!(PORT, 853, "RFC 7858 section 3.1");
         assert_eq!(
             "ns1.example.net".parse::<Server>(),
             Ok(Server {
                 host: "ns1.example.net".to_owned(),
-                port: PORT
-            })
+                port: 853,
+            }),
+            "DNS over TLS's port, RFC 7858 section 3.1"
         );
         assert_eq!(
             "ns1.example.net:8853".parse::<Server>().map(|s| s.port),

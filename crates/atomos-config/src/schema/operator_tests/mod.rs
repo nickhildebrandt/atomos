@@ -1810,10 +1810,10 @@ fn worded(path: &str, kind: Kind<'_>) -> Result<(), Error> {
     }
 }
 
-/// Whether `value` is a name DNS has: labels of letters, digits and hyphens,
-/// apart by dots, a dot at its end or none.
+/// Whether `value` is a name DNS has: a host name's text by DNS's one rule
+/// ([`atomos_dns::name::host`]), a dot at its end or none.
 fn named(value: &str) -> bool {
-    super::dns_name(value.strip_suffix('.').unwrap_or(value))
+    atomos_dns::name::host(value.strip_suffix('.').unwrap_or(value)).is_ok()
 }
 
 /// A site whose certificate a test asks for: a name, and a port after a

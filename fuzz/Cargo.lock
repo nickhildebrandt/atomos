@@ -226,6 +226,7 @@ name = "atomos-brake"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-metrics",
  "atomos-namespace",
@@ -511,6 +512,7 @@ dependencies = [
  "atomos-database-terms",
  "atomos-debian",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-doc-model",
  "atomos-dyndns-interface",
  "atomos-error",
@@ -740,6 +742,16 @@ version = "0.1.0"
 name = "atomos-dns"
 version = "0.1.0"
 dependencies = [
+ "hex",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-dns-exchange"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-dns",
  "thiserror",
 ]
 
@@ -771,6 +783,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-dyndns-interface",
  "atomos-error",
  "atomos-http-agent",
@@ -980,6 +993,7 @@ dependencies = [
  "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-error",
  "atomos-http-agent",
  "atomos-https",
@@ -1139,6 +1153,7 @@ dependencies = [
  "atomos-directories",
  "atomos-display-scale",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-doc-model",
  "atomos-document-scanner-model",
  "atomos-dyndns",
@@ -1453,6 +1468,7 @@ dependencies = [
  "atomos-http",
  "atomos-http-agent",
  "atomos-ip-address",
+ "atomos-monotonic",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2523,6 +2539,7 @@ dependencies = [
 name = "atomos-publicsuffix"
 version = "0.1.0"
 dependencies = [
+ "atomos-dns",
  "thiserror",
 ]
 
@@ -2711,6 +2728,7 @@ name = "atomos-rollout"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-update-interface",
  "hex",
  "thiserror",
@@ -2728,6 +2746,7 @@ name = "atomos-s3"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-secret",
  "atomos-xml",
  "hex",
@@ -2919,6 +2938,7 @@ name = "atomos-settings"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-dns",
  "atomos-error",
  "atomos-ip-address",
  "atomos-network-plan",
@@ -3234,6 +3254,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-cryptography",
  "atomos-dns",
+ "atomos-dns-exchange",
  "atomos-error",
  "atomos-journal",
  "atomos-netlink",
@@ -3349,6 +3370,7 @@ dependencies = [
  "atomos-brake",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-dns",
  "atomos-error",
  "atomos-etcd",
  "atomos-fat",

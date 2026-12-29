@@ -430,7 +430,7 @@ fn fact(value: &Value) -> Result<Fact, Failure> {
             let hostname = match served.get("hostname") {
                 Some(value) => {
                     let word = string(value, name)?;
-                    if atomos_dns::name::host(word).is_err() {
+                    if !atomos_dns::name::is_ldh_name(word) {
                         return Err(invalid(name));
                     }
                     Some(word.to_owned())
