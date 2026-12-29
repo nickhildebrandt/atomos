@@ -393,6 +393,8 @@ fn pointer_event(event: &PointerEvent) -> Option<Event> {
             time_us,
             dx: motion.dx(),
             dy: motion.dy(),
+            dx_unaccelerated: motion.dx_unaccelerated(),
+            dy_unaccelerated: motion.dy_unaccelerated(),
         }),
         PointerEvent::MotionAbsolute(motion) => Some(Event::Position {
             time_us,

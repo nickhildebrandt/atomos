@@ -35,7 +35,7 @@ use atomos_journal::message::compositor::COMPOSITOR_IMAGE_NOT_DRAWN;
 use atomos_journal::{Priority, Said};
 use atomos_wayland::compositor::{Role, parent, role, surface_tree, with_state};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
-use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate};
+use atomos_wayland::seat::{AxisFrame, CursorImage, Gesture, GestureUpdate, Hold, RelativeMotion};
 use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use atomos_wayland_protocols::xdg_shell::server::xdg_toplevel;
@@ -401,14 +401,45 @@ impl Desktop {
         self.pointer.stale = true;
     }
 
-    /// The pointer moved by `dx`, `dy` at `time`, in milliseconds.
-    pub fn move_pointer(&mut self, time: u32, dx: f64, dy: f64) {
-        self.place_pointer(time, self.pointer.x + dx, self.pointer.y + dy);
+    /// The pointer moved by a device's `motion` at `time`, in
+    /// milliseconds: as far as [`Desktop::place_pointer`] lets it, and the
+    /// motion, as the device made it, told to the client under the pointer
+    /// in the frame of the pointer's motion (`zwp_relative_pointer_v1`) --
+    /// in one of its own where a lock keeps the pointer still.
+    pub fn move_pointer(&mut self, time: u32, motion: RelativeMotion) {
+        self.seat.relative_motion(motion);
+        self.place_pointer(time, self.pointer.x + motion.dx, self.pointer.y + motion.dy);
+        self.seat.relative_motion_end();
     }
 
     /// The pointer placed at `x`, `y` of the logical space at `time`, held
-    /// to the outputs.
+    /// to the outputs, and to what holds it: while a lock of the surface
+    /// under it holds, it stays; while a confinement does, it goes as far
+    /// towards `x`, `y` held to the outputs as the confinement's region
+    /// lets it (`atomos_wayland::seat::Hold`).
+    ///
+    /// The confined walk takes a step for each pixel it crosses
+    /// (`atomos_wayland::seat::SeatState::confined_motion`), and nothing
+    /// before this bounds a motion: a device's delta is any `f64`, merged
+    /// motions add up, and a client's surface and region may be far larger
+    /// than every output. So the walk's end is held to the outputs before
+    /// it starts -- the pointer can reach nothing past them -- and a walk
+    /// crosses at most the outputs' width and height, whatever the delta.
     pub fn place_pointer(&mut self, time: u32, x: f64, y: f64) {
+        let (x, y) = match self.seat.pointer_hold() {
+            Hold::Free => (x, y),
+            Hold::Locked => {
+                self.use_pointer();
+                return;
+            }
+            Hold::Confined => {
+                let (x, y) = self.held_to_outputs((x, y));
+                let (dx, dy) = self
+                    .seat
+                    .confined_motion(x - self.pointer.x, y - self.pointer.y);
+                (self.pointer.x + dx, self.pointer.y + dy)
+            }
+        };
         let (x, y) = self.held_to_outputs((x, y));
         self.use_pointer();
         if (x, y) == (self.pointer.x, self.pointer.y) {
@@ -447,6 +478,21 @@ impl Desktop {
     #[must_use]
     pub fn is_window_moving(&self) -> bool {
         self.pointer.moving.is_some()
+    }
+
+    /// The pointer put where the client of `surface`, whose lock let go
+    /// of it, said its cursor is: `at` of the surface, held to the
+    /// outputs; picked anew once the clients' requests are read. Where the
+    /// surface is no longer shown, the pointer stays where it is.
+    pub(super) fn pointer_to_hint(&mut self, surface: &WlSurface, at: (f64, f64)) {
+        let hinted = self.origin_of(surface).map(|origin| {
+            self.held_to_outputs((f64::from(origin.x) + at.0, f64::from(origin.y) + at.1))
+        });
+        (self.pointer.x, self.pointer.y) = hinted.unwrap_or((self.pointer.x, self.pointer.y));
+        self.pointer.stale = true;
+        if self.pointer.shown != Shown::Hidden {
+            self.cursor_moved();
+        }
     }
 
     /// The window being moved, by its surface.
