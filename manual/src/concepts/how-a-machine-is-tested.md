@@ -294,10 +294,15 @@ needs the prober while the first is building it waits, and says so.
 build takes, as a project's lock list is taken: the archive's state and
 every package it installs, resolved once. A new publication of Debian's
 archive therefore leaves its steps in the cache and the test's inputs as
-they were. A new version of atomos that brings another prober removes the
-lock list with the configuration it writes anew, and the prober's next
-build resolves it against the archive as it is then. Removing the file does
-the same.
+they were. The lock list is kept under what the prober is built from,
+`prober/prober.inputs`: a digest of its configuration and of what the
+modules of the atomos that builds it ask of the archive -- the release
+files, the indexes that count and the keys -- which is all a lock list's
+state is held to. A new version of atomos that brings another prober, or
+modules that ask another archive, removes the lock list with the
+configuration and the digest it writes anew, and the prober's next build
+resolves it against the archive as it is then. Removing the file does the
+same.
 
 The prober is started as the image is: from the image made from it for a
 test, with the daemon that asks laid over it.

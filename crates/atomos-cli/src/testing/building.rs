@@ -87,9 +87,6 @@ pub(super) fn prober(
     })?;
     let config = at.join("prober.atomos.yaml");
     let lock = crate::lock::kept_beside(&config);
-    if std::fs::read_to_string(&config).ok().as_deref() != Some(PROBER) {
-        another_prober(&config, &lock)?;
-    }
     let named = at.join("prober");
     let cache = own_cache(root, &at)?;
     let keys = own_keys(&config)?;
@@ -108,7 +105,9 @@ pub(super) fn prober(
 }
 
 /// The prober's one build, by `build`, of its configuration `config` with
-/// its own lock list `lock`, as `building` says. It holds the test's cache
+/// its own lock list `lock`, as `building` says: first the configuration
+/// and the lock list as what this atomos builds the prober from asks
+/// ([`BuiltFrom::lock_taken`]). It holds the test's cache
 /// `root` too, under the record it writes beside `at`: its own cache links
 /// this one's downloads, which only this cache's collection takes. And it is
 /// a command of its own on its own cache, collected once it is done -- said
@@ -134,6 +133,8 @@ where
         Afterwards,
     ) -> Result<crate::build::Made, Error>,
 {
+    let registry = atomos_modules::registry().context("building the module registry")?;
+    BuiltFrom::of(config, &registry).lock_taken(lock)?;
     let _held = Lease::taken(
         root,
         Some(&Anchor::File(at.join("prober.manifest.json"))),
@@ -174,27 +175,99 @@ fn prober_inputs(lock: &Path) -> crate::program::Inputs<'_> {
     }
 }
 
-/// Another prober than the one built here before, `config` its
-/// configuration: its lock list, `lock`, taken away, so that the next build
-/// resolves what this one installs against the archive as it is then, and
-/// then its configuration written -- in that order, so that a run stopped
-/// between the two finds the configuration still another and takes the
+/// What the prober in a cache was built from, as its lock list depends on
+/// it: its configuration, [`PROBER`], and what the modules of this atomos
+/// ask of the archive ([`atomos_engine::upstream::asked_of`]) -- the
+/// release files, their counted indexes and the keys its lock list's state
+/// was resolved for. Kept as a digest beside the configuration,
+/// `prober.inputs`: the key the prober's lock list is taken under.
+struct BuiltFrom {
+    /// The prober's configuration in the cache.
+    config: PathBuf,
+    /// Where the digest is kept, beside it.
+    at: PathBuf,
+    /// The digest of what this atomos builds the prober from, in hex.
+    digest: String,
+}
+
+impl BuiltFrom {
+    /// What this atomos builds the prober whose configuration is kept at
+    /// `config` from, with the modules of `registry`.
+    fn of(config: &Path, registry: &atomos_modulekit::registry::Registry) -> Self {
+        let asked = atomos_engine::upstream::asked_of(registry);
+        Self {
+            config: config.to_owned(),
+            at: config.with_file_name("prober.inputs"),
+            digest: hex::encode(atomos_cryptography::digest::framed(
+                "atomos prober built from",
+                &[PROBER.as_bytes(), &asked],
+            )),
+        }
+    }
+
+    /// Whether the prober kept in the cache was built from the same: a
+    /// configuration that is [`PROBER`] still, and the same digest.
+    fn kept(&self) -> bool {
+        std::fs::read_to_string(&self.config).is_ok_and(|config| config == PROBER)
+            && std::fs::read_to_string(&self.at).is_ok_and(|kept| kept == self.digest)
+    }
+
+    /// The prober's lock list `lock` as its next build takes it: kept where
+    /// the prober in the cache was built from the same, else taken away for
+    /// [`another_prober`].
+    ///
+    /// # Errors
+    ///
+    /// Those of [`another_prober`].
+    fn lock_taken(&self, lock: &Path) -> Result<(), Error> {
+        if self.kept() {
+            return Ok(());
+        }
+        another_prober(lock, self)
+    }
+}
+
+/// Another prober than the one built here before -- another configuration,
+/// or modules that ask another archive ([`BuiltFrom`]): its lock list,
+/// `lock`, taken away, so that the next build resolves what this one
+/// installs against the archive as it is then, then its configuration
+/// written, and last what it is built from -- in that order, so that a run
+/// stopped between any two finds the prober still another and takes the
 /// lock list away again. The lock list is raised so, by an atomos that
-/// brings another prober, or by its being removed -- never by the moment a
-/// test runs at.
+/// brings another prober or modules that ask another archive, or by its
+/// being removed -- never by the moment a test runs at, and never by a
+/// refusal of the lock list it was built from.
 ///
 /// # Errors
 ///
-/// Where either cannot be taken away or written, naming it.
-fn another_prober(config: &Path, lock: &Path) -> Result<(), Error> {
+/// Where any cannot be taken away or written, naming it.
+fn another_prober(lock: &Path, inputs: &BuiltFrom) -> Result<(), Error> {
     match std::fs::remove_file(lock) {
         Err(error) if error.kind() != std::io::ErrorKind::NotFound => {
             return Err(error).with_context(|| format!("taking away {}", lock.display()));
         }
         _ => {}
     }
-    std::fs::write(config, PROBER)
-        .with_context(|| format!("writing the prober's configuration to {}", config.display()))
+    let written = |path: &Path, text: &str| {
+        replace(
+            path,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut new| new.write_all(text.as_bytes()),
+        )
+    };
+    written(&inputs.config, PROBER).with_context(|| {
+        format!(
+            "writing the prober's configuration to {}",
+            inputs.config.display()
+        )
+    })?;
+    written(&inputs.at, &inputs.digest).with_context(|| {
+        format!(
+            "writing what the prober is built from to {}",
+            inputs.at.display()
+        )
+    })
 }
 
 /// The prober whose system is `system`, started from its test image
@@ -1809,6 +1882,96 @@ pub(super) mod tests {
     }
 
     #[test]
+    fn the_prober_s_build_reads_its_configuration_and_what_it_is_built_from_written() {
+        // Technique: state transition -- a cache that holds another
+        // prober's configuration and lock list, built from. Oracle: the
+        // prober's lock list is taken under what this atomos builds it from
+        // (`BuiltFrom`), and the build reads a configuration that is
+        // `PROBER`, the digest beside it, and no lock list of another.
+        let temporary = tempfile::tempdir().expect("a directory");
+        let root = temporary.path();
+        let at = root.join("prober");
+        let cache = at.join("cache");
+        std::fs::create_dir_all(&cache).expect("its own cache");
+        let config = at.join("prober.atomos.yaml");
+        let lock = crate::lock::kept_beside(&config);
+        std::fs::write(&config, "the prober before\n").expect("written");
+        std::fs::write(&lock, "the lock list of the prober before\n").expect("written");
+        let digest =
+            super::BuiltFrom::of(&config, &atomos_modules::registry().expect("modules")).digest;
+        let building = crate::program::Where {
+            cache: Some(&cache),
+            ..crate::program::Where::default()
+        };
+        let read = |place: &crate::reading::Place,
+                    _: (&crate::program::Where<'_>, &crate::cache::Commanding),
+                    _: crate::program::Inputs<'_>,
+                    _: crate::program::Wanted,
+                    _: (&atomos_output::Output, &crate::vault::Asking),
+                    _: crate::build::Afterwards| {
+            let config = place.file();
+            anyhow::bail!(
+                "{:?} {:?} {}",
+                std::fs::read_to_string(config).ok(),
+                std::fs::read_to_string(config.with_file_name("prober.inputs")).ok(),
+                crate::lock::kept_beside(config).exists()
+            )
+        };
+        let said = super::prober_made(
+            (root, &at),
+            (&config, &lock, &building),
+            (
+                &atomos_output::Output::new(false),
+                &crate::vault::Asking::new(true),
+            ),
+            read,
+        )
+        .map(drop)
+        .expect_err("what the build read");
+        assert_eq!(
+            atomos_error::said(said.as_ref()),
+            format!(
+                "building the prober: {:?} {:?} false",
+                Some(super::PROBER),
+                Some(digest)
+            )
+        );
+    }
+
+    /// A module of the prober's that asks the archive for the release
+    /// file `release`: what a module of another atomos changes.
+    struct Asking(&'static str);
+
+    impl atomos_modulekit::module::Module for Asking {
+        fn id(&self) -> atomos_modulekit::module::ModuleId {
+            atomos_modulekit::module::ModuleId::new("apt")
+        }
+        fn upstream(&self) -> Option<atomos_modulekit::upstream::Upstream> {
+            Some(atomos_modulekit::upstream::Upstream {
+                source: "Debian".to_owned(),
+                asking: Ok(atomos_modulekit::upstream::Archive {
+                    keyring: b"the keys".to_vec(),
+                    releases: vec![atomos_modulekit::upstream::Release {
+                        path: self.0.to_owned(),
+                        indexes: vec!["main/binary-amd64/Packages".to_owned()],
+                    }],
+                }),
+            })
+        }
+    }
+
+    /// Modules whose one outside asks for `release`.
+    fn asking(release: &'static str) -> atomos_modulekit::registry::Registry {
+        atomos_modulekit::registry::Registry::new(vec![Box::new(Asking(release))], |_| {
+            atomos_modulekit::registry::Derived::new([1; 32], true)
+        })
+        .expect("a registry")
+    }
+
+    const TRIXIE: &str = "debian/dists/trixie/InRelease";
+    const SECURITY: &str = "debian-security/dists/trixie-security/InRelease";
+
+    #[test]
     fn the_prober_is_built_from_its_own_lock_list_and_another_prober_starts_it_anew() {
         // Technique: state transition -- the same prober built again, then
         // another one. Oracle: the owner's rule of 2026-12-09 (a build is
@@ -1825,21 +1988,35 @@ pub(super) mod tests {
             "its own lock list at {}",
             lock.display()
         );
-        // Another prober: its configuration written, and no lock list yet.
-        super::another_prober(&config, &lock).expect("nothing to take away");
+        let built_from = super::BuiltFrom::of(&config, &asking(TRIXIE));
+        // Another prober: its configuration written, what it is built from
+        // last, and no lock list yet.
+        built_from.lock_taken(&lock).expect("nothing to take away");
         assert_eq!(
             std::fs::read_to_string(&config).expect("written"),
             super::PROBER
         );
-        std::fs::write(&lock, "the lock list of the prober before\n").expect("written");
-        super::another_prober(&config, &lock).expect("taken away");
+        assert_eq!(
+            std::fs::read_to_string(temporary.path().join("prober.inputs")).expect("written"),
+            built_from.digest
+        );
+        // The same prober: its lock list taken as its first build left it.
+        std::fs::write(&lock, "the lock list of this prober\n").expect("written");
+        built_from.lock_taken(&lock).expect("kept");
+        assert_eq!(
+            std::fs::read_to_string(&lock).expect("kept"),
+            "the lock list of this prober\n"
+        );
+        // Another configuration in the cache: taken away.
+        std::fs::write(&config, "the prober before\n").expect("written");
+        built_from.lock_taken(&lock).expect("taken away");
         assert!(!lock.exists(), "the next build resolves it anew");
         // One that cannot be taken away is said, naming it, and the
         // configuration is left the other one: the next run takes it away
         // again.
         std::fs::write(&config, "the prober before\n").expect("written");
         std::fs::create_dir(&lock).expect("a directory in its place");
-        let refused = super::another_prober(&config, &lock).expect_err("refused");
+        let refused = built_from.lock_taken(&lock).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!("taking away {}", lock.display())
@@ -1848,18 +2025,79 @@ pub(super) mod tests {
             std::fs::read_to_string(&config).expect("there"),
             "the prober before\n"
         );
-        // A configuration that cannot be written is said, naming it.
+        // A configuration, and a digest, that cannot be written are said,
+        // naming each.
         std::fs::remove_dir(&lock).expect("taken away");
-        let directory = temporary.path().join("a directory");
-        std::fs::create_dir(&directory).expect("made");
-        let refused = super::another_prober(&directory, &lock).expect_err("refused");
+        let elsewhere = temporary.path().join("elsewhere");
+        std::fs::create_dir(&elsewhere).expect("made");
+        let (config, digest) = (
+            elsewhere.join("prober.atomos.yaml"),
+            elsewhere.join("prober.inputs"),
+        );
+        let built_from = super::BuiltFrom::of(&config, &asking(TRIXIE));
+        std::fs::create_dir(&config).expect("in the way");
+        let refused = built_from.lock_taken(&lock).expect_err("refused");
+        assert_eq!(
+            refused.to_string(),
+            format!("writing the prober's configuration to {}", config.display())
+        );
+        std::fs::remove_dir(&config).expect("taken away");
+        std::fs::create_dir(&digest).expect("in the way");
+        let refused = built_from.lock_taken(&lock).expect_err("refused");
         assert_eq!(
             refused.to_string(),
             format!(
-                "writing the prober's configuration to {}",
-                directory.display()
+                "writing what the prober is built from to {}",
+                digest.display()
             )
         );
+    }
+
+    #[test]
+    fn modules_that_ask_another_archive_build_the_prober_from_a_lock_list_resolved_anew() {
+        // Technique: state transition -- the prober built by one atomos,
+        // then by one whose modules ask another release file, then by the
+        // first again. Oracle: what the engine holds a lock list to
+        // (`atomos_engine::upstream::recall`): a lock list resolved for
+        // other modules is refused "the modules are not those it was built
+        // with" (QA on I ed98d8fae4, build17, 2026-12-27: a slot's prober
+        // cache kept across pins), so the prober's is keyed by what it is
+        // built from and resolved anew under another key -- never refused,
+        // never taken as it is.
+        let temporary = tempfile::tempdir().expect("a directory");
+        let config = temporary.path().join("prober.atomos.yaml");
+        let lock = crate::lock::kept_beside(&config);
+        let one = super::BuiltFrom::of(&config, &asking(TRIXIE));
+        one.lock_taken(&lock).expect("the first prober");
+        std::fs::write(&lock, "resolved for the first modules\n").expect("written");
+        one.lock_taken(&lock).expect("asked again");
+        assert_eq!(
+            std::fs::read_to_string(&lock).expect("kept"),
+            "resolved for the first modules\n"
+        );
+        // A module of the next atomos asks for another release file: the
+        // same configuration, another prober.
+        let other = super::BuiltFrom::of(&config, &asking(SECURITY));
+        assert_eq!(
+            std::fs::read_to_string(&config).expect("the same"),
+            super::PROBER
+        );
+        other.lock_taken(&lock).expect("asked by the next atomos");
+        assert!(!lock.exists(), "resolved anew for the modules that ask");
+        assert_eq!(
+            std::fs::read_to_string(temporary.path().join("prober.inputs")).expect("written"),
+            other.digest
+        );
+        std::fs::write(&lock, "resolved for the other modules\n").expect("written");
+        other.lock_taken(&lock).expect("asked again");
+        assert_eq!(
+            std::fs::read_to_string(&lock).expect("kept"),
+            "resolved for the other modules\n"
+        );
+        // The first atomos again, as a slot that runs an older pin after a
+        // newer: resolved anew once more.
+        one.lock_taken(&lock).expect("asked by the first again");
+        assert!(!lock.exists(), "resolved anew for the first modules");
     }
 
     #[test]

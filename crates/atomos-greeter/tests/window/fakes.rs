@@ -595,6 +595,7 @@ impl Daemon {
             clock: || NOW,
             answer_within: Timeout::Answer.duration(),
             step_within: Timeout::Answer.duration(),
+            silent_within: Timeout::Answer.duration(),
             identify: Box::new(|_, _, _| Caller::Greeter),
             served: AtomicUsize::new(0),
             running: Arc::default(),

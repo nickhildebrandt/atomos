@@ -214,7 +214,7 @@ impl FourCrates {
         for name in ["hub", "leaf", "mid", "top"] {
             fixture.write(&format!("crates/{name}/src/lib.rs"), &library("1"));
         }
-        fixture.git(&["init", "--quiet", "--initial-branch=develop"]);
+        atomos_testkit::repository::made(fixture.root(), &["--initial-branch=develop"]);
         fixture.git(&["add", "."]);
         fixture.git(&[
             "commit",

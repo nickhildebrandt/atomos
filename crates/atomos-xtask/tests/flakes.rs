@@ -25,6 +25,7 @@ use atomos_ci::flakes::rounds::{Admission, Failure, Setting, Unit, rounds};
 use atomos_ci::flakes::{Error, Scope, scope};
 use atomos_ci::model::Tier;
 use atomos_conformance::obsolete::inventory::Edited;
+use atomos_testkit::processes::Followed;
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
 
@@ -1073,7 +1074,7 @@ fn detached_checkout() -> tempfile::TempDir {
         std::fs::write(root.join("crates").join(krate).join("Cargo.toml"), "").expect("written");
     }
     std::fs::create_dir_all(root.join("ci")).expect("made");
-    ran_git(root, &["init", "-q", "-b", "bundle"]);
+    atomos_testkit::repository::made(root, &["-b", "bundle"]);
     ran_git(root, &["config", "user.email", "tests@atomos.invalid"]);
     ran_git(root, &["config", "user.name", "tests"]);
     ran_git(root, &["add", "-A"]);
@@ -1236,7 +1237,7 @@ fn planted_workspace() -> tempfile::TempDir {
         .output()
         .expect("cargo ran");
     assert!(locked.status.success(), "{locked:?}");
-    ran_git(root, &["init", "-q", "-b", "bundle"]);
+    atomos_testkit::repository::made(root, &["-b", "bundle"]);
     ran_git(root, &["config", "user.email", "tests@atomos.invalid"]);
     ran_git(root, &["config", "user.name", "tests"]);
     ran_git(root, &["add", "-A"]);
@@ -1506,12 +1507,88 @@ fn told_by(fifo: &Path) -> std::sync::mpsc::Receiver<std::io::Result<String>> {
     told
 }
 
+/// The job run in `root` on `program` alone (`ATOMOS_FLAKES_PROGRAMS`),
+/// ended by `SIGTERM` once the program said its process on `told`: what
+/// the job said, and that process -- taken by its descriptor as soon as it
+/// was said, while it runs, so that its ID, reused once it is reaped,
+/// names no other.
+fn ended_while_it_runs(
+    root: &Path,
+    program: &str,
+    told: &std::sync::mpsc::Receiver<std::io::Result<String>>,
+) -> (String, Followed) {
+    let run = root.join("run");
+    std::fs::create_dir_all(&run).expect("made");
+    let mut kept = Kept::started(
+        "env",
+        [
+            "-C".into(),
+            root.as_os_str().to_owned(),
+            // None of a run's own: the stage that runs this test may be
+            // asked for a seed, and is drawn on the run's jobserver.
+            "--unset=ATOMOS_FLAKES_SEED".into(),
+            "--unset=ATOMOS_CI_JOBSERVER".into(),
+            format!("ATOMOS_FLAKES_PROGRAMS=atomos-alpha {program}").into(),
+            format!("CARGO={CARGO}").into(),
+            format!("CARGO_TARGET_DIR={}", root.join("target").display()).into(),
+            "ATOMOS_CI_TIER=feature".into(),
+            "ATOMOS_CI_STRICT=0".into(),
+            format!("ATOMOS_CI_RUN={}", run.display()).into(),
+            format!("ATOMOS_CI_HISTORY={}", root.join("history").display()).into(),
+            format!("ATOMOS_CI_DRIVER={PROGRAM}").into(),
+            "ATOMOS_AFFECTED_BASE=HEAD".into(),
+            "ATOMOS_FLAKES_ROWS=1".into(),
+            "ATOMOS_FLAKES_ROUNDS=1".into(),
+            std::ffi::OsString::from(PROGRAM),
+            "job".into(),
+            "flakes/rounds".into(),
+        ],
+    )
+    .expect("started");
+    let process = told
+        .recv_timeout(Timeout::Build.duration())
+        .unwrap_or_else(|error| {
+            panic!("{program} said its process: {}", atomos_error::said(&error))
+        })
+        .expect("read");
+    let process = Followed::of(process.trim().parse().expect("a process's ID")).expect("taken");
+    let ended = Run::new("kill")
+        .args(["-s", "TERM", &kept.id().to_string()])
+        .timeout(Timeout::Start)
+        .output()
+        .expect("ran");
+    assert!(ended.status.success(), "{ended:?}");
+    let mut output = kept.said().expect("its output");
+    let (telling, said) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = std::io::Read::read_to_string(&mut output, &mut text);
+        let _ = telling.send(text);
+    });
+    let said = said
+        .recv_timeout(Timeout::Start.duration())
+        .expect("the job ended");
+    (said, process)
+}
+
 /// Verifies: REQ-CI-655, REQ-CI-677. Technique: scenario, the run's end
-/// while two test programs run, one deaf to `SIGTERM`. Oracle:
-/// specification -- the job, told to end, ends the test programs it runs,
-/// groups of their own the run's end does not reach, the deaf one a moment
-/// later, ends itself within the run's grace, and counts the runs it
-/// made.
+/// while a test program runs, one that ends on `SIGTERM` and one deaf to
+/// it, each in a run of its own. Oracle: specification -- the job, told to
+/// end, ends the test program it runs, in a group of its own the run's end
+/// does not reach, the deaf one a moment later, ends itself within the
+/// run's grace, and counts the runs it made.
+///
+/// Each program is run by a job of its own: a job runs a quarter of its
+/// processors' programs at a time, one where it has fewer than eight
+/// (`atomos_ci::flakes`), and the processors are what Rust's
+/// `available_parallelism` says -- the control group's `cpu.max` quota
+/// among them. The flakes stage's starved round gives this test's group a
+/// quota of 1 % of a processor in drawn windows, and a job started in one
+/// ran one program at a time: the parked test, which never ends by itself,
+/// held the deaf one from starting, and the test waited ten minutes for it
+/// to say its process (timecompared's stage 2 of 2026-12-27, round 7:
+/// "the deaf program said its process: Timeout"). A run of one program
+/// starts it whatever the job's count.
 #[test]
 fn the_job_ends_its_programs_when_the_run_ends_it() {
     let directory = planted_workspace();
@@ -1558,64 +1635,13 @@ fn the_job_ends_its_programs_when_the_run_ends_it() {
         ),
     )
     .expect("written");
-    let run = root.join("run");
-    std::fs::create_dir_all(&run).expect("made");
-    let mut kept = Kept::started(
-        "env",
-        [
-            "-C".into(),
-            root.as_os_str().to_owned(),
-            // None of a run's own: the stage that runs this test may be
-            // asked for a seed or programs, and is drawn on the run's
-            // jobserver.
-            "--unset=ATOMOS_FLAKES_SEED".into(),
-            "--unset=ATOMOS_FLAKES_PROGRAMS".into(),
-            "--unset=ATOMOS_CI_JOBSERVER".into(),
-            format!("CARGO={CARGO}").into(),
-            format!("CARGO_TARGET_DIR={}", root.join("target").display()).into(),
-            "ATOMOS_CI_TIER=feature".into(),
-            "ATOMOS_CI_STRICT=0".into(),
-            format!("ATOMOS_CI_RUN={}", run.display()).into(),
-            format!("ATOMOS_CI_HISTORY={}", root.join("history").display()).into(),
-            format!("ATOMOS_CI_DRIVER={PROGRAM}").into(),
-            "ATOMOS_AFFECTED_BASE=HEAD".into(),
-            "ATOMOS_FLAKES_ROWS=1".into(),
-            "ATOMOS_FLAKES_ROUNDS=1".into(),
-            std::ffi::OsString::from(PROGRAM),
-            "job".into(),
-            "flakes/rounds".into(),
-        ],
-    )
-    .expect("started");
-    let parked = told_parked
-        .recv_timeout(Timeout::Build.duration())
-        .expect("the test said its process")
-        .expect("read");
-    let deaf = told_deaf
-        .recv_timeout(Timeout::Build.duration())
-        .expect("the deaf program said its process")
-        .expect("read");
-    let ended = Run::new("kill")
-        .args(["-s", "TERM", &kept.id().to_string()])
-        .timeout(Timeout::Start)
-        .output()
-        .expect("ran");
-    assert!(ended.status.success(), "{ended:?}");
-    let mut output = kept.said().expect("its output");
-    let (telling, told) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut said = String::new();
-        let _ = std::io::Read::read_to_string(&mut output, &mut said);
-        let _ = telling.send(said);
-    });
-    let said = told
-        .recv_timeout(Timeout::Start.duration())
-        .expect("the job ended");
-    assert!(said.contains("flakes: 2 programs, "), "{said}");
-    for process in [parked, deaf] {
-        assert!(
-            !Path::new("/proc").join(process.trim()).exists(),
-            "{process} runs on: {said}"
+    for (program, told) in [("lib/atomos_alpha", told_parked), ("test/deaf", told_deaf)] {
+        let (said, process) = ended_while_it_runs(root, program, &told);
+        assert!(said.contains("flakes: 1 programs, "), "{said}");
+        assert_eq!(
+            process.ended_within(Duration::ZERO),
+            Ok(true),
+            "{program} ended with the job: {said}"
         );
     }
     // The runs the ended rounds made are counted all the same: the whole
