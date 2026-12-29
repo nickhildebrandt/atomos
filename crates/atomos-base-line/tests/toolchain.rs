@@ -236,7 +236,7 @@ fn the_runtime_is_built_by_the_official_clang_against_the_root_alone() {
     let line = atomos_base_line::toolchain().expect("the line's toolchain");
     let resources = line.resources();
     assert_eq!(resources, "/usr/lib/clang/23");
-    let rooted = line.link();
+    let rooted = line.link(atomos_recipe::plan::DESTINATION);
     assert_eq!(
         rooted,
         [
@@ -334,7 +334,7 @@ fn the_compiler_s_own_headers_are_laid_from_the_release() {
     ] {
         assert!(cmake.iter().any(|word| word == wanted), "{wanted}");
     }
-    let cxx = line.cxx();
+    let cxx = line.cxx(atomos_recipe::plan::DESTINATION);
     assert_eq!(
         cxx,
         [
