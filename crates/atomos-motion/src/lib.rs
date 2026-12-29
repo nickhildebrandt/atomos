@@ -59,19 +59,33 @@ impl Curve {
     /// after the end the end, and one that is no number the start.
     #[must_use]
     pub fn at(self, time: f64) -> f64 {
-        let time = if time >= 1.0 {
-            1.0
-        } else if time > 0.0 {
-            time
-        } else {
-            0.0
-        };
+        let time = share_within(time);
         match self {
-            Self::Fade => bezier((0.25, 0.1), (0.25, 1.0), time),
+            Self::Fade => {
+                let (first, second) = FADE;
+                point(first.1, second.1, parameter(first.0, second.0, time))
+            }
             Self::Move => {
                 let left = 1.0 - time;
                 1.0 - left * left * left
             }
+        }
+    }
+
+    /// The way back of [`Self::at`]: the share of its duration at which the
+    /// motion has gone the share `way` of its way, both from 0 to 1 -- what
+    /// a length laid along the curve, as libadwaita's clamp lays its child,
+    /// is measured back by. A way before the start is the start, one after
+    /// the end the end, and one that is no number the start.
+    #[must_use]
+    pub fn time_of(self, way: f64) -> f64 {
+        let way = share_within(way);
+        match self {
+            Self::Fade => {
+                let (first, second) = FADE;
+                point(first.0, second.0, parameter(first.1, second.1, way))
+            }
+            Self::Move => 1.0 - (1.0 - way).cbrt(),
         }
     }
 }
@@ -430,28 +444,45 @@ fn share(elapsed_us: i64, length_us: i64) -> f64 {
     share
 }
 
-/// The cubic Bezier curve from (0, 0) to (1, 1) through the control points
-/// `first` and `second`, as CSS's `cubic-bezier` is: its height where it is
-/// `x` across. Its `x` rises monotonically with the parameter wherever both
-/// control points lie between 0 and 1 across, so the parameter is found by
-/// halving, to below a millionth of the way.
-fn bezier(first: (f64, f64), second: (f64, f64), x: f64) -> f64 {
-    let point = |one: f64, two: f64, parameter: f64| {
-        let rest = 1.0 - parameter;
-        3.0 * rest * rest * parameter * one
-            + 3.0 * rest * parameter * parameter * two
-            + parameter * parameter * parameter
-    };
+/// [`Curve::Fade`]'s two control points, CSS's `ease`.
+const FADE: ((f64, f64), (f64, f64)) = ((0.25, 0.1), (0.25, 1.0));
+
+/// `share` within 0 and 1: below, or no number, 0; above, 1.
+fn share_within(share: f64) -> f64 {
+    if share >= 1.0 {
+        1.0
+    } else if share > 0.0 {
+        share
+    } else {
+        0.0
+    }
+}
+
+/// One coordinate of the cubic Bezier curve from (0, 0) to (1, 1), as CSS's
+/// `cubic-bezier` is, at `parameter`: across where `one` and `two` are its
+/// control points' coordinates across, up where they are theirs up.
+fn point(one: f64, two: f64, parameter: f64) -> f64 {
+    let rest = 1.0 - parameter;
+    3.0 * rest * rest * parameter * one
+        + 3.0 * rest * parameter * parameter * two
+        + parameter * parameter * parameter
+}
+
+/// The parameter at which the coordinate of control points `one` and `two`
+/// is `value`. It rises monotonically with the parameter wherever both lie
+/// between 0 and 1, as both of [`FADE`]'s do across and up, so it is found
+/// by halving, to below a millionth of the way.
+fn parameter(one: f64, two: f64, value: f64) -> f64 {
     let (mut low, mut high) = (0.0_f64, 1.0_f64);
     for _ in 0..30 {
         let middle = f64::midpoint(low, high);
-        if point(first.0, second.0, middle) < x {
+        if point(one, two, middle) < value {
             low = middle;
         } else {
             high = middle;
         }
     }
-    point(first.1, second.1, f64::midpoint(low, high))
+    f64::midpoint(low, high)
 }
 
 #[cfg(test)]
@@ -730,6 +761,32 @@ mod tests {
                 if earlier <= later {
                     prop_assert!(first <= second + 1e-9, "{curve:?} falls from {earlier} to {later}");
                 }
+            }
+        }
+
+        /// Verifies: decision 0257's two curves read both ways. Technique:
+        /// a round-trip property over any share. Oracle: each curve's way
+        /// back gives the way it was given, and gives back a time away from
+        /// the end, where the curve still rises.
+        #[test]
+        fn a_curve_s_way_back_gives_the_way_and_the_time(
+            way in proptest::num::f64::ANY,
+            time in atomos_testkit::floats::within(0.0_f64..0.9),
+        ) {
+            for curve in [Curve::Fade, Curve::Move] {
+                let back = curve.time_of(way);
+                prop_assert!((0.0..=1.0).contains(&back), "{curve:?} back from {way}: {back}");
+                let within = if way >= 1.0 { 1.0 } else if way > 0.0 { way } else { 0.0 };
+                prop_assert!(
+                    near(curve.at(back), within),
+                    "{curve:?}: {way} back to {back}, on to {}",
+                    curve.at(back)
+                );
+                prop_assert!(
+                    near(curve.time_of(curve.at(time)), time),
+                    "{curve:?}: {time} on and back to {}",
+                    curve.time_of(curve.at(time))
+                );
             }
         }
 
