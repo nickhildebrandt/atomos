@@ -745,3 +745,93 @@ fn a_class_s_top_bit_is_multicast_dns_s_flag_alone() {
     assert!(flushed.cache_flush());
     assert_eq!(flushed.multicast_class(), CLASS_IN);
 }
+
+/// A message's header is read of any bytes that begin with one: eleven
+/// bytes refused, and a response cut within its answer -- which the
+/// reader refuses -- read for its id, its flags and the counts it says.
+/// Technique: boundary values -- eleven bytes and twelve -- and a cut
+/// within a record. Oracle: RFC 1035 section 4.1.1's twelve octets, laid
+/// out here byte by byte.
+#[test]
+fn a_header_is_read_of_its_twelve_bytes_whatever_follows_them() {
+    assert_eq!(
+        message::header(&[0; 11]),
+        Err(Error::new(0, Fault::HeaderCutShort))
+    );
+    let mut cut = answering(&[record(b"\xC0\x0C", TYPE_A, CLASS_IN, 60, &[192, 0, 2, 1])]);
+    cut.truncate(cut.len() - 2);
+    assert_eq!(fault(&cut), Some(Fault::DataPastEnd));
+    let said = message::Header {
+        id: 0x1234,
+        flags: Flags::from_bits(0x8180),
+        counts: [1, 1, 0, 0],
+    };
+    assert_eq!(message::header(&cut), Ok(said));
+    assert_eq!(message::header(&cut[..12]), Ok(said), "twelve bytes alone");
+}
+
+/// A reply copies of its query the id, the questions, the operation, RD
+/// and CD, sets QR, and leaves AA, TC, RA, AD, the reserved bit, the
+/// response code and every record to its caller. Technique: equivalence
+/// classes -- a query with every bit of its flags set and records in every
+/// section, and one with none. Oracle: RFC 1035 section 4.1.1 (the id, the
+/// opcode and RD copied into the response) and RFC 4035 section 3.2.2
+/// ("MUST copy the setting of the CD bit from a query to the corresponding
+/// response").
+#[test]
+fn a_reply_copies_its_query_s_id_questions_operation_rd_and_cd_alone() {
+    let query = Message {
+        id: 0xBEEF,
+        // Every bit but QR, the operation an update's.
+        flags: Flags::from_bits(0x7FFF).with_opcode(message::OPCODE_UPDATE),
+        questions: vec![Question {
+            name: name("example.com"),
+            kind: TYPE_SOA,
+            class: CLASS_IN,
+        }],
+        answers: vec![answer(Data::Address4(Ipv4Addr::new(192, 0, 2, 1)))],
+        authorities: vec![answer(Data::NameServer(name("ns.example.com")))],
+        additionals: vec![answer(Data::Text(vec![b"k=v".to_vec()]))],
+    };
+    let reply = Message::reply_to(&query);
+    assert_eq!(reply.id, 0xBEEF);
+    assert_eq!(reply.questions, query.questions);
+    // QR, the operation 5, RD and CD: no other bit.
+    assert_eq!(reply.flags.bits(), 0x8000 | 0x2800 | 0x0100 | 0x0010);
+    assert_eq!(reply.flags.opcode(), message::OPCODE_UPDATE);
+    assert_eq!(reply.flags.rcode(), message::RCODE_NOERROR);
+    for clear in [
+        Flag::Authoritative,
+        Flag::Truncated,
+        Flag::RecursionAvailable,
+        Flag::AuthenticData,
+    ] {
+        assert!(!reply.flags.has(clear), "{clear:?}");
+    }
+    assert!(reply.answers.is_empty() && reply.authorities.is_empty());
+    assert_eq!(reply.additionals, Vec::<atomos_dns::message::Record>::new());
+    let plain = Message {
+        id: 7,
+        ..Message::default()
+    };
+    assert_eq!(
+        Message::reply_to(&plain),
+        Message {
+            id: 7,
+            flags: Flags::default().with(Flag::Response, true),
+            ..Message::default()
+        },
+        "neither RD nor CD where the query asks neither"
+    );
+}
+
+/// The ports DNS is asked on and the longest message it carries.
+/// Technique: the constants against their sources. Oracle: RFC 1035
+/// section 4.2 (port 53 over UDP and TCP; a TCP message's two octets of
+/// length), RFC 7858 section 3.1 (DNS over TLS on port 853).
+#[test]
+fn dns_is_asked_on_port_53_and_over_tls_on_853_and_no_message_exceeds_65535_bytes() {
+    assert_eq!(atomos_dns::PORT, 53);
+    assert_eq!(atomos_dns::TLS_PORT, 853);
+    assert_eq!(message::LONGEST, usize::from(u16::MAX));
+}

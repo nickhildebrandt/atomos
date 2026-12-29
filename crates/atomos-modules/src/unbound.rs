@@ -50,10 +50,14 @@
 //! [decision 0047]: ../../../docs/decisions/0047-k3s-and-the-cluster-stack.md
 
 use core::net::IpAddr;
+use core::net::Ipv4Addr;
 use std::fmt::Write as _;
 
 use atomos_config::layers::Layer;
 use atomos_config::threats;
+use atomos_dns::message::{CLASS_IN, Data, Record};
+use atomos_dns::name::Name;
+use atomos_dns::presentation;
 use atomos_ip_address::{
     Family, IPV4_MAPPED, IPV6_SITE_LOCAL, LOCAL_NETWORK, Prefix, Reach, Scope,
 };
@@ -585,7 +589,12 @@ fn forwarded(out: &mut String, name: &str, why: &str, resolvers: &Resolvers) {
     for address in &resolvers.addresses {
         match &resolvers.tls {
             Some(name) => {
-                let _ = writeln!(out, "    forward-addr: {address}@853#{name}");
+                // Asked on DNS over TLS's port (RFC 7858 section 3.1).
+                let _ = writeln!(
+                    out,
+                    "    forward-addr: {address}@{}#{name}",
+                    atomos_dns::TLS_PORT
+                );
             }
             None => {
                 let _ = writeln!(out, "    forward-addr: {address}");
@@ -785,8 +794,12 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
             neighbour.address.as_str(),
         ));
     }
-    for (name, address) in &records {
-        let _ = writeln!(out, "    local-data: \"{name}. {TTL} IN A {address}\"");
+    let records = records
+        .iter()
+        .map(|(name, address)| address_record(name, address))
+        .collect::<Result<Vec<String>, Error>>()?;
+    for record in &records {
+        let _ = writeln!(out, "    local-data: \"{record}\"");
     }
     // An address is answered with the whole name of what has it.
     let _ = writeln!(out, "    local-data-ptr: \"{address} {TTL} {full_name}.\"");
@@ -812,8 +825,8 @@ pub fn serve(build: &mut Build<'_>, served: &Served) -> Result<(), Error> {
          \x20   name: \"{network}\"\n\
          \x20   view-first: yes"
     );
-    for (name, address) in &records {
-        let _ = writeln!(out, "    local-data: \"{name}. {TTL} IN A {address}\"");
+    for record in &records {
+        let _ = writeln!(out, "    local-data: \"{record}\"");
     }
 
     systemfile::install(
@@ -898,6 +911,37 @@ pub fn answer_pods(build: &mut Build<'_>, pods: &Pods) -> Result<(), Error> {
             because: "the cluster's pods, which ask this member (roadmap M5.245)".to_owned(),
         },
     )
+}
+
+/// The record `local-data` answers `name` with, at `address`, kept for
+/// [`TTL`]: `<name>. <ttl> IN A <address>`, as a zone file writes it
+/// ([`presentation::record`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where `name` is no name or `address` no IPv4
+/// address, which the planner does not produce.
+fn address_record(name: &str, address: &str) -> Result<String, Error> {
+    let owner = name.parse::<Name>().map_err(|error| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{name:?} is no name to answer, which the planner does not produce: {}",
+            atomos_error::said(&error)
+        ),
+    })?;
+    let address = address.parse::<Ipv4Addr>().map_err(|_| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "{address:?} is no IPv4 address to answer {name:?} with, which the planner does not \
+             produce"
+        ),
+    })?;
+    Ok(presentation::record(&Record {
+        name: owner,
+        class: CLASS_IN,
+        ttl: TTL,
+        data: Data::Address4(address),
+    }))
 }
 
 /// Where the zones that are part of the image are: the names never refused
