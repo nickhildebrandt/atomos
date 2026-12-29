@@ -34,14 +34,6 @@ use atomos_ci::release::sums::{Digest, Sums, valid_name};
 const LISTED: &[u8] =
     b"1111111111111111111111111111111111111111111111111111111111111111  atomos.deb\n";
 
-/// A stand-in for a file's SHA-256: its length, as 64 hexadecimal digits.
-fn length(bytes: &[u8]) -> Digest {
-    let Some(digest) = Digest::of_text(&format!("{:064x}", bytes.len())) else {
-        panic!("64 hexadecimal digits are a digest");
-    };
-    digest
-}
-
 /// The fixed list, read.
 fn listed() -> Sums {
     let Ok(sums) = Sums::read(LISTED) else {
@@ -91,10 +83,7 @@ fn release(statement: &Statement) {
         "a release names its commit once"
     );
 
-    let sum = |bytes: &[u8]| Ok::<_, Unattested>(length(bytes));
-    let (Ok(files), Ok(again)) = (published(&release, sum), published(&release, sum)) else {
-        panic!("a sum that is had publishes the release");
-    };
+    let (files, again) = (published(&release), published(&release));
     assert_eq!(
         files, again,
         "a release's files are the same bytes each time"

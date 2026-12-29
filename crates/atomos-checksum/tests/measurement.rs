@@ -4,13 +4,13 @@
 //! of bytes, as a PNG's image data or a disk's partition entries would
 //! be checked. Run by hand, in release:
 //!
-//! `cargo test --release -p atomos-crc --test measurement -- --ignored --nocapture`
+//! `cargo test --release -p atomos-checksum --test measurement -- --ignored --nocapture`
 
 mod common;
 
 use std::time::Instant;
 
-use atomos_crc::IEEE;
+use atomos_checksum::IEEE;
 
 use common::bitwise;
 
