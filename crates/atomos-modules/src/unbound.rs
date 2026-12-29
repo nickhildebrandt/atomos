@@ -202,7 +202,7 @@ pub fn unit(upstream: &Upstream) -> systemd::Service {
         // A /dev of its own, with the pseudo devices alone: it is granted
         // none.
         private_devices: true,
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         restart: Restart::Recovering(RECOVERY),
         reload: [CONTROL_PROGRAM, "reload"].map(str::to_owned).to_vec(),
         directories: Directories {

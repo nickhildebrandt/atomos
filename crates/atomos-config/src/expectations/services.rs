@@ -17,7 +17,7 @@ use super::{
 };
 use crate::schema::Config;
 use crate::schema::firewall::Protocol;
-use crate::schema::services::Service;
+use crate::schema::services::{KeptAt, Service};
 
 /// Every service's claims.
 pub(super) fn derive(config: &Config) -> Vec<Expectation> {
@@ -30,6 +30,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.extend(groups(service));
         out.extend(requires(service));
         out.extend(reachability(config, service));
+        out.extend(credentials(service));
+        out.extend(kept(service));
+        out.extend(granted(service));
+        out.push(executes(service));
     }
     out.extend(device_rules(config));
     out
@@ -347,4 +351,242 @@ fn reachability(config: &Config, service: &Service) -> Vec<Expectation> {
         }
     }
     out
+}
+
+/// Each credential it is handed, there as the running service reads it: in
+/// its own credentials directory, not empty -- the keyring answered for the
+/// unit with the vault's entry (Q-128). Broken by the unit stopped, which
+/// takes the directory away with it.
+///
+/// And the keyring's table that says so: the services' part of it gives
+/// the unit the entry under the name (Q-128), which nothing else gives it.
+fn credentials(service: &Service) -> Vec<Expectation> {
+    let unit = service.unit();
+    service
+        .credentials
+        .iter()
+        .flat_map(|credential| {
+            let name = &credential.value.name.value;
+            let entry = credential.value.secret.value.entry();
+            [
+                Expectation {
+                    breaker: super::stopped(unit.clone()),
+                    id: format!("services:credential/{}/{name}", service.name.value),
+                    level: Level::Three,
+                    origin: Origin::placed("services.credentials.name", &credential.value.name),
+                    check: Check::CommandSucceeds {
+                        argv: vec![
+                            "test".to_owned(),
+                            "-s".to_owned(),
+                            format!("/run/credentials/{unit}/{name}"),
+                        ],
+                    },
+                },
+                Expectation {
+                    breaker: Breaker::OfItsKind,
+                    id: format!("services:given/{}/{name}", service.name.value),
+                    level: Level::Two,
+                    origin: Origin::placed("services.credentials.secret", &credential.value.secret),
+                    check: Check::FileContains {
+                        path: crate::schema::services::credential_table(),
+                        needle: format!("give\t{unit}\t{name}\t{entry}\n"),
+                    },
+                },
+            ]
+        })
+        .chain(service.credentials.first().map(|first| {
+            // Started after the keyring, which answers once it is up: a
+            // dependency no drop-in takes away, so broken by a copy of the
+            // unit without its order in the place systemd reads before the
+            // image's own directory, and mended by taking the copy away.
+            let written = format!("/etc/systemd/system/{unit}");
+            let copy = format!("/run/systemd/system.control/{unit}");
+            Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "mkdir -p /run/systemd/system.control && grep -v '^After=' {} > {} && \
+                         systemctl daemon-reload",
+                        quoted(&written),
+                        quoted(&copy)
+                    ),
+                    mends: format!("rm {} && systemctl daemon-reload", quoted(&copy)),
+                },
+                id: format!("services:after_the_keyring/{}", service.name.value),
+                level: Level::Two,
+                origin: Origin::placed("services.credentials", first),
+                check: Check::CommandSucceeds {
+                    argv: vec![
+                        "sh".to_owned(),
+                        "-c".to_owned(),
+                        format!(
+                            "systemctl show --property=After --value {} | tr ' ' '\\n' | grep \
+                             -qxF {}",
+                            quoted(&unit),
+                            quoted(crate::schema::vault::KEYRING_UNIT)
+                        ),
+                    ],
+                },
+            }
+        }))
+        .collect()
+}
+
+/// Each path its program makes outside its state directory, a link in the
+/// image to its place there (D-26), so that what it makes is kept; and the
+/// directories those places lie in, which the running unit has systemd
+/// make its own.
+fn kept(service: &Service) -> Vec<Expectation> {
+    let name = &service.name.value;
+    let unit = service.unit();
+    let mut out: Vec<Expectation> = service
+        .state
+        .iter()
+        .filter_map(|kept| {
+            let at = kept.value.at()?;
+            let (field, written) = match at {
+                KeptAt::File(_) => ("services.state.file", kept.value.file.as_ref()?),
+                KeptAt::Directory(_) => {
+                    ("services.state.directory", kept.value.directory.as_ref()?)
+                }
+            };
+            Some(Expectation {
+                breaker: Breaker::OfItsKind,
+                id: format!("services:kept/{name}{}", at.path()),
+                level: Level::Two,
+                origin: Origin::placed(field, written),
+                check: Check::SymlinkTargetEndsWith {
+                    path: at.path(),
+                    suffix: at.kept_in(name),
+                },
+            })
+        })
+        .collect();
+    if let Some(first) = service.state.first() {
+        let mut directories: Vec<String> =
+            service.kept().map(|kept| kept.directory(name)).collect();
+        directories.sort();
+        directories.dedup();
+        out.extend(directories.into_iter().map(|directory| Expectation {
+            breaker: dropped_in(&unit, Section::Service, "StateDirectory=\n"),
+            id: format!("services:kept_in/{directory}"),
+            level: Level::Two,
+            origin: Origin::placed("services.state", first),
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    format!(
+                        "systemctl show --property=StateDirectory --value {} | tr ' ' '\\n' | \
+                         grep -qxF {}",
+                        quoted(&unit),
+                        quoted(&directory)
+                    ),
+                ],
+            },
+        }));
+    }
+    out
+}
+
+/// What it is granted beyond the baseline, as the running unit holds it
+/// (the owner's F2): its capabilities exactly -- the ones granted, the one
+/// that binds a port below 1024 where it answers on one, and no other --
+/// each family it is granted among those it may open, and root where it is
+/// granted root. Broken by a drop-in that empties the list, or names
+/// another user.
+fn granted(service: &Service) -> Vec<Expectation> {
+    let name = &service.name.value;
+    let unit = service.unit();
+    let mut out = Vec::new();
+    if let Some(first) = service.capabilities.first() {
+        let mut capabilities: Vec<String> = service
+            .capabilities
+            .iter()
+            .map(|capability| capability.value.word().to_lowercase())
+            .chain(
+                service
+                    .binds_privileged()
+                    .then(|| "cap_net_bind_service".to_owned()),
+            )
+            .collect();
+        capabilities.sort();
+        out.push(Expectation {
+            breaker: dropped_in(&unit, Section::Service, "CapabilityBoundingSet=\n"),
+            id: format!("services:capabilities/{name}"),
+            level: Level::Two,
+            origin: Origin::placed("services.capabilities", first),
+            // systemd says them in the kernel's order, which the sorted
+            // words compare apart from.
+            check: answers(
+                &format!(
+                    "systemctl show --property=CapabilityBoundingSet --value {} | tr ' ' '\\n' \
+                     | LC_ALL=C sort | paste -sd ' '",
+                    quoted(&unit)
+                ),
+                &capabilities.join(" "),
+            ),
+        });
+    }
+    out.extend(service.families.iter().map(|family| Expectation {
+        breaker: dropped_in(&unit, Section::Service, "RestrictAddressFamilies=\n"),
+        id: format!("services:family/{name}/{}", family.value.word()),
+        level: Level::Two,
+        origin: Origin::placed("services.families", family),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "systemctl show --property=RestrictAddressFamilies --value {} | tr ' ' '\\n' \
+                     | grep -qxF {}",
+                    quoted(&unit),
+                    quoted(family.value.word())
+                ),
+            ],
+        },
+    }));
+    if let Some(root) = service.root.as_ref().filter(|root| root.value) {
+        out.push(Expectation {
+            breaker: dropped_in(&unit, Section::Service, "User=nobody\n"),
+            id: format!("services:root/{name}"),
+            level: Level::Two,
+            origin: Origin::placed("services.root", root),
+            check: Check::CommandOutputContains {
+                argv: vec![
+                    "systemctl".to_owned(),
+                    "show".to_owned(),
+                    "--property=User".to_owned(),
+                    unit,
+                ],
+                needle: "User=root\n".to_owned(),
+            },
+        });
+    }
+    out
+}
+
+/// Its code from the image alone (D-30): the running unit runs nothing from
+/// `/` but from the image's trees, `/usr` among them (`/opt` where the
+/// image lays it, which systemd says with a `-`). Broken by a drop-in that
+/// lets every path run code again.
+fn executes(service: &Service) -> Expectation {
+    let unit = service.unit();
+    Expectation {
+        breaker: dropped_in(&unit, Section::Service, "NoExecPaths=\n"),
+        id: format!("services:executes/{}", service.name.value),
+        level: Level::Two,
+        origin: Origin::placed("services.command", &service.command),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!(
+                    "test \"$(systemctl show --property=NoExecPaths --value {unit})\" = / && \
+                     systemctl show --property=ExecPaths --value {unit} | tr ' ' '\\n' | grep \
+                     -qxF /usr",
+                    unit = quoted(&unit)
+                ),
+            ],
+        },
+    }
 }

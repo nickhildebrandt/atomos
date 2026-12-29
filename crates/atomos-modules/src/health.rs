@@ -266,7 +266,7 @@ fn hardware_watched(build: &mut Build<'_>) -> Result<(), Error> {
     let service = Service::declared(ProgramManifest {
         kind: Kind::Notify,
         watchdog: Some(WATCH_ALIVE.to_owned()),
-        netlink: true,
+        families: vec![atomos_program_manifest::AddressFamily::Netlink],
         directories: Directories {
             runtime: vec![program.name.to_owned()],
             runtime_preserved: Preserved::Restart,
