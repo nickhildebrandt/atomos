@@ -304,9 +304,10 @@ pub const DISK_SELF_TEST: Program = Program {
     needs: &[],
     packages: &[],
     opens: &[],
-    carried: true,
-    tested_on_machines: false,
+    reach: Reach::Carried,
+    plane: false,
     profile: "release",
+    undumpable: false,
 };
 
 /// `atomos-document-scanner`, built by `crates/atomos-document-scanner`.
