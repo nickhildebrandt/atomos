@@ -23,8 +23,13 @@
 //! - [`geometry`]: the grid of a tenth of a pixel everything lies on, so
 //!   that the same drawing is the same bytes everywhere.
 //!
-//! The layouts -- the network plan's buses, the layered layout, trees and
-//! sequences -- each make a [`Drawing`](drawing::Drawing) and hand it here.
+//! The layouts each make a [`Drawing`](drawing::Drawing) and hand it here:
+//!
+//! - [`layered`]: a directed graph in ranks -- zones and conduits,
+//!   services, backups, updates -- laid out by dagre's algorithm, adopted
+//!   (decision 0439), its cycles found by `atomos-graph`;
+//! - the network plan's buses, trees and sequences (the other parts of
+//!   M14.52).
 //!
 //! ```
 //! use atomos_diagram::drawing::{Block, Drawing, ElementId, End, Head, Kind, Line, Meaning, Node};
@@ -65,6 +70,7 @@
 pub mod check;
 pub mod drawing;
 pub mod geometry;
+pub mod layered;
 pub mod style;
 pub mod svg;
 pub mod text;
