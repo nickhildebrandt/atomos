@@ -33,7 +33,7 @@ impl<R> Tapped<R> {
 
     /// Whether its last read failed: for the formats whose decoders are
     /// the crate's own types.
-    #[cfg(any(feature = "brotli", feature = "lzw"))]
+    #[cfg(any(feature = "brotli", feature = "lzw", feature = "zstd"))]
     pub(crate) fn failed(&self) -> bool {
         self.failed
     }
@@ -474,77 +474,6 @@ pub(crate) mod xz {
         ) -> Result<Box<dyn Library + 'a>, Error> {
             let stream = liblzma::stream::Stream::new_lzma_decoder(bounds.memory_bytes);
             lzma(Encoding::Lzma, input, bounds, stream)
-        }
-    }
-}
-
-/// Zstandard, by libzstd.
-#[cfg(feature = "zstd")]
-pub(crate) mod zstd {
-    use std::io::{self, Read};
-
-    use super::super::{Bounds, Encoding, Error, Zstd, refusal, window_log};
-    use super::{Begin, Library, Tapped, Want};
-
-    /// libzstd's decoder over a [`Tapped`] input.
-    pub(crate) type ZstdDecoder<R> =
-        ::zstd::stream::read::Decoder<'static, io::BufReader<Tapped<R>>>;
-
-    impl<R: Read> Library for ZstdDecoder<R> {
-        fn input_failed(&self) -> bool {
-            self.get_ref().get_ref().failed
-        }
-
-        /// A window past the largest it was let take; in the decoder of the
-        /// input's type alone, so that libzstd is linked where it is read.
-        fn want(&self, error: &io::Error) -> Option<Want> {
-            error
-                .get_ref()
-                .and_then(|inner| inner.downcast_ref::<::zstd::Error>())
-                .is_some_and(|refused| {
-                    refused.is(
-                        ::zstd::zstd_safe::zstd_sys::ZSTD_ErrorCode::ZSTD_error_frameParameter_windowTooLarge,
-                    )
-                })
-                .then_some(Want::Bounded)
-        }
-    }
-
-    /// libzstd's `decoder`, held to the largest window within `bounds`'
-    /// memory, or why it could not begin: no memory for it, or a bound
-    /// below the least window libzstd takes, which the decoder refuses
-    /// before it asks.
-    pub(crate) fn zstd<'a, R: Read + 'a>(
-        bounds: Bounds,
-        decoder: Result<ZstdDecoder<R>, io::Error>,
-    ) -> Result<Box<dyn Library + 'a>, Error> {
-        let memory = Error::Memory {
-            encoding: Encoding::Zstd,
-            limit: bounds.memory_bytes,
-        };
-        let mut decoder = decoder.map_err(|error| refusal(Encoding::Zstd, bounds, None, error))?;
-        decoder
-            .window_log_max(window_log(bounds.memory_bytes))
-            .map_err(|_| memory)?;
-        Ok(Box::new(decoder))
-    }
-
-    impl Begin for Zstd {
-        fn encoding(&self) -> Encoding {
-            Encoding::Zstd
-        }
-
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "libzstd's decoder, the decoder's alone \
-                      (C-FORMATS-1): the owner table grants this file"
-        )]
-        fn begin<'a, R: Read + 'a>(
-            self,
-            input: Tapped<R>,
-            bounds: Bounds,
-        ) -> Result<Box<dyn Library + 'a>, Error> {
-            zstd(bounds, ::zstd::stream::read::Decoder::new(input))
         }
     }
 }
