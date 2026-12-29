@@ -85,6 +85,9 @@ thiserror = { workspace = true }
 # How long before the root ends the claim `trust:root_lasts` fails, which the
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
+# The process's one display, made at tests/full.rs's entry and handed to
+# the harness (CONTRIBUTING §6b).
+atomos-output = { workspace = true }
 # The tests a `harness = false` target lists and runs, with libtest's
 # arguments and output (decision 0104): tests/full.rs.
 atomos-test-harness = { workspace = true }

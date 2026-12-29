@@ -317,7 +317,7 @@ mod tests {
         // Round 15's 3.2: each claim told with how many of how many it is,
         // once -- a line the journal says again is no claim more, and a claim
         // answered again, differently, is told again but not counted again.
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let counting = super::Counting::said(&output, 3);
         let mut telling = super::Telling::new(&output, |line: &str| {
             super::answer_told(line, Speaker::Machine)
@@ -330,6 +330,14 @@ mod tests {
              a:two [a:2]\tno\nTESTD ok a:three [a:3]\n",
         );
         assert_eq!(counting.told.get(), 3);
+        assert_eq!(
+            kept.status(),
+            "note: 3 claims, each said as it is answered\n     \u{2713} a:one [a:1] 1 of 3\n     \
+             \u{2713} a:two [a:2] 2 of 3\n     \u{2717} a:two [a:2]: no\n     \u{2713} a:three \
+             [a:3] 3 of 3\n",
+            "{}",
+            kept.status()
+        );
         // Not judged is told as its own outcome, which fails the run, and
         // why (decision 0152); its line says the word beside the cross.
         let told = super::answer_told("TESTD unjudged a:four [a:4]\tnot made", Speaker::Machine)
@@ -347,7 +355,7 @@ mod tests {
         // Oracle: round 15's 3.2 (each claim counted once as it is told)
         // and decision 0277 §9 (the first boot's tests drawn into the
         // windows of its captures; the breaking run's not).
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let counting = super::Counting::said(&output, 2);
         let mut windows = super::Windows::default();
         let (mut telling, drawn) =
@@ -359,6 +367,13 @@ mod tests {
         telling.heard("TESTD probed ok tests:mail [tests:2]\n");
         assert_eq!(counting.told.get(), 1);
         assert!(drawn.is_none() && telling.counting.is_none() && telling.listening.is_none());
+        assert_eq!(
+            kept.status(),
+            "note: 2 claims, each said as it is answered\n     \u{2713} tests:web [tests:1] 1 of \
+             2\n     \u{2713} tests:mail [tests:2]\n",
+            "{}",
+            kept.status()
+        );
     }
 
     #[test]
@@ -366,7 +381,7 @@ mod tests {
         // Technique: a repeated input. Oracle: decision 0277 §6 -- each
         // claim streamed as it is answered, a line said again no attempt
         // more.
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let run = tempfile::Builder::new()
             .prefix("atomos-telling-")
             .tempdir()
@@ -404,7 +419,7 @@ mod tests {
     fn each_claim_broken_is_counted_once_wherever_it_was_broken() {
         // The breaking run counts what the prober broke from the networks
         // and what the image broke inside as one: each once, as it is told.
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let counting = super::Counting::saying(&output, 3, "broken");
         assert_eq!(counting.next("a:one [a:1]"), "a:one [a:1] 1 of 3");
         let mut telling = super::Telling::new(&output, super::broken_told).counted(&counting);
@@ -413,6 +428,13 @@ mod tests {
              TESTD broken failed a:two [a:2]\n",
         );
         assert_eq!(counting.told.get(), 3);
+        assert_eq!(
+            kept.status(),
+            "note: 3 claims, each said as it is broken\n     \u{2713} a:two [a:2] 2 of 3\n     \
+             \u{2717} a:three [a:3] 3 of 3: held while broken: it held\n",
+            "{}",
+            kept.status()
+        );
     }
 
     #[test]
@@ -466,7 +488,7 @@ mod tests {
     /// the step planned, or none.
     #[test]
     fn the_operator_s_tests_are_a_step_where_a_prober_runs_and_the_image_carries_one() {
-        let output = atomos_output::Output::new(false);
+        let (output, _kept) = atomos_output::Output::kept(false);
         let route = output.route("Test gw.efi");
         let firmware = super::qemu::Firmware::enforcing_unread(Vec::new());
         let prober = super::super::qemu::tests::gateway(&firmware);
@@ -517,7 +539,7 @@ mod tests {
                           TESTD ok system:hostname/live [hostname:4]\n\
                           TESTD elsewhere tests:scan [tests.scan:20]\tthe prober asks it\n\
                           TESTD elsewhere tests:page [tests.page:15]\tthe prober asks it\n";
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let recording = crate::testing::record::Recording::new(
             &[crate::command_line::arguments::Report {
                 format: crate::command_line::arguments::ReportFormat::Events,
@@ -553,6 +575,14 @@ mod tests {
              TESTD probed failed tests:scan [tests.scan:20]\tport 22 is open\n"
         );
         assert_eq!(counting.told.get(), 2);
+        assert_eq!(
+            kept.status(),
+            "note: 3 claims, each said as it is answered\n     \u{2713} tests:page \
+             [tests.page:15] 1 of 3\n     \u{2717} tests:scan [tests.scan:20] 2 of 3: port 22 is \
+             open\n",
+            "{}",
+            kept.status()
+        );
         let stream = std::fs::read_to_string(&file).expect("written");
         assert!(
             stream.contains("tests:page") && stream.contains("port 22 is open"),
@@ -653,10 +683,16 @@ mod tests {
             (none.outcome, none.why.as_str()),
             (Outcome::NotBreakable, "no breaker")
         );
-        let output = atomos_output::Output::new(false);
+        let (output, kept) = atomos_output::Output::kept(false);
         let counting = super::Counting::said(&output, 1);
         let mut telling = super::answers_of(&output, Speaker::Machine, (&counting, None));
         telling.heard("[ 1.0] booted\nTESTD summary 0 answered\nTESTD ok a:one [a:1]\n");
         assert_eq!(counting.told.get(), 1, "the answer alone told");
+        assert_eq!(
+            kept.status(),
+            "note: 1 claims, each said as it is answered\n     \u{2713} a:one [a:1] 1 of 1\n",
+            "the answer alone told: {}",
+            kept.status()
+        );
     }
 }

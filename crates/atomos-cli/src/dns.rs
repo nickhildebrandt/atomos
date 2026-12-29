@@ -71,7 +71,7 @@ fn why_asking(
         let (summary, lines) = explained(place, &name, asking, output)?;
         output.summary(&summary);
         if let Some(lines) = lines {
-            atomos_output::answer(&lines);
+            output.answer(&lines);
         }
     }
     reading::remind(output, &reminders);
@@ -1721,7 +1721,7 @@ mod tests {
             &router(Path::new(OFFICE)),
             &named("c2.example.net"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         let display = format!("{OFFICE}/gw01.atomos.yaml");
@@ -1776,15 +1776,22 @@ mod tests {
         let published = feodo();
         let asking = asking(&published, "/ipblocklist_recommended.txt", refusing_a_name);
         let gateway = Path::new(OFFICE).join("gw01.atomos.yaml");
-        super::why_asking(
-            "c2.example.net",
-            Some(&gateway),
-            &Output::new(false),
-            &asking,
-        )
-        .expect("answered");
-        let unnamed = super::why_asking("localhost", Some(&gateway), &Output::new(false), &asking)
-            .expect_err("no name a feed lists");
+        let (output, kept) = Output::kept(false);
+        super::why_asking("c2.example.net", Some(&gateway), &output, &asking).expect("answered");
+        // Its summary, in its frame, and the lines that let it through after.
+        let answered = kept.answered();
+        assert!(
+            answered.starts_with("\u{250c}\u{2500} c2.example.net on gw01 ")
+                && answered.ends_with(
+                    "\u{2518}\nallowances:\n  - name: c2.example.net\n    because: <why it is \
+                     safe>\n    # networks: [private, admin]   -- for their clients alone\n    \
+                     machines: [gw01]   # delete the line to let it through on every machine\n"
+                ),
+            "{answered}"
+        );
+        let unnamed =
+            super::why_asking("localhost", Some(&gateway), &Output::kept(false).0, &asking)
+                .expect_err("no name a feed lists");
         assert!(
             atomos_error::said(unnamed.as_ref()).starts_with("the name to ask about: "),
             "{}",
@@ -1794,7 +1801,7 @@ mod tests {
             &router(Path::new(OFFICE)),
             &named("c2.example.net"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         assert!(lines.is_some());
@@ -1817,7 +1824,7 @@ mod tests {
             &router(Path::new(OFFICE)),
             &named("one.example.net"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         assert_eq!(lines, None);
@@ -1831,7 +1838,7 @@ mod tests {
             &router(Path::new(OFFICE)),
             &named("www.office.example.com"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         assert_eq!(lines, None);
@@ -1874,7 +1881,7 @@ mod tests {
             &router(directory.path()),
             &named("c2.example.net"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         assert!(lines.is_some());
@@ -1913,7 +1920,7 @@ mod tests {
             &router(directory.path()),
             &named("c2.example.net"),
             &asking,
-            &Output::new(false),
+            &Output::kept(false).0,
         )
         .expect("explained");
         assert_eq!(lines, None);
@@ -1950,7 +1957,7 @@ mod tests {
         let published = feodo();
         let asking = asking(&published, "/ipblocklist_recommended.txt", router_gone);
         let place = router(directory.path());
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let route = output.route("Ask why c2.example.net is refused");
         let reading = super::Reading::on(&route);
         let (_, read) = crate::reading::checked(&place, &route, &reading).expect("checked");
@@ -1992,7 +1999,7 @@ mod tests {
         super::why_asking(
             "c2.example.net",
             Some(&directory.path().join("gw01.atomos.yaml")),
-            &Output::new(false),
+            &Output::kept(false).0,
             &asking,
         )
         .expect("answered without the machine's resolver");

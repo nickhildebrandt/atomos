@@ -1051,40 +1051,6 @@ pub fn test_started(
         .spawn()
 }
 
-/// This test binary run for the test `test` alone, with `variable` set to
-/// `value`, to its end within `within`: what it said on its standard output
-/// and error, apart, and its status -- [`test_started`]'s twin for a test
-/// whose oracle is what its child says, as a CI job's log holds a test
-/// program's streams. The child runs as a job runs it, its output not
-/// shown through (`--nocapture` is not given), so that what it writes past
-/// libtest's capture is what the test reads.
-///
-/// # Errors
-///
-/// Where the binary cannot be named, or [`Run::output`]'s.
-pub fn test_output(
-    test: &str,
-    variable: &str,
-    value: impl AsRef<OsStr>,
-    within: Timeout,
-) -> Result<Output, Error> {
-    Run::new(named_for(test, std::env::current_exe())?)
-        .args(["--exact", test, "--test-threads=1"])
-        .env(variable, value)
-        .timeout(within)
-        .output()
-}
-
-/// The test binary to run the test `test` by, `program` as the system
-/// named it: [`Error::NotStarted`] of the test, and why, where it named
-/// none.
-fn named_for(test: &str, program: Result<PathBuf, std::io::Error>) -> Result<PathBuf, Error> {
-    program.map_err(|source| Error::NotStarted {
-        ran: test.to_owned(),
-        source,
-    })
-}
-
 /// [`ended`] within `bound` of its own time, saying how a program that did
 /// not end overran.
 pub(crate) fn ended_within(
@@ -1622,8 +1588,8 @@ mod tests {
     use super::{
         Account, Accounting, Answer, Bound, Counts, Error, Heard, Kept, NO_STATE, Run,
         SAMPLING_PERIOD, STATE_HOME, ceiling, cleared, command, counts_of, ended,
-        ended_with_its_group, ended_within, named_for, orphanless, pinned, pinned_orphanless,
-        runnable, started, stat_field, test_output, test_started, waited_for_a_processor,
+        ended_with_its_group, ended_within, orphanless, pinned, pinned_orphanless, runnable,
+        started, stat_field, test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -2571,65 +2537,6 @@ mod tests {
         assert!(has_ended(&pid));
         assert!(Path::new("/proc").join(&pid).exists(), "reaped already");
         assert_eq!(child.wait().expect("its status").code(), Some(7));
-    }
-
-    /// Run by itself as its own child, the test writes past libtest's
-    /// capture on both streams; as itself, it reads both back, apart, with
-    /// its child's status -- one test, which asserts every time it runs
-    /// alone.
-    #[test]
-    fn a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status() {
-        const NAME: &str =
-            "run::tests::a_test_s_output_is_what_it_wrote_on_each_stream_and_its_status";
-        if std::env::var_os(CHILD).is_some() {
-            // Each stream opened anew by its name, as a program the test
-            // runs writes to it: past libtest's capture.
-            let write = |stream: &str, text: &[u8]| {
-                let mut opened = std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(stream)
-                    .expect("opened");
-                std::io::Write::write_all(&mut opened, text).expect("written");
-            };
-            write("/dev/stdout", b"onto the output\n");
-            write("/dev/stderr", b"onto the error\n");
-            return;
-        }
-        let said = test_output(NAME, CHILD, "1", Timeout::Start).expect("the child ran");
-        let printed = String::from_utf8_lossy(&said.stdout);
-        let logged = String::from_utf8_lossy(&said.stderr);
-        assert!(said.status.success(), "{printed}{logged}");
-        // Written past the capture, the child's line lands inside libtest's
-        // own, as in a CI job's log: read the summary, not the test's line.
-        assert!(printed.contains("onto the output\n"), "{printed}");
-        assert!(printed.contains("test result: ok. 1 passed"), "{printed}");
-        assert!(!printed.contains("onto the error"), "{printed}");
-        assert!(logged.contains("onto the error\n"), "{logged}");
-    }
-
-    /// A test binary the system names is run by that name; where it names
-    /// none, the test is said not started, and why.
-    #[test]
-    fn a_test_binary_the_system_names_not_is_the_test_not_started() {
-        let program = std::path::PathBuf::from("/a/test-binary");
-        assert_eq!(
-            named_for("a::test", Ok(program.clone())).expect("named"),
-            program
-        );
-        let refused = named_for(
-            "a::test",
-            Err(std::io::Error::from(std::io::ErrorKind::NotFound)),
-        );
-        assert!(
-            matches!(
-                &refused,
-                Err(Error::NotStarted { ran, source })
-                    if ran == "a::test" && source.kind() == std::io::ErrorKind::NotFound
-            ),
-            "{refused:?}"
-        );
-        let said = refused.map_err(|error| atomos_error::said(&error));
-        assert!(said.is_err_and(|said| said.starts_with("`a::test` could not be started")));
     }
 
     #[test]

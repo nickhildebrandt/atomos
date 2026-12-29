@@ -22,13 +22,22 @@ fn parsed() -> Cli {
         .unwrap_or_else(|error| error.exit())
 }
 
+/// The process's one display is made here, at the program's entry
+/// (CONTRIBUTING §6b): for a refusal before the words are read, or, once
+/// they are, as verbose as they ask.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the program's entry makes the process's one display (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 fn main() -> ExitCode {
     // Under the profile AppArmor lends the sandbox the user namespace under,
     // nothing but the inside of a sandbox, refused before the words are read
     // (REQ-SEC-11).
     let first = std::env::args_os().nth(1);
-    atomos_cli::program::refused_unread(first.as_deref()).unwrap_or_else(|| {
-        let cli = parsed();
-        atomos_cli::program::run(&cli, &Output::new(cli.verbose))
-    })
+    atomos_cli::program::refused_unread(first.as_deref(), || Output::new(false)).unwrap_or_else(
+        || {
+            let cli = parsed();
+            atomos_cli::program::run(&cli, &Output::new(cli.verbose))
+        },
+    )
 }

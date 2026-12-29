@@ -607,7 +607,7 @@ fn a_disk_written_as_a_file_is_read_back_and_one_with_another_uki_is_said() {
     let admitted =
         crate::admission::admitted(&target.path, &crate::admission::WholeDiskExclusive, None)
             .expect("admitted");
-    let output = atomos_output::Output::new(false);
+    let (output, _kept) = atomos_output::Output::kept(false);
     let targets = [target];
     let staging = Staging {
         at: directory.path(),

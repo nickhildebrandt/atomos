@@ -1763,7 +1763,7 @@ mod tests {
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains(job.name))
         );
-        let output = Output::new(false);
+        let (output, _kept) = Output::kept(false);
         let last = Last {
             ended: 1,
             age: std::time::Duration::from_hours(1),

@@ -495,7 +495,12 @@ fn ran(task: Task, output: &Output) -> Result<u8, command::Error> {
 /// `cargo xtask frametrace`, given the words after `frametrace`: the
 /// harness's exit status, an error said as it is. A command line that does
 /// not read ends with 2, the harness's status for a wrong command, after
-/// the usage.
+/// the usage. The process's one display is made here, its verbosity the
+/// command line's (CONTRIBUTING §6b).
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the harness's entry makes the process's one display, its verbosity its command line's (CONTRIBUTING.md §6b, ci/owners.tsv)"
+)]
 pub fn main(arguments: &[String]) -> ExitCode {
     let asked = read(arguments);
     let output = Output::new(asked.as_ref().is_ok_and(|asked| asked.verbose));
