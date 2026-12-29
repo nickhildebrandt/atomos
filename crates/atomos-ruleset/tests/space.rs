@@ -100,6 +100,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
         Dimension::OriginalDestinationPort,
         Dimension::Ipv4Destination,
         Dimension::Ipv6Destination,
+        Dimension::HopLimit,
     ] {
         assert_eq!(space.size(dimension), 1, "{dimension:?}");
     }
@@ -130,7 +131,7 @@ fn the_space_is_cut_at_its_boundaries_and_nowhere_else() {
             .collect::<Vec<_>>(),
         vec![1, 2]
     );
-    assert_eq!(DIMENSIONS.len(), 22);
+    assert_eq!(DIMENSIONS.len(), 23);
     for (index, dimension) in DIMENSIONS.iter().enumerate() {
         assert_eq!(dimension.index(), index);
         assert_eq!(
@@ -163,6 +164,22 @@ fn atoms_are_a_set_of_atoms_across_words() {
     assert_eq!(Atoms::all(70).iter().count(), 70);
     assert_eq!(low.iter().collect::<Vec<_>>(), vec![3, 66]);
     assert!(Atoms::all(70).complement().is_empty());
+}
+
+/// Every atom of a dimension is each atom of it, and no other: at the
+/// edges of a word and between them. Technique: boundary values -- no
+/// atom, one, a word less one, a word, a word and one, two words, a
+/// dimension of 256. Oracle: the set each atom inserted one by one makes.
+#[test]
+fn every_atom_is_each_atom_inserted_and_no_other() {
+    for size in [0, 1, 63, 64, 65, 128, 256] {
+        let mut each = Atoms::none(size);
+        for atom in 0..size {
+            each.insert(atom);
+        }
+        assert_eq!(Atoms::all(size), each, "{size}");
+        assert!(Atoms::all(size).complement().is_empty(), "{size}");
+    }
 }
 
 /// Verifies: REQ-FIREWALL-2. Technique: equivalence classes over the
@@ -553,7 +570,12 @@ fn a_packet_of_every_other_protocol_is_said_as_a_person_reads_it() {
             (Dimension::Ipv6Destination, 0),
         ],
     );
-    assert!(said(&space, &six).starts_with("icmpv6 from ::1 to :: type 1 (invalid)"));
+    // One atom of every hop limit, which a value past its first stands for.
+    assert!(
+        said(&space, &six).starts_with("icmpv6 from ::1 to :: type 1 (invalid, hop limit 1)"),
+        "{}",
+        said(&space, &six)
+    );
     let other = point(&space, &[(Dimension::Protocol, 47)]);
     assert!(said(&space, &other).starts_with("protocol 47 from 0.0.0.1 to 0.0.0.1 (invalid)"));
     let packet = space.everything().packet(&space);

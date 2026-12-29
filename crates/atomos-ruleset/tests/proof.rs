@@ -1,14 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! V1 and V2 held to a small router's ruleset and to its mutants: each
-//! mutant that cuts the administrators off, opens a network to another or
-//! closes a crossing is refuted with one finding for its root cause, the
-//! rule that decided and what the path assumed; the ruleset itself is
-//! proved.
+//! V1, V2 and V6 held to a small router's ruleset and to its mutants: each
+//! mutant that cuts the administrators off, opens a network to another,
+//! closes a crossing or lets IPv6 in where the plan does not is refuted
+//! with one finding for its root cause, the rule that decided and what the
+//! path assumed; the ruleset itself is proved.
 
 use atomos_ruleset::evaluation::Included;
 use atomos_ruleset::proof::{
-    Carried, Crossing, Error, Finding, Intent, Property, Proven, WayIn, prove,
+    Carried, Crossing, Error, Essential, Finding, Intent, Ipv6, Property, Proven, WayIn, prove,
 };
 use atomos_ruleset::rules::{self, Interval, protocols};
 
@@ -17,7 +17,9 @@ const EXEMPT: &str = "iifname . meta l4proto . th dport != { \"private\" . tcp .
 
 /// A router's ruleset: the feeds' screen at line 13 with `screen` before
 /// its set, the forward chain's policy `policy` and its rules `forward`
-/// from line 20.
+/// from line 20; after them the IPv6 boundary, the set of the links IPv6
+/// is taken on, which the ruleset gives no element, and a chain before
+/// the connection tracker that drops IPv6 on every other.
 fn router(screen: &str, policy: &str, forward: &[&str]) -> String {
     let forward: String = forward
         .iter()
@@ -44,7 +46,32 @@ fn router(screen: &str, policy: &str, forward: &[&str]) -> String {
          \t\tct state invalid drop\n\
          {forward}\
          \t}}\n\
+         \tset ipv6.links {{\n\
+         \t\ttype ifname\n\
+         \t\tflags constant\n\
+         \t}}\n\
+         \tchain boundary {{\n\
+         \t\ttype filter hook prerouting priority -500; policy accept;\n\
+         \t\t{BOUNDARY}\n\
+         \t}}\n\
          }}\n"
+    )
+}
+
+/// The rule of the IPv6 boundary.
+const BOUNDARY: &str = "meta nfproto ipv6 iifname != @ipv6.links counter drop";
+
+/// The set of the links IPv6 is taken on, as the router declares it: no
+/// program adds to it, the kernel holding it to its elements, none.
+const EMPTY_LINKS: &str = "\tset ipv6.links {\n\t\ttype ifname\n\t\tflags constant\n\t}\n";
+
+/// The same set, changed at run time.
+const CHANGED_LINKS: &str = "\tset ipv6.links {\n\t\ttype ifname\n\t}\n";
+
+/// The set of the links IPv6 is taken on, constant, with `elements`.
+fn links(elements: &str) -> String {
+    format!(
+        "\tset ipv6.links {{\n\t\ttype ifname\n\t\tflags constant\n\t\telements = {{ {elements} }}\n\t}}\n"
     )
 }
 
@@ -77,6 +104,16 @@ fn intent(crossings: Vec<Crossing>) -> Intent {
             answered_by: Some("root".to_owned()),
             because: "ssh on private".to_owned(),
         }],
+        ipv6: Ipv6 {
+            interfaces: Vec::new(),
+            joined: false,
+            links: Some("ipv6.links".to_owned()),
+            essentials: vec![Essential {
+                types: vec![135, 136],
+                hop_limit: 255,
+                link_local_source: false,
+            }],
+        },
     }
 }
 
@@ -118,6 +155,8 @@ fn the_router_as_written_is_proved() {
     let intent = intent(out());
     let proven = proved(&router(EXEMPT, "drop", &[OUT]), &intent).expect("proved");
     assert_eq!((proven.pairs, proven.ways_in), (1, 1));
+    // IPv6 off on each of the plan's three interfaces and every other.
+    assert_eq!(proven.ipv6_off, 4);
     assert!(proven.classes > 0);
     // Where the plan does not fix the machine's address there, a packet to
     // any of its addresses on the network.
@@ -468,4 +507,350 @@ fn a_ruleset_the_evaluation_does_not_model_is_not_proved() {
         )
     );
     assert_eq!(Property::Isolation.to_string(), "V1, the isolation matrix");
+    assert_eq!(Property::Ipv6.to_string(), "V6, the IPv6 boundary");
+}
+
+/// The findings of V6 alone among `found`.
+fn ipv6(found: &[Finding]) -> Vec<&Finding> {
+    found
+        .iter()
+        .filter(|finding| finding.property == Property::Ipv6)
+        .collect()
+}
+
+/// Verifies: REQ-FIREWALL-159. Technique: mutation, the boundary's drop
+/// left out, then its comparison turned round. Oracle: specification (V6:
+/// on a machine whose plan lets IPv6 be on no link, every IPv6 packet is
+/// dropped before the kernel reassembles fragments).
+#[test]
+fn a_boundary_left_out_or_turned_round_lets_ipv6_in_and_is_refuted() {
+    let written = router(EXEMPT, "drop", &[OUT]);
+    assert!(written.contains(BOUNDARY), "{written}");
+    let every = "an interface the plan does not name, private, uplink, guests";
+    for mutant in [
+        written.replace(BOUNDARY, ""),
+        written.replace(BOUNDARY, &BOUNDARY.replace("!= ", "")),
+    ] {
+        let found = findings(&mutant, &intent(out()));
+        let found = ipv6(&found);
+        assert!(!found.is_empty(), "{mutant}");
+        // An established IPv6 conversation is accepted in the input chain,
+        // one root cause for every interface.
+        let accepted = found
+            .iter()
+            .find(|finding| finding.decided.starts_with("accepted at line 11"))
+            .unwrap_or_else(|| panic!("{found:?}"));
+        assert_eq!(
+            accepted.what,
+            format!(
+                "IPv6 in on {every}, where the plan does not let it be on, is not dropped before \
+                 the kernel reassembles fragments"
+            )
+        );
+        assert!(
+            accepted.packet.contains("(established") && accepted.packet.contains("hop limit"),
+            "{}",
+            accepted.packet
+        );
+        // What the input chain's policy drops is dropped after the tracker
+        // all the same.
+        assert!(
+            found.iter().any(|finding| finding.decided
+                == "dropped by the policy of the chain input of the table atomos"),
+            "{found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-159. Technique: boundary, the boundary's chain
+/// just below the kernel's reassembly of fragments, at it, and above it
+/// at raw. Oracle: specification (V6: a fragment from a link IPv6 is off
+/// is dropped before the reassembly holds it, Linux
+/// `nf_defrag_ipv6`'s priority -400).
+#[test]
+fn a_boundary_after_the_reassembly_is_refuted_where_it_drops() {
+    let written = router(EXEMPT, "drop", &[OUT]);
+    let below = "priority -500; policy accept;\n\t\t";
+    assert!(written.contains(&format!("{below}{BOUNDARY}")), "{written}");
+    proved(
+        &written.replace(below, "priority -401; policy accept;\n\t\t"),
+        &intent(out()),
+    )
+    .expect("proved");
+    for above in ["-400", "raw"] {
+        let mutant = written.replace(below, &format!("priority {above}; policy accept;\n\t\t"));
+        let found = findings(&mutant, &intent(out()));
+        let found = ipv6(&found);
+        // Every place that drops it does so after the reassembly: the
+        // boundary itself, and at raw the early chain beside it, which may
+        // run first.
+        assert!(
+            found.iter().all(|finding| finding.what.ends_with(
+                "where the plan does not let it be on, is not dropped before the kernel \
+                 reassembles fragments"
+            )),
+            "{above}: {found:?}"
+        );
+        assert!(
+            found
+                .iter()
+                .any(|finding| finding.decided.contains(BOUNDARY)),
+            "{above}: {found:?}"
+        );
+    }
+}
+
+/// Verifies: REQ-FIREWALL-158, REQ-FIREWALL-159. Technique: mutation, a
+/// link too many in the set. Oracle: specification (V6: the set holds what
+/// the plan lets IPv6 be on and nothing more).
+#[test]
+fn a_link_too_many_in_the_set_is_refuted_with_that_link_alone() {
+    let mutant = router(EXEMPT, "drop", &[OUT]).replace(EMPTY_LINKS, &links("\"guests\""));
+    let found = findings(&mutant, &intent(out()));
+    let found = ipv6(&found);
+    assert!(!found.is_empty(), "{mutant}");
+    for finding in &found {
+        assert!(
+            finding.what.starts_with("IPv6 in on guests, where"),
+            "{}",
+            finding.what
+        );
+        // The set is constant: nothing asked of it.
+        assert!(
+            finding
+                .assumed
+                .iter()
+                .all(|assumed| !assumed.contains("ipv6.links")),
+            "{finding:?}"
+        );
+    }
+    // Where the plan lets IPv6 be on guests, the same set is proved.
+    let mut permitted = intent(out());
+    permitted.ipv6.interfaces = vec!["guests".to_owned()];
+    let proven = proved(&mutant, &permitted).expect("proved");
+    assert_eq!(proven.ipv6_off, 3);
+}
+
+/// Verifies: REQ-FIREWALL-158. Technique: equivalence classes, a set
+/// changed at run time on a machine that joins no link then, no writer
+/// bounding it; one a link joined at run time may enter; and a constant
+/// one where links are joined. Oracle: specification (V6: a set changed at
+/// run time is judged by what may be put into it).
+#[test]
+fn a_set_changed_at_run_time_is_judged_by_what_may_enter_it() {
+    let written = router(EXEMPT, "drop", &[OUT]).replace(EMPTY_LINKS, CHANGED_LINKS);
+    // Not constant where nothing adds to it: the set may hold any
+    // interface, the boundary none.
+    let found = findings(&written, &intent(out()));
+    let found = ipv6(&found);
+    assert!(
+        found.iter().all(|finding| finding
+            .assumed
+            .first()
+            .is_some_and(|first| first.starts_with("the set ipv6.links, filled at run time,"))),
+        "{found:?}"
+    );
+    assert!(!found.is_empty(), "{written}");
+    // A link the machine joins at run time may enter it: every interface
+    // the plan does not name may take IPv6, the plan's own still may not.
+    let mut joined = intent(out());
+    joined.ipv6.joined = true;
+    let proven = proved(&written, &joined).expect("proved");
+    assert_eq!(proven.ipv6_off, 3);
+    // The same, with an element of the plan's added to the set: refuted.
+    let mutant = written.replace(
+        CHANGED_LINKS,
+        "\tset ipv6.links {\n\t\ttype ifname\n\t\telements = { \"uplink\" }\n\t}\n",
+    );
+    let found = findings(&mutant, &joined);
+    assert!(
+        ipv6(&found).iter().all(|finding| finding.what.starts_with(
+            "IPv6 in on uplink, where the plan does not let it be on, is not dropped"
+        )),
+        "{found:?}"
+    );
+    assert!(!ipv6(&found).is_empty(), "{mutant}");
+    // Declared constant where links are joined at run time: no writer could
+    // add one, which the plan says one does.
+    let error = proved(&router(EXEMPT, "drop", &[OUT]), &joined).expect_err("unmodelled");
+    let said = std::error::Error::source(&error).map(ToString::to_string);
+    assert!(
+        said.as_deref().is_some_and(|said| said.ends_with(
+            ": the set ipv6.links, bounded at run time, is declared constant, which the \
+             evaluation does not model"
+        )),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-158. Technique: scenario, IPv6
+/// on two of the plan's interfaces, crossing between them by a rule of
+/// either family. Oracle: specification (V1: a crossing of the plan is
+/// IPv4's alone).
+#[test]
+fn an_ipv6_conversation_crossing_the_machine_is_refuted_by_v1() {
+    let both =
+        router(EXEMPT, "drop", &[OUT]).replace(EMPTY_LINKS, &links("\"private\", \"uplink\""));
+    let mut permitted = intent(out());
+    permitted.ipv6.interfaces = vec!["private".to_owned(), "uplink".to_owned()];
+    let found = findings(&both, &permitted);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].property, Property::Isolation);
+    assert_eq!(
+        found[0].what,
+        "a new conversation from private to uplink, which no crossing of the plan permits, is \
+         accepted"
+    );
+    assert!(found[0].packet.contains("hop limit"), "{}", found[0].packet);
+    // Held to IPv4, the same crossing is proved.
+    let held = both.replace(
+        OUT,
+        "iifname \"private\" oifname \"uplink\" meta nfproto ipv4 accept",
+    );
+    proved(&held, &permitted).expect("proved");
+}
+
+/// The router with IPv6 on `private`, in the set, its crossing out held to
+/// IPv4; `input` added to the input chain after the way in.
+fn private_over_ipv6(input: &[&str]) -> String {
+    let added: String = input
+        .iter()
+        .flat_map(|rule| ["\t\t", *rule, "\n"])
+        .collect();
+    router(
+        EXEMPT,
+        "drop",
+        &["iifname \"private\" oifname \"uplink\" meta nfproto ipv4 accept"],
+    )
+    .replace(EMPTY_LINKS, &links("\"private\""))
+    .replace(
+        "\t\tiifname \"private\" tcp dport 22 accept # ssh\n",
+        &format!("\t\tiifname \"private\" tcp dport 22 accept # ssh\n{added}"),
+    )
+}
+
+/// Verifies: REQ-FIREWALL-158. Technique: decision table, over IPv6 on a
+/// link IPv6 is on: an essential from the link, the same essential from
+/// beyond it, an echo, the way in IPv4 has and a port IPv4 does not open.
+/// Oracle: specification (V6: IPv4's default deny over IPv6 too, RFC 4890
+/// 4.4's essentials beside it).
+#[test]
+fn over_ipv6_the_machine_opens_what_it_opens_over_ipv4_and_the_essentials() {
+    let mut on = intent(out());
+    on.ipv6.interfaces = vec!["private".to_owned()];
+    let solicited =
+        "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } ip6 hoplimit 255 accept";
+    let proven = proved(&private_over_ipv6(&[solicited]), &on).expect("proved");
+    assert_eq!(proven.ipv6_off, 3);
+    for (rule, packet) in [
+        (
+            "icmpv6 type { nd-neighbor-solicit, nd-neighbor-advert } accept",
+            "(untracked, hop limit ",
+        ),
+        (
+            "icmpv6 type echo-request accept",
+            " type 128 (new, hop limit",
+        ),
+        (
+            "iifname \"private\" ip6 saddr fe80::/10 tcp dport 8080 accept",
+            " port 8080 (new, flags",
+        ),
+    ] {
+        let found = findings(&private_over_ipv6(&[rule]), &on);
+        assert_eq!(found.len(), 1, "{rule}: {found:?}");
+        assert_eq!(found[0].property, Property::Ipv6);
+        assert_eq!(
+            found[0].what,
+            "a new IPv6 conversation to the machine in on private, which is neither an essential \
+             of ICMPv6 from the link nor accepted over IPv4 there, is accepted",
+            "{rule}"
+        );
+        assert!(
+            found[0].packet.contains(packet),
+            "{rule}: {}",
+            found[0].packet
+        );
+        assert!(
+            found[0].decided.contains(rule),
+            "{rule}: {}",
+            found[0].decided
+        );
+    }
+    // The way in over IPv6 is the way in IPv4 has: accepted, as IPv4 is.
+    proved(
+        &private_over_ipv6(&["iifname \"private\" ip6 saddr fe80::/10 tcp dport 22 accept"]),
+        &on,
+    )
+    .expect("proved");
+}
+
+/// Verifies: REQ-FIREWALL-3, REQ-FIREWALL-159. Technique: mutation, a
+/// forward rule added that lets what the tracker leaves untracked cross,
+/// on a machine IPv6 is on two links of. Oracle: specification (V1: the
+/// neighbours' and listeners' `ICMPv6`, which the kernel's tracker leaves
+/// untracked, crosses where no crossing permits it only as a finding).
+#[test]
+fn untracked_icmpv6_crossing_the_machine_is_refuted_by_v1() {
+    let held = "iifname \"private\" oifname \"uplink\" meta nfproto ipv4 accept";
+    let both = |forward: &[&str]| {
+        router(EXEMPT, "drop", forward).replace(EMPTY_LINKS, &links("\"private\", \"uplink\""))
+    };
+    let mut permitted = intent(out());
+    permitted.ipv6.interfaces = vec!["private".to_owned(), "uplink".to_owned()];
+    proved(&both(&[held]), &permitted).expect("proved");
+    let found = findings(&both(&[held, "ct state untracked accept"]), &permitted);
+    assert_eq!(found.len(), 1, "{found:?}");
+    assert_eq!(found[0].property, Property::Isolation);
+    assert!(
+        found[0].what.contains("from private to uplink"),
+        "{}",
+        found[0].what
+    );
+    assert!(
+        found[0].packet.contains("(untracked"),
+        "{}",
+        found[0].packet
+    );
+    assert!(
+        found[0].decided.contains("ct state untracked accept"),
+        "{}",
+        found[0].decided
+    );
+}
+
+/// Verifies: REQ-FIREWALL-158. Technique: decision table, an opening
+/// narrowed over IPv4 to a site's sources and over IPv6 to the link's, to
+/// none, or to the internet's; and one IPv4 opens to the internet too.
+/// Oracle: specification (V6: the same opening over IPv6, with the same
+/// narrowing, Q-330, A-6).
+#[test]
+fn over_ipv6_an_opening_is_narrowed_as_it_is_over_ipv4() {
+    let mut on = intent(out());
+    on.ipv6.interfaces = vec!["private".to_owned()];
+    let narrowed = "iifname \"private\" ip saddr 192.168.10.0/24 tcp dport 8080 accept";
+    let linked = "iifname \"private\" ip6 saddr fe80::/10 tcp dport 8080 accept";
+    proved(&private_over_ipv6(&[narrowed, linked]), &on).expect("proved");
+    for unnarrowed in [
+        "iifname \"private\" meta nfproto ipv6 tcp dport 8080 accept",
+        "iifname \"private\" ip6 saddr 2001:db8::/32 tcp dport 8080 accept",
+    ] {
+        let found = findings(&private_over_ipv6(&[narrowed, unnarrowed]), &on);
+        assert_eq!(found.len(), 1, "{unnarrowed}: {found:?}");
+        assert_eq!(found[0].property, Property::Ipv6);
+        assert!(
+            found[0].packet.contains(" port 8080 (new"),
+            "{unnarrowed}: {}",
+            found[0].packet
+        );
+        assert!(
+            found[0].decided.contains(unnarrowed),
+            "{}",
+            found[0].decided
+        );
+    }
+    proved(
+        &private_over_ipv6(&["iifname \"private\" tcp dport 8080 accept"]),
+        &on,
+    )
+    .expect("proved");
 }

@@ -3,8 +3,9 @@
 //! The proof before the version (roadmap M21.24; the owner's A-8 (a) of
 //! 2026-12-18; [decision 0309](../../../../docs/decisions/0309-the-ruleset-proved-from-its-text.md)):
 //! the ruleset a step writes, read as the kernel will load it, held to what
-//! the plan intends -- the isolation matrix (V1) and the administrators'
-//! way in (V2) -- before a plan with the step exists. Validating a
+//! the plan intends -- the isolation matrix (V1), the administrators' way
+//! in (V2) and the IPv6 boundary (V6) -- before a plan with the step
+//! exists. Validating a
 //! configuration derives its plan, and so refuses what building would.
 //!
 //! The intent is said here from the configuration's meaning, not from the
@@ -20,8 +21,13 @@
 //! What the configuration's words name is read once, by the module's own
 //! functions, for the rules and for the intent alike -- the networks a
 //! route's ends name ([`super::pairs`]), the ports it carries
-//! ([`super::Carriage`]), a network's devices and the administrators'
-//! openings: one reading of the schema, not two that could drift apart
+//! ([`super::Carriage`]), a network's devices, the administrators'
+//! openings and the networks IPv6 may be on ([`ipv6::networks`], whose
+//! interfaces the set [`ipv6::LINKS`] holds as the image writes it, and to
+//! which a link joined at run time is added only on a machine with a
+//! desktop session, where persons sit and join networks nobody named,
+//! the set being constant on every other):
+//! one reading of the schema, not two that could drift apart
 //! (decision 0309). A misreading there is no breach of the ruleset's
 //! properties but of the configuration's meaning, which the module's own
 //! tests hold it to. What the proof guards against on that side is a
@@ -29,13 +35,14 @@
 //! names where no way in arrives is refused.
 
 use atomos_config::filtering::BOGONS;
+use atomos_config::ipv6;
 use atomos_config::schema::Config;
 use atomos_config::schema::firewall::Protocol;
 use atomos_config::schema::networks::{Isolation, Network, Role, parse_cidr, parse_octets};
 use atomos_modulekit::module::Error;
 use atomos_modulekit::step::Step;
 use atomos_ruleset::evaluation::Included;
-use atomos_ruleset::proof::{self, Carried, Crossing, Intent, WayIn};
+use atomos_ruleset::proof::{self, Carried, Crossing, Essential, Intent, Ipv6, WayIn};
 use atomos_ruleset::reach::Question;
 use atomos_ruleset::rules::{self, Interval, protocols};
 
@@ -197,7 +204,35 @@ fn intent(config: &Config) -> Intent {
                 because: way.because,
             })
             .collect(),
+        ipv6: Ipv6 {
+            interfaces: ipv6::networks(config)
+                .into_iter()
+                .map(str::to_owned)
+                .collect(),
+            joined: ipv6::joins_at_run_time(config),
+            links: Some(ipv6::LINKS.to_owned()),
+            essentials: essentials(),
+        },
     }
+}
+
+/// [`ipv6::ESSENTIALS`] as the proof takes them, each type by its number
+/// as the ruleset's reader reads its name. A name it did not know would
+/// leave that type out, and the proof would refuse the ruleset's rule that
+/// accepts it: never pass more than the configuration means.
+fn essentials() -> Vec<Essential> {
+    ipv6::ESSENTIALS
+        .iter()
+        .map(|essential| Essential {
+            types: essential
+                .types
+                .iter()
+                .filter_map(|name| rules::icmpv6_type(name))
+                .collect(),
+            hop_limit: essential.hop_limit,
+            link_local_source: essential.link_local_source,
+        })
+        .collect()
 }
 
 /// What may cross between `config`'s networks: each route, each way it
@@ -466,6 +501,7 @@ mod tests {
     //! exists, with its finding; each way an administrator's addresses and
     //! each kind of crossing are derived from the configuration's meaning.
 
+    use atomos_config::ipv6;
     use atomos_config::schema::Config;
     use atomos_modulekit::material::Generated;
     use atomos_modulekit::module::Legacy;
@@ -474,7 +510,7 @@ mod tests {
     use atomos_ruleset::rules::Interval;
 
     use super::super::{Firewall, exempted, rendered};
-    use super::{held, intent};
+    use super::{essentials, held, intent};
 
     /// A router's project: the internet reaching in, a network of its own
     /// whose clients reach each other (`isolation: none`) and a guests'
@@ -725,6 +761,157 @@ mod tests {
             said.contains("the outgoing interface read before the routing decision"),
             "{said}"
         );
+    }
+
+    /// The boundary's rule as the module writes it.
+    const BOUNDARY: &str = "\t\tmeta nfproto ipv6 iifname != @ipv6.links counter drop\n";
+
+    /// Verifies: REQ-FIREWALL-159. Technique: mutation of a real ruleset,
+    /// the IPv6 boundary's drop left out, its comparison turned round and a
+    /// link too many in its set. Oracle: specification (V6: a router, which
+    /// joins no network somebody else runs, takes IPv6 on no link).
+    #[test]
+    fn a_mutant_that_lets_ipv6_in_where_the_plan_does_not_is_refused() {
+        let config = router();
+        let (step, text) = written(&config);
+        let empty = "\tset ipv6.links {\n\t\ttype ifname\n\t\tflags constant\n\t}\n";
+        assert!(text.contains(BOUNDARY) && text.contains(empty), "{text}");
+        assert_eq!(intent(&config).ipv6.interfaces, Vec::<String>::new());
+        for mutant in [
+            text.replace(BOUNDARY, ""),
+            text.replace(BOUNDARY, &BOUNDARY.replace("!= ", "")),
+        ] {
+            let said = refused(&config, &step, &mutant);
+            assert!(
+                said.contains("V6, the IPv6 boundary: IPv6 in on ")
+                    && said.contains("private")
+                    && said.contains("guests")
+                    && said.contains("external"),
+                "{said}"
+            );
+        }
+        let said = refused(
+            &config,
+            &step,
+            &text.replace(
+                empty,
+                "\tset ipv6.links {\n\t\ttype ifname\n\t\tflags constant\n\t\telements = { \"guests\" }\n\t}\n",
+            ),
+        );
+        assert!(
+            said.contains(
+                "V6, the IPv6 boundary: IPv6 in on guests, where the plan does not let it be on, \
+                 is not dropped before the kernel reassembles fragments"
+            ) && !said.contains("IPv6 in on private"),
+            "{said}"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-158. Technique: mutation of a real ruleset, a
+    /// router's advertisement taken from beyond the link, an echo answered
+    /// over IPv6 and an IPv6 opening IPv4 does not have. Oracle:
+    /// specification (V6: where IPv6 is on, the same default deny as IPv4's,
+    /// RFC 4890 4.4's essentials from the link alone beside it).
+    #[test]
+    fn a_mutant_that_opens_more_over_ipv6_than_over_ipv4_is_refused() {
+        let joined = configured(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+            &format!("networks:\n  - network: home\n{}", ssh("home")),
+        );
+        let (step, text) = written(&joined);
+        held(&joined, &step, &text).expect("proved");
+        let advertisement =
+            "icmpv6 type nd-router-advert ip6 hoplimit 255 ip6 saddr fe80::/10 accept";
+        assert!(text.contains(advertisement), "{text}");
+        let catch_all = "\t\tmeta l4proto icmpv6 counter drop\n";
+        assert!(text.contains(catch_all), "{text}");
+        for (mutant, packet) in [
+            (
+                text.replace(advertisement, "icmpv6 type nd-router-advert accept"),
+                "icmpv6 from ",
+            ),
+            (
+                text.replace(
+                    catch_all,
+                    &format!("\t\ticmpv6 type echo-request accept\n{catch_all}"),
+                ),
+                " type 128 ",
+            ),
+            (
+                text.replace(
+                    catch_all,
+                    &format!("{catch_all}\t\tiifname \"home\" ip6 saddr fe80::/10 tcp dport 8080 accept\n"),
+                ),
+                " port 8080 ",
+            ),
+        ] {
+            let said = refused(&joined, &step, &mutant);
+            assert!(
+                said.contains(
+                    "V6, the IPv6 boundary: a new IPv6 conversation to the machine in on home, \
+                     which is neither an essential of ICMPv6 from the link nor accepted over IPv4 \
+                     there, is accepted"
+                ) && said.contains(packet),
+                "{packet}: {said}"
+            );
+        }
+        assert!(
+            essentials()
+                .iter()
+                .all(|essential| !essential.types.is_empty())
+        );
+        assert_eq!(
+            essentials()
+                .iter()
+                .map(|essential| essential.types.len())
+                .sum::<usize>(),
+            ipv6::ESSENTIALS
+                .iter()
+                .map(|essential| essential.types.len())
+                .sum::<usize>(),
+            "every essential's type is one the reader names"
+        );
+        assert!(
+            ipv6::ESSENTIALS
+                .iter()
+                .all(|essential| essential.hop_limit == 255 || essential.link_local_source),
+            "an essential below 255 proves its link by its source"
+        );
+    }
+
+    /// Verifies: REQ-FIREWALL-158. Technique: scenario, a machine that joins
+    /// a network somebody else runs, and the same with a desktop session,
+    /// where a person may join networks nobody named. Oracle: specification
+    /// (A-6: IPv6 on the joined network's link, and on a link joined at run
+    /// time where persons sit; `atomos_config::ipv6::networks`).
+    #[test]
+    fn the_ipv6_boundary_s_intent_is_the_networks_a_machine_joins() {
+        let joined = configured(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+            &format!("networks:\n  - network: home\n{}", ssh("home")),
+        );
+        let (step, text) = written(&joined);
+        assert!(text.contains("elements = { \"home\" }"), "{text}");
+        let intended = intent(&joined);
+        assert_eq!(
+            (
+                intended.ipv6.interfaces.clone(),
+                intended.ipv6.joined,
+                intended.ipv6.links.as_deref()
+            ),
+            (vec!["home".to_owned()], false, Some("ipv6.links"))
+        );
+        // Proved as written; with a person's session, a link joined at run
+        // time may enter the set, which the proof then takes.
+        held(&joined, &step, &text).expect("proved");
+        let seated = configured(
+            "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+            "networks:\n  - network: home\nusers:\n  - name: ada\n    service: false\n    \
+             shell: /bin/bash\ndesktop:\n  users: [ada]\n",
+        );
+        let (step, text) = written(&seated);
+        assert!(seated.has_a_desktop() && intent(&seated).ipv6.joined);
+        held(&seated, &step, &text).expect("proved");
     }
 
     /// Verifies: REQ-FIREWALL-4. Technique: error guessing, a network SSH
