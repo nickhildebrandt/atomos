@@ -150,6 +150,17 @@ impl Browser {
         }
     }
 
+    /// The folder files put in the place shown go to: the folder shown,
+    /// where it was read and no search's hits are shown in its place --
+    /// none in Recent, Starred and the trash, in a search, and in a folder
+    /// that could not be read. What puts files in the place -- Paste, New
+    /// Folder -- asks this one question.
+    #[must_use]
+    pub fn takes_files(&self) -> Option<PathBuf> {
+        self.folder()
+            .filter(|_| self.imp().query.borrow().is_empty() && self.state() != State::Failed)
+    }
+
     /// The person's home folder.
     #[must_use]
     pub fn home(&self) -> PathBuf {

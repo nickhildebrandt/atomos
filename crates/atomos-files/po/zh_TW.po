@@ -111,15 +111,6 @@ msgstr "複製(_C)"
 msgid "Rena_me"
 msgstr "重新命名(_M)"
 
-msgid "Mo_ve to Trash"
-msgstr "丟進垃圾桶(_V)"
-
-msgid "_Restore From Trash"
-msgstr "從垃圾桶還原(_U)"
-
-msgid "_Delete Permanently"
-msgstr "永久刪除(_D)"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "加上星標(_S)"
@@ -134,6 +125,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "從垃圾桶還原(_U)"
+
+msgid "Mo_ve to Trash"
+msgstr "丟進垃圾桶(_V)"
+
+msgid "_Delete Permanently"
+msgstr "永久刪除(_D)"
 
 msgid "New _Folder"
 msgstr "新增資料夾(_F)"
@@ -481,15 +481,6 @@ msgstr "沒有應用程式能用於開啟「%s」類型的檔案"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "無法存取「%s」"
-
-msgid "Cannot paste files into Starred"
-msgstr "無法將檔案貼到「星標」"
-
-msgid "Cannot paste files into Recent"
-msgstr "無法將檔案貼到「最近」"
-
-msgid "Cannot paste files into Trash"
-msgstr "無法將檔案貼到「垃圾桶」"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

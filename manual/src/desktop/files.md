@@ -39,7 +39,10 @@ The window has two parts:
   **Forward**, and **New Folder**. In its middle is the **path bar**,
   which names the folder you are in, from your home folder or from the
   root of the system down; each of its parts opens that folder, and the
-  **Search** button follows it. At the header bar's right end are the
+  **Search** button follows it. Each place in the sidebar and each part
+  of the path bar has a menu, opened by a right click: it opens the
+  place in this tab, a new tab or a new window, and on the **Trash** it
+  empties the trash too. At the header bar's right end are the
   button that switches between the grid and the list and the **View
   Options**, and, while the sidebar is hidden, the work in progress and
   the main menu.
@@ -336,7 +339,9 @@ another folder and press Ctrl+V to paste them there. Cut and pasted files
 are moved. **New Folder**, or Shift+Ctrl+N, makes a folder, and
 **Rename**, or F2, renames the file selected. A right click in a
 folder, beside its files or in an empty folder, opens the folder's menu
-with **New Folder** and **Paste**. The dialog that asks for
+with **New Folder** and **Paste**. Both are offered only where files can
+go: not in **Recent**, **Starred** or the **Trash**, not over a search's
+results, and not in a folder that cannot be read. The dialog that asks for
 the name refuses a name with a `/`, the names `.` and `..`, a name longer
 than 255 bytes and a name already in the folder, and warns that a name
 starting with a dot hides the file.

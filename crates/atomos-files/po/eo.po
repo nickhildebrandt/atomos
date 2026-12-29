@@ -114,15 +114,6 @@ msgstr "_Kopii"
 msgid "Rena_me"
 msgstr "_Alinomi"
 
-msgid "Mo_ve to Trash"
-msgstr "Mo_vi rubujen"
-
-msgid "_Restore From Trash"
-msgstr "_Restaŭri el rubujo"
-
-msgid "_Delete Permanently"
-msgstr "_Daŭre forigi"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Steligi"
@@ -137,6 +128,15 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+msgid "_Restore From Trash"
+msgstr "_Restaŭri el rubujo"
+
+msgid "Mo_ve to Trash"
+msgstr "Mo_vi rubujen"
+
+msgid "_Delete Permanently"
+msgstr "_Daŭre forigi"
 
 msgid "New _Folder"
 msgstr "Nova _dosierujo"
@@ -500,15 +500,6 @@ msgstr "Neniu aplikaĵo instalita por dosieroj de tipo “%s”"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "Ne eblas atingi “%s”"
-
-msgid "Cannot paste files into Starred"
-msgstr "Ne eblas alglui dosierojn en Stelitaj"
-
-msgid "Cannot paste files into Recent"
-msgstr "Ne eblas alglui dosierojn en Lastatempaj"
-
-msgid "Cannot paste files into Trash"
-msgstr "Ne eblas alglui dosierojn en Rubujo"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.

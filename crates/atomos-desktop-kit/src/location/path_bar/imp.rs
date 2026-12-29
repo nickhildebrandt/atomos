@@ -72,6 +72,15 @@ pub struct PathBar {
     /// The search's toggle, active exactly while the mode is the search.
     #[template_child]
     pub(super) search_button: TemplateChild<gtk::ToggleButton>,
+    /// A crumb's context menu, where the app gives one; the menu keys
+    /// act only while there is one.
+    #[property(get, set = Self::set_menu_model, explicit_notify, nullable)]
+    pub(super) menu_model: RefCell<Option<gio::MenuModel>>,
+    /// The location of the crumb whose menu is asked for, open, or not yet
+    /// said closed: one at a time.
+    pub(super) menu_location: RefCell<Option<String>>,
+    /// The crumbs shown and the location each stands for.
+    pub(super) crumb_locations: RefCell<Vec<(gtk::Button, String)>>,
     /// The watch of its window's application, which a window made of a
     /// template gets after it is rooted.
     pub(super) watch: Watch,
@@ -93,6 +102,9 @@ impl Default for PathBar {
             location_entry: TemplateChild::default(),
             search_entry: TemplateChild::default(),
             search_button: TemplateChild::default(),
+            menu_model: RefCell::default(),
+            menu_location: RefCell::default(),
+            crumb_locations: RefCell::default(),
             watch: Watch::default(),
         }
     }
@@ -108,6 +120,19 @@ impl ObjectSubclass for PathBar {
         class.bind_template();
         class.set_layout_manager_type::<gtk::BinLayout>();
         class.set_css_name("pathbar");
+        // A crumb's context menu by the keys every context menu has, as
+        // libadwaita's sidebar binds them.
+        class.install_action("menu.popup", None, |bar, _, _| bar.imp().menu_by_key());
+        class.add_binding_action(
+            gtk::gdk::Key::F10,
+            gtk::gdk::ModifierType::SHIFT_MASK,
+            "menu.popup",
+        );
+        class.add_binding_action(
+            gtk::gdk::Key::Menu,
+            gtk::gdk::ModifierType::empty(),
+            "menu.popup",
+        );
     }
 
     fn instance_init(object: &glib::subclass::InitializingObject<Self>) {
@@ -126,6 +151,11 @@ impl ObjectImpl for PathBar {
                 Signal::builder("navigate")
                     .param_types([String::static_type()])
                     .return_type::<bool>()
+                    .build(),
+                // The location of the crumb whose context menu is about to
+                // open; none once it has closed.
+                Signal::builder("setup-menu")
+                    .param_types([String::static_type()])
                     .build(),
             ]
         })
@@ -219,6 +249,8 @@ impl ObjectImpl for PathBar {
                 move || adjustment.set_value(adjustment.upper() - adjustment.page_size())
             ));
         });
+        // The menu keys act once the app gives the crumbs a menu.
+        bar.action_set_enabled("menu.popup", false);
         self.show_crumbs();
         self.translate();
     }
@@ -292,6 +324,15 @@ impl PathBar {
         self.obj().notify_query();
     }
 
+    fn set_menu_model(&self, model: Option<gio::MenuModel>) {
+        if *self.menu_model.borrow() != model {
+            let bar = self.obj();
+            bar.action_set_enabled("menu.popup", model.is_some());
+            self.menu_model.replace(model);
+            bar.notify_menu_model();
+        }
+    }
+
     fn set_mode(&self, mode: Mode) {
         let left = self.mode.replace(mode);
         if left == mode {
@@ -334,6 +375,10 @@ impl PathBar {
     /// takes it.
     fn show_crumbs(&self) {
         let focused = self.crumbs.focus_child().is_some();
+        // A crumb's menu goes with the crumbs, told closed: the app hears
+        // that it is for no location any more.
+        crate::menu::close(&*self.crumbs);
+        self.crumb_locations.borrow_mut().clear();
         while let Some(child) = self.crumbs.first_child() {
             self.crumbs.remove(&child);
         }
@@ -384,6 +429,7 @@ impl PathBar {
             button.set_tooltip_text(Some(name));
         }
         button.update_property(&[Property::Label(name)]);
+        self.crumb_menu_wired(&button, &location);
         let bar = self.obj();
         button.connect_clicked(glib::clone!(
             #[weak]
@@ -395,6 +441,101 @@ impl PathBar {
         ));
         self.crumbs.append(&button);
         button
+    }
+
+    /// The context menu of the crumb `button` for `location`, on a
+    /// secondary click and on a touch's long press, which point it at
+    /// where they were.
+    fn crumb_menu_wired(&self, button: &gtk::Button, location: &str) {
+        self.crumb_locations
+            .borrow_mut()
+            .push((button.clone(), location.to_owned()));
+        let bar = self.obj();
+        let click = gtk::GestureClick::builder()
+            .button(gtk::gdk::BUTTON_SECONDARY)
+            .build();
+        click.connect_pressed(glib::clone!(
+            #[weak]
+            bar,
+            #[weak]
+            button,
+            move |click, _, x, y| {
+                click.set_state(gtk::EventSequenceState::Claimed);
+                bar.imp().menu_opened(&button, Some((x, y)));
+            }
+        ));
+        button.add_controller(click);
+        let press = gtk::GestureLongPress::builder()
+            .touch_only(true)
+            .delay_factor(2.0)
+            .build();
+        press.connect_pressed(glib::clone!(
+            #[weak]
+            bar,
+            #[weak]
+            button,
+            move |press, x, y| {
+                press.set_state(gtk::EventSequenceState::Claimed);
+                bar.imp().menu_opened(&button, Some((x, y)));
+            }
+        ));
+        button.add_controller(press);
+    }
+
+    /// The Menu key or Shift+F10: the context menu of the crumb that has
+    /// the focus, pointing at the whole crumb; nothing where none has it.
+    fn menu_by_key(&self) {
+        let focused = self
+            .obj()
+            .root()
+            .and_then(|root| root.focus())
+            .and_then(|focus| focus.ancestor(gtk::Button::static_type()))
+            .and_downcast::<gtk::Button>()
+            .filter(|button| button.parent().as_ref() == Some(self.crumbs.upcast_ref()));
+        if let Some(button) = focused {
+            self.menu_opened(&button, None);
+        }
+    }
+
+    /// Opens the context menu of the crumb `button`, where the app gave
+    /// the bar one, pointing at `at` of it or at the whole crumb, once
+    /// `setup-menu` has said which location it is for: the kit's context
+    /// menu, held by the crumbs ([`crate::menu::context`]). While a crumb's
+    /// menu is asked for, open, or not yet said closed, no other is.
+    fn menu_opened(&self, button: &gtk::Button, at: Option<(f64, f64)>) {
+        let bar = self.obj();
+        let location = self
+            .crumb_locations
+            .borrow()
+            .iter()
+            .find(|(crumb, _)| crumb == button)
+            .map(|(_, location)| location.clone());
+        let (Some(model), Some(location)) = (bar.menu_model(), location) else {
+            return;
+        };
+        if self.menu_location.borrow().is_some() {
+            return;
+        }
+        self.menu_location.replace(Some(location.clone()));
+        bar.emit_by_name::<()>("setup-menu", &[&Some(location)]);
+        let menu = crate::menu::context(&*self.crumbs, button, &model, at);
+        menu.connect_closed(glib::clone!(
+            #[weak]
+            bar,
+            move |_| {
+                // Told once what the menu did is done: its item's action
+                // runs after the menu has closed.
+                glib::idle_add_local_once(glib::clone!(
+                    #[weak]
+                    bar,
+                    move || {
+                        bar.imp().menu_location.replace(None);
+                        bar.emit_by_name::<()>("setup-menu", &[&None::<String>]);
+                    }
+                ));
+            }
+        ));
+        crate::menu::open(&menu);
     }
 
     /// Says the bar's texts in the language of the app it is in: English

@@ -119,16 +119,6 @@ msgstr "M_ásolás"
 msgid "Rena_me"
 msgstr "Át_nevezés"
 
-msgid "Mo_ve to Trash"
-msgstr "Át_helyezés a Kukába"
-
-# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
-msgid "_Restore From Trash"
-msgstr "Helyreállítás _a Kukából"
-
-msgid "_Delete Permanently"
-msgstr "_Végleges törlés"
-
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "_Star"
 msgstr "_Csillagozás"
@@ -143,6 +133,16 @@ msgstr ""
 
 msgid "Restore to Current _Folder"
 msgstr ""
+
+# atomos moved the access key, so that it is unique within its menu (the rulebook, R9.5).
+msgid "_Restore From Trash"
+msgstr "Helyreállítás _a Kukából"
+
+msgid "Mo_ve to Trash"
+msgstr "Át_helyezés a Kukába"
+
+msgid "_Delete Permanently"
+msgstr "_Végleges törlés"
 
 msgid "New _Folder"
 msgstr "Új _mappa"
@@ -503,15 +503,6 @@ msgstr "Nincs alkalmazás telepítve a(z) „%s” fájlokhoz"
 #. Translators: %s is the name of a file or folder.
 msgid "Unable to access “%s”"
 msgstr "„%s” nem érhető el"
-
-msgid "Cannot paste files into Starred"
-msgstr "Nem lehet fájlokat beilleszteni a csillagozottba"
-
-msgid "Cannot paste files into Recent"
-msgstr "Nem lehet fájlokat beilleszteni a legutóbbiba"
-
-msgid "Cannot paste files into Trash"
-msgstr "Nem lehet fájlokat beilleszteni a kukába"
 
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 #. Translators: %s is the name of a file or folder.
