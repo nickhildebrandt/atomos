@@ -106,7 +106,7 @@ Before=shutdown.target
 [Service]
 Type=notify
 Slice=base-network.slice
-OOMScoreAdjust=500
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-reflect mdns /usr/lib/atomos/reflect/table.json
 Restart=on-failure
 RestartSec=2s
@@ -168,7 +168,7 @@ Before=shutdown.target
 [Service]
 Type=notify
 Slice=base-network.slice
-OOMScoreAdjust=500
+OOMScoreAdjust=-999
 ExecStart=/usr/lib/atomos/atomos-reflect ssdp /usr/lib/atomos/reflect/table.json
 Restart=on-failure
 RestartSec=2s
