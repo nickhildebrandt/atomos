@@ -38,7 +38,8 @@ atomos-aosh-feature-flags = { workspace = true }
 atomos-aosh-pcre2 = { workspace = true }
 # Formatting by a printf format.
 atomos-aosh-printf = { workspace = true }
-# The line editor's calls of the system that no safe call makes.
+# What of the Shell no safe call makes: the line editor's calls of the
+# system, and a node of a parsed script held with the script.
 atomos-aosh-sys = { workspace = true }
 # Temporary files.
 atomos-aosh-tempfile = { workspace = true }
@@ -64,6 +65,11 @@ num-traits = { workspace = true }
 rand = { workspace = true }
 # The terminal's colour answers read.
 xterm-color = { workspace = true }
+
+[features]
+# The ThreadSanitizer build of the nightly tier's job (F1): limits a test
+# reaches slowly under the sanitizer lowered, as fish has them; in no shipped build.
+tsan = []
 
 [lints]
 workspace = true
