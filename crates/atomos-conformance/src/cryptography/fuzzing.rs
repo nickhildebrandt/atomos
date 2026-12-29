@@ -409,11 +409,14 @@ mod tests {
     /// Verifies: C-CRYPTO-3 never passes emptily on atomos's own workspace.
     /// Technique: a test of the repository itself. Oracle: the brief of
     /// fuzzbehindlayers' fix, 2026-12-27 -- `atomos-cryptography` fences
-    /// `harness`, and no build root of the workspace turns it on; and the
+    /// `harness`, and no build root of the workspace turns it on; the
     /// review of replacementonce, finding 5 -- `atomos-syscall-process`
-    /// fences `fault-injection`, which only the tests' build turns on.
+    /// fences `fault-injection`, which only the tests' build turns on; and
+    /// the ruling of fuzzsecretfork's fix, 2026-12-29 -- `atomos-ntp`'s
+    /// fixed key set and cookie nonce, behind its `harness`, reachable from
+    /// no build of the workspace.
     #[test]
-    fn atomos_s_own_workspace_fences_the_binder_s_harness_and_leaves_it_off() {
+    fn atomos_s_own_workspace_fences_each_harness_and_leaves_it_off() {
         // The resolution, named beneath the repository as it is read.
         let mut tree = Tree::new();
         tree.insert(
@@ -446,6 +449,12 @@ mod tests {
                 .get("atomos-syscall-process")
                 .map(|(_, features)| features.as_slice()),
             Some([("fault-injection".to_owned(), super::TESTING)].as_slice())
+        );
+        assert_eq!(
+            fenced
+                .get("atomos-ntp")
+                .map(|(_, features)| features.as_slice()),
+            Some([("harness".to_owned(), super::KEY)].as_slice())
         );
         let judged = super::held(&tree);
         assert!(judged.is_empty(), "{judged:?}");

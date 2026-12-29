@@ -5782,9 +5782,28 @@ stage_fuzz() {
 
     # Each run judged: how AFL ended, and what it saved as a crash. AFL
     # reports a finding by saving it, not by failing: a stage that only
-    # looked at the exit status would pass while crashes sat on disk.
+    # looked at the exit status would pass while crashes sat on disk. Each
+    # crash is replayed outside AFL's fork server, by the program AFL ran
+    # and by the plain build -- built here for the targets that saved one
+    # -- so that a crash of the fork server alone is said as the harness's,
+    # not the input's, and the reproduction named is one that reproduces it
+    # (archreview-r124 R124-6).
+    local crashed=() plain="$fuzz_dir/target/debug"
+    for name in "${targets[@]}"; do
+        if compgen -G "$fuzz_dir/out/$name/*/crashes/id*" >/dev/null; then
+            crashed+=(--bin "$name")
+        fi
+    done
+    # A build that fails is a failure of its own; the judge is then handed
+    # no plain programs -- never ones an earlier build left in the replay's
+    # directory -- and says the plain build could not judge the crashes.
+    if [ ${#crashed[@]} -gt 0 ] && ! cargo_step "fuzz targets build (plain, of the crashes)" cargo \
+            cargo build --locked --manifest-path "$fuzz_dir/Cargo.toml" --target-dir "$fuzz_dir/target" \
+            "${crashed[@]}"; then
+        plain="$fuzz_dir/out/no-plain-build"
+    fi
     fuzz_seeds judge --table "$table" --out "$fuzz_dir/out" --root "$REPO_ROOT" --seconds "$seconds" \
-        "${targets[@]}"
+        --programs "$fuzz_dir/target-afl/debug" --plain "$plain" "${targets[@]}"
 }
 
 # ci/fuzz-seeds.py run with the arguments given, what it says read: each

@@ -1383,7 +1383,8 @@ holds, each with its breakers:
   behind an outer layer is fuzzed past it") -- a feature its crate's own
   manifest names in `[package.metadata.atomos]` as `fuzzing-only = [...]`,
   `atomos-cryptography`'s `harness` the first, which binds a `ClientHello`
-  under the link's pre-shared key. The rule reads every member's manifest
+  under the link's pre-shared key, and `atomos-ntp`'s `harness`, a key set
+  of a fixed master key and cookie nonce, which no server may hold. The rule reads every member's manifest
   for that list and holds every build root of the main workspace -- the
   workspace, the workspace with its tests' dependencies, each program
   whose build works out a cache epoch -- to leave each such feature off,
@@ -8748,7 +8749,24 @@ Two rules govern them, and the second is the one that gets forgotten:
   measurement 0170: three seeds of 2 to 4 ms of the processor timed out at
   AFL's 1.25 s of a loaded machine's clock and ended their targets' runs,
   and one of 1.9 ms, put aside past a `-t` of 40 ms, left its target
-  unfuzzed). The tools are **`afl.rs`** for coverage-guided fuzzing and
+  unfuzzed). Every crash AFL saved is replayed outside its fork server,
+  first by the instrumented program AFL ran, then by the plain build,
+  whose frames differ, so that a crash at the margin of the fixed stack
+  may be reproduced by AFL's build alone: a crash the instrumented program
+  reproduces is the input's, and the stage names one such crash and the
+  build that reproduces it; one it passes is the fork server's alone, which no
+  reproduction by hand shows, and fails as the harness's, not the input's,
+  naming the target and the file -- state carried across AFL's fork or
+  from one input to the next, or a run that differs from process to
+  process; and one it neither passes nor reproduces is said with why. The
+  first eight crashes of a target are replayed, the rest counted, judged
+  by none (REQ-CI-6189; archreview-r124 R124-6: a key made before the fork server
+  lay in secret memory no forked child is given, and 21 crashes of
+  `read_kms_request` in a minute, each passing by hand, read as the
+  input's). The target past NTS's cookie seals under a key set and a
+  cookie nonce fixed behind `atomos-ntp`'s `fuzzing-only` feature
+  (`KeySet::seeded`, C-CRYPTO-3, §4; REQ-TIME-263), so that a crash of it
+  replays by hand from its input alone. The tools are **`afl.rs`** for coverage-guided fuzzing and
   **`proptest`** (with `arbitrary` for structured input) for fast bounded
   property tests that run inside every `cargo test`. `cargo-fuzz` is not used:
   libFuzzer needs `-Z` flags of a nightly compiler, and §2 is not bent for
