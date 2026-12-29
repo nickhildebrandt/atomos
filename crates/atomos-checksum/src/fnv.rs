@@ -4,8 +4,9 @@
 //! resolved features name the lock and the manifests they were written
 //! from by; and FNV-1a of 128 bits, which the build cache names a root's
 //! file by. The workspace's one FNV-1a (roadmap M0.296): a test's
-//! directory, a device's mark and a measurement's answer are named by it
-//! too.
+//! directory, a device's mark, a measurement's answer, the seed of the
+//! search for unsteady tests and the synthetic project's fingerprint are
+//! named by it too.
 //!
 //! Written here rather than taken from a crate, because what that needs is
 //! a number that changes when the bytes do, not a cryptographic one: a

@@ -61,7 +61,7 @@ impl<R: Read> Read for Checked<R> {
         if got == 0 {
             return Err(failed("ends before the size its directory names"));
         }
-        self.sum = atomos_crc::IEEE.update(self.sum, &buffer[..got]);
+        self.sum = atomos_checksum::IEEE.update(self.sum, &buffer[..got]);
         self.read += got as u64;
         Ok(got)
     }

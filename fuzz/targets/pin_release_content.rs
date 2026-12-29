@@ -97,7 +97,7 @@ fn gzipped(data: &[u8]) -> Vec<u8> {
         out.extend((!length).to_le_bytes());
         out.extend(chunk);
     }
-    out.extend(atomos_crc::IEEE.checksum(data).to_le_bytes());
+    out.extend(atomos_checksum::IEEE.checksum(data).to_le_bytes());
     // Its length modulo 2^32.
     out.extend(
         u32::try_from(data.len() & 0xffff_ffff)
@@ -121,7 +121,7 @@ fn multibyte(mut value: u64, out: &mut Vec<u8>) {
 /// header's, the block header's, the index's and the footer's CRC32 each
 /// over what it covers.
 fn xz(data: &[u8]) -> Vec<u8> {
-    let crc = |bytes: &[u8]| atomos_crc::IEEE.checksum(bytes).to_le_bytes();
+    let crc = |bytes: &[u8]| atomos_checksum::IEEE.checksum(bytes).to_le_bytes();
     let flags = [0, 0];
     let mut out = vec![0xfd, b'7', b'z', b'X', b'Z', 0];
     out.extend(flags);
