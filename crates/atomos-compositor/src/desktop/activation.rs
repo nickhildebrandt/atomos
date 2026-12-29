@@ -4,12 +4,12 @@
 //! the focus, as Mutter's `meta-wayland-activation.c` decides it.
 //!
 //! A token is granted for an input event the person made: the serial of the
-//! last press of a key or a button a client was told of, or of a key's
-//! release since, as Mutter's `meta_wayland_keyboard_can_grab_surface`
-//! takes it, asked by that client while it still has the focus of the
-//! device that serial came from -- so a program in the background cannot
-//! take the focus from the person's work. A
-//! component of the shell is granted one whenever it asks: the dock and
+//! last press of a key or a button a client was told of, or any serial
+//! since up to the last key's release (`Press::named_by`, decision 0116;
+//! Mutter's `meta_wayland_keyboard_can_grab_surface` takes the press's or
+//! the release's alone), asked by that client while it still has the focus
+//! of the device that serial came from -- so a program in the background
+//! cannot take the focus from the person's work. A component of the shell is granted one whenever it asks: the dock and
 //! the search launch apps for the person, and pass the token on as
 //! `XDG_ACTIVATION_TOKEN`. The protected dialog is no such component: it
 //! launches nothing, so it is granted one as any client is, for the
