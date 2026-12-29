@@ -417,6 +417,8 @@ struct Tree(u64);
 impl Default for Tree {
     fn default() -> Self {
         static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
+        // Ordering: Relaxed -- a count that only makes each tree's number its own; the
+        // read-modify-write alone yields distinct values, and nothing is published through it.
         Self(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed))
     }
 }

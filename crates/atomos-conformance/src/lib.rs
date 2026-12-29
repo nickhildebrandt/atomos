@@ -1056,6 +1056,10 @@ fn checked<T>(
                 parsing.iter().for_each(&mut run);
                 syntax::parsed_all();
             }
+            // Ordering: Relaxed -- a counter that hands each thread the next
+            // rule's index: the read-modify-write alone gives each index once,
+            // and what each thread found is handed back by the scope's join,
+            // which orders it; no other data is published through it.
             while let Some(taken) = others.get(next.fetch_add(1, Ordering::Relaxed)) {
                 run(taken);
             }

@@ -504,7 +504,12 @@ fn fetched_and_laid<T: Send>(
             .map(|_| {
                 scope.spawn(atomos_journal::event::inherited(|| {
                     let mut results = Vec::new();
+                    // Ordering: Acquire -- pairs with the Release store when a file fails; the
+                    // flag carries no data of its own -- seeing it, a worker only stops taking
+                    // files, and each worker's results return through `join`.
                     while !failed.load(Ordering::Acquire) {
+                        // Ordering: Relaxed -- hands out distinct indices into `files`,
+                        // which is read only; what each worker found returns through `join`.
                         let index = next.fetch_add(1, Ordering::Relaxed);
                         let Some(file) = files.get(index) else {
                             break;
@@ -513,6 +518,9 @@ fn fetched_and_laid<T: Send>(
                             each(laying, pinned, bytes)
                         });
                         if result.is_err() {
+                            // Ordering: Release -- pairs with the Acquire load in the loop's
+                            // condition; it publishes no data, the result itself returns
+                            // through `join`.
                             failed.store(true, Ordering::Release);
                         }
                         results.push((index, result));
