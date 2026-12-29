@@ -51,6 +51,42 @@ const fn granted() -> atomos_modulekit::rootfs::UnitGrant {
 #[path = "audit/network.rs"]
 mod network;
 
+/// The rule over what sets the kernel at boot, its cases beside the rest.
+#[path = "audit/kernel_set.rs"]
+mod kernel_set;
+
+/// Who this machine is: an identity the build decided, refused.
+#[path = "audit/identity.rs"]
+mod identity;
+
+/// The image of `files` -- a path and a text, or a link's target where
+/// the text begins with `->` -- with the directories above each.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a test lays a tree as the package manager, the sandbox or the cache does, the kernel's directories open to it (ci/owners.tsv)"
+)]
+fn kernel_tree(files: &[(&str, &str)]) -> Rootfs {
+    let mut entries = std::collections::BTreeMap::new();
+    for (path, text) in files {
+        let key = path.trim_start_matches('/').to_owned();
+        let mut above = String::new();
+        for part in key.split('/').take(key.matches('/').count()) {
+            above = if above.is_empty() {
+                part.to_owned()
+            } else {
+                format!("{above}/{part}")
+            };
+            entries.insert(above.clone(), Entry::directory(0o755));
+        }
+        let entry = match text.strip_prefix("->") {
+            Some(target) => Entry::symlink(target),
+            None => Entry::file(text.as_bytes().to_vec(), 0o644),
+        };
+        entries.insert(key, entry);
+    }
+    Rootfs::seeded(entries).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
 /// A tree with one file in it.
 #[expect(
     clippy::disallowed_methods,
@@ -255,46 +291,6 @@ fn the_words_without_a_key_are_not_one() {
 }
 
 // --- who this machine is -----------------------------------------------
-
-#[test]
-fn an_identity_the_build_decided_is_refused() {
-    // Both files, because they are the same mistake in two places: systemd's,
-    // which a maintainer script fills in the sandbox, and D-Bus's, which no
-    // package owns and which `dbus-uuidgen --ensure` writes.
-    for path in ["etc/machine-id", "var/lib/dbus/machine-id"] {
-        let image = holding(path, "eb4a1f1bbd9c4f0e8b2e1d0c6a5b4c3d\n");
-        let Err(audit::Carries::Identity { path: named, .. }) = audit::fit_to_ship(&image) else {
-            panic!("{path} is an identity this image would carry");
-        };
-        assert_eq!(named, format!("/{path}"));
-    }
-}
-
-#[test]
-fn the_refusal_says_where_the_machine_writes_its_own() {
-    let image = holding("var/lib/dbus/machine-id", "eb4a1f1bbd9c4f0e\n");
-    let said = audit::fit_to_ship(&image)
-        .expect_err("an identity")
-        .to_string();
-    assert!(said.contains("/etc/machine-id"), "{said}");
-    assert!(said.contains("first boot"), "{said}");
-
-    // And for systemd's own, not to point it at itself.
-    let image = holding("etc/machine-id", "eb4a1f1bbd9c4f0e\n");
-    let said = audit::fit_to_ship(&image)
-        .expect_err("an identity")
-        .to_string();
-    assert!(!said.contains("point it at"), "{said}");
-    assert!(said.contains("Empty it"), "{said}");
-}
-
-#[test]
-fn an_empty_machine_id_is_what_an_image_is_supposed_to_have() {
-    // Empty is systemd's own way of saying "make one on the first boot", so it
-    // is not only allowed, it is what the identity module writes.
-    assert!(audit::fit_to_ship(&holding("etc/machine-id", "")).is_ok());
-    assert!(audit::fit_to_ship(&holding("etc/machine-id", "\n")).is_ok());
-}
 
 #[test]
 #[expect(
