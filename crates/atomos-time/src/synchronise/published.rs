@@ -18,7 +18,7 @@ use atomos_ntp::time::Timestamp;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_time_interface::server::Server;
-use atomos_time_interface::{LeapSecond, Standing as Clock, State, Synchronisation};
+use atomos_time_interface::{BootMoment, LeapSecond, Standing as Clock, State, Synchronisation};
 
 use super::{Standing, Synchroniser, nanoseconds, timestamp};
 use crate::program::say;
@@ -39,6 +39,21 @@ impl Synchroniser {
     /// moment it is of ([`trust::carried`]).
     #[must_use]
     pub fn synchronisation(&self, synchronised: bool) -> Synchronisation {
+        // One reading of the clocks: the moment the synchronisation is of,
+        // the root dispersion's at it, and the boot's clock beside it, which
+        // this boot's last trusted moment is read with.
+        self.synchronisation_read(synchronised, trust::read().ok())
+    }
+
+    /// [`Self::synchronisation`] at `reading`, the clocks' reading -- none
+    /// where they could not be read: then of no moment, nothing updated,
+    /// and this boot's last trusted moment and its jump kept as they were
+    /// rather than carried to a moment nobody read.
+    fn synchronisation_read(
+        &self,
+        synchronised: bool,
+        reading: Option<BootMoment>,
+    ) -> Synchronisation {
         let used = self.system.used_sources();
         let snapshot = self.system.system_snapshot();
         let mut sources: Vec<atomos_time_interface::Source> = self
@@ -93,10 +108,6 @@ impl Synchroniser {
                 .get(usize::try_from(first.0).unwrap_or(usize::MAX))
                 .and_then(|source| source.offset)
         });
-        // One reading of the clocks: the moment the synchronisation is of,
-        // the root dispersion's at it, and the boot's clock beside it, which
-        // this boot's last trusted moment is read with.
-        let reading = trust::read().ok();
         let now = reading.map_or_else(Timestamp::default, |reading| {
             timestamp(Timespec {
                 tv_sec: reading.realtime.div_euclid(1_000_000_000),
@@ -677,6 +688,34 @@ mod tests {
         let told = started.synchronisation(false);
         assert!(!told.jumped);
         assert_eq!(told.trusted, Some(moment));
+    }
+
+    /// Verifies: M10.54, decision 0207 -- a synchronisation whose clocks could not be
+    /// read is of no moment: nothing updated, and this boot's last trusted
+    /// moment and its jump kept as they were, never carried to a moment
+    /// nobody read. Technique: fault injection, the reading the clocks
+    /// failed to give, beside the same synchronisation read. Oracle: the
+    /// synchronisation told.
+    #[test]
+    fn clocks_that_cannot_be_read_carry_nothing_to_a_moment_nobody_read() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let now = trust::read().expect("the clocks");
+        // Trusted an hour of the boot ago, the wall clock a minute further
+        // on since: a jump wherever the moment is read.
+        let trusted = BootMoment {
+            realtime: now.realtime - 3660 * NANOSECONDS,
+            boottime: now.boottime - 3600 * NANOSECONDS,
+        };
+        let mut started = synchroniser(&[], false, directory.path());
+        started.jumped = false;
+        started.trusted = Some(trusted);
+        let read = started.synchronisation_read(true, Some(now));
+        assert!(read.jumped, "{read:?}");
+        assert_eq!(read.updated, Some(now.realtime));
+        let unread = started.synchronisation_read(true, None);
+        assert!(!unread.jumped, "{unread:?}");
+        assert_eq!(unread.trusted, Some(trusted));
+        assert_eq!(unread.updated, None);
     }
 
     /// Verifies: M10.54, decision 0207 -- what cannot be left in the
