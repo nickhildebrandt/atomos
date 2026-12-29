@@ -658,7 +658,7 @@ impl super::Sandbox {
                 self.through_the_pipe(
                     (super::handoff::Shape::Realise, &in_work),
                     Some(&order),
-                    &[],
+                    (&[], &[]),
                     // A recipe's sandbox: no upper layer, so no room.
                     (&BTreeMap::new(), None),
                 )

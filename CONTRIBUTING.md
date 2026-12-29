@@ -17779,9 +17779,12 @@ and the fifth narrowed to dpkg when apt left:
     no `PATH`, no network. They run once, after every step and after
     atomos's own files are laid, over the finished tree at the times it
     ships with, each only where the image holds its program's package and
-    the data it reads. The tree is compared before and after: a change
-    outside the caches' declared paths stops the build, naming it. Two
-    builds of one state make the same bytes. The six are the whole of
+    the data it reads. Each writes its own cache alone: its grant names
+    what it writes, and a Landlock domain of its own lets it write beneath
+    those directories and nowhere else of the tree. The tree is compared
+    before and after: a change outside the caches' declared paths stops
+    the build, naming it. Two builds of one state make the same bytes.
+    The six are the whole of
     it: a seventh program takes a new word of the owner's, and neither the
     type nor this text admits one. It replaces the caches dpkg's triggers
     make during the steps, which fontconfig deletes again under the
