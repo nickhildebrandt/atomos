@@ -19,9 +19,8 @@
 //! network's now (the gateway's breaking test of 2026-12-27, whose broken
 //! VLAN the claim held of). So no two askings send from one address.
 
-use std::io::Read as _;
-
 use atomos_ingress::xdp::loader::source;
+use atomos_syscall_process::Errno;
 
 use super::Kernel;
 use super::frames::{discovery, made_up, tagged};
@@ -49,19 +48,19 @@ pub(crate) fn about(fields: &[&str], kernel: &mut dyn Kernel) -> Option<Answer> 
     }
 }
 
-/// Four bytes of the kernel's randomness, which make an asking's hardware
-/// address one no asking before sent from.
+/// Four bytes of the kernel's randomness, drawn the one way
+/// (`atomos_syscall_process::random`), which make an asking's hardware
+/// address one no asking before sent from; why not, where the kernel gave
+/// none.
 pub(super) fn drawn() -> Result<[u8; 4], String> {
-    drawn_from(std::path::Path::new("/dev/urandom"))
+    let mut bytes = [0; 4];
+    atomos_syscall_process::random::fill(&mut bytes).map_err(undrawn)?;
+    Ok(bytes)
 }
 
-/// Four bytes read from `randomness`, or why not.
-fn drawn_from(randomness: &std::path::Path) -> Result<[u8; 4], String> {
-    let mut bytes = [0; 4];
-    std::fs::File::open(randomness)
-        .and_then(|mut file| file.read_exact(&mut bytes))
-        .map_err(|error| format!("{}: {}", randomness.display(), atomos_error::said(&error)))?;
-    Ok(bytes)
+/// Why the kernel's randomness could not be drawn: what it answered.
+fn undrawn(error: Errno) -> String {
+    format!("the kernel's randomness: {}", atomos_error::said(&error))
 }
 
 /// The frame of the VLAN `vlan` judged as the network numbered `number` on
@@ -266,13 +265,14 @@ mod tests {
     }
 
     #[test]
-    fn randomness_that_cannot_be_read_is_said_by_its_path() {
-        let why = super::drawn_from(std::path::Path::new("/nonexistent/urandom"))
-            .expect_err("nothing to read");
-        assert!(why.starts_with("/nonexistent/urandom: "), "{why}");
-        let short = tempfile::NamedTempFile::new().expect("a file");
-        std::fs::write(short.path(), [1, 2]).expect("two bytes");
-        assert!(super::drawn_from(short.path()).is_err());
+    fn randomness_the_kernel_refused_is_said_with_its_answer() {
+        assert_eq!(
+            super::undrawn(atomos_syscall_process::Errno::NOSYS),
+            format!(
+                "the kernel's randomness: {}",
+                std::io::Error::from(atomos_syscall_process::Errno::NOSYS)
+            )
+        );
     }
 
     #[test]
