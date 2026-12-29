@@ -96,6 +96,8 @@ impl LoopState {
         // The first item is at the index the loop starts at.
         if item.is_some() {
             if self.started {
+                // Ordering: Relaxed -- the index is a counter whose own value is all that is read;
+                // the adjacent items are published by their mutex, not by the index.
                 self.object.index.fetch_add(1, Ordering::Relaxed);
             } else {
                 self.started = true;
@@ -203,6 +205,8 @@ impl Object for Loop {
                     "no items for cycling given",
                 ));
             };
+            // Ordering: Relaxed -- only the index's own value is read; no other data is
+            // published through it.
             let index = self.index.load(Ordering::Relaxed);
             Ok(args.get(index % count).cloned().unwrap_or(Value::UNDEFINED))
         } else {
@@ -215,6 +219,8 @@ impl Object for Loop {
     }
 
     fn get_value_by_str(self: &Arc<Self>, key: &str) -> Option<Value> {
+        // Ordering: Relaxed -- only the index's own value is read; the adjacent items read below
+        // are behind their own mutex, not published through the index.
         let index = self.index.load(Ordering::Relaxed) as u64;
         if key == "index" {
             return Some(Value::from(index + 1));
@@ -244,6 +250,8 @@ impl Object for Loop {
 
     fn render(self: &Arc<Self>, f: &mut fmt::Formatter<'_>) -> Result<(), fmt::Error> {
         // As Jinja2 shows its loop: the index from one, and the length.
+        // Ordering: Relaxed -- only the index's own value is shown; nothing is published through
+        // it.
         let index = self.index.load(Ordering::Relaxed) + 1;
         write!(f, "<LoopContext {index}/{}>", self.len)
     }

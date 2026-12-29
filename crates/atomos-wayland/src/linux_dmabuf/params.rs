@@ -372,6 +372,9 @@ fn built<D: DmabufHandler>(
         .map_err(|refused| (refused.error(), atomos_error::said(&refused)))
         .and_then(|checked| {
             let dmabuf = Dmabuf {
+                // Ordering: Relaxed -- a count that only makes each buffer's id its own; the
+                // read-modify-write alone yields distinct values, and nothing is published
+                // through it.
                 id: data.served.next.fetch_add(1, Ordering::Relaxed),
                 size: checked.size,
                 format: checked.format,

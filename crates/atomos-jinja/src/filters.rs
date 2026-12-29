@@ -2679,6 +2679,8 @@ mod tests {
         }
 
         fn enumerate(self: &Arc<Self>) -> Enumerator {
+            // Ordering: Relaxed -- the switch is set and read on the one thread that renders the
+            // template; it publishes no data.
             if self.0.load(Ordering::Relaxed) {
                 Enumerator::Values(vec![Value::from(1)])
             } else {
@@ -2708,6 +2710,8 @@ mod tests {
             let switch = Arc::clone(&iterable);
             let mut environment = Environment::new();
             environment.add_filter("stop", move |value| {
+                // Ordering: Relaxed -- the switch is set and read on the one thread that renders
+                // the template; it publishes no data.
                 switch.store(false, Ordering::Relaxed);
                 value
             });
