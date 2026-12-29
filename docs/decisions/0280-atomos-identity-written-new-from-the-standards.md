@@ -284,7 +284,7 @@ Every `crypto-glue` module Kanidm and `webauthn-rs` use maps to
 |---|---|
 | `s256`, `s384`, `s512`, `sha1` | `digest` |
 | `hmac_s256`, `hmac_s512`, `hmac_s1` | `mac`; HMAC-SHA-1 only inside `one_time` (Q2) |
-| `ecdsa_p256`, `ecdsa_p384`, `ecdsa_p521`, `rsa`, `traits`, `ec`, `pkcs8`, `spki`, `pkeyb64` | **new** `signature`: verification of a public key another dictates (an authenticator's COSE key, a client's JWK for RFC 7523), each algorithm a policy row, Ed25519 included; signing with the policy's own algorithm and the exceptions of Q2 |
+| `ecdsa_p256`, `ecdsa_p384`, `ecdsa_p521`, `rsa`, `traits`, `ec`, `pkcs8`, `spki`, `pkeyb64` | `key`'s `PublicKey::verifies` (built, identitycrypto1): the one verification of a signature another party made, judged by the purpose its caller names -- a token's (`SignedTokens`) by a scheme of the closed list of the policy's `SignatureScheme`, each a row: ECDSA P-384, and P-256 only where EX-3 grants it (a key inside a TPM; an ACME account key, decision 0385); a document's (`ForeignSignatures`) by the wide list; an authenticator's COSE key, a client's JWK for RFC 7523, Ed25519 and the exceptions of Q2 are identitycrypto2's rows; signing stays `signature`'s and the key's own (the composite) |
 | `x509`, `x509b64`, `oiddb`, `profile`, `der`, `x509_verify_signature`, `x509_digest_public_key_sha256`, `uuid_to_serial` | **new** `certificate`: a chain verified to roots the caller names (attestation; RFC 8705's client certificates) and the extensions WebAuthn reads (the AAGUID, a TPM's subject alternative names) |
 | JWS and JWK (`compact_jwt`) | **new** `jose`: JWS compact serialisation (RFC 7515), JWK and JWK Sets (RFC 7517), RFC 7638 thumbprints |
 | `aes128`, `aes256`, `aes256gcm`, `aes128gcm`, `aes128kw`, `aes256kw`, `aes256cbc`, `block_padding`, `kbkdf`, `hkdf_s256`, `ecdh_p256` | `seal` and `derive`, only where needed: a TOTP seed is sealed (decision 0230's `one_time_passwords`). The rest served JWE, Kanidm's encrypted session tokens and its key objects, none taken |
@@ -292,7 +292,7 @@ Every `crypto-glue` module Kanidm and `webauthn-rs` use maps to
 | `rand`, `rand_chacha` | `random` |
 | `zeroize`, `hex` | `secret`'s wiped types; `hex` as §5d rule 28 already takes it |
 | TOTP (RFC 6238) and HOTP (RFC 4226) | **new** `one_time` |
-| base64url | `base64` gains the URL alphabet without padding (RFC 4648 §5) |
+| base64url | `base64`'s URL alphabet without padding (RFC 4648 §5), built before M6.7 and used by `jose` |
 | `tls` (`rustls`) | `tls`; whether `atomos-identityd` itself speaks TLS behind the ingress is M6.15's and M6.24's placement |
 
 `atomos-openssl`'s subset must carry
@@ -300,6 +300,43 @@ what these need: ECDSA P-256, P-384 and P-521 verification, Ed25519
 verification, ECDSA P-256 signatures (ES256 for a client held to FAPI
 2.0, Q2), RSA PKCS#1 v1.5 signatures (RS256, Q2; no PS256), HMAC-SHA-1
 for HOTP alone, and X.509 chain verification.
+
+*Amended 2026-12-27* (identitycrypto1, roadmap M6.7 part 1 of 4): the map
+as built. `jose` is atomos's one JWS and JWK, seeded from atomos-acme's,
+which moved onto it (coretech-r3's rulings 5 and 6): both serialisations,
+the flattened one ACME speaks; its algorithms a closed enum of the
+policy's -- ES384, ES256 for a key inside a TPM (EX-3), HS256 for ACME's
+External Account Binding -- and a `Signer` for a key held elsewhere. The
+row "new `signature`" is not a module of that name: `signature` had
+become the composite every signature of atomos's is (cryptosig) before
+this part, and `key`'s `PublicKey::verifies` already verified a signature
+someone else made (the policy's `ForeignSignatures`, D-20261224-1413-3).
+A token's signature goes through it too -- one path, two scopes: the
+caller names the purpose, and `SignedTokens`, the tokens and proofs
+atomos's own services accept, is a protocol atomos chooses, so a closed
+list, each scheme a value of the policy's `SignatureScheme` and a row of
+its own; a token is never judged by the wide list of documents.
+identitycrypto2 adds the schemes Q2 grants as variants and rows there. `one_time` and `certificate`'s
+extensions are as the table says; base64url was built before this part.
+HMAC-SHA-512 is `one_time`'s alone, through `mac`'s one HMAC. This part
+was written from the RFCs; Kanidm 1.12.4 was read for its behaviour
+alone, none of it taken (Q1) -- its TOTP (`server/lib/src/credential/
+totp.rs`), its enrolment (`idm/credupdatesession.rs`) and its release
+notes' security advisories. What it taught: Kanidm takes a code of the
+present step or the one before it, compared as integers, and keeps no
+record of a step taken, so a code it took is taken again within its
+window -- `one_time` compares in constant time and takes a step only
+after the last one its caller took; Kanidm's step before the present is
+`counter - 1` on an unsigned count, which a clock at 1970 underflows --
+`one_time` bounds its window by saturating arithmetic; Google
+Authenticator and Authy ignore the algorithm an enrolment names and
+compute HMAC-SHA-1, which Kanidm meets by trying SHA-1 on a first code
+that fails and asking the person to accept it -- the question this part
+leaves to 15.8 Q2 (identitycrypto2) and the enrolment
+(identitycrypto3); and its advisory of a client secret compared in
+variable time -- every MAC and code here is compared by
+`secret::equal`. No file of `webauthn-rs` or `compact_jwt` was read for
+it.
 
 ### 6. The protocol baseline
 

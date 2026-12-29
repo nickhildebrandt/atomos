@@ -3593,6 +3593,14 @@ name = "drive_acme_server"
 path = "targets/drive_acme_server.rs"
 
 [[bin]]
+name = "read_jose_jws"
+path = "targets/read_jose_jws.rs"
+
+[[bin]]
+name = "read_jose_jwk_set"
+path = "targets/read_jose_jwk_set.rs"
+
+[[bin]]
 name = "check_tsv_table"
 path = "targets/check_tsv_table.rs"
 

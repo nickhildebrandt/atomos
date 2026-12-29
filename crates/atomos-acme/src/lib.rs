@@ -34,12 +34,14 @@
 //! of it, for RFC 7515 appendix A.3's key:
 //!
 //! ```
-//! use atomos_acme::key::{Algorithm, Jwk, KeyAuthorization};
+//! use atomos_acme::key::KeyAuthorization;
 //! use atomos_acme::resource::Token;
 //! use atomos_cryptography::base64::decode_url;
+//! use atomos_cryptography::jose::Jwk;
+//! use atomos_cryptography::policy::SignatureScheme;
 //!
-//! let key = Jwk::new(
-//!     Algorithm::Es256,
+//! let key = Jwk::from_point(
+//!     SignatureScheme::EcdsaP256Sha256,
 //!     &decode_url("f83OJ3D2xF1Bg8vub9tLe1gHMzV76e8Tus9uPHvRVEU").expect("x"),
 //!     &decode_url("x_FEzRu9m36HLN_tue659LNpXW6pCyStikYjKIWI5a0").expect("y"),
 //! )

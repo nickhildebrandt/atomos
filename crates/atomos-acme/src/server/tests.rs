@@ -4,6 +4,7 @@
 //! own, against the reference store and authority.
 
 use atomos_cryptography::base64::encode_url;
+use atomos_cryptography::jose::Signer as _;
 use atomos_cryptography::mac;
 use atomos_testkit::withheld::{part_said, secret, secret_number};
 use jiff::{SignedDuration, Timestamp};
@@ -16,7 +17,7 @@ use crate::harness::Software;
 use crate::harness::{Memory, Open};
 use crate::http::{Method, Pause, Request, Response};
 use crate::json;
-use crate::jws::{Signer as _, sign};
+use crate::jws::sign;
 use crate::nonce::Nonce;
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation, Window};
@@ -1910,7 +1911,7 @@ fn an_authorization_whose_challenge_the_store_lost_is_the_server_s_fault() {
 /// A request of `header`'s members, `payload` and a signature that holds
 /// for no key: the server reads it no further than its header.
 fn unsigned(header: &str, payload: &[u8]) -> Vec<u8> {
-    json::write(&crate::jws::Jws {
+    json::write(&atomos_cryptography::jose::Jws {
         protected: encode_url(header.as_bytes()),
         payload: encode_url(payload),
         signature: encode_url(b"no signature"),

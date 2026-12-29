@@ -143,6 +143,8 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             Purpose::QuicPacketProtection,
             Purpose::ProtocolChecksum,
             Purpose::ForeignSignatures,
+            Purpose::SignedTokens,
+            Purpose::OneTimePasswords,
         ]
     );
     // SSH's signatures are planned for the host key alone, which moves into

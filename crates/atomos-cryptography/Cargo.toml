@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, TLS and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38)"
+description = "The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs, one-time passwords, TLS, JOSE's signed tokens and the certificates someone else issued, with the signatures verified by their keys (decision 0321), every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38)"
 
 [package.metadata.atomos]
 domain = "foundation"
@@ -41,6 +41,12 @@ atomos-error = { workspace = true }
 # write their digests (decision 0224); and the tests' known answers, written
 # as their documents write them (decision 0053).
 atomos-hexadecimal = { workspace = true }
+# JOSE's JSON (RFC 7515, RFC 7517), read and written as atomos reads JSON
+# everywhere, by atomos's one JSON (decision 0007, roadmap M3.104); its
+# refusal names its place and its fault in the one wording. And the
+# published vectors of the seal, Project Wycheproof's in JSON
+# (tests/fixtures/vectors; archreview-r35 R35-9 (1)).
+atomos-json = { workspace = true }
 # Every algorithm the policy names, OpenSSL 3.5's libcrypto and libssl (Q-204,
 # decision 0040), through their binding, rust-openssl adopted: the only
 # crate that may depend on it (decision 0261), which the `deps` stage's
@@ -50,6 +56,12 @@ atomos-openssl = { workspace = true }
 # wiped and never printed (decision 0156): its API names these types, and
 # re-exports none of them (§5d rule 11).
 atomos-secret = { workspace = true }
+# The place a refusal of a JOSE object's JSON names, in the one place type
+# every reader of a text format names (C-REFUSALS-1).
+atomos-text-location = { workspace = true }
+# JOSE's members, read and written through serde's derived types, the one
+# interface of serialisation the workspace shares (decision 0007).
+serde = { features = ["derive"], workspace = true }
 thiserror = { workspace = true }
 # The TPM 2.0 through Debian's TPM Software Stack, libtss2-esys, linked
 # dynamically (decision 0074, amended 2026-12-23): the binding, reached
@@ -59,10 +71,6 @@ thiserror = { workspace = true }
 tss-esapi = { optional = true, workspace = true }
 
 [dev-dependencies]
-# The published vectors of the seal, Project Wycheproof's in JSON
-# (tests/fixtures/vectors; archreview-r35 R35-9 (1)), read by atomos's one
-# JSON (decision 0007).
-atomos-json = { workspace = true }
 # The median a measurement's runs are said by, the one definition of a
 # quantile (decision 0343).
 atomos-statistics = { workspace = true }
@@ -76,6 +84,10 @@ atomos-syscall-process = { workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }
+# The moment x509-limbo verifies each chain at, counted by the calendar
+# atomos counts dates with (decision 0107), not by the OpenSSL time the
+# test judges.
+jiff = { workspace = true }
 # Property tests (§7): over the object seal's frame and layout, a parser
 # boundary whose afl target is fuzz/targets/read_sealed_object.rs, and
 # over the digests, the signatures and NTS's sealing.

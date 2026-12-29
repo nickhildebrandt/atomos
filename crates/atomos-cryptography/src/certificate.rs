@@ -5,8 +5,12 @@
 //! A [`Certificate`] is read from PEM or DER and says what a caller asks of
 //! it -- its names, its times, its key, its serial, as the formats around
 //! it take them (Authenticode's `IssuerAndSerialNumber`, `c_rehash`'s file
-//! name). [`issue`] is the one way atomos makes a certificate: version 3,
-//! a subject named by its common name alone, its key's use said by a
+//! name, RFC 8705's `x5t#S256` thumbprint) -- and the extensions WebAuthn
+//! reads of an attestation's certificate: the authenticator's AAGUID and a
+//! TPM's manufacturer, model and version (decision 0280 section 5), read
+//! through OpenSSL, never by a parser of atomos's own. [`issue`] is the
+//! one way atomos makes a certificate: version 3, a subject named by its
+//! common name alone, its key's use said by a
 //! [`Role`] -- an authority's `keyCertSign` and `cRLSign` under a critical
 //! `basicConstraints` with a path length, `digitalSignature` beside them
 //! for an authority that signs in its own name too, or a leaf's
@@ -52,7 +56,8 @@ use atomos_openssl::x509::extension::{
 use atomos_openssl::x509::store::X509StoreBuilder;
 use atomos_openssl::x509::verify::X509VerifyParam;
 use atomos_openssl::x509::{
-    X509, X509Builder, X509Extension, X509NameBuilder, X509NameRef, X509StoreContext,
+    GeneralNameRef, X509, X509Builder, X509Extension, X509ExtensionRef, X509NameBuilder,
+    X509NameRef, X509StoreContext,
 };
 
 use crate::Refused;
@@ -63,6 +68,18 @@ use crate::policy::FOREIGN_SIGNATURES;
 /// How many seconds a day has: what OpenSSL counts a time's distance in,
 /// with the seconds over.
 const DAY: i64 = 86_400;
+
+/// FIDO's extension that names an authenticator's model,
+/// `id-fido-gen-ce-aaguid` (WebAuthn Level 3 section 8.2.1).
+const AAGUID: &str = "1.3.6.1.4.1.45724.1.1.4";
+
+/// The subject alternative name extension (RFC 5280 section 4.2.1.6).
+const SUBJECT_ALTERNATIVE_NAME: &str = "2.5.29.17";
+
+/// The attributes of a TPM's directory name, `tcpaTpmManufacturer`,
+/// `tcpaTpmModel` and `tcpaTpmVersion` (TCG EK Credential Profile section
+/// 3.2.9), in [`TpmAttributes`]' order.
+const TPM_ATTRIBUTES: [&str; 3] = ["2.23.133.2.1", "2.23.133.2.2", "2.23.133.2.3"];
 
 /// An X.509 certificate.
 #[derive(Clone)]
@@ -409,7 +426,12 @@ impl Certificate {
                 return Err(Unverifiable::Weak { bits });
             }
         }
-        key.verifies(algorithm, message, signature)
+        key.verifies(
+            crate::policy::Purpose::ForeignSignatures,
+            algorithm,
+            message,
+            signature,
+        )
     }
 
     /// The DNS names of its `subjectAltName`, in its order; none where it
@@ -425,6 +447,157 @@ impl Certificate {
                     .collect()
             })
     }
+
+    /// Its thumbprint as RFC 8705 section 3.1's confirmation method
+    /// `x5t#S256` writes it: its [`fingerprint`](Self::fingerprint), the
+    /// SHA-256 of its DER, in base64url without padding.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where OpenSSL would not write it.
+    pub fn thumbprint(&self) -> Result<String, Refused> {
+        Ok(crate::base64::encode_url(&self.fingerprint()?))
+    }
+
+    /// The one extension of the object identifier `oid` it carries, or
+    /// `None`; `twice` is the refusal where it carries it more than once
+    /// (RFC 5280 section 4.2).
+    fn extension(
+        &self,
+        oid: &str,
+        twice: &'static str,
+    ) -> Result<Option<&X509ExtensionRef>, Refused> {
+        let object = Asn1Object::from_str(oid)?;
+        self.x509
+            .extension_by_object(&object)
+            .map_err(|_| Refused::policy(twice))
+    }
+
+    /// The AAGUID of the authenticator model it certifies, from FIDO's
+    /// extension `id-fido-gen-ce-aaguid` (1.3.6.1.4.1.45724.1.1.4), which
+    /// WebAuthn asks of a packed or TPM attestation's certificate whose root
+    /// serves several models (WebAuthn Level 3 sections 8.2.1 and 8.3.1):
+    /// "containing the AAGUID as a 16-byte OCTET STRING. The extension MUST
+    /// NOT be marked as critical." `None` where it has no such extension.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where it carries the extension more than once, marks it
+    /// critical, or its value is not one DER OCTET STRING of 16 bytes and
+    /// nothing after it.
+    pub fn aaguid(&self) -> Result<Option<[u8; 16]>, Refused> {
+        let Some(extension) = self.extension(
+            AAGUID,
+            "the certificate carries the AAGUID extension more than once",
+        )?
+        else {
+            return Ok(None);
+        };
+        if extension.critical() {
+            return Err(Refused::policy(
+                "the AAGUID extension is marked critical, which WebAuthn forbids",
+            ));
+        }
+        let der = extension.data().as_slice();
+        let value = Asn1OctetString::from_der(der).map_err(|_| {
+            Refused::policy("the AAGUID extension's value is not one DER OCTET STRING")
+        })?;
+        let aaguid = <[u8; 16]>::try_from(value.as_slice())
+            .map_err(|_| Refused::policy("the AAGUID is not 16 bytes long"))?;
+        // OpenSSL reads BER: a length in the long form, or the string
+        // constructed of parts. DER writes 16 bytes in one way alone, its
+        // tag, its length and the bytes: 18 bytes, nothing else.
+        if der.len() != 2 + aaguid.len() {
+            return Err(Refused::policy(
+                "the AAGUID extension's value is not one DER OCTET STRING",
+            ));
+        }
+        Ok(Some(aaguid))
+    }
+
+    /// The TPM it certifies, by the manufacturer, model and version a TPM
+    /// attestation's certificate names it by: the attributes
+    /// `tcpaTpmManufacturer`, `tcpaTpmModel` and `tcpaTpmVersion`
+    /// (2.23.133.2.1 to 2.23.133.2.3) of the `directoryName` of its subject
+    /// alternative name (WebAuthn Level 3 section 8.3.1; TCG EK Credential
+    /// Profile section 3.2.9), each as text; another attribute beside them
+    /// and a name of another form are passed over. `None` where it has no
+    /// subject alternative name, or one that holds no `directoryName`.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`] where it carries the subject alternative name extension
+    /// more than once or OpenSSL cannot decode it, where the extension holds
+    /// more than one `directoryName`, and where that name lacks one of the
+    /// three attributes, holds one twice, or holds one whose value is no
+    /// text.
+    pub fn tpm_attributes(&self) -> Result<Option<TpmAttributes>, Refused> {
+        let carried = self.extension(
+            SUBJECT_ALTERNATIVE_NAME,
+            "the certificate carries the subject alternative name extension more than once",
+        )?;
+        if carried.is_none() {
+            return Ok(None);
+        }
+        let names = self.x509.subject_alt_names().ok_or_else(|| {
+            Refused::policy("the certificate's subject alternative name does not decode")
+        })?;
+        let mut directories = names.iter().filter_map(GeneralNameRef::directory_name);
+        let Some(directory) = directories.next() else {
+            return Ok(None);
+        };
+        if directories.next().is_some() {
+            return Err(Refused::policy(
+                "the subject alternative name holds more than one directory name",
+            ));
+        }
+        let attributes = TPM_ATTRIBUTES
+            .into_iter()
+            .map(Asn1Object::from_str)
+            .collect::<Result<Vec<_>, _>>()?;
+        let mut values: [Option<String>; 3] = [None, None, None];
+        for entry in directory.entries() {
+            let Some(at) = attributes
+                .iter()
+                .position(|attribute| **attribute == *entry.object())
+            else {
+                continue;
+            };
+            let text = entry
+                .data()
+                .to_string()
+                .map_err(|_| Refused::policy("a TPM attribute's value is no text"))?;
+            if values[at].replace(text).is_some() {
+                return Err(Refused::policy(
+                    "the TPM's directory name holds one of its attributes twice",
+                ));
+            }
+        }
+        let [Some(manufacturer), Some(model), Some(version)] = values else {
+            return Err(Refused::policy(
+                "the TPM's directory name lacks its manufacturer, its model or its version",
+            ));
+        };
+        Ok(Some(TpmAttributes {
+            manufacturer,
+            model,
+            version,
+        }))
+    }
+}
+
+/// A TPM as its attestation certificate names it (TCG EK Credential
+/// Profile section 3.2.9), each value as the certificate writes it -- the
+/// manufacturer and the version as `id:` and their hexadecimal digits.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct TpmAttributes {
+    /// `tcpaTpmManufacturer` (2.23.133.2.1): the vendor's identifier of the
+    /// TCG's registry, `id:49465800` for Infineon.
+    pub manufacturer: String,
+    /// `tcpaTpmModel` (2.23.133.2.2): the vendor's name of the part.
+    pub model: String,
+    /// `tcpaTpmVersion` (2.23.133.2.3): its firmware's version.
+    pub version: String,
 }
 
 /// A signature scheme someone else signed in, as a format names it: what
@@ -502,6 +675,12 @@ pub enum Unverifiable {
         /// The key's bits.
         bits: u32,
     },
+    /// A scheme the purpose's list does not hold: for a token
+    /// ([`crate::policy::Purpose::SignedTokens`]) RSA, RSASSA-PSS, P-521
+    /// and a curve over another digest than its scheme's; for a purpose
+    /// that verifies no signature of another's, any.
+    #[error("the policy verifies no signature of this scheme for its purpose {0:?}")]
+    Scheme(crate::policy::Purpose),
     /// An elliptic curve none of the policy's.
     #[error("its key is on a curve other than NIST's P-256, P-384 and P-521")]
     Curve,
@@ -811,6 +990,14 @@ const AUTH_LEVEL: i32 = 2;
 /// no signature over SHA-1 or MD5, no key under 112 bits; no purpose is
 /// asked of the leaf.
 ///
+/// OpenSSL's verdict is not RFC 5280's everywhere. It accepts a chain
+/// whose end entity carries name constraints, one with a dNSName of
+/// invalid syntax inside a permitted subtree, and a DNS constraint with a
+/// leading period, read as the names below it; it refuses a certificate
+/// at its `notAfter` second and a chain whose first path breaks a name
+/// constraint where another would meet it. `tests/certificate.rs` holds
+/// each against x509-limbo's case.
+///
 /// # Errors
 ///
 /// [`Unverified`], with what OpenSSL found and at which depth of the
@@ -854,8 +1041,12 @@ pub fn verify(
 mod tests {
     use std::path::Path;
 
+    use atomos_openssl::asn1::{Asn1Object, Asn1OctetString};
+    use atomos_openssl::x509::{X509Builder, X509Extension};
+
     use super::{
-        Certificate, Issuer, Purpose, Request, Role, Serial, constraints, issue, verify, written,
+        Certificate, Issuer, Purpose, Request, Role, Serial, TpmAttributes, constraints, issue,
+        verify, written,
     };
     use crate::key::tests::{foreign, openssl};
     use crate::key::{Kind, PrivateKey, RsaBits};
@@ -1577,5 +1768,333 @@ mod tests {
             unnamed.issuer_text(),
             "C=DE, O=Example Org, CN=example.test"
         );
+    }
+
+    /// The `openssl` command's configuration of the certificates WebAuthn's
+    /// extensions are read from: a section of extensions for each, which
+    /// `req -extensions` names. An attribute of a directory name is keyed
+    /// `<n>.<identifier>`, since OpenSSL reads a key's text up to its first
+    /// dot as a prefix that lets an attribute repeat, and `+` adds it to the
+    /// relative distinguished name before it.
+    const WEBAUTHN: &str = "\
+[req]
+distinguished_name = subject
+[subject]
+[plain]
+basicConstraints = CA:FALSE
+[aaguid]
+1.3.6.1.4.1.45724.1.1.4 = DER:04:10:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff
+[aaguid_critical]
+1.3.6.1.4.1.45724.1.1.4 = critical, DER:04:10:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff
+[aaguid_short]
+1.3.6.1.4.1.45724.1.1.4 = DER:04:0f:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee
+[aaguid_long]
+1.3.6.1.4.1.45724.1.1.4 = DER:04:11:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00
+[aaguid_after]
+1.3.6.1.4.1.45724.1.1.4 = DER:04:10:00:11:22:33:44:55:66:77:88:99:aa:bb:cc:dd:ee:ff:00
+[aaguid_null]
+1.3.6.1.4.1.45724.1.1.4 = DER:05:00
+[tpm]
+subjectAltName = critical, dirName:tpm_name
+[tpm_name]
+1.2.23.133.2.3 = id:00020065
+1.+2.23.133.2.2 = SLB9670
+1.+2.23.133.2.1 = id:49465800
+[tpm_apart]
+subjectAltName = DNS:tpm.example, dirName:tpm_apart_name
+[tpm_apart_name]
+CN = a TPM
+1.2.23.133.2.1 = id:49465800
+2.2.23.133.2.2 = SLB9670
+3.2.23.133.2.3 = id:00020065
+[dns]
+subjectAltName = DNS:tpm.example
+[tpm_no_manufacturer]
+subjectAltName = dirName:tpm_no_manufacturer_name
+[tpm_no_manufacturer_name]
+2.2.23.133.2.2 = SLB9670
+3.2.23.133.2.3 = id:00020065
+[tpm_no_model]
+subjectAltName = dirName:tpm_no_model_name
+[tpm_no_model_name]
+1.2.23.133.2.1 = id:49465800
+3.2.23.133.2.3 = id:00020065
+[tpm_no_version]
+subjectAltName = dirName:tpm_no_version_name
+[tpm_no_version_name]
+1.2.23.133.2.1 = id:49465800
+2.2.23.133.2.2 = SLB9670
+[tpm_twice]
+subjectAltName = dirName:tpm_twice_name
+[tpm_twice_name]
+1.2.23.133.2.1 = id:49465800
+2.2.23.133.2.2 = SLB9670
+3.2.23.133.2.3 = id:00020065
+4.2.23.133.2.2 = SLB9672
+[tpm_two_names]
+subjectAltName = dirName:tpm_apart_name, dirName:tpm_apart_name
+[tpm_no_text]
+2.5.29.17 = ASN1:SEQUENCE:general_names
+[general_names]
+directory = EXPLICIT:4,SEQUENCE:relative_names
+[relative_names]
+manufacturer = SET:manufacturer_set
+[manufacturer_set]
+attribute = SEQUENCE:manufacturer_attribute
+[manufacturer_attribute]
+type = OID:2.23.133.2.1
+value = FORMAT:HEX,BITSTRING:49
+[no_der]
+2.5.29.17 = DER:05:00
+";
+
+    /// The certificate the `openssl` command makes in `path` with the
+    /// extensions of [`WEBAUTHN`]'s `section`, signed by `key.pem` there.
+    fn made(path: &Path, section: &str) -> Certificate {
+        let name = format!("{section}.pem");
+        openssl(
+            path,
+            &[
+                "req",
+                "-x509",
+                "-new",
+                "-key",
+                "key.pem",
+                "-subj",
+                "/CN=webauthn",
+                "-days",
+                "2",
+                "-config",
+                "webauthn.cnf",
+                "-extensions",
+                section,
+                "-out",
+                &name,
+            ],
+        );
+        Certificate::read_pem(&std::fs::read(path.join(&name)).expect("written")).expect("read")
+    }
+
+    /// A directory for [`made`]: [`WEBAUTHN`] and a P-384 key.
+    fn webauthn() -> tempfile::TempDir {
+        let directory = tempfile::tempdir().expect("a directory");
+        std::fs::write(directory.path().join("webauthn.cnf"), WEBAUTHN).expect("written");
+        openssl(
+            directory.path(),
+            &[
+                "genpkey",
+                "-algorithm",
+                "EC",
+                "-pkeyopt",
+                "ec_paramgen_curve:P-384",
+                "-out",
+                "key.pem",
+            ],
+        );
+        directory
+    }
+
+    /// A certificate of no field but the extension `oid` `times` times, its
+    /// value the bytes `value` each time, which the `openssl` command will
+    /// not make.
+    fn carrying(oid: &str, value: &[u8], times: usize) -> Certificate {
+        let extension = X509Extension::new_from_der(
+            &Asn1Object::from_str(oid).expect("an identifier"),
+            false,
+            &Asn1OctetString::new_from_bytes(value).expect("a value"),
+        )
+        .expect("an extension");
+        let mut builder = X509Builder::new().expect("a builder");
+        for _ in 0..times {
+            builder.append_extension(&extension).expect("added");
+        }
+        Certificate {
+            x509: builder.build(),
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-264. Technique: partition (no extension, one,
+    /// one marked critical, one carried twice, and a value too short, too
+    /// long, followed by a byte, of another type, or in BER's other forms:
+    /// a long length, a string constructed of one part). Oracle: specification
+    /// (WebAuthn Level 3 section 8.2.1: "the AAGUID as a 16-byte OCTET
+    /// STRING. The extension MUST NOT be marked as critical"), the
+    /// certificates made by the `openssl` command.
+    #[test]
+    fn an_aaguid_is_read_from_its_extension_and_refused_where_webauthn_forbids_it() {
+        let directory = webauthn();
+        let path = directory.path();
+        assert_eq!(made(path, "plain").aaguid().expect("read"), None);
+        assert_eq!(
+            made(path, "aaguid").aaguid().expect("read"),
+            Some([
+                0x00, 0x11, 0x22, 0x33, 0x44, 0x55, 0x66, 0x77, 0x88, 0x99, 0xaa, 0xbb, 0xcc, 0xdd,
+                0xee, 0xff
+            ])
+        );
+        let refused =
+            |certificate: &Certificate| certificate.aaguid().expect_err("refused").to_string();
+        for (section, words) in [
+            (
+                "aaguid_critical",
+                "the AAGUID extension is marked critical, which WebAuthn forbids",
+            ),
+            ("aaguid_short", "the AAGUID is not 16 bytes long"),
+            ("aaguid_long", "the AAGUID is not 16 bytes long"),
+            (
+                "aaguid_after",
+                "the AAGUID extension's value is not one DER OCTET STRING",
+            ),
+            (
+                "aaguid_null",
+                "the AAGUID extension's value is not one DER OCTET STRING",
+            ),
+        ] {
+            assert_eq!(refused(&made(path, section)), words, "{section}");
+        }
+        let aaguid = b"\x00\x11\x22\x33\x44\x55\x66\x77\x88\x99\xaa\xbb\xcc\xdd\xee\xff";
+        let der = [&b"\x04\x10"[..], aaguid].concat();
+        assert_eq!(
+            refused(&carrying("1.3.6.1.4.1.45724.1.1.4", &der, 2)),
+            "the certificate carries the AAGUID extension more than once"
+        );
+        assert_eq!(
+            carrying("1.3.6.1.4.1.45724.1.1.4", &der, 1)
+                .aaguid()
+                .expect("read"),
+            Some(*aaguid)
+        );
+        for ber in [
+            [&b"\x04\x81\x10"[..], aaguid].concat(),
+            [&b"\x24\x80\x04\x10"[..], aaguid, b"\x00\x00"].concat(),
+            [&b"\x24\x12\x04\x10"[..], aaguid].concat(),
+        ] {
+            assert_eq!(
+                refused(&carrying("1.3.6.1.4.1.45724.1.1.4", &ber, 1)),
+                "the AAGUID extension's value is not one DER OCTET STRING",
+                "{ber:02x?}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-264. Technique: partition (the three attributes
+    /// in one relative distinguished name and in three, beside another
+    /// attribute and a DNS name; no subject alternative name; one of no
+    /// directory name). Oracle: specification (WebAuthn Level 3 section
+    /// 8.3.1; TCG EK Credential Profile section 3.2.9), the certificates
+    /// made by the `openssl` command.
+    #[test]
+    fn a_tpm_s_manufacturer_model_and_version_are_read_from_its_directory_name() {
+        let directory = webauthn();
+        let path = directory.path();
+        let infineon = TpmAttributes {
+            manufacturer: "id:49465800".to_owned(),
+            model: "SLB9670".to_owned(),
+            version: "id:00020065".to_owned(),
+        };
+        for section in ["tpm", "tpm_apart"] {
+            assert_eq!(
+                made(path, section).tpm_attributes().expect("read"),
+                Some(infineon.clone()),
+                "{section}"
+            );
+        }
+        for section in ["plain", "dns"] {
+            assert_eq!(
+                made(path, section).tpm_attributes().expect("read"),
+                None,
+                "{section}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CRYPTO-264. Technique: partition (each attribute
+    /// missing, one twice, one that is no text, two directory names, an
+    /// extension that does not decode and one carried twice). Oracle:
+    /// specification (TCG EK Credential Profile section 3.2.9: the one
+    /// directory name holds each of the three; RFC 5280 section 4.2), the
+    /// certificates made by the `openssl` command.
+    #[test]
+    fn a_tpm_s_directory_name_that_lacks_or_repeats_an_attribute_is_refused() {
+        let directory = webauthn();
+        let path = directory.path();
+        let refused = |certificate: &Certificate| {
+            certificate
+                .tpm_attributes()
+                .expect_err("refused")
+                .to_string()
+        };
+        let lacking = "the TPM's directory name lacks its manufacturer, its model or its version";
+        for (section, words) in [
+            ("tpm_no_manufacturer", lacking),
+            ("tpm_no_model", lacking),
+            ("tpm_no_version", lacking),
+            (
+                "tpm_twice",
+                "the TPM's directory name holds one of its attributes twice",
+            ),
+            ("tpm_no_text", "a TPM attribute's value is no text"),
+            (
+                "tpm_two_names",
+                "the subject alternative name holds more than one directory name",
+            ),
+            (
+                "no_der",
+                "the certificate's subject alternative name does not decode",
+            ),
+        ] {
+            assert_eq!(refused(&made(path, section)), words, "{section}");
+        }
+        assert_eq!(
+            refused(&carrying("2.5.29.17", b"\x30\x03\x82\x01a", 2)),
+            "the certificate carries the subject alternative name extension more than once"
+        );
+    }
+
+    /// Verifies: REQ-CRYPTO-264. Technique: equivalence of two computations
+    /// over a certificate of each kind of key. Oracle: reference, the
+    /// `openssl` command's SHA-256 of the certificate's DER in base64,
+    /// written in base64url without padding as RFC 8705 section 3.1 asks
+    /// (RFC 4648 section 5).
+    #[test]
+    fn a_thumbprint_is_the_unpadded_base64url_of_the_sha_256_of_the_der() {
+        let (root, middle, _, leaf) = chain();
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path();
+        for (name, certificate) in [("root", root), ("middle", middle), ("leaf", leaf)] {
+            kept(path, &format!("{name}.pem"), &certificate);
+            openssl(
+                path,
+                &[
+                    "x509",
+                    "-in",
+                    &format!("{name}.pem"),
+                    "-outform",
+                    "DER",
+                    "-out",
+                    &format!("{name}.der"),
+                ],
+            );
+            openssl(
+                path,
+                &[
+                    "dgst",
+                    "-sha256",
+                    "-binary",
+                    "-out",
+                    &format!("{name}.sha256"),
+                    &format!("{name}.der"),
+                ],
+            );
+            let base64 = openssl(path, &["base64", "-A", "-in", &format!("{name}.sha256")]);
+            let meant = base64
+                .trim()
+                .trim_end_matches('=')
+                .replace('+', "-")
+                .replace('/', "_");
+            let thumbprint = certificate.thumbprint().expect("a thumbprint");
+            assert_eq!(thumbprint, meant, "{name}");
+            assert_eq!(thumbprint.len(), 43, "{name}: 32 bytes, unpadded");
+        }
     }
 }

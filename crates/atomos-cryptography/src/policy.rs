@@ -122,6 +122,21 @@ pub enum Purpose {
     /// every algorithm in common use, RSA-PSS and P-521 included, and
     /// atomos signs with its own standard alone ([`Purpose::Signature`]).
     ForeignSignatures,
+    /// The tokens and proofs atomos's own services accept, verified and
+    /// never made: a JSON Web Signature (RFC 7515) -- an ACME request, an
+    /// identity token, a `DPoP` proof -- by a key of one of the policy's
+    /// [`SignatureScheme`]s, each with the places its row names: ES384, and
+    /// ES256 for a key inside a TPM alone (EX-3). Their protocol is
+    /// atomos's to choose, so their list is closed: a further scheme is a
+    /// row of its own (roadmap M6.7, decision 0280). A document's, a trust
+    /// list's or a certificate's signature is [`Purpose::ForeignSignatures`]'
+    /// wide list; both are verified by the one
+    /// [`crate::key::PublicKey::verifies`], which the caller names the
+    /// purpose to, so that a token is never judged by the wide list.
+    SignedTokens,
+    /// One-time passwords: HOTP and TOTP, a code from a seed a person's
+    /// authenticator and atomos Identity share (roadmap M6.7, decision 0280).
+    OneTimePasswords,
 }
 
 /// Where the code stands against a row.
@@ -226,6 +241,11 @@ pub enum Profile {
     SshSignatures(&'static SshProfile),
     /// [`crate::certificate::Certificate::verifies`]'s floor.
     ForeignSignatures(&'static ForeignSignatureProfile),
+    /// The closed list [`crate::key::PublicKey::verifies`] judges a
+    /// token's signature by: [`crate::jose`]'s.
+    SignedTokens(&'static SignedTokenProfile),
+    /// [`crate::one_time`]'s.
+    OneTime(&'static OneTimeProfile),
 }
 
 /// The packet protection row's algorithm: what [`Profile::QuicPackets`]
@@ -308,6 +328,18 @@ impl Profile {
                 ssh.host_keys, ssh.person_keys, ssh.authorities
             ),
             Self::ForeignSignatures(_) => FOREIGN_SIGNATURES_PRIMARY.to_owned(),
+            Self::SignedTokens(tokens) => {
+                let words: Vec<&str> = tokens.schemes.iter().map(|scheme| scheme.word()).collect();
+                words.join("; ")
+            }
+            Self::OneTime(one_time) => {
+                let words: Vec<String> = one_time
+                    .digests
+                    .iter()
+                    .map(|digest| format!("HMAC-{}", digest.word()))
+                    .collect();
+                format!("HOTP and TOTP over {}", words.join(" or "))
+            }
         }
     }
 
@@ -407,6 +439,8 @@ impl Profile {
                     curves.join(", ")
                 ))
             }
+            Self::SignedTokens(tokens) => Some(tokens.parameters()),
+            Self::OneTime(one_time) => Some(one_time.parameters()),
             Self::Digest(_) | Self::Randomness => None,
         }
     }
@@ -1177,6 +1211,197 @@ pub const SSH: SshProfile = SshProfile {
     authorities: "ssh-ed25519",
 };
 
+/// A signature scheme of a token atomos's own services accept
+/// ([`Purpose::SignedTokens`]): the closed list, each one row of
+/// [`SignatureScheme::row`], with the places it is verified in and the
+/// standing exception it is, where one dictates it. A scheme that has no
+/// variant here cannot be named, so no JSON Web Signature is verified by
+/// it -- [`crate::key::PublicKey::verifies`] refuses a token of any other;
+/// a scheme is added as a variant and its row, both by the policy's change
+/// (identitycrypto2 adds those a peer of atomos Identity dictates, evening
+/// item 15.8 Q2).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub enum SignatureScheme {
+    /// ECDSA on P-384 over SHA-384 (FIPS 186-5): the policy's one classical
+    /// curve.
+    EcdsaP384Sha384,
+    /// ECDSA on P-256 over SHA-256 (FIPS 186-5): what a key inside a TPM
+    /// signs with (EX-3).
+    EcdsaP256Sha256,
+}
+
+impl SignatureScheme {
+    /// Every scheme, the policy's own curve first.
+    pub const ALL: [Self; 2] = [Self::EcdsaP384Sha384, Self::EcdsaP256Sha256];
+
+    /// Its name, as a row says it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::EcdsaP384Sha384 => "ECDSA P-384 with SHA-384",
+            Self::EcdsaP256Sha256 => "ECDSA P-256 with SHA-256",
+        }
+    }
+
+    /// The curve its key is on.
+    #[must_use]
+    pub const fn curve(self) -> crate::public_key::Curve {
+        match self {
+            Self::EcdsaP384Sha384 => crate::public_key::Curve::P384,
+            Self::EcdsaP256Sha256 => crate::public_key::Curve::P256,
+        }
+    }
+
+    /// The digest the message is signed over.
+    #[must_use]
+    pub const fn digest(self) -> Digest {
+        match self {
+            Self::EcdsaP384Sha384 => Digest::Sha384,
+            Self::EcdsaP256Sha256 => Digest::Sha256,
+        }
+    }
+
+    /// The algorithm a signature by it is verified under: ECDSA over its
+    /// curve's digest.
+    #[must_use]
+    pub const fn algorithm(self) -> crate::certificate::Algorithm {
+        match self {
+            Self::EcdsaP384Sha384 => {
+                crate::certificate::Algorithm::Ecdsa(crate::digest::Sha2::Sha384)
+            }
+            Self::EcdsaP256Sha256 => {
+                crate::certificate::Algorithm::Ecdsa(crate::digest::Sha2::Sha256)
+            }
+        }
+    }
+
+    /// Whether a key of it is verified in a place `under`, the standing
+    /// exception the place has, if any: a scheme of no exception
+    /// everywhere, one of an exception only where that exception holds.
+    #[must_use]
+    pub fn granted(self, under: Option<Exception>) -> bool {
+        self.row()
+            .exception
+            .is_none_or(|exception| under == Some(exception))
+    }
+
+    /// Its row.
+    #[must_use]
+    pub fn row(self) -> &'static SchemeRow {
+        &SIGNATURE_SCHEMES[self as usize]
+    }
+}
+
+/// One signature scheme's row.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SchemeRow {
+    /// The scheme.
+    pub scheme: SignatureScheme,
+    /// Where atomos verifies a signature by it.
+    pub places: &'static str,
+    /// The documents it follows.
+    pub sources: &'static [&'static str],
+    /// The standing exception it is, where a constraint outside atomos
+    /// dictates it.
+    pub exception: Option<Exception>,
+}
+
+/// The signature schemes, in [`SignatureScheme::ALL`]'s order.
+const SIGNATURE_SCHEMES: [SchemeRow; 2] = [
+    SchemeRow {
+        scheme: SignatureScheme::EcdsaP384Sha384,
+        places: "a JSON Web Signature of ES384 (RFC 7518 section 3.4): an ACME request of an \
+                 account key on P-384",
+        sources: &["FIPS 186-5", "RFC 7518", "decision 0074"],
+        exception: None,
+    },
+    SchemeRow {
+        scheme: SignatureScheme::EcdsaP256Sha256,
+        places: "a key inside a TPM, which signs with what the TPM offers: a JSON Web Signature \
+                 of ES256 (RFC 7518 section 3.4), an ACME request of a device's account key; and \
+                 an ACME account key of ES256 from any client, which RFC 8555 lets a client make \
+                 and decision 0385 accepts. Another party's P-256 key is no row's until \
+                 identitycrypto2's",
+        sources: &[
+            "FIPS 186-5",
+            "RFC 7518",
+            "TCG PC Client Platform TPM Profile",
+        ],
+        exception: Some(Exception::Ex3),
+    },
+];
+
+/// How atomos verifies a token's signature: by a scheme of the closed
+/// list, the one the key names, and no other.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SignedTokenProfile {
+    /// The schemes, each its own row.
+    pub schemes: &'static [SignatureScheme],
+}
+
+impl SignedTokenProfile {
+    /// Its parameters, as its row says them.
+    fn parameters(self) -> String {
+        format!(
+            "verification alone, by the scheme the key names, of a closed list of {} schemes, \
+             each a row of its own with the places it is verified in; a scheme outside it \
+             refused by name, never judged",
+            self.schemes.len()
+        )
+    }
+}
+
+/// The schemes a token is verified by: every [`SignatureScheme`].
+pub const SIGNED_TOKENS: SignedTokenProfile = SignedTokenProfile {
+    schemes: &SignatureScheme::ALL,
+};
+
+/// How atomos computes and checks a one-time password: HOTP (RFC 4226),
+/// and TOTP (RFC 6238) over it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct OneTimeProfile {
+    /// The digests HMAC runs over, the first a new seed's.
+    pub digests: &'static [Digest],
+    /// The fewest digits a code has.
+    pub fewest_digits: u32,
+    /// The most digits a code has.
+    pub most_digits: u32,
+    /// A time step, in seconds.
+    pub step: u64,
+    /// How many steps before or after the present a code is still taken
+    /// from, at the most.
+    pub window: u64,
+}
+
+impl OneTimeProfile {
+    /// Its parameters, as its row says them.
+    fn parameters(self) -> String {
+        format!(
+            "a seed made as long as its digest, one given at least 128 bits, sealed before it is \
+             stored; {} to {} digits; a {}-second step; at most {} step either side of the \
+             present; a step taken once",
+            self.fewest_digits, self.most_digits, self.step, self.window
+        )
+    }
+}
+
+/// One-time passwords (RFC 6238 section 1.2, which names HMAC-SHA-256 and
+/// HMAC-SHA-512 beside HMAC-SHA-1): over HMAC-SHA-256 first, a seed as
+/// long as the digest (RFC 4226 section 4 asks for 128 bits at the least,
+/// and recommends 160); six digits at the fewest (RFC 4226 section 5.3),
+/// eight at the most (RFC 6238's vectors); the 30-second step RFC 6238
+/// section 5.2 recommends, and at most one step either side of it for a
+/// clock's drift and the time a code takes to be typed and sent. HMAC-SHA-1,
+/// which most authenticator apps compute, is no digest here: evening item
+/// 15.8 Q2's (identitycrypto2).
+pub const ONE_TIME: OneTimeProfile = OneTimeProfile {
+    digests: &[Digest::Sha256, Digest::Sha512],
+    fewest_digits: 6,
+    most_digits: 8,
+    step: 30,
+    window: 1,
+};
+
 /// A standing exception: a constraint outside atomos dictates the algorithm
 /// for every machine alike, and the exception ends when the constraint does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -1260,7 +1485,7 @@ impl Exception {
 
 impl Purpose {
     /// Every purpose, in the standard's order.
-    pub const ALL: [Self; 36] = [
+    pub const ALL: [Self; 38] = [
         Self::Signature,
         Self::KeyWrapping,
         Self::TlsServerKeyAgreement,
@@ -1297,6 +1522,8 @@ impl Purpose {
         Self::QuicPacketProtection,
         Self::ProtocolChecksum,
         Self::ForeignSignatures,
+        Self::SignedTokens,
+        Self::OneTimePasswords,
     ];
 
     /// Its row.
@@ -1308,7 +1535,7 @@ impl Purpose {
 
 /// The standard, purpose by purpose (section 3.1), in [`Purpose::ALL`]'s
 /// order.
-const PURPOSES: [Row; 36] = [
+const PURPOSES: [Row; 38] = [
     Row {
         purpose: Purpose::Signature,
         primary: "COMPSIG-MLDSA87-ECDSA-P384-SHA512, both components required",
@@ -1779,6 +2006,25 @@ const PURPOSES: [Row; 36] = [
         ],
         exception: Some(Exception::Ex5),
         status: Status::Held(Profile::ForeignSignatures(&FOREIGN_SIGNATURES)),
+    },
+    Row {
+        purpose: Purpose::SignedTokens,
+        primary: "ECDSA P-384 with SHA-384; ECDSA P-256 with SHA-256",
+        parameters: "verification alone, by the scheme the key names, of a closed list of 2 \
+                     schemes, each a row of its own with the places it is verified in; a scheme \
+                     outside it refused by name, never judged",
+        sources: &["FIPS 186-5", "RFC 7515", "RFC 7518", "decision 0280"],
+        exception: None,
+        status: Status::Held(Profile::SignedTokens(&SIGNED_TOKENS)),
+    },
+    Row {
+        purpose: Purpose::OneTimePasswords,
+        primary: "HOTP and TOTP over HMAC-SHA-256 or HMAC-SHA-512",
+        parameters: "a seed made as long as its digest, one given at least 128 bits, sealed \
+                     before it is stored; 6 to 8 digits; a 30-second step; at most 1 step either side of the present; a step taken once",
+        sources: &["RFC 4226", "RFC 6238", "DDS-902"],
+        exception: None,
+        status: Status::Held(Profile::OneTime(&ONE_TIME)),
     },
 ];
 

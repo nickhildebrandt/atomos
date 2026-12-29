@@ -25,6 +25,7 @@
 mod nonces;
 
 use atomos_cryptography::base64::decode_url;
+use atomos_cryptography::jose::{Jwk, Thumbprint};
 use atomos_cryptography::mac;
 use atomos_error::said;
 use jiff::{SignedDuration, Timestamp};
@@ -35,7 +36,7 @@ use crate::binding;
 use crate::http::{CHAIN, JOSE, JSON, Method, PROBLEM, Request, Response};
 use crate::json;
 use crate::jws::{Signatory, Unverified};
-use crate::key::{Jwk, KeyAuthorization, Thumbprint};
+use crate::key::KeyAuthorization;
 use crate::nonce::{self, Nonce};
 use crate::problem::{Kind, Problem};
 use crate::renewal::{CertificateIdentifier, RenewalInformation};

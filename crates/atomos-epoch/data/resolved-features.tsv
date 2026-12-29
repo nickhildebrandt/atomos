@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	f5fea15bb8ac4e57
+inputs	717de6d94ae2d2a0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -1259,6 +1259,7 @@ workspace-tests	rustix 1.1.7	alloc,default,event,fs,net,process,std
 workspace-tests	rustversion 1.0.23	-
 workspace-tests	scopeguard 1.2.0	-
 workspace-tests	serde 1.0.228	alloc,default,derive,serde_derive,std
+workspace-tests	serde 1.0.228	default,derive,serde_derive,std
 workspace-tests	serde_bytes 0.11.19	default,std
 workspace-tests	serde_core 1.0.228	alloc,result,std
 workspace-tests	serde_derive 1.0.228	default

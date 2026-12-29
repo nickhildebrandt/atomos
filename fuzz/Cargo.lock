@@ -672,8 +672,11 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-hexadecimal",
+ "atomos-json",
  "atomos-openssl",
  "atomos-secret",
+ "atomos-text-location",
+ "serde",
  "thiserror",
  "tss-esapi",
 ]

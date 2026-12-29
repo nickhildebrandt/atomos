@@ -520,6 +520,16 @@ Added for atomos:
   - the QUIC handshake empties the error queue before it reads it, and a
     panic of its pre-shared key callbacks is kept in the session and
     resumed, as every other callback's is.
+- For the extensions WebAuthn reads of an attestation certificate (roadmap
+  M6.7, identitycrypto1): `X509Ref::extension_by_object` over
+  `X509_get_ext_by_OBJ` and `X509_get_ext`, refusing an extension carried
+  twice; `X509ExtensionRef::{critical, data}` over
+  `X509_EXTENSION_get_critical` and `X509_EXTENSION_get_data`;
+  `Asn1OctetString::from_der` over `d2i_ASN1_OCTET_STRING`, refusing a byte
+  after the string, and `Asn1OctetStringRef::as_slice`; `PartialEq` for
+  `Asn1ObjectRef` over `OBJ_cmp`; each with its tests. Taken from
+  rust-openssl 0.10.83: `GeneralNameRef::directory_name`, over
+  `GEN_DIRNAME`.
 - Upstream's tests sit inside its source files (`src/*/tests.rs`,
   `src/ssl/test/`); the map of which of them each module carries, which
   do not apply and which are missing is block 04-upstreamtests' table

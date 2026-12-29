@@ -272,6 +272,7 @@ GENERAL_NAME_free
 GENERAL_NAME_new
 GENERAL_NAME_st
 GENERAL_NAME_st__bindgen_ty_1
+GEN_DIRNAME
 GEN_DNS
 GEN_EMAIL
 GEN_IPADD
@@ -292,6 +293,7 @@ NID_secp521r1
 NID_sha1
 NID_subject_alt_name
 NID_subject_key_identifier
+OBJ_cmp
 OBJ_dup
 OBJ_find_sigid_algs
 OBJ_nid2ln
@@ -493,6 +495,8 @@ X509_CRL
 X509_EXTENSION
 X509_EXTENSION_create_by_OBJ
 X509_EXTENSION_free
+X509_EXTENSION_get_critical
+X509_EXTENSION_get_data
 X509_NAME
 X509_NAME_ENTRY
 X509_NAME_ENTRY_get_data
@@ -542,6 +546,8 @@ X509_digest
 X509_extension_st
 X509_free
 X509_get0_signature
+X509_get_ext
+X509_get_ext_by_OBJ
 X509_get_ext_d2i
 X509_get_extension_flags
 X509_get_issuer_name
@@ -581,6 +587,7 @@ bio_method_st
 bio_st
 conf_st
 crypto_ex_data_st
+d2i_ASN1_OCTET_STRING
 d2i_ECDSA_SIG
 d2i_PUBKEY
 d2i_X509

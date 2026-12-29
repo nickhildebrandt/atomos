@@ -368,16 +368,57 @@ impl Asn1OctetString {
         cvt(unsafe { ffi::ASN1_OCTET_STRING_set(string.as_ptr(), value.as_ptr(), length) })?;
         Ok(string)
     }
+
+    /// `d2i_ASN1_OCTET_STRING()` (`openssl/asn1.h`): the OCTET STRING `der`
+    /// encodes, and nothing after it -- the value of an extension whose type
+    /// is itself an OCTET STRING, as FIDO's AAGUID is (WebAuthn Level 3
+    /// section 8.2.1).
+    ///
+    /// # Errors
+    ///
+    /// OpenSSL's error where `der` begins with no OCTET STRING it reads, and
+    /// [`Refusal::TrailingBytes`] where a byte follows it.
+    #[doc(alias = "d2i_ASN1_OCTET_STRING")]
+    pub fn from_der(der: &[u8]) -> Result<Self, ErrorStack> {
+        ffi::init();
+        // A slice is never longer than `isize::MAX`, which is
+        // `c_long::MAX` on every target atomos builds for.
+        let length = c_long::try_from(der.len()).unwrap_or(c_long::MAX);
+        let mut read = der.as_ptr();
+        // SAFETY: OS-2: initialised above. OS-6: OpenSSL reads at most
+        // `length` bytes, which the slice holds, through `read`, a copy of
+        // its pointer that it advances past what it read. OS-4: a null
+        // answer is refused by `cvt_p` before the string is owned.
+        let answer = unsafe { ffi::d2i_ASN1_OCTET_STRING(ptr::null_mut(), &raw mut read, length) };
+        let string = cvt_p(answer)?;
+        // SAFETY: OS-4, OS-5: the string's one reference is ours, freed on
+        // every path from here on.
+        let string = unsafe { Self::from_ptr(string) };
+        if read != der.as_ptr_range().end {
+            return Err(ErrorStack::refused(Refusal::TrailingBytes));
+        }
+        Ok(string)
+    }
+}
+
+impl Asn1OctetStringRef {
+    /// `ASN1_STRING_get0_data()` and `ASN1_STRING_length()`
+    /// (`openssl/asn1.h`): the string's bytes, borrowed with it.
+    #[doc(alias = "ASN1_STRING_get0_data")]
+    #[doc(alias = "ASN1_STRING_length")]
+    #[must_use]
+    pub fn as_slice(&self) -> &[u8] {
+        // SAFETY: OS-3: an octet string is an `ASN1_STRING` (asn1.h:
+        // `typedef struct asn1_string_st ASN1_OCTET_STRING`), live for the
+        // borrow.
+        unsafe { Asn1StringRef::from_ptr(self.as_ptr()) }.as_slice()
+    }
 }
 
 impl fmt::Debug for Asn1OctetStringRef {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        // SAFETY: OS-3: an octet string is an `ASN1_STRING` (asn1.h:
-        // `typedef struct asn1_string_st ASN1_OCTET_STRING`), live for the
-        // borrow.
-        let string = unsafe { Asn1StringRef::from_ptr(self.as_ptr()) };
         f.debug_tuple("Asn1OctetString")
-            .field(&string.as_slice())
+            .field(&self.as_slice())
             .finish()
     }
 }
@@ -482,6 +523,17 @@ impl fmt::Debug for Asn1Object {
     }
 }
 
+impl PartialEq for Asn1ObjectRef {
+    /// Whether the two are one identifier, its encoded arcs alike
+    /// (`OBJ_cmp`), whatever name OpenSSL's table gives either.
+    fn eq(&self, other: &Self) -> bool {
+        // SAFETY: OS-3: both objects are live for the borrow.
+        unsafe { ffi::OBJ_cmp(self.as_ptr(), other.as_ptr()) == 0 }
+    }
+}
+
+impl Eq for Asn1ObjectRef {}
+
 #[cfg(test)]
 mod tests {
     use core::ffi::c_int;
@@ -494,6 +546,7 @@ mod tests {
         Asn1Time, EARLIEST, LATEST, TimeDiff,
     };
     use crate::bn::BigNum;
+    use crate::error::Refusal;
     use crate::nid::Nid;
     use crate::raw::foreign::ForeignTypeRef;
     use crate::raw::sys as ffi;
@@ -685,6 +738,41 @@ mod tests {
         // used, and OpenSSL is never handed the slice.
         let long = vec![0_u8; usize::try_from(c_int::MAX).expect("int fits") + 1];
         assert!(Asn1OctetString::new_from_bytes(&long).is_err());
+    }
+
+    /// Pins OS-6 for `d2i_ASN1_OCTET_STRING`: an OCTET STRING is read from
+    /// its DER (X.690 section 8.7) as its bytes, within the slice, and DER
+    /// that is no OCTET STRING, is cut short or has a byte after it is
+    /// refused.
+    #[test]
+    fn an_octet_string_is_read_from_its_der_and_nothing_after_it() {
+        let read = Asn1OctetString::from_der(b"\x04\x03\x01\x02\x03").expect("an OCTET STRING");
+        assert_eq!(read.as_slice(), [1, 2, 3]);
+        assert_eq!(format!("{read:?}"), "Asn1OctetString([1, 2, 3])");
+        let empty = Asn1OctetString::from_der(b"\x04\x00").expect("an empty OCTET STRING");
+        assert_eq!(empty.as_slice(), [0_u8; 0]);
+        let after = Asn1OctetString::from_der(b"\x04\x01\x07\x00").expect_err("refused");
+        assert_eq!(after.refusal(), Some(Refusal::TrailingBytes));
+        for (refused, what) in [
+            (&b"\x04\x03\x01\x02"[..], "cut short"),
+            (&b"\x05\x00"[..], "a NULL"),
+            (&b"\x02\x01\x07"[..], "an INTEGER"),
+            (&b""[..], "nothing"),
+        ] {
+            assert!(Asn1OctetString::from_der(refused).is_err(), "{what}");
+        }
+    }
+
+    /// Two objects are equal by their identifier alone, named by OpenSSL's
+    /// table or by their dotted arcs (`OBJ_cmp`).
+    #[test]
+    fn an_object_equals_the_same_identifier_however_it_was_named() {
+        let dotted = Asn1Object::from_str("1.3.14.3.2.26").expect("SHA-1's identifier");
+        let named = Asn1Object::from_str("sha1").expect("SHA-1's name");
+        let other = Asn1Object::from_str("1.3.14.3.2.27").expect("an identifier");
+        assert_eq!(*dotted, *named);
+        assert_ne!(*dotted, *other);
+        assert_eq!(*other, *other.clone());
     }
 
     /// Verifies: REQ-CRYPTO-278, REQ-CRYPTO-275. Technique: partition. Oracle: specification.
