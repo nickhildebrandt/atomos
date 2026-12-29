@@ -82,8 +82,10 @@ crates/atomos-wayland/src/linux_dmabuf/mod.rs	1	generated: the dispatch delegati
 crates/atomos-wayland/src/output.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch! and delegate_global_dispatch! for wl_output
 crates/atomos-wayland/src/presentation.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for presentation-time's interfaces
 crates/atomos-wayland/src/primary_selection.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for the primary selection's interfaces
+crates/atomos-wayland/src/seat/constraints.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for pointer-constraints' interfaces
 crates/atomos-wayland/src/seat/gestures.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for pointer-gestures' interfaces
 crates/atomos-wayland/src/seat/mod.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for the seat's interfaces
+crates/atomos-wayland/src/seat/relative.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for relative-pointer's interfaces
 crates/atomos-wayland/src/security_context.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for security-context's interfaces
 crates/atomos-wayland/src/session_lock.rs	1	generated: the dispatch delegations of atomos-wayland-server's delegate_dispatch!, delegate_global_dispatch! and delegate_make! for ext-session-lock's interfaces
 crates/atomos-wayland/src/session_management.rs	1	generated: the dispatch delegations of atomos-wayland's delegate_dispatch! for xdg-session-management's interfaces

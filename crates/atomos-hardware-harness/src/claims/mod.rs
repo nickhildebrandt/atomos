@@ -25,6 +25,7 @@ pub mod lid;
 pub mod memory;
 pub mod motion;
 pub mod opening;
+pub mod pointer_motions;
 pub mod power;
 pub mod renderer;
 pub mod resize;
@@ -78,6 +79,7 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         }
         Claim::Gestures => gestures::run(machine, settings),
         Claim::Clicks => clicks::run(machine, settings),
+        Claim::PointerMotions => pointer_motions::run(machine, settings),
         Claim::Overview => animation::run(animation::Animation::Overview, machine, settings),
         Claim::WindowSwitcher => {
             animation::run(animation::Animation::WindowSwitcher, machine, settings)
@@ -131,6 +133,7 @@ mod tests {
             (Claim::TouchpadLatency, include_str!("latency.rs")),
             (Claim::Gestures, include_str!("gestures.rs")),
             (Claim::Clicks, include_str!("clicks.rs")),
+            (Claim::PointerMotions, include_str!("pointer_motions.rs")),
             (Claim::Overview, include_str!("animation.rs")),
             (Claim::WindowSwitcher, include_str!("animation.rs")),
             (Claim::FilesResize, include_str!("resize.rs")),

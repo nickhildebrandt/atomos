@@ -1028,11 +1028,15 @@ impl XdgShellHandler for Compositor {
     }
 }
 
-/// The pointer's image a client sets is said, never drawn.
+/// The pointer's image a client sets is said, never drawn. The world
+/// serves no pointer constraints, so no client holds a lock it could let
+/// go of: an unlock moves nothing.
 impl SeatHandler for Compositor {
     fn cursor_image(&mut self, _image: CursorImage) {
         self.said.push(String::from("the pointer's image was set"));
     }
+
+    fn unlocked_at(&mut self, _surface: &WlSurface, _at: (f64, f64)) {}
 }
 
 /// A selection granted for the latest serial the world handed out alone,
