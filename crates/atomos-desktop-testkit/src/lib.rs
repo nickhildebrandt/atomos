@@ -36,6 +36,10 @@
 //! declares, each change of its live objects told once. Every app makes
 //! them all in one call, [`conformance`].
 //!
+//! While GTK still draws, a run of the window targets can record the
+//! look's references ([`mod@reference`]) instead of judging: every view
+//! they reach, as the person's session draws it.
+//!
 //! The harness is only ever a development dependency (§5d rule 3), as
 //! `atomos-testkit` is, whose timeouts it waits by; it says what failed by
 //! returning it, and a test's `main` stops on it.
@@ -60,6 +64,7 @@ pub mod motion;
 pub mod operations;
 pub mod picture;
 pub mod properties;
+pub mod reference;
 pub mod search;
 pub mod session;
 pub mod sidebar;
