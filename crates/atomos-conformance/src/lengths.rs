@@ -65,6 +65,7 @@ pub(crate) const RULE: Rule = Rule {
     // the limit, and the list of exceptions is matched to the files over
     // it, both ways.
     class: Class::Positive,
+    spellings: &[],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],

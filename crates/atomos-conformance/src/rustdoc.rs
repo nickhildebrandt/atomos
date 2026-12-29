@@ -82,6 +82,10 @@ pub(crate) const MODULE_DOCS: Rule = Rule {
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every source file says what it holds.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "include",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,
@@ -233,6 +237,16 @@ pub(crate) const ITEM_DOCS: Rule = Rule {
     // Positive (decision 0279; measurement 0182 classes the check so):
     // every item a caller beyond its module reaches says what it is.
     class: Class::Positive,
+    spellings: &[
+        crate::Spelling {
+            text: "doc",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+        crate::Spelling {
+            text: "test",
+            unreached: Some(crate::classes::SYNTAX),
+        },
+    ],
     set: Set::Lint,
     reach: Reach::File {
         kinds: &["rs"],
