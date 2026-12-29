@@ -113,6 +113,10 @@ pub(crate) const RULE: Rule = Rule {
     // The modules matched to their pages, and each runbook's sections to the
     // one form.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "written",
+        unreached: Some(crate::classes::PAGE),
+    }],
     set: Set::Docs,
     reach: Reach::Tree,
     places: &[SOURCES, PAGES, RUNBOOKS],

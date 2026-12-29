@@ -433,6 +433,16 @@ pub(crate) const WEAKENING: Rule = Rule {
     // that holds what the crate exists to keep, or makes a key the
     // register does not hold (decision 0279, class S).
     class: Class::Security,
+    spellings: &[
+        crate::Spelling {
+            text: "network",
+            unreached: Some(crate::classes::CARGO),
+        },
+        crate::Spelling {
+            text: "package",
+            unreached: Some(crate::classes::CARGO),
+        },
+    ],
     set: Set::Deps,
     // What every root turns on, read from the resolution and every
     // member's manifest.

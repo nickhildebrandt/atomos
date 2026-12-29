@@ -319,6 +319,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): what the programs declare and what their
     // code reaches, held equal.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "workspace",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: PLACES,

@@ -38,7 +38,7 @@ use atomos_cargo::configuration::{Processor, read};
 use syn::punctuated::Punctuated;
 use syn::spanned::Spanned as _;
 
-use crate::{Case, Class, Finding, Reach, Reads, Rule, Set, Tree};
+use crate::{Case, Class, Construction, Finding, Reach, Reads, Rule, Set, Tree};
 use crate::{manifests, syntax};
 
 /// Cargo's configuration.
@@ -388,6 +388,10 @@ pub(crate) const RULE: Rule = Rule {
     // Positive (decision 0279): the one file that says the level says it,
     // read by its one reader.
     class: Class::Positive,
+    spellings: &[crate::Spelling {
+        text: "xtask",
+        unreached: Some(crate::classes::CARGO),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[CONFIGURATION],
@@ -454,7 +458,11 @@ pub(crate) const GUARD: Rule = Rule {
     // another level, whatever flags a mode hands it; the rule holds the
     // two refusals in their place and whole, and their module in every
     // workspace-wide build and the fuzz build.
-    class: Class::Construction,
+    class: Class::Construction(&[Construction::Item("atomos_hardware::level::BASELINE")]),
+    spellings: &[crate::Spelling {
+        text: "xsave",
+        unreached: Some(crate::classes::SYNTAX),
+    }],
     set: Set::Lint,
     reach: Reach::Tree,
     places: &[LEVEL_MODULE, HARDWARE_ROOT, FUZZ_MANIFEST],

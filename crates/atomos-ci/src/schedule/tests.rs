@@ -1140,6 +1140,9 @@ fn every_module_the_schedule_s_code_reaches_is_of_it_or_named_shared() {
         // tools look for (flakes-file-systems), read as the memory row is.
         "crates/atomos-ci/src/flakes/conditions",
         "crates/atomos-ci/src/flakes/places",
+        // The reasons a rule's spellings give, which the origin rule's
+        // spellings name (C-RULES-2's module): its rule's part.
+        "crates/atomos-conformance/src/classes",
         "crates/atomos-conformance/src/lib.rs",
         "crates/atomos-conformance/src/manifests",
         // The rule's reader of the records, never the register's.
