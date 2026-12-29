@@ -583,8 +583,7 @@ impl Hang<'_> {
             Priority::Notice
         };
         journal.record(
-            &Entry::new(priority, &message)
-                .of(&MAIN_LOOP_DID_NOT_ANSWER)
+            &Entry::new(priority, &MAIN_LOOP_DID_NOT_ANSWER, &message)
                 .with(&borrowed),
         );
     }

@@ -325,8 +325,7 @@ impl Overdue {
             .collect();
         let message = self.message();
         atomos_journal::record(
-            &Entry::new(self.priority(), &message)
-                .of(&APP_DID_NOT_ANSWER)
+            &Entry::new(self.priority(), &APP_DID_NOT_ANSWER, &message)
                 .with(&borrowed),
         );
     }

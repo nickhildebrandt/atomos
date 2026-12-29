@@ -97,7 +97,10 @@
 //!   ([`atomos_wayland::text_input`] says each).
 
 use atomos_journal::Priority;
-use atomos_journal::message::compositor::COMPOSITOR_VIRTUAL_KEYMAP_REFUSED;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_INPUT_METHOD_BACK, COMPOSITOR_INPUT_METHOD_LATE, COMPOSITOR_INPUT_METHOD_PASSED_OVER,
+    COMPOSITOR_VIRTUAL_KEYMAP_REFUSED,
+};
 use atomos_wayland::access;
 use atomos_wayland::input_method::InputMethodHandler;
 use atomos_wayland::seat::{Modifiers, ResolvedKey};
@@ -510,6 +513,7 @@ impl Desktop {
         self.input_method_watch.missed = 0;
         self.said.push((
             Priority::Info,
+            &COMPOSITOR_INPUT_METHOD_BACK,
             format!(
                 "the input method in the role {} takes keys again",
                 ShellRole::InputMethod.word()
@@ -605,6 +609,7 @@ impl Desktop {
             self.input_method_watch.standing = Standing::PassedOver;
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_INPUT_METHOD_PASSED_OVER,
                 format!(
                     "the input method in the role {role} answered {INPUT_METHOD_MISSES_PASSED_OVER} keys in a row within no {bound_ms} ms: keys go to the field without it until it answers or a field is activated anew"
                 ),
@@ -612,6 +617,7 @@ impl Desktop {
         } else if first_of_run {
             self.said.push((
                 Priority::Warning,
+                &COMPOSITOR_INPUT_METHOD_LATE,
                 format!(
                     "the input method in the role {role} answered a key within no {bound_ms} ms: the keys it was handed since its last answer go to the field without it"
                 ),

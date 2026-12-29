@@ -31,7 +31,10 @@ use atomos_display_scale::Scale;
 use atomos_graphics::{
     DeviceFiles, Display, Error, Frame, Nodeless, Offscreen, Rect, Renderer, Size,
 };
-use atomos_journal::Priority;
+use atomos_journal::message::compositor::{
+    COMPOSITOR_DRAWS_IN_SOFTWARE, COMPOSITOR_DRAWS_ON_THE_GPU, COMPOSITOR_RENDER_NODE_FAILED,
+};
+use atomos_journal::{Priority, Said};
 
 use crate::compose::{Check, Composer, Target};
 use crate::desktop::Desktop;
@@ -103,16 +106,25 @@ impl Headless {
         self.renderer.name()
     }
 
-    /// The line that says what draws it, and why its clients are told no
-    /// render node where they are told none.
+    /// The entry that says what draws it, and why its clients are told no
+    /// render node where they are told none: in software, or on the GPU,
+    /// or a GPU's render node its clients cannot be told.
     #[must_use]
-    pub fn said(&self) -> (Priority, String) {
-        drawing_line(
+    pub fn said(&self) -> Said {
+        let software = self.renderer.is_software();
+        let node = self.renderer.node();
+        let message = match (software, node.is_ok()) {
+            (true, _) => &COMPOSITOR_DRAWS_IN_SOFTWARE,
+            (false, true) => &COMPOSITOR_DRAWS_ON_THE_GPU,
+            (false, false) => &COMPOSITOR_RENDER_NODE_FAILED,
+        };
+        let (priority, line) = drawing_line(
             self.renderer.name(),
-            self.renderer.is_software(),
-            self.renderer.node(),
+            software,
+            node,
             self.renderer.device_files(),
-        )
+        );
+        (priority, message, line)
     }
 
     /// Whether it is turned off for want of input ([`Screen::blank`]).
