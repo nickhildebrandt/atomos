@@ -162,9 +162,12 @@ fn the_compositor_has_the_screen_in_the_kiosk_s_session_and_starts_nothing() {
     let unit = text(&build(&kiosk(""), &Recording::default()), UNIT);
     for line in [
         // The compositor itself, its runtime directory the unit's, which
-        // systemd names to it (below), and PAM's taken out again.
+        // systemd names to it (below), and PAM's taken out again, with the
+        // home systemd sets for its account (decision 0297, point 2).
         "ExecStart=/usr/lib/atomos/atomos-compositor --kiosk\n",
-        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS\n",
+        "UnsetEnvironment=XDG_RUNTIME_DIR DBUS_SESSION_BUS_ADDRESS HOME\n",
+        // No dump of its memory, which holds every key typed (REQ-SEC-141).
+        "LimitCORE=0\n",
         "Description=The kiosk's screen, in its own session\n",
         "Type=notify\n",
         // Started again whatever ended it, with a backoff, never given up.

@@ -680,6 +680,7 @@ dependencies = [
  "atomos-password-policy",
  "atomos-peer",
  "atomos-pools",
+ "atomos-program-manifest",
  "atomos-programs",
  "atomos-provider-simulator",
  "atomos-qemu",

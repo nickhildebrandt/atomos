@@ -69,8 +69,8 @@ use atomos_modulekit::rootfs::{Entry, Rootfs, UnitGrant};
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
     AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
-    Patience, Pids, Preserved, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice,
-    Stopped, Succeeding, User, facts,
+    Patience, Pids, Preserved, ProgramManifest, Restart, Screen, Session, Slice, Stopped,
+    Succeeding, User, facts,
 };
 
 use crate::systemfile::{self, SystemFile};
@@ -1048,10 +1048,18 @@ fn session_on_its_console(out: &mut String, session: &Session, group_access: Gro
     // out again once PAM's environment is merged, so that the program is
     // told of nothing it cannot reach: its own runtime directory systemd
     // names in `$RUNTIME_DIRECTORY`, and a bus is given on its command line.
-    // `UnsetEnvironment=` takes the unit's own `Environment=` of those names
-    // with it (systemd.exec(5)), which is why a session's service sets
-    // neither (`sayable`).
-    let _ = writeln!(out, "UnsetEnvironment={}", SESSION_UNSET.join(" "));
+    // A compositor's `HOME` with them, which systemd sets for its `User=`:
+    // its environment names no place of the person's home
+    // (`atomos_program_manifest::COMPOSITOR_UNSET`). `UnsetEnvironment=`
+    // takes the unit's own `Environment=` of those names with it
+    // (systemd.exec(5)), which is why a session's service sets none of
+    // them (`sayable`).
+    let _ = writeln!(out, "UnsetEnvironment={}", session.unset().join(" "));
+    // A compositor's memory, which holds every key typed into the protected
+    // dialog, is never dumped (REQ-SEC-141).
+    if session.undumped() {
+        let _ = writeln!(out, "LimitCORE=0");
+    }
 }
 
 /// The address families a service may open a socket in, as its walls say

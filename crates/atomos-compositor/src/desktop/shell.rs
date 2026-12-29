@@ -761,7 +761,7 @@ mod tests {
             &display.handle(),
             vec![output],
             keymap,
-            Err(cursor::Error::Missing),
+            Err(cursor::Error::absent()),
         );
         let _no_cursor = desktop.take_said();
         let (flooding, _flooding_end) = client(&display);

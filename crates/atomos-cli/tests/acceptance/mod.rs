@@ -31,6 +31,7 @@ pub(crate) mod desktop_overview;
 pub(crate) mod desktop_rest;
 pub(crate) mod desktop_served;
 pub(crate) mod desktop_shell;
+pub(crate) mod desktop_trusted;
 pub(crate) mod disclosure;
 pub(crate) mod dock_progress;
 pub(crate) mod entries;
