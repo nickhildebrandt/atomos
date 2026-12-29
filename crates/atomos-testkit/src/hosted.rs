@@ -175,17 +175,35 @@ impl Hosted {
     /// of it in the order each was answered: its request heard, then each
     /// write of its answer from its start to its end
     /// ([`http::Exchange::writes`]) -- what a test holds a client's reading
-    /// of the host's pace against, whatever held the host up.
+    /// of the host's pace against, whatever held the host up. Read once
+    /// every answer of `path` is settled ([`http::Exchange::settled`]) --
+    /// each change waited for as the serving threads make it -- or once
+    /// [`Timeout::Answer`] is over without: a client that gave an answer up
+    /// for its silence has said so before the host's next write, which ends
+    /// that silence in the record, and the host goes on writing until a
+    /// write is refused; a host's thread held from its processor makes that
+    /// write after the client's word (2026-12-29).
     #[must_use]
     pub fn writes(&self, path: &str) -> Vec<Vec<std::ops::Range<std::time::Instant>>> {
-        self.server.record(|record| {
-            record
-                .exchanges
-                .iter()
-                .filter(|exchange| exchange.request.target() == path)
-                .map(|exchange| exchange.writes.clone())
-                .collect()
-        })
+        let of = |exchange: &&http::Exchange| exchange.request.target() == path;
+        self.server.record_when(
+            |record| {
+                record
+                    .exchanges
+                    .iter()
+                    .filter(of)
+                    .all(|exchange| exchange.settled)
+            },
+            Timeout::Answer.duration(),
+            |record| {
+                record
+                    .exchanges
+                    .iter()
+                    .filter(of)
+                    .map(|exchange| exchange.writes.clone())
+                    .collect()
+            },
+        )
     }
 
     /// The most connections its clients held open at once, as the kernel
