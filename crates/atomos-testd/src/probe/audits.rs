@@ -10,20 +10,30 @@ use std::net::Ipv4Addr;
 use std::path::Path;
 use std::time::Duration;
 
+use atomos_uri::{Authority, Host};
+
 use super::{PATIENCE, Prober, itself};
 use crate::answer::{Answer, Ran, Said, content, output_within};
 
-/// A TLS server an audit names, as `tls` writes one: its name, its port --
-/// 443 where none is written -- and how it is met, by the server of the
-/// machine's that port is: as a page on 443, with its headers asked; as the
-/// clock's key exchange on 4460, `ntske/1` offered by ALPN as its clients
-/// offer it (RFC 8915 section 4); bare on any other.
-fn tls_target(target: &str) -> Option<(&str, u16, &'static str)> {
-    let (name, port) = match target.rsplit_once(':') {
-        Some((name, port)) => (name, port.parse::<u16>().ok().filter(|port| *port > 0)?),
-        None => (target, 443),
+/// A TLS server an audit names, as `tls` writes one, read by atomos-uri's
+/// one reader of an authority: its name -- or an IPv4 address; never an
+/// IPv6 one -- its port, 443 where none is written and never 0, and how it
+/// is met, by the server of the machine's that port is: as a page on 443,
+/// with its headers asked; as the clock's key exchange on 4460, `ntske/1`
+/// offered by ALPN as its clients offer it (RFC 8915 section 4); bare on
+/// any other.
+fn tls_target(target: &str) -> Option<(String, u16, &'static str)> {
+    let authority = Authority::read(target)
+        .ok()
+        .filter(|authority| authority.userinfo().is_none())?;
+    let name = match authority.host()? {
+        Host::Name(name) => name.to_string(),
+        Host::V4(address) => address.to_string(),
+        Host::V6(_) => return None,
     };
+    let port = authority.port().unwrap_or(443);
     let how = match port {
+        0 => return None,
         443 => "page",
         4460 => "nts",
         _ => "bare",
@@ -89,7 +99,7 @@ impl Prober {
             (_, Some((name, port, how))) => tls_found(
                 &from.namespace,
                 (address, port),
-                name,
+                &name,
                 self.roots().ok().as_deref().map(Path::new),
                 (how, "strict"),
             ),
@@ -355,26 +365,29 @@ mod tests {
 
     #[test]
     fn an_audited_tls_server_is_met_as_its_port_says() {
-        assert_eq!(
-            tls_target("gw.example.org"),
-            Some(("gw.example.org", 443, "page"))
-        );
-        assert_eq!(
-            tls_target("gw.example.org:4460"),
-            Some(("gw.example.org", 4460, "nts"))
-        );
-        assert_eq!(
-            tls_target("db.example.org:5432"),
-            Some(("db.example.org", 5432, "bare"))
-        );
-        assert_eq!(
-            tls_target("gw.example.org:8443"),
-            Some(("gw.example.org", 8443, "bare"))
-        );
+        for (target, name, port, how) in [
+            ("gw.example.org", "gw.example.org", 443, "page"),
+            ("GW.example.org.:", "gw.example.org", 443, "page"),
+            ("gw.example.org:4460", "gw.example.org", 4460, "nts"),
+            ("db.example.org:5432", "db.example.org", 5432, "bare"),
+            ("gw.example.org:8443", "gw.example.org", 8443, "bare"),
+            ("192.0.2.7:8443", "192.0.2.7", 8443, "bare"),
+        ] {
+            assert_eq!(
+                tls_target(target),
+                Some((name.to_owned(), port, how)),
+                "{target}"
+            );
+        }
         for none in [
             "gw.example.org:0",
             "gw.example.org:ntske",
             "gw.example.org:70000",
+            "",
+            "user@gw.example.org",
+            // An IPv6 literal, read as one whatever its port: no name.
+            "[2001:db8::1]:8443",
+            "2001:db8::1",
         ] {
             assert_eq!(tls_target(none), None, "{none}");
         }

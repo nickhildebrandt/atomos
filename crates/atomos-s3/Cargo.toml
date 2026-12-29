@@ -58,6 +58,11 @@ atomos-cryptography = { workspace = true }
 # The secret access key, held where it is wiped and never printed
 # (decision 0156).
 atomos-secret = { workspace = true }
+# A request's query read, and its path decoded and written as SigV4's
+# UriEncode writes it, by the one reader of a query and the one percent
+# codec (RFC 3986, decision 0366); and its `Host` by the one reader of an
+# authority.
+atomos-uri = { workspace = true }
 # The XML bodies a client sends, read by the one XML reader (decision 0348).
 atomos-xml = { workspace = true }
 # A signature and a digest written as SigV4 writes them, in lower-case

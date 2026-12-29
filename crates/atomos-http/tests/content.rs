@@ -335,7 +335,10 @@ fn a_target_with_a_byte_no_uri_holds_is_refused_and_no_form_its_method_takes_eit
     assert_eq!(Target::read("GET", "example.com"), Err(Hostless::Form));
     assert_eq!(
         Authority::read(b"example\".com", Scheme::Http),
-        Err(Hostless::Malformed)
+        Err(Hostless::Malformed(atomos_uri::Error {
+            fault: atomos_uri::Fault::LabelByte(b'"'),
+            offset: 7,
+        }))
     );
 }
 

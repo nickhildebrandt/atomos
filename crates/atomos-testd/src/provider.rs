@@ -31,6 +31,7 @@ use atomos_dns::name::Name;
 use atomos_dns::tsig::{self, BADKEY, BADSIG, BADTIME, Signature, Signed};
 use atomos_http::Request;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+use atomos_uri::{Query, Reference};
 
 use crate::dns::unhex;
 
@@ -368,7 +369,10 @@ pub(crate) fn https(
 }
 
 /// What `request` is answered with: dyndns2's return codes, as Dyn's Remote
-/// Access API documents them, or the address asked from.
+/// Access API documents them, or the address asked from. The target is
+/// read by atomos-uri's one reader of URI references, its query's names
+/// and values decoded by its one reader of a query; a query that does not
+/// decode to UTF-8 names nothing.
 fn answered(
     request: &Request,
     terms: &Terms,
@@ -381,22 +385,23 @@ fn answered(
     } else {
         ""
     };
-    let (path, query) = target.split_once('?').unwrap_or((target, ""));
+    let target = Reference::read(target).ok();
     let header = |name: &str| request.fields().text(name);
     if let Update::Dyndns2 {
         path: updated,
         authorization,
     } = &terms.update
-        && path == updated
+        && target.as_ref().map(Reference::path) == Some(updated.as_str())
     {
         if header("Authorization") != Some(authorization.as_str()) {
             return Ok((401, "badauth".to_owned()));
         }
-        let field = |name: &str| {
-            query
-                .split('&')
-                .find_map(|pair| pair.strip_prefix(name)?.strip_prefix('='))
-        };
+        let query = target
+            .as_ref()
+            .and_then(Reference::query)
+            .and_then(|query| Query::read(query).ok())
+            .unwrap_or_default();
+        let field = |name: &'static str| query.values(name).next();
         let Some(hostname) = field("hostname") else {
             return Ok((200, "notfqdn".to_owned()));
         };
@@ -1297,8 +1302,13 @@ pub(crate) mod tests {
             update("hostname=office.example.com&myip=203.0.113.10", basic)
                 .ends_with("nochg 203.0.113.10")
         );
-        // Where it says no address, the one it asked from, as Dyn takes it.
+        // Where it says no address, the one it asked from, as Dyn takes it;
+        // its names and values decoded.
         assert!(update("hostname=Office.Example.com.", basic).ends_with("nochg 203.0.113.10"));
+        assert!(
+            update("hostname=office%2Eexample.com&myip=203.0.113.%31%30", basic)
+                .ends_with("nochg 203.0.113.10")
+        );
         for (query, authorization, said) in [
             (
                 "hostname=office.example.com&myip=192.0.2.9",
@@ -1312,7 +1322,15 @@ pub(crate) mod tests {
                 "nohost",
             ),
             ("myip=192.0.2.9", basic, "notfqdn"),
+            // A query that decodes to no UTF-8 names nothing.
+            ("hostname=%FF&myip=192.0.2.9", basic, "notfqdn"),
             ("hostname=office.example.com&myip=nowhere", basic, "dnserr"),
+            // An IPv6 address, decoded whole: no address of the record's.
+            (
+                "hostname=office.example.com&myip=2001%3Adb8%3A%3A1",
+                basic,
+                "dnserr",
+            ),
         ] {
             assert!(
                 update(query, authorization).ends_with(said),

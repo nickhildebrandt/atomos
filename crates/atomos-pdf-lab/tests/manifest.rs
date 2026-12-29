@@ -264,6 +264,16 @@ fn malformed_sources_are_refused_at_their_line() {
             "one\topen\tv1\thttp://e.org\ttree .\tparse\tx\n".to_owned(),
             Why::Url("http://e.org".to_owned()),
         ),
+        // RFC 3986 read strictly: a malformed escape, an IPv6 literal left
+        // open.
+        (
+            "one\topen\tv1\thttps://e.org/%zz\ttree .\tparse\tx\n".to_owned(),
+            Why::Url("https://e.org/%zz".to_owned()),
+        ),
+        (
+            "one\topen\tv1\thttps://[2001:db8::1/\ttree .\tparse\tx\n".to_owned(),
+            Why::Url("https://[2001:db8::1/".to_owned()),
+        ),
         (
             source("tree .", "parse") + &source("tree .", "parse"),
             Why::Twice("one".to_owned()),
@@ -465,8 +475,8 @@ fn a_digest_is_sixty_four_lower_case_digits() {
 /// Oracle: the listing's definition ([`Listing`]): each kind with its
 /// argument, `.` for a whole repository; files at their URLs, each a PDF
 /// file's by its last segment and no name twice; an HTTP origin read for
-/// a file, since the file is held to its digest; the sources without the
-/// corpus.
+/// a file, since the file is held to its digest, its host an IPv6 address
+/// among them (RFC 3986 section 3.2.2); the sources without the corpus.
 #[test]
 fn each_listing_and_an_http_origin_read() {
     assert_eq!(Listing::read("tree ."), Some(Listing::Tree(".".to_owned())));
@@ -489,6 +499,15 @@ fn each_listing_and_an_http_origin_read() {
             ("b.PDF".to_owned(), "http://f.org/b.PDF".to_owned())
         ]))
     );
+    // The name is the path's last segment, read by the one reader of URI
+    // references: a query after it is no part of it.
+    assert_eq!(
+        Listing::read("files https://e.org/c.pdf?download=1"),
+        Some(Listing::Files(vec![(
+            "c.pdf".to_owned(),
+            "https://e.org/c.pdf?download=1".to_owned()
+        )]))
+    );
     for refused in [
         "files https://e.org/a.zip",
         "files https://e.org/",
@@ -499,6 +518,13 @@ fn each_listing_and_an_http_origin_read() {
     ] {
         assert_eq!(Listing::read(refused), None, "{refused}");
     }
+    // A host that is an IPv6 address, in its brackets, over either scheme.
+    assert_eq!(
+        Listing::read("archive http://[2001:db8::1]:8080/a.zip"),
+        Some(Listing::Archive(
+            "http://[2001:db8::1]:8080/a.zip".to_owned()
+        ))
+    );
     assert_eq!(Listing::read("tree"), None);
     let corpus =
         format!("one/a.pdf\t{DIGEST}\t3\thttp://e.org/a\t-\tparse\n") + &row("two/b.pdf", "parse");

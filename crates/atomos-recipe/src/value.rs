@@ -12,6 +12,7 @@
 use std::fmt;
 
 use atomos_objects::{RecipeName, RecipeVersion};
+use atomos_uri::{Host, Reference};
 use serde::{Deserialize, Serialize};
 
 /// Why a text is not the value it is written as: each a sentence that
@@ -26,8 +27,17 @@ pub enum Malformed {
     )]
     Name(String),
     /// No [`Https`] address.
-    #[error("{0:?} is no HTTPS address: https://, a host's name, and a path of printable ASCII")]
-    Https(String),
+    #[error(
+        "{text:?} is no HTTPS address: https://, a host's name or an IPv4 address without a \
+         port or a user, and a path of printable ASCII"
+    )]
+    Https {
+        /// The text.
+        text: String,
+        /// Why it is no URI, where it is none.
+        #[source]
+        why: Option<atomos_uri::Error>,
+    },
     /// No [`Sha256`].
     #[error("{0:?} is no SHA-256: sixty-four lower-case hexadecimal digits")]
     Sha256(String),
@@ -129,18 +139,32 @@ impl Https {
 impl TryFrom<String> for Https {
     type Error = Malformed;
 
+    /// `text`, read by atomos-uri's one reader of URI references (RFC
+    /// 3986): of the scheme `https`, its host a name of letters, digits,
+    /// `.` and `-` or an IPv4 address, with no port and no user. It is
+    /// held as it is written.
     fn try_from(text: String) -> Result<Self, Malformed> {
-        let host = text.strip_prefix("https://").unwrap_or_default();
-        let host = host.split('/').next().unwrap_or_default();
-        let well_formed = !host.is_empty()
-            && host
-                .bytes()
-                .all(|byte| byte.is_ascii_alphanumeric() || byte == b'.' || byte == b'-')
-            && text.bytes().all(|byte| byte.is_ascii_graphic());
+        let reference = match Reference::read(&text) {
+            Ok(reference) => reference,
+            Err(why) => {
+                return Err(Malformed::Https {
+                    text,
+                    why: Some(why),
+                });
+            }
+        };
+        let well_formed = reference.scheme() == Some("https")
+            && reference.authority().is_some_and(|authority| {
+                let host = authority.host();
+                authority.userinfo().is_none()
+                    && authority.port().is_none()
+                    && (matches!(host, Some(Host::Name(name)) if !name.as_str().contains('_'))
+                        || matches!(host, Some(Host::V4(_))))
+            });
         if well_formed {
             Ok(Self(text))
         } else {
-            Err(Malformed::Https(text))
+            Err(Malformed::Https { text, why: None })
         }
     }
 }
@@ -638,8 +662,8 @@ impl fmt::Display for Moment {
 #[cfg(test)]
 mod tests {
     use super::{
-        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Moment, Name, Sha256, Version,
-        Word,
+        Citation, GitObject, Https, HttpsFile, ImagePath, Licence, Malformed, Moment, Name, Sha256,
+        Version, Word,
     };
 
     /// Requirement: a recipe's name and version are held as what the
@@ -724,14 +748,44 @@ mod tests {
         assert_eq!(file.to_string(), "https://www.kernel.org/pub/a.tar.xz");
         let directory = https("https://example.org/").expect("a directory");
         assert_eq!(HttpsFile::try_from(directory.clone()), Err(directory));
+        assert!(https("https://192.0.2.1/a.tar.xz").is_ok());
         for refused in [
             "http://a.org/x",
+            "https:/a.org/x",
             "https://",
-            "https://a b/",
-            "https://a.org/x y",
+            "https://a_b.org/x",
+            "https://u@a.org/x",
+            "https://a.org:443/x",
+            // An IPv6 literal, read as one: no host's name.
+            "https://[2001:db8::1]/x",
         ] {
-            assert!(https(refused).is_err(), "{refused:?}");
+            assert_eq!(
+                https(refused),
+                Err(Malformed::Https {
+                    text: refused.to_owned(),
+                    why: None
+                }),
+                "{refused:?}"
+            );
         }
+        for (refused, at) in [
+            ("https://a b/", 9),
+            ("https://a.org/x y", 15),
+            ("https://[2001:db8::1/x", 20),
+        ] {
+            assert!(
+                matches!(https(refused), Err(Malformed::Https { why: Some(why), .. }) if why.offset == at),
+                "{refused:?}"
+            );
+        }
+        let said = atomos_error::said(&https("https://a b/").expect_err("no URI"));
+        assert!(
+            said.ends_with(
+                "and a path of printable ASCII: the host's name holds the byte 0x20, where only \
+                 letters, digits, `-` and `_` stand, at byte 9"
+            ),
+            "{said}"
+        );
         let digest = "809c73022dfbda5dc7c6c6908cb838d59cbbace61c02f4e6b5cbf0b3c456ca03";
         assert_eq!(
             Sha256::try_from(digest.to_owned())

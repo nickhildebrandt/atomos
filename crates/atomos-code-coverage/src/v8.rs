@@ -199,39 +199,22 @@ pub fn read(input: &[u8]) -> Result<Profile, Error> {
 }
 
 /// The path on the machine of the script at `url`, where it is a file's:
-/// `file://` and an absolute path, its percent-encoding decoded -- two
-/// hexadecimal digits each, and neither an encoded `/` nor NUL, which
-/// Node.js refuses too. Node.js's own scripts (`node:`) and code compiled
-/// from a string (no URL) are no file's.
+/// a `file` URI of this machine, read by the one reader of them (RFC 8089,
+/// [`atomos_uri::file::read`]), its path UTF-8. That reader refuses what
+/// Node.js's `fileURLToPath` refuses -- an escaped `/` and a zero byte --
+/// and a host that is not this machine's is refused here, as Node.js
+/// refuses one; `localhost` is this machine, as the URL standard Node.js
+/// reads by makes it the empty host. A `?` or a `#` is refused too: a
+/// path that holds one is written escaped, so the URL of a script that
+/// carries one names no file of its own. Node.js's own scripts (`node:`)
+/// and code compiled from a string (no URL) are no file's.
 #[must_use]
 pub fn path(url: &str) -> Option<String> {
-    let encoded = url.strip_prefix("file://")?;
-    if !encoded.starts_with('/') {
+    let read = atomos_uri::file::read(url).ok()?;
+    if read.host != atomos_uri::file::Host::Local {
         return None;
     }
-    let bytes = encoded.as_bytes();
-    let mut decoded = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let pair = bytes.get(at + 1..at + 3)?;
-            if !pair.iter().all(u8::is_ascii_hexdigit) {
-                return None;
-            }
-            let value = u8::from_str_radix(std::str::from_utf8(pair).ok()?, 16).ok()?;
-            // As Node.js turns a URL into a path: an encoded `/` or NUL
-            // names no file.
-            if value == b'/' || value == 0 {
-                return None;
-            }
-            decoded.push(value);
-            at += 3;
-        } else {
-            decoded.push(byte);
-            at += 1;
-        }
-    }
-    String::from_utf8(decoded).ok()
+    read.path.into_os_string().into_string().ok()
 }
 
 /// A line of the source that holds text: where its text other than white

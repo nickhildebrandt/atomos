@@ -48,6 +48,9 @@ atomos-objects = { workspace = true }
 # An artefact's output and interface digests: the content digest of the
 # tree it is (roadmap M15.77).
 atomos-tree-digest = { workspace = true }
+# A release's HTTPS address read by the one reader of URI references (RFC
+# 3986).
+atomos-uri = { workspace = true }
 # A recipe read by the reader the image's configuration is read with, so
 # that every YAML file of the project is one dialect (decision 0282).
 atomos-yaml = { workspace = true }

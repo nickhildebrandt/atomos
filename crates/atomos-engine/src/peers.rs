@@ -194,9 +194,11 @@ pub fn read(file: &str) -> Result<Joining, Error> {
             .copied()
             .ok_or(Error::Missing { section, key })
     };
-    let port = field("[Peer]", "Endpoint")?
-        .rsplit_once(':')
-        .and_then(|(_, port)| port.parse().ok())
+    // `host:port`, an IPv6 address in brackets, read by atomos-uri's one
+    // reader of an authority.
+    let port = atomos_uri::Authority::read(field("[Peer]", "Endpoint")?)
+        .ok()
+        .and_then(|endpoint| endpoint.port())
         .ok_or(Error::Portless)?;
     let address = field("[Interface]", "Address")?;
     Ok(Joining {
@@ -391,6 +393,18 @@ mod tests {
             read(&JOINS.replace(":51821", ":port")).err(),
             Some(Error::Portless)
         );
+        // An IPv6 literal, read as one: its port after its brackets alone.
+        assert_eq!(
+            read(&JOINS.replace("office.example.com", "[2001:db8::1]")).map(|joining| joining.port),
+            Ok(51821)
+        );
+        for endpoint in ["[2001:db8::1]", "2001:db8::1", "[2001:db8::1:51821"] {
+            assert_eq!(
+                read(&JOINS.replace("office.example.com:51821", endpoint)).err(),
+                Some(Error::Portless),
+                "{endpoint}"
+            );
+        }
         assert_eq!(Error::Portless.to_string(), "an endpoint without a port");
     }
 }

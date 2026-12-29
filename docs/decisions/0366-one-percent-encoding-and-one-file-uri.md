@@ -148,3 +148,65 @@ libglib2.0, each refusal of GLib's a row), the property that any bytes
 written over any set read back as themselves and that every refusal names
 its byte, and two fuzz targets, `read_percent` (the round trip as its
 oracle) and `read_file_uri`. Each site's own tests hold its rules on top.
+
+## Amended 2026-12-29: the URI reference, its authority and its query (block uriref)
+
+Every core technology exists once (D-20261226-2153): `atomos-uri` holds the
+rest of RFC 3986 too, beside the percent-encoding and the `file` URI, and
+stays a leaf on nothing of this project.
+
+- **`Reference`** (section 4.1, decision 0405 point 7): read strictly,
+  every fault said by what was expected where it stands and the byte
+  (`Error { fault, offset }`: "the port \"x\" is no number from 0 to 65535,
+  at byte 12", "the IPv6 literal has no closing `]`, at byte 11"), written
+  canonically, resolved against a base (section 5.2), normalised (section
+  6.2.2: case, unreserved escapes decoded, other escapes in upper case, dot
+  segments of a path that is not relative removed) with a refusal where
+  that, or a server behind decoding more, would change which resource the
+  path names -- an escaped `/`, `\` or zero byte, an escaped dot segment,
+  and a `;` parameter where the caller asks -- and shown without its user
+  information, query and fragment, which may carry a password, a token or
+  a signature.
+- **`Authority`**: the one reader of `[ userinfo "@" ] host [ ":" port ]`,
+  moved down from atomos-http (the coordinator's ruling P4, 2026-12-27),
+  so that a reference's authority, an HTTP request's target and `Host`
+  field and every `host:port` a configuration names are read alike: a host
+  is an IPv6 address in brackets (written as RFC 5952 writes it), an IPv4
+  address only as four decimal numbers without leading zeros, or a name of
+  labels of ASCII's letters, digits, `-` and `_` in lower case without a
+  trailing dot (`is_name_label`, ruling P26: atomos-dns's variant re-uses
+  it). RFC 3986 lets a registered name hold escapes and the
+  sub-delimiters, and an IP literal be an address of a version to come: no
+  resolver looks such a name up and nothing reaches such an address, so
+  they are refused, as an IPv4 address written as a resolver reads another
+  (`127.1`, `0x7f.0.0.1`) and an IPv6 address without its brackets
+  (`::1:80`, whose colons would be read as a port's). User information is
+  handed to the caller: HTTP refuses it (RFC 9110 section 4.2.4), a
+  proxy's address carries its credentials in it. Whether a name is a host
+  name (RFC 1123) is atomos-dns's rule on top.
+- **`Query`**: pairs read with their escapes decoded to UTF-8 (`+` is a
+  `+`) and written with every byte but the unreserved characters escaped,
+  so that no value's `&`, `=`, `+` or `#` is read as the query's own.
+
+The `file` URI keeps its own host rule (a registered name of RFC 3986's
+characters, as GLib answers): a `file` URI's host is the caller's to judge.
+The template engine's `urlencode` filter keeps its own encoder, as this
+decision said: `atomos-jinja` depends on nothing at all (decision 0030,
+CONTRIBUTING §5; its `atomos-error` and `atomos-json` are dev-dependencies
+alone), a language through which a template reaches nothing (the
+coordinator, 2026-12-29, struck the brief's item that moved it). Two
+readers keep a host the one rule refuses, each said at its site: the print
+service reads a `printer-uri` and a `job-uri` by their path, as CUPS's
+clients name its local socket as an escaped host
+(`ipp://%2Frun%2Fatomos-printd%2Fipp/printers/x`), on which the request
+came in already; and the CycloneDX checker's `uri` format, which judges a
+document of others' form and asks none of its hosts, takes a host or a
+port this reader alone refuses as text and names it as not judged (the
+coordinator, 2026-12-29).
+
+What checks it: RFC 3986's own tables (sections 5.4.1, 5.4.2 and 6.2.2's
+example), each refusal with its breaker, properties (any reference,
+authority and query written reads back as itself; a normal form is one for
+every spelling of a path), and the fuzz target `read_uri_reference`, which
+reads its input as a reference, an authority and a query with the round
+trip as its oracle.

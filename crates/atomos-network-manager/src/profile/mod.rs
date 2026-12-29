@@ -515,24 +515,17 @@ fn is_key(text: &str) -> bool {
         && LAST.contains(&bytes[42])
 }
 
-/// Whether `text` is an endpoint, `<host>:<port>`: a host of letters,
-/// digits, dots and hyphens, or an IPv6 address in brackets, and a port of
-/// 1 to 65535.
+/// Whether `text` is an endpoint, `<host>:<port>`, read by atomos-uri's
+/// one reader of an authority: a host of letters, digits, dots and
+/// hyphens, an IPv4 address or an IPv6 address in brackets, no user, and
+/// a port of 1 to 65535.
 fn is_endpoint(text: &str) -> bool {
-    let Some((host, port)) = text.rsplit_once(':') else {
-        return false;
-    };
-    let host = host
-        .strip_prefix('[')
-        .and_then(|inner| inner.strip_suffix(']'))
-        .map_or_else(
-            || {
-                !host.is_empty()
-                    && host
-                        .bytes()
-                        .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-'))
-            },
-            |inner| inner.parse::<std::net::Ipv6Addr>().is_ok(),
-        );
-    text.len() <= LONGEST_ENDPOINT && host && port.parse::<u16>().is_ok_and(|port| port > 0)
+    text.len() <= LONGEST_ENDPOINT
+        && atomos_uri::Authority::read(text).is_ok_and(|endpoint| {
+            endpoint.userinfo().is_none()
+                && endpoint.port().is_some_and(|port| port > 0)
+                && endpoint
+                    .host()
+                    .is_some_and(|host| !host.bare().contains('_'))
+        })
 }

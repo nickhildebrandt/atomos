@@ -12,10 +12,10 @@ use std::ffi::OsStr;
 use std::os::unix::ffi::OsStrExt as _;
 use std::path::Path;
 
-use atomos_uri::Reference;
 use atomos_uri::file::{self, Host};
 use atomos_uri::form::{self, Field, Limits};
 use atomos_uri::percent::{self, Bare};
+use atomos_uri::{Authority, Parameters, Query, Reference};
 use proptest::prelude::*;
 
 /// A segment of a path, of the characters a path's segment takes and
@@ -29,7 +29,10 @@ fn built() -> impl Strategy<Value = String> {
     (
         proptest::option::of("[a-zA-Z][a-zA-Z0-9+.-]{0,4}"),
         proptest::option::of(
-            "(([a-z0-9:]|%41){0,3}@)?([a-z0-9.-]{0,6}|\\[::[0-9a-f]{1,4}\\]|\\[v7\\.[a-z:]{1,3}\\])(:[0-9]{0,4})?",
+            // Each host as the reader writes it back: a name whose last
+            // label is no number, an IPv4 address, an IPv6 address as RFC
+            // 5952 writes it, or none; a port without leading zeros.
+            "(([a-z0-9:]|%41){0,3}@)?(([a-z0-9_-]{1,3}\\.){0,2}[a-z_][a-z0-9_-]{0,3}|192\\.0\\.2\\.[1-9]|\\[::[1-9a-f][0-9a-f]{0,3}\\]|)(:[1-9][0-9]{0,3})?",
         ),
         proptest::collection::vec(SEGMENT, 0..5),
         proptest::option::of("([a-z0-9/?:@]|%2F){0,6}"),
@@ -70,6 +73,10 @@ fn dotted() -> impl Strategy<Value = String> {
     )
         .prop_map(|(root, segments, query)| {
             let mut text = format!("{root}{}", segments.join("/"));
+            // A path that begins with `//` would read as an authority.
+            if text.starts_with("//") {
+                text.insert_str(0, "/.");
+            }
             if let Some(query) = query {
                 text.push('?');
                 text.push_str(&query);
@@ -147,6 +154,142 @@ proptest! {
         prop_assert_eq!(target.scheme(), base.scheme());
         prop_assert!(!dotted_path(target.path()), "{target}");
         prop_assert_eq!(Reference::read(&target.to_string()), Ok(target));
+    }
+
+    // Requirement: a relative path resolved against a base with an
+    // authority is the base's directory, the reference's segments after
+    // it, each `.` dropped and each `..` taking the segment before it
+    // away. Technique: property, bases of plain segments and references of
+    // segments, `.` and `..`. Oracle: model, RFC 3986 sections 5.2.3 and
+    // 5.2.4 computed on a list of segments.
+    #[test]
+    fn a_relative_path_resolves_as_a_model_on_segments_does(
+        base in proptest::collection::vec("[a-z]{1,3}", 1..5),
+        reference in proptest::collection::vec(prop::sample::select(&["a", "bc", ".", ".."][..]), 1..7),
+    ) {
+        let base_text = format!("http://h/{}?q", base.join("/"));
+        let reference_text = reference.join("/");
+        let (Ok(base_read), Ok(reference_read)) =
+            (Reference::read(&base_text), Reference::read(&reference_text))
+        else {
+            prop_assert!(false, "{base_text} {reference_text}");
+            return Ok(());
+        };
+        let target = base_read.resolve(&reference_read).map(|target| target.path().to_owned());
+        prop_assert_eq!(target, Some(model_resolved(&base, &reference)), "{} against {}", reference_text, base_text);
+    }
+}
+
+/// The path RFC 3986 section 5.2 makes of the relative path `reference`
+/// against the base path of `base`'s segments: the merge (5.2.3) keeps all
+/// but the base's last segment, and the removal of dot segments (5.2.4)
+/// drops each `.` and takes the segment before away for each `..`; a
+/// trailing `.` or `..` leaves the path ending in `/`.
+fn model_resolved(base: &[String], reference: &[&str]) -> String {
+    let mut kept: Vec<&str> = base
+        .split_last()
+        .map_or(&[][..], |(_, directory)| directory)
+        .iter()
+        .map(String::as_str)
+        .collect();
+    let mut directory = false;
+    for segment in reference {
+        directory = matches!(*segment, "." | "..");
+        match *segment {
+            "." => {}
+            ".." => {
+                kept.pop();
+            }
+            plain => kept.push(plain),
+        }
+    }
+    let ending = if directory && !kept.is_empty() {
+        "/"
+    } else {
+        ""
+    };
+    format!("/{}{ending}", kept.join("/"))
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
+    // Requirement: a normalised reference is its own normal form, and a
+    // path whose unreserved characters are all escaped, in either case,
+    // has the same normal form as the path written plainly. Technique:
+    // property, paths of unreserved characters, no segment a dot segment.
+    // Oracle: relation, idempotence and RFC 3986 section 6.2.2's
+    // equivalence.
+    #[test]
+    fn a_normal_form_is_one_for_every_spelling(
+        segments in proptest::collection::vec("[a-zA-Z0-9_~-][a-zA-Z0-9._~-]{0,4}", 0..5),
+        upper in any::<bool>(),
+    ) {
+        let escaped: Vec<String> = segments
+            .iter()
+            .map(|segment| {
+                segment
+                    .bytes()
+                    .map(|byte| if upper { format!("%{byte:02X}") } else { format!("%{byte:02x}") })
+                    .collect()
+            })
+            .collect();
+        let plain = Reference::read(&format!("HTTP://H/{}", segments.join("/")));
+        let escaped = Reference::read(&format!("http://h/{}", escaped.join("/")));
+        prop_assert!(plain.is_ok() && escaped.is_ok(), "{plain:?} {escaped:?}");
+        let (Ok(plain), Ok(escaped)) = (plain, escaped) else {
+            return Ok(());
+        };
+        let normal = plain.normalised(Parameters::Kept);
+        let respelt = escaped.normalised(Parameters::Kept);
+        prop_assert_eq!(respelt.as_ref(), normal.as_ref());
+        let Ok(normal) = normal else {
+            return Err(TestCaseError::fail("a path of unreserved characters normalises"));
+        };
+        let again = normal.normalised(Parameters::Kept);
+        prop_assert_eq!(again.as_ref(), Ok(&normal));
+    }
+
+    // Requirement: a reference shown holds no byte of its user information
+    // or its query. Technique: property, references with both. Oracle:
+    // relation, the shown text against the parts.
+    #[test]
+    fn a_shown_reference_holds_no_user_information_or_query(
+        userinfo in "[A-Z]{3,8}",
+        query in "[A-Z]{3,8}",
+        path in "(/[a-z]{0,4}){0,3}",
+    ) {
+        let text = format!("https://{userinfo}@h{path}?{query}");
+        let read = Reference::read(&text);
+        prop_assert!(read.is_ok(), "{text:?}");
+        let shown = read.as_ref().map_or_else(|_| String::new(), Reference::said);
+        prop_assert!(!shown.contains(&userinfo) && !shown.contains(&query), "{shown:?}");
+        prop_assert_eq!(shown, format!("https://h{path}"));
+    }
+
+    // Requirement: any names and values written as a query read back as
+    // themselves. Technique: property, any text. Oracle: relation, the
+    // round trip.
+    #[test]
+    fn any_query_written_reads_back_as_itself(
+        pairs in proptest::collection::vec((any::<String>(), any::<String>()), 0..6),
+    ) {
+        let mut query = Query::default();
+        for (name, value) in &pairs {
+            query.push(name.clone(), value.clone());
+        }
+        // A pair with an empty name and value is written `=`, never empty.
+        prop_assert_eq!(Query::read(&query.to_string()), Ok(query));
+    }
+
+    // Requirement: no text makes the authority's reader panic, and what
+    // reads is written as what reads as itself. Technique: property, any
+    // text. Oracle: relation, the round trip.
+    #[test]
+    fn any_authority_read_is_written_as_what_reads_as_itself(text in any::<String>()) {
+        if let Ok(read) = Authority::read(&text) {
+            prop_assert_eq!(Authority::read(&read.to_string()), Ok(read));
+        }
     }
 }
 

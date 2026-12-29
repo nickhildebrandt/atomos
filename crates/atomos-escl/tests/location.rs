@@ -37,6 +37,11 @@ fn a_location_is_joined_to_the_base_whatever_host_it_names() {
         ("/", "http://192.0.2.7:8080/"),
         ("http://host:1/", "http://192.0.2.7:8080/"),
         ("x+y-z.1://host/a", "http://192.0.2.7:8080/a"),
+        // Its dot segments removed, as RFC 3986 section 5.2 resolves it.
+        (
+            "/eSCL/./ScanJobs/../ScanJobs/5",
+            "http://192.0.2.7:8080/eSCL/ScanJobs/5",
+        ),
     ] {
         assert_eq!(
             read(BASE, header).as_deref().ok(),
@@ -89,7 +94,7 @@ proptest! {
     }
 
     #[test]
-    fn any_path_is_kept_as_it_is(path in "(/[A-Za-z0-9._~-]{1,12}){1,5}") {
+    fn any_path_is_kept_as_it_is(path in "(/[A-Za-z0-9_~-][A-Za-z0-9._~-]{0,11}){1,5}") {
         prop_assert_eq!(read(BASE, &path).ok(), Some(format!("http://192.0.2.7:8080{path}")));
     }
 }

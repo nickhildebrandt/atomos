@@ -237,22 +237,6 @@ impl Connect for Network {
     fn connect(&self, address: &Address, times: &Times) -> Result<Connection, Failure> {
         let secure = address.scheme() == "https";
         let proxy = self.proxies.taking(address);
-        if let Some(proxy) = proxy {
-            let (host, port) = proxy.address();
-            if atomos_http::Authority::read(
-                format!("{host}:{port}").as_bytes(),
-                atomos_http::Scheme::Http,
-            )
-            .is_err()
-            {
-                return Err(Failure::Connection(std::io::Error::new(
-                    std::io::ErrorKind::ConnectionRefused,
-                    Untunnelled::Unaddressed {
-                        proxy: proxy.to_string(),
-                    },
-                )));
-            }
-        }
         let (host, port) = match proxy {
             Some(proxy) => proxy.address(),
             None => (address.host(), address.port()),

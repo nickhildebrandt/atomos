@@ -9,6 +9,7 @@
 //! reader wants to hear about immediately, not a setting silently ignored.
 
 pub mod acknowledge;
+pub(crate) mod address;
 pub mod administrators;
 pub mod backup;
 pub mod bonds;
@@ -1424,25 +1425,28 @@ pub(crate) fn validate_domain(path: &str, domain: &Spanned<String>) -> Result<()
     .at())
 }
 
-/// An HTTPS URL with a host and nothing in it the service writes itself: no
-/// user, no password and -- where `query` is false -- no query: dyndns2's
-/// update and `address_from`, and the telemetry receiver's address.
+/// An HTTPS URL with a host and nothing in it the service writes itself,
+/// read by atomos-uri's one reader of URI references: no user, no password,
+/// no port 0 and -- where `query` is false -- no query: dyndns2's update and
+/// `address_from`, and the telemetry receiver's address. Its host is a host
+/// name or an IPv4 address; an IPv6 literal, read as one, is refused (IPv4
+/// only, Q-570).
 pub(crate) fn https_url(url: &str, query: bool) -> bool {
-    let Some(rest) = url.strip_prefix("https://") else {
+    let Ok(reference) = atomos_uri::Reference::read(url) else {
         return false;
     };
-    let host = rest.split(['/', '?']).next().unwrap_or_default();
-    let host = host.rsplit_once(':').map_or(host, |(host, port)| {
-        if port.parse::<u16>().is_ok_and(|port| port > 0) {
-            host
-        } else {
-            ""
+    let Some(authority) = reference.authority() else {
+        return false;
+    };
+    reference.scheme() == Some("https")
+        && authority.userinfo().is_none()
+        && authority.port() != Some(0)
+        && (query || reference.query().is_none())
+        && match authority.host() {
+            Some(atomos_uri::Host::Name(name)) => dns_name(name.as_str()),
+            Some(atomos_uri::Host::V4(_)) => true,
+            Some(atomos_uri::Host::V6(_)) | None => false,
         }
-    });
-    !url.chars().any(|c| c.is_whitespace() || c.is_control())
-        && !rest.contains('@')
-        && (query || !rest.contains('?'))
-        && (dns_name(host) || networks::parse_octets(host).is_some())
 }
 
 /// A host name (RFC 1123 section 2.1): labels of letters, digits and
@@ -1811,7 +1815,7 @@ impl Config {
             .and_then(|kiosk| kiosk.value.url.as_ref())
         {
             out.extend(reached(
-                url_host(&url.value),
+                url_host(&url.value).as_deref(),
                 url,
                 "kiosk.url",
                 "the page the kiosk shows",
@@ -1887,14 +1891,16 @@ impl NameInUse {
 fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> {
     let (host, written, field, what, served) = match test.kind()? {
         operator_tests::Kind::Tls(site) => (
-            site.value.split(':').next(),
+            address::Site::read(&site.value, 443).map(|site| site.name()),
             site,
             "tests.tls",
             "a name a test says is served a certificate",
             own,
         ),
         operator_tests::Kind::Audit(target) => (
-            target.value.split(':').next().filter(|name| *name != "ssh"),
+            address::Site::read(&target.value, 443)
+                .map(|site| site.name())
+                .filter(|name| name != "ssh"),
             target,
             "tests.audit",
             "a name a test has audited",
@@ -1908,7 +1914,7 @@ fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> 
             own,
         ),
         operator_tests::Kind::Resolves(name) => (
-            Some(name.value.as_str()),
+            Some(name.value.clone()),
             name,
             "tests.resolves",
             "a name a test asks the resolver for",
@@ -1916,7 +1922,7 @@ fn named_by_a_test(test: &operator_tests::Test, own: bool) -> Option<NameInUse> 
         ),
         _ => return None,
     };
-    let mut named = reached(host, written, field, what)?;
+    let mut named = reached(host.as_deref(), written, field, what)?;
     named.served = served;
     Some(named)
 }
@@ -1938,9 +1944,71 @@ fn reached(
     })
 }
 
-/// The host of an `http` or `https` address, without its port: an address
-/// with an account in it is one no field that names a page lets through.
-pub(crate) fn url_host(url: &str) -> Option<&str> {
-    let (_, rest) = url.split_once("://")?;
-    rest.split(['/', '?', '#', ':']).next()
+/// The host of an address, without its port and an IPv6 address without
+/// its brackets, read by atomos-uri's one reader of URI references: none
+/// for a text that is no URI with a host. An address with an account in it
+/// is one no field that names a page lets through.
+pub(crate) fn url_host(url: &str) -> Option<String> {
+    let reference = atomos_uri::Reference::read(url).ok()?;
+    reference
+        .authority()
+        .and_then(atomos_uri::Authority::host)
+        .map(atomos_uri::Host::bare)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{https_url, named_by_a_test, operator_tests, url_host};
+
+    /// Requirement: an `https` URL a block names is read by atomos-uri, an
+    /// IPv6 literal as one host -- which no project names (Q-570).
+    /// Technique: partition, a name, an IPv4 address, an IPv6 literal with
+    /// a port and without, one without brackets, a query asked and not.
+    /// Oracle: RFC 3986 section 3.2.2, Q-570.
+    #[test]
+    fn an_https_url_names_a_host_a_project_may_name() {
+        for (url, query, holds) in [
+            ("https://dyn.example/nic/update", false, true),
+            ("https://198.51.100.1:8443/nic/update", false, true),
+            ("https://dyn.example/a?b", false, false),
+            ("https://dyn.example/a?b", true, true),
+            ("https://[2001:db8::1]/nic/update", false, false),
+            ("https://[2001:db8::1]:8443/nic/update", false, false),
+            ("https://2001:db8::1/nic/update", false, false),
+        ] {
+            assert_eq!(https_url(url, query), holds, "{url}");
+        }
+        for (url, host) in [
+            ("https://Web.Example:8443/a", Some("web.example")),
+            ("https://[2001:db8::1]:8443/a", Some("2001:db8::1")),
+            ("https://[2001:db8::1]/a", Some("2001:db8::1")),
+            ("https://2001:db8::1/a", None),
+        ] {
+            assert_eq!(url_host(url).as_deref(), host, "{url}");
+        }
+    }
+
+    /// Requirement: a name a test reaches is its site's or its page's host,
+    /// an IPv6 literal read as one -- an address, which names no name.
+    /// Technique: partition, each kind of test with a name and with an
+    /// IPv6 literal, and the auditor's `ssh`. Oracle: RFC 3986 section
+    /// 3.2.2.
+    #[test]
+    fn a_test_names_its_host_and_an_ipv6_literal_names_none() {
+        for (kind, named) in [
+            ("tls: 'Gw.Example:8443'", Some("gw.example")),
+            ("tls: '[2001:db8::1]:8443'", None),
+            ("tls: '[2001:db8::1]'", None),
+            ("audit: 'gw.example:4460'", Some("gw.example")),
+            ("audit: '[2001:db8::1]:4460'", None),
+            ("audit: ssh", None),
+            ("http: 'https://web.example:8443/a'", Some("web.example")),
+            ("http: 'https://[2001:db8::1]:8443/a'", None),
+        ] {
+            let test: operator_tests::Test =
+                atomos_yaml::read(&format!("name: t\n{kind}\nby: desk\n")).expect("a test");
+            let name = named_by_a_test(&test, true).map(|named| named.name);
+            assert_eq!(name.as_deref(), named, "{kind}");
+        }
+    }
 }

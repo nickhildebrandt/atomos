@@ -20,6 +20,11 @@
 use std::fmt;
 
 use atomos_cryptography::digest;
+// A request's query, its names and values decoded: atomos-uri's, the one
+// reader of a query (RFC 3986 section 3.4), which reads a `+` as a `+`, as
+// `SigV4` encodes a space `%20`.
+use atomos_uri::Query;
+use atomos_uri::percent::{self, Bare};
 
 use crate::signature::{AmzDate, Scope};
 
@@ -112,102 +117,16 @@ pub(crate) fn token_in_lower_case(byte: u8) -> bool {
     token(byte) && !byte.is_ascii_uppercase()
 }
 
-/// A request's query, its names and values decoded.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-pub struct Query {
-    /// Each `name=value`, decoded, in the order they came.
-    pairs: Vec<(String, String)>,
-}
+/// What `SigV4`'s `UriEncode` leaves bare in a path: the unreserved
+/// characters and `/`.
+const PATH: Bare = percent::UNRESERVED.with(b"/");
 
-/// A percent sign not followed by two hexadecimal digits, or a decoded
-/// text that is no UTF-8.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
-#[error("a percent sign is followed by two hexadecimal digits, and what they decode is UTF-8")]
-pub struct Undecoded;
-
-impl Query {
-    /// The query `text` writes, after the `?`: pairs apart by `&`, each a
-    /// name and, after an `=`, a value, both percent-encoded. An empty pair
-    /// -- `a&&b`, a trailing `&` -- names nothing and is passed over; a
-    /// `+` is a `+` (RFC 3986), as `SigV4` encodes a space `%20`.
-    ///
-    /// # Errors
-    ///
-    /// [`Undecoded`], for a name or a value that does not decode.
-    pub fn read(text: &str) -> Result<Self, Undecoded> {
-        let mut pairs = Vec::new();
-        for pair in text.split('&').filter(|pair| !pair.is_empty()) {
-            let (name, value) = pair.split_once('=').unwrap_or((pair, ""));
-            pairs.push((decoded_text(name)?, decoded_text(value)?));
-        }
-        Ok(Self { pairs })
-    }
-
-    /// The pairs, in the order they came.
-    pub fn pairs(&self) -> impl Iterator<Item = (&str, &str)> {
-        self.pairs
-            .iter()
-            .map(|(name, value)| (name.as_str(), value.as_str()))
-    }
-
-    /// The values given for `name`, in the order they came.
-    pub fn values<'a>(&'a self, name: &'a str) -> impl Iterator<Item = &'a str> + 'a {
-        self.pairs()
-            .filter(move |(given, _)| *given == name)
-            .map(|(_, value)| value)
-    }
-
-    /// Whether `name` is given at all.
-    #[must_use]
-    pub fn has(&self, name: &str) -> bool {
-        self.values(name).next().is_some()
-    }
-}
-
-/// The bytes `text` percent-encodes.
-///
-/// # Errors
-///
-/// [`Undecoded`], for a `%` not followed by two hexadecimal digits.
-pub fn decoded(text: &str) -> Result<Vec<u8>, Undecoded> {
-    let bytes = text.as_bytes();
-    let mut out = Vec::with_capacity(bytes.len());
-    let mut at = 0;
-    while let Some(&byte) = bytes.get(at) {
-        if byte == b'%' {
-            let digits = bytes.get(at + 1..at + 3).ok_or(Undecoded)?;
-            let mut value = [0_u8; 1];
-            hex::decode_to_slice(digits, &mut value).map_err(|_| Undecoded)?;
-            out.push(value[0]);
-            at += 3;
-        } else {
-            out.push(byte);
-            at += 1;
-        }
-    }
-    Ok(out)
-}
-
-/// The text `text` percent-encodes, which must be UTF-8.
-fn decoded_text(text: &str) -> Result<String, Undecoded> {
-    String::from_utf8(decoded(text)?).map_err(|_| Undecoded)
-}
-
-/// `bytes` written into `out` as `SigV4`'s `UriEncode` writes them: every
-/// byte but the unreserved `A-Z a-z 0-9 - . _ ~` as `%XX` in upper case,
-/// and `/` kept where `slash` says so.
-pub fn uri_encoded(out: &mut String, bytes: &[u8], slash: Slash) {
-    for &byte in bytes {
-        if byte.is_ascii_alphanumeric()
-            || matches!(byte, b'-' | b'.' | b'_' | b'~')
-            || (byte == b'/' && slash == Slash::Kept)
-        {
-            out.push(char::from(byte));
-        } else {
-            out.push('%');
-            out.push_str(&hex::encode_upper([byte]));
-        }
-    }
+/// `bytes` as `SigV4`'s `UriEncode` writes them: every byte but the
+/// unreserved `A-Z a-z 0-9 - . _ ~` as `%XX` in upper case, and `/` kept
+/// where `slash` says so.
+#[must_use]
+pub fn uri_encoded(bytes: &[u8], slash: Slash) -> String {
+    percent::write(bytes, slash.bare())
 }
 
 /// Whether [`uri_encoded`] keeps `/`: in a path it does, in a query it
@@ -218,6 +137,16 @@ pub enum Slash {
     Kept,
     /// Written `%2F`.
     Encoded,
+}
+
+impl Slash {
+    /// The bytes `UriEncode` leaves bare with this choice.
+    const fn bare(self) -> Bare {
+        match self {
+            Self::Kept => PATH,
+            Self::Encoded => percent::UNRESERVED,
+        }
+    }
 }
 
 /// What the canonical request is made of.
@@ -243,16 +172,17 @@ pub struct Request<'a> {
 ///
 /// # Errors
 ///
-/// [`Undecoded`], for a path that does not decode.
-pub fn canonical_request(request: &Request<'_>) -> Result<String, Undecoded> {
+/// [`percent::Error`], for a path with a `%` not followed by two
+/// hexadecimal digits.
+pub fn canonical_request(request: &Request<'_>) -> Result<String, percent::Error> {
     let mut out = String::with_capacity(256);
     out.push_str(request.method);
     out.push('\n');
-    let path = decoded(request.path)?;
+    let path = percent::read(request.path.as_bytes())?;
     if path.is_empty() {
         out.push('/');
     } else {
-        uri_encoded(&mut out, &path, Slash::Kept);
+        out.push_str(&uri_encoded(&path, Slash::Kept));
     }
     out.push('\n');
     let mut query: Vec<(String, String)> = request
@@ -260,11 +190,10 @@ pub fn canonical_request(request: &Request<'_>) -> Result<String, Undecoded> {
         .pairs()
         .filter(|(name, _)| Some(*name) != request.unsigned_parameter)
         .map(|(name, value)| {
-            let mut encoded_name = String::new();
-            uri_encoded(&mut encoded_name, name.as_bytes(), Slash::Encoded);
-            let mut encoded_value = String::new();
-            uri_encoded(&mut encoded_value, value.as_bytes(), Slash::Encoded);
-            (encoded_name, encoded_value)
+            (
+                uri_encoded(name.as_bytes(), Slash::Encoded),
+                uri_encoded(value.as_bytes(), Slash::Encoded),
+            )
         })
         .collect();
     query.sort();
@@ -319,11 +248,12 @@ pub fn string_to_sign(date: AmzDate, scope: &Scope, canonical_request: &str) -> 
 
 #[cfg(test)]
 mod tests {
+    use atomos_uri::{Component, Fault, Query, percent};
     use proptest::prelude::*;
 
     use super::{
-        Query, Request, SignedHeaders, Slash, Undecoded, Unlisted, canonical_request, decoded,
-        header_line, string_to_sign, token, token_in_lower_case, uri_encoded,
+        Request, SignedHeaders, Slash, Unlisted, canonical_request, header_line, string_to_sign,
+        token, token_in_lower_case, uri_encoded,
     };
     use crate::signature::{AmzDate, Scope};
 
@@ -421,15 +351,67 @@ mod tests {
         );
     }
 
+    /// The canonical request of a `PUT` of `path` with no query, no
+    /// headers and no signed payload.
+    fn canonical_path(path: &str) -> Result<String, percent::Error> {
+        canonical_request(&Request {
+            method: "PUT",
+            path,
+            query: &Query::default(),
+            unsigned_parameter: None,
+            headers: &[],
+            payload: "UNSIGNED-PAYLOAD",
+        })
+    }
+
     #[test]
     fn a_percent_sign_without_two_digits_is_refused() {
-        // Partition: malformed escapes, in a path and in a query.
-        for text in ["%", "%4", "%4g", "a%zz", "%%41"] {
-            assert_eq!(decoded(text), Err(Undecoded), "{text}");
+        // Partition: malformed escapes, in a path and in a query, and
+        // escapes of either case, of a slash and a bare `+`, which decode.
+        for (path, offset) in [
+            ("/%", 1),
+            ("/%4", 1),
+            ("/%4g", 1),
+            ("/a%zz", 2),
+            ("/%%41", 1),
+        ] {
+            assert_eq!(
+                canonical_path(path),
+                Err(percent::Error { offset }),
+                "{path}"
+            );
         }
-        assert_eq!(Query::read("a=%ff"), Err(Undecoded));
-        assert_eq!(Query::read("%ff=a"), Err(Undecoded));
-        assert_eq!(decoded("%41%2f%2F+").expect("decoded"), b"A//+");
+        for (text, offset) in [("a=%ff", 2), ("%ff=a", 0)] {
+            let refused = Query::read(text).expect_err("no UTF-8");
+            assert_eq!((refused.fault, refused.offset), (Fault::QueryText, offset));
+        }
+        let refused = Query::read("a=%4").expect_err("a broken escape");
+        assert_eq!(refused.fault, Fault::Escape(Component::Query));
+        assert_eq!(
+            canonical_path("/%41%2f%2F+"),
+            Ok("PUT\n/A//%2B\n\n\n\nUNSIGNED-PAYLOAD".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_query_byte_rfc_3986_does_not_take_is_refused_where_it_stands() {
+        // Partition: a bracket, a brace and a quote written bare, which
+        // the reader before atomos-uri passed on and which a client
+        // escapes. Oracle: RFC 3986 section 3.4's `query`.
+        for (text, byte) in [("a=[1]", b'['), ("a={1}", b'{'), ("a=\"1\"", b'"')] {
+            let refused = Query::read(text).expect_err("refused");
+            assert_eq!(
+                (refused.fault, refused.offset),
+                (
+                    Fault::Byte {
+                        component: Component::Query,
+                        byte
+                    },
+                    2
+                ),
+                "{text}"
+            );
+        }
     }
 
     #[test]
@@ -488,9 +470,9 @@ mod tests {
             // Property: UriEncode is undone by percent-decoding, with
             // and without its slashes.
             for slash in [Slash::Kept, Slash::Encoded] {
-                let mut written = String::new();
-                uri_encoded(&mut written, &bytes, slash);
-                prop_assert_eq!(decoded(&written), Ok(bytes.clone()));
+                let written = uri_encoded(&bytes, slash);
+                prop_assert_eq!(percent::read(written.as_bytes()), Ok(bytes.clone()));
+                prop_assert_eq!(written.contains('/'), slash == Slash::Kept && bytes.contains(&b'/'));
             }
         }
 
@@ -503,11 +485,11 @@ mod tests {
             let written: Vec<String> = pairs
                 .iter()
                 .map(|(name, value)| {
-                    let mut pair = String::new();
-                    uri_encoded(&mut pair, name.as_bytes(), Slash::Encoded);
-                    pair.push('=');
-                    uri_encoded(&mut pair, value.as_bytes(), Slash::Encoded);
-                    pair
+                    format!(
+                        "{}={}",
+                        uri_encoded(name.as_bytes(), Slash::Encoded),
+                        uri_encoded(value.as_bytes(), Slash::Encoded)
+                    )
                 })
                 .collect();
             let query = Query::read(&written.join("&")).expect("read");

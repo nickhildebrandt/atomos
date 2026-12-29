@@ -49,6 +49,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use atomos_debian::version::compare;
 use atomos_security_documents::cyclonedx::{Component, Document, Relation};
 use atomos_security_documents::osv::{self, Verdict};
+use atomos_uri::Reference;
 
 use crate::feeds::epss::Scores;
 use crate::feeds::kev::Catalogue;
@@ -441,13 +442,18 @@ fn registered(
 }
 
 /// Whether `url`, a crate's `repository_url`, is `crates.io`'s: its own
-/// address or its index's, over HTTPS, sparse or as Git's.
+/// address or its index's, over HTTPS, sparse (Cargo's `sparse+`) or as
+/// Git's -- read by the one reader of URI references (RFC 3986) and
+/// compared as it writes one, its scheme and host in lower case, a final
+/// `/` aside.
 fn crates_io(url: &str) -> bool {
     let address = url.strip_prefix("sparse+").unwrap_or(url);
-    address.strip_prefix("https://").is_some_and(|rest| {
+    Reference::read(address).is_ok_and(|read| {
         matches!(
-            rest.trim_end_matches('/'),
-            "crates.io" | "index.crates.io" | "github.com/rust-lang/crates.io-index"
+            read.to_string().trim_end_matches('/'),
+            "https://crates.io"
+                | "https://index.crates.io"
+                | "https://github.com/rust-lang/crates.io-index"
         )
     })
 }
@@ -1120,7 +1126,9 @@ mod tests {
     use atomos_security_documents::evidence::Writer;
     use atomos_security_documents::osv;
 
-    use super::{Crate, Error, Reason, Subject, affected, crates, enrich, subjects, years};
+    use super::{
+        Crate, Error, Reason, Subject, affected, crates, crates_io, enrich, subjects, years,
+    };
     use crate::feeds::epss::{Likelihood, Scores};
     use crate::feeds::kev::{Catalogue, Exploited};
     use crate::feeds::nvd::Assessment;
@@ -1189,6 +1197,34 @@ mod tests {
             format!("{{\"bomFormat\": \"CycloneDX\", \"specVersion\": \"1.7\", \"components\": [{components}]}}").as_bytes(),
         )
         .expect("a bill")
+    }
+
+    #[test]
+    fn crates_io_s_addresses_are_known_by_every_spelling_rfc_3986_makes_one() {
+        // Requirement: a crate of crates.io is held to OSV's feed of it,
+        // whatever spelling of crates.io's address its purl names (roadmap
+        // M4.117). Technique: partition -- the scheme's and the host's
+        // case, a trailing dot, an empty port; and a user, a port, a query,
+        // another host, an IPv6 address read as one, an address that does
+        // not read. Oracle: RFC 3986's equivalence (sections 6.2.2.1 and
+        // 6.2.3) and its grammar (appendix A).
+        for url in [
+            "HTTPS://Index.Crates.IO/",
+            "sparse+https://index.crates.io./",
+            "https://crates.io:",
+        ] {
+            assert!(crates_io(url), "{url}");
+        }
+        for url in [
+            "https://user@crates.io",
+            "https://crates.io:443",
+            "https://crates.io/?a",
+            "https://crates.io.example",
+            "https://[2001:db8::1]/",
+            "https://crates.io/%zz",
+        ] {
+            assert!(!crates_io(url), "{url}");
+        }
     }
 
     #[test]

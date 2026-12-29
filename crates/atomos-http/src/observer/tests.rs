@@ -8,6 +8,7 @@
 
 use proptest::prelude::*;
 
+use super::uri::{absolute, authority_host};
 use super::{Ambiguity, Bounds, Field, Observed, Observer, Personality, Sender, host};
 use crate::{Head as _, Request, RequestLine};
 
@@ -751,6 +752,31 @@ fn a_head_an_empty_field_line_ends_is_one_request_and_the_line_after_it_the_next
             Ambiguity::VersionMissing,
         ]
     );
+}
+
+#[test]
+fn an_authority_and_an_absolute_target_are_cut_as_a_server_cuts_them() {
+    // Partition: a name with a port, user information, an IP literal
+    // with a port, unclosed, followed by what is no port; a target of
+    // the absolute form, of another scheme, of none.
+    assert_eq!(authority_host(b"a.test:80"), b"a.test");
+    assert_eq!(authority_host(b"u:p@a.test"), b"a.test");
+    assert_eq!(authority_host(b"u@v@a.test:1"), b"a.test");
+    assert_eq!(authority_host(b"[::1]:8"), b"[::1]");
+    assert_eq!(authority_host(b"[::1"), b"[::1");
+    assert_eq!(authority_host(b"[::1]x"), b"[::1]");
+    assert_eq!(
+        absolute(b"http://a.test:80/x?y"),
+        Some((&b"http"[..], &b"a.test:80"[..], 16))
+    );
+    assert_eq!(
+        absolute(b"git+ssh://h#f"),
+        Some((&b"git+ssh"[..], &b"h"[..], 11))
+    );
+    assert_eq!(absolute(b"/a:b"), None);
+    assert_eq!(absolute(b"http:/a"), None);
+    assert_eq!(absolute(b"://a"), None);
+    assert_eq!(absolute(b"/"), None);
 }
 
 /// Verifies: REQ-IDS-25. Technique: partition. Oracle: specification.

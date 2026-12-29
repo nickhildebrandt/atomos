@@ -287,18 +287,27 @@ const UNRESTRICTED: &str = "urn:ietf:params:capport:unrestricted";
 ///
 /// # Errors
 ///
-/// Where `value` is no text, or neither the URN of no portal nor an `https`
-/// URI (RFC 8908, section 2: the API is reached over TLS alone).
+/// Where `value` is no text, is no URI -- read by atomos-uri's one reader
+/// of URI references (RFC 3986) -- is neither the URN of no portal nor an
+/// `https` URI (RFC 8908, section 2: the API is reached over TLS alone),
+/// or is an `https` URI without a host. [`Error`]'s reason is static, so
+/// atomos-uri's own refusal is not said with it.
 pub fn captive_portal(value: &[u8]) -> Result<CaptivePortal, Error> {
     let text = text(value)?;
     if text == UNRESTRICTED {
         return Ok(CaptivePortal::Unrestricted);
     }
-    let rest = text
-        .strip_prefix("https://")
-        .ok_or(malformed("neither the URN of no portal nor an https URI"))?;
-    if rest.is_empty() || rest.contains(' ') {
-        return Err(malformed("an https URI without a host, or with a space"));
+    let reference = atomos_uri::Reference::read(&text)
+        .map_err(|_| malformed("text that is no URI by RFC 3986's grammar"))?;
+    if reference.scheme() != Some("https") {
+        return Err(malformed("neither the URN of no portal nor an https URI"));
+    }
+    if reference
+        .authority()
+        .and_then(atomos_uri::Authority::host)
+        .is_none()
+    {
+        return Err(malformed("an https URI without a host"));
     }
     Ok(CaptivePortal::Api(text))
 }

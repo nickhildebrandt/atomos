@@ -12,7 +12,9 @@
 //! s3s-sigv4, is refused; and each refusal names the parameter it is
 //! about, where s3s-sigv4 answers one error for all.
 
-use crate::signature::canonical::{ALGORITHM, Query, SignedHeaders, Unlisted};
+use atomos_uri::Query;
+
+use crate::signature::canonical::{ALGORITHM, SignedHeaders, Unlisted};
 use crate::signature::credential::{self, Credential};
 use crate::signature::date::{self, AmzDate};
 use crate::signature::key::{Signature, Unwritten};
@@ -150,8 +152,10 @@ fn validity(text: &str) -> Result<u32, Malformed> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_uri::Query;
+
     use super::{Malformed, Presigned};
-    use crate::signature::canonical::{Query, Unlisted};
+    use crate::signature::canonical::Unlisted;
     use crate::signature::key::Unwritten;
     use crate::signature::{credential, date};
 

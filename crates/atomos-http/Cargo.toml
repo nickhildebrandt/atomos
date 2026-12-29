@@ -31,6 +31,10 @@ source = "crates.io"
 version = "0.7.2"
 
 [dependencies]
+# The one reader of an authority and of a URI reference (decision 0366's
+# amendment of 2026-12-29): a request's target and Host field are read by
+# it, HTTP's rules on top.
+atomos-uri = { workspace = true }
 # A multipart body's delimiter found in its content in time linear in the
 # bytes, by SIMD where the processor has it: the reader's speed is the
 # speed a web guard reads uploads at (the multipart module).

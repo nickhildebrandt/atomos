@@ -24,6 +24,9 @@ atomos-http = { workspace = true }
 # bounded read and its failures; and its word on a page cut short, over
 # TLS too (decision 0261, amended 2026-12-23).
 atomos-http-agent = { workspace = true }
+# The one reader of URI references, a job's Location resolved against
+# its base by it (RFC 3986 section 5.2).
+atomos-uri = { workspace = true }
 # A scanner's documents, read by atomos's one XML reader: namespaces
 # resolved by their URI, no DTD, no entity of its own.
 atomos-xml = { workspace = true }

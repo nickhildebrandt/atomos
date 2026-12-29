@@ -30,6 +30,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use atomos_uri::Reference;
+
 /// The terms table as the crate carries it.
 pub const TERMS: &str = include_str!("../data/terms.tsv");
 
@@ -200,7 +202,7 @@ impl Listing {
                     .map(|url| {
                         file_name(url)
                             .filter(|name| is_origin(url) && is_pdf_name(name))
-                            .map(|name| (name.to_owned(), url.to_owned()))
+                            .map(|name| (name, url.to_owned()))
                     })
                     .collect::<Option<_>>()?;
                 let names: BTreeSet<&str> = files.iter().map(|(name, _)| name.as_str()).collect();
@@ -438,18 +440,33 @@ fn is_name(word: &str) -> bool {
             .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b == b'-' || b == b'.')
 }
 
-/// Whether `url` is an HTTPS URL with a host.
-fn is_https(url: &str) -> bool {
-    url.strip_prefix("https://").is_some_and(|rest| {
-        !rest.is_empty() && !rest.starts_with('/') && rest.bytes().all(|b| b.is_ascii_graphic())
-    })
+/// The scheme of `url`, in lower case, where it reads as a URI of a host
+/// by the one reader of URI references (RFC 3986).
+fn hosted_scheme(url: &str) -> Option<String> {
+    Reference::read(url)
+        .ok()
+        .filter(|read| {
+            read.authority()
+                .is_some_and(|authority| authority.host().is_some())
+        })
+        .and_then(|read| read.scheme().map(str::to_owned))
 }
 
-/// The name of the file at `url`: its last segment, where it has one
-/// beyond the host.
-fn file_name(url: &str) -> Option<&str> {
-    let (_, path) = url.split_once("://")?.1.split_once('/')?;
-    path.rsplit('/').next().filter(|name| !name.is_empty())
+/// Whether `url` is an HTTPS URL with a host.
+fn is_https(url: &str) -> bool {
+    hosted_scheme(url).as_deref() == Some("https")
+}
+
+/// The name of the file at `url`, read by the one reader of URI references
+/// (RFC 3986): its path's last segment, where it has one beyond the host.
+fn file_name(url: &str) -> Option<String> {
+    let read = Reference::read(url).ok()?;
+    read.authority()?;
+    read.path()
+        .rsplit('/')
+        .next()
+        .filter(|name| !name.is_empty())
+        .map(str::to_owned)
 }
 
 /// Whether `name` is a PDF file's, by its suffix.
@@ -461,10 +478,7 @@ pub(crate) fn is_pdf_name(name: &str) -> bool {
 /// -- what pdf.js's links name -- since the file is held to its digest,
 /// not to the way it came.
 fn is_origin(url: &str) -> bool {
-    is_https(url)
-        || url
-            .strip_prefix("http://")
-            .is_some_and(|rest| is_https(&format!("https://{rest}")))
+    matches!(hosted_scheme(url).as_deref(), Some("https" | "http"))
 }
 
 /// The gates `written` lists, each once, separated by commas.
