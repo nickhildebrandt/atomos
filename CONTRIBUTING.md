@@ -704,10 +704,16 @@ rules hold it:
   from its pinned source by a module's recipe the build registers
   (`atomos_base_line::module_recipes`: its release pinned by its content
   and built in the build sandbox, never a Debian package) and laid by that
-  module -- is provided and not counted: the number is what still comes
-  from Debian. Its entry names what the recipe ships, held equal to the
-  sysroot's pin of the recipe by the list's test; the stage judges by
-  program, not by image.
+  module -- is provided only on an image that module is on, with which
+  the recipe is registered, and is not counted: the number is what
+  still comes from Debian. Its entry names what the recipe ships, held
+  equal to the sysroot's pin of the recipe by the list's test. The stage
+  judges by image, not by program (`RecipeList::unprovided`): each
+  example's machine by the programs and the modules its configuration
+  puts on it, and a program no example's image carries on an image of no
+  module; every other source's library is asked of the base as a whole,
+  on every image alike, until images are laid from the line's recipes
+  (M24.29).
 - **C-RECIPES-2** (class P, stage 2, `atomos-xtask`'s `recipe_list`): every
   `-dev` package of `ci/tools.tsv` is a package a source of the list names,
   and every package the list names is a package row there.

@@ -43,22 +43,21 @@
 # A library is one source's. Every library a program of atomos's that an
 # image carries, or a machine's test runs, needs by its DT_NEEDED is some
 # source's here, or the effect stage fails
-# (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned
-# library counts as provided until the base is laid from the recipes; a
-# replaced one never does: it is awaited until the replacement stands, and
-# lacking once it does. The effect stage prints the planned and
-# the awaited by program, and their number may only fall
-# (atomos_base_line::UNBUILT). A module's library is provided and
-# not counted: it is built today, and the number is what still comes from
-# Debian. Every source an example image's build record names has its
-# entry, and no package a machine's file asks for by name is of a source
-# left out or replaced but where its entry names the example in `asked`,
-# or the example's own test of the effect stage fails
-# (crates/atomos-cli/tests/qemu/warmed.rs, C-RECIPES-4). The planned
-# rows' libraries and the development packages were
-# measured on atomos-build14 on 2026-12-27 from a release build of every
-# program of develop cd29e401d4, each DT_NEEDED found with `dpkg -S` and
-# its source with dpkg-query (the basesdk report, "Evidence").
+# (crates/atomos-cli/tests/qemu/provided.rs, C-RECIPES-1). A planned library
+# counts as provided until the base is laid from the recipes; a replaced one
+# never does: it is awaited until the replacement stands, and lacking once
+# it does. The effect stage prints the planned and the awaited by program,
+# and their number may only fall (atomos_base_line::UNBUILT). A module's
+# library is provided only on an image its module is on, and not counted: it
+# is built today, and the number is what still comes from Debian. Every
+# source an example image's build record names has its entry, and no package
+# a machine's file asks for by name is of a source left out or replaced but
+# where its entry names the example in `asked`, or the example's own test of
+# the effect stage fails (crates/atomos-cli/tests/qemu/warmed.rs,
+# C-RECIPES-4). The planned rows' libraries and the development packages
+# were measured on atomos-build14 on 2026-12-27 from a release build of
+# every program of develop cd29e401d4, each DT_NEEDED found with `dpkg -S`
+# and its source with dpkg-query (the basesdk report, "Evidence").
 
 # The toolchain's recipes, whose passes ship into the line's root.
 binutils:
@@ -194,9 +193,11 @@ wayland-protocols:
 # builds today by atomos_sysroot::laid::lay, which `cargo xtask sysroot
 # lay` -- run by `cargo xtask setup`, every run of the CI's driver and
 # every release build -- lays only where the userland's build made exactly
-# what the pin names. The effect stage judges by program, not by image:
-# the storage module lays atomos-pools (storage.rs) and the zfs module
-# these libraries (zfs.rs) under the one condition, Config::is_persistent.
+# what the pin names. The libraries are provided only on an image the zfs
+# module is on, with which the recipe is registered
+# (atomos_base_line::module_recipes): the effect stage judges each
+# example's image by the programs and the modules on it, so an example's
+# image with atomos-pools and without the zfs module fails there.
 # The base line's own recipe of OpenZFS comes with M24.14.
 atomos-openzfs:
   module:
