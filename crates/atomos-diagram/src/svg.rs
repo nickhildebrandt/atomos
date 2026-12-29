@@ -18,8 +18,8 @@
 //!   link.
 //! - **The same drawing, the same bytes.** Every number is a [`Length`] on
 //!   the grid, written as its shortest decimal; the elements are written in
-//!   the drawing's order, clusters first, then buses, edges, the edges that
-//!   jump the lines they cross, and nodes on top.
+//!   the drawing's order, clusters first, then buses and tunnels, edges, the
+//!   edges that jump the lines they cross, and nodes on top.
 //!
 //! The SVG is SVG 1.1's (the `svg`, `g`, `a`, `rect`, `path` and `text`
 //! elements, `xlink:href` for a link).
@@ -87,7 +87,7 @@ pub fn write(checked: &Checked) -> String {
     let lines = drawing.lines();
     let order = lines
         .iter()
-        .filter(|line| line.kind == Kind::Bus)
+        .filter(|line| line.kind != Kind::Edge)
         .chain(
             lines
                 .iter()
