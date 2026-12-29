@@ -64,7 +64,7 @@ use atomos_syscall::time::{ClockId, Timespec, Timex, clock_adjtime, clock_gettim
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 
-use crate::configuration::{Configuration, operator};
+use crate::configuration::{Configuration, NO_BURST, bursts, operator};
 use crate::hypervisor::Reads;
 use crate::key_exchange::{self, Agreed};
 use crate::lookup;
@@ -231,6 +231,15 @@ struct Server {
     begun: Option<Instant>,
     /// What went wrong last, for the status record.
     reason: Option<String>,
+    /// Whether its next source is granted an initial burst: its first of
+    /// the boot alone, where its operator allows one
+    /// ([`crate::configuration::bursts`]) and the clock is not set. A
+    /// source started again -- after a server that did not answer, or keys
+    /// agreed again once the clock is set -- never bursts, nor does any of
+    /// a process started again in the boot after one did ([`clock::BURST`]):
+    /// what a burst is for, the first step, is done or not the burst's to
+    /// do.
+    burst: bool,
 }
 
 /// The hypervisor's clock.
@@ -361,6 +370,9 @@ impl Synchroniser {
         context: &Context,
         frequency: f64,
     ) -> Self {
+        // A burst is a boot's once: none where an earlier process of this
+        // boot granted one, its marker there ([`clock::BURST`]).
+        let spent = context.status.with_file_name(clock::BURST).exists();
         let mut counted: HashMap<String, Operator> = HashMap::new();
         let started = Instant::now();
         let servers = configuration
@@ -375,6 +387,7 @@ impl Synchroniser {
                 Server {
                     name: server.name.clone(),
                     nearby: server.nearby,
+                    burst: !spent && bursts(zone.as_deref(), NO_BURST),
                     operator: zone,
                     counted,
                     standing: Standing::Waiting(started),
@@ -616,15 +629,25 @@ impl Synchroniser {
             }
         };
         let id = SourceId(u32::try_from(index).unwrap_or(u32::MAX));
+        let initial_burst = self.servers[index].burst && !self.set;
+        self.servers[index].burst = false;
+        if initial_burst {
+            self.marker(clock::BURST, true, journal);
+        }
         let server = &mut self.servers[index];
         said_of_server(
             journal,
             (Priority::Info, &NTS_KEYS_AGREED),
             &server.name,
             format_args!(
-                "keys agreed with {}, {} cookie(s); asking the time at {address}",
+                "keys agreed with {}, {} cookie(s); asking the time at {address}{}",
                 server.name,
-                agreed.cookies.len()
+                agreed.cookies.len(),
+                if initial_burst {
+                    ", in a burst of up to three requests until it answers"
+                } else {
+                    ""
+                }
             ),
         );
         match agreed.validity {
@@ -661,7 +684,10 @@ impl Synchroniser {
         let (source, actions) = self.system.create_ntp_source(
             id,
             (server.counted, agreed.validity),
-            SourceConfiguration::default(),
+            SourceConfiguration {
+                initial_burst,
+                ..SourceConfiguration::default()
+            },
             (local, address),
             session,
         );
@@ -1771,6 +1797,90 @@ mod tests {
         begins: i64::MIN,
         ends: i64::MAX,
     };
+
+    /// Verifies: REQ-TIME-256. Technique: state-transition. Oracle: specification.
+    ///
+    /// Who is granted a burst: a server's first source of the process's
+    /// run, while the clock is not set, says so and asks again two seconds
+    /// after its first request, and leaves the marker; its source after
+    /// keys agreed again does not, however the first ended; none does once
+    /// the clock is set; and a process started again in the boot finds the
+    /// marker and grants none, the clock still not set.
+    #[test]
+    fn a_server_s_first_source_alone_bursts_and_none_once_the_clock_is_set_or_after_a_restart() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let (responder, address) = responder();
+        let mut journal = Recording::default();
+        let mut synchroniser = synchroniser(
+            &["localhost", "sth1.nts.netnod.se", "ptbtime1.ptb.de"],
+            false,
+            directory.path(),
+        );
+        // A listed operator's server is granted none (`NO_BURST`), any
+        // other one.
+        assert!(synchroniser.servers[1].burst);
+        assert!(!synchroniser.servers[2].burst, "a listed operator bursts");
+        let asked = |synchroniser: &Synchroniser, index: usize| match &synchroniser.servers[index]
+            .standing
+        {
+            Standing::Asking(asked) => (asked.source.bursting(), asked.timer),
+            standing => panic!("not asked: {standing:?}"),
+        };
+        let marker = directory.path().join(super::clock::BURST);
+        assert!(!marker.exists());
+        synchroniser.asking(0, agreed(8).0, address, &mut journal);
+        assert!(asked(&synchroniser, 0).0, "the first source bursts");
+        assert!(marker.exists(), "the boot's burst marked");
+        // Its first request goes at once, the next two seconds on.
+        let before = Instant::now();
+        synchroniser.timers(&mut journal);
+        let after = Instant::now();
+        let mut datagram = [0_u8; 2048];
+        heard(&responder, &mut datagram);
+        let next = asked(&synchroniser, 0).1.expect("a timer");
+        assert!(
+            next >= before + Duration::from_millis(2020)
+                && next <= after + Duration::from_millis(2100),
+            "{:?} after the round",
+            next.saturating_duration_since(before)
+        );
+        // Keys agreed again: no burst.
+        synchroniser.asking(0, agreed(8).0, address, &mut journal);
+        assert!(!asked(&synchroniser, 0).0, "a second source bursts");
+        synchroniser.timers(&mut journal);
+        heard(&responder, &mut datagram);
+        let next = asked(&synchroniser, 0)
+            .1
+            .expect("a timer")
+            .saturating_duration_since(before);
+        assert!(next >= Duration::from_millis(16_160), "{next:?}");
+        // The clock set: none for a server's first source either.
+        synchroniser.set = true;
+        synchroniser.asking(1, agreed(8).0, address, &mut journal);
+        assert!(!asked(&synchroniser, 1).0, "a source bursts on a set clock");
+        // A process started again in the boot, the clock still not set,
+        // finds the marker the first left and grants none.
+        let mut again = self::synchroniser(&["localhost"], false, directory.path());
+        assert!(!again.servers[0].burst);
+        again.asking(0, agreed(8).0, address, &mut journal);
+        assert!(!asked(&again, 0).0, "a process started again bursts");
+        let lines: Vec<&str> = told(&journal)
+            .into_iter()
+            .filter(|(_, name, _)| *name == NTS_KEYS_AGREED.name)
+            .map(|(_, _, text)| text)
+            .collect();
+        assert_eq!(lines.len(), 4, "{lines:?}");
+        assert!(
+            lines[0].starts_with(
+                "keys agreed with localhost, 8 cookie(s); asking the time at 127.0.0.1:"
+            ) && lines[0].ends_with(", in a burst of up to three requests until it answers"),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1..].iter().all(|line| !line.contains("burst")),
+            "{lines:?}"
+        );
+    }
 
     /// Verifies: REQ-TIME-50, REQ-TIME-75. Technique: state-transition, partition. Oracle: specification.
     #[test]

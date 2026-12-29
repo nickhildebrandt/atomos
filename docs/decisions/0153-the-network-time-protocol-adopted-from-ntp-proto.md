@@ -6,7 +6,9 @@ per operator, time-service Q1); the crate's shape, its interface and the
 changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
 §7, §11d · roadmap M5.151 · amended 2026-12-25, a starting filter's
 uncertainty and the moment of the estimates (item 6's third and fourth,
-the builder's; M5.197) ·
+the builder's; M5.197) · amended 2026-12-29, an initial burst that
+covers a lost first answer (item 9, the builder's within the
+coordinator's reopening of M5.190 on 2026-12-27) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -217,6 +219,55 @@ take, and `ci/adopted/ntp-proto.units` records those units.
    `md5`, `zeroize`, `rustls`, `tokio`, `serde` and `tracing` are not
    dependencies. The time service's configuration is its own (decision
    0207), so no type here is deserialised.
+9. **An initial burst, where the caller grants one** (amended
+   2026-12-29; REQ-TIME-256, M5.190). Since item 6's corrections a
+   source counts from its first answer, and two operators' first answers
+   step the clock a tenth of a second after the keys; but where one of
+   them is lost, upstream asks again only at the shortest poll interval,
+   16 s on, and the clock of a machine just started -- `time-sync.target`,
+   every calendar job and every check of one with it -- stays unset that
+   long (1 of 69 captured runs of the clocked test, 2026-12-24 to 12-27).
+   A source granted a burst (`SourceConfiguration::initial_burst`) asks
+   again 2 s after each request (`source::BURST_INTERVAL`), RFC 5905
+   section 13's burst as ntpd's and chrony's `iburst` ask, whether or not
+   the last one's answer came, until its first answer is taken; then the
+   timer that burst set is set anew to the poll interval after the last
+   request, as a source granted none would ask. It is at most three
+   requests (`source::BURST_REQUESTS`), the requests a source asks a
+   server that never answers before it starts again from the key
+   exchange: a burst moves those requests forward in time and adds none
+   where answers come within 2 s, the same cookies spent and the server
+   given up at the same request. Where nothing is lost it is the one
+   request a source granted none sends. An answer later than the burst's
+   next request is not taken -- one that took two seconds measures nothing
+   a selection takes, which takes a source over a round trip of up to
+   200 ms (item 6) -- so a server that answers only after 2 s to 5 s is
+   asked three times, where a source granted none takes its first answer. A step ends it, the timer it set running out as it was; a
+   `RATE` kiss ends it at once and sets the timer anew past the shortest
+   interval, from the kiss, stretched by the last request's jitter -- for
+   every source, granted a burst or not: upstream let the timer set before
+   run out. Every request says the poll interval, never the
+   burst's spacing. The samples, the filter, the selection and the quorum
+   are untouched. Whom to grant one is the caller's: the time service
+   grants a server's first source of the boot one, while the clock is not
+   set, where its operator's own published rules allow it -- one whose
+   rules say nothing of it is listed in
+   `atomos_time::configuration::NO_BURST` and gets the ordinary first
+   question (the coordinator's rule, 2026-12-29). Read on 2026-12-29:
+   Netnod's "How to use NTS" gives `iburst` for its NTS servers in its own
+   examples and states no poll minimum, burst rule or limit; TimeNL's own
+   examples give `iburst`, for NTS too, under a fair-use policy the usual
+   programs' defaults keep within, and it may filter or limit rates; RFC
+   8633 says nothing of bursts (5.4: a kiss-of-death is respected and the
+   poll interval raised; 3.6: only servers one may use). PTB's page
+   answered 404 that day; its data sheet v1.0 of 2026-02-12, read on
+   2026-12-24 and not again, says "Rate Limiting: ausgeschaltet" and
+   nothing of bursts, so `ptb.de` is listed. A marker in `/run` keeps a process
+   started again in the boot from granting another. The first form of this
+   item (2026-12-24) asked a source's first eight requests 2 s apart to
+   fill the starting filter sooner and ended at the first answer lost --
+   the one case it is now for; item 6's corrections made the eight
+   samples needless, and it was withdrawn before it landed (2026-12-25).
 
 ## Consequences
 

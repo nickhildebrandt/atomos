@@ -29,6 +29,10 @@ pub struct World {
     /// How many nanoseconds the world's time is ahead of the true clock, a
     /// test's own line that [`world`] never writes; nought where none is.
     pub offset: i64,
+    /// The time servers whose first requests the world leaves unanswered,
+    /// each with how many: a fault a test injects, its own line that
+    /// [`world`] never writes.
+    pub unanswered: Vec<(String, u32)>,
     /// The provider it keeps its domain with, which the prober stands for
     /// (Q-135, Q-170).
     pub keeper: Option<Keeper>,
@@ -388,12 +392,11 @@ pub fn world_read(text: &str) -> Result<World, Error> {
             }),
             (Kind::Clock, [server]) => read.clocks.push(server.clone()),
             (Kind::Offset, [ahead]) => {
-                read.offset =
-                    atomos_test_world::offset(ahead).ok_or_else(|| Error::Unnumbered {
-                        line: index + 1,
-                        field: ahead.clone(),
-                        what: "count of nanoseconds",
-                    })?;
+                read.offset = counted(index + 1, ahead, atomos_test_world::offset, NANOSECONDS)?;
+            }
+            (Kind::Unanswered, [server, count]) => {
+                let count = counted(index + 1, count, atomos_test_world::unanswered, REQUESTS)?;
+                read.unanswered.push((server.clone(), count));
             }
             (Kind::Name, [name, address]) => read
                 .names
@@ -479,6 +482,27 @@ pub fn world_read(text: &str) -> Result<World, Error> {
         }
     }
     Ok(read)
+}
+
+/// What an `offset` line's field counts.
+const NANOSECONDS: &str = "count of nanoseconds";
+
+/// What an `unanswered` line's count counts.
+const REQUESTS: &str = "count of requests, one or more";
+
+/// The `field` of the world's `line`th line, read by `reading` as a count
+/// of `what`: [`Error::Unnumbered`] where it is none.
+fn counted<T>(
+    line: usize,
+    field: &str,
+    reading: fn(&str) -> Option<T>,
+    what: &'static str,
+) -> Result<T, Error> {
+    reading(field).ok_or_else(|| Error::Unnumbered {
+        line,
+        field: field.to_owned(),
+        what,
+    })
 }
 
 /// A `vault` line of the world, the `line`th, read: how the vault opens at

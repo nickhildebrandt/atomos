@@ -62,7 +62,10 @@ boot and failed a version's trial -- and acts when the network comes: it
 hears the kernel's announcements of its routes over netlink, and a route
 made has every server waiting after a failed key exchange asked again
 without its wait -- 4 s after its last exchange began at the latest --,
-its waits started over. Written in *A network that comes late*. ·
+its waits started over. Written in *A network that comes late*.
+**Amended 2026-12-29** (the coordinator's ruling on block timeburst): a
+hypervisor's clock registered after the first look is read at the next
+start, a gap written in *Consequences*. ·
 **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
@@ -918,6 +921,15 @@ ahead.
   every test. Both land in one line: a router serves time to its networks,
   and the test world needs an NTS server of its own before chrony can
   leave it.
+- **A hypervisor's clock registered late is read at the next start**
+  (the coordinator's ruling of 2026-12-29 on block timeburst): the first
+  look at the kernel's PTP clocks is final, so `ptp_kvm` loaded by hand
+  after the synchroniser started is not read until the service starts
+  again -- the machine kept by its servers alone meanwhile, as one whose
+  clock is withheld. What is tested on a machine is the late name, not
+  the late driver: udev's name withheld and given back while the service
+  runs (`clocked::hypervisor`). Watching `/sys/class/ptp` for a clock
+  registered later would close the gap; it was not chosen.
 - Measurement 0141 measures the alternatives the owner's standard asks
   for (time to the first synchronisation, traffic, processor and memory,
   a day's offset against the hypervisor's clock, kernel against user-space
