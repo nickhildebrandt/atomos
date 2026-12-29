@@ -2139,6 +2139,9 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         ),
         Work::Mutation => mutation_job(root, log, within, unset()),
         Work::SanitizerTargets => sanitizer_targets_job(root, log, base),
+        // Every program a release ships, from the target directory the
+        // effect stage built them into.
+        Work::Hardening => crate::hardening::job(root, log),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -2194,10 +2197,8 @@ fn own_work() -> Result<(PathBuf, std::fs::File), Error> {
 /// directory is beneath, could not be read; [`Error::Unpruned`]: a run
 /// before could not be removed.
 pub(crate) fn run_directory(root: &Path, output: &Output) -> Result<PathBuf, Error> {
-    let target = std::env::var_os("CARGO_TARGET_DIR")
-        .filter(|directory| !directory.is_empty())
-        .map_or_else(|| root.join("target"), PathBuf::from);
-    let runs = std::path::absolute(target.join("ci")).map_err(Error::Unplaced)?;
+    let runs =
+        std::path::absolute(crate::repository::target(root).join("ci")).map_err(Error::Unplaced)?;
     let name = run::Name::now();
     let records_before = name
         .seconds()
