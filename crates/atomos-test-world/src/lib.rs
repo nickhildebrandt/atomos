@@ -124,6 +124,13 @@ pub enum Kind {
     /// world's clock, its time servers' record and its certificates move
     /// with it. Read by [`offset`], by every reader alike.
     Offset,
+    /// A fault the world injects for a test, which `atomos test` never
+    /// writes: a time server of a [`Kind::Clock`] line, by the same name or
+    /// address, and how many of its first time requests the world leaves
+    /// unanswered, as a request lost on its way is -- each said on the
+    /// prober's console. Its key exchanges are answered. Read by
+    /// [`unanswered`], by every reader alike.
+    Unanswered,
     /// A page a test asks for over HTTPS: its host, port, path, the status it
     /// is answered with and the text it holds, or nothing.
     Page,
@@ -197,10 +204,11 @@ pub enum Kind {
 
 impl Kind {
     /// Every kind, in the order the world is written in.
-    pub const ALL: [Self; 21] = [
+    pub const ALL: [Self; 22] = [
         Self::Resolver,
         Self::Clock,
         Self::Offset,
+        Self::Unanswered,
         Self::Page,
         Self::Tunnel,
         Self::Gateway,
@@ -228,6 +236,7 @@ impl Kind {
             Self::Resolver => "resolver",
             Self::Clock => "clock",
             Self::Offset => "offset",
+            Self::Unanswered => "unanswered",
             Self::Page => "page",
             Self::Tunnel => "tunnel",
             Self::Gateway => "gateway",
@@ -260,7 +269,8 @@ impl Kind {
             | Self::Partition
             | Self::Hub
             | Self::Floor
-            | Self::Telemetry => 2,
+            | Self::Telemetry
+            | Self::Unanswered => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Mount | Self::Fixture => 4,
             Self::Tunnel | Self::Page => 5,
@@ -399,6 +409,17 @@ pub fn offset(field: &str) -> Option<i64> {
     field.parse().ok()
 }
 
+/// The count of an [`Kind::Unanswered`] line, read: how many of the time
+/// server's first requests the world leaves unanswered, a decimal of one or
+/// more; none for a field that is no such count -- nought injects no fault
+/// and is no line a test writes. The one reading of the line, both the
+/// prober's, which leaves them unanswered, and `atomos-config`'s, which
+/// reads the world back.
+#[must_use]
+pub fn unanswered(field: &str) -> Option<u32> {
+    field.parse().ok().filter(|count| *count > 0)
+}
+
 /// A field, with the four characters that would break a line taken out.
 #[must_use]
 pub fn escape(field: &str) -> String {
@@ -493,7 +514,7 @@ pub const ROUND_OFF_THE_CONSOLE: (&str, &str) = (
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Error, Kind, Line, escape, offset, read, unescape, written};
+    use super::{Error, Kind, Line, escape, offset, read, unanswered, unescape, written};
 
     #[test]
     fn an_offset_is_a_signed_count_of_nanoseconds_and_nothing_else() {
@@ -518,6 +539,22 @@ mod tests {
         ] {
             assert_eq!(offset(field), None, "{field}");
         }
+    }
+
+    /// Verifies: REQ-TEST-885. Technique: boundary, partition. Oracle: specification.
+    #[test]
+    fn a_count_of_requests_left_unanswered_is_one_or_more_and_nothing_else() {
+        for (field, count) in [("1", 1), ("3", 3), ("4294967295", u32::MAX)] {
+            assert_eq!(unanswered(field), Some(count), "{field}");
+        }
+        // Nought injects nothing; a word, nothing, a sign, past u32.
+        for field in ["0", "first", "", "-1", "+", "4294967296"] {
+            assert_eq!(unanswered(field), None, "{field}");
+        }
+        let kinds = read("unanswered\tsth1.nts.netnod.se\t1\n")
+            .map(|lines| lines.into_iter().map(|line| line.kind).collect::<Vec<_>>());
+        assert_eq!(kinds.ok(), Some(vec![Kind::Unanswered]));
+        assert!(read("unanswered\tsth1.nts.netnod.se\n").is_err());
     }
 
     #[test]
@@ -695,9 +732,9 @@ mod tests {
     fn the_kinds_are_listed_as_a_sentence_names_them() {
         assert_eq!(
             Kind::listed(),
-            "`resolver`, `clock`, `offset`, `page`, `tunnel`, `gateway`, `vault`, `provider`, \
-             `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, `feed`, `hub`, \
-             `telemetry`, `fixture`, `screen` or `member`"
+            "`resolver`, `clock`, `offset`, `unanswered`, `page`, `tunnel`, `gateway`, `vault`, \
+             `provider`, `name`, `mount`, `pool`, `partition`, `floor`, `dyndns`, `radio`, \
+             `feed`, `hub`, `telemetry`, `fixture`, `screen` or `member`"
         );
     }
 

@@ -183,6 +183,33 @@ Recommended: (b), written once for every program. It is the standard tool, it sc
 it is what 0256's open item already points to. Until it is answered,
 the detail is a test image's alone.
 
+## Q-724 -- May atomos preset TimeNL's servers without TimeNL's leave?
+
+The owner's, open (block timeburst, 2026-12-29; the coordinator's ruling
+4 on its review; roadmap M5.190). atomos recommends six NTS servers by
+default, two of each of three operators
+(`atomos_config::choices::TIME_SERVERS`), among them `ntppool3.time.nl`
+and `ntppool4.time.nl`. TimeNL's page (`time.nl`, "How can I use TimeNL
+as a hardware vendor?", read by the coordinator on 2026-12-29) asks a
+product that presets its name to ask the operator first and gives it a
+name of its own. The default predates the question; meanwhile it stands,
+and its first source is granted the initial burst TimeNL's own examples
+give (`iburst`; [decision 0153](decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md)
+item 9). Nobody but the owner writes to TimeNL.
+
+- **(a) Ask TimeNL for a name of atomos's own.** The default keeps three
+  operators, and TimeNL knows the traffic it carries. Costs the owner a
+  letter and a wait; the name changes once granted.
+- **(b) Drop TimeNL from the default.** Two operators remain, which meets
+  no quorum of three: a third operator of legal time would have to be
+  found and read first.
+- **(c) Keep the preset as it is.** Against TimeNL's stated wish.
+
+Recommended: (a), the default unchanged until TimeNL answers. Taken up
+as the owner's by the coordinator's ruling of 2026-12-29 11:15: the owner
+asks TimeNL, and the burst stays meanwhile; the question stands open
+until TimeNL answers.
+
 ## Settled
 
 | | Decision, and where it now lives |
@@ -873,3 +900,4 @@ the detail is a test image's alone.
 | Q-709 | **A person's own software reaches atomos only as a finished container image, and the site's image store takes no push and is never exposed to people.** The owner, 2026-12-26, 21:06 (written in the call; D-20261226-2106): software of a person's own comes named from a registry, or built on their own computer and handed to atomos for the build (by name from its Podman or Docker, the brief 02-localimage); atomos never builds it from source. atomos's inner image store serves its own machines and as a cache, is never exposed to people and takes no push (the study imagestore's IS-2: (a)). Whoever needs something in the system itself changes it by the commands and modules atomos gives them ([decision 0311](decisions/0311-no-plugins-and-no-webassembly.md)), and may bring Python or the like that way. The same answer settles, with no exception, the question of 2026-12-25 whether a machine of the test world alone may carry Python or Node for a person's suite (the coordination's pt-1): a machine of the test world carries no interpreter for a person's suite; a person's suite is itself a finished image, run as a workload of the test world (roadmap M3.302). IS-1, the place of the Management Plane's images, is the system slot by the owner's D-20261225-0911 ("delivered with atomos as files and updated with it"), the coordinator's reading, not a question of its own -- [decision 0371](decisions/0371-the-image-store.md), [decision 0277](decisions/0277-the-project-s-own-tests-and-one-result-record.md) as amended 2026-12-27 |
 | Q-719 | **A backup of a machine its TPM opens opens on that machine alone until the escrow of its keys is built, said by the warning `unbuilt-key-escrow`, whose part stands in `ci/configuration-unbuilt.tsv` until 2027-03-22 (roadmap M10.16).** The owner, 2026-12-27, 22:53 (dictated in the chat; D-20261227-2253-13), answer (a): train S may land with that warning -- yes, "if it really follows and quality does not suffer": the escrow follows by 2027-03-22 (block 05-keyescrow, roadmap M10.16), and integrating comes first now. The way back: the escrow built ends the part and its row. Owner, 2026-12-27 |
 | Q-720 | **Tools that are not shipped may use regex: its row in `ci/dependencies.tsv` is decided by [decision 0437](decisions/0437-tools-that-are-not-shipped-may-use-what-large-projects-use.md), and its debt there is dropped.** Settled 2026-12-27 by the owner (dictated in the chat, 19:53; D-20261227-1953-7): "Tools that are not shipped may use what large projects use: mdbook and its followers, regex, toml, syn, quote, proc-macro2, afl stay; proptest stays in tests." Recorded 2026-12-28 (doubledebts2; the coordinator's ruling of 2026-12-28): regex's debt of M3.272 in `ci/dependencies.tsv`, kept beside decision 0200, which names regex without deciding it, is the owner's to drop, and these words drop it; regex is decided by 0437 for the tools that are not shipped, nothing wider. Owner, 2026-12-27 |
+| Q-724 | **Open -- may atomos preset TimeNL's servers without TimeNL's leave?** (for the owner; block timeburst, 2026-12-29, roadmap M5.190, [decision 0153](decisions/0153-the-network-time-protocol-adopted-from-ntp-proto.md) item 9). TimeNL asks a product that presets its name to ask first and gives it a name of its own; `atomos_config::choices::TIME_SERVERS` presets `ntppool3.time.nl` and `ntppool4.time.nl`. The owner asks TimeNL (the coordinator's ruling of 2026-12-29 11:15), the default and its burst unchanged meanwhile. |
