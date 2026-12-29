@@ -9,15 +9,15 @@
 | Item of `atomos status` | `storage.pool.<pool>`, a finding for each pool |
 | Category | reliability |
 | Evaluator | `atomos_catalogue::runtime::evaluate::pool_room`, on the machine |
-| Inputs | the pool's allocated bytes; the pool's size in bytes |
+| Inputs | the pool's root dataset's `used`, in bytes; its `available`, in bytes |
 
 ## What it means
 
-A pool's blocks take a large share of what it can hold. ZFS writes a fuller pool more slowly, as it looks longer for free space, and a pool that is full can no longer write anything, not even what would free room.
+A pool's datasets take a large share of the room they may fill: what they hold, each reservation counted whole, against what they could hold. ZFS keeps a reserve of its own beyond this room, so a pool whose blocks are far from all written may still be full. On a full pool nothing more can be written but into a dataset's own reservation; ZFS keeps its reserve for what frees room, such as a snapshot's removal.
 
 ## How it is judged
 
-By the row `pool-allocated` of the [table of thresholds](README.md#the-table-of-thresholds): the share of a pool's capacity that its blocks take, in ratio (the higher, the worse), read now; the study statusview's pool room (report §1.10): a warning at 80 %, a fault at 90 %, the nine tenths a pool's watch has said since Q-296.
+By the row `pool-room-used` of the [table of thresholds](README.md#the-table-of-thresholds): the share of the room a pool's datasets may fill that they take: its root dataset's `used` against `used` and `available`, in ratio (the higher, the worse), read now; the nine tenths a pool's room watch, `atomos-pool-room-<pool>`, says at since Q-296; the warning at eight tenths the study statusview's for a pool's written blocks, kept for this room as the share at which a person is to make room before it is full; of the root dataset, not of the pool's written blocks (`zpool list`'s `capacity`), whose share stays below nine tenths on a full pool of a few gibibytes (measurement 0203).
 
 | Verdict | From |
 | --- | --- |
@@ -26,8 +26,8 @@ By the row `pool-allocated` of the [table of thresholds](README.md#the-table-of-
 
 ## What to do
 
-- **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. A fuller pool writes more slowly, as its free space fragments.
-- **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Past nine tenths a pool writes slowly, and once full nothing on it can be written, a snapshot's removal among the last things that still can.
+- **warning:** Make room before the pool fills: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. Its datasets have a fifth of their room left, or less.
+- **fault:** Make room now: delete what is no longer needed, older snapshots first, or give the pool more or larger disks in the project's configuration. The rest of this room is all a dataset without a reservation of its own can still write: what ZFS keeps for itself is not in it, and a reservation counts as taken whole.
 - **unknown:** The pool's state could not be read: see whether it is imported -- this names every pool -- and the machine's messages say why its state was not read.
 
   ```text
@@ -40,7 +40,7 @@ Every evaluator of the check is held to them.
 
 | Reading | Verdict |
 | --- | --- |
-| 0.79 (79 %) | fine |
+| 0.799 (79.9 %) | fine |
 | 0.8 (80 %) | warning |
 | 0.899 (89.9 %) | warning |
 | 0.9 (90 %) | fault |

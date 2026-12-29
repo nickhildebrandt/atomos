@@ -11,13 +11,15 @@
 //!
 //! - [`Threshold`] is a row of the one table of thresholds ([`rows`]):
 //!   where a quantity in its base unit turns from fine to notice, warning
-//!   or fault, with why those numbers and what to do past each. The same
-//!   row judges `atomos status`'s item on the device and colours the
-//!   Resource Monitor's figure and `resmon`'s; the fleet's rules are
-//!   generated from it (M7.57), never written again. A row no check uses
-//!   colours a figure alone -- what status deliberately leaves out, such
-//!   as how busy the processor is (study statusview §1.5: status judges
-//!   pressure, not load).
+//!   or fault, with why those numbers and what to do past each, and who
+//!   reads it. The same row judges `atomos status`'s item on the device
+//!   and is to colour the Resource Monitor's figure and `resmon`'s; the
+//!   fleet's rules are to be generated from it (M7.57), never written
+//!   again. A row no check judges by names the crate that reads it itself
+//!   ([`Reader`]), and a row nothing reads is not kept: a figure only a
+//!   colour is to say, such as how busy the processor is, which status
+//!   deliberately leaves out (study statusview §1.5: status judges
+//!   pressure, not load), takes its row in with the block that reads it.
 //! - [`entries`] holds the runtime entries, and [`evaluate`] their
 //!   evaluators: one function a check, which takes what its inputs are,
 //!   derives the reading and judges it -- the one place each entry is
@@ -55,7 +57,7 @@ use crate::status::Verdict;
 
 pub use exact::{Exact, Measure};
 pub use threshold::{
-    Bound, Marked, Marks, Meant, State, States, Threshold, UNLISTED_MEANING, Worse,
+    Bound, Marked, Marks, Meant, Reader, State, States, Threshold, UNLISTED_MEANING, Worse,
 };
 
 /// The runtime part of an entry: what a running machine judges, and how.

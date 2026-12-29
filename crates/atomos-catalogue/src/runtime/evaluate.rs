@@ -52,12 +52,17 @@ fn seconds_between(earlier: SystemTime, later: SystemTime) -> Observed<'static> 
     })
 }
 
-/// `pool-room`: a pool of `size` bytes whose blocks take `allocated`, read
-/// as `(allocated, size)`.
+/// `pool-room`: a pool whose root dataset says `used` bytes -- each
+/// reservation within it counted whole -- and `available` beside them,
+/// read as `(used, available)`: the share of that room taken
+/// (measurement 0203), never the share of the pool's blocks written. A
+/// room of nought, a room past what a number of bytes says (`u64`) and a
+/// `used` past what a share's part holds (`i64`) are unknown.
 #[must_use]
 pub fn pool_room(pool: &str, read: Option<(u64, u64)>) -> Judged {
-    let observed = read.map_or(Observed::Unreadable, |(allocated, size)| {
-        share(allocated, size)
+    let observed = read.map_or(Observed::Unreadable, |(used, available)| {
+        used.checked_add(available)
+            .map_or(Observed::Unreadable, |room| share(used, room))
     });
     Judged::of(&POOL_ROOM, Some(pool), &observed)
 }
@@ -219,21 +224,26 @@ mod tests {
         (judged.entry.id, judged.item(), judged.verdict)
     }
 
-    /// Verifies: REQ-OBSERVE-372. Technique: boundary. Oracle: specification
-    /// -- the share of bytes, by hand.
+    /// Verifies: REQ-OBSERVE-372, REQ-OBSERVE-389. Technique: boundary.
+    /// Oracle: specification -- the share of bytes, by hand.
     #[test]
     fn a_pool_and_a_file_system_are_judged_by_their_share_of_bytes() {
-        // Bounds of the pool's room at 80 % and 90 %, of the file system's
-        // at 10 % and 5 % available; a size of nought, and a part above its
-        // whole, are no reading.
+        // Bounds of the pool's room at 80 % and 90 % of `used` and
+        // `available` together, of the file system's at 10 % and 5 %
+        // available; a room of nought, a room past `u64` and a `used` past
+        // `i64`, and a part above its whole, are no reading.
         assert_eq!(
-            said(&pool_room("tank", Some((799, 1_000)))),
+            said(&pool_room("tank", Some((799, 201)))),
             ("pool-room", Some("storage.pool.tank".to_owned()), Fine)
         );
-        assert_eq!(pool_room("tank", Some((800, 1_000))).verdict, Warning);
-        assert_eq!(pool_room("tank", Some((9, 10))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((800, 200))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((899, 101))).verdict, Warning);
+        assert_eq!(pool_room("tank", Some((9, 1))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((1, 0))).verdict, Fault);
+        assert_eq!(pool_room("tank", Some((0, 1))).verdict, Fine);
         assert_eq!(pool_room("tank", Some((0, 0))).verdict, Unknown);
         assert_eq!(pool_room("tank", Some((u64::MAX, 1))).verdict, Unknown);
+        assert_eq!(pool_room("tank", Some((u64::MAX, 0))).verdict, Unknown);
         assert_eq!(
             said(&file_system_room("/var", Some((100, 1_000)))),
             (
@@ -248,6 +258,91 @@ mod tests {
             Unknown
         );
         assert_eq!(file_system_room("/var", Some((50, 1_000))).verdict, Fault);
+    }
+
+    /// Verifies: REQ-OBSERVE-389. Technique: decision table of the root
+    /// dataset's figures in the cases a pool's size, its reservations and
+    /// its quotas make, and boundary value analysis at three magnitudes.
+    /// Oracle: measurement 0203 -- a full pool's root dataset says its room
+    /// all used where `zpool list` says 69 % -- and zfsprops(7), by which
+    /// each case's figures are written: `used` counts a child's
+    /// reservation whole, and `available` is what is left after ZFS's
+    /// reserve and the root's own quota. The check reads the figures alone;
+    /// that ZFS states them so on a running machine is the QEMU scenario's
+    /// to show (`filled_by_hand`, a pool filled by hand).
+    #[test]
+    fn a_pool_s_room_is_its_root_dataset_s_whatever_its_blocks_written() {
+        const MIB: u64 = 1 << 20;
+        const GIB: u64 = 1 << 30;
+        const TIB: u64 = 1 << 40;
+        // ZFS's reserve: a thirty-second of the pool, at least 128 MiB, at
+        // most 128 GiB (`spa_get_slop_space`).
+        let room = |size: u64| size - (size / 32).clamp(128 * MIB, 128 * GIB);
+        // A pool whose datasets take `used` of the room a pool of `size`
+        // leaves them.
+        let of = |size: u64, used: u64| pool_room("data", Some((used, room(size) - used)));
+        let small = room(2 * GIB) / 10 * 9;
+        let large = room(16 * TIB) * 9 / 10;
+        assert_eq!(
+            room(2 * GIB) % 10,
+            0,
+            "nine tenths of the small room is whole"
+        );
+        // Reservations not written to count whole in the root's `used`: a
+        // pool whose datasets wrote a tenth of its room and keep three
+        // quarters of it reserved for the journal and the vault.
+        let (written, reserved) = (room(2 * GIB) / 10, room(2 * GIB) / 4 * 3);
+        // A quota on a dataset below the root limits that dataset alone:
+        // the child full at its quota of a third of the pool's room is a
+        // third of the root's `used`.
+        let child = room(2 * GIB) / 3;
+        let table: [(&str, Judged, Verdict); 12] = [
+            // 0203: a mirror of two 1 GiB disks filled until a write was
+            // refused -- its blocks 69 % written, its room all used; and
+            // the eleventh run's reading of it.
+            (
+                "0203 full",
+                pool_room("data", Some((905_999_155, 0))),
+                Fault,
+            ),
+            (
+                "0203 again",
+                pool_room("data", Some((906_105_651, 0))),
+                Fault,
+            ),
+            // A small pool at the edge: its reserve the least, 128 MiB.
+            ("small fine", of(2 * GIB, room(2 * GIB) / 5 * 4 - 1), Fine),
+            ("small below", of(2 * GIB, small - 1), Warning),
+            ("small at", of(2 * GIB, small), Fault),
+            // A large one: its reserve the most, 128 GiB, its nine tenths
+            // between two bytes, one each side.
+            ("large below", of(16 * TIB, large), Warning),
+            ("large past", of(16 * TIB, large + 1), Fault),
+            ("reserved", of(2 * GIB, written + reserved), Warning),
+            ("child at its quota", of(2 * GIB, child), Fine),
+            // A quota on the root dataset is the room of every dataset:
+            // the root at eight tenths and nine tenths of its quota and at
+            // it, on a pool far larger.
+            (
+                "root near its quota",
+                pool_room("data", Some((400 * MIB, 100 * MIB))),
+                Warning,
+            ),
+            (
+                "root nine tenths",
+                pool_room("data", Some((450 * MIB, 50 * MIB))),
+                Fault,
+            ),
+            (
+                "root at its quota",
+                pool_room("data", Some((500 * MIB, 0))),
+                Fault,
+            ),
+        ];
+        for (case, judged, verdict) in table {
+            assert_eq!(judged.verdict, verdict, "{case}");
+            assert_eq!(judged.entry.id, "pool-room", "{case}");
+        }
     }
 
     /// Verifies: REQ-OBSERVE-372. Technique: partition. Oracle: specification.
